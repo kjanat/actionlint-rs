@@ -1,0 +1,14 @@
+name: Anchored expressions
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    env: &shared
+      VALUE: ${{ imaginary.ref }}
+    steps:
+      - run: echo hello
+  second:
+    runs-on: ubuntu-latest
+    env: *shared
+    steps:
+      - run: echo hello

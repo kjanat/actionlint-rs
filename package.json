@@ -1,0 +1,21 @@
+{
+  "name": "actionlint-rs-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "compare": "node scripts/compare.mjs",
+    "fmt": "dprint fmt",
+    "playground": "node scripts/serve.mjs",
+    "test:harness": "node --test scripts/compare.test.mjs",
+    "test:wasm": "node --test tests/wasm.test.mjs"
+  },
+  "devDependencies": {
+    "dprint": "^0.57.4",
+    "tombi": "^1.5.3"
+  },
+  "packageManager": "pnpm@12.3.4",
+  "devEngines": {
+    "packageManager": [{ "name": "pnpm", "version": "12.3.4" }]
+  }
+}

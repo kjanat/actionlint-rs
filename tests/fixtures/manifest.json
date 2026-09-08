@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Bounded differential inputs. Focus labels are coverage descriptions, never expected mismatches or exemptions.",
+  "fixtures": [
+    { "file": "clean.yml", "focus": ["workflow", "valid-expression"] },
+    { "file": "expression-syntax.yml", "focus": ["expression-syntax"] },
+    { "file": "unknown-context.yml", "focus": ["expression-semantics", "unknown-context"] },
+    { "file": "unknown-function.yml", "focus": ["expression-semantics", "unknown-function"] },
+    { "file": "quoted-delimiter.yml", "focus": ["quoted-delimiter", "escaped-quote"] },
+    { "file": "unicode-position.yml", "focus": ["unicode-position"] },
+    { "file": "anchors.yml", "focus": ["yaml-anchor", "yaml-alias"] },
+    { "file": "malformed-yaml.yml", "focus": ["yaml-syntax"] },
+    { "file": "multiline.yml", "focus": ["block-scalar", "multiline-position"] },
+    { "file": "type-error.yml", "focus": ["expression-type-check"] },
+    { "file": "unsupported-runner.yml", "focus": ["runner-label-rule", "unsupported-functionality-visible"] },
+    {
+      "file": "unsupported-runner.yml",
+      "id": "configured-runner",
+      "config": "custom-runner.config.yml",
+      "focus": ["configuration", "unsupported-functionality-visible"]
+    }
+  ]
+}

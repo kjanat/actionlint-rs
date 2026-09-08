@@ -1,0 +1,10 @@
+name: Clean expressions
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+        env:
+          REF: ${{ github.ref }}
+          ENABLED: ${{ contains('hello', 'ell') && true }}

@@ -1,0 +1,10 @@
+name: Quoted expression delimiter
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+        env:
+          DELIMITER: ${{ contains('}}', '}') }}
+          ESCAPED: ${{ contains('it''s }} fine', 'fine') }}

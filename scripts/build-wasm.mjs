@@ -1,0 +1,36 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+function run(command, args) {
+	const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', shell: false });
+	if (result.error) throw result.error;
+	if (result.status !== 0) throw new Error(`${command} failed with exit ${result.status}, signal ${result.signal}`);
+}
+
+const version = spawnSync('wasm-bindgen', ['--version'], { encoding: 'utf8', shell: false });
+if (version.error || version.status !== 0 || version.stdout.trim() !== 'wasm-bindgen 0.2.127') {
+	throw new Error('Install the matching CLI: cargo install wasm-bindgen-cli --version 0.2.127 --locked');
+}
+run('cargo', [
+	'build',
+	'--locked',
+	'--release',
+	'-p',
+	'actionlint-core',
+	'--lib',
+	'--target-dir',
+	'target',
+	'--target',
+	'wasm32-unknown-unknown',
+]);
+run('wasm-bindgen', [
+	'target/wasm32-unknown-unknown/release/actionlint_core.wasm',
+	'--target',
+	'web',
+	'--out-dir',
+	'pkg',
+	'--out-name',
+	'actionlint_rs',
+	'--typescript',
+]);

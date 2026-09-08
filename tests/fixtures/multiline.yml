@@ -1,0 +1,14 @@
+name: Multiline expression positions
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo hello
+          echo "${{ imaginary.ref }}"
+      - run: echo hello
+        env:
+          FOLDED: >-
+            prefix
+            ${{ imaginary.ref }}

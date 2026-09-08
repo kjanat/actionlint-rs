@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>actionlint Rust/WASM experiment</title>
+	<style>
+		:root {
+		  color-scheme: light dark;
+		  font: 16px/1.5 system-ui, sans-serif;
+		}
+		body {
+		  max-width: 1000px;
+		  margin: 2rem auto;
+		  padding: 0 1rem;
+		}
+		textarea {
+		  box-sizing: border-box;
+		  width: 100%;
+		  min-height: 260px;
+		  padding: 1rem;
+		  font: 14px/1.5 monospace;
+		}
+		pre {
+		  white-space: pre-wrap;
+		  overflow-wrap: anywhere;
+		  padding: 1rem;
+		  border: 1px solid #888;
+		}
+		.notice {
+		  padding: 0.7rem 1rem;
+		  border-left: 4px solid #d89d30;
+		}
+	</style>
+	<h1>actionlint Rust/WASM experiment</h1>
+	<p class="notice">Partial expression checker. An empty result does not mean this workflow passes actionlint.</p>
+	<label for="source">Workflow YAML</label>
+	<textarea id="source" spellcheck="false">on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ missing.value }}
+</textarea>
+	<p id="status" role="status">Loading WASM…</p>
+	<pre id="result" aria-label="Lint result"></pre>
+	<script type="module">
+		import init, { lintText } from '/pkg/actionlint_rs.js';
+		const source = document.getElementById('source');
+		const status = document.getElementById('status');
+		const output = document.getElementById('result');
+		function render() {
+			try {
+				const result = lintText(source.value, 'workflow.yaml');
+				status.textContent = `${result.diagnostics.length} finding(s) in the implemented slice`;
+				output.textContent = JSON.stringify(result, null, 2);
+			} catch (error) {
+				status.textContent = `Error: ${error}`;
+			}
+		}
+		try {
+			await init();
+			source.addEventListener('input', render);
+			render();
+		} catch (error) {
+			status.textContent = `WASM loading failed: ${error}`;
+		}
+	</script>
+</html>

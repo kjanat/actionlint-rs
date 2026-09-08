@@ -1,0 +1,9 @@
+name: Expression syntax
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+        env:
+          BROKEN: ${{ github.ref == }}

@@ -1,0 +1,7 @@
+name: Unsupported runner label validation
+on: push
+jobs:
+  test:
+    runs-on: this-runner-does-not-exist
+    steps:
+      - run: echo hello

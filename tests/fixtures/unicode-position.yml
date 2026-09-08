@@ -1,0 +1,9 @@
+name: Unicode expression positions
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+        env:
+          VALUE: "café 🦀 ${{ imaginary.ref }}"
