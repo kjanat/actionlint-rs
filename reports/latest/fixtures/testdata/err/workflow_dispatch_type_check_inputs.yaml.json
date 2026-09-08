@@ -1,0 +1,169 @@
+{
+  "id": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\workflow_dispatch_type_check_inputs.yaml",
+  "sourceSha256": "7169f4a02295ecf60881497624880d8b8724dd9cf0767aa725010af08439cd80",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"property \\\"select\\\" is not defined in object type {boolean: bool; choice: string; environment: string; number: number; string: string}\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":23,\"column\":24,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ inputs.select }}\\\"\\n                       ^~~~~~~~~~~~~\",\"end_column\":36},{\"message\":\"property \\\"select\\\" is not defined in object type {boolean: string; choice: string; environment: string; number: string; string: string}\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":24,\"column\":24,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.inputs.select }}\\\"\\n                       ^~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":49},{\"message\":\"property access of object must be type of string but got \\\"bool\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":26,\"column\":31,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github[inputs.boolean] }}\\\"\\n                              ^~~~~~~~~~~~~~~\",\"end_column\":45},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":30,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[github.event.inputs.choice] }}\\\"\\n                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":65},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":31,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[github.event.inputs.string] }}\\\"\\n                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":65},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":32,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[github.event.inputs.environment] }}\\\"\\n                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":70},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":33,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[inputs.choice] }}\\\"\\n                                      ^~~~~~~~~~~~~~\",\"end_column\":52},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":34,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[inputs.string] }}\\\"\\n                                      ^~~~~~~~~~~~~~\",\"end_column\":52},{\"message\":\"index access of array must be type of number but got \\\"string\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":35,\"column\":39,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github.event.*[inputs.environment] }}\\\"\\n                                      ^~~~~~~~~~~~~~~~~~~\",\"end_column\":57},{\"message\":\"property access of object must be type of string but got \\\"number\\\"\",\"filepath\":\"testdata/err/workflow_dispatch_type_check_inputs.yaml\",\"line\":37,\"column\":31,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ github[inputs.number] }}\\\"\\n                              ^~~~~~~~~~~~~~\",\"end_column\":44}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 91.718,
+    "diagnostics": [
+      {
+        "message": "property \"select\" is not defined in object type {boolean: bool; choice: string; environment: string; number: number; string: string}",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 23,
+        "column": 24,
+        "kind": "expression"
+      },
+      {
+        "message": "property \"select\" is not defined in object type {boolean: string; choice: string; environment: string; number: string; string: string}",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 24,
+        "column": 24,
+        "kind": "expression"
+      },
+      {
+        "message": "property access of object must be type of string but got \"bool\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 26,
+        "column": 31,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 30,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 31,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 32,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 33,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 34,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "index access of array must be type of number but got \"string\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 35,
+        "column": 39,
+        "kind": "expression"
+      },
+      {
+        "message": "property access of object must be type of string but got \"number\"",
+        "filepath": "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+        "line": 37,
+        "column": 31,
+        "kind": "expression"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 82.599,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

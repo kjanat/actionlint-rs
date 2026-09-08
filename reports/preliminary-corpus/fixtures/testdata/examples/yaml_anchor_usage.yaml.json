@@ -1,0 +1,140 @@
+{
+  "id": "testdata/examples/yaml_anchor_usage.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\examples\\yaml_anchor_usage.yaml",
+  "sourceSha256": "d1d9bdb934a3bc3b3f3f1f25acb4ba4fed6a129e442265f0ddc020541a466f13",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/examples/yaml_anchor_usage.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/examples/yaml_anchor_usage.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"anchor \\\"credentials\\\" is defined but not used\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":18,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"        env: \\u0026credentials\\n             ^~~~~~~~~~~~\",\"end_column\":25},{\"message\":\"expecting a single ${{...}} expression or mapping value for \\\"env\\\" section, but found plain text node\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":18,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"        env: \\u0026credentials\\n             ^~~~~~~~~~~~\",\"end_column\":25},{\"message\":\"\\\"env\\\" section is alias node but mapping node is expected\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":22,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"        env: *recursive\\n             ^~~~~~~~~~\",\"end_column\":23},{\"message\":\"recursive alias \\\"recursive\\\" is found. anchor was declared at line:19, column:9\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":22,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"        env: *recursive\\n             ^~~~~~~~~~\",\"end_column\":23}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 85.868,
+    "diagnostics": [
+      {
+        "message": "anchor \"credentials\" is defined but not used",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 18,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expecting a single ${{...}} expression or mapping value for \"env\" section, but found plain text node",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 18,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"env\" section is alias node but mapping node is expected",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 22,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "recursive alias \"recursive\" is found. anchor was declared at line:19, column:9",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 22,
+        "column": 14,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[{\"message\":\"anchor \\\"credentials\\\" is defined but not used\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":18,\"column\":14,\"kind\":\"syntax-check\"},{\"message\":\"recursive alias \\\"recursive\\\" is found. anchor was declared at line:19, column:9\",\"filepath\":\"testdata/examples/yaml_anchor_usage.yaml\",\"line\":22,\"column\":14,\"kind\":\"syntax-check\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 73.132,
+    "diagnostics": [
+      {
+        "message": "anchor \"credentials\" is defined but not used",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 18,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "recursive alias \"recursive\" is found. anchor was declared at line:19, column:9",
+        "filepath": "testdata/examples/yaml_anchor_usage.yaml",
+        "line": 22,
+        "column": 14,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": true,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)"
+    ]
+  }
+}

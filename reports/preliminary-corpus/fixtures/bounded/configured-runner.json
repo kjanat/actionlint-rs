@@ -1,0 +1,70 @@
+{
+  "id": "bounded/configured-runner",
+  "focus": [
+    "configuration",
+    "unsupported-functionality-visible"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unsupported-runner.yml",
+  "sourceSha256": "f06d6b0e9f4bcdaf8ee7941d32d12f6fa87abaceb1363dbd266af8d755cdfc93",
+  "configPath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+  "configSha256": "5b0d3af85f2dae02cebbf765bb750b9f5e77726fde1eb16714a95e7c149f65dc",
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "bounded/configured-runner",
+      "-config-file",
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "bounded/configured-runner",
+      "--config-file",
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "[]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 91.492,
+    "diagnostics": [],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 2,
+    "signal": null,
+    "stdout": "",
+    "stderr": "actionlint-rs: unsupported option: --config-file\n",
+    "processError": null,
+    "elapsedMs": 74.967,
+    "diagnostics": null,
+    "coverage": null,
+    "outputError": "Unexpected end of JSON input"
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": false,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Rust output error: Unexpected end of JSON input",
+      "Exit codes differ: Go 0, Rust 2",
+      "Stderr differs"
+    ]
+  }
+}

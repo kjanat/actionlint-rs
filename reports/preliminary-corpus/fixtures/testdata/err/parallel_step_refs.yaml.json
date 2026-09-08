@@ -1,0 +1,161 @@
+{
+  "id": "testdata/err/parallel_step_refs.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\parallel_step_refs.yaml",
+  "sourceSha256": "b2f8bf64c9150e71321c71c9195893546b1188d3d37da75b3ee4a3c752134181",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/parallel_step_refs.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/parallel_step_refs.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"\\\"typo\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":10,\"column\":17,\"kind\":\"parallel-steps\",\"snippet\":\"      - cancel: typo\\n                ^~~~\",\"end_column\":20},{\"message\":\"\\\"regular\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":12,\"column\":15,\"kind\":\"parallel-steps\",\"snippet\":\"      - wait: regular\\n              ^~~~~~~\",\"end_column\":21},{\"message\":\"\\\"later\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":14,\"column\":15,\"kind\":\"parallel-steps\",\"snippet\":\"      - wait: later\\n              ^~~~~\",\"end_column\":19},{\"message\":\"\\\"background\\\" is not allowed for a step inside a \\\"parallel\\\" group because the group's steps already run in the background\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":24,\"column\":25,\"kind\":\"parallel-steps\",\"snippet\":\"            background: true\\n                        ^~~~\",\"end_column\":28},{\"message\":\"\\\"wait\\\" step is not allowed inside a \\\"parallel\\\" group\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":25,\"column\":13,\"kind\":\"parallel-steps\",\"snippet\":\"          - wait: nope\\n            ^~~~~\",\"end_column\":17},{\"message\":\"\\\"wait-all\\\" step is not allowed inside a \\\"parallel\\\" group\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":26,\"column\":13,\"kind\":\"parallel-steps\",\"snippet\":\"          - wait-all:\\n            ^~~~~~~~~\",\"end_column\":21},{\"message\":\"\\\"cancel\\\" step is not allowed inside a \\\"parallel\\\" group\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":27,\"column\":13,\"kind\":\"parallel-steps\",\"snippet\":\"          - cancel: nope\\n            ^~~~~~~\",\"end_column\":19},{\"message\":\"\\\"parallel\\\" step cannot be nested in another \\\"parallel\\\" step\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":28,\"column\":13,\"kind\":\"parallel-steps\",\"snippet\":\"          - parallel:\\n            ^~~~~~~~~\",\"end_column\":21},{\"message\":\"\\\"parallel-child\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_step_refs.yaml\",\"line\":31,\"column\":15,\"kind\":\"parallel-steps\",\"snippet\":\"      - wait: parallel-child\\n              ^~~~~~~~~~~~~~\",\"end_column\":28}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 91.861,
+    "diagnostics": [
+      {
+        "message": "\"typo\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 10,
+        "column": 17,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"regular\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 12,
+        "column": 15,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"later\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 14,
+        "column": 15,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"background\" is not allowed for a step inside a \"parallel\" group because the group's steps already run in the background",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 24,
+        "column": 25,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"wait\" step is not allowed inside a \"parallel\" group",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 25,
+        "column": 13,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"wait-all\" step is not allowed inside a \"parallel\" group",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 26,
+        "column": 13,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"cancel\" step is not allowed inside a \"parallel\" group",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 27,
+        "column": 13,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"parallel\" step cannot be nested in another \"parallel\" step",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 28,
+        "column": 13,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"parallel-child\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_step_refs.yaml",
+        "line": 31,
+        "column": 15,
+        "kind": "parallel-steps"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 75.988,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

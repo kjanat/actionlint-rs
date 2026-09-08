@@ -1,0 +1,2069 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-08T21:19:35.901Z",
+  "reference": {
+    "path": "C:\\Users\\kjanat\\Projects\\actionlint",
+    "revision": "dbf2f0b0e357501bbcd6f54d6d5e3128d273f476",
+    "dirty": true,
+    "status": "M  .gitignore\n M README.md\n M docs/install.md\nA  internal/conformance/sources.go\nA  internal/conformance/sources.json\nA  scripts/fetch-conformance/main.go\nAM testdata/conformance/differences.json\nAM upstream_conformance_test.go\n?? upstream_conformance_adapters_test.go\n",
+    "binarySha256": "58c43c97c29d40f91bdfb65bb13b32992f7ba96b7ae5c9423cad85a84435329c"
+  },
+  "rust": {
+    "revision": null,
+    "dirty": true,
+    "status": "A  .gitignore\nA  Cargo.lock\nA  Cargo.toml\nA  LICENSE\nA  PORTING.md\nA  README.md\nA  examples/playground.html\nA  package.json\nA  scripts/build-wasm.mjs\nA  scripts/compare.mjs\nA  scripts/compare.test.mjs\nA  scripts/serve.mjs\nA  src/expression.rs\nA  src/lib.rs\nA  src/main.rs\nA  src/workflow.rs\nA  tests/cli.rs\nA  tests/fixtures/anchors.yml\nA  tests/fixtures/clean.yml\nA  tests/fixtures/custom-runner.config.yml\nA  tests/fixtures/expression-syntax.yml\nA  tests/fixtures/malformed-yaml.yml\nA  tests/fixtures/manifest.json\nA  tests/fixtures/multiline.yml\nA  tests/fixtures/quoted-delimiter.yml\nA  tests/fixtures/type-error.yml\nA  tests/fixtures/unicode-position.yml\nA  tests/fixtures/unknown-context.yml\nA  tests/fixtures/unknown-function.yml\nA  tests/fixtures/unsupported-runner.yml\nA  tests/wasm.test.mjs\n?? reports/bounded/fixtures/bounded/anchors.yml.json\n?? reports/bounded/fixtures/bounded/clean.yml.json\n?? reports/bounded/fixtures/bounded/configured-runner.json\n?? reports/bounded/fixtures/bounded/expression-syntax.yml.json\n?? reports/bounded/fixtures/bounded/malformed-yaml.yml.json\n?? reports/bounded/fixtures/bounded/multiline.yml.json\n?? reports/bounded/fixtures/bounded/quoted-delimiter.yml.json\n?? reports/bounded/fixtures/bounded/type-error.yml.json\n?? reports/bounded/fixtures/bounded/unicode-position.yml.json\n?? reports/bounded/fixtures/bounded/unknown-context.yml.json\n?? reports/bounded/fixtures/bounded/unknown-function.yml.json\n?? reports/bounded/fixtures/bounded/unsupported-runner.yml.json\n",
+    "binarySha256": "7e1019d0c55dbd04e547b0b444e8022c907f633c09d8e4e7e093a17127c9950d"
+  },
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v26.1.0",
+    "cwd": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\run"
+  },
+  "corpus": {
+    "testdataFileCount": 680,
+    "yamlFileCount": 434,
+    "workflowFileCount": 342,
+    "workflowFiles": [
+      "testdata/bench/large.yaml",
+      "testdata/bench/many_scripts.yaml",
+      "testdata/bench/minimal.yaml",
+      "testdata/bench/small.yaml",
+      "testdata/err/assign_expression.yaml",
+      "testdata/err/case_sensitive_keys.yaml",
+      "testdata/err/concurrency_queue.yaml",
+      "testdata/err/context_availability.yaml",
+      "testdata/err/cron_5minutes_limit.yaml",
+      "testdata/err/dedup_errors.yaml",
+      "testdata/err/deprecated_action_inputs.yaml",
+      "testdata/err/deprecated_workflow_commands.yaml",
+      "testdata/err/docker_specific_inputs_with_normal_action.yaml",
+      "testdata/err/duplicate_keys.yaml",
+      "testdata/err/empty_image_names_and_versions.yaml",
+      "testdata/err/empty_on.yaml",
+      "testdata/err/empty_sequence_or_string.yaml",
+      "testdata/err/empty.yaml",
+      "testdata/err/env_context_banned.yaml",
+      "testdata/err/errors_in_anchor.yaml",
+      "testdata/err/evaluated_template.yaml",
+      "testdata/err/exclusive_webhook_filters.yaml",
+      "testdata/err/expr_check_in_container.yaml",
+      "testdata/err/expr_check_in_credentials.yaml",
+      "testdata/err/expr_check_in_env_var_name.yaml",
+      "testdata/err/expr_check_in_matrix_row_assign.yaml",
+      "testdata/err/expr_check_in_services.yaml",
+      "testdata/err/expr_in_default_input.yaml",
+      "testdata/err/github_script_untrusted_input.yaml",
+      "testdata/err/glob_more.yaml",
+      "testdata/err/if_cond_constants.yaml",
+      "testdata/err/if_cond_edge_cases_trailing_leading_chars.yaml",
+      "testdata/err/inputs_without_workflow_call_event.yaml",
+      "testdata/err/invalid_comparisons.yaml",
+      "testdata/err/invalid_container_syntax.yaml",
+      "testdata/err/invalid_event_filters.yaml",
+      "testdata/err/invalid_float_at_timeout_minutes.yaml",
+      "testdata/err/invalid_id.yaml",
+      "testdata/err/invalid_image_version_event.yaml",
+      "testdata/err/invalid_int_at_max_parallel.yaml",
+      "testdata/err/invalid_json_in_fromjson.yaml",
+      "testdata/err/invalid_permissions.yaml",
+      "testdata/err/invalid_runner_labels.yaml",
+      "testdata/err/invalid_snapshot.yaml",
+      "testdata/err/invalid_steps.yaml",
+      "testdata/err/issue-442-download-artifact-v3-workaround.yaml",
+      "testdata/err/issue-610_recursive_raw_yaml_value.yaml",
+      "testdata/err/issue102.yaml",
+      "testdata/err/issue151_child_of_child_job.yaml",
+      "testdata/err/issue155_env_in_job_level_if.yaml",
+      "testdata/err/issue170_empty_permissions.yaml",
+      "testdata/err/issue193.yaml",
+      "testdata/err/issue207_work_dir_with_uses.yaml",
+      "testdata/err/issue280_runs_on.yaml",
+      "testdata/err/issue558_read_write_none_are_not_always_valid_permissions.yaml",
+      "testdata/err/macos_10.15_removed.yaml",
+      "testdata/err/macos12_runner.yaml",
+      "testdata/err/matrix_exclude_mismatch.yaml",
+      "testdata/err/matrix_exclude_no_match.yaml",
+      "testdata/err/matrix_scalar_invalid_yaml_tag.yaml",
+      "testdata/err/matrix_scalar_yaml_tags.yaml",
+      "testdata/err/merge_key_unsupported.yaml",
+      "testdata/err/minimal_cycle_in_needs.yaml",
+      "testdata/err/missing_jobs.yaml",
+      "testdata/err/missing_on.yaml",
+      "testdata/err/missing_required_keys.yaml",
+      "testdata/err/nested_untrusted_input.yaml",
+      "testdata/err/no_job.yaml",
+      "testdata/err/object_at_runner_label.yaml",
+      "testdata/err/one_error.yaml",
+      "testdata/err/outdated_actions.yaml",
+      "testdata/err/outdated_popular_action.yaml",
+      "testdata/err/outputs_map_object.yaml",
+      "testdata/err/outputs_of_action_skipping_inputs_check.yaml",
+      "testdata/err/parallel_step_refs.yaml",
+      "testdata/err/parallel_steps.yaml",
+      "testdata/err/pyflakes_job_default_shell.yaml",
+      "testdata/err/pyflakes_step_shell.yaml",
+      "testdata/err/pyflakes_workflow_default_shell.yaml",
+      "testdata/err/random_order_cycle_in_needs.yaml",
+      "testdata/err/recursive_anchors.yaml",
+      "testdata/err/reusable_workflow_empty_secrets.yaml",
+      "testdata/err/run_name_check_expr.yaml",
+      "testdata/err/runner_labels_conflict_matrix.yaml",
+      "testdata/err/schedule_event_with_no_config_1.yaml",
+      "testdata/err/schedule_event_with_no_config_2.yaml",
+      "testdata/err/schedule_invalid_timezone.yaml",
+      "testdata/err/self_repository_uses_invalid_path.yaml",
+      "testdata/err/shell_key_context_availability.yaml",
+      "testdata/err/shellcheck_default_shell_detection.yaml",
+      "testdata/err/special_function_availability.yaml",
+      "testdata/err/undefined_anchor.yaml",
+      "testdata/err/unexpected_keys.yaml",
+      "testdata/err/unused_anchors.yaml",
+      "testdata/err/upper_case_duplicate_keys.yaml",
+      "testdata/err/variables_type_check.yaml",
+      "testdata/err/workflow_call_event.yaml",
+      "testdata/err/workflow_call_inputs.yaml",
+      "testdata/err/workflow_call_invalid_secrets.yaml",
+      "testdata/err/workflow_call_job.yaml",
+      "testdata/err/workflow_call_outputs_sema.yaml",
+      "testdata/err/workflow_call_outputs_syntax.yaml",
+      "testdata/err/workflow_call_secrets.yaml",
+      "testdata/err/workflow_dispatch_input_types.yaml",
+      "testdata/err/workflow_dispatch_more_than_25_inputs.yaml",
+      "testdata/err/workflow_dispatch_type_check_inputs.yaml",
+      "testdata/err/yaml_syntax_error.yaml",
+      "testdata/examples/action_metadata_syntax_validation.yaml",
+      "testdata/examples/broken_yaml.yaml",
+      "testdata/examples/builtin_func_special_checks.yaml",
+      "testdata/examples/comparison_strict_checks.yaml",
+      "testdata/examples/contexts_and_builtin_funcs.yaml",
+      "testdata/examples/contexts_special_functions_availability.yaml",
+      "testdata/examples/contextual_matrix_values.yaml",
+      "testdata/examples/contextual_needs_object.yaml",
+      "testdata/examples/contextual_steps_outputs.yaml",
+      "testdata/examples/cron_schedule_check.yaml",
+      "testdata/examples/cyclic_deps_needs.yaml",
+      "testdata/examples/dangling_alias.yaml",
+      "testdata/examples/deprecated_inputs.yaml",
+      "testdata/examples/deprecated_workflow_commands.yaml",
+      "testdata/examples/detect_outdated_popular_actions.yaml",
+      "testdata/examples/env_var_names.yaml",
+      "testdata/examples/expand_object.yaml",
+      "testdata/examples/expression_syntax_error.yaml",
+      "testdata/examples/glob.yaml",
+      "testdata/examples/hardcoded_credentials.yaml",
+      "testdata/examples/id_naming_convention.yaml",
+      "testdata/examples/if_cond_always_true.yaml",
+      "testdata/examples/invalid_action_format.yaml",
+      "testdata/examples/invalid_ids_in_needs.yaml",
+      "testdata/examples/job_step_ids_duplicate.yaml",
+      "testdata/examples/local_action_inputs.yaml",
+      "testdata/examples/local_action_outputs.yaml",
+      "testdata/examples/main.yaml",
+      "testdata/examples/matrix_checks.yaml",
+      "testdata/examples/missing_required_keys.yaml",
+      "testdata/examples/not_persistent_matrix_values.yaml",
+      "testdata/examples/permissions.yaml",
+      "testdata/examples/popular_action_inputs.yaml",
+      "testdata/examples/popular_action_outputs.yaml",
+      "testdata/examples/pyflakes_integration.yaml",
+      "testdata/examples/reusable_workflow_outputs.yaml",
+      "testdata/examples/runner_label_check.yaml",
+      "testdata/examples/runner_label_conflict.yaml",
+      "testdata/examples/shell_name_validation.yaml",
+      "testdata/examples/shellcheck_integration.yaml",
+      "testdata/examples/type_checks.yaml",
+      "testdata/examples/unexpected_keys.yaml",
+      "testdata/examples/unexpected_mapping_values.yaml",
+      "testdata/examples/untrusted_input.yaml",
+      "testdata/examples/webhook_checks.yaml",
+      "testdata/examples/workflow_call_definitions.yaml",
+      "testdata/examples/workflow_call_jobs.yaml",
+      "testdata/examples/workflow_dispatch_input_types.yaml",
+      "testdata/examples/workflow_inputs_secrets_types.yaml",
+      "testdata/examples/yaml_anchor_usage.yaml",
+      "testdata/examples/yaml_anchors.yaml",
+      "testdata/find_project/.github/reusable/broken.yaml",
+      "testdata/find_project/.github/workflows/test.yaml",
+      "testdata/format/test.yaml",
+      "testdata/ok/allow_any_outputs.yaml",
+      "testdata/ok/anchors.yaml",
+      "testdata/ok/bool_conversion.yaml",
+      "testdata/ok/concurrency_queue.yaml",
+      "testdata/ok/container_syntax.yaml",
+      "testdata/ok/custom_images.yaml",
+      "testdata/ok/docker_steps.yaml",
+      "testdata/ok/dynamic_shell_name.yaml",
+      "testdata/ok/events_with_no_config.yaml",
+      "testdata/ok/filters_for_specific_events.yaml",
+      "testdata/ok/filters_ignore_for_specific_events.yaml",
+      "testdata/ok/image_version_event_names_only.yaml",
+      "testdata/ok/image_version_event_versions_only.yaml",
+      "testdata/ok/image_version_event.yaml",
+      "testdata/ok/issue-101.yaml",
+      "testdata/ok/issue-104.yaml",
+      "testdata/ok/issue-113.yaml",
+      "testdata/ok/issue-145.yaml",
+      "testdata/ok/issue-151-child-of-child-job.yaml",
+      "testdata/ok/issue-152.yaml",
+      "testdata/ok/issue-164.yaml",
+      "testdata/ok/issue-174-secret-description-is-optional.yaml",
+      "testdata/ok/issue-205-closing-braces-in-string.yaml",
+      "testdata/ok/issue-223.yaml",
+      "testdata/ok/issue-235-expr-in-input-default-value.yaml",
+      "testdata/ok/issue-249_matrix_exclude_filter_object_subset.yaml",
+      "testdata/ok/issue-250_quoted_scalar_in_matrix.yaml",
+      "testdata/ok/issue-261_matrix_row_item_constructed_with_expr.yaml",
+      "testdata/ok/issue-263-inputs-shared-by-multiple-events.yaml",
+      "testdata/ok/issue-280_runs_on.yaml",
+      "testdata/ok/issue-285_expr_assign_at_matrix_row.yaml",
+      "testdata/ok/issue-294_matrix_row_array_expression.yaml",
+      "testdata/ok/issue-30.yaml",
+      "testdata/ok/issue-31.yaml",
+      "testdata/ok/issue-312_expression_in_env_var.yaml",
+      "testdata/ok/issue-355-shellcheck-sc2043.yaml",
+      "testdata/ok/issue-384_narrow-logical-op.yaml",
+      "testdata/ok/issue-402-expression-in-services.yaml",
+      "testdata/ok/issue-409-shellcheck-default-shell.yaml",
+      "testdata/ok/issue-412_runner_environment_prop.yaml",
+      "testdata/ok/issue-414_expression_in_matrix_exclude.yaml",
+      "testdata/ok/issue-45.yaml",
+      "testdata/ok/issue-495_with_args.yaml",
+      "testdata/ok/issue-523_matrix_superset.yaml",
+      "testdata/ok/issue-53-shellcheck-sc2154.yaml",
+      "testdata/ok/issue-573_shellcheck_SC2153.yaml",
+      "testdata/ok/issue-590-expression-at-credentials.yaml",
+      "testdata/ok/issue-66.yaml",
+      "testdata/ok/issue-67.yaml",
+      "testdata/ok/issue-87.yaml",
+      "testdata/ok/matrix_exclude_match_to_expr.yaml",
+      "testdata/ok/matrix_expression_in_exclude.yaml",
+      "testdata/ok/matrix_in_array_at_runs_on.yaml",
+      "testdata/ok/merge_group_destroyed.yaml",
+      "testdata/ok/minimal.yaml",
+      "testdata/ok/mixed_trigger_secrets.yaml",
+      "testdata/ok/multi_labels_no_conflict.yaml",
+      "testdata/ok/nested_workflow_call.yaml",
+      "testdata/ok/no_description_workflow_call.yaml",
+      "testdata/ok/no_local_action_found.yaml",
+      "testdata/ok/operator_outside_expr.yaml",
+      "testdata/ok/outputs_in_environment_url.yaml",
+      "testdata/ok/parallel_step_refs.yaml",
+      "testdata/ok/parallel_steps.yaml",
+      "testdata/ok/permissions.yaml",
+      "testdata/ok/pyflakes_python_shell.yaml",
+      "testdata/ok/reusable_workflow_inherit_secrets.yaml",
+      "testdata/ok/run_name.yaml",
+      "testdata/ok/schedule_timezone.yaml",
+      "testdata/ok/self_repository_uses.yaml",
+      "testdata/ok/shell_name_case_insensitive.yaml",
+      "testdata/ok/shellcheck_detect_shell_from_runner.yaml",
+      "testdata/ok/shellcheck_job_default_shell.yaml",
+      "testdata/ok/shellcheck_step_shell.yaml",
+      "testdata/ok/shellcheck_workflow_default_shell.yaml",
+      "testdata/ok/skip_inputs.yaml",
+      "testdata/ok/snapshot_image_name_only.yaml",
+      "testdata/ok/snapshot_name_and_version.yaml",
+      "testdata/ok/special_function_availability.yaml",
+      "testdata/ok/untrusted_inputs.yaml",
+      "testdata/ok/using_reusable_workflow_call_outputs.yaml",
+      "testdata/ok/valid_comparisons.yaml",
+      "testdata/ok/variables.yaml",
+      "testdata/ok/workflow_call_event.yaml",
+      "testdata/ok/workflow_call_job_result.yaml",
+      "testdata/ok/workflow_call_job.yaml",
+      "testdata/ok/workflow_call_outputs_sema.yaml",
+      "testdata/ok/workflow_call_outputs.yaml",
+      "testdata/ok/workflow_call_with_strategy.yaml",
+      "testdata/ok/workflow_dispatch_25_inputs.yaml",
+      "testdata/ok/workflow_dispatch_input_types.yaml",
+      "testdata/ok/workflow_dispatch_upper_case_inputs.yaml",
+      "testdata/projects/action_metadata_expressions/workflows/test.yaml",
+      "testdata/projects/broken_local_action/workflows/test.yaml",
+      "testdata/projects/broken_reusable_workflow/reusable/broken_input.yaml",
+      "testdata/projects/broken_reusable_workflow/reusable/broken_secrets.yaml",
+      "testdata/projects/broken_reusable_workflow/reusable/broken.yaml",
+      "testdata/projects/broken_reusable_workflow/reusable/no_hook.yaml",
+      "testdata/projects/broken_reusable_workflow/reusable/no_on.yaml",
+      "testdata/projects/broken_reusable_workflow/workflows/test.yaml",
+      "testdata/projects/caller_callee_permissions/workflows/reusable.yaml",
+      "testdata/projects/caller_callee_permissions/workflows/test.yaml",
+      "testdata/projects/caller_callee_permissions_permissive/workflows/reusable.yaml",
+      "testdata/projects/caller_callee_permissions_permissive/workflows/test.yaml",
+      "testdata/projects/composite_action_context/workflows/test.yaml",
+      "testdata/projects/composite_action_steps/workflows/test.yaml",
+      "testdata/projects/config_secrets/workflows/mixed_trigger.yaml",
+      "testdata/projects/config_secrets/workflows/reusable.yaml",
+      "testdata/projects/config_secrets/workflows/test.yaml",
+      "testdata/projects/config_secrets_empty/workflows/test.yaml",
+      "testdata/projects/config_variables/workflows/test.yaml",
+      "testdata/projects/deprecated_inputs/workflows/test.yaml",
+      "testdata/projects/docker_specific_inputs/workflows/test.yaml",
+      "testdata/projects/example_inputs_secrets_in_workflow_call/.github/workflows/reusable.yaml",
+      "testdata/projects/example_inputs_secrets_in_workflow_call/workflows/test.yaml",
+      "testdata/projects/example_workflow_call_outputs_downstream_jobs/.github/workflows/get-build-info.yaml",
+      "testdata/projects/example_workflow_call_outputs_downstream_jobs/workflows/test.yaml",
+      "testdata/projects/issue-136/workflows/reusable.yaml",
+      "testdata/projects/issue-136/workflows/test.yaml",
+      "testdata/projects/issue173/workflows/workflow1.yaml",
+      "testdata/projects/issue173/workflows/workflow2.yaml",
+      "testdata/projects/issue550_args_input/workflows/test.yaml",
+      "testdata/projects/local_action_branding/workflows/test.yaml",
+      "testdata/projects/local_action_case_insensitive/workflows/test.yaml",
+      "testdata/projects/local_action_empty/workflows/test.yaml",
+      "testdata/projects/local_action_invalid/workflows/test.yaml",
+      "testdata/projects/local_action_invalid_runners/workflows/test.yaml",
+      "testdata/projects/local_action_yaml_1.1_boolean/workflows/test.yaml",
+      "testdata/projects/local_composite_action/workflows/test.yaml",
+      "testdata/projects/local_docker_action/workflows/test.yaml",
+      "testdata/projects/local_javascript_action/workflows/test.yaml",
+      "testdata/projects/paths_config/workflows/bar.yaml",
+      "testdata/projects/paths_config/workflows/foo.yaml",
+      "testdata/projects/paths_config/workflows/nested/piyo.yaml",
+      "testdata/projects/recursive_workflow_call/workflows/recursive.yaml",
+      "testdata/projects/require_commit_hash/workflows/docker.yaml",
+      "testdata/projects/require_commit_hash/workflows/test.yaml",
+      "testdata/projects/require_job_timeout/workflows/reusable.yaml",
+      "testdata/projects/require_job_timeout/workflows/test.yaml",
+      "testdata/projects/require_job_timeout_disabled/workflows/test.yaml",
+      "testdata/projects/required_actions/reusable/noop.yaml",
+      "testdata/projects/required_actions/workflows/call.yaml",
+      "testdata/projects/required_actions/workflows/expression.yaml",
+      "testdata/projects/required_actions/workflows/missing.yaml",
+      "testdata/projects/required_actions/workflows/nested.yaml",
+      "testdata/projects/required_actions/workflows/ref_mismatch.yaml",
+      "testdata/projects/self_repository_uses_root_action/workflows/test.yaml",
+      "testdata/projects/user_defined_runner_label/workflows/test.yaml",
+      "testdata/projects/workflow_call_inherit_secrets/workflows/reusable.yaml",
+      "testdata/projects/workflow_call_inherit_secrets/workflows/test.yaml",
+      "testdata/projects/workflow_call_input_type_check/workflows/reusable.yaml",
+      "testdata/projects/workflow_call_input_type_check/workflows/test.yaml",
+      "testdata/projects/workflow_call_missing_required/workflows/reusable.yaml",
+      "testdata/projects/workflow_call_missing_required/workflows/test.yaml",
+      "testdata/projects/workflow_call_not_found/workflows/test.yaml",
+      "testdata/projects/workflow_call_ok/workflows/empty1.yaml",
+      "testdata/projects/workflow_call_ok/workflows/empty2.yaml",
+      "testdata/projects/workflow_call_ok/workflows/empty3.yaml",
+      "testdata/projects/workflow_call_ok/workflows/reusable_all_optional.yaml",
+      "testdata/projects/workflow_call_ok/workflows/reusable_all_required.yaml",
+      "testdata/projects/workflow_call_ok/workflows/test.yaml",
+      "testdata/projects/workflow_call_undefined/workflows/empty_reusable.yaml",
+      "testdata/projects/workflow_call_undefined/workflows/reusable.yaml",
+      "testdata/projects/workflow_call_undefined/workflows/test.yaml",
+      "testdata/projects/workflow_call_upper_case/reusable/lower.yaml",
+      "testdata/projects/workflow_call_upper_case/reusable/upper.yaml",
+      "testdata/projects/workflow_call_upper_case/workflows/missing.yaml",
+      "testdata/projects/workflow_call_upper_case/workflows/ok_lower.yaml",
+      "testdata/projects/workflow_call_upper_case/workflows/ok_upper.yaml",
+      "testdata/projects/workflow_call_upper_case/workflows/output.yaml",
+      "testdata/projects/workflow_call_upper_case/workflows/undefined.yaml",
+      "testdata/projects/yaml_anchor_in_action/workflows/test.yaml",
+      "testdata/reusable_workflow_metadata/broken_inputs.yaml",
+      "testdata/reusable_workflow_metadata/broken_secrets.yaml",
+      "testdata/reusable_workflow_metadata/broken.yaml",
+      "testdata/reusable_workflow_metadata/no_hook.yaml",
+      "testdata/reusable_workflow_metadata/no_on.yaml",
+      "testdata/reusable_workflow_metadata/ok.yaml",
+      "testdata/reusable_workflow_metadata/permissions.yaml",
+      "testdata/reusable_workflow_metadata/recursive_alias.yaml",
+      "testdata/reusable_workflow_metadata/unused_anchor.yaml"
+    ],
+    "excludedYaml": [
+      {
+        "path": "testdata/action_metadata/action-yaml/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/action-yml/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/branding/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/broken/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/composite/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/deprecated/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/docker/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/empty/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/input-duplicate/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/node24/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/output-duplicate/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata/uppercase/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/action_metadata_lighthouse.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/broken.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/ok.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/err/.github/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/err/.github/workflows/test.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/none/.github/workflows/test.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/ok/.github/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/ok/.github/workflows/test.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/yml/.github/actionlint.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/config/projects/yml/.github/workflows/test.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/err/.github/workflows/called-workflow.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/examples/.github/actions/my-action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/examples/.github/actions/my-action-with-output/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/examples/.github/actions/my-invalid-action/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/ok/.github/workflows/reusable.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/action_metadata_expressions/composite/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/action_metadata_expressions/docker/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/action_metadata_expressions/javascript/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/broken_local_action/action/broken_input/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/broken_local_action/action/broken_output/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/broken_local_action/action/duplicate_input/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/broken_local_action/action/duplicate_output/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/broken_local_action/action/multiple_unmarshal_errors/action.yml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/caller_callee_permissions_permissive/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/composite_action_context/invalid/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/composite_action_context/ok/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/composite_action_steps/invalid_steps/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/composite_action_steps/ok/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/config_secrets/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/config_secrets_empty/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/config_variables/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/deprecated_inputs/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/docker_specific_inputs/action_all/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/docker_specific_inputs/action_args/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/docker_specific_inputs/action_entrypoint/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/docker_specific_inputs/action_none/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/issue173/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/issue550_args_input/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_branding/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_case_insensitive/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_empty/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid/branding/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid/empty_deprecation_message/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid/no_desc/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid/no_name/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid/unknown_key/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/invalid_node_version/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/missing_runs/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/missing_using/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/node12/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/old_node/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_invalid_runners/unknown_runner/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_action_yaml_1.1_boolean/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_composite_action/all_invalid_keys/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_composite_action/missing_steps/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_composite_action/ok/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/all_invalid_keys/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/invalid_dockerfile/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/missing_files/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/missing_image/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_all_keys/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_docker_docker.io/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_docker_ghcr.io/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_dockerfile/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_dockerfile_subdir/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_docker_action/ok_registry/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/all_invalid_keys/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/invalid_if_sections/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/missing_files/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/missing_main/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/ok/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/local_javascript_action/ok_all_optional/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/paths_config/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/require_commit_hash/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/require_job_timeout/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/require_job_timeout_disabled/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/required_actions/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/self_repository_uses_root_action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/user_defined_runner_label/actionlint.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      },
+      {
+        "path": "testdata/projects/yaml_anchor_in_action/action/action.yaml",
+        "reason": "Outside known workflow input directories (includes action metadata/configuration)"
+      }
+    ],
+    "archivesNotExpanded": [
+      "testdata/realworld/dataset.zip"
+    ],
+    "method": "Direct YAML children of ok, err, examples, bench, format and reusable_workflow_metadata; workflows/reusable descendants of projects and find_project. Hidden directories included. Archives are not expanded.",
+    "executedWorkflowCount": 0
+  },
+  "scope": [
+    "Identical UTF-8 text and logical filename are sent through stdin in the same working directory.",
+    "Every diagnostic is compared without filtering by rule, suppressing findings, or expected-mismatch exemptions.",
+    "Only message, filepath, line, column and kind are shared API fields. Full Go snippet/end_column and both raw outputs are preserved separately.",
+    "Shellcheck and Pyflakes are disabled in the reference. External linters and their Windows subprocess behavior remain untested.",
+    "One custom-runner configuration probe compares Go -config-file with Rust --config-file. Unsupported configuration produces a visible mismatch.",
+    "Corpus inputs are isolated text comparisons. Automatic project/config discovery, local actions/reusable workflow resolution, file traversal and Go library consumers are not validated.",
+    "Existing Go tests, source inputs and expected .out files are not modified. This report does not execute Go unit tests or reproduce their project-aware setup.",
+    "Cold process elapsed times are observations including startup, not performance, memory or package-size claims."
+  ],
+  "summary": {
+    "total": 12,
+    "compatible": 8,
+    "mismatches": 4,
+    "outputFailures": 1,
+    "rawOutputCompatible": 0,
+    "complete": false,
+    "supported": [
+      "UTF-8 byte offsets",
+      "YAML anchors and aliases with bounded traversal and recursion diagnostics",
+      "YAML syntax parsing with native parser diagnostics",
+      "builtin function names and argument counts",
+      "case() argument parity",
+      "expression lexing and precedence parsing",
+      "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+      "global context names",
+      "implicit expressions in job and step if conditions",
+      "plain, quoted, literal, and folded YAML scalars",
+      "single quoted strings with doubled quote escapes and embedded delimiters"
+    ],
+    "unsupported": [
+      "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+      "Unicode template-prefix columns preserve Go byte-offset quirks",
+      "action metadata, reusable workflows, and cross-file validation",
+      "complete workflow schema, field-specific expression availability, and type rules",
+      "configuration variable and secret declarations",
+      "context and special function availability at individual workflow keys",
+      "exact Go YAML parser error wording and YAML tag semantics",
+      "expression type inference and operand or argument type validation",
+      "external shellcheck/pyflakes and Windows subprocess compatibility",
+      "format() placeholder validation and fromJSON() JSON validation",
+      "multiple YAML documents and YAML merge-key semantics",
+      "native JavaScript NAPI-RS and Python PyO3 bindings",
+      "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+      "project/configuration discovery and policy rules",
+      "source-exact expression locations after YAML escapes, folding, and multiline content",
+      "untrusted input and constant expression checks"
+    ],
+    "elapsedMs": 2895.469,
+    "goElapsedMs": 1103.72,
+    "rustElapsedMs": 909.62
+  },
+  "results": [
+    {
+      "id": "bounded/clean.yml",
+      "focus": [
+        "workflow",
+        "valid-expression"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\clean.yml",
+      "sourceSha256": "194e6af8c8d777ae80e198035a7a4cca5c10fe8fc601881b9049279a1eccf5eb",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/clean.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/clean.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "[]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 100.66,
+        "diagnostics": [],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 78.919,
+        "diagnostics": [],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/expression-syntax.yml",
+      "focus": [
+        "expression-syntax"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\expression-syntax.yml",
+      "sourceSha256": "11515487217b4225f60add2a472361f8fd4d84fc7a6d6c2ce4a6abbfafae1ce1",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/expression-syntax.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/expression-syntax.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"unexpected end of input while parsing variable access, function call, null, bool, int, float or string. expecting \\\"IDENT\\\", \\\"(\\\", \\\"INTEGER\\\", \\\"FLOAT\\\", \\\"STRING\\\"\",\"filepath\":\"bounded/expression-syntax.yml\",\"line\":9,\"column\":37,\"kind\":\"expression\",\"snippet\":\"          BROKEN: ${{ github.ref == }}\\n                                    ^~\",\"end_column\":38}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 92.047,
+        "diagnostics": [
+          {
+            "message": "unexpected end of input while parsing variable access, function call, null, bool, int, float or string. expecting \"IDENT\", \"(\", \"INTEGER\", \"FLOAT\", \"STRING\"",
+            "filepath": "bounded/expression-syntax.yml",
+            "line": 9,
+            "column": 37,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"unexpected end of input while parsing variable access, function call, null, bool, int, float or string. expecting \\\"IDENT\\\", \\\"(\\\", \\\"INTEGER\\\", \\\"FLOAT\\\", \\\"STRING\\\"\",\"filepath\":\"bounded/expression-syntax.yml\",\"line\":9,\"column\":37,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 75.078,
+        "diagnostics": [
+          {
+            "message": "unexpected end of input while parsing variable access, function call, null, bool, int, float or string. expecting \"IDENT\", \"(\", \"INTEGER\", \"FLOAT\", \"STRING\"",
+            "filepath": "bounded/expression-syntax.yml",
+            "line": 9,
+            "column": 37,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/unknown-context.yml",
+      "focus": [
+        "expression-semantics",
+        "unknown-context"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unknown-context.yml",
+      "sourceSha256": "54ba19ebfa5e1547eb3753616b72139fb70a0471204a8a141bcd6e28c08d0961",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/unknown-context.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/unknown-context.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/unknown-context.yml\",\"line\":9,\"column\":22,\"kind\":\"expression\",\"snippet\":\"          VALUE: ${{ imaginary.ref }}\\n                     ^~~~~~~~~~~~~\",\"end_column\":34}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 88.743,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/unknown-context.yml",
+            "line": 9,
+            "column": 22,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/unknown-context.yml\",\"line\":9,\"column\":22,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 81.671,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/unknown-context.yml",
+            "line": 9,
+            "column": 22,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/unknown-function.yml",
+      "focus": [
+        "expression-semantics",
+        "unknown-function"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unknown-function.yml",
+      "sourceSha256": "688f91867777b9de013cb85c59dd991d611d2c7a21db18d4344774c7697d6b09",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/unknown-function.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/unknown-function.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"undefined function \\\"imaginaryFunction\\\". available functions are \\\"always\\\", \\\"cancelled\\\", \\\"case\\\", \\\"contains\\\", \\\"endswith\\\", \\\"failure\\\", \\\"format\\\", \\\"fromjson\\\", \\\"hashfiles\\\", \\\"join\\\", \\\"startswith\\\", \\\"success\\\", \\\"tojson\\\"\",\"filepath\":\"bounded/unknown-function.yml\",\"line\":9,\"column\":22,\"kind\":\"expression\",\"snippet\":\"          VALUE: ${{ imaginaryFunction('hello') }}\\n                     ^~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":47}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 83.936,
+        "diagnostics": [
+          {
+            "message": "undefined function \"imaginaryFunction\". available functions are \"always\", \"cancelled\", \"case\", \"contains\", \"endswith\", \"failure\", \"format\", \"fromjson\", \"hashfiles\", \"join\", \"startswith\", \"success\", \"tojson\"",
+            "filepath": "bounded/unknown-function.yml",
+            "line": 9,
+            "column": 22,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"undefined function \\\"imaginaryFunction\\\". available functions are \\\"always\\\", \\\"cancelled\\\", \\\"case\\\", \\\"contains\\\", \\\"endswith\\\", \\\"failure\\\", \\\"format\\\", \\\"fromjson\\\", \\\"hashfiles\\\", \\\"join\\\", \\\"startswith\\\", \\\"success\\\", \\\"tojson\\\"\",\"filepath\":\"bounded/unknown-function.yml\",\"line\":9,\"column\":22,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 71.596,
+        "diagnostics": [
+          {
+            "message": "undefined function \"imaginaryFunction\". available functions are \"always\", \"cancelled\", \"case\", \"contains\", \"endswith\", \"failure\", \"format\", \"fromjson\", \"hashfiles\", \"join\", \"startswith\", \"success\", \"tojson\"",
+            "filepath": "bounded/unknown-function.yml",
+            "line": 9,
+            "column": 22,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/quoted-delimiter.yml",
+      "focus": [
+        "quoted-delimiter",
+        "escaped-quote"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\quoted-delimiter.yml",
+      "sourceSha256": "8d29c554f87a3d12d55fddbb9e87c0f5262d32bd624bcb36b9ceca99b2816e9d",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/quoted-delimiter.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/quoted-delimiter.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "[]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 80.67,
+        "diagnostics": [],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 70.327,
+        "diagnostics": [],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/unicode-position.yml",
+      "focus": [
+        "unicode-position"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unicode-position.yml",
+      "sourceSha256": "b7b2c80e0134da21f24521d26a976e4ea4872d8ecdebc674c005d9e5bf52cd91",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/unicode-position.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/unicode-position.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/unicode-position.yml\",\"line\":9,\"column\":34,\"kind\":\"expression\",\"snippet\":\"          VALUE: \\\"café 🦀 ${{ imaginary.ref }}\\\"\\n                                  ^~~~~~~~~\",\"end_column\":42}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 91.05,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/unicode-position.yml",
+            "line": 9,
+            "column": 34,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/unicode-position.yml\",\"line\":9,\"column\":34,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 78.546,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/unicode-position.yml",
+            "line": 9,
+            "column": 34,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/anchors.yml",
+      "focus": [
+        "yaml-anchor",
+        "yaml-alias"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\anchors.yml",
+      "sourceSha256": "987bb07a15dd5b2cda496a146ab3895683362b84098809513e175fb9e7953bb2",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/anchors.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/anchors.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/anchors.yml\",\"line\":7,\"column\":18,\"kind\":\"expression\",\"snippet\":\"      VALUE: ${{ imaginary.ref }}\\n                 ^~~~~~~~~~~~~\",\"end_column\":30}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 107.97,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/anchors.yml",
+            "line": 7,
+            "column": 18,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/anchors.yml\",\"line\":7,\"column\":18,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 92.247,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/anchors.yml",
+            "line": 7,
+            "column": 18,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/malformed-yaml.yml",
+      "focus": [
+        "yaml-syntax"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\malformed-yaml.yml",
+      "sourceSha256": "eb601c214f1d66102a9011415ef18a2290b9f557da48d6417b605b7b871ea9c5",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/malformed-yaml.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/malformed-yaml.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"could not parse as YAML: did not find expected ',' or ']'\",\"filepath\":\"bounded/malformed-yaml.yml\",\"line\":6,\"column\":10,\"kind\":\"syntax-check\",\"snippet\":\"    steps:\\n         ^\",\"end_column\":10}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 85.938,
+        "diagnostics": [
+          {
+            "message": "could not parse as YAML: did not find expected ',' or ']'",
+            "filepath": "bounded/malformed-yaml.yml",
+            "line": 6,
+            "column": 10,
+            "kind": "syntax-check"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"could not parse as YAML: illegal placement of ':' indicator\",\"filepath\":\"bounded/malformed-yaml.yml\",\"line\":6,\"column\":10,\"kind\":\"syntax-check\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 71.704,
+        "diagnostics": [
+          {
+            "message": "could not parse as YAML: illegal placement of ':' indicator",
+            "filepath": "bounded/malformed-yaml.yml",
+            "line": 6,
+            "column": 10,
+            "kind": "syntax-check"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": false,
+        "diagnosticsEqual": false,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": [
+          "Diagnostics differ (including order and all five shared fields)"
+        ]
+      }
+    },
+    {
+      "id": "bounded/multiline.yml",
+      "focus": [
+        "block-scalar",
+        "multiline-position"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\multiline.yml",
+      "sourceSha256": "ecb287d99a9c6a63cdd67c874394cfdb9b06f8cfbbfd7ba84697bdc647057137",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/multiline.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/multiline.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/multiline.yml\",\"line\":7,\"column\":35,\"kind\":\"expression\",\"snippet\":\"      - run: |\",\"end_column\":35},{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/multiline.yml\",\"line\":12,\"column\":30,\"kind\":\"expression\",\"snippet\":\"          FOLDED: \\u003e-\",\"end_column\":30}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 109.327,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/multiline.yml",
+            "line": 7,
+            "column": 35,
+            "kind": "expression"
+          },
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/multiline.yml",
+            "line": 12,
+            "column": 30,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/multiline.yml\",\"line\":7,\"column\":35,\"kind\":\"expression\"},{\"message\":\"undefined variable \\\"imaginary\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"bounded/multiline.yml\",\"line\":12,\"column\":30,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 72.055,
+        "diagnostics": [
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/multiline.yml",
+            "line": 7,
+            "column": 35,
+            "kind": "expression"
+          },
+          {
+            "message": "undefined variable \"imaginary\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+            "filepath": "bounded/multiline.yml",
+            "line": 12,
+            "column": 30,
+            "kind": "expression"
+          }
+        ],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": true,
+        "diagnosticsEqual": true,
+        "exitCodesEqual": true,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": []
+      }
+    },
+    {
+      "id": "bounded/type-error.yml",
+      "focus": [
+        "expression-type-check"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\type-error.yml",
+      "sourceSha256": "533c8c070d51b05b6dce20474b58903c73997b1297f4c2456dcafd64bfeba1ea",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/type-error.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/type-error.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"number of arguments is wrong. function \\\"join(array\\u003cstring\\u003e) -\\u003e string\\\" takes 1 parameters but 2 arguments are given\",\"filepath\":\"bounded/type-error.yml\",\"line\":9,\"column\":22,\"kind\":\"expression\",\"snippet\":\"          VALUE: ${{ join(true, ',') }}\\n                     ^~~~~~~~~~\",\"end_column\":31},{\"message\":\"1st argument of function call is not assignable. \\\"bool\\\" cannot be assigned to \\\"array\\u003cstring\\u003e\\\". called function type is \\\"join(array\\u003cstring\\u003e, string) -\\u003e string\\\"\",\"filepath\":\"bounded/type-error.yml\",\"line\":9,\"column\":27,\"kind\":\"expression\",\"snippet\":\"          VALUE: ${{ join(true, ',') }}\\n                          ^~~~~\",\"end_column\":31}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 81.62,
+        "diagnostics": [
+          {
+            "message": "number of arguments is wrong. function \"join(array<string>) -> string\" takes 1 parameters but 2 arguments are given",
+            "filepath": "bounded/type-error.yml",
+            "line": 9,
+            "column": 22,
+            "kind": "expression"
+          },
+          {
+            "message": "1st argument of function call is not assignable. \"bool\" cannot be assigned to \"array<string>\". called function type is \"join(array<string>, string) -> string\"",
+            "filepath": "bounded/type-error.yml",
+            "line": 9,
+            "column": 27,
+            "kind": "expression"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 71.665,
+        "diagnostics": [],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": false,
+        "diagnosticsEqual": false,
+        "exitCodesEqual": false,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": [
+          "Diagnostics differ (including order and all five shared fields)",
+          "Exit codes differ: Go 1, Rust 0"
+        ]
+      }
+    },
+    {
+      "id": "bounded/unsupported-runner.yml",
+      "focus": [
+        "runner-label-rule",
+        "unsupported-functionality-visible"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unsupported-runner.yml",
+      "sourceSha256": "f06d6b0e9f4bcdaf8ee7941d32d12f6fa87abaceb1363dbd266af8d755cdfc93",
+      "configPath": null,
+      "configSha256": null,
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/unsupported-runner.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/unsupported-runner.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 1,
+        "signal": null,
+        "stdout": "[{\"message\":\"label \\\"this-runner-does-not-exist\\\" is unknown. available labels are \\\"windows-latest\\\", \\\"windows-latest-8-cores\\\", \\\"windows-2025\\\", \\\"windows-2025-vs2026\\\", \\\"windows-2022\\\", \\\"windows-11-arm\\\", \\\"windows-11-vs2026-arm\\\", \\\"ubuntu-slim\\\", \\\"ubuntu-latest\\\", \\\"ubuntu-latest-4-cores\\\", \\\"ubuntu-latest-8-cores\\\", \\\"ubuntu-latest-16-cores\\\", \\\"ubuntu-26.04\\\", \\\"ubuntu-26.04-arm\\\", \\\"ubuntu-24.04\\\", \\\"ubuntu-24.04-arm\\\", \\\"ubuntu-22.04\\\", \\\"ubuntu-22.04-arm\\\", \\\"xcode-27\\\", \\\"xcode-27-xlarge\\\", \\\"macos-latest\\\", \\\"macos-latest-xlarge\\\", \\\"macos-latest-large\\\", \\\"macos-26-intel\\\", \\\"macos-26-xlarge\\\", \\\"macos-26-large\\\", \\\"macos-26\\\", \\\"macos-15-intel\\\", \\\"macos-15-xlarge\\\", \\\"macos-15-large\\\", \\\"macos-15\\\", \\\"macos-14-xlarge\\\", \\\"macos-14-large\\\", \\\"macos-14\\\", \\\"self-hosted\\\", \\\"x64\\\", \\\"arm\\\", \\\"arm64\\\", \\\"linux\\\", \\\"macos\\\", \\\"windows\\\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file\",\"filepath\":\"bounded/unsupported-runner.yml\",\"line\":5,\"column\":14,\"kind\":\"runner-label\",\"snippet\":\"    runs-on: this-runner-does-not-exist\\n             ^~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":39}]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 93.224,
+        "diagnostics": [
+          {
+            "message": "label \"this-runner-does-not-exist\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2025-vs2026\", \"windows-2022\", \"windows-11-arm\", \"windows-11-vs2026-arm\", \"ubuntu-slim\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-16-cores\", \"ubuntu-26.04\", \"ubuntu-26.04-arm\", \"ubuntu-24.04\", \"ubuntu-24.04-arm\", \"ubuntu-22.04\", \"ubuntu-22.04-arm\", \"xcode-27\", \"xcode-27-xlarge\", \"macos-latest\", \"macos-latest-xlarge\", \"macos-latest-large\", \"macos-26-intel\", \"macos-26-xlarge\", \"macos-26-large\", \"macos-26\", \"macos-15-intel\", \"macos-15-xlarge\", \"macos-15-large\", \"macos-15\", \"macos-14-xlarge\", \"macos-14-large\", \"macos-14\", \"self-hosted\", \"x64\", \"arm\", \"arm64\", \"linux\", \"macos\", \"windows\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file",
+            "filepath": "bounded/unsupported-runner.yml",
+            "line": 5,
+            "column": 14,
+            "kind": "runner-label"
+          }
+        ],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 72.319,
+        "diagnostics": [],
+        "coverage": {
+          "complete": false,
+          "supported": [
+            "expression lexing and precedence parsing",
+            "single quoted strings with doubled quote escapes and embedded delimiters",
+            "UTF-8 byte offsets",
+            "global context names",
+            "builtin function names and argument counts",
+            "case() argument parity",
+            "YAML syntax parsing with native parser diagnostics",
+            "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+            "implicit expressions in job and step if conditions",
+            "plain, quoted, literal, and folded YAML scalars",
+            "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+          ],
+          "unsupported": [
+            "expression type inference and operand or argument type validation",
+            "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+            "context and special function availability at individual workflow keys",
+            "format() placeholder validation and fromJSON() JSON validation",
+            "configuration variable and secret declarations",
+            "untrusted input and constant expression checks",
+            "complete workflow schema, field-specific expression availability, and type rules",
+            "exact Go YAML parser error wording and YAML tag semantics",
+            "multiple YAML documents and YAML merge-key semantics",
+            "source-exact expression locations after YAML escapes, folding, and multiline content",
+            "Unicode template-prefix columns preserve Go byte-offset quirks",
+            "project/configuration discovery and policy rules",
+            "action metadata, reusable workflows, and cross-file validation",
+            "external shellcheck/pyflakes and Windows subprocess compatibility",
+            "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+            "native JavaScript NAPI-RS and Python PyO3 bindings"
+          ]
+        },
+        "outputError": null
+      },
+      "comparison": {
+        "compatible": false,
+        "diagnosticsEqual": false,
+        "exitCodesEqual": false,
+        "stderrEqual": true,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": [
+          "Diagnostics differ (including order and all five shared fields)",
+          "Exit codes differ: Go 1, Rust 0"
+        ]
+      }
+    },
+    {
+      "id": "bounded/configured-runner",
+      "focus": [
+        "configuration",
+        "unsupported-functionality-visible"
+      ],
+      "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\unsupported-runner.yml",
+      "sourceSha256": "f06d6b0e9f4bcdaf8ee7941d32d12f6fa87abaceb1363dbd266af8d755cdfc93",
+      "configPath": "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+      "configSha256": "5b0d3af85f2dae02cebbf765bb750b9f5e77726fde1eb16714a95e7c149f65dc",
+      "commands": {
+        "go": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+          "-format",
+          "{{json .}}",
+          "-shellcheck=",
+          "-pyflakes=",
+          "-stdin-filename",
+          "bounded/configured-runner",
+          "-config-file",
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+          "-"
+        ],
+        "rust": [
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+          "--format",
+          "json",
+          "--stdin-filename",
+          "bounded/configured-runner",
+          "--config-file",
+          "C:\\Users\\kjanat\\Projects\\actionlint-rs\\tests\\fixtures\\custom-runner.config.yml",
+          "-"
+        ]
+      },
+      "go": {
+        "exitCode": 0,
+        "signal": null,
+        "stdout": "[]\n",
+        "stderr": "",
+        "processError": null,
+        "elapsedMs": 88.535,
+        "diagnostics": [],
+        "coverage": null,
+        "outputError": null
+      },
+      "rust": {
+        "exitCode": 2,
+        "signal": null,
+        "stdout": "",
+        "stderr": "actionlint-rs: unsupported option: --config-file\n",
+        "processError": null,
+        "elapsedMs": 73.493,
+        "diagnostics": null,
+        "coverage": null,
+        "outputError": "Unexpected end of JSON input"
+      },
+      "comparison": {
+        "compatible": false,
+        "diagnosticsEqual": false,
+        "exitCodesEqual": false,
+        "stderrEqual": false,
+        "rawStdoutEqual": false,
+        "rawOutputCompatible": false,
+        "reasons": [
+          "Rust output error: Unexpected end of JSON input",
+          "Exit codes differ: Go 0, Rust 2",
+          "Stderr differs"
+        ]
+      }
+    }
+  ]
+}

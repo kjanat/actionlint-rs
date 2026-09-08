@@ -1,0 +1,126 @@
+{
+  "id": "testdata/err/deprecated_workflow_commands.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\deprecated_workflow_commands.yaml",
+  "sourceSha256": "eb07ca3bc7d3911101bb9d6149484860d93015278289e80644bc554915742773",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/deprecated_workflow_commands.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/deprecated_workflow_commands.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"workflow command \\\"set-output\\\" was deprecated. use `echo \\\"{name}={value}\\\" \\u003e\\u003e $GITHUB_OUTPUT` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions\",\"filepath\":\"testdata/err/deprecated_workflow_commands.yaml\",\"line\":8,\"column\":14,\"kind\":\"deprecated-commands\",\"snippet\":\"      - run: echo '::set-output name=foo::bar'\\n             ^~~~\",\"end_column\":17},{\"message\":\"workflow command \\\"save-state\\\" was deprecated. use `echo \\\"{name}={value}\\\" \\u003e\\u003e $GITHUB_STATE` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions\",\"filepath\":\"testdata/err/deprecated_workflow_commands.yaml\",\"line\":9,\"column\":14,\"kind\":\"deprecated-commands\",\"snippet\":\"      - run: echo '::save-state name=foo::bar'\\n             ^~~~\",\"end_column\":17},{\"message\":\"workflow command \\\"set-env\\\" was deprecated. use `echo \\\"{name}={value}\\\" \\u003e\\u003e $GITHUB_ENV` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions\",\"filepath\":\"testdata/err/deprecated_workflow_commands.yaml\",\"line\":10,\"column\":14,\"kind\":\"deprecated-commands\",\"snippet\":\"      - run: echo '::set-env name=foo::bar'\\n             ^~~~\",\"end_column\":17},{\"message\":\"workflow command \\\"add-path\\\" was deprecated. use `echo \\\"{path}\\\" \\u003e\\u003e $GITHUB_PATH` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions\",\"filepath\":\"testdata/err/deprecated_workflow_commands.yaml\",\"line\":11,\"column\":14,\"kind\":\"deprecated-commands\",\"snippet\":\"      - run: echo '::add-path::/path/to/foo'\\n             ^~~~\",\"end_column\":17}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 88.278,
+    "diagnostics": [
+      {
+        "message": "workflow command \"set-output\" was deprecated. use `echo \"{name}={value}\" >> $GITHUB_OUTPUT` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions",
+        "filepath": "testdata/err/deprecated_workflow_commands.yaml",
+        "line": 8,
+        "column": 14,
+        "kind": "deprecated-commands"
+      },
+      {
+        "message": "workflow command \"save-state\" was deprecated. use `echo \"{name}={value}\" >> $GITHUB_STATE` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions",
+        "filepath": "testdata/err/deprecated_workflow_commands.yaml",
+        "line": 9,
+        "column": 14,
+        "kind": "deprecated-commands"
+      },
+      {
+        "message": "workflow command \"set-env\" was deprecated. use `echo \"{name}={value}\" >> $GITHUB_ENV` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions",
+        "filepath": "testdata/err/deprecated_workflow_commands.yaml",
+        "line": 10,
+        "column": 14,
+        "kind": "deprecated-commands"
+      },
+      {
+        "message": "workflow command \"add-path\" was deprecated. use `echo \"{path}\" >> $GITHUB_PATH` instead: https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions",
+        "filepath": "testdata/err/deprecated_workflow_commands.yaml",
+        "line": 11,
+        "column": 14,
+        "kind": "deprecated-commands"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 76.075,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

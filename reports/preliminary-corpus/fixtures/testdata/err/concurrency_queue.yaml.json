@@ -1,0 +1,126 @@
+{
+  "id": "testdata/err/concurrency_queue.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\concurrency_queue.yaml",
+  "sourceSha256": "d9bd9f210f364c22541fd0c6cf2f4a31058a3fcbb6e93c7777611db2b045e064",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/concurrency_queue.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/concurrency_queue.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"invalid value \\\"invalid\\\" for \\\"queue\\\" in \\\"concurrency\\\" section. valid values are \\\"single\\\" and \\\"max\\\"\",\"filepath\":\"testdata/err/concurrency_queue.yaml\",\"line\":5,\"column\":10,\"kind\":\"syntax-check\",\"snippet\":\"  queue: invalid\\n         ^~~~~~~\",\"end_column\":16},{\"message\":\"\\\"queue: max\\\" cannot be combined with \\\"cancel-in-progress: true\\\" in \\\"concurrency\\\" section\",\"filepath\":\"testdata/err/concurrency_queue.yaml\",\"line\":13,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"      queue: max\\n             ^~~\",\"end_column\":16},{\"message\":\"invalid value \\\"${{ vars.QUEUE }}\\\" for \\\"queue\\\" in \\\"concurrency\\\" section. valid values are \\\"single\\\" and \\\"max\\\"\",\"filepath\":\"testdata/err/concurrency_queue.yaml\",\"line\":20,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"      queue: ${{ vars.QUEUE }}\\n             ^~~\",\"end_column\":16},{\"message\":\"invalid value \\\"prefix-${{ vars.QUEUE }}\\\" for \\\"queue\\\" in \\\"concurrency\\\" section. valid values are \\\"single\\\" and \\\"max\\\"\",\"filepath\":\"testdata/err/concurrency_queue.yaml\",\"line\":27,\"column\":14,\"kind\":\"syntax-check\",\"snippet\":\"      queue: prefix-${{ vars.QUEUE }}\\n             ^~~~~~~~~~\",\"end_column\":23}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 81.856,
+    "diagnostics": [
+      {
+        "message": "invalid value \"invalid\" for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\"",
+        "filepath": "testdata/err/concurrency_queue.yaml",
+        "line": 5,
+        "column": 10,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"queue: max\" cannot be combined with \"cancel-in-progress: true\" in \"concurrency\" section",
+        "filepath": "testdata/err/concurrency_queue.yaml",
+        "line": 13,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "invalid value \"${{ vars.QUEUE }}\" for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\"",
+        "filepath": "testdata/err/concurrency_queue.yaml",
+        "line": 20,
+        "column": 14,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "invalid value \"prefix-${{ vars.QUEUE }}\" for \"queue\" in \"concurrency\" section. valid values are \"single\" and \"max\"",
+        "filepath": "testdata/err/concurrency_queue.yaml",
+        "line": 27,
+        "column": 14,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 88.113,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

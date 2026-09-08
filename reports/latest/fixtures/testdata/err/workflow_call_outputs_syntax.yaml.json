@@ -1,0 +1,162 @@
+{
+  "id": "testdata/err/workflow_call_outputs_syntax.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\workflow_call_outputs_syntax.yaml",
+  "sourceSha256": "f191fd8f324bd8ecca4492d01239588dade2cb4dfc52d0873f2205b7ceb96857",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/workflow_call_outputs_syntax.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/workflow_call_outputs_syntax.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"\\\"value\\\" is missing at \\\"missing-value\\\" output of workflow_call event\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":6,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      missing-value:\\n      ^~~~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"\\\"value\\\" is missing at \\\"missing-all\\\" output of workflow_call event\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":8,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      missing-all:\\n      ^~~~~~~~~~~~\",\"end_column\":18},{\"message\":\"unexpected key \\\"unknown-section\\\" for outputs at workflow_call event. expected one of \\\"description\\\", \\\"value\\\"\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":12,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        unknown-section:\\n        ^~~~~~~~~~~~~~~~\",\"end_column\":24},{\"message\":\"key \\\"duplicate-key\\\" is duplicated in \\\"outputs\\\" section. previously defined at line:13,col:7. note that this key is case insensitive\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":16,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      duplicate-key:\\n      ^~~~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"string should not be empty\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":21,\"column\":15,\"kind\":\"syntax-check\",\"snippet\":\"        value:\\n              ^\",\"end_column\":15}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 91.192,
+    "diagnostics": [
+      {
+        "message": "\"value\" is missing at \"missing-value\" output of workflow_call event",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 6,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"value\" is missing at \"missing-all\" output of workflow_call event",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 8,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"unknown-section\" for outputs at workflow_call event. expected one of \"description\", \"value\"",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 12,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "key \"duplicate-key\" is duplicated in \"outputs\" section. previously defined at line:13,col:7. note that this key is case insensitive",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 16,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "string should not be empty",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 21,
+        "column": 15,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[{\"message\":\"undefined variable \\\"jobs\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":5,\"column\":20,\"kind\":\"expression\"},{\"message\":\"undefined variable \\\"jobs\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":11,\"column\":20,\"kind\":\"expression\"},{\"message\":\"undefined variable \\\"jobs\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":15,\"column\":20,\"kind\":\"expression\"},{\"message\":\"undefined variable \\\"jobs\\\". available variables are \\\"env\\\", \\\"github\\\", \\\"inputs\\\", \\\"job\\\", \\\"matrix\\\", \\\"needs\\\", \\\"runner\\\", \\\"secrets\\\", \\\"steps\\\", \\\"strategy\\\", \\\"vars\\\"\",\"filepath\":\"testdata/err/workflow_call_outputs_syntax.yaml\",\"line\":18,\"column\":20,\"kind\":\"expression\"}],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 82.095,
+    "diagnostics": [
+      {
+        "message": "undefined variable \"jobs\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 5,
+        "column": 20,
+        "kind": "expression"
+      },
+      {
+        "message": "undefined variable \"jobs\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 11,
+        "column": 20,
+        "kind": "expression"
+      },
+      {
+        "message": "undefined variable \"jobs\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 15,
+        "column": 20,
+        "kind": "expression"
+      },
+      {
+        "message": "undefined variable \"jobs\". available variables are \"env\", \"github\", \"inputs\", \"job\", \"matrix\", \"needs\", \"runner\", \"secrets\", \"steps\", \"strategy\", \"vars\"",
+        "filepath": "testdata/err/workflow_call_outputs_syntax.yaml",
+        "line": 18,
+        "column": 20,
+        "kind": "expression"
+      }
+    ],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": true,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)"
+    ]
+  }
+}

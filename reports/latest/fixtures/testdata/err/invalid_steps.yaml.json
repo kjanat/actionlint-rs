@@ -1,0 +1,232 @@
+{
+  "id": "testdata/err/invalid_steps.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\invalid_steps.yaml",
+  "sourceSha256": "96f56666c38a38181e68b11688dbcf267fd7e0771fb7731fbc25a974d852d9b3",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/invalid_steps.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/invalid_steps.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"unexpected key \\\"run\\\" for step to execute action. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":8,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - run: echo hello\\n        ^~~~\",\"end_column\":12},{\"message\":\"unexpected key \\\"uses\\\" for step to run shell command. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"run\\\", \\\"shell\\\", \\\"timeout-minutes\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":11,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - uses: actions/checkout@v7\\n        ^~~~~\",\"end_column\":13},{\"message\":\"unexpected key \\\"shell\\\" for step to execute action. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":14,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - shell: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"element of \\\"steps\\\" section should not be empty. please remove this section if it's unnecessary\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":17,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - null\\n        ^~~~\",\"end_column\":12},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":17,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - null\\n        ^~~~\",\"end_column\":12},{\"message\":\"\\\"steps\\\" section is missing in job \\\"test2\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":18,\"column\":3,\"kind\":\"syntax-check\",\"snippet\":\"  test2:\\n  ^~~~~~\",\"end_column\":8},{\"message\":\"\\\"steps\\\" section must be sequence node but got scalar node with \\\"!!null\\\" tag\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":21,\"column\":11,\"kind\":\"syntax-check\",\"snippet\":\"    steps:\\n          ^\",\"end_column\":11},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":25,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - foo: aaa\\n        ^~~~\",\"end_column\":12},{\"message\":\"element of \\\"steps\\\" section should not be empty. please remove this section if it's unnecessary\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":27,\"column\":8,\"kind\":\"syntax-check\",\"snippet\":\"      -\\n       ^\",\"end_column\":8},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":27,\"column\":8,\"kind\":\"syntax-check\",\"snippet\":\"      -\\n       ^\",\"end_column\":8},{\"message\":\"element of \\\"steps\\\" section should not be empty. please remove this section if it's unnecessary\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":28,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - { }\\n        ^\",\"end_column\":9},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":28,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - { }\\n        ^\",\"end_column\":9},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":29,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - shell: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"\\\"with\\\" section is scalar node but mapping node is expected\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":35,\"column\":15,\"kind\":\"syntax-check\",\"snippet\":\"        with: foo\\n              ^~~\",\"end_column\":17},{\"message\":\"unexpected key \\\"shell\\\" for step to execute action. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":37,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        shell: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"unexpected key \\\"working-directory\\\" for step to execute action. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":39,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        working-directory: bash\\n        ^~~~~~~~~~~~~~~~~~\",\"end_column\":26},{\"message\":\"unexpected key \\\"with\\\" for step to run shell command. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"run\\\", \\\"shell\\\", \\\"timeout-minutes\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":41,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        with:\\n        ^~~~~\",\"end_column\":13},{\"message\":\"unexpected key \\\"foooo\\\" for step to execute action. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":45,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        foooo: unknown key\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"unexpected key \\\"foooo\\\" for step to run shell command. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"run\\\", \\\"shell\\\", \\\"timeout-minutes\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/invalid_steps.yaml\",\"line\":47,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        foooo: unknown key\\n        ^~~~~~\",\"end_column\":14}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 109.327,
+    "diagnostics": [
+      {
+        "message": "unexpected key \"run\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 8,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"uses\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 11,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"shell\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 14,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 17,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 17,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"steps\" section is missing in job \"test2\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 18,
+        "column": 3,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"steps\" section must be sequence node but got scalar node with \"!!null\" tag",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 21,
+        "column": 11,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 25,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 27,
+        "column": 8,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 27,
+        "column": 8,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "element of \"steps\" section should not be empty. please remove this section if it's unnecessary",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 28,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 28,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 29,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"with\" section is scalar node but mapping node is expected",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 35,
+        "column": 15,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"shell\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 37,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"working-directory\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 39,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"with\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 41,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"foooo\" for step to execute action. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 45,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"foooo\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\"",
+        "filepath": "testdata/err/invalid_steps.yaml",
+        "line": 47,
+        "column": 9,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 90.925,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

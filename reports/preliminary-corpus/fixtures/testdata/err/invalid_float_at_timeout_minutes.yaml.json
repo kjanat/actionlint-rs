@@ -1,0 +1,126 @@
+{
+  "id": "testdata/err/invalid_float_at_timeout_minutes.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\invalid_float_at_timeout_minutes.yaml",
+  "sourceSha256": "b88b0c52725af37fbfa0ea31b4296f3c52cb157173c8f7cc332e20e2054bf014",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/invalid_float_at_timeout_minutes.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/invalid_float_at_timeout_minutes.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"expected scalar node for float value but found scalar node with \\\"!!bool\\\" tag\",\"filepath\":\"testdata/err/invalid_float_at_timeout_minutes.yaml\",\"line\":8,\"column\":26,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: true\\n                         ^~~~\",\"end_column\":29},{\"message\":\"expecting a single ${{...}} expression or float number literal, but found plain text node\",\"filepath\":\"testdata/err/invalid_float_at_timeout_minutes.yaml\",\"line\":10,\"column\":26,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: '3.5'\\n                         ^~~~~\",\"end_column\":30},{\"message\":\"value at \\\"timeout-minutes\\\" must be greater than zero: 0\",\"filepath\":\"testdata/err/invalid_float_at_timeout_minutes.yaml\",\"line\":12,\"column\":26,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: 0\\n                         ^\",\"end_column\":26},{\"message\":\"value at \\\"timeout-minutes\\\" must be greater than zero: -3.5\",\"filepath\":\"testdata/err/invalid_float_at_timeout_minutes.yaml\",\"line\":14,\"column\":26,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: -3.5\\n                         ^~~~\",\"end_column\":29}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 89.959,
+    "diagnostics": [
+      {
+        "message": "expected scalar node for float value but found scalar node with \"!!bool\" tag",
+        "filepath": "testdata/err/invalid_float_at_timeout_minutes.yaml",
+        "line": 8,
+        "column": 26,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expecting a single ${{...}} expression or float number literal, but found plain text node",
+        "filepath": "testdata/err/invalid_float_at_timeout_minutes.yaml",
+        "line": 10,
+        "column": 26,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "value at \"timeout-minutes\" must be greater than zero: 0",
+        "filepath": "testdata/err/invalid_float_at_timeout_minutes.yaml",
+        "line": 12,
+        "column": 26,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "value at \"timeout-minutes\" must be greater than zero: -3.5",
+        "filepath": "testdata/err/invalid_float_at_timeout_minutes.yaml",
+        "line": 14,
+        "column": 26,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 74.826,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

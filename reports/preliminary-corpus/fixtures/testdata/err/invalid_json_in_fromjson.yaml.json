@@ -1,0 +1,161 @@
+{
+  "id": "testdata/err/invalid_json_in_fromjson.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\invalid_json_in_fromjson.yaml",
+  "sourceSha256": "81494a4aeaa7b812604148067ce3fe09791e79ca1667b011a970c7f9cca05227",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/invalid_json_in_fromjson.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/invalid_json_in_fromjson.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"broken JSON string is passed to fromJSON() at offset 4: unexpected end of JSON input\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":12,\"column\":37,\"kind\":\"expression\",\"snippet\":\"          - invalid-1: ${{ fromJSON('\\\"foo') }}\\n                                    ^~~~~~~\",\"end_column\":43},{\"message\":\"broken JSON string is passed to fromJSON() at offset 6: unexpected end of JSON input\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":13,\"column\":37,\"kind\":\"expression\",\"snippet\":\"          - invalid-2: ${{ fromJSON('[\\\"foo\\\"') }}\\n                                    ^~~~~~~~~\",\"end_column\":45},{\"message\":\"broken JSON string is passed to fromJSON() at offset 0: unexpected end of JSON input\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":14,\"column\":37,\"kind\":\"expression\",\"snippet\":\"          - invalid-3: ${{ fromJSON('') }}\\n                                    ^~~\",\"end_column\":39},{\"message\":\"object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type null\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":24,\"column\":19,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ matrix.null }}\\n                  ^~~\",\"end_column\":21},{\"message\":\"object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type array\\u003cstring\\u003e\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":25,\"column\":19,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ matrix.array }}\\n                  ^~~\",\"end_column\":21},{\"message\":\"object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type {array: array\\u003cbool\\u003e; bool: bool}\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":26,\"column\":19,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ matrix.object }}\\n                  ^~~\",\"end_column\":21},{\"message\":\"object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type array\\u003cbool\\u003e\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":27,\"column\":19,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ matrix.object.array }}\\n                  ^~~\",\"end_column\":21},{\"message\":\"1st argument of function call is not assignable. \\\"{array: array\\u003cbool\\u003e; bool: bool}\\\" cannot be assigned to \\\"array\\u003cany\\u003e\\\". called function type is \\\"contains(array\\u003cany\\u003e, any) -\\u003e bool\\\"\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":28,\"column\":32,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ contains(matrix.object, matrix.string) }}\\n                               ^~~~~~~~~~~~~~\",\"end_column\":45},{\"message\":\"1st argument of function call is not assignable. \\\"{array: array\\u003cbool\\u003e; bool: bool}\\\" cannot be assigned to \\\"string\\\". called function type is \\\"contains(string, string) -\\u003e bool\\\"\",\"filepath\":\"testdata/err/invalid_json_in_fromjson.yaml\",\"line\":28,\"column\":32,\"kind\":\"expression\",\"snippet\":\"      - run: echo ${{ contains(matrix.object, matrix.string) }}\\n                               ^~~~~~~~~~~~~~\",\"end_column\":45}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 87.554,
+    "diagnostics": [
+      {
+        "message": "broken JSON string is passed to fromJSON() at offset 4: unexpected end of JSON input",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 12,
+        "column": 37,
+        "kind": "expression"
+      },
+      {
+        "message": "broken JSON string is passed to fromJSON() at offset 6: unexpected end of JSON input",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 13,
+        "column": 37,
+        "kind": "expression"
+      },
+      {
+        "message": "broken JSON string is passed to fromJSON() at offset 0: unexpected end of JSON input",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 14,
+        "column": 37,
+        "kind": "expression"
+      },
+      {
+        "message": "object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type null",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 24,
+        "column": 19,
+        "kind": "expression"
+      },
+      {
+        "message": "object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type array<string>",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 25,
+        "column": 19,
+        "kind": "expression"
+      },
+      {
+        "message": "object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type {array: array<bool>; bool: bool}",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 26,
+        "column": 19,
+        "kind": "expression"
+      },
+      {
+        "message": "object, array, and null values should not be evaluated in template with ${{ }} but evaluating the value of type array<bool>",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 27,
+        "column": 19,
+        "kind": "expression"
+      },
+      {
+        "message": "1st argument of function call is not assignable. \"{array: array<bool>; bool: bool}\" cannot be assigned to \"array<any>\". called function type is \"contains(array<any>, any) -> bool\"",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 28,
+        "column": 32,
+        "kind": "expression"
+      },
+      {
+        "message": "1st argument of function call is not assignable. \"{array: array<bool>; bool: bool}\" cannot be assigned to \"string\". called function type is \"contains(string, string) -> bool\"",
+        "filepath": "testdata/err/invalid_json_in_fromjson.yaml",
+        "line": 28,
+        "column": 32,
+        "kind": "expression"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 73.832,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

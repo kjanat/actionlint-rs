@@ -1,0 +1,259 @@
+{
+  "id": "testdata/err/parallel_steps.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\parallel_steps.yaml",
+  "sourceSha256": "182a24526674b572eb60c7b2c53c34673fd00538b4ff1d061ea709195e142447",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/parallel_steps.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/parallel_steps.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"\\\"build\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":8,\"column\":15,\"kind\":\"parallel-steps\",\"snippet\":\"      - wait: build\\n              ^~~~~\",\"end_column\":19},{\"message\":\"unexpected key \\\"shell\\\" for step to wait for background steps. expected one of \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\", \\\"wait\\\", \\\"wait-all\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":9,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        shell: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"unexpected key \\\"if\\\" for step to wait for background steps. expected one of \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\", \\\"wait\\\", \\\"wait-all\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":10,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        if: success()\\n        ^~~\",\"end_column\":11},{\"message\":\"unexpected key \\\"env\\\" for step to wait for background steps. expected one of \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\", \\\"wait\\\", \\\"wait-all\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":11,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        env:\\n        ^~~~\",\"end_column\":12},{\"message\":\"unexpected key \\\"timeout-minutes\\\" for step to wait for background steps. expected one of \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\", \\\"wait\\\", \\\"wait-all\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":13,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: 1\\n        ^~~~~~~~~~~~~~~~\",\"end_column\":24},{\"message\":\"\\\"build\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":15,\"column\":17,\"kind\":\"parallel-steps\",\"snippet\":\"      - cancel: build\\n                ^~~~~\",\"end_column\":21},{\"message\":\"unexpected key \\\"working-directory\\\" for step to cancel background steps. expected one of \\\"cancel\\\", \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":16,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        working-directory: /tmp\\n        ^~~~~~~~~~~~~~~~~~\",\"end_column\":26},{\"message\":\"unexpected key \\\"if\\\" for step to cancel background steps. expected one of \\\"cancel\\\", \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":17,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        if: success()\\n        ^~~\",\"end_column\":11},{\"message\":\"unexpected key \\\"env\\\" for step to cancel background steps. expected one of \\\"cancel\\\", \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":18,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        env:\\n        ^~~~\",\"end_column\":12},{\"message\":\"unexpected key \\\"timeout-minutes\\\" for step to cancel background steps. expected one of \\\"cancel\\\", \\\"continue-on-error\\\", \\\"id\\\", \\\"name\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":20,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: 1\\n        ^~~~~~~~~~~~~~~~\",\"end_column\":24},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"shell\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":24,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        shell: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"id\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":25,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        id: parallel\\n        ^~~\",\"end_column\":11},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"name\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":26,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        name: Parallel\\n        ^~~~~\",\"end_column\":13},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"if\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":27,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        if: success()\\n        ^~~\",\"end_column\":11},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"continue-on-error\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":28,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        continue-on-error: true\\n        ^~~~~~~~~~~~~~~~~~\",\"end_column\":26},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"timeout-minutes\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":29,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        timeout-minutes: 1\\n        ^~~~~~~~~~~~~~~~\",\"end_column\":24},{\"message\":\"expected \\\"parallel\\\" key for step to run steps in parallel but got \\\"env\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":30,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        env:\\n        ^~~~\",\"end_column\":12},{\"message\":\"step must run script with \\\"run\\\" section or run action with \\\"uses\\\" section\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":34,\"column\":13,\"kind\":\"syntax-check\",\"snippet\":\"          - foo: bar\\n            ^~~~\",\"end_column\":16},{\"message\":\"expected scalar node for string value but found sequence node with \\\"!!seq\\\" tag\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":36,\"column\":17,\"kind\":\"syntax-check\",\"snippet\":\"      - cancel: [a, b]\\n                ^~~\",\"end_column\":19},{\"message\":\"the value of \\\"wait-all\\\" must be true or omitted\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":38,\"column\":19,\"kind\":\"syntax-check\",\"snippet\":\"      - wait-all: false\\n                  ^~~~~\",\"end_column\":23},{\"message\":\"expecting a single ${{...}} expression or boolean literal \\\"true\\\" or \\\"false\\\", but found plain text node\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":39,\"column\":19,\"kind\":\"syntax-check\",\"snippet\":\"      - wait-all: oops\\n                  ^~~~\",\"end_column\":22},{\"message\":\"\\\"build\\\" is not the ID of a preceding background step. \\\"wait\\\" and \\\"cancel\\\" steps can only refer to an earlier step that has \\\"background: true\\\"\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":41,\"column\":15,\"kind\":\"parallel-steps\",\"snippet\":\"      - wait: build\\n              ^~~~~\",\"end_column\":19},{\"message\":\"\\\"wait\\\" and \\\"wait-all\\\" cannot be specified in the same step\",\"filepath\":\"testdata/err/parallel_steps.yaml\",\"line\":42,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        wait-all:\\n        ^~~~~~~~~\",\"end_column\":17}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 106.369,
+    "diagnostics": [
+      {
+        "message": "\"build\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 8,
+        "column": 15,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "unexpected key \"shell\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 9,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"if\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 10,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"env\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 11,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"timeout-minutes\" for step to wait for background steps. expected one of \"continue-on-error\", \"id\", \"name\", \"wait\", \"wait-all\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 13,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"build\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 15,
+        "column": 17,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "unexpected key \"working-directory\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 16,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"if\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 17,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"env\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 18,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"timeout-minutes\" for step to cancel background steps. expected one of \"cancel\", \"continue-on-error\", \"id\", \"name\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 20,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"shell\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 24,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"id\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 25,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"name\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 26,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"if\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 27,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"continue-on-error\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 28,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"timeout-minutes\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 29,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"parallel\" key for step to run steps in parallel but got \"env\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 30,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "step must run script with \"run\" section or run action with \"uses\" section",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 34,
+        "column": 13,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected scalar node for string value but found sequence node with \"!!seq\" tag",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 36,
+        "column": 17,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "the value of \"wait-all\" must be true or omitted",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 38,
+        "column": 19,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expecting a single ${{...}} expression or boolean literal \"true\" or \"false\", but found plain text node",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 39,
+        "column": 19,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"build\" is not the ID of a preceding background step. \"wait\" and \"cancel\" steps can only refer to an earlier step that has \"background: true\"",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 41,
+        "column": 15,
+        "kind": "parallel-steps"
+      },
+      {
+        "message": "\"wait\" and \"wait-all\" cannot be specified in the same step",
+        "filepath": "testdata/err/parallel_steps.yaml",
+        "line": 42,
+        "column": 9,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 113.177,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

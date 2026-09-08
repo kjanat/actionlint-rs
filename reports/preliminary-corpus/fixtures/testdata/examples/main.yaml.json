@@ -1,0 +1,147 @@
+{
+  "id": "testdata/examples/main.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\examples\\main.yaml",
+  "sourceSha256": "b86f64e615f3bb36f567d68d8685c690c56fd9c8a1dcfb75409fe438a5840879",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/examples/main.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/examples/main.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"unexpected key \\\"branch\\\" for \\\"push\\\" section. expected one of \\\"branches\\\", \\\"branches-ignore\\\", \\\"paths\\\", \\\"paths-ignore\\\", \\\"tags\\\", \\\"tags-ignore\\\", \\\"types\\\", \\\"workflows\\\"\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":3,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    branch: main\\n    ^~~~~~~\",\"end_column\":11},{\"message\":\"character '\\\\' is invalid for branch and tag names. only special characters [, ?, +, *, \\\\, ! can be escaped with \\\\. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":5,\"column\":11,\"kind\":\"glob\",\"snippet\":\"      - 'v\\\\d+'\\n          ^~~~\",\"end_column\":14},{\"message\":\"label \\\"linux-latest\\\" is unknown. available labels are \\\"windows-latest\\\", \\\"windows-latest-8-cores\\\", \\\"windows-2025\\\", \\\"windows-2025-vs2026\\\", \\\"windows-2022\\\", \\\"windows-11-arm\\\", \\\"windows-11-vs2026-arm\\\", \\\"ubuntu-slim\\\", \\\"ubuntu-latest\\\", \\\"ubuntu-latest-4-cores\\\", \\\"ubuntu-latest-8-cores\\\", \\\"ubuntu-latest-16-cores\\\", \\\"ubuntu-26.04\\\", \\\"ubuntu-26.04-arm\\\", \\\"ubuntu-24.04\\\", \\\"ubuntu-24.04-arm\\\", \\\"ubuntu-22.04\\\", \\\"ubuntu-22.04-arm\\\", \\\"xcode-27\\\", \\\"xcode-27-xlarge\\\", \\\"macos-latest\\\", \\\"macos-latest-xlarge\\\", \\\"macos-latest-large\\\", \\\"macos-26-intel\\\", \\\"macos-26-xlarge\\\", \\\"macos-26-large\\\", \\\"macos-26\\\", \\\"macos-15-intel\\\", \\\"macos-15-xlarge\\\", \\\"macos-15-large\\\", \\\"macos-15\\\", \\\"macos-14-xlarge\\\", \\\"macos-14-large\\\", \\\"macos-14\\\", \\\"self-hosted\\\", \\\"x64\\\", \\\"arm\\\", \\\"arm64\\\", \\\"linux\\\", \\\"macos\\\", \\\"windows\\\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":10,\"column\":28,\"kind\":\"runner-label\",\"snippet\":\"        os: [macos-latest, linux-latest]\\n                           ^~~~~~~~~~~~~\",\"end_column\":40},{\"message\":\"\\\"github.event.head_commit.message\\\" is potentially untrusted. avoid using it directly in inline scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks for more details\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":13,\"column\":41,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"Checking commit '${{ github.event.head_commit.message }}'\\\"\\n                                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":72},{\"message\":\"input \\\"node_version\\\" is not defined in action \\\"actions/setup-node@v7\\\". available inputs are \\\"architecture\\\", \\\"cache\\\", \\\"cache-dependency-path\\\", \\\"check-latest\\\", \\\"mirror\\\", \\\"mirror-token\\\", \\\"node-version\\\", \\\"node-version-file\\\", \\\"package-manager-cache\\\", \\\"registry-url\\\", \\\"scope\\\", \\\"token\\\"\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":17,\"column\":11,\"kind\":\"action\",\"snippet\":\"          node_version: 18.x\\n          ^~~~~~~~~~~~~\",\"end_column\":23},{\"message\":\"property \\\"platform\\\" is not defined in object type {os: string}\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":21,\"column\":20,\"kind\":\"expression\",\"snippet\":\"          key: ${{ matrix.platform }}-node-${{ hashFiles('**/package-lock.json') }}\\n                   ^~~~~~~~~~~~~~~\",\"end_column\":34},{\"message\":\"receiver of object dereference \\\"permissions\\\" must be type of object but got \\\"string\\\"\",\"filepath\":\"testdata/examples/main.yaml\",\"line\":22,\"column\":17,\"kind\":\"expression\",\"snippet\":\"        if: ${{ github.repository.permissions.admin == true }}\\n                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":51}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 89.887,
+    "diagnostics": [
+      {
+        "message": "unexpected key \"branch\" for \"push\" section. expected one of \"branches\", \"branches-ignore\", \"paths\", \"paths-ignore\", \"tags\", \"tags-ignore\", \"types\", \"workflows\"",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 3,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "character '\\' is invalid for branch and tag names. only special characters [, ?, +, *, \\, ! can be escaped with \\. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 5,
+        "column": 11,
+        "kind": "glob"
+      },
+      {
+        "message": "label \"linux-latest\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2025-vs2026\", \"windows-2022\", \"windows-11-arm\", \"windows-11-vs2026-arm\", \"ubuntu-slim\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-16-cores\", \"ubuntu-26.04\", \"ubuntu-26.04-arm\", \"ubuntu-24.04\", \"ubuntu-24.04-arm\", \"ubuntu-22.04\", \"ubuntu-22.04-arm\", \"xcode-27\", \"xcode-27-xlarge\", \"macos-latest\", \"macos-latest-xlarge\", \"macos-latest-large\", \"macos-26-intel\", \"macos-26-xlarge\", \"macos-26-large\", \"macos-26\", \"macos-15-intel\", \"macos-15-xlarge\", \"macos-15-large\", \"macos-15\", \"macos-14-xlarge\", \"macos-14-large\", \"macos-14\", \"self-hosted\", \"x64\", \"arm\", \"arm64\", \"linux\", \"macos\", \"windows\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 10,
+        "column": 28,
+        "kind": "runner-label"
+      },
+      {
+        "message": "\"github.event.head_commit.message\" is potentially untrusted. avoid using it directly in inline scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks for more details",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 13,
+        "column": 41,
+        "kind": "expression"
+      },
+      {
+        "message": "input \"node_version\" is not defined in action \"actions/setup-node@v7\". available inputs are \"architecture\", \"cache\", \"cache-dependency-path\", \"check-latest\", \"mirror\", \"mirror-token\", \"node-version\", \"node-version-file\", \"package-manager-cache\", \"registry-url\", \"scope\", \"token\"",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 17,
+        "column": 11,
+        "kind": "action"
+      },
+      {
+        "message": "property \"platform\" is not defined in object type {os: string}",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 21,
+        "column": 20,
+        "kind": "expression"
+      },
+      {
+        "message": "receiver of object dereference \"permissions\" must be type of object but got \"string\"",
+        "filepath": "testdata/examples/main.yaml",
+        "line": 22,
+        "column": 17,
+        "kind": "expression"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 81.359,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "id": "testdata/err/glob_more.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\glob_more.yaml",
+  "sourceSha256": "fc167b7cdc2cc82e7bd8f58503e678893f6ce72fc982bfe79e43a8b5d4ae8546",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/glob_more.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/glob_more.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"invalid glob pattern. unexpected character ']' while checking character match []. character match with single character is useless. simply use x instead of [x]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":6,\"column\":12,\"kind\":\"glob\",\"snippet\":\"      - '[x]'\\n           ^~\",\"end_column\":13},{\"message\":\"character ' ' is invalid for branch and tag names. ref name cannot contain spaces, ~, ^, :, [, ?, *. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":7,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - ' '\\n         ^\",\"end_column\":10},{\"message\":\"character '/' is invalid for branch and tag names. ref name must not start with /. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":10,\"column\":9,\"kind\":\"glob\",\"snippet\":\"      - /v\\\\d+/\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"character '\\\\' is invalid for branch and tag names. only special characters [, ?, +, *, \\\\, ! can be escaped with \\\\. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":10,\"column\":11,\"kind\":\"glob\",\"snippet\":\"      - /v\\\\d+/\\n          ^~~~\",\"end_column\":14},{\"message\":\"character '/' is invalid for branch and tag names. ref name must not end with / and .. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":10,\"column\":14,\"kind\":\"glob\",\"snippet\":\"      - /v\\\\d+/\\n             ^\",\"end_column\":14},{\"message\":\"invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":11,\"column\":12,\"kind\":\"glob\",\"snippet\":\"      - v[0-\\n           ^\",\"end_column\":12},{\"message\":\"invalid glob pattern. unexpected character '0' while checking character range in []. start of range '9' (57) is larger than end of range '0' (48). note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":12,\"column\":13,\"kind\":\"glob\",\"snippet\":\"      - v[9-0]\\n            ^~\",\"end_column\":14},{\"message\":\"string should not be empty\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":14,\"column\":8,\"kind\":\"syntax-check\",\"snippet\":\"      -\\n       ^\",\"end_column\":8},{\"message\":\"invalid glob pattern. unexpected character '!' while checking ! at first character (negate pattern). at least one character must follow !. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":15,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - '!'\\n         ^~\",\"end_column\":11},{\"message\":\"leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":17,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - ' '\\n         ^\",\"end_column\":10},{\"message\":\"leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":18,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - '  foo'\\n         ^\",\"end_column\":10},{\"message\":\"leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":19,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - 'foo  '\\n         ^~~\",\"end_column\":12},{\"message\":\"leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":20,\"column\":9,\"kind\":\"glob\",\"snippet\":\"      - |\\n        ^\",\"end_column\":9},{\"message\":\"'.' and '..' are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":22,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - '.'\\n         ^~\",\"end_column\":11},{\"message\":\"'.' and '..' are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":23,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - './foo/bar.txt'\\n         ^~~~~~~~~~~~~~\",\"end_column\":23},{\"message\":\"invalid glob pattern. unexpected character '!' while checking ! at first character (negate pattern). at least one character must follow !. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":26,\"column\":10,\"kind\":\"glob\",\"snippet\":\"      - '!'\\n         ^~\",\"end_column\":11},{\"message\":\"invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":27,\"column\":13,\"kind\":\"glob\",\"snippet\":\"      - 'v[0-'\\n            ^~\",\"end_column\":14},{\"message\":\"invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet\",\"filepath\":\"testdata/err/glob_more.yaml\",\"line\":34,\"column\":20,\"kind\":\"glob\",\"snippet\":\"      version: 'v[0-'\\n                   ^~\",\"end_column\":21}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 101.472,
+    "diagnostics": [
+      {
+        "message": "invalid glob pattern. unexpected character ']' while checking character match []. character match with single character is useless. simply use x instead of [x]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 6,
+        "column": 12,
+        "kind": "glob"
+      },
+      {
+        "message": "character ' ' is invalid for branch and tag names. ref name cannot contain spaces, ~, ^, :, [, ?, *. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 7,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "character '/' is invalid for branch and tag names. ref name must not start with /. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 10,
+        "column": 9,
+        "kind": "glob"
+      },
+      {
+        "message": "character '\\' is invalid for branch and tag names. only special characters [, ?, +, *, \\, ! can be escaped with \\. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 10,
+        "column": 11,
+        "kind": "glob"
+      },
+      {
+        "message": "character '/' is invalid for branch and tag names. ref name must not end with / and .. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 10,
+        "column": 14,
+        "kind": "glob"
+      },
+      {
+        "message": "invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 11,
+        "column": 12,
+        "kind": "glob"
+      },
+      {
+        "message": "invalid glob pattern. unexpected character '0' while checking character range in []. start of range '9' (57) is larger than end of range '0' (48). note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 12,
+        "column": 13,
+        "kind": "glob"
+      },
+      {
+        "message": "string should not be empty",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 14,
+        "column": 8,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "invalid glob pattern. unexpected character '!' while checking ! at first character (negate pattern). at least one character must follow !. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 15,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 17,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 18,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 19,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "leading and trailing spaces are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 20,
+        "column": 9,
+        "kind": "glob"
+      },
+      {
+        "message": "'.' and '..' are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 22,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "'.' and '..' are not allowed in glob path. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 23,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "invalid glob pattern. unexpected character '!' while checking ! at first character (negate pattern). at least one character must follow !. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 26,
+        "column": 10,
+        "kind": "glob"
+      },
+      {
+        "message": "invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 27,
+        "column": 13,
+        "kind": "glob"
+      },
+      {
+        "message": "invalid glob pattern. unexpected EOF while checking end of character match []. missing ]. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet",
+        "filepath": "testdata/err/glob_more.yaml",
+        "line": 34,
+        "column": 20,
+        "kind": "glob"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 82.266,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

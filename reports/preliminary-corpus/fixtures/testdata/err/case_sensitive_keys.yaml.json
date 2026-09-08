@@ -1,0 +1,252 @@
+{
+  "id": "testdata/err/case_sensitive_keys.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\case_sensitive_keys.yaml",
+  "sourceSha256": "90a3e4ecf941f7922b4adf5f8f6bf344ff540968806ec54b97101745f9f99e7e",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/case_sensitive_keys.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/case_sensitive_keys.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"unexpected key \\\"NAME\\\" for \\\"workflow\\\" section. expected one of \\\"concurrency\\\", \\\"defaults\\\", \\\"env\\\", \\\"jobs\\\", \\\"name\\\", \\\"on\\\", \\\"permissions\\\", \\\"run-name\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":2,\"column\":1,\"kind\":\"syntax-check\",\"snippet\":\"NAME: Foo\\n^~~~~\",\"end_column\":5},{\"message\":\"unknown Webhook event \\\"SCHEDULE\\\". see https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#webhook-events for list of all Webhook event names\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":5,\"column\":3,\"kind\":\"events\",\"snippet\":\"  SCHEDULE:\\n  ^~~~~~~~~\",\"end_column\":11},{\"message\":\"unexpected key \\\"DESCRIPTION\\\" for \\\"inputs\\\" section. expected one of \\\"default\\\", \\\"description\\\", \\\"options\\\", \\\"required\\\", \\\"type\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":9,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        DESCRIPTION: foo\\n        ^~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"expected \\\"types\\\" key for \\\"repository_dispatch\\\" section but got \\\"TYPES\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":11,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    TYPES: []\\n    ^~~~~~\",\"end_column\":10},{\"message\":\"unexpected key \\\"DESCRIPTION\\\" for inputs at workflow_call event. expected one of \\\"default\\\", \\\"description\\\", \\\"required\\\", \\\"type\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":15,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        DESCRIPTION: input\\n        ^~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"unexpected key \\\"DESCRIPTION\\\" for \\\"secrets\\\" section. expected one of \\\"description\\\", \\\"required\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":19,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        DESCRIPTION: secret\\n        ^~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"unexpected key \\\"DESCRIPTION\\\" for outputs at workflow_call event. expected one of \\\"description\\\", \\\"value\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":22,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        DESCRIPTION: output\\n        ^~~~~~~~~~~~\",\"end_column\":20},{\"message\":\"unexpected key \\\"BRANCHES\\\" for \\\"push\\\" section. expected one of \\\"branches\\\", \\\"branches-ignore\\\", \\\"paths\\\", \\\"paths-ignore\\\", \\\"tags\\\", \\\"tags-ignore\\\", \\\"types\\\", \\\"workflows\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":25,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    BRANCHES: []\\n    ^~~~~~~~~\",\"end_column\":13},{\"message\":\"expected \\\"run\\\" key for \\\"defaults\\\" section but got \\\"RUN\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":28,\"column\":3,\"kind\":\"syntax-check\",\"snippet\":\"  RUN:\\n  ^~~~\",\"end_column\":6},{\"message\":\"unexpected key \\\"SHELL\\\" for \\\"run\\\" section. expected one of \\\"shell\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":30,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    SHELL: bash\\n    ^~~~~~\",\"end_column\":10},{\"message\":\"unexpected key \\\"GROUP\\\" for \\\"concurrency\\\" section. expected one of \\\"cancel-in-progress\\\", \\\"group\\\", \\\"queue\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":33,\"column\":3,\"kind\":\"syntax-check\",\"snippet\":\"  GROUP: workflow group\\n  ^~~~~~\",\"end_column\":8},{\"message\":\"unexpected key \\\"NAME\\\" for \\\"job\\\" section. expected one of \\\"concurrency\\\", \\\"container\\\", \\\"continue-on-error\\\", \\\"defaults\\\", \\\"env\\\", \\\"environment\\\", \\\"if\\\", \\\"name\\\", \\\"needs\\\", \\\"outputs\\\", \\\"permissions\\\", \\\"runs-on\\\", \\\"secrets\\\", \\\"services\\\", \\\"snapshot\\\", \\\"steps\\\", \\\"strategy\\\", \\\"timeout-minutes\\\", \\\"uses\\\", \\\"with\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":39,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    NAME: Test\\n    ^~~~~\",\"end_column\":9},{\"message\":\"unexpected key \\\"GROUP\\\" for \\\"concurrency\\\" section. expected one of \\\"cancel-in-progress\\\", \\\"group\\\", \\\"queue\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":41,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      GROUP: job group\\n      ^~~~~~\",\"end_column\":12},{\"message\":\"unexpected key \\\"NAME\\\" for \\\"environment\\\" section. expected one of \\\"deployment\\\", \\\"name\\\", \\\"url\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":44,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      NAME: env name\\n      ^~~~~\",\"end_column\":11},{\"message\":\"expected \\\"run\\\" key for \\\"defaults\\\" section but got \\\"RUN\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":47,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      RUN:\\n      ^~~~\",\"end_column\":10},{\"message\":\"unexpected key \\\"SHELL\\\" for \\\"run\\\" section. expected one of \\\"shell\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":49,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        SHELL: bash\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"unexpected key \\\"FAIL-FAST\\\" for \\\"strategy\\\" section. expected one of \\\"fail-fast\\\", \\\"matrix\\\", \\\"max-parallel\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":51,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      FAIL-FAST: true\\n      ^~~~~~~~~~\",\"end_column\":16},{\"message\":\"unexpected key \\\"IMAGE\\\" for \\\"container\\\" section. expected one of \\\"credentials\\\", \\\"env\\\", \\\"image\\\", \\\"options\\\", \\\"ports\\\", \\\"volumes\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":53,\"column\":7,\"kind\":\"syntax-check\",\"snippet\":\"      IMAGE: foo:latest\\n      ^~~~~~\",\"end_column\":12},{\"message\":\"unexpected key \\\"USERNAME\\\" for \\\"credentials\\\" section. expected one of \\\"password\\\", \\\"username\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":56,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        USERNAME: root\\n        ^~~~~~~~~\",\"end_column\":17},{\"message\":\"unexpected key \\\"IMAGE\\\" for \\\"services\\\" section. expected one of \\\"command\\\", \\\"credentials\\\", \\\"entrypoint\\\", \\\"env\\\", \\\"image\\\", \\\"options\\\", \\\"ports\\\", \\\"volumes\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":61,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"        IMAGE: my_service:latest\\n        ^~~~~~\",\"end_column\":14},{\"message\":\"unexpected key \\\"USERNAME\\\" for \\\"credentials\\\" section. expected one of \\\"password\\\", \\\"username\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":64,\"column\":11,\"kind\":\"syntax-check\",\"snippet\":\"          USERNAME: service-user\\n          ^~~~~~~~~\",\"end_column\":19},{\"message\":\"unexpected key \\\"RUN\\\" for step to run shell command. expected one of \\\"background\\\", \\\"continue-on-error\\\", \\\"env\\\", \\\"id\\\", \\\"if\\\", \\\"name\\\", \\\"run\\\", \\\"shell\\\", \\\"timeout-minutes\\\", \\\"working-directory\\\"\",\"filepath\":\"testdata/err/case_sensitive_keys.yaml\",\"line\":68,\"column\":9,\"kind\":\"syntax-check\",\"snippet\":\"      - RUN: echo\\n        ^~~~\",\"end_column\":12}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 82.986,
+    "diagnostics": [
+      {
+        "message": "unexpected key \"NAME\" for \"workflow\" section. expected one of \"concurrency\", \"defaults\", \"env\", \"jobs\", \"name\", \"on\", \"permissions\", \"run-name\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 2,
+        "column": 1,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unknown Webhook event \"SCHEDULE\". see https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#webhook-events for list of all Webhook event names",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 5,
+        "column": 3,
+        "kind": "events"
+      },
+      {
+        "message": "unexpected key \"DESCRIPTION\" for \"inputs\" section. expected one of \"default\", \"description\", \"options\", \"required\", \"type\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 9,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"types\" key for \"repository_dispatch\" section but got \"TYPES\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 11,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"DESCRIPTION\" for inputs at workflow_call event. expected one of \"default\", \"description\", \"required\", \"type\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 15,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"DESCRIPTION\" for \"secrets\" section. expected one of \"description\", \"required\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 19,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"DESCRIPTION\" for outputs at workflow_call event. expected one of \"description\", \"value\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 22,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"BRANCHES\" for \"push\" section. expected one of \"branches\", \"branches-ignore\", \"paths\", \"paths-ignore\", \"tags\", \"tags-ignore\", \"types\", \"workflows\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 25,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"run\" key for \"defaults\" section but got \"RUN\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 28,
+        "column": 3,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"SHELL\" for \"run\" section. expected one of \"shell\", \"working-directory\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 30,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"GROUP\" for \"concurrency\" section. expected one of \"cancel-in-progress\", \"group\", \"queue\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 33,
+        "column": 3,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"NAME\" for \"job\" section. expected one of \"concurrency\", \"container\", \"continue-on-error\", \"defaults\", \"env\", \"environment\", \"if\", \"name\", \"needs\", \"outputs\", \"permissions\", \"runs-on\", \"secrets\", \"services\", \"snapshot\", \"steps\", \"strategy\", \"timeout-minutes\", \"uses\", \"with\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 39,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"GROUP\" for \"concurrency\" section. expected one of \"cancel-in-progress\", \"group\", \"queue\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 41,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"NAME\" for \"environment\" section. expected one of \"deployment\", \"name\", \"url\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 44,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "expected \"run\" key for \"defaults\" section but got \"RUN\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 47,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"SHELL\" for \"run\" section. expected one of \"shell\", \"working-directory\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 49,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"FAIL-FAST\" for \"strategy\" section. expected one of \"fail-fast\", \"matrix\", \"max-parallel\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 51,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"IMAGE\" for \"container\" section. expected one of \"credentials\", \"env\", \"image\", \"options\", \"ports\", \"volumes\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 53,
+        "column": 7,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"USERNAME\" for \"credentials\" section. expected one of \"password\", \"username\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 56,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"IMAGE\" for \"services\" section. expected one of \"command\", \"credentials\", \"entrypoint\", \"env\", \"image\", \"options\", \"ports\", \"volumes\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 61,
+        "column": 9,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"USERNAME\" for \"credentials\" section. expected one of \"password\", \"username\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 64,
+        "column": 11,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "unexpected key \"RUN\" for step to run shell command. expected one of \"background\", \"continue-on-error\", \"env\", \"id\", \"if\", \"name\", \"run\", \"shell\", \"timeout-minutes\", \"working-directory\"",
+        "filepath": "testdata/err/case_sensitive_keys.yaml",
+        "line": 68,
+        "column": 9,
+        "kind": "syntax-check"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 72.09,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

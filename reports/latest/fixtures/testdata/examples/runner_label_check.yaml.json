@@ -1,0 +1,120 @@
+{
+  "id": "testdata/examples/runner_label_check.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\examples\\runner_label_check.yaml",
+  "sourceSha256": "baf8284e36598011cc7ade335d3c8bee5b2f51f1fc0162771cc16e87f291d0c7",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/examples/runner_label_check.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/examples/runner_label_check.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"label \\\"linux-latest\\\" is unknown. available labels are \\\"windows-latest\\\", \\\"windows-latest-8-cores\\\", \\\"windows-2025\\\", \\\"windows-2025-vs2026\\\", \\\"windows-2022\\\", \\\"windows-11-arm\\\", \\\"windows-11-vs2026-arm\\\", \\\"ubuntu-slim\\\", \\\"ubuntu-latest\\\", \\\"ubuntu-latest-4-cores\\\", \\\"ubuntu-latest-8-cores\\\", \\\"ubuntu-latest-16-cores\\\", \\\"ubuntu-26.04\\\", \\\"ubuntu-26.04-arm\\\", \\\"ubuntu-24.04\\\", \\\"ubuntu-24.04-arm\\\", \\\"ubuntu-22.04\\\", \\\"ubuntu-22.04-arm\\\", \\\"xcode-27\\\", \\\"xcode-27-xlarge\\\", \\\"macos-latest\\\", \\\"macos-latest-xlarge\\\", \\\"macos-latest-large\\\", \\\"macos-26-intel\\\", \\\"macos-26-xlarge\\\", \\\"macos-26-large\\\", \\\"macos-26\\\", \\\"macos-15-intel\\\", \\\"macos-15-xlarge\\\", \\\"macos-15-large\\\", \\\"macos-15\\\", \\\"macos-14-xlarge\\\", \\\"macos-14-large\\\", \\\"macos-14\\\", \\\"self-hosted\\\", \\\"x64\\\", \\\"arm\\\", \\\"arm64\\\", \\\"linux\\\", \\\"macos\\\", \\\"windows\\\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file\",\"filepath\":\"testdata/examples/runner_label_check.yaml\",\"line\":10,\"column\":13,\"kind\":\"runner-label\",\"snippet\":\"          - linux-latest\\n            ^~~~~~~~~~~~\",\"end_column\":24},{\"message\":\"label \\\"gpu\\\" is unknown. available labels are \\\"windows-latest\\\", \\\"windows-latest-8-cores\\\", \\\"windows-2025\\\", \\\"windows-2025-vs2026\\\", \\\"windows-2022\\\", \\\"windows-11-arm\\\", \\\"windows-11-vs2026-arm\\\", \\\"ubuntu-slim\\\", \\\"ubuntu-latest\\\", \\\"ubuntu-latest-4-cores\\\", \\\"ubuntu-latest-8-cores\\\", \\\"ubuntu-latest-16-cores\\\", \\\"ubuntu-26.04\\\", \\\"ubuntu-26.04-arm\\\", \\\"ubuntu-24.04\\\", \\\"ubuntu-24.04-arm\\\", \\\"ubuntu-22.04\\\", \\\"ubuntu-22.04-arm\\\", \\\"xcode-27\\\", \\\"xcode-27-xlarge\\\", \\\"macos-latest\\\", \\\"macos-latest-xlarge\\\", \\\"macos-latest-large\\\", \\\"macos-26-intel\\\", \\\"macos-26-xlarge\\\", \\\"macos-26-large\\\", \\\"macos-26\\\", \\\"macos-15-intel\\\", \\\"macos-15-xlarge\\\", \\\"macos-15-large\\\", \\\"macos-15\\\", \\\"macos-14-xlarge\\\", \\\"macos-14-large\\\", \\\"macos-14\\\", \\\"self-hosted\\\", \\\"x64\\\", \\\"arm\\\", \\\"arm64\\\", \\\"linux\\\", \\\"macos\\\", \\\"windows\\\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file\",\"filepath\":\"testdata/examples/runner_label_check.yaml\",\"line\":16,\"column\":13,\"kind\":\"runner-label\",\"snippet\":\"          - gpu\\n            ^~~\",\"end_column\":15},{\"message\":\"label \\\"macos-10.13\\\" is unknown. available labels are \\\"windows-latest\\\", \\\"windows-latest-8-cores\\\", \\\"windows-2025\\\", \\\"windows-2025-vs2026\\\", \\\"windows-2022\\\", \\\"windows-11-arm\\\", \\\"windows-11-vs2026-arm\\\", \\\"ubuntu-slim\\\", \\\"ubuntu-latest\\\", \\\"ubuntu-latest-4-cores\\\", \\\"ubuntu-latest-8-cores\\\", \\\"ubuntu-latest-16-cores\\\", \\\"ubuntu-26.04\\\", \\\"ubuntu-26.04-arm\\\", \\\"ubuntu-24.04\\\", \\\"ubuntu-24.04-arm\\\", \\\"ubuntu-22.04\\\", \\\"ubuntu-22.04-arm\\\", \\\"xcode-27\\\", \\\"xcode-27-xlarge\\\", \\\"macos-latest\\\", \\\"macos-latest-xlarge\\\", \\\"macos-latest-large\\\", \\\"macos-26-intel\\\", \\\"macos-26-xlarge\\\", \\\"macos-26-large\\\", \\\"macos-26\\\", \\\"macos-15-intel\\\", \\\"macos-15-xlarge\\\", \\\"macos-15-large\\\", \\\"macos-15\\\", \\\"macos-14-xlarge\\\", \\\"macos-14-large\\\", \\\"macos-14\\\", \\\"self-hosted\\\", \\\"x64\\\", \\\"arm\\\", \\\"arm64\\\", \\\"linux\\\", \\\"macos\\\", \\\"windows\\\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file\",\"filepath\":\"testdata/examples/runner_label_check.yaml\",\"line\":23,\"column\":14,\"kind\":\"runner-label\",\"snippet\":\"    runs-on: macos-10.13\\n             ^~~~~~~~~~~\",\"end_column\":24}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 96.05,
+    "diagnostics": [
+      {
+        "message": "label \"linux-latest\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2025-vs2026\", \"windows-2022\", \"windows-11-arm\", \"windows-11-vs2026-arm\", \"ubuntu-slim\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-16-cores\", \"ubuntu-26.04\", \"ubuntu-26.04-arm\", \"ubuntu-24.04\", \"ubuntu-24.04-arm\", \"ubuntu-22.04\", \"ubuntu-22.04-arm\", \"xcode-27\", \"xcode-27-xlarge\", \"macos-latest\", \"macos-latest-xlarge\", \"macos-latest-large\", \"macos-26-intel\", \"macos-26-xlarge\", \"macos-26-large\", \"macos-26\", \"macos-15-intel\", \"macos-15-xlarge\", \"macos-15-large\", \"macos-15\", \"macos-14-xlarge\", \"macos-14-large\", \"macos-14\", \"self-hosted\", \"x64\", \"arm\", \"arm64\", \"linux\", \"macos\", \"windows\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file",
+        "filepath": "testdata/examples/runner_label_check.yaml",
+        "line": 10,
+        "column": 13,
+        "kind": "runner-label"
+      },
+      {
+        "message": "label \"gpu\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2025-vs2026\", \"windows-2022\", \"windows-11-arm\", \"windows-11-vs2026-arm\", \"ubuntu-slim\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-16-cores\", \"ubuntu-26.04\", \"ubuntu-26.04-arm\", \"ubuntu-24.04\", \"ubuntu-24.04-arm\", \"ubuntu-22.04\", \"ubuntu-22.04-arm\", \"xcode-27\", \"xcode-27-xlarge\", \"macos-latest\", \"macos-latest-xlarge\", \"macos-latest-large\", \"macos-26-intel\", \"macos-26-xlarge\", \"macos-26-large\", \"macos-26\", \"macos-15-intel\", \"macos-15-xlarge\", \"macos-15-large\", \"macos-15\", \"macos-14-xlarge\", \"macos-14-large\", \"macos-14\", \"self-hosted\", \"x64\", \"arm\", \"arm64\", \"linux\", \"macos\", \"windows\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file",
+        "filepath": "testdata/examples/runner_label_check.yaml",
+        "line": 16,
+        "column": 13,
+        "kind": "runner-label"
+      },
+      {
+        "message": "label \"macos-10.13\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2025-vs2026\", \"windows-2022\", \"windows-11-arm\", \"windows-11-vs2026-arm\", \"ubuntu-slim\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-16-cores\", \"ubuntu-26.04\", \"ubuntu-26.04-arm\", \"ubuntu-24.04\", \"ubuntu-24.04-arm\", \"ubuntu-22.04\", \"ubuntu-22.04-arm\", \"xcode-27\", \"xcode-27-xlarge\", \"macos-latest\", \"macos-latest-xlarge\", \"macos-latest-large\", \"macos-26-intel\", \"macos-26-xlarge\", \"macos-26-large\", \"macos-26\", \"macos-15-intel\", \"macos-15-xlarge\", \"macos-15-large\", \"macos-15\", \"macos-14-xlarge\", \"macos-14-large\", \"macos-14\", \"self-hosted\", \"x64\", \"arm\", \"arm64\", \"linux\", \"macos\", \"windows\". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file",
+        "filepath": "testdata/examples/runner_label_check.yaml",
+        "line": 23,
+        "column": 14,
+        "kind": "runner-label"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 83.168,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

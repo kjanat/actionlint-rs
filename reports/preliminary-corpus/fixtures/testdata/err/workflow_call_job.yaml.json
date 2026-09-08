@@ -1,0 +1,154 @@
+{
+  "id": "testdata/err/workflow_call_job.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\workflow_call_job.yaml",
+  "sourceSha256": "e9f0452709dd9b343313855b8d37530ead45370178c5084db20638fc8a77d716",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/workflow_call_job.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/workflow_call_job.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"when a reusable workflow is called with \\\"uses\\\", \\\"steps\\\" is not available. only following keys are allowed: \\\"name\\\", \\\"uses\\\", \\\"with\\\", \\\"secrets\\\", \\\"needs\\\", \\\"if\\\", and \\\"permissions\\\" in job \\\"call1\\\"\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":6,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    steps:\\n    ^~~~~~\",\"end_column\":10},{\"message\":\"\\\"with\\\" is only available for a reusable workflow call with \\\"uses\\\" but \\\"uses\\\" is not found in job \\\"call2\\\"\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":10,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    with:\\n    ^~~~~\",\"end_column\":9},{\"message\":\"\\\"secrets\\\" is only available for a reusable workflow call with \\\"uses\\\" but \\\"uses\\\" is not found in job \\\"call3\\\"\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":17,\"column\":5,\"kind\":\"syntax-check\",\"snippet\":\"    secrets:\\n    ^~~~~~~~\",\"end_column\":12},{\"message\":\"string should not be empty\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":24,\"column\":10,\"kind\":\"syntax-check\",\"snippet\":\"    uses:\\n         ^\",\"end_column\":10},{\"message\":\"reusable workflow call \\\"./foo/bar/workflow.yml@main\\\" at \\\"uses\\\" is not following the format \\\"owner/repo/path/to/workflow.yml@ref\\\", \\\"./path/to/workflow.yml\\\", nor \\\"$/path/to/workflow.yml\\\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":27,\"column\":11,\"kind\":\"workflow-call\",\"snippet\":\"    uses: \\\"./foo/bar/workflow.yml@main\\\"\\n          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":39},{\"message\":\"reusable workflow call \\\"/foo/bar/workflow.yml@main\\\" at \\\"uses\\\" is not following the format \\\"owner/repo/path/to/workflow.yml@ref\\\", \\\"./path/to/workflow.yml\\\", nor \\\"$/path/to/workflow.yml\\\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":30,\"column\":11,\"kind\":\"workflow-call\",\"snippet\":\"    uses: \\\"/foo/bar/workflow.yml@main\\\"\\n          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":38},{\"message\":\"reusable workflow call \\\"foo/workflow.yml@main\\\" at \\\"uses\\\" is not following the format \\\"owner/repo/path/to/workflow.yml@ref\\\", \\\"./path/to/workflow.yml\\\", nor \\\"$/path/to/workflow.yml\\\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":33,\"column\":11,\"kind\":\"workflow-call\",\"snippet\":\"    uses: \\\"foo/workflow.yml@main\\\"\\n          ^~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":33},{\"message\":\"reusable workflow call \\\"foo/bar/workflow.yml\\\" at \\\"uses\\\" is not following the format \\\"owner/repo/path/to/workflow.yml@ref\\\", \\\"./path/to/workflow.yml\\\", nor \\\"$/path/to/workflow.yml\\\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details\",\"filepath\":\"testdata/err/workflow_call_job.yaml\",\"line\":36,\"column\":11,\"kind\":\"workflow-call\",\"snippet\":\"    uses: \\\"foo/bar/workflow.yml\\\"\\n          ^~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":32}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 186.403,
+    "diagnostics": [
+      {
+        "message": "when a reusable workflow is called with \"uses\", \"steps\" is not available. only following keys are allowed: \"name\", \"uses\", \"with\", \"secrets\", \"needs\", \"if\", and \"permissions\" in job \"call1\"",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 6,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"with\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"call2\"",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 10,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "\"secrets\" is only available for a reusable workflow call with \"uses\" but \"uses\" is not found in job \"call3\"",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 17,
+        "column": 5,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "string should not be empty",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 24,
+        "column": 10,
+        "kind": "syntax-check"
+      },
+      {
+        "message": "reusable workflow call \"./foo/bar/workflow.yml@main\" at \"uses\" is not following the format \"owner/repo/path/to/workflow.yml@ref\", \"./path/to/workflow.yml\", nor \"$/path/to/workflow.yml\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 27,
+        "column": 11,
+        "kind": "workflow-call"
+      },
+      {
+        "message": "reusable workflow call \"/foo/bar/workflow.yml@main\" at \"uses\" is not following the format \"owner/repo/path/to/workflow.yml@ref\", \"./path/to/workflow.yml\", nor \"$/path/to/workflow.yml\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 30,
+        "column": 11,
+        "kind": "workflow-call"
+      },
+      {
+        "message": "reusable workflow call \"foo/workflow.yml@main\" at \"uses\" is not following the format \"owner/repo/path/to/workflow.yml@ref\", \"./path/to/workflow.yml\", nor \"$/path/to/workflow.yml\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 33,
+        "column": 11,
+        "kind": "workflow-call"
+      },
+      {
+        "message": "reusable workflow call \"foo/bar/workflow.yml\" at \"uses\" is not following the format \"owner/repo/path/to/workflow.yml@ref\", \"./path/to/workflow.yml\", nor \"$/path/to/workflow.yml\". see https://docs.github.com/en/actions/learn-github-actions/reusing-workflows for more details",
+        "filepath": "testdata/err/workflow_call_job.yaml",
+        "line": 36,
+        "column": 11,
+        "kind": "workflow-call"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 141.999,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "id": "testdata/examples/builtin_func_special_checks.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\examples\\builtin_func_special_checks.yaml",
+  "sourceSha256": "c585f04cccb11b4c31fd0a9e0849fa70cb60364db5a4ac37ad2c57863b3b58f0",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/examples/builtin_func_special_checks.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/examples/builtin_func_special_checks.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"property \\\"mac\\\" is not defined in object type {linux: string; win: string}\",\"filepath\":\"testdata/examples/builtin_func_special_checks.yaml\",\"line\":6,\"column\":18,\"kind\":\"expression\",\"snippet\":\"    runs-on: ${{ fromJSON('{\\\"win\\\":\\\"windows-latest\\\",\\\"linux\\\":\\\"ubuntul-latest\\\"}')['mac'] }}\\n                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":85},{\"message\":\"format string \\\"{0}{1}\\\" does not contain placeholder {2}. remove argument which is unused in the format string\",\"filepath\":\"testdata/examples/builtin_func_special_checks.yaml\",\"line\":9,\"column\":24,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ format('{0}{1}', 1, 2, 3) }}\\\"\\n                       ^~~~~~~~~~~~~~~~\",\"end_column\":39},{\"message\":\"format string \\\"{0}{1}{2}\\\" contains placeholder {2} but only 2 arguments are given to format\",\"filepath\":\"testdata/examples/builtin_func_special_checks.yaml\",\"line\":11,\"column\":24,\"kind\":\"expression\",\"snippet\":\"      - run: echo \\\"${{ format('{0}{1}{2}', 1, 2) }}\\\"\\n                       ^~~~~~~~~~~~~~~~~~~\",\"end_column\":42},{\"message\":\"broken JSON string is passed to fromJSON() at offset 23: unexpected end of JSON input\",\"filepath\":\"testdata/examples/builtin_func_special_checks.yaml\",\"line\":14,\"column\":31,\"kind\":\"expression\",\"snippet\":\"        if: contains(fromJson('[\\\"main\\\",\\\"release\\\",\\\"dev\\\"'), github.ref_name)\\n                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~\",\"end_column\":57}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 128.059,
+    "diagnostics": [
+      {
+        "message": "property \"mac\" is not defined in object type {linux: string; win: string}",
+        "filepath": "testdata/examples/builtin_func_special_checks.yaml",
+        "line": 6,
+        "column": 18,
+        "kind": "expression"
+      },
+      {
+        "message": "format string \"{0}{1}\" does not contain placeholder {2}. remove argument which is unused in the format string",
+        "filepath": "testdata/examples/builtin_func_special_checks.yaml",
+        "line": 9,
+        "column": 24,
+        "kind": "expression"
+      },
+      {
+        "message": "format string \"{0}{1}{2}\" contains placeholder {2} but only 2 arguments are given to format",
+        "filepath": "testdata/examples/builtin_func_special_checks.yaml",
+        "line": 11,
+        "column": 24,
+        "kind": "expression"
+      },
+      {
+        "message": "broken JSON string is passed to fromJSON() at offset 23: unexpected end of JSON input",
+        "filepath": "testdata/examples/builtin_func_special_checks.yaml",
+        "line": 14,
+        "column": 31,
+        "kind": "expression"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 150.644,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}

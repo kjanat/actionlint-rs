@@ -1,0 +1,127 @@
+{
+  "id": "testdata/err/matrix_exclude_no_match.yaml",
+  "focus": [
+    "reference-corpus"
+  ],
+  "sourcePath": "C:\\Users\\kjanat\\Projects\\actionlint\\testdata\\err\\matrix_exclude_no_match.yaml",
+  "sourceSha256": "653e3790dc9a2fe5d021ff435dba5422bc7f59d5849d255551f7ca9170c19c2f",
+  "configPath": null,
+  "configSha256": null,
+  "commands": {
+    "go": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\reference\\actionlint-go.exe",
+      "-format",
+      "{{json .}}",
+      "-shellcheck=",
+      "-pyflakes=",
+      "-stdin-filename",
+      "testdata/err/matrix_exclude_no_match.yaml",
+      "-"
+    ],
+    "rust": [
+      "C:\\Users\\kjanat\\Projects\\actionlint-rs\\target\\debug\\actionlint-rs.exe",
+      "--format",
+      "json",
+      "--stdin-filename",
+      "testdata/err/matrix_exclude_no_match.yaml",
+      "-"
+    ]
+  },
+  "go": {
+    "exitCode": 1,
+    "signal": null,
+    "stdout": "[{\"message\":\"value {\\\"matrix\\\": \\\"macos\\\"} in \\\"exclude\\\" does not match in matrix \\\"os\\\" combinations. possible values are {\\\"matrix\\\": \\\"ubuntu\\\", \\\"name\\\": \\\"Ubuntu\\\"}, {\\\"matrix\\\": \\\"windows\\\", \\\"name\\\": \\\"Windows\\\"}\",\"filepath\":\"testdata/err/matrix_exclude_no_match.yaml\",\"line\":20,\"column\":15,\"kind\":\"matrix\",\"snippet\":\"              matrix: macos\\n              ^~~~~~~\",\"end_column\":21},{\"message\":\"value {\\\"matrix\\\": \\\"riscv\\\"} in \\\"exclude\\\" does not match in matrix \\\"arch\\\" combinations. possible values are {\\\"matrix\\\": \\\"arm\\\", \\\"name\\\": \\\"ARM\\\"}, {\\\"matrix\\\": \\\"intel\\\", \\\"name\\\": \\\"Intel\\\"}\",\"filepath\":\"testdata/err/matrix_exclude_no_match.yaml\",\"line\":25,\"column\":15,\"kind\":\"matrix\",\"snippet\":\"              matrix: riscv\\n              ^~~~~~~\",\"end_column\":21},{\"message\":\"value {\\\"foo\\\": \\\"bar\\\", \\\"matrix\\\": \\\"ubuntu\\\"} in \\\"exclude\\\" does not match in matrix \\\"os\\\" combinations. possible values are {\\\"matrix\\\": \\\"ubuntu\\\", \\\"name\\\": \\\"Ubuntu\\\"}, {\\\"matrix\\\": \\\"windows\\\", \\\"name\\\": \\\"Windows\\\"}\",\"filepath\":\"testdata/err/matrix_exclude_no_match.yaml\",\"line\":27,\"column\":15,\"kind\":\"matrix\",\"snippet\":\"              matrix: ubuntu\\n              ^~~~~~~\",\"end_column\":21},{\"message\":\"value {\\\"foo\\\": \\\"bar\\\", \\\"matrix\\\": \\\"arm\\\"} in \\\"exclude\\\" does not match in matrix \\\"arch\\\" combinations. possible values are {\\\"matrix\\\": \\\"arm\\\", \\\"name\\\": \\\"ARM\\\"}, {\\\"matrix\\\": \\\"intel\\\", \\\"name\\\": \\\"Intel\\\"}\",\"filepath\":\"testdata/err/matrix_exclude_no_match.yaml\",\"line\":33,\"column\":15,\"kind\":\"matrix\",\"snippet\":\"              matrix: arm\\n              ^~~~~~~\",\"end_column\":21}]\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 95.863,
+    "diagnostics": [
+      {
+        "message": "value {\"matrix\": \"macos\"} in \"exclude\" does not match in matrix \"os\" combinations. possible values are {\"matrix\": \"ubuntu\", \"name\": \"Ubuntu\"}, {\"matrix\": \"windows\", \"name\": \"Windows\"}",
+        "filepath": "testdata/err/matrix_exclude_no_match.yaml",
+        "line": 20,
+        "column": 15,
+        "kind": "matrix"
+      },
+      {
+        "message": "value {\"matrix\": \"riscv\"} in \"exclude\" does not match in matrix \"arch\" combinations. possible values are {\"matrix\": \"arm\", \"name\": \"ARM\"}, {\"matrix\": \"intel\", \"name\": \"Intel\"}",
+        "filepath": "testdata/err/matrix_exclude_no_match.yaml",
+        "line": 25,
+        "column": 15,
+        "kind": "matrix"
+      },
+      {
+        "message": "value {\"foo\": \"bar\", \"matrix\": \"ubuntu\"} in \"exclude\" does not match in matrix \"os\" combinations. possible values are {\"matrix\": \"ubuntu\", \"name\": \"Ubuntu\"}, {\"matrix\": \"windows\", \"name\": \"Windows\"}",
+        "filepath": "testdata/err/matrix_exclude_no_match.yaml",
+        "line": 27,
+        "column": 15,
+        "kind": "matrix"
+      },
+      {
+        "message": "value {\"foo\": \"bar\", \"matrix\": \"arm\"} in \"exclude\" does not match in matrix \"arch\" combinations. possible values are {\"matrix\": \"arm\", \"name\": \"ARM\"}, {\"matrix\": \"intel\", \"name\": \"Intel\"}",
+        "filepath": "testdata/err/matrix_exclude_no_match.yaml",
+        "line": 33,
+        "column": 15,
+        "kind": "matrix"
+      }
+    ],
+    "coverage": null,
+    "outputError": null
+  },
+  "rust": {
+    "exitCode": 0,
+    "signal": null,
+    "stdout": "{\"diagnostics\":[],\"coverage\":{\"complete\":false,\"supported\":[\"expression lexing and precedence parsing\",\"single quoted strings with doubled quote escapes and embedded delimiters\",\"UTF-8 byte offsets\",\"global context names\",\"builtin function names and argument counts\",\"case() argument parity\",\"YAML syntax parsing with native parser diagnostics\",\"expressions in decoded YAML scalar values; comments and mapping keys excluded\",\"implicit expressions in job and step if conditions\",\"plain, quoted, literal, and folded YAML scalars\",\"YAML anchors and aliases with bounded traversal and recursion diagnostics\"],\"unsupported\":[\"expression type inference and operand or argument type validation\",\"object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts\",\"context and special function availability at individual workflow keys\",\"format() placeholder validation and fromJSON() JSON validation\",\"configuration variable and secret declarations\",\"untrusted input and constant expression checks\",\"complete workflow schema, field-specific expression availability, and type rules\",\"exact Go YAML parser error wording and YAML tag semantics\",\"expression checks in env mapping keys and source locations of tag-prefixed scalars\",\"multiple YAML documents and YAML merge-key semantics\",\"source-exact expression locations after YAML escapes, folding, and multiline content\",\"Unicode template-prefix columns preserve Go byte-offset quirks\",\"project/configuration discovery and policy rules\",\"action metadata, reusable workflows, and cross-file validation\",\"external shellcheck/pyflakes and Windows subprocess compatibility\",\"Go CLI flags, text/SARIF templates, and Go library API compatibility\",\"native JavaScript NAPI-RS and Python PyO3 bindings\"]}}\n",
+    "stderr": "",
+    "processError": null,
+    "elapsedMs": 82.85,
+    "diagnostics": [],
+    "coverage": {
+      "complete": false,
+      "supported": [
+        "expression lexing and precedence parsing",
+        "single quoted strings with doubled quote escapes and embedded delimiters",
+        "UTF-8 byte offsets",
+        "global context names",
+        "builtin function names and argument counts",
+        "case() argument parity",
+        "YAML syntax parsing with native parser diagnostics",
+        "expressions in decoded YAML scalar values; comments and mapping keys excluded",
+        "implicit expressions in job and step if conditions",
+        "plain, quoted, literal, and folded YAML scalars",
+        "YAML anchors and aliases with bounded traversal and recursion diagnostics"
+      ],
+      "unsupported": [
+        "expression type inference and operand or argument type validation",
+        "object property schemas and dynamic matrix, needs, steps, inputs or jobs contexts",
+        "context and special function availability at individual workflow keys",
+        "format() placeholder validation and fromJSON() JSON validation",
+        "configuration variable and secret declarations",
+        "untrusted input and constant expression checks",
+        "complete workflow schema, field-specific expression availability, and type rules",
+        "exact Go YAML parser error wording and YAML tag semantics",
+        "expression checks in env mapping keys and source locations of tag-prefixed scalars",
+        "multiple YAML documents and YAML merge-key semantics",
+        "source-exact expression locations after YAML escapes, folding, and multiline content",
+        "Unicode template-prefix columns preserve Go byte-offset quirks",
+        "project/configuration discovery and policy rules",
+        "action metadata, reusable workflows, and cross-file validation",
+        "external shellcheck/pyflakes and Windows subprocess compatibility",
+        "Go CLI flags, text/SARIF templates, and Go library API compatibility",
+        "native JavaScript NAPI-RS and Python PyO3 bindings"
+      ]
+    },
+    "outputError": null
+  },
+  "comparison": {
+    "compatible": false,
+    "diagnosticsEqual": false,
+    "exitCodesEqual": false,
+    "stderrEqual": true,
+    "rawStdoutEqual": false,
+    "rawOutputCompatible": false,
+    "reasons": [
+      "Diagnostics differ (including order and all five shared fields)",
+      "Exit codes differ: Go 1, Rust 0"
+    ]
+  }
+}
