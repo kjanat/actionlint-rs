@@ -14,7 +14,7 @@ The Cargo workspace keeps the CLI in the root package and the reusable core in
 ## Build and run
 
 Requires Rust with the `wasm32-unknown-unknown` target, Node.js, and wasm-bindgen
-CLI 0.2.127 (pinned to the library version). Comparing requires Go and the sibling
+CLI 0.2.128 (pinned to the library version). Comparing requires Go and the sibling
 `../actionlint` checkout. This repository retains the upstream MIT license.
 
 ```sh
@@ -22,7 +22,7 @@ cargo build --locked
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.127 --locked
+cargo install wasm-bindgen-cli --version 0.2.128 --locked
 npm run build:wasm
 npm run test:wasm
 npm run test:harness

@@ -9,8 +9,8 @@ function run(command, args) {
 }
 
 const version = spawnSync('wasm-bindgen', ['--version'], { encoding: 'utf8', shell: false });
-if (version.error || version.status !== 0 || version.stdout.trim() !== 'wasm-bindgen 0.2.127') {
-	throw new Error('Install the matching CLI: cargo install wasm-bindgen-cli --version 0.2.127 --locked');
+if (version.error || version.status !== 0 || version.stdout.trim() !== 'wasm-bindgen 0.2.128') {
+	throw new Error('Install the matching CLI: cargo install wasm-bindgen-cli --version 0.2.128 --locked');
 }
 run('cargo', [
 	'build',
