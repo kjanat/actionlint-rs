@@ -59,6 +59,22 @@ Run `npm run playground` and open <http://127.0.0.1:4173> for the browser exampl
 The server binds only to loopback and serves the example and generated assets.
 The displayed coverage is part of the result, including known position limits.
 
+## GitHub Pages
+
+`pnpm run site` builds WASM and Rust API documentation, then creates `_site/`
+with the playground at its root and rustdoc under `api/`. Relative asset URLs
+support both a custom domain and a project path such as `/actionlint-rs/`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run site
+pnpm run test:site
+```
+
+The Pages workflow builds and checks this artifact on relevant pushes to
+`master` or manual dispatch. Enable **Settings → Pages → Build and deployment →
+Source: GitHub Actions** before its first deployment.
+
 ## Compatibility
 
 See [PORTING.md](PORTING.md) for the trial's rules and expansion gate. The

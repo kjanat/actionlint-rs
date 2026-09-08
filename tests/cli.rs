@@ -45,9 +45,11 @@ fn unknown_configuration_option_is_an_operational_error() {
     let output = invoke(&["--config-file", "config.yaml", "-"], "");
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("unsupported option: --config-file"));
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("unsupported option: --config-file")
+    );
 }
 
 #[test]

@@ -1,15 +1,15 @@
-[workspace]
-resolver = "3"
-members = ["crates/*"]
-default-members = [".", "crates/core"]
-
 [package]
-name = "actionlint-rs"
-version = "0.0.1"
-edition = "2024"
-publish = false
+name        = "actionlint-rs"
+version     = "0.0.1"
+edition     = "2024"
 description = "Bounded Rust/WASM compatibility experiment for actionlint"
-license = "MIT"
+license     = "MIT"
+publish     = false
+
+[workspace]
+resolver        = "3"
+members         = ["crates/*"]
+default-members = [".", "crates/core"]
 
 [[bin]]
 name = "actionlint-rs"
@@ -17,10 +17,10 @@ path = "src/main.rs"
 
 [dependencies]
 actionlint-core = { path = "crates/core" }
-serde_json = "1"
+serde_json      = "1"
 
 [profile.release]
-lto = true
+opt-level     = "s"
+strip         = true
+lto           = true
 codegen-units = 1
-opt-level = "s"
-strip = true

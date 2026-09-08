@@ -615,13 +615,9 @@ impl<'a> Parser<'a> {
                         .map_or((false, token.text), |s| (true, s));
                     let (radix, digits) =
                         digits.strip_prefix("0x").map_or((10, digits), |s| (16, s));
-                    let value = i64::from_str_radix(digits, radix).ok().and_then(|i| {
-                        if negative {
-                            i.checked_neg()
-                        } else {
-                            Some(i)
-                        }
-                    });
+                    let value = i64::from_str_radix(digits, radix)
+                        .ok()
+                        .and_then(|i| if negative { i.checked_neg() } else { Some(i) });
                     value.is_none_or(|i| i < i32::MIN as i64 || i > i32::MAX as i64)
                 } else {
                     token.text.parse::<f64>().map_or(true, |f| !f.is_finite())
@@ -847,17 +843,23 @@ mod tests {
         let errors = check_expression(" GITHUB.ref && TRUE || nonexistent }}");
         assert_eq!(errors.len(), 2);
         assert_eq!(errors[0].offset, 15);
-        assert!(errors[0]
-            .message
-            .starts_with("undefined variable \"TRUE\"."));
-        assert!(errors[1]
-            .message
-            .starts_with("undefined variable \"nonexistent\"."));
+        assert!(
+            errors[0]
+                .message
+                .starts_with("undefined variable \"TRUE\".")
+        );
+        assert!(
+            errors[1]
+                .message
+                .starts_with("undefined variable \"nonexistent\".")
+        );
         let errors = check_expression(" unknown(also_unknown) }}");
         assert_eq!(errors.len(), 1);
-        assert!(errors[0]
-            .message
-            .starts_with("undefined function \"unknown\"."));
+        assert!(
+            errors[0]
+                .message
+                .starts_with("undefined function \"unknown\".")
+        );
     }
 
     #[test]
@@ -870,12 +872,16 @@ mod tests {
         );
         assert_eq!(check_expression(" join(fromJSON('[]')) }}"), []);
         assert_eq!(check_expression(" SUCCESS() }}"), []);
-        assert!(check_expression(" hashFiles() }}")[0]
-            .message
-            .contains("at least 1"));
-        assert!(check_expression(" case(true, 1, false, 2) }}")[0]
-            .message
-            .contains("odd number"));
+        assert!(
+            check_expression(" hashFiles() }}")[0]
+                .message
+                .contains("at least 1")
+        );
+        assert!(
+            check_expression(" case(true, 1, false, 2) }}")[0]
+                .message
+                .contains("odd number")
+        );
     }
 
     #[test]
@@ -972,13 +978,17 @@ mod tests {
     #[test]
     fn nesting_limit_and_long_postfix_chains_do_not_panic() {
         let deep = format!("{}true{} }}}}", "(".repeat(1000), ")".repeat(1000));
-        assert!(check_expression(&deep)[0]
-            .message
-            .contains("nesting exceeds"));
+        assert!(
+            check_expression(&deep)[0]
+                .message
+                .contains("nesting exceeds")
+        );
         let unary = format!("{}true }}}}", "!".repeat(1000));
-        assert!(check_expression(&unary)[0]
-            .message
-            .contains("nesting exceeds"));
+        assert!(
+            check_expression(&unary)[0]
+                .message
+                .contains("nesting exceeds")
+        );
         let postfix = format!("github{} }}}}", ".event".repeat(20_000));
         assert_eq!(check_expression(&postfix), []);
     }

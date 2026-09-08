@@ -5,12 +5,12 @@
     "cwd": "${configDir}",
     "commands": [
       {
-        "command": "node_modules/.bin/dprint format - --stdin-filename {{file_path}}",
+        "command": "node node_modules/tombi/bin/tombi format - --stdin-filename {{{file_path}}}",
         "exts": ["toml"],
-        "cacheKeyFiles": ["tombi.toml"]
+        "cacheKeyFiles": ["tombi.toml", "node_modules/tombi/package.json"]
       },
       { "command": "gofmt -s", "exts": ["go"] },
-      { "command": "rustfmt", "exts": ["rs"] }
+      { "command": "rustfmt --edition 2024", "exts": ["rs"] }
     ]
   },
   "jsonSchemaSort": { "associations": ["**/schema.json", "**/*.schema.json"] },

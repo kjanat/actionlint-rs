@@ -29,19 +29,19 @@ Unsupported declarations: Go CLI flags, text/SARIF templates, and Go library API
 
 ## Results
 
-| Input | Result | Go diagnostics | Rust diagnostics | Exit Go/Rust |
-| --- | --- | ---: | ---: | --- |
-| bounded/clean.yml | match | 0 | 0 | 0/0 |
-| bounded/expression-syntax.yml | match | 1 | 1 | 1/1 |
-| bounded/unknown-context.yml | match | 1 | 1 | 1/1 |
-| bounded/unknown-function.yml | match | 1 | 1 | 1/1 |
-| bounded/quoted-delimiter.yml | match | 0 | 0 | 0/0 |
-| bounded/unicode-position.yml | match | 1 | 1 | 1/1 |
-| bounded/anchors.yml | match | 1 | 1 | 1/1 |
-| bounded/malformed-yaml.yml | MISMATCH | 1 | 1 | 1/1 |
-| bounded/multiline.yml | match | 2 | 2 | 1/1 |
-| bounded/type-error.yml | MISMATCH | 2 | 0 | 1/0 |
-| bounded/unsupported-runner.yml | MISMATCH | 1 | 0 | 1/0 |
-| bounded/configured-runner | MISMATCH | 0 | invalid | 0/2 |
+| Input                          | Result   | Go diagnostics | Rust diagnostics | Exit Go/Rust |
+| ------------------------------ | -------- | -------------: | ---------------: | ------------ |
+| bounded/clean.yml              | match    |              0 |                0 | 0/0          |
+| bounded/expression-syntax.yml  | match    |              1 |                1 | 1/1          |
+| bounded/unknown-context.yml    | match    |              1 |                1 | 1/1          |
+| bounded/unknown-function.yml   | match    |              1 |                1 | 1/1          |
+| bounded/quoted-delimiter.yml   | match    |              0 |                0 | 0/0          |
+| bounded/unicode-position.yml   | match    |              1 |                1 | 1/1          |
+| bounded/anchors.yml            | match    |              1 |                1 | 1/1          |
+| bounded/malformed-yaml.yml     | MISMATCH |              1 |                1 | 1/1          |
+| bounded/multiline.yml          | match    |              2 |                2 | 1/1          |
+| bounded/type-error.yml         | MISMATCH |              2 |                0 | 1/0          |
+| bounded/unsupported-runner.yml | MISMATCH |              1 |                0 | 1/0          |
+| bounded/configured-runner      | MISMATCH |              0 |          invalid | 0/2          |
 
 Full diagnostics, stdout, stderr, coverage, timing, input hashes and mismatch reasons are preserved in report.json and per-fixture JSON files. Timing includes process startup and is not a performance benchmark.

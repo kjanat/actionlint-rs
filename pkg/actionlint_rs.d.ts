@@ -2,31 +2,29 @@
 /* eslint-disable */
 
 export interface Diagnostic {
-    message: string;
-    filepath: string;
-    /** One-based line. */
-    line: number;
-    /** One-based reference-style column; see coverage for position limitations. */
-    column: number;
-    kind: string;
+	message: string;
+	filepath: string;
+	/** One-based line. */
+	line: number;
+	/** One-based reference-style column; see coverage for position limitations. */
+	column: number;
+	kind: string;
 }
 export interface LintResult {
-    diagnostics: Diagnostic[];
-    coverage: { complete: false; supported: string[]; unsupported: string[] };
+	diagnostics: Diagnostic[];
+	coverage: { complete: false; supported: string[]; unsupported: string[] };
 }
-
-
 
 export function lintText(source: string, filepath?: string | null): LintResult;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
-    readonly memory: WebAssembly.Memory;
-    readonly lintText: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wbindgen_export: (a: number, b: number) => number;
-    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+	readonly memory: WebAssembly.Memory;
+	readonly lintText: (a: number, b: number, c: number, d: number, e: number) => void;
+	readonly __wbindgen_export: (a: number, b: number) => number;
+	readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+	readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
@@ -49,4 +47,6 @@ export function initSync(module: { module: SyncInitInput } | SyncInitInput): Ini
  *
  * @returns {Promise<InitOutput>}
  */
-export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;
+export default function __wbg_init(
+	module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>,
+): Promise<InitOutput>;
