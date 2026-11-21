@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde      = { version = "1", features = ["derive"] }
-yaml-rust2 = { version = "=0.12.0", default-features = false }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 serde-wasm-bindgen = "0.6"
