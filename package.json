@@ -4,11 +4,13 @@
 	"type": "module",
 	"scripts": {
 		"build:wasm": "node scripts/build-wasm.mjs",
+		"check:layers": "node scripts/check-crate-layers.mjs",
 		"compare": "node scripts/compare.mjs",
 		"fmt": "kprint fmt",
 		"playground": "node scripts/serve.mjs",
 		"site": "node scripts/build-site.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs",
+		"test:layers": "node --test scripts/check-crate-layers.test.mjs",
 		"test:site": "node --test tests/site.test.mjs",
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},

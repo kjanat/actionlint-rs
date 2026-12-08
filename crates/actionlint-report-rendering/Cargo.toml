@@ -6,3 +6,6 @@ description          = "Renders reports as pretty, text, oneline, gcc, json, jso
 repository.workspace = true
 license.workspace    = true
 publish.workspace    = true
+
+[package.metadata.actionlint]
+layer = 4

@@ -47,6 +47,6 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 
 Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`, and commit `pkg/`.
 
-A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one.
+A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one. A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint` fails on an upward dependency, and on a layer 1 or layer 2 crate that fails to build for WebAssembly.
 
 Name crates, types and functions in full words that say what they hold or do: `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.

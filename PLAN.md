@@ -240,7 +240,7 @@ Each handler calls one library function and renders its result. Report formats: 
 
 ## Crates
 
-A crate depends only on crates in its own layer or a lower one. Layer 1 and layer 2 crates build for `wasm32-unknown-unknown` in CI.
+A crate depends only on crates in its own layer or a lower one. Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`. Each crate records its layer in `[package.metadata.actionlint]`. `scripts/check-crate-layers.mjs` checks both rules in `mise run lint`, and CI runs it.
 
 | Layer | Crate                                    | Holds                                                                 |
 | ----- | ---------------------------------------- | --------------------------------------------------------------------- |
@@ -275,7 +275,7 @@ A crate depends only on crates in its own layer or a lower one. Layer 1 and laye
 | 4     | `actionlint-language-server`             | LSP                                                                   |
 | 4     | `actionlint-command-line`                | the `actionlint` binary                                               |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                   |
-| test  | `actionlint-conformance-testing`         | differential runs against `../actionlint` and GitHub test data        |
+| 5     | `actionlint-conformance-testing`         | differential runs against `../actionlint` and GitHub test data        |
 
 ## Order of work
 

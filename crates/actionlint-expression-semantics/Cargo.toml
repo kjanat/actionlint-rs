@@ -6,3 +6,6 @@ description          = "Types, contexts, functions and constant evaluation for G
 repository.workspace = true
 license.workspace    = true
 publish.workspace    = true
+
+[package.metadata.actionlint]
+layer = 1

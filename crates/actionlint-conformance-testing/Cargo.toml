@@ -6,3 +6,6 @@ description          = "Differential runs against the Go implementation and GitH
 repository.workspace = true
 license.workspace    = true
 publish.workspace    = true
+
+[package.metadata.actionlint]
+layer = 5

@@ -6,3 +6,6 @@ description          = "Runs WebAssembly component plugins"
 repository.workspace = true
 license.workspace    = true
 publish.workspace    = true
+
+[package.metadata.actionlint]
+layer = 3

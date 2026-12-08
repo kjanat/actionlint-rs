@@ -25,6 +25,7 @@ run = [
   "kprint check",
   "cargo fmt --all --check",
   "cargo clippy --workspace --all-targets -- -D warnings",
+  "pnpm run check:layers",
   "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
 
@@ -42,6 +43,7 @@ run = [
   "pnpm run test:wasm",
   "pnpm run test:site",
   "pnpm run test:harness",
+  "pnpm run test:layers",
 ]
 
 [tasks.check]
