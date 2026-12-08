@@ -8,7 +8,7 @@ use actionlint_workflow_model::{
     EnvironmentVariables, InterpolatedSegment, InterpolatedText, Job, JobKind, Matrix,
     MatrixCombination, RawValue, RawValueKind, RunsOn, Services, Snapshot, Step, StepExecution,
     StepSequenceOwner, Strategy, Templated, TemplatedMapping, TemplatedMappingEntry,
-    TriggerConfiguration, Workflow,
+    TriggerConfiguration, Workflow, WorkflowCallInputType,
 };
 
 use crate::context_typing::{
@@ -44,6 +44,8 @@ pub enum FilledValueDefinition {
     UncheckedValue,
     Number,
     MappingOfStrings,
+    BooleanInputDefault,
+    NumberInputDefault,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -451,10 +453,21 @@ impl<'project> Collector<'project, '_> {
                 continue;
             };
             for input in call.inputs.iter().flat_map(|section| &section.declarations) {
-                self.optional_templated(
-                    ExpressionSite::WorkflowCallInputDefault,
-                    input.default.as_ref(),
-                );
+                let Some(default) = &input.default else {
+                    continue;
+                };
+                let fills = match input.input_type.as_ref().map(|input_type| input_type.value) {
+                    Some(WorkflowCallInputType::Boolean) => {
+                        FilledValueDefinition::BooleanInputDefault
+                    }
+                    Some(WorkflowCallInputType::Number) => {
+                        FilledValueDefinition::NumberInputDefault
+                    }
+                    Some(WorkflowCallInputType::String) | None => {
+                        FilledValueDefinition::UncheckedValue
+                    }
+                };
+                self.templated_filling(ExpressionSite::WorkflowCallInputDefault, fills, default);
             }
             for output in call
                 .outputs

@@ -1,0 +1,35 @@
+on:
+  workflow_call:
+    inputs:
+      input1:
+        type: string
+        default: ${{ inputs.input2 }}
+      input2:
+        type: string
+        default: ${{ inputs.input1 }}
+      input3:
+        type: boolean
+        default: ${{ inputs.input3 }}
+      input4:
+        type: boolean
+        default: ${{ inputs.input1 }}
+      input5:
+        type: number
+        default: ${{ inputs.input1 }}
+      input6:
+        type: boolean
+        default: ${{ inputs.input4 }}
+      input7:
+        type: number
+        default: ${{ inputs.input5 }}
+      input8:
+        type: string
+        default: prefix-${{ inputs['INPUT9'] }}-${{ github.ref }}
+      input9:
+        type: string
+        default: literal
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

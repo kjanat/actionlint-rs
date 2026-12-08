@@ -60,6 +60,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `concurrency` rejects `queue: max` together with `cancel-in-progress: true`.
 - A reusable workflow lives directly in `.github/workflows`.
 - `cache-mode` is a key of the workflow root and of a job.
+- A `workflow_call` input default reads every `inputs` value as empty. A literal default of another type than the input fails the run at startup.
 
 ## Commands
 

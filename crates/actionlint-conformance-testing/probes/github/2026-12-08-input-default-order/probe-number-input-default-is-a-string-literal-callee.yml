@@ -1,0 +1,13 @@
+name: probe number input default is a string literal callee
+on:
+  workflow_call:
+    inputs:
+      count:
+        type: number
+        default: not-a-number
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "count=${{ inputs.count }}"

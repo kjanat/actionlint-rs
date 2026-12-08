@@ -1916,63 +1916,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go types the inputs context of a workflow_call input default from the inputs declared before it and reports a later input or the input itself. The language service schema allows inputs in the default, and which values GitHub gives there is unmeasured; the probes in 2026-12-08-input-default-order print a default that reads a later input and one that reads itself.",
-					"evidence": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-input-default-reads-a-later-input-callee.yml",
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-input-default-reads-itself-callee.yml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:1"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 22,
-							"rule": "expression-reference"
-						},
-						{
-							"line": 15,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Go checks a workflow_call input default against the input type and reports a string default for a boolean or number input. GitHub evaluates these defaults when a caller omits the input, and how it converts or rejects such a value is unmeasured; the probe probe-boolean-input-default-from-a-string-input in 2026-12-08-input-default-order prints the value a boolean input gets from a string default.",
-					"evidence": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:3"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
-					"only_go": [
-						{
-							"line": 19,
-							"column": 18,
-							"rule": "expression"
-						},
-						{
-							"line": 23,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "For the paths entries both report the same pattern. This implementation reports the line break at the pattern and the empty entry in glob; Go reports the line break at the block scalar indicator and the empty entry under syntax-check.",
 					"evidence": [

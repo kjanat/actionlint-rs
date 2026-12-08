@@ -27,7 +27,7 @@ macro_rules! github_probe {
     };
 }
 
-const PROBES_FROM_2026_12_08: [GithubProbe; 80] = [
+const PROBES_FROM_2026_12_08: [GithubProbe; 84] = [
     github_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-unquoted-expression.yml",
@@ -506,6 +506,30 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 80] = [
         "2026-12-08-go-comparison",
         "probe-job-uses-existing-workflow-outside-workflows-directory.yml",
         48080432404,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-input-default-order",
+        "probe-input-default-reads-a-later-input-callee.yml",
+        48098935442,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-08-input-default-order",
+        "probe-input-default-reads-itself-callee.yml",
+        48098935325,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-08-input-default-order",
+        "probe-boolean-input-default-is-a-string-literal-callee.yml",
+        48099231572,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-input-default-order",
+        "probe-number-input-default-is-a-string-literal-callee.yml",
+        48099231498,
         RejectedTheWorkflowFile
     ),
 ];

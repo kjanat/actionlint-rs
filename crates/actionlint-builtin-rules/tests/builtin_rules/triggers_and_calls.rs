@@ -222,7 +222,7 @@ fn workflow_call_interface_checks_defaults() {
     );
     assert_eq!(
         findings[0].message,
-        "default of input \"count\" is not a number, the type the input declares"
+        "default of input \"count\" must be a number, the type the input declares, and GitHub fails the run that calls this workflow"
     );
 }
 
@@ -305,5 +305,50 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
             .map(|finding| finding.code.as_str())
             .collect::<Vec<_>>(),
         ["filter-not-of-event"]
+    );
+}
+
+#[test]
+fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type() {
+    let workflow =
+        include_str!("testdata/triggers_and_calls/workflow_call-input-defaults-read-inputs.yml");
+    let unset = workflow_findings(workflow, "workflow-call-interface");
+    assert_eq!(
+        texts(&unset),
+        [
+            ("workflow.yml", "default-reads-unset-input", "inputs.input2"),
+            ("workflow.yml", "default-reads-unset-input", "inputs.input3"),
+            (
+                "workflow.yml",
+                "default-reads-unset-input",
+                "inputs['INPUT9']"
+            ),
+        ]
+    );
+    assert_eq!(
+        unset[0].message,
+        "the default of input \"input1\" reads input \"input2\", which is declared after it, and GitHub gives an empty value there"
+    );
+    assert_eq!(
+        unset[1].message,
+        "the default of input \"input3\" reads the input itself, and GitHub gives an empty value there"
+    );
+    let typed: Vec<(String, String)> = workflow_findings(workflow, "expression-type")
+        .into_iter()
+        .filter(|finding| finding.code == "result-type")
+        .map(|finding| (finding.text, finding.message))
+        .collect();
+    assert_eq!(
+        typed,
+        [
+            (
+                "${{ inputs.input1 }}".to_owned(),
+                "the default of a boolean input yields a value of type string here, and GitHub fails the run that calls this workflow".to_owned()
+            ),
+            (
+                "${{ inputs.input1 }}".to_owned(),
+                "the default of a number input yields a value of type string here, and GitHub fails the run that calls this workflow".to_owned()
+            ),
+        ]
     );
 }

@@ -104,6 +104,13 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         ],
     },
     GoRuleCorrespondence {
+        go_rule: "expression-reference",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "workflow-call-interface",
+            code: "default-reads-unset-input",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "id",
         checks: &[
             CorrespondingCheck::WholeRule { rule: "job-id" },

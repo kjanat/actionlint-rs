@@ -5,7 +5,8 @@ use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
     ConcurrencyGroup, ContainerImage, ContextAvailability, CronSchedule, Events, ExpressionCall,
     ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps,
-    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, WorkflowEntryJob,
+    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, WorkflowCallInterfaceCheck,
+    WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
@@ -69,7 +70,7 @@ const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 8] = [
 ];
 
 // Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
-const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 35] = [
+const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 36] = [
     ("job-id", "invalid-job-id"),
     ("job-id", "reserved-job-id-prefix"),
     ("step-id", "invalid-step-id"),
@@ -111,6 +112,10 @@ const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 35] = [
     ("parallel-steps", "reference-to-reserved-step-id"),
     ("parallel-steps", "step-references-itself"),
     ("parallel-steps", "reference-to-unknown-step"),
+    (
+        "workflow-call-interface",
+        "default-does-not-match-input-type",
+    ),
 ];
 
 fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
@@ -132,7 +137,8 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(CronSchedule)?
         .with_rule(Events)?
         .with_rule(Permissions)?
-        .with_rule(ParallelSteps)
+        .with_rule(ParallelSteps)?
+        .with_rule(WorkflowCallInterfaceCheck)
 }
 
 fn rejecting_rule_problems(

@@ -194,6 +194,10 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         ) => format!(
             "env needs a mapping, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
         ),
+        (
+            FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault,
+            ValueType::String,
+        ) => input_default_message(subject.fills),
         (_, ValueType::Object(object)) if subject.site == ExpressionSite::JobRunsOn => {
             let Some(property) = object.properties().find(|property| {
                 !RUNS_ON_MAPPING_KEYS
@@ -210,7 +214,9 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         (
             FilledValueDefinition::UncheckedValue
             | FilledValueDefinition::Number
-            | FilledValueDefinition::MappingOfStrings,
+            | FilledValueDefinition::MappingOfStrings
+            | FilledValueDefinition::BooleanInputDefault
+            | FilledValueDefinition::NumberInputDefault,
             _,
         ) => return,
     };
@@ -219,4 +225,16 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         subject.expression.delimited_span,
         message,
     );
+}
+
+// GitHub failed the calling run for a boolean input whose default expression yields a string in run 48098935433.
+fn input_default_message(fills: FilledValueDefinition) -> String {
+    let input_type = if fills == FilledValueDefinition::BooleanInputDefault {
+        "boolean"
+    } else {
+        "number"
+    };
+    format!(
+        "the default of a {input_type} input yields a value of type string here, and GitHub fails the run that calls this workflow"
+    )
 }

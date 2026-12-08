@@ -1,0 +1,8 @@
+name: probe number input default is a string literal
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-number-input-default-is-a-string-literal-callee.yml

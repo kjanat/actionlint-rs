@@ -1,9 +1,12 @@
 use actionlint_diagnostic::Severity;
+use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };
 use actionlint_workflow_model::{
-    ScalarValue, Templated, WorkflowCallConfiguration, WorkflowCallInputType,
+    EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
+    WorkflowCallInput, WorkflowCallInputType,
 };
 
 pub struct WorkflowCallInterfaceCheck;
@@ -18,6 +21,11 @@ pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode {
     default_severity: Severity::Warning,
 };
 
+pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode {
+    name: "default-reads-unset-input",
+    default_severity: Severity::Warning,
+};
+
 impl Rule for WorkflowCallInterfaceCheck {
     type Subject = WorkflowCallInterface;
 
@@ -27,6 +35,7 @@ impl Rule for WorkflowCallInterfaceCheck {
         codes: &[
             &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
             &DEFAULT_OF_REQUIRED_INPUT,
+            &DEFAULT_READS_UNSET_INPUT,
         ],
     };
 
@@ -36,14 +45,15 @@ impl Rule for WorkflowCallInterfaceCheck {
         _context: &RuleContext<'project, WorkflowCallInterface>,
         report: &mut Reporter,
     ) {
-        for input in subject
+        let declarations: &[WorkflowCallInput] = subject
             .inputs
-            .iter()
-            .flat_map(|inputs| &inputs.declarations)
-        {
+            .as_ref()
+            .map_or(&[], |inputs| inputs.declarations.as_slice());
+        for (position, input) in declarations.iter().enumerate() {
             let Some(default) = &input.default else {
                 continue;
             };
+            report_reads_of_unset_inputs(input, default, &declarations[position + 1..], report);
             let name = &input.name.value;
             if input
                 .required
@@ -54,7 +64,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 report.report(
                     &DEFAULT_OF_REQUIRED_INPUT,
                     default.span(),
-                    format!("input \"{name}\" is required, so every caller passes a value and its default never takes effect"),
+                    format!("input \"{name}\" is required, and GitHub uses the value of the caller instead of this default"),
                 );
             }
             let (Some(input_type), Templated::Literal(value)) = (&input.input_type, default) else {
@@ -72,6 +82,7 @@ impl Rule for WorkflowCallInterfaceCheck {
                 }
                 (WorkflowCallInputType::Number | WorkflowCallInputType::Boolean, _) => false,
             };
+            // GitHub failed the calling run for a string literal default on a boolean input in run 48099231572 and on a number input in run 48099231498.
             if !matches {
                 let expected = match input_type.value {
                     WorkflowCallInputType::Number => "a number",
@@ -82,10 +93,80 @@ impl Rule for WorkflowCallInterfaceCheck {
                     &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
                     value.span,
                     format!(
-                        "default of input \"{name}\" is not {expected}, the type the input declares"
+                        "default of input \"{name}\" must be {expected}, the type the input declares, and GitHub fails the run that calls this workflow"
                     ),
                 );
             }
         }
+    }
+}
+
+// GitHub gave an empty value to a default that reads a later input in run 48098935442 and to one that reads itself in run 48098935325.
+fn report_reads_of_unset_inputs(
+    input: &WorkflowCallInput,
+    default: &Templated<ScalarValue>,
+    later: &[WorkflowCallInput],
+    report: &mut Reporter,
+) {
+    let embedded: Vec<&EmbeddedExpression> = match default {
+        Templated::Literal(_) => Vec::new(),
+        Templated::SingleExpression(expression) => vec![expression],
+        Templated::Interpolated(text) => text
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                InterpolatedSegment::Expression(expression) => Some(expression),
+                InterpolatedSegment::Text(_) => None,
+            })
+            .collect(),
+    };
+    for expression in embedded {
+        for node in expression.expression.self_and_descendants_in_preorder() {
+            let Some(name) = input_reference(node) else {
+                continue;
+            };
+            let reads = if equals_ordinal_ignore_case(name, &input.name.value) {
+                "the input itself".to_owned()
+            } else if let Some(later_input) = later
+                .iter()
+                .find(|later_input| equals_ordinal_ignore_case(name, &later_input.name.value))
+            {
+                format!(
+                    "input \"{}\", which is declared after it",
+                    later_input.name.value
+                )
+            } else {
+                continue;
+            };
+            report.report(
+                &DEFAULT_READS_UNSET_INPUT,
+                expression
+                    .source_span_of(node.span)
+                    .unwrap_or(expression.delimited_span),
+                format!(
+                    "the default of input \"{}\" reads {reads}, and GitHub gives an empty value there",
+                    input.name.value
+                ),
+            );
+        }
+    }
+}
+
+fn input_reference(expression: &Expression) -> Option<&str> {
+    let (receiver, name) = match &expression.kind {
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            (receiver, property.spelling.as_str())
+        }
+        ExpressionKind::IndexAccess { operand, index } => match &index.kind {
+            ExpressionKind::StringLiteral(name) => (operand, name.as_str()),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match &receiver.kind {
+        ExpressionKind::ContextAccess(context) if context.case_insensitive_name() == "inputs" => {
+            Some(name)
+        }
+        _ => None,
     }
 }

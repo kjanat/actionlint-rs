@@ -1,0 +1,8 @@
+name: probe input default reads a later input
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-input-default-reads-a-later-input-callee.yml

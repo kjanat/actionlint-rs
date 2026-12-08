@@ -48,7 +48,7 @@ const fn difference(
     }
 }
 
-const RECORDED_DIFFERENCES: [RecordedDifference; 8] = [
+const RECORDED_DIFFERENCES: [RecordedDifference; 10] = [
     difference(
         "err/shell_key_context_availability.yaml",
         6,
@@ -75,14 +75,28 @@ const RECORDED_DIFFERENCES: [RecordedDifference; 8] = [
         7,
         "expression-reference",
         Direction::OnlyGoReports,
-        "Go types an input default with the inputs declared before it, and the schema gives the default the whole inputs context.",
+        "Go reports a default that reads a later input or itself under expression-reference, and workflow-call-interface reports it with default-reads-unset-input.",
     ),
     difference(
         "err/expr_in_default_input.yaml",
         15,
         "expression-reference",
         Direction::OnlyGoReports,
-        "Go types an input default with the inputs declared before it, and the schema gives the default the whole inputs context.",
+        "Go reports a default that reads a later input or itself under expression-reference, and workflow-call-interface reports it with default-reads-unset-input.",
+    ),
+    difference(
+        "err/expr_in_default_input.yaml",
+        19,
+        "expression-type",
+        Direction::OnlyRustReports,
+        "Go reports a string default of a boolean or number input under expression, and expression-type reports it with result-type.",
+    ),
+    difference(
+        "err/expr_in_default_input.yaml",
+        23,
+        "expression-type",
+        Direction::OnlyRustReports,
+        "Go reports a string default of a boolean or number input under expression, and expression-type reports it with result-type.",
     ),
     difference(
         "err/invalid_json_in_fromjson.yaml",
