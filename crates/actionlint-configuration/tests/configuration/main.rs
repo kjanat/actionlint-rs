@@ -621,7 +621,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
     let declarations = builtin_rule_set().unwrap().declarations();
     let defaults = builtin_rule_enablement().unwrap();
     let parsed = parse(
-        "lint:\n  rules:\n    correctness:\n      job-ids: off\n      excessive-macos-runner-usage: off\n    conventions:\n      forbidden-suppression: { level: on, options: { rules: [stepid] } }\n    disable: [globb]\nignores:\n  - { rule: job-id/no-such-code, job: a }\n  - { rule: script-interpolation, job: a }\n  - { rule: job-id/invalid-job-id, job: a }\n  - { rule: nope/code, job: a }\n",
+        "lint:\n  rules:\n    correctness:\n      job-ids: off\n      excessive-macos-runner-usage: off\n    conventions:\n      forbidden-suppression: { level: on, options: { rules: [stepid] } }\n    disable: [globb]\nignores:\n  - { rule: job-id/no-such-code, job: a }\n  - { rule: coercion, job: a }\n  - { rule: job-id/invalid-job-id, job: a }\n  - { rule: nope/code, job: a }\n  - { rule: id, job: a }\n",
         ConfigurationFormat::Yaml,
     );
     let resolved = resolve_lint_settings(
@@ -660,14 +660,19 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
             "lint.rules.conventions.forbidden-suppression.options.rules[0] stepid Some(\"step-id\")",
             "lint.rules.disable[0] globb Some(\"glob\")",
             "ignores[0].rule job-id/no-such-code",
-            "ignores[1].rule script-interpolation None",
+            "ignores[1].rule coercion None",
             "ignores[3].rule nope None",
         ]
     );
-    assert_eq!(resolved.configured_ignores.len(), 1);
+    assert_eq!(resolved.configured_ignores.len(), 2);
     assert!(matches!(
         resolved.configured_ignores[0].selector,
         SuppressionSelector::OneCode { .. }
+    ));
+    assert_eq!(resolved.configured_ignores[1].selector.text(), "id");
+    assert!(matches!(
+        resolved.configured_ignores[1].selector,
+        SuppressionSelector::GoRule { .. }
     ));
 }
 

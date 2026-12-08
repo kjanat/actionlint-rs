@@ -1,5 +1,6 @@
 mod context_typing;
 mod expression_occurrences;
+mod matrix_domains;
 mod taint;
 
 use actionlint_project_model::{

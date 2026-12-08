@@ -1,12 +1,21 @@
-use actionlint_project_model::ProjectDocument;
+use std::collections::BTreeMap;
+
+use actionlint_project_model::{ProjectDocument, StepReference};
 use actionlint_semantic_facts::{
     ConditionOccurrence, ExpressionOccurrence, ExpressionOwner, SemanticFacts,
 };
 
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
+use crate::subjects::step_context::{StepSettings, step_settings};
 
 pub struct Expression;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExpressionSettings<'project> {
+    InsideStep(StepSettings<'project>),
+    OutsideSteps,
+}
 
 pub struct Condition;
 
@@ -36,7 +45,7 @@ fn expression_scope<'project>(
 
 impl Subject for Expression {
     type View<'project> = ExpressionOccurrence<'project>;
-    type Inherited<'project> = NothingInherited;
+    type Inherited<'project> = ExpressionSettings<'project>;
     type Preceding<'project> = NothingPrecedes;
     type Callee<'project> = NotACallSite;
 
@@ -44,13 +53,25 @@ impl Subject for Expression {
     const OCCURS_IN: &'static str = "each ${{ }} expression in a workflow or an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut settings_of_steps: BTreeMap<StepReference, StepSettings<'project>> =
+            BTreeMap::new();
         facts
             .expression_occurrences()
             .iter()
             .map(|occurrence| Occurrence {
                 scope: expression_scope(occurrence.document, occurrence.owner),
                 view: occurrence.clone(),
-                inherited: NothingInherited,
+                inherited: match occurrence.owner {
+                    ExpressionOwner::Step(site) => ExpressionSettings::InsideStep(
+                        settings_of_steps
+                            .entry(site.reference())
+                            .or_insert_with(|| step_settings(facts, &site))
+                            .clone(),
+                    ),
+                    ExpressionOwner::Workflow { .. }
+                    | ExpressionOwner::Job { .. }
+                    | ExpressionOwner::ActionManifest { .. } => ExpressionSettings::OutsideSteps,
+                },
                 preceding: NothingPrecedes,
                 callee: NotACallSite,
             })

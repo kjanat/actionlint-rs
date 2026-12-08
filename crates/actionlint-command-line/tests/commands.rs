@@ -483,6 +483,14 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
             "  code: repository-url-in-uses (error)\n",
         )
     );
+    let output = invoke_in(&fixtures(), &["rules", "explain", "step-id"]);
+    assert!(
+        text(&output.stdout).ends_with(
+            "  a suppression or ignore that names the Go rule id \"id\" also selects this rule\n"
+        ),
+        "{}",
+        text(&output.stdout)
+    );
     let output = invoke_in(&fixtures(), &["rules", "explain", "vendor-lockin"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(

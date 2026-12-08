@@ -44,6 +44,8 @@ mod missing_file;
 mod missing_local_action;
 mod missing_permissions;
 mod misspelled_action_metadata_key;
+mod numeric_values;
+mod object_rendered_as_text;
 mod parallel_steps;
 mod permission_levels;
 mod permissions;
@@ -52,6 +54,8 @@ mod reusable_workflow_path;
 mod runner_label;
 mod runner_label_patterns;
 mod script_injection;
+mod script_interpolation;
+mod script_shell;
 mod shell_name;
 #[cfg(feature = "shellcheck")]
 mod shellcheck_scripts;
@@ -170,6 +174,10 @@ pub use crate::missing_permissions::{JOB_WITHOUT_PERMISSIONS, MissingPermissions
 pub use crate::misspelled_action_metadata_key::{
     KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
 };
+pub use crate::numeric_values::{
+    MAX_PARALLEL_NOT_POSITIVE, MAX_PARALLEL_TRUNCATED, NumericValues, TRAILING_ZERO_FLOAT,
+};
+pub use crate::object_rendered_as_text::{OBJECT_OR_ARRAY_IN_TEXT, ObjectRenderedAsText};
 pub use crate::parallel_steps::{
     BACKGROUND_INSIDE_PARALLEL_GROUP, NESTED_PARALLEL_GROUP, ParallelSteps,
     REFERENCE_TO_RESERVED_STEP_ID, REFERENCE_TO_STEP_NOT_IN_BACKGROUND, REFERENCE_TO_UNKNOWN_STEP,
@@ -189,6 +197,9 @@ pub use crate::runner_label_patterns::{
     RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
 };
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
+pub use crate::script_interpolation::{
+    SCALAR_OUTSIDE_DATA_ARGUMENT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
+};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
@@ -262,6 +273,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ContextAvailability)?
         .with_rule(ExpressionCall)?
         .with_rule(ExpressionType)?
+        .with_rule(ObjectRenderedAsText)?
         .with_rule(IfCondition)?
         .with_rule(JobId)?
         .with_rule(StepId)?
@@ -269,6 +281,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(WorkflowEntryJob)?
         .with_rule(Glob)?
         .with_rule(Matrix)?
+        .with_rule(NumericValues)?
         .with_rule(ContainerImage)?
         .with_rule(ContainerCredentials)?
         .with_rule(ContainerRunner)?
@@ -301,6 +314,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MissingLocalAction)?
         .with_rule(MissingFile)?
         .with_rule(ScriptInjection)?
+        .with_rule(ScriptInterpolation)?
         .with_rule(MissingPermissions)?
         .with_rule(DuplicateWorkflowName)?
         .with_rule(JobTimeout)?

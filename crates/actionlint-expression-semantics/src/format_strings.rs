@@ -70,6 +70,35 @@ pub fn scan_format_string(format: &str, supplied_argument_count: usize) -> Forma
     }
 }
 
+// The rendering follows Format.EvaluateCore in upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs:14, for placeholders without a format specifier.
+pub(crate) fn render_format_string(format: &str, arguments: &[String]) -> Option<String> {
+    let characters: Vec<char> = format.chars().collect();
+    let mut rendered = String::new();
+    let mut index = 0;
+    while let Some(character) = characters.get(index).copied() {
+        match (character, characters.get(index + 1).copied()) {
+            ('{', Some('{')) | ('}', Some('}')) => {
+                rendered.push(character);
+                index += 2;
+            }
+            ('{', _) => {
+                let placeholder = read_placeholder(&characters, index + 1)?;
+                if !placeholder.specifier.is_empty() {
+                    return None;
+                }
+                rendered.push_str(arguments.get(placeholder.argument_index)?);
+                index = placeholder.closing_brace + 1;
+            }
+            ('}', _) => return None,
+            (other, _) => {
+                rendered.push(other);
+                index += 1;
+            }
+        }
+    }
+    Some(rendered)
+}
+
 fn read_placeholder(characters: &[char], start: usize) -> Option<Placeholder> {
     let digit_count = characters
         .iter()

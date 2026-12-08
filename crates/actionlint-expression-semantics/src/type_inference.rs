@@ -43,6 +43,13 @@ pub struct ExpressionEnvironment<'types> {
 pub struct ExpressionAnalysis {
     pub value_type: ValueType,
     pub problems: Vec<ExpressionProblem>,
+    subexpression_types: BTreeMap<Span, ValueType>,
+}
+
+impl ExpressionAnalysis {
+    pub fn type_of_subexpression(&self, subexpression: &Expression) -> Option<&ValueType> {
+        self.subexpression_types.get(&subexpression.span)
+    }
 }
 
 pub fn analyze_expression(
@@ -52,17 +59,20 @@ pub fn analyze_expression(
     let mut inference = Inference {
         environment,
         problems: Vec::new(),
+        subexpression_types: BTreeMap::new(),
     };
     let value_type = inference.infer(expression);
     ExpressionAnalysis {
         value_type,
         problems: inference.problems,
+        subexpression_types: inference.subexpression_types,
     }
 }
 
 struct Inference<'environment, 'types> {
     environment: &'environment ExpressionEnvironment<'types>,
     problems: Vec<ExpressionProblem>,
+    subexpression_types: BTreeMap<Span, ValueType>,
 }
 
 impl Inference<'_, '_> {
@@ -71,6 +81,13 @@ impl Inference<'_, '_> {
     }
 
     fn infer(&mut self, expression: &Expression) -> ValueType {
+        let value_type = self.infer_kind(expression);
+        self.subexpression_types
+            .insert(expression.span, value_type.clone());
+        value_type
+    }
+
+    fn infer_kind(&mut self, expression: &Expression) -> ValueType {
         match &expression.kind {
             ExpressionKind::NullLiteral => ValueType::Null,
             ExpressionKind::BooleanLiteral(_) => ValueType::Boolean,

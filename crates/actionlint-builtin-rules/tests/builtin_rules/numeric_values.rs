@@ -1,0 +1,120 @@
+use crate::common::{
+    Finding, ProjectFixture, findings, manifest_findings, texts, workflow_findings,
+};
+
+const RULE: &str = "numeric-values";
+const TRAILING: &str = "trailing-zero-float";
+
+fn codes_and_texts(found: &[Finding]) -> Vec<(&str, &str)> {
+    found
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect()
+}
+
+fn reported_texts(found: &[Finding]) -> Vec<&str> {
+    found.iter().map(|finding| finding.text.as_str()).collect()
+}
+
+#[test]
+fn numeric_values_reports_the_go_trailing_zero_probes() {
+    let found = workflow_findings(
+        include_str!("testdata/numeric_values/projects-trailing_zero_floats-probes.yaml"),
+        RULE,
+    );
+    assert_eq!(
+        reported_texts(&found),
+        [
+            "1.0", "3.10", ".0", "+1.0", "-0.0", "2.0", "1.0", "3.10", "3.10", "3.10", "100.0",
+            "3.10", "1.30"
+        ]
+    );
+    assert!(found.iter().all(|finding| finding.code == TRAILING));
+    assert_eq!(
+        found[1].message,
+        "YAML reads the unquoted 3.10 as the number 3.1; quote it to keep \"3.10\""
+    );
+    assert_eq!(
+        found[4].message,
+        "YAML reads the unquoted -0.0 as a number without its trailing zeros; quote it to keep \"-0.0\""
+    );
+}
+
+#[test]
+fn numeric_values_reports_the_go_max_parallel_fixture() {
+    let found = workflow_findings(
+        include_str!("testdata/numeric_values/err-invalid_int_at_max_parallel.yaml"),
+        RULE,
+    );
+    assert_eq!(
+        codes_and_texts(&found),
+        [
+            ("truncated", "3.141592"),
+            ("non-positive", "0"),
+            ("non-positive", "-4"),
+        ]
+    );
+    assert_eq!(
+        found[0].message,
+        "GitHub truncates max-parallel 3.141592 to 3"
+    );
+    assert_eq!(
+        found[2].message,
+        "max-parallel -4 is not greater than zero, so GitHub runs every combination at once"
+    );
+    let fractions = workflow_findings(
+        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    strategy:\n      max-parallel: 0.5\n    steps:\n      - run: echo\n  b:\n    runs-on: ubuntu-latest\n    strategy:\n      max-parallel: .nan\n    steps:\n      - run: echo\n",
+        RULE,
+    );
+    assert_eq!(
+        codes_and_texts(&fractions),
+        [("non-positive", "0.5"), ("truncated", "0.5")]
+    );
+}
+
+#[test]
+fn every_environment_block_matrix_value_and_input_of_a_workflow_is_checked() {
+    let found = workflow_findings(
+        "on: push\nenv:\n  TOP: 1.0\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      JOB: 2.0\n    container:\n      image: node\n      env:\n        CONTAINER: 3.0\n    services:\n      db:\n        image: postgres\n        env:\n          SERVICE: 4.0\n    strategy:\n      matrix:\n        nested:\n          - {a: [5.0]}\n        include:\n          - extra: {b: 6.0}\n        exclude:\n          - nested: 7.0\n    steps:\n      - parallel:\n          - run: echo\n            env:\n              PARALLEL: 8.0\n      - uses: actions/setup-python@v6\n        env:\n          STEP: 9.0\n        with:\n          python-version: 3.10\n          quoted: \"3.10\"\n          single: '3.10'\n          tagged: !!float 3.10\n          block: |\n            3.10\n          computed: ${{ 3.10 }}\n",
+        RULE,
+    );
+    assert_eq!(
+        reported_texts(&found),
+        [
+            "1.0", "2.0", "3.0", "4.0", "5.0", "6.0", "8.0", "9.0", "3.10"
+        ]
+    );
+}
+
+#[test]
+fn composite_steps_are_checked() {
+    let found = manifest_findings(
+        include_str!("testdata/numeric_values/projects-trailing_zero_floats-composite-action.yaml"),
+        RULE,
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("action.yml", TRAILING, "24.0"),
+            ("action.yml", TRAILING, "3.10")
+        ]
+    );
+}
+
+#[test]
+fn reusable_workflow_inputs_are_checked_only_when_the_callee_reads_a_string() {
+    let mut fixture = ProjectFixture::new();
+    let callee = fixture.workflow(
+        ".github/workflows/reusable.yaml",
+        include_str!("testdata/numeric_values/projects-trailing_zero_floats-reusable.yaml"),
+    );
+    fixture.workflow(
+        ".github/workflows/call.yaml",
+        include_str!("testdata/numeric_values/projects-trailing_zero_floats-call.yaml"),
+    );
+    fixture.resolve_jobs_to_workflow("./workflows/reusable.yaml", callee);
+    assert_eq!(
+        texts(&findings(&fixture.build(), RULE)),
+        [(".github/workflows/call.yaml", TRAILING, "3.10")]
+    );
+}

@@ -3,7 +3,9 @@ use std::fmt::{self, Write};
 
 use actionlint::diagnostic::{InvalidIdentifier, Severity};
 use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration, subject_description};
-use actionlint::{RuleEnablement, builtin_rule_enablement, builtin_rule_set};
+use actionlint::{
+    RuleEnablement, builtin_rule_enablement, builtin_rule_set, go_rule_ids_selecting,
+};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -122,5 +124,11 @@ pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
     let found = listing.rules.iter().find(|listed| listed.rule == rule)?;
     let mut text = String::new();
     render_rule_listing(found, &mut text);
+    for go_rule in go_rule_ids_selecting(rule) {
+        let _ = writeln!(
+            text,
+            "  a suppression or ignore that names the Go rule id \"{go_rule}\" also selects this rule"
+        );
+    }
     Some(text)
 }

@@ -1,4 +1,6 @@
-use actionlint_expression_semantics::{ContextName, ContextTypes, ObjectType, ValueType};
+use actionlint_expression_semantics::{
+    ConstantValue, ContextName, ContextTypes, ObjectType, ValueType, evaluate_constant,
+};
 use actionlint_project_model::{
     ActionContract, Project, ProjectDocument, UsesLocation, UsesResolution,
 };
@@ -374,7 +376,13 @@ fn raw_value_type(value: &RawValue) -> ValueType {
         RawValueKind::Scalar(ScalarValue::String(_)) | RawValueKind::Interpolated(_) => {
             ValueType::String
         }
-        RawValueKind::SingleExpression(_) | RawValueKind::Unavailable => ValueType::Any,
+        RawValueKind::SingleExpression(expression) => {
+            match evaluate_constant(&expression.expression) {
+                ConstantValue::Known(value) => ValueType::of_json_value(&value),
+                ConstantValue::DependsOnRuntime => ValueType::Any,
+            }
+        }
+        RawValueKind::Unavailable => ValueType::Any,
         RawValueKind::Sequence(items) => ValueType::array_of(
             items
                 .iter()

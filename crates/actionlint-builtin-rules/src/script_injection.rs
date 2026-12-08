@@ -23,7 +23,7 @@ pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
 const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ScriptPlacement {
+pub(crate) enum ScriptPlacement {
     ScriptText,
     OtherValue,
 }
@@ -73,7 +73,7 @@ impl Rule for ScriptInjection {
     }
 }
 
-fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
+pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
     match subject.site {
         ExpressionSite::JobStepRunScript | ExpressionSite::CompositeStepRunScript => {
             ScriptPlacement::ScriptText

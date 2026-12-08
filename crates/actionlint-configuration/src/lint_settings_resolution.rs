@@ -6,7 +6,7 @@ use actionlint_source_text::{SourceId, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
     INLINE_SUPPRESSION_RULE, IgnoreLocation, RuleEnablement, RuleState, SuppressionPermission,
-    SuppressionSelector, UNUSED_SUPPRESSION_RULE,
+    SuppressionSelector, UNUSED_SUPPRESSION_RULE, go_rule_selector,
 };
 
 use crate::configuration_file::{
@@ -81,6 +81,11 @@ impl KnownRules<'_> {
         problems: &mut Vec<ConfigurationProblem>,
     ) -> Option<SuppressionSelector> {
         let Some((rule_name, code_name)) = text.value.split_once('/') else {
+            if self.find(&text.value).is_none()
+                && let Some(selector) = go_rule_selector(&text.value, self.declarations)
+            {
+                return Some(selector);
+            }
             let rule = self.resolve(text, path, problems)?;
             return Some(SuppressionSelector::WholeRule { rule });
         };

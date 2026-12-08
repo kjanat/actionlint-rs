@@ -27,7 +27,7 @@ macro_rules! github_probe {
     };
 }
 
-const PROBES_FROM_2026_12_08: [GithubProbe; 79] = [
+const PROBES_FROM_2026_12_08: [GithubProbe; 80] = [
     github_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-unquoted-expression.yml",
@@ -495,6 +495,12 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 79] = [
         "probe-empty-workflows-filter.yml",
         48080440478,
         RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-go-comparison",
+        "probe-empty-workflows-filter-under-push.yml",
+        48082096724,
+        LoadedTheWorkflow
     ),
     github_probe!(
         "2026-12-08-go-comparison",

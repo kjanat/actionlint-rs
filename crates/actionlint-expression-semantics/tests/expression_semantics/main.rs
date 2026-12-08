@@ -593,6 +593,65 @@ fn constants_fold_with_runner_coercions() {
         ),
         ("(1.5)", LooseJsonValue::Number(1.5)),
         ("Infinity > 1", LooseJsonValue::Boolean(true)),
+        ("fromJSON('null')", LooseJsonValue::Null),
+        (
+            "FROMjson(('[1]'))",
+            LooseJsonValue::Array(vec![LooseJsonValue::Number(1.0)]),
+        ),
+        ("fromJSON('\"a\"') == 'A'", LooseJsonValue::Boolean(true)),
+        ("join('x', ',')", LooseJsonValue::String("x".to_owned())),
+        (
+            "join(fromJSON('[\"a\", true, null]'), '-')",
+            LooseJsonValue::String("a-true-".to_owned()),
+        ),
+        (
+            "join(fromJSON('[\"a\", \"b\"]'))",
+            LooseJsonValue::String("a,b".to_owned()),
+        ),
+        (
+            "join(fromJSON('[\"a\", \"b\"]'), fromJSON('[1]'))",
+            LooseJsonValue::String("a,b".to_owned()),
+        ),
+        (
+            "join(fromJSON('[{}]'), github.ref)",
+            LooseJsonValue::String("Object".to_owned()),
+        ),
+        (
+            "join(fromJSON('[]'))",
+            LooseJsonValue::String(String::new()),
+        ),
+        (
+            "join(fromJSON('{}'))",
+            LooseJsonValue::String(String::new()),
+        ),
+        ("join(1)", LooseJsonValue::String("1".to_owned())),
+        ("contains('Hello', 'ELL')", LooseJsonValue::Boolean(true)),
+        (
+            "contains(fromJSON('[\"a\", 2]'), 2)",
+            LooseJsonValue::Boolean(true),
+        ),
+        (
+            "contains(fromJSON('[\"a\"]'), 'b')",
+            LooseJsonValue::Boolean(false),
+        ),
+        (
+            "contains(fromJSON('{}'), 'b')",
+            LooseJsonValue::Boolean(false),
+        ),
+        (
+            "contains('a', fromJSON('[]'))",
+            LooseJsonValue::Boolean(false),
+        ),
+        ("startsWith('Hello', 'he')", LooseJsonValue::Boolean(true)),
+        ("endsWith('Hello', 'LO')", LooseJsonValue::Boolean(true)),
+        (
+            "endsWith('Hello', fromJSON('[]'))",
+            LooseJsonValue::Boolean(false),
+        ),
+        (
+            "format('{0}-{{x}}-{1}', 'a', true)",
+            LooseJsonValue::String("a-{x}-true".to_owned()),
+        ),
     ] {
         assert_eq!(
             evaluate_constant(&parse_expression(text).expression),
@@ -608,6 +667,31 @@ fn constants_fold_with_runner_coercions() {
         "github[0]",
         "github.*",
         "github.ref",
+        "fromJSON('[1')",
+        "fromJSON(1)",
+        "fromJSON(github.ref)",
+        "fromJSON('1', '2')",
+        "toJSON('1')",
+        "join(github.ref)",
+        "join(fromJSON('[1, 2]'))",
+        "join(fromJSON('[\"a\", \"b\"]'), github.ref)",
+        "join(fromJSON('[\"a\", \"b\"]'), 1.5)",
+        "join('a', 'b', 'c')",
+        "contains(fromJSON('[{}]'), fromJSON('{}'))",
+        "contains(1.5, 'a')",
+        "contains('a', 1.5)",
+        "contains('a')",
+        "startsWith(1.5, 'a')",
+        "startsWith('a', 1.5)",
+        "startsWith('a')",
+        "format('{0:x}', 1)",
+        "format('{1}', 1)",
+        "format('}', 1)",
+        "format('{0}', 1.5)",
+        "format(1.5)",
+        "format(github.ref)",
+        "hashFiles('x')",
+        "noSuchFunction('x')",
     ] {
         assert_eq!(
             evaluate_constant(&parse_expression(text).expression),
@@ -615,6 +699,47 @@ fn constants_fold_with_runner_coercions() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn analyses_keep_the_type_of_every_subexpression() {
+    let parsed = parse_expression("toJSON(github.ref == 'x') && (matrix.names)");
+    let types = context_types();
+    let analysis = analyze_expression(
+        &parsed.expression,
+        &ExpressionEnvironment {
+            availability: ExpressionSite::JobStepRunScript.availability(),
+            context_types: &types,
+        },
+    );
+    let types_in_preorder: Vec<Option<String>> = parsed
+        .expression
+        .self_and_descendants_in_preorder()
+        .map(|subexpression| {
+            analysis
+                .type_of_subexpression(subexpression)
+                .map(ToString::to_string)
+        })
+        .collect();
+    let github = "{event: object; ref: string}";
+    let matrix = "{names: array<string>; shapes: array<{Size: number}>}";
+    assert_eq!(
+        types_in_preorder,
+        [
+            "any",
+            "string",
+            "bool",
+            "string",
+            github,
+            "string",
+            "array<string>",
+            "array<string>",
+            matrix,
+        ]
+        .map(|value_type| Some(value_type.to_owned()))
+    );
+    let unrelated = parse_expression("github.event.anything.else");
+    assert_eq!(analysis.type_of_subexpression(&unrelated.expression), None);
 }
 
 #[test]

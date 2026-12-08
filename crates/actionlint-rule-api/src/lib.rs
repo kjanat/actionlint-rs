@@ -22,7 +22,7 @@ pub use crate::subjects::action_manifest::{
     ActionOutputDeclaration,
 };
 pub use crate::subjects::document_file::DocumentFile;
-pub use crate::subjects::expressions::{Condition, Expression};
+pub use crate::subjects::expressions::{Condition, Expression, ExpressionSettings};
 pub use crate::subjects::jobs::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, Job, JobNeeds, JobNeedsView,
     MatrixStrategy, MatrixStrategyView, RunsOn, RunsOnView,

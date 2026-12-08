@@ -130,568 +130,6 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "The script-interpolation rule is not built. It decides from the shell syntax tree of a run script whether an interpolated value lands in a data argument, which needs a walk over the parsed script that this implementation does not have yet.",
-					"evidence": [
-						"upstream/actionlint/internal/checking/rules/correctness/script-interpolation.go",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/contextual_matrix_values.yaml"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/bench/large.yaml": {
-					"only_go": [
-						{
-							"line": 150,
-							"column": 18,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
-					"only_go": [
-						{
-							"line": 166,
-							"column": 32,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
-					"only_go": [
-						{
-							"line": 17,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.yaml": {
-					"only_go": [
-						{
-							"line": 23,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
-					"only_go": [
-						{
-							"line": 37,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 38,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
-					"only_go": [
-						{
-							"line": 22,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/issue-442-download-artifact-v3-workaround.yaml": {
-					"only_go": [
-						{
-							"line": 13,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/issue151_child_of_child_job.yaml": {
-					"only_go": [
-						{
-							"line": 25,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 32,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 33,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/outputs_of_action_skipping_inputs_check.yaml": {
-					"only_go": [
-						{
-							"line": 16,
-							"column": 40,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
-					"only_go": [
-						{
-							"line": 28,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/builtin_func_special_checks.yaml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/contextual_matrix_values.yaml": {
-					"only_go": [
-						{
-							"line": 24,
-							"column": 25,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 25,
-							"column": 35,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 26,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 26,
-							"column": 67,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/contextual_needs_object.yaml": {
-					"only_go": [
-						{
-							"line": 24,
-							"column": 45,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 24,
-							"column": 88,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/contextual_steps_outputs.yaml": {
-					"only_go": [
-						{
-							"line": 15,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml": {
-					"only_go": [
-						{
-							"line": 13,
-							"column": 23,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 15,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml": {
-					"only_go": [
-						{
-							"line": 18,
-							"column": 23,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 20,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/popular_action_outputs.yaml": {
-					"only_go": [
-						{
-							"line": 16,
-							"column": 23,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 18,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/untrusted_input.yaml": {
-					"only_go": [
-						{
-							"line": 25,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_definitions.yaml": {
-					"only_go": [
-						{
-							"line": 31,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 31,
-							"column": 47,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 31,
-							"column": 84,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/workflow_inputs_secrets_types.yaml": {
-					"only_go": [
-						{
-							"line": 20,
-							"column": 44,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/config_variables/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 9,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 11,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 12,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 14,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/example_workflow_call_outputs_downstream_jobs/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 11,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 13,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/local_action_case_insensitive/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 12,
-							"column": 35,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call/workflows/recursive.yaml": {
-					"only_go": [
-						{
-							"line": 30,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/self_repository_uses_root_action/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 11,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 12,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/reusable.yaml": {
-					"only_go": [
-						{
-							"line": 12,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 39,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_undefined/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 16,
-							"column": 24,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 17,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/reusable/lower.yaml": {
-					"only_go": [
-						{
-							"line": 25,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/reusable/upper.yaml": {
-					"only_go": [
-						{
-							"line": 25,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/output.yaml": {
-					"only_go": [
-						{
-							"line": 24,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 25,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 26,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 27,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 28,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 29,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 30,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 31,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 32,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 33,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 34,
-							"column": 30,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 35,
-							"column": 30,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/workflows/test.yaml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
-					"only_go": [
-						{
-							"line": 65,
-							"column": 47,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 76,
-							"column": 47,
-							"rule": "script-interpolation"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report the same malformed repository reference at the same position. This implementation reports a uses value that names no action or workflow while lowering, under syntax-check, because GitHub rejects the file when it reads it; Go reports it under invalid-action-reference.",
-					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/alias_type_errors.out:5",
-						"crates/actionlint-workflow-lowering/src/uses_references.rs"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/alias_type_errors.yaml": {
-					"only_go": [
-						{
-							"line": 16,
-							"column": 22,
-							"rule": "invalid-action-reference"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 16,
-							"column": 22,
-							"rule": "syntax-check"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/invalid_action_format.yaml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						},
-						{
-							"line": 13,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						},
-						{
-							"line": 15,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						},
-						{
-							"line": 17,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						},
-						{
-							"line": 19,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 13,
-							"column": 15,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 15,
-							"column": 15,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 17,
-							"column": 15,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 19,
-							"column": 15,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
 					"rationale": "The step that the alias *Bad repeats gets its own diagnostic at the alias. PLAN.md gives a diagnostic one origin and a list of locations it was reported through, so the alias belongs in reported_through of the diagnostic at the anchored node, which both implementations already report.",
 					"evidence": [
 						"PLAN.md#diagnostics",
@@ -1689,9 +1127,13 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "Go rejects an empty workflows filter under push, where push ignores the filter and this implementation warns that push does not support it. GitHub rejected an empty workflows filter under workflow_run in run 48080440478; probe crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml settles the push case.",
-					"evidence": []
+					"category": "reference-gap",
+					"rationale": "Go rejects an empty workflows filter under push. GitHub loaded push with workflows: [] in run 48082096724 and ran the job, and it rejects the same filter only under workflow_run, in run 48080440478; this implementation warns that push does not support the filter.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter.yml",
+						"crates/actionlint-builtin-rules/src/events.rs"
+					]
 				}
 			],
 			"differences": {
@@ -1784,9 +1226,11 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "Go rejects labels: [] under a runner group. GitHub loaded runs-on: {group: default, labels: []} in run 48080443594 and the run then failed, but the probed repository may have no runner group named default, so the run does not show whether the empty labels caused the failure. A probe with a runner group that exists in the probed repository settles it.",
-					"evidence": []
+					"category": "reference-gap",
+					"rationale": "Go rejects labels: [] under a runner group. GitHub loaded runs-on: {group: default, labels: []} in run 48080443594: the run carries the workflow name and failed only at run time.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-runner-group-with-empty-labels.yml"
+					]
 				}
 			],
 			"differences": {
@@ -1973,70 +1417,15 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "Go reports an object or array value rendered into text with ${{ }}. The runner renders such a value as the word Object or Array, so GitHub accepts it and the text is useless; this implementation has no lint for it yet.",
+					"rationale": "Go types a matrix value whose rows mix an object with scalars, or an array element that is an object in one row, as that object, and reports it rendered into text. This implementation types such a union as any, so its object-rendered-as-text rule stays quiet; the runner writes the word Object only for the rows that hold the object.",
 					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs#L136-L154",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/evaluated_template.out:2"
+						"crates/actionlint-semantic-facts/src/context_typing.rs"
 					]
 				}
 			],
 			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
-					"only_go": [
-						{
-							"line": 22,
-							"column": 20,
-							"rule": "expression"
-						},
-						{
-							"line": 22,
-							"column": 38,
-							"rule": "expression"
-						},
-						{
-							"line": 22,
-							"column": 63,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
-					"only_go": [
-						{
-							"line": 25,
-							"column": 19,
-							"rule": "expression"
-						},
-						{
-							"line": 26,
-							"column": 19,
-							"rule": "expression"
-						},
-						{
-							"line": 27,
-							"column": 19,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/outputs_map_object.yaml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 19,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/variables_type_check.yaml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 20,
-							"rule": "expression"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml": {
 					"only_go": [
 						{
@@ -2047,20 +1436,6 @@
 						{
 							"line": 20,
 							"column": 19,
-							"rule": "expression"
-						},
-						{
-							"line": 22,
-							"column": 19,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
-					"only_go": [
-						{
-							"line": 13,
-							"column": 20,
 							"rule": "expression"
 						}
 					]
@@ -2177,62 +1552,6 @@
 						{
 							"line": 97,
 							"column": 9,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report a string where credentials or services need a mapping, at the same position. This implementation reports it while lowering under syntax-check; Go reports it under expression.",
-					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.out:3",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_services.out:2"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.yaml": {
-					"only_go": [
-						{
-							"line": 22,
-							"column": 20,
-							"rule": "expression"
-						},
-						{
-							"line": 46,
-							"column": 22,
-							"rule": "expression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 22,
-							"column": 20,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 46,
-							"column": 22,
-							"rule": "syntax-check"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_services.yaml": {
-					"only_go": [
-						{
-							"line": 14,
-							"column": 15,
-							"rule": "expression"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 14,
-							"column": 15,
 							"rule": "syntax-check"
 						}
 					]
@@ -2897,8 +2216,11 @@
 			"findings": [
 				{
 					"category": "unassessed",
-					"rationale": "Go checks snapshot.version as a filter pattern; this implementation does not. GitHub rejected a workflow with version: v[0- under snapshot in run 48080435116, but snapshot needs an account feature, so the rejection may come from the snapshot key itself. A probe in an account with custom images settles it.",
-					"evidence": []
+					"rationale": "Go checks snapshot.version as a filter pattern; this implementation does not. GitHub rejected a workflow with version: v[0- under snapshot in run 48080435116, but snapshot needs an account feature, so the rejection may come from the snapshot key itself. A probe in an account with custom images settles it. Probe probe-snapshot-version-without-pattern-defect.yml runs the same snapshot with a valid version as the control.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-snapshot-version-with-unclosed-class.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-unassessed-go-differences/probe-snapshot-version-without-pattern-defect.yml"
+					]
 				}
 			],
 			"differences": {
@@ -2916,10 +2238,10 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go folds format() and contains() over constant arguments and reports the condition as always true. The if-cond rule of this implementation folds literals but not function calls over literals.",
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the constant condition in if: '${{ true }}'. Go reports at the opening quote of the scalar, and this implementation reports at the scalar content after the quote, where the condition text starts.",
 					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/if_cond_constants.out:11",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/if_cond_constants.out:3",
 						"crates/actionlint-builtin-rules/src/if_condition.rs"
 					]
 				}
@@ -2930,20 +2252,6 @@
 						{
 							"line": 12,
 							"column": 13,
-							"rule": "if-cond"
-						},
-						{
-							"line": 40,
-							"column": 13,
-							"rule": "if-cond"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
-					"only_go": [
-						{
-							"line": 28,
-							"column": 9,
 							"rule": "if-cond"
 						}
 					]
@@ -3024,259 +2332,6 @@
 							"line": 14,
 							"column": 26,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "same-finding-different-rule-or-position",
-					"rationale": "Both report the same invalid or repeated id at the same position. This implementation splits the Go id rule into job-id and step-id, one rule per subject, as PLAN.md decides for a rule split out of a larger one.",
-					"evidence": [
-						"PLAN.md#decisions",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_id.out:1"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/invalid_id.yaml": {
-					"only_go": [
-						{
-							"line": 3,
-							"column": 3,
-							"rule": "id"
-						},
-						{
-							"line": 7,
-							"column": 13,
-							"rule": "id"
-						},
-						{
-							"line": 8,
-							"column": 3,
-							"rule": "id"
-						},
-						{
-							"line": 12,
-							"column": 13,
-							"rule": "id"
-						},
-						{
-							"line": 13,
-							"column": 3,
-							"rule": "id"
-						},
-						{
-							"line": 17,
-							"column": 13,
-							"rule": "id"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 3,
-							"column": 3,
-							"rule": "job-id"
-						},
-						{
-							"line": 7,
-							"column": 13,
-							"rule": "step-id"
-						},
-						{
-							"line": 8,
-							"column": 3,
-							"rule": "job-id"
-						},
-						{
-							"line": 12,
-							"column": 13,
-							"rule": "step-id"
-						},
-						{
-							"line": 13,
-							"column": 3,
-							"rule": "job-id"
-						},
-						{
-							"line": 17,
-							"column": 13,
-							"rule": "step-id"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/id_naming_convention.yaml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 3,
-							"rule": "id"
-						},
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "id"
-						},
-						{
-							"line": 12,
-							"column": 3,
-							"rule": "id"
-						},
-						{
-							"line": 17,
-							"column": 3,
-							"rule": "id"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 5,
-							"column": 3,
-							"rule": "job-id"
-						},
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "step-id"
-						},
-						{
-							"line": 12,
-							"column": 3,
-							"rule": "job-id"
-						},
-						{
-							"line": 17,
-							"column": 3,
-							"rule": "job-id"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/job_step_ids_duplicate.yaml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "id"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 13,
-							"rule": "step-id"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The numeric-values rule is not built. It reports unquoted YAML numbers that lose their spelling, such as 3.10 read as 3.1, and max-parallel values that GitHub truncates or rejects.",
-					"evidence": [
-						"upstream/actionlint/internal/checking/rules/correctness/numeric-values.go",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_int_at_max_parallel.out:2"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/invalid_int_at_max_parallel.yaml": {
-					"only_go": [
-						{
-							"line": 13,
-							"column": 21,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 25,
-							"column": 21,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 31,
-							"column": 21,
-							"rule": "numeric-values"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/unexpected_mapping_values.yaml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 21,
-							"rule": "numeric-values"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/probes.yaml": {
-					"only_go": [
-						{
-							"line": 4,
-							"column": 7,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 11,
-							"column": 19,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 11,
-							"column": 70,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 11,
-							"column": 74,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 11,
-							"column": 80,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 14,
-							"column": 25,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 20,
-							"column": 16,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 21,
-							"column": 16,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 29,
-							"column": 21,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 31,
-							"column": 16,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 39,
-							"column": 16,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 41,
-							"column": 13,
-							"rule": "numeric-values"
-						},
-						{
-							"line": 43,
-							"column": 31,
-							"rule": "numeric-values"
 						}
 					]
 				}
@@ -5078,10 +4133,12 @@
 			"findings": [
 				{
 					"category": "extra-lint",
-					"rationale": "This implementation reports an object passed to startsWith(), which the fixture itself notes makes the predicate return false. Go accepts it.",
+					"rationale": "This implementation reports an object passed to startsWith() or contains(). The runner returns false for an object there at https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Contains.cs#L26-L41, and the fixture notes the same for startsWith(). Go accepts it.",
 					"evidence": [
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml",
-						"crates/actionlint-builtin-rules/src/expression_type.rs"
+						"crates/actionlint-builtin-rules/src/expression_type.rs",
+						"upstream/actions-runner/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Contains.cs:41",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml"
 					]
 				}
 			],
@@ -5091,6 +4148,15 @@
 						{
 							"line": 15,
 							"column": 51,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
+					"only_rust": [
+						{
+							"line": 28,
+							"column": 32,
 							"rule": "expression-type"
 						}
 					]
@@ -5305,6 +4371,117 @@
 							"line": 24,
 							"column": 26,
 							"rule": "expression-call"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go skips script-interpolation on an expression that its type checker rejects. These expressions carry type errors that this implementation does not report yet: an object indexed with a boolean or a number, a filtered array indexed with a string, github.event.inputs typed from the workflow_dispatch inputs, and a matrix row typed from the expression that fills it. So the script-interpolation finding remains here and the type error is missing.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/expressions/semantics.go:212",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.out:35",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.yaml": {
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
+					"only_rust": [
+						{
+							"line": 24,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 26,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 30,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 31,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 32,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 34,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 35,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 37,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.yaml": {
+					"only_rust": [
+						{
+							"line": 35,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 37,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 39,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/issue-294_matrix_row_array_expression.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 24,
+							"rule": "script-interpolation"
 						}
 					]
 				}

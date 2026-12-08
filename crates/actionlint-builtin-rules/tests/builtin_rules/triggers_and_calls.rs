@@ -294,4 +294,16 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
         ),
         []
     );
+    let push = workflow_findings(
+        include_str!(
+            "../../../actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml"
+        ),
+        "events",
+    );
+    assert_eq!(
+        push.iter()
+            .map(|finding| finding.code.as_str())
+            .collect::<Vec<_>>(),
+        ["filter-not-of-event"]
+    );
 }

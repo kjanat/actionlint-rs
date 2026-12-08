@@ -116,7 +116,7 @@ fn header_length(text: &str) -> usize {
 }
 
 // ShellCheck counts lines and columns from 1 and advances a tab to the next multiple of 8, as rshellcheck-core src/interface.rs documents for Position.
-fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
+pub(crate) fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
     let line_index = usize::try_from(position.line).ok()?.checked_sub(1)?;
     let target_column = usize::try_from(position.column).ok()?;
     let line_start = if line_index == 0 {

@@ -28,7 +28,7 @@ impl Alternative {
 }
 
 // The enumeration follows StringAlternatives in upstream/actionlint internal/languages/expressions/evaluate/string_alternatives.go:19, limited to the constant folding that actionlint-expression-semantics implements.
-pub(crate) fn template_string_alternatives(inner_expression: &str) -> Option<Vec<String>> {
+pub fn template_string_alternatives(inner_expression: &str) -> Option<Vec<String>> {
     let parsed = parse_expression(inner_expression);
     if !parsed.errors.is_empty() {
         return None;
@@ -268,6 +268,10 @@ mod tests {
             (" 'literal' ", texts(&["literal"])),
             (" '' ", texts(&[""])),
             (" 'a' == 'a' && 'x' || 'y' ", texts(&["x"])),
+            (
+                " format('--option {0}', 'value') ",
+                texts(&["--option value"]),
+            ),
         ];
         for (inner, expected) in cases {
             assert_eq!(alternatives(inner), expected, "{inner}");
@@ -288,7 +292,7 @@ mod tests {
             " 1 ",
             " 1.5 ",
             " inputs.a == 'b' ",
-            " format('--option {0}', 'value') ",
+            " format('--option {0}', inputs.value) ",
             " ",
         ] {
             assert_eq!(alternatives(inner), None, "{inner}");

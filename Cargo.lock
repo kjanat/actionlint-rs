@@ -109,6 +109,7 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
+ "actionlint-suppression-policy",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
  "actionlint-yaml-syntax",

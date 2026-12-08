@@ -50,6 +50,38 @@ fn differences_are_multisets_of_positions() {
 }
 
 #[test]
+fn a_go_rule_id_pairs_with_the_rule_that_reports_its_check_at_the_same_position() {
+    let go = [
+        position(1, "id"),
+        position(2, "id"),
+        position(3, "expression"),
+    ];
+    let rust = [
+        position(1, "step-id"),
+        FindingPosition {
+            column: 5,
+            ..position(2, "job-id")
+        },
+        position(3, "glob"),
+    ];
+    let differences = finding_differences(&go, &rust);
+    assert_eq!(
+        differences.only_go,
+        [position(2, "id"), position(3, "expression")]
+    );
+    assert_eq!(
+        differences.only_rust,
+        [
+            FindingPosition {
+                column: 5,
+                ..position(2, "job-id")
+            },
+            position(3, "glob")
+        ]
+    );
+}
+
+#[test]
 fn a_finding_in_another_file_differs_from_one_in_the_input() {
     let elsewhere = FindingPosition {
         file: Some("other.yml".to_owned()),

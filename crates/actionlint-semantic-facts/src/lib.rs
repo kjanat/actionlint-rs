@@ -3,6 +3,7 @@ mod context_typing;
 mod expression_occurrences;
 mod inherited_environment;
 mod job_graph;
+mod matrix_domains;
 mod runner_knowledge;
 mod semantic_facts;
 mod static_conditions;
@@ -16,6 +17,9 @@ pub use crate::expression_occurrences::{
 pub use crate::inherited_environment::InheritedEnvironment;
 pub use crate::job_graph::{
     JobGraph, JobGraphEntry, UnsatisfiedNeed, UnsatisfiedNeedReason, job_graph_of,
+};
+pub use crate::matrix_domains::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_domains_of,
 };
 pub use crate::runner_knowledge::{
     RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, runner_knowledge_of_job,

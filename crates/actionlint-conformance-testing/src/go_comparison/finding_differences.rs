@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use actionlint_suppression_policy::go_rule_correspondence;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -66,9 +67,32 @@ pub fn positions_missing_from(
     missing
 }
 
+fn reports_the_go_rule(go: &FindingPosition, rust: &FindingPosition) -> bool {
+    go.file == rust.file
+        && go.line == rust.line
+        && go.column == rust.column
+        && go_rule_correspondence(&go.rule).is_some_and(|correspondence| {
+            correspondence
+                .checks
+                .iter()
+                .any(|check| check.rule() == rust.rule)
+        })
+}
+
 pub fn finding_differences(go: &[FindingPosition], rust: &[FindingPosition]) -> FindingDifferences {
-    FindingDifferences {
-        only_go: positions_missing_from(go, rust),
-        only_rust: positions_missing_from(rust, go),
-    }
+    let mut only_go = positions_missing_from(go, rust);
+    let mut only_rust = positions_missing_from(rust, go);
+    only_go.retain(|go_position| {
+        match only_rust
+            .iter()
+            .position(|rust_position| reports_the_go_rule(go_position, rust_position))
+        {
+            Some(index) => {
+                only_rust.remove(index);
+                false
+            }
+            None => true,
+        }
+    });
+    FindingDifferences { only_go, only_rust }
 }

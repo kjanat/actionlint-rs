@@ -92,18 +92,18 @@ const RECORDED_DIFFERENCES: [RecordedDifference; 9] = [
         "Go types an input default with the inputs declared before it, and the schema gives the default the whole inputs context.",
     ),
     difference(
-        "err/if_cond_constants.yaml",
-        40,
-        "if-cond",
-        Direction::OnlyGoReports,
-        "Constant evaluation folds operators on literals and no function calls.",
-    ),
-    difference(
         "err/invalid_json_in_fromjson.yaml",
         24,
         "expression-reference",
         Direction::OnlyRustReports,
         "The runner spells a null mapping key as the empty string at upstream/actions-runner src/Sdk/DTObjectTemplating/ObjectTemplating/Tokens/NullToken.cs:29.",
+    ),
+    difference(
+        "err/invalid_json_in_fromjson.yaml",
+        28,
+        "expression-type",
+        Direction::OnlyRustReports,
+        "contains returns false for an object argument at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Contains.cs:41.",
     ),
     difference(
         "examples/contexts_and_builtin_funcs.yaml",

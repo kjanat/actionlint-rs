@@ -4,13 +4,14 @@ use actionlint_rule_api::{
     StepSettings,
 };
 use actionlint_script_analysis::{
-    ReportedWhen, ScriptFindingCode, ScriptFindingSeverity, ShellArgumentPlatform, ShellCheck,
-    ShellCommandOrigin, ShellDialect, ShellInvocation, ShellScript, ShellStartup,
-    TemplateAssignment, TemplatedFinding, analyze_shell_invocation,
+    ReportedWhen, ScriptFindingCode, ScriptFindingSeverity, ShellCheck, ShellScript,
+    TemplateAssignment, TemplatedFinding,
 };
-use actionlint_semantic_facts::{EffectiveShell, RunnerPlatform};
+use actionlint_semantic_facts::RunnerPlatform;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
+
+use crate::script_shell::shell_invocation_of;
 
 pub struct ShellCheckScripts;
 
@@ -87,8 +88,6 @@ const RUNTIME_ENVIRONMENT_NAMES: &[&str] = &[
 
 const COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES: &[&str] = &["GITHUB_ACTION_PATH"];
 
-const BASH_COMMAND: &str = "bash";
-
 impl Rule for ShellCheckScripts {
     type Subject = RunStep;
 
@@ -164,34 +163,6 @@ fn code_for(severity: ScriptFindingSeverity) -> &'static RuleCode {
         ScriptFindingSeverity::Warning => &SHELLCHECK_WARNING,
         ScriptFindingSeverity::Information => &SHELLCHECK_INFORMATION,
         ScriptFindingSeverity::Style => &SHELLCHECK_STYLE,
-    }
-}
-
-fn shell_invocation_of(settings: &StepSettings<'_>) -> Option<(ShellDialect, ShellStartup)> {
-    let platform = match settings.runner.platform {
-        RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
-        RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
-            ShellArgumentPlatform::WindowsOrUndetermined
-        }
-    };
-    let invocation = match settings.shell {
-        EffectiveShell::Selected {
-            selection: Templated::Literal(selection),
-            ..
-        } => analyze_shell_invocation(&selection.value, ShellCommandOrigin::Selected, platform),
-        // The runner runs a script without a shell through bash on Linux and macOS at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:201.
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::MacOsOrLinux,
-        } => analyze_shell_invocation(BASH_COMMAND, ShellCommandOrigin::RunnerDefault, platform),
-        EffectiveShell::Selected { .. }
-        | EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::Windows | RunnerPlatform::Undetermined,
-        }
-        | EffectiveShell::Undetermined => return None,
-    };
-    match invocation {
-        ShellInvocation::ReadsRunBlockAsScriptFile { dialect, startup } => Some((dialect, startup)),
-        ShellInvocation::Unsupported(_) => None,
     }
 }
 
