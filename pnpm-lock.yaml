@@ -188,9 +188,6 @@ importers:
       '@kprint/kprint':
         specifier: ^0.65.0
         version: 0.65.0
-      tombi:
-        specifier: ^1.11.4
-        version: 1.11.4
 
 packages:
 
@@ -287,69 +284,6 @@ packages:
     resolution: {integrity: sha512-CDcdovPy/6TxVDj8Gg8ACPhBFeDDH8Z9zuG35amnk55gusGOSh+WIfEj1F5EwrnSdzCLyw8yW0F/Rwv69RF2YA==}
     hasBin: true
 
-  '@tombi-toml/cli-darwin-arm64@1.11.4':
-    resolution: {integrity: sha512-Ga3kMvFVqaF0YWfr2zgLXAfT12IcHEPQWmVzcuHFfzbUmEFtfOoo4+P+J+f8zdJpCGp5u7F3ERxN7SSVivwhew==}
-    engines: {node: '>=14.0.0'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@tombi-toml/cli-darwin-x64@1.11.4':
-    resolution: {integrity: sha512-OUAW6Y2Pcd7vxOclYjLMhXHTDaOLgdO9QCzO2vFhYAdq+KxTaMo8EiYsBz9k75fdX7pXmywAWz5pc4olPXXAzA==}
-    engines: {node: '>=14.0.0'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@tombi-toml/cli-linux-arm64-musl@1.11.4':
-    resolution: {integrity: sha512-YEakiBje9SpJRuE4auE0aOOYgyq6I35uOWuhQmDJ1vMkyCIR162LmZp4n2MASJnrYQMpJakMyzYt5CmfQhC3+w==}
-    engines: {node: '>=14.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@tombi-toml/cli-linux-arm64@1.11.4':
-    resolution: {integrity: sha512-z5unsy7sHxhZDi5sJi+DZLQ5XPC9NL++4LFj0AX1hDPRkV6JBd7jvsCKscjQO/Ie545/OeMXtsATOLGUJz/e+Q==}
-    engines: {node: '>=14.0.0'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@tombi-toml/cli-linux-x64-musl@1.11.4':
-    resolution: {integrity: sha512-4ewYKUsLnn61g99u7YZ5tKcEI7fVnGexddqYk8KwDoa54aasKvWFTMPZ4CuDBJy2QLB1dPj8WAnci+lrN9bUPA==}
-    engines: {node: '>=14.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@tombi-toml/cli-linux-x64@1.11.4':
-    resolution: {integrity: sha512-jHuvp5v8BqOGnTBcqnD1UduBL0b/tJ0Cep9coQS7uCOqvc20AIepXAKMIKtjBjsItdOZVE3TEXmgvIt6bkE0cA==}
-    engines: {node: '>=14.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@tombi-toml/cli-sunos-x64@1.11.4':
-    resolution: {integrity: sha512-2QiKpCst8pKshbJY0jXPMwpaPTwptE7R85sS2YWInPPPcy/m+UZbEB5XkThrhX/vY+abjsCt4D76s5LysAGRzA==}
-    engines: {node: '>=14.0.0'}
-    cpu: [x64]
-    os: [sunos]
-
-  '@tombi-toml/cli-win32-arm64@1.11.4':
-    resolution: {integrity: sha512-yUVOEh5Z8iWb9sz9B6QwqMqh2EyqOzePeN+4CKZMcQx+T/WsxvVWIWWnWZRG7MflTFRzEs8BxUUrVfYrxxzw6w==}
-    engines: {node: '>=14.0.0'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@tombi-toml/cli-win32-x64@1.11.4':
-    resolution: {integrity: sha512-SSfo3+QFp6X+DmZtf9JTfcN31FsS5ivgwAM+VTRpXxDfiuHduC+ItRDA9JzRDYY99z+i18My3LnS2moKD0M+Xg==}
-    engines: {node: '>=14.0.0'}
-    cpu: [x64]
-    os: [win32]
-
-  tombi@1.11.4:
-    resolution: {integrity: sha512-bLs+ePQ2i68ovrK3YfBAwSnX/NSGIke7OCv9ThkNE8vTCpWqeXmUBLAaSqWa0UmUfql+5Po3PwYi4LwMYQWP/w==}
-    engines: {node: '>=14.0.0'}
-    hasBin: true
-
 snapshots:
 
   '@kprint/kprint-android-arm64@0.65.0':
@@ -418,42 +352,3 @@ snapshots:
       '@kprint/kprint-linux-x64-musl': 0.65.0
       '@kprint/kprint-win32-arm64': 0.65.0
       '@kprint/kprint-win32-x64': 0.65.0
-
-  '@tombi-toml/cli-darwin-arm64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-darwin-x64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-linux-arm64-musl@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-linux-arm64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-linux-x64-musl@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-linux-x64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-sunos-x64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-win32-arm64@1.11.4':
-    optional: true
-
-  '@tombi-toml/cli-win32-x64@1.11.4':
-    optional: true
-
-  tombi@1.11.4:
-    optionalDependencies:
-      '@tombi-toml/cli-darwin-arm64': 1.11.4
-      '@tombi-toml/cli-darwin-x64': 1.11.4
-      '@tombi-toml/cli-linux-arm64': 1.11.4
-      '@tombi-toml/cli-linux-arm64-musl': 1.11.4
-      '@tombi-toml/cli-linux-x64': 1.11.4
-      '@tombi-toml/cli-linux-x64-musl': 1.11.4
-      '@tombi-toml/cli-sunos-x64': 1.11.4
-      '@tombi-toml/cli-win32-arm64': 1.11.4
-      '@tombi-toml/cli-win32-x64': 1.11.4

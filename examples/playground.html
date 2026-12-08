@@ -5,35 +5,38 @@
 	<title>actionlint-rs playground</title>
 	<style>
 		:root {
-		  color-scheme: light dark;
-		  font: 16px/1.5 system-ui, sans-serif;
+			color-scheme: light dark;
+			font: 16px/1.5 system-ui, sans-serif;
 		}
 		body {
-		  max-width: 1000px;
-		  margin: 2rem auto;
-		  padding: 0 1rem;
+			max-width: 1000px;
+			margin: 2rem auto;
+			padding: 0 1rem;
 		}
 		textarea {
-		  box-sizing: border-box;
-		  width: 100%;
-		  min-height: 260px;
-		  padding: 1rem;
-		  font: 14px/1.5 monospace;
+			box-sizing: border-box;
+			width: 100%;
+			min-height: 260px;
+			padding: 1rem;
+			font: 14px/1.5 monospace;
 		}
 		pre {
-		  white-space: pre-wrap;
-		  overflow-wrap: anywhere;
-		  padding: 1rem;
-		  border: 1px solid #888;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			padding: 1rem;
+			border: 1px solid #888;
 		}
 		.notice {
-		  padding: 0.7rem 1rem;
-		  border-left: 4px solid #d89d30;
+			padding: 0.7rem 1rem;
+			border-left: 4px solid #d89d30;
 		}
 	</style>
 	<h1>actionlint-rs playground</h1>
 	<!-- site-navigation -->
-	<p class="notice">Partial expression checker. An empty result does not mean this workflow passes actionlint.</p>
+	<p class="notice">
+		Partial expression checker. An empty result does not mean this workflow
+		passes actionlint.
+	</p>
 	<label for="source">Workflow YAML</label>
 	<textarea id="source" spellcheck="false">on: push
 jobs:
@@ -52,7 +55,8 @@ jobs:
 		function render() {
 			try {
 				const result = lintText(source.value, 'workflow.yaml');
-				status.textContent = `${result.diagnostics.length} finding(s) in the implemented slice`;
+				status.textContent =
+					`${result.diagnostics.length} finding(s) in the implemented slice`;
 				output.textContent = JSON.stringify(result, null, 2);
 			} catch (error) {
 				status.textContent = `Error: ${error}`;

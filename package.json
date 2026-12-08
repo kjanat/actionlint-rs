@@ -1,23 +1,27 @@
 {
-  "name": "actionlint-rs",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "build:wasm": "node scripts/build-wasm.mjs",
-    "compare": "node scripts/compare.mjs",
-    "fmt": "kprint fmt",
-    "playground": "node scripts/serve.mjs",
-    "site": "node scripts/build-site.mjs",
-    "test:harness": "node --test scripts/compare.test.mjs",
-    "test:site": "node --test tests/site.test.mjs",
-    "test:wasm": "node --test tests/wasm.test.mjs"
-  },
-  "devDependencies": {
-    "@kprint/kprint": "^0.65.0",
-    "tombi": "^1.11.4"
-  },
-  "packageManager": "pnpm@12.26.0",
-  "devEngines": {
-    "packageManager": [{ "name": "pnpm", "version": "12.26.0" }]
-  }
+	"name": "actionlint-rs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build:wasm": "node scripts/build-wasm.mjs",
+		"compare": "node scripts/compare.mjs",
+		"fmt": "kprint fmt",
+		"playground": "node scripts/serve.mjs",
+		"site": "node scripts/build-site.mjs",
+		"test:harness": "node --test scripts/compare.test.mjs",
+		"test:site": "node --test tests/site.test.mjs",
+		"test:wasm": "node --test tests/wasm.test.mjs"
+	},
+	"devDependencies": {
+		"@kprint/kprint": "^0.65.0"
+	},
+	"packageManager": "pnpm@12.26.0",
+	"devEngines": {
+		"packageManager": [
+			{
+				"name": "pnpm",
+				"version": "12.26.0"
+			}
+		]
+	}
 }

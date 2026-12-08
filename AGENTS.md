@@ -34,7 +34,7 @@ The tree currently holds the first slice: `crates/core`, the root command line, 
 
 ## Commands
 
-`mise install` provides Rust, Node.js, pnpm and the wasm-bindgen CLI. `pnpm install` provides kprint and tombi.
+`mise install` provides Rust, Node.js, pnpm and the wasm-bindgen CLI. `pnpm install` provides kprint.
 
 | Command            | What it does                                                        |
 | ------------------ | ------------------------------------------------------------------- |
