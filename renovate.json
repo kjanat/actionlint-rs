@@ -36,6 +36,28 @@
 			"depNameTemplate": "actions/runner",
 			"packageNameTemplate": "https://github.com/actions/runner",
 			"datasourceTemplate": "git-refs"
+		},
+		{
+			"customType": "regex",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"url\\s*=\\s*\"https://github\\.com/SchemaStore/schemastore\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
+			],
+			"currentValueTemplate": "master",
+			"depNameTemplate": "SchemaStore/schemastore",
+			"packageNameTemplate": "https://github.com/SchemaStore/schemastore",
+			"datasourceTemplate": "git-refs"
+		},
+		{
+			"customType": "regex",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"url\\s*=\\s*\"https://github\\.com/yaml/yaml-test-suite\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
+			],
+			"currentValueTemplate": "data",
+			"depNameTemplate": "yaml/yaml-test-suite",
+			"packageNameTemplate": "https://github.com/yaml/yaml-test-suite",
+			"datasourceTemplate": "git-refs"
 		}
 	]
 }

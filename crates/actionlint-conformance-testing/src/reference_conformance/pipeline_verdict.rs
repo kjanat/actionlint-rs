@@ -1,0 +1,318 @@
+use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
+use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
+use actionlint_workflow_lowering::{
+    GithubAcceptance, LoweringProblem, LoweringProblemKind, lower_action_manifest, lower_workflow,
+};
+use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};
+use serde::{Deserialize, Serialize};
+
+use super::reference_cases::{
+    ComparisonContract, FixtureLimit, InputKind, ReferenceCase, ReferenceExpectation,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PipelineStage {
+    YamlSyntax,
+    TemplateReading,
+    Lowering,
+}
+
+impl PipelineStage {
+    const ALL: [Self; 3] = [Self::YamlSyntax, Self::TemplateReading, Self::Lowering];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::YamlSyntax => "yaml-syntax",
+            Self::TemplateReading => "template-reading",
+            Self::Lowering => "lowering",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ObservedProblem {
+    pub stage: PipelineStage,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MalformedObservedProblem(String);
+
+impl fmt::Display for MalformedObservedProblem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?}", self.0)
+    }
+}
+
+impl TryFrom<String> for ObservedProblem {
+    type Error = MalformedObservedProblem;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let parsed = text.split_once('/').and_then(|(stage_name, kind)| {
+            PipelineStage::ALL
+                .into_iter()
+                .find(|stage| stage.name() == stage_name)
+                .filter(|_| !kind.is_empty())
+                .map(|stage| Self {
+                    stage,
+                    kind: kind.to_owned(),
+                })
+        });
+        parsed.ok_or(MalformedObservedProblem(text))
+    }
+}
+
+impl From<ObservedProblem> for String {
+    fn from(problem: ObservedProblem) -> Self {
+        problem.to_string()
+    }
+}
+
+impl fmt::Display for ObservedProblem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}/{}", self.stage.name(), self.kind)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RustVerdict {
+    Accepted,
+    Rejected(Vec<ObservedProblem>),
+    Panicked,
+}
+
+impl RustVerdict {
+    pub fn differs_from_reference(&self, case: &ReferenceCase) -> bool {
+        match (self, &case.contract) {
+            (Self::Panicked, _) => true,
+            (_, ComparisonContract::CompletionWithoutPanic) => false,
+            (Self::Accepted, _) => case.reference_expectation == ReferenceExpectation::Rejected,
+            (Self::Rejected(_), _) => case.reference_expectation == ReferenceExpectation::Accepted,
+        }
+    }
+}
+
+struct RejectingProblem {
+    observed: ObservedProblem,
+    span: Span,
+    witnessed_limit: Option<FixtureLimit>,
+}
+
+impl RejectingProblem {
+    fn new(stage: PipelineStage, kind: &str, span: Span) -> Self {
+        Self {
+            observed: ObservedProblem {
+                stage,
+                kind: kind.to_owned(),
+            },
+            span,
+            witnessed_limit: None,
+        }
+    }
+
+    fn witnessing(mut self, limit: FixtureLimit) -> Self {
+        self.witnessed_limit = Some(limit);
+        self
+    }
+}
+
+fn rejecting_yaml_syntax_problem(
+    kind: &YamlSyntaxProblemKind,
+    span: Span,
+) -> Option<RejectingProblem> {
+    let rejecting = |name: &str| Some(RejectingProblem::new(PipelineStage::YamlSyntax, name, span));
+    match kind {
+        YamlSyntaxProblemKind::UnusedAnchor { .. }
+        | YamlSyntaxProblemKind::DuplicateAnchor { .. } => None,
+        YamlSyntaxProblemKind::UnterminatedQuotedScalar => rejecting("unterminated-quoted-scalar"),
+        YamlSyntaxProblemKind::InvalidEscape { .. } => rejecting("invalid-escape"),
+        YamlSyntaxProblemKind::TabInIndentation => rejecting("tab-in-indentation"),
+        YamlSyntaxProblemKind::UnexpectedCharacter { .. } => rejecting("unexpected-character"),
+        YamlSyntaxProblemKind::MappingValueNotAllowed => rejecting("mapping-value-not-allowed"),
+        YamlSyntaxProblemKind::MappingKeyNotAllowed => rejecting("mapping-key-not-allowed"),
+        YamlSyntaxProblemKind::SequenceEntryNotAllowed => rejecting("sequence-entry-not-allowed"),
+        YamlSyntaxProblemKind::UnterminatedFlowCollection => {
+            rejecting("unterminated-flow-collection")
+        }
+        YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { .. } => {
+            rejecting("unmatched-flow-collection-end")
+        }
+        YamlSyntaxProblemKind::MismatchedFlowCollectionEnd { .. } => {
+            rejecting("mismatched-flow-collection-end")
+        }
+        YamlSyntaxProblemKind::InvalidBlockScalarHeader => rejecting("invalid-block-scalar-header"),
+        YamlSyntaxProblemKind::InvalidDirective => rejecting("invalid-directive"),
+        YamlSyntaxProblemKind::EmptyAnchorName => rejecting("empty-anchor-name"),
+        YamlSyntaxProblemKind::EmptyAliasName => rejecting("empty-alias-name"),
+        YamlSyntaxProblemKind::InvalidTag => rejecting("invalid-tag"),
+        YamlSyntaxProblemKind::UnterminatedVerbatimTag => rejecting("unterminated-verbatim-tag"),
+        YamlSyntaxProblemKind::BadIndentation => rejecting("bad-indentation"),
+        YamlSyntaxProblemKind::MissingMappingValueIndicator => {
+            rejecting("missing-mapping-value-indicator")
+        }
+        YamlSyntaxProblemKind::MissingSequenceEntryIndicator => {
+            rejecting("missing-sequence-entry-indicator")
+        }
+        YamlSyntaxProblemKind::MissingFlowEntrySeparator => {
+            rejecting("missing-flow-entry-separator")
+        }
+        YamlSyntaxProblemKind::UnexpectedToken { .. } => rejecting("unexpected-token"),
+        YamlSyntaxProblemKind::ContentAfterDocumentRoot => rejecting("content-after-document-root"),
+        YamlSyntaxProblemKind::UndefinedAlias { .. } => rejecting("undefined-alias"),
+        YamlSyntaxProblemKind::AliasWithProperties => rejecting("alias-with-properties"),
+        YamlSyntaxProblemKind::DuplicateNodeProperty { .. } => rejecting("duplicate-node-property"),
+        YamlSyntaxProblemKind::DuplicateYamlDirective => rejecting("duplicate-yaml-directive"),
+        YamlSyntaxProblemKind::UnsupportedYamlVersion { .. } => {
+            rejecting("unsupported-yaml-version")
+        }
+        YamlSyntaxProblemKind::DirectiveWithoutDocumentStart => {
+            rejecting("directive-without-document-start")
+        }
+        YamlSyntaxProblemKind::UndefinedTagHandle { .. } => rejecting("undefined-tag-handle"),
+        YamlSyntaxProblemKind::DuplicateTagDirective { .. } => rejecting("duplicate-tag-directive"),
+        YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. } => {
+            rejecting("nesting-depth-limit-exceeded")
+                .map(|problem| problem.witnessing(FixtureLimit::MaximumObjectDepth))
+        }
+        YamlSyntaxProblemKind::NodeCountLimitExceeded { .. } => {
+            rejecting("node-count-limit-exceeded")
+        }
+    }
+}
+
+fn rejecting_template_problem(kind: &TemplateProblemKind, span: Span) -> RejectingProblem {
+    let rejecting = |name: &str| RejectingProblem::new(PipelineStage::TemplateReading, name, span);
+    match kind {
+        TemplateProblemKind::UnterminatedExpression { .. } => rejecting("unterminated-expression"),
+        TemplateProblemKind::InsertDirectiveWithParameters { .. } => {
+            rejecting("insert-directive-with-parameters")
+        }
+        TemplateProblemKind::InsertDirectiveWithSurroundingText => {
+            rejecting("insert-directive-with-surrounding-text")
+        }
+        TemplateProblemKind::InsertDirectiveOutsideMappingKey => {
+            rejecting("insert-directive-outside-mapping-key")
+        }
+        TemplateProblemKind::NonScalarMappingKey => rejecting("non-scalar-mapping-key"),
+        TemplateProblemKind::RecursiveAlias { .. } => rejecting("recursive-alias"),
+        TemplateProblemKind::RunnerYamlEventLimitExceeded { .. } => {
+            rejecting("runner-yaml-event-limit-exceeded")
+        }
+        TemplateProblemKind::ExpandedNestingDepthLimitExceeded { .. } => {
+            rejecting("expanded-nesting-depth-limit-exceeded")
+                .witnessing(FixtureLimit::MaximumObjectDepth)
+        }
+        TemplateProblemKind::TagNotAllowedOnScalarStyle { .. } => {
+            rejecting("tag-not-allowed-on-scalar-style")
+        }
+        TemplateProblemKind::UnsupportedScalarTag { .. } => rejecting("unsupported-scalar-tag"),
+        TemplateProblemKind::ScalarValueDoesNotMatchTag { .. } => {
+            rejecting("scalar-value-does-not-match-tag")
+        }
+    }
+}
+
+fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<RejectingProblem> {
+    let rejecting = |name: &str| Some(RejectingProblem::new(PipelineStage::Lowering, name, span));
+    match kind {
+        LoweringProblemKind::UnknownKey {
+            acceptance: GithubAcceptance::Ignored,
+            ..
+        } => None,
+        LoweringProblemKind::UnknownKey {
+            acceptance: GithubAcceptance::Rejected,
+            ..
+        } => rejecting("unknown-key"),
+        LoweringProblemKind::MissingRequiredKey { .. } => rejecting("missing-required-key"),
+        LoweringProblemKind::MissingOneOfKeys { .. } => rejecting("missing-one-of-keys"),
+        LoweringProblemKind::AmbiguousStepKind { .. } => rejecting("ambiguous-step-kind"),
+        LoweringProblemKind::WrongValueShape { .. } => rejecting("wrong-value-shape"),
+        LoweringProblemKind::EmptyString => rejecting("empty-string"),
+        LoweringProblemKind::ExpressionNotAllowed { .. } => rejecting("expression-not-allowed"),
+        LoweringProblemKind::DuplicateKey { .. } => rejecting("duplicate-key"),
+        LoweringProblemKind::DisallowedValue { .. } => rejecting("disallowed-value"),
+        LoweringProblemKind::InvalidUsesReference { .. } => rejecting("invalid-uses-reference"),
+        LoweringProblemKind::InvalidFilterPattern { .. } => rejecting("invalid-filter-pattern"),
+        LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
+            rejecting("container-image-neither-dockerfile-nor-registry")
+        }
+        LoweringProblemKind::DialectViolation { .. } => rejecting("dialect-violation"),
+    }
+}
+
+fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<RejectingProblem> {
+    let parsed = parse_yaml(source);
+    let Some(stream) = parsed.value.as_ref() else {
+        return Vec::new();
+    };
+    let mut problems: Vec<RejectingProblem> = stream
+        .syntax_problems
+        .iter()
+        .filter_map(|problem| rejecting_yaml_syntax_problem(&problem.kind, problem.span))
+        .collect();
+    let lower: fn(&TemplateDocument<'_>) -> Vec<LoweringProblem> = match input_kind {
+        InputKind::YamlStream => return problems,
+        InputKind::Workflow => |template| lower_workflow(template).problems,
+        InputKind::ActionManifest => |template| lower_action_manifest(template).problems,
+    };
+    let Some(document) = stream.documents.first() else {
+        return problems;
+    };
+    let template = read_template_tree(document);
+    problems.extend(
+        template
+            .problems
+            .iter()
+            .map(|problem| rejecting_template_problem(&problem.kind, problem.span)),
+    );
+    problems.extend(
+        lower(&template)
+            .iter()
+            .filter_map(|problem| rejecting_lowering_problem(&problem.kind, problem.span)),
+    );
+    problems
+}
+
+fn counts_under_contract(
+    problem: &RejectingProblem,
+    contract: &ComparisonContract,
+    source: &SourceText,
+) -> bool {
+    match contract {
+        ComparisonContract::Acceptance | ComparisonContract::CompletionWithoutPanic => true,
+        ComparisonContract::ProblemsWhoseSourceTextContains { words } => source
+            .slice(problem.span)
+            .is_some_and(|text| words.iter().any(|word| text.contains(word.as_str()))),
+        ComparisonContract::RejectionByFixtureLimit { limit } => {
+            problem.witnessed_limit == Some(*limit)
+        }
+    }
+}
+
+pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, SourceTextTooLarge> {
+    let source = SourceText::new(
+        SourceId::new(0),
+        case.identifier.as_str(),
+        case.input.as_str(),
+    )?;
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let mut counted: Vec<ObservedProblem> = rejecting_problems(case.input_kind, &source)
+            .into_iter()
+            .filter(|problem| counts_under_contract(problem, &case.contract, &source))
+            .map(|problem| problem.observed)
+            .collect();
+        counted.sort();
+        counted.dedup();
+        counted
+    }));
+    Ok(match outcome {
+        Ok(counted) if counted.is_empty() => RustVerdict::Accepted,
+        Ok(counted) => RustVerdict::Rejected(counted),
+        Err(_) => RustVerdict::Panicked,
+    })
+}

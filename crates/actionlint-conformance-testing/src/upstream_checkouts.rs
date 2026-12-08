@@ -15,3 +15,11 @@ pub fn actions_languageservices() -> PathBuf {
 pub fn actions_runner() -> PathBuf {
     upstream_directory().join("actions-runner")
 }
+
+pub fn schemastore() -> PathBuf {
+    upstream_directory().join("schemastore")
+}
+
+pub fn yaml_test_suite() -> PathBuf {
+    upstream_directory().join("yaml-test-suite")
+}

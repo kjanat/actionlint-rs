@@ -32,6 +32,16 @@ _.path = ["{{config_root}}/node_modules/.bin"]
   ref    = "34c96b712197f3952e87e3c45135824c8d3b96ab",
   filter = "blob:none"
 }
+"upstream/schemastore"              = {
+  url    = "https://github.com/SchemaStore/schemastore.git",
+  ref    = "aa4b978fadbed456afc19e70a2b9e94ab4f6558b",
+  filter = "blob:none"
+}
+"upstream/yaml-test-suite"          = {
+  url    = "https://github.com/yaml/yaml-test-suite.git",
+  ref    = "6ad3d2c62885d82fc349026c136ef560838fdf3d",
+  filter = "blob:none"
+}
 
 [tasks.format]
 alias = ["fmt", "f"]

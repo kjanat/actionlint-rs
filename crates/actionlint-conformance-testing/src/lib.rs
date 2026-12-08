@@ -1,4 +1,5 @@
 mod github_template_schema;
+pub mod reference_conformance;
 pub mod upstream_checkouts;
 
 pub use github_template_schema::{

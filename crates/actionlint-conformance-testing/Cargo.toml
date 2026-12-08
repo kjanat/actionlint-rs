@@ -11,10 +11,13 @@ publish.workspace    = true
 layer = 5
 
 [dependencies]
-serde_json.workspace = true
+actionlint-source-text.workspace       = true
+actionlint-template-tree.workspace     = true
+actionlint-workflow-lowering.workspace = true
+actionlint-yaml-syntax.workspace       = true
+serde.workspace                        = true
+serde_json.workspace                   = true
+yaml-rust2.workspace                   = true
 
 [dev-dependencies]
-actionlint-diagnostic.workspace  = true
-actionlint-source-text.workspace = true
-actionlint-yaml-syntax.workspace = true
-yaml-rust2.workspace             = true
+actionlint-diagnostic.workspace = true

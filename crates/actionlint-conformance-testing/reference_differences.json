@@ -1,0 +1,698 @@
+{
+	"assessment_groups": [
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Lowering reports a null workflow_dispatch inputs value and a null input definition as wrong value shapes. The runner converter returns no inputs for a null inputs value and types a null input definition as a string input. The shared reader fixtures expect acceptance.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs-null.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L215-L236",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L255"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs-null.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["lowering/wrong-value-shape"] }
+				},
+				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["lowering/wrong-value-shape"] }
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Lowering records an unknown key under workflow_dispatch with GitHub acceptance Rejected. The runner converter reads only the inputs key of workflow_dispatch, and the relaxed runner schema accepts any other key there. The reader fixture expects acceptance.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L214-L216"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["lowering/unknown-key"] }
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Lowering rejects the step reference org with space/repo with space@v2 as a path that identifies no repository. The runner converter checks only for two path segments and a ref, and the reader fixture expects acceptance.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1766-L1781"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["lowering/invalid-uses-reference"] }
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Lowering rejects cache-mode at the workflow root and in jobs as an unknown key. The runner passes a service-provided cache mode to every action, SchemaStore accepts the key, and PLAN.md lists CacheModeDeclaration as a rule subject.",
+					"evidence": [
+						"fixture:schemastore/src/test/github-workflow/cache-mode.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/JobExtension.cs#L178-L181",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs#L81-L83",
+						"PLAN.md#rules"
+					]
+				}
+			],
+			"cases": {
+				"schemastore/src/test/github-workflow/cache-mode.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["lowering/unknown-key"] }
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The Rust YAML parser rejects a comment that follows a flow sequence end without a space, and a double-quoted scalar whose continuation line has the indentation of its sequence entry. Both fixtures document that GitHub accepted these workflows with YamlDotNet.Signed 6.0.0. The runner reads YAML with YamlDotNet.Signed 5.3.0, and its Parser read both workflow documents without an error in a local probe on 2026-12-08.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/yaml-schema-sequence.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/yaml-schema-str-flow-styles.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each fixture workflow document, 2026-12-08: accepted"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/yaml-schema-sequence.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-sequence-entry-indicator",
+							"yaml-syntax/unexpected-character"
+						]
+					}
+				},
+				"languageservices/workflow-parser/testdata/reader/yaml-schema-str-flow-styles.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-sequence-entry-indicator",
+							"yaml-syntax/unterminated-quoted-scalar"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The runner parses workflows with a maximum object depth of 50 and fails above it. The template reader uses the YAML nesting limit of 256, so it accepts the nested matrix that the reader fixture rejects.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-matrix-max-depth.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs#L354-L358",
+						"source:crates/actionlint-template-tree/src/tree_reading.rs"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-matrix-max-depth.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The runner expression parser rejects an expression longer than 21000 characters, and a run script with an interpolation becomes one expression. The fixture sets no limit option. No Rust component checks this length.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-run-exceeds-length.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionParser.cs#L443-L445",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionConstants.cs#L32"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-step-run-exceeds-length.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The runner rejects job and step IDs with characters outside letters, digits, underscore and hyphen, IDs that start with two underscores, and step IDs repeated case-insensitively in one job. No Rust rule validates IDs yet.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-id-format.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-id-leading-underscores.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-id.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L136-L146"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-job-id-format.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-job-id-leading-underscores.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-step-id.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The runner rejects a job graph without a job free of dependencies, a cycle in needs, and needs on an unknown job. No Rust rule checks the job graph yet.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-cycle.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-no-start-node.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-unknown-job.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-jobs-at-least-one.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1285-L1326"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-job-needs-cycle.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-job-needs-no-start-node.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-job-needs-unknown-job.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-jobs-at-least-one.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The runner converter rejects an empty matrix vector and a job or service container without an image. The runner schema leaves image optional, so these checks belong to rules, and no Rust rule performs them yet.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-matrix-empty-vector.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/job-container-missing-image.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L973",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1113",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1214"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-matrix-empty-vector.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/job-container-missing-image.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Validation gap: no Rust rule checks the organization/ or enterprise/ prefix of a runs-on group name. The Go implementation has the same gap.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The verdict counts YAML syntax, template reading and lowering problems. The template reader stores expression syntax errors on each expression, and the rules that report them and check context availability do not exist yet. These fixtures need an empty expression, an unclosed call, an unterminated string in a condition, the secrets context in job concurrency, or the github context in a container action env to be rejected.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-empty-expression.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-unclosed-tokens.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-if.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-concurrency.yml",
+						"fixture:runner/src/Test/TestData/dockerfileaction_env_invalid_context.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Test/L0/Worker/ActionManifestManagerL0.cs#L1000-L1014"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-empty-expression.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-job-concurrency.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-step-if.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-unclosed-tokens.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"runner/src/Test/TestData/dockerfileaction_env_invalid_context.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Workflow-call validation gap: lowering accepts a job-level uses path to a file that is neither .yml nor .yaml, which SchemaStore rejects. The Go implementation has the same gap.",
+					"evidence": [
+						"fixture:schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml"
+					]
+				}
+			],
+			"cases": {
+				"schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "adapter-limit",
+					"rationale": "Resolution boundary: the upstream fixture supplies remote reusable workflows to a mock file provider. The adapter lowers the caller document alone and resolves no remote bodies, permissions or nested calls.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml",
+						"source:crates/actionlint-conformance-testing/src/reference_conformance/language_services_adapter.rs"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-type-mismatch.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-undefined.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-depth-exceeded.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-job-level-from-caller-job-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-job-level-from-caller-workflow-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-workflow-level-from-caller-job-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-workflow-level-from-caller-workflow-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-secrets-required.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-secrets-undefined.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-max-result-size.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-default.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-job-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-workflow-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-actions-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-checks-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-contents-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-deployments-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-discussions-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-id-token-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-issues-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-packages-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-pages-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-pull-requests-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-read-all-allowed-none.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-repository-projects-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-security-events-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-statuses-write.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-write-all-allowed-none.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-write-all-allowed-read-all.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-default.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-job-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-workflow-level.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "adapter-limit",
+					"rationale": "These fixtures set max-depth: 5, max-file-size: 124, max-job-limit: 8 with a remote workflow, or max-result-size, and expect the matching limit error. The adapter applies no fixture limit option and counts only a Rust depth-limit problem as the witness for max-depth.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-depth.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-file-size.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-job-limit-with-reusable-workflow.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-result-size.yml",
+						"source:crates/actionlint-conformance-testing/src/reference_conformance/pipeline_verdict.rs"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-max-depth.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-max-file-size.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-max-job-limit-with-reusable-workflow.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"languageservices/workflow-parser/testdata/reader/errors-max-result-size.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The runner reader fixture runs with anchors disallowed, an option of the runner parser. GitHub accepts anchors and aliases in workflow files, and the language service tests accept them.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/errors-anchor-tag.yml",
+						"fixture:languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle scalar anchors",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L24",
+						"AGENTS.md#github-actions-facts"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/errors-anchor-tag.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "SchemaStore rejects a composite action output without value and a JavaScript action output with value. The runner action schema makes description and value optional on every output, and the composite handler reads value only when it is present. The runner loads both manifests.",
+					"evidence": [
+						"fixture:schemastore/src/negative_test/github-action/composite-output-missing-value.json",
+						"fixture:schemastore/src/negative_test/github-action/javascript-output-with-value.json",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json#L38-L45",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L212-L222"
+					]
+				}
+			],
+			"cases": {
+				"schemastore/src/negative_test/github-action/composite-output-missing-value.json": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"schemastore/src/negative_test/github-action/javascript-output-with-value.json": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Open question: does GitHub reject a tags filter under image_version and an issue_comment activity type outside created, edited and deleted? The strict runner schema rejects both. The relaxed runner schema used by workflow-root-new accepts tags and any non-empty activity type for every event. Lowering reports neither."
+				}
+			],
+			"cases": {
+				"schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Open question: does GitHub reject a choice input of workflow_dispatch without options when it loads the workflow? Neither runner schema requires options, and the runner converter reads only the input type."
+				}
+			],
+			"cases": {
+				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Open question: does GitHub reject a quoted boolean default on a boolean input and a native boolean default on a string input? The strict runner schema accepts a string, boolean or number default. The relaxed runner schema accepts only a string default. The SchemaStore labels and the language service converter disagree on token types."
+				}
+			],
+			"cases": {
+				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The Rust YAML parser accepts these streams. The YAML Test Suite marks them invalid, and the Parser of YamlDotNet.Signed 5.3.0, the YAML library of the runner, rejected each one in a local probe on 2026-12-08.",
+					"evidence": [
+						"fixture:yaml-test-suite/3HFZ/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each in.yaml, 2026-12-08: rejected"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/3HFZ/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/EB22/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/G9HC/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/H7J7/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/MUS6/01/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/RHX7/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/000/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/004/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/005/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/006/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/007/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/008/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/009/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite judges streams against YAML 1.2. GitHub reads workflows and action manifests with YamlDotNet.Signed 5.3.0. For these streams the Rust parser gives the verdict of that library: the probe accepted 9HCY, DK95/01, S98Z and Y79Y/003 and rejected 6CA3, DK95/00 and Q5MG on 2026-12-08.",
+					"evidence": [
+						"fixture:yaml-test-suite/9HCY/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each in.yaml, 2026-12-08"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/6CA3/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
+				},
+				"yaml-test-suite/9HCY/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/DK95/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
+				},
+				"yaml-test-suite/DK95/01/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Q5MG/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
+				},
+				"yaml-test-suite/S98Z/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/Y79Y/003/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		}
+	]
+}
