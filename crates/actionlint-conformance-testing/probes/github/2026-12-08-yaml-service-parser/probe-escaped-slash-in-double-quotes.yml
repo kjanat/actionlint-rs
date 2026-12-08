@@ -1,0 +1,10 @@
+name: probe escaped slash in double quotes
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: "echo a\/b"

@@ -1,0 +1,12 @@
+name: probe question mark in flow plain scalar
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix: {value: [a?b]}
+    steps:
+      - run: echo ran

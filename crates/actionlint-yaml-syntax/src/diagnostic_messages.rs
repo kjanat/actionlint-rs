@@ -251,7 +251,7 @@ fn message(kind: &YamlSyntaxProblemKind) -> String {
             format!("GitHub rejects the directive %{name}; it reads only %YAML and %TAG")
         }
         YamlSyntaxProblemKind::NonSpecificTag => {
-            "GitHub rejects the non-specific tag U+0021 without a suffix".to_owned()
+            "the runner rejects the non-specific tag U+0021 without a suffix".to_owned()
         }
         YamlSyntaxProblemKind::ColonInsideFlowPlainScalar => {
             "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it".to_owned()

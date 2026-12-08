@@ -49,7 +49,6 @@ fn problems_that_github_accepts_against_the_yaml_specification_produce_no_diagno
         YamlSyntaxProblemKind::UnknownDirective {
             name: "FOO".to_owned(),
         },
-        YamlSyntaxProblemKind::NonSpecificTag,
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
         YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
         YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
@@ -59,10 +58,16 @@ fn problems_that_github_accepts_against_the_yaml_specification_produce_no_diagno
     for kind in rejected {
         assert_eq!(kind.github_verdict(), GithubYamlVerdict::RejectsTheFile);
     }
-    assert_eq!(
-        YamlSyntaxProblemKind::ColonInsideFlowPlainScalar.github_verdict(),
-        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
-    );
+    for kind in [
+        YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
+        YamlSyntaxProblemKind::NonSpecificTag,
+    ] {
+        assert_eq!(
+            kind.github_verdict(),
+            GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
+        );
+    }
+    assert_eq!(diagnostic_codes("run: ! echo ran"), Vec::<String>::new());
     assert_eq!(
         diagnostic_codes("with: { tags: actionlint:test }"),
         Vec::<String>::new()

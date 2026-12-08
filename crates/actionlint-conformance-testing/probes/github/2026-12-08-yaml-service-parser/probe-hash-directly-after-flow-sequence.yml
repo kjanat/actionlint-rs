@@ -1,0 +1,13 @@
+name: probe hash directly after flow sequence
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        value: [one]#, two
+    steps:
+      - run: echo ran

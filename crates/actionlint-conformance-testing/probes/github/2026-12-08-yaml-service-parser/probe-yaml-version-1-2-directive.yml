@@ -1,0 +1,12 @@
+%YAML 1.2
+---
+name: probe yaml version 1.2 directive
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

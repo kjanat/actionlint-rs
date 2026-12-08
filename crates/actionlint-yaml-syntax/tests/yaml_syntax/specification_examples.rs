@@ -1030,9 +1030,8 @@ fn example_6_26_tag_shorthands() {
 
 #[test]
 fn example_6_28_non_specific_tags() {
-    assert_events_that_github_rejects(
+    assert_events(
         "# Assuming conventional resolution:\n- \"12\"\n- 12\n- ! 12",
-        &["non-specific-tag"],
         &[
             "+DOC",
             "+SEQ",

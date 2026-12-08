@@ -32,6 +32,9 @@ const CACHE_MODE_AT_WORKFLOW_ROOT: &str = include_str!(
 const CACHE_MODE_IN_JOB: &str = include_str!(
     "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-cache-mode-in-job.yml"
 );
+const UNKNOWN_KEY_AT_WORKFLOW_ROOT: &str = include_str!(
+    "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-service-parser/probe-unknown-key-at-workflow-root.yml"
+);
 const USES_WITH_SPACES: &str = include_str!(
     "../../../actionlint-conformance-testing/probes/github/2026-12-08-event-keys-and-cache-mode/probe-uses-with-spaces.yml"
 );
@@ -141,6 +144,23 @@ fn the_unknown_event_key_probes_github_ran_report_a_key_github_ignores() {
         assert_eq!(key, "unknown-probe-key");
         assert_eq!(*acceptance, GithubAcceptance::Ignored);
     }
+}
+
+#[test]
+fn the_unknown_root_key_probe_github_rejected_reports_a_key_github_rejects() {
+    assert_eq!(yaml_errors(UNKNOWN_KEY_AT_WORKFLOW_ROOT), 0);
+    let lowered = Fixture::new(UNKNOWN_KEY_AT_WORKFLOW_ROOT).workflow();
+    let [problem] = lowered.problems.as_slice() else {
+        panic!("{:?}", lowered.problems)
+    };
+    let LoweringProblemKind::UnknownKey {
+        key, acceptance, ..
+    } = &problem.kind
+    else {
+        panic!("{:?}", problem.kind)
+    };
+    assert_eq!(key, "unknown-probe-root-key");
+    assert_eq!(*acceptance, GithubAcceptance::Rejected);
 }
 
 #[test]

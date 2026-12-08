@@ -52,6 +52,94 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 4] = [
     },
 ];
 
+macro_rules! yaml_service_parser_probe {
+    ($file_name:literal, $github_run_id:literal, $verdict:ident) => {
+        GithubProbe {
+            file_name: $file_name,
+            workflow_text: include_str!(concat!(
+                "../probes/github/2026-12-08-yaml-service-parser/",
+                $file_name
+            )),
+            github_run_id: $github_run_id,
+            verdict: GithubVerdict::$verdict,
+        }
+    };
+}
+
+const YAML_SERVICE_PARSER_PROBES_FROM_2026_12_08: [GithubProbe; 15] = [
+    yaml_service_parser_probe!(
+        "probe-hash-directly-after-flow-sequence.yml",
+        48019676923,
+        RanTheJob
+    ),
+    yaml_service_parser_probe!(
+        "probe-colon-space-in-flow-plain-scalar.yml",
+        48019676829,
+        RanTheJob
+    ),
+    yaml_service_parser_probe!("probe-bare-exclamation-tag.yml", 48019676893, RanTheJob),
+    yaml_service_parser_probe!(
+        "probe-flow-implicit-key-spanning-lines.yml",
+        48019672422,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-question-mark-in-flow-plain-scalar.yml",
+        48019674535,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-block-scalar-indentation-zero.yml",
+        48019670677,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-yaml-version-1-2-directive.yml",
+        48019668652,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-leading-document-end-marker.yml",
+        48019664823,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-escaped-slash-in-double-quotes.yml",
+        48019662883,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-anchor-name-with-dot.yml",
+        48019660485,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-colon-at-flow-plain-scalar-start.yml",
+        48019658362,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-unknown-directive.yml",
+        48019653240,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-value-indicator-without-key.yml",
+        48019656116,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-tab-before-comment-line.yml",
+        48019651497,
+        RejectedTheWorkflowFile
+    ),
+    yaml_service_parser_probe!(
+        "probe-tab-after-sequence-dash.yml",
+        48019649927,
+        RejectedTheWorkflowFile
+    ),
+];
+
 fn verdict_of_the_yaml_parser(probe: &GithubProbe) -> GithubVerdict {
     let source = SourceText::new(SourceId::new(0), probe.file_name, probe.workflow_text).unwrap();
     let parsed = parse_yaml(&source);
@@ -68,7 +156,10 @@ fn verdict_of_the_yaml_parser(probe: &GithubProbe) -> GithubVerdict {
 
 #[test]
 fn the_yaml_parser_accepts_and_rejects_what_github_did() {
-    for probe in &PROBES_FROM_2026_12_08 {
+    for probe in PROBES_FROM_2026_12_08
+        .iter()
+        .chain(&YAML_SERVICE_PARSER_PROBES_FROM_2026_12_08)
+    {
         assert_eq!(
             verdict_of_the_yaml_parser(probe),
             probe.verdict,

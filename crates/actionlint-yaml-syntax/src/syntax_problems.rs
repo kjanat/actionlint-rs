@@ -65,7 +65,7 @@ impl YamlSyntaxProblemKind {
             Self::DuplicateAnchor { .. } | Self::UnusedAnchor { .. } => {
                 GithubYamlVerdict::AcceptsLikeTheYamlSpecification
             }
-            Self::ColonInsideFlowPlainScalar => {
+            Self::ColonInsideFlowPlainScalar | Self::NonSpecificTag => {
                 GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
             }
             Self::CommentWithoutPrecedingWhitespace
@@ -109,7 +109,6 @@ impl YamlSyntaxProblemKind {
             | Self::NestingDepthLimitExceeded { .. }
             | Self::NodeCountLimitExceeded { .. }
             | Self::UnknownDirective { .. }
-            | Self::NonSpecificTag
             | Self::UnsupportedAnchorNameCharacter { .. }
             | Self::ValueIndicatorWithoutKey
             | Self::DocumentEndMarkerBeforeAnyDocument
