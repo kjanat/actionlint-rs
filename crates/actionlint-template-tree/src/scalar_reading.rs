@@ -1,0 +1,241 @@
+use std::ops::Range;
+
+use actionlint_expression_syntax::{ExpressionKind, scan_template_expressions};
+use actionlint_source_text::Span;
+use actionlint_yaml_syntax::{
+    CoreSchemaScalarKind, ScalarNode, ScalarStyle, Tag, classify_plain_scalar,
+};
+
+use crate::template_problems::{TemplateProblem, TemplateProblemKind};
+use crate::template_scalar::{
+    ExpressionStringLiteral, InsertDirective, InterpolatedString, InterpolationSegment,
+    LiteralScalar, TemplateExpression, TemplateScalar, TextSegment, source_span_or,
+};
+
+const STRING_TAG: &str = "tag:yaml.org,2002:str";
+const INSERT_DIRECTIVE: &str = "insert";
+
+enum ScalarTyping {
+    Typed(CoreSchemaScalarKind),
+    Rejected(TemplateProblem),
+}
+
+pub(crate) fn read_scalar<'yaml>(
+    scalar: &'yaml ScalarNode,
+    tag: Option<&Tag>,
+    node_span: Span,
+    problems: &mut Vec<TemplateProblem>,
+) -> TemplateScalar<'yaml> {
+    let literal = |core_schema_kind| {
+        TemplateScalar::Literal(LiteralScalar {
+            value: &scalar.value,
+            style: scalar.style,
+            core_schema_kind,
+        })
+    };
+    match scalar_typing(scalar, tag, node_span) {
+        ScalarTyping::Rejected(problem) => {
+            problems.push(problem);
+            literal(CoreSchemaScalarKind::String)
+        }
+        ScalarTyping::Typed(CoreSchemaScalarKind::String) => match read_string_template(scalar) {
+            Ok(Some(template)) => template,
+            Ok(None) => literal(CoreSchemaScalarKind::String),
+            Err(problem) => {
+                problems.push(problem);
+                literal(CoreSchemaScalarKind::String)
+            }
+        },
+        ScalarTyping::Typed(kind) => literal(kind),
+    }
+}
+
+// Tag rules follow https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L35-L112.
+fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> ScalarTyping {
+    let Some(tag) = tag else {
+        return ScalarTyping::Typed(match scalar.style {
+            ScalarStyle::Plain => classify_plain_scalar(&scalar.value),
+            _ => CoreSchemaScalarKind::String,
+        });
+    };
+    if tag.resolved.as_deref() == Some(STRING_TAG) {
+        return ScalarTyping::Typed(CoreSchemaScalarKind::String);
+    }
+    if scalar.style != ScalarStyle::Plain {
+        return ScalarTyping::Rejected(TemplateProblem {
+            span: tag.span,
+            kind: TemplateProblemKind::TagNotAllowedOnScalarStyle {
+                style: scalar.style,
+            },
+        });
+    }
+    let Some(tag_kind) = tag.resolved.as_deref().and_then(core_schema_kind_of_tag) else {
+        return ScalarTyping::Rejected(TemplateProblem {
+            span: tag.span,
+            kind: TemplateProblemKind::UnsupportedScalarTag {
+                resolved_tag: tag.resolved.clone(),
+            },
+        });
+    };
+    if value_matches_tag(&scalar.value, tag_kind) {
+        ScalarTyping::Typed(tag_kind)
+    } else {
+        ScalarTyping::Rejected(TemplateProblem {
+            span: node_span,
+            kind: TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind },
+        })
+    }
+}
+
+fn core_schema_kind_of_tag(resolved: &str) -> Option<CoreSchemaScalarKind> {
+    match resolved {
+        "tag:yaml.org,2002:bool" => Some(CoreSchemaScalarKind::Boolean),
+        "tag:yaml.org,2002:float" => Some(CoreSchemaScalarKind::FloatingPoint),
+        "tag:yaml.org,2002:int" => Some(CoreSchemaScalarKind::Integer),
+        "tag:yaml.org,2002:null" => Some(CoreSchemaScalarKind::Null),
+        _ => None,
+    }
+}
+
+fn value_matches_tag(value: &str, tag_kind: CoreSchemaScalarKind) -> bool {
+    let value_kind = classify_plain_scalar(value);
+    match tag_kind {
+        CoreSchemaScalarKind::FloatingPoint => {
+            value_kind == CoreSchemaScalarKind::FloatingPoint
+                || (value_kind == CoreSchemaScalarKind::Integer
+                    && !value.starts_with("0x")
+                    && !value.starts_with("0o"))
+        }
+        _ => value_kind == tag_kind,
+    }
+}
+
+// Segmentation follows https://github.com/actions/runner/blob/fee24199cba8acf6c25da3a061c986066f42327a/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L484-L620.
+fn read_string_template<'yaml>(
+    scalar: &'yaml ScalarNode,
+) -> Result<Option<TemplateScalar<'yaml>>, TemplateProblem> {
+    let value = scalar.value.as_str();
+    let scan = scan_template_expressions(value);
+    let fallback_span = scalar.content_span;
+    let source_map = &scalar.source_map;
+    let mut segments = Vec::new();
+    let mut text_start = 0;
+    for location in &scan.terminated_expressions {
+        let delimited =
+            location.delimited_span.start().to_usize()..location.delimited_span.end().to_usize();
+        let inner = location.inner_span.start().to_usize()..location.inner_span.end().to_usize();
+        let inner_text = value.get(inner.clone()).unwrap_or_default();
+        if let Some(parameter_count) = insert_directive_parameter_count(inner_text) {
+            let delimited_span = source_span_or(source_map, delimited.clone(), fallback_span);
+            if parameter_count != 0 {
+                return Err(TemplateProblem {
+                    span: delimited_span,
+                    kind: TemplateProblemKind::InsertDirectiveWithParameters { parameter_count },
+                });
+            }
+            if delimited.start != 0 || delimited.end != value.len() {
+                return Err(TemplateProblem {
+                    span: delimited_span,
+                    kind: TemplateProblemKind::InsertDirectiveWithSurroundingText,
+                });
+            }
+            return Ok(Some(TemplateScalar::InsertDirective(InsertDirective {
+                delimited_span,
+                inner_span: source_span_or(source_map, inner, fallback_span),
+            })));
+        }
+        if text_start < delimited.start {
+            segments.push(text_segment(scalar, text_start..delimited.start));
+        }
+        text_start = delimited.end;
+        segments.push(InterpolationSegment::Expression(TemplateExpression::new(
+            source_map,
+            value,
+            delimited,
+            inner,
+            fallback_span,
+        )));
+    }
+    if let Some(unterminated) = scan.unterminated_expression {
+        let opening = unterminated.opening_delimiter_span;
+        return Err(TemplateProblem {
+            span: source_span_or(
+                source_map,
+                opening.start().to_usize()..value.len(),
+                fallback_span,
+            ),
+            kind: TemplateProblemKind::UnterminatedExpression {
+                opening_delimiter_span: source_span_or(
+                    source_map,
+                    opening.start().to_usize()..opening.end().to_usize(),
+                    fallback_span,
+                ),
+            },
+        });
+    }
+    if segments.is_empty() {
+        return Ok(None);
+    }
+    if text_start < value.len() {
+        segments.push(text_segment(scalar, text_start..value.len()));
+    }
+    let mut remaining = segments.into_iter();
+    Ok(Some(match (remaining.next(), remaining.next()) {
+        (Some(InterpolationSegment::Expression(expression)), None) => {
+            whole_value_expression(expression)
+        }
+        (first, second) => TemplateScalar::Interpolated(InterpolatedString {
+            segments: first.into_iter().chain(second).chain(remaining).collect(),
+        }),
+    }))
+}
+
+fn whole_value_expression(expression: TemplateExpression<'_>) -> TemplateScalar<'_> {
+    match &expression.expression.kind {
+        ExpressionKind::StringLiteral(value) if expression.syntax_errors.is_empty() => {
+            let value = value.clone();
+            TemplateScalar::ExpressionStringLiteral(ExpressionStringLiteral { expression, value })
+        }
+        _ => TemplateScalar::SingleExpression(expression),
+    }
+}
+
+fn text_segment<'yaml>(
+    scalar: &'yaml ScalarNode,
+    decoded: Range<usize>,
+) -> InterpolationSegment<'yaml> {
+    InterpolationSegment::Text(TextSegment {
+        text: scalar.value.get(decoded.clone()).unwrap_or_default(),
+        span: source_span_or(&scalar.source_map, decoded, scalar.content_span),
+    })
+}
+
+// Directive matching follows https://github.com/actions/runner/blob/fee24199cba8acf6c25da3a061c986066f42327a/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L677-L736.
+fn insert_directive_parameter_count(inner_text: &str) -> Option<usize> {
+    let trimmed = inner_text.trim();
+    let rest = trimmed.strip_prefix(INSERT_DIRECTIVE)?;
+    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let mut parameter_count = 0;
+    let mut inside_parameter = false;
+    let mut inside_string = false;
+    let mut parenthesis_depth: i64 = 0;
+    for character in rest.chars() {
+        if character.is_whitespace() && !inside_string && parenthesis_depth == 0 {
+            inside_parameter = false;
+            continue;
+        }
+        if !inside_parameter {
+            inside_parameter = true;
+            parameter_count += 1;
+        }
+        match character {
+            '\'' => inside_string = !inside_string,
+            '(' if !inside_string => parenthesis_depth += 1,
+            ')' if !inside_string => parenthesis_depth -= 1,
+            _ => {}
+        }
+    }
+    Some(parameter_count)
+}

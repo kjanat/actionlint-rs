@@ -15,9 +15,9 @@ Every crate in the table below exists under `crates/<crate name>`. Four hold cod
 
 ## What comes from the Go implementation
 
-The Go implementation at `../actionlint` is a source of GitHub behaviour. Each ported item arrives with the test data or the cited source that proves it.
+The Go implementation at `upstream/actionlint` is a source of GitHub behaviour. Each ported item arrives with the test data or the cited source that proves it.
 
-| Ported with its evidence                                                  | Where the evidence lives in `../actionlint`                     |
+| Ported with its evidence                                                  | Where the evidence lives in `upstream/actionlint`               |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Branch, tag and path filter glob matching                                 | the `glob` rule and its tests                                   |
 | Expression evaluation, coercion, number parsing, `fromJSON`               | `docs/expression-behavior.md`, `tests/conformance/expressions`  |
@@ -36,8 +36,8 @@ When a behaviour question comes up, the answer is what GitHub does. A rule runs 
 ## Pipeline
 
 ```text
-discover -> parse -> lower -> resolve -> analyze -> apply policy -> render
- effects    pure     pure     effects    pure       pure            pure
+discover -> parse -> read templates -> lower -> resolve -> analyze -> apply policy -> render
+ effects    pure     pure              pure     effects    pure       pure            pure
 ```
 
 All file, Git and network access happens in `discover` and `resolve`. They produce one immutable `Project`. Analysis reads `&Project`.
@@ -251,6 +251,7 @@ A crate depends only on crates in its own layer or a lower one. Layer 1 and laye
 | 1     | `actionlint-expression-syntax`           | expression lexer and parser                                           |
 | 1     | `actionlint-expression-semantics`        | types, contexts, functions, constant evaluation                       |
 | 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                    |
+| 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised        |
 | 1     | `actionlint-workflow-model`              | the typed model, data only                                            |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                     |
 | 2     | `actionlint-project-model`               | the immutable `Project`: documents, actions, resolutions              |
@@ -275,7 +276,7 @@ A crate depends only on crates in its own layer or a lower one. Layer 1 and laye
 | 4     | `actionlint-language-server`             | LSP                                                                   |
 | 4     | `actionlint-command-line`                | the `actionlint` binary                                               |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                   |
-| 5     | `actionlint-conformance-testing`         | differential runs against `../actionlint` and GitHub test data        |
+| 5     | `actionlint-conformance-testing`         | differential runs against `upstream/actionlint` and GitHub test data  |
 
 ## Order of work
 

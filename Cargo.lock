@@ -45,6 +45,7 @@ dependencies = [
  "actionlint-diagnostic",
  "actionlint-source-text",
  "actionlint-yaml-syntax",
+ "serde_json",
  "yaml-rust2",
 ]
 
@@ -140,6 +141,15 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-suppression-policy"
 version = "0.0.1"
+
+[[package]]
+name = "actionlint-template-tree"
+version = "0.0.1"
+dependencies = [
+ "actionlint-expression-syntax",
+ "actionlint-source-text",
+ "actionlint-yaml-syntax",
+]
 
 [[package]]
 name = "actionlint-webassembly-bindings"

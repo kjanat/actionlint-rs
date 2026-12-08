@@ -1,0 +1,291 @@
+use std::collections::HashMap;
+
+use actionlint_yaml_syntax::{
+    AliasNode, AnchorDefinitionId, MappingNode, Node, NodeKind, ParseLimits, ScalarNode,
+    SequenceNode, YamlDocument,
+};
+
+use crate::scalar_reading::read_scalar;
+use crate::template_problems::{TemplateProblem, TemplateProblemKind};
+use crate::template_scalar::TemplateScalar;
+use crate::template_tree::{
+    AliasUse, TemplateDocument, TemplateMapping, TemplateMappingEntry, TemplateNode,
+    TemplateNodeKind, TemplateSequence, UnavailableReason,
+};
+
+// https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425 counts every parsing event, including alias replays, and fails above 50000.
+pub const RUNNER_YAML_EVENT_LIMIT: usize = 50_000;
+
+const STREAM_AND_DOCUMENT_FRAMING_EVENTS: usize = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NodePosition {
+    MappingKey,
+    Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LimitState {
+    WithinLimit,
+    Exceeded,
+}
+
+pub fn read_template_tree(document: &YamlDocument) -> TemplateDocument<'_> {
+    let mut anchored_nodes = HashMap::new();
+    index_anchored_nodes(&document.root, &mut anchored_nodes);
+    let mut reader = TreeReader {
+        document,
+        anchored_nodes,
+        open_anchors: Vec::new(),
+        event_count: STREAM_AND_DOCUMENT_FRAMING_EVENTS,
+        event_limit: LimitState::WithinLimit,
+        depth: 0,
+        depth_limit: LimitState::WithinLimit,
+        maximum_depth: ParseLimits::default().maximum_nesting_depth,
+        problems: Vec::new(),
+    };
+    let root = reader.read_node(&document.root, None, NodePosition::Value);
+    TemplateDocument {
+        root,
+        problems: reader.problems,
+    }
+}
+
+fn index_anchored_nodes<'yaml>(
+    node: &'yaml Node,
+    index: &mut HashMap<AnchorDefinitionId, &'yaml Node>,
+) {
+    if let Some(anchor) = &node.properties.anchor {
+        index.insert(anchor.definition, node);
+    }
+    match &node.kind {
+        NodeKind::Sequence(sequence) => {
+            for item in &sequence.items {
+                index_anchored_nodes(item, index);
+            }
+        }
+        NodeKind::Mapping(mapping) => {
+            for entry in &mapping.entries {
+                index_anchored_nodes(&entry.key, index);
+                index_anchored_nodes(&entry.value, index);
+            }
+        }
+        NodeKind::Scalar(_) | NodeKind::Alias(_) | NodeKind::Omitted(_) => {}
+    }
+}
+
+struct TreeReader<'yaml> {
+    document: &'yaml YamlDocument,
+    anchored_nodes: HashMap<AnchorDefinitionId, &'yaml Node>,
+    open_anchors: Vec<AnchorDefinitionId>,
+    event_count: usize,
+    event_limit: LimitState,
+    depth: usize,
+    depth_limit: LimitState,
+    maximum_depth: usize,
+    problems: Vec<TemplateProblem>,
+}
+
+impl<'yaml> TreeReader<'yaml> {
+    fn read_node(
+        &mut self,
+        node: &'yaml Node,
+        alias_use: Option<AliasUse<'yaml>>,
+        position: NodePosition,
+    ) -> TemplateNode<'yaml> {
+        let kind = match &node.kind {
+            NodeKind::Alias(alias) => return self.read_alias(node, alias, position),
+            NodeKind::Omitted(reason) => {
+                TemplateNodeKind::Unavailable(UnavailableReason::OmittedByYamlParser(*reason))
+            }
+            NodeKind::Scalar(scalar) => self.read_scalar_node(node, scalar, alias_use, position),
+            NodeKind::Sequence(sequence) => self.read_sequence(node, sequence, alias_use),
+            NodeKind::Mapping(mapping) => self.read_mapping(node, mapping, alias_use),
+        };
+        TemplateNode {
+            span: node.span,
+            yaml: node,
+            reached_through_alias: alias_use,
+            kind,
+        }
+    }
+
+    fn read_alias(
+        &mut self,
+        alias_node: &'yaml Node,
+        alias: &AliasNode,
+        position: NodePosition,
+    ) -> TemplateNode<'yaml> {
+        let unavailable = |reason| TemplateNode {
+            span: alias_node.span,
+            yaml: alias_node,
+            reached_through_alias: None,
+            kind: TemplateNodeKind::Unavailable(reason),
+        };
+        let Some((definition, anchor, target)) = alias.anchor_definition.and_then(|definition| {
+            Some((
+                definition,
+                self.document.anchor_definition(definition)?,
+                *self.anchored_nodes.get(&definition)?,
+            ))
+        }) else {
+            return unavailable(UnavailableReason::UndefinedAlias);
+        };
+        if self.open_anchors.contains(&definition) {
+            self.problems.push(TemplateProblem {
+                span: alias_node.span,
+                kind: TemplateProblemKind::RecursiveAlias {
+                    anchor_span: anchor.anchor_span,
+                },
+            });
+            return unavailable(UnavailableReason::RecursiveAlias);
+        }
+        self.open_anchors.push(definition);
+        let node = self.read_node(
+            target,
+            Some(AliasUse {
+                alias: alias_node,
+                anchor,
+            }),
+            position,
+        );
+        self.open_anchors.pop();
+        node
+    }
+
+    fn read_scalar_node(
+        &mut self,
+        node: &'yaml Node,
+        scalar: &'yaml ScalarNode,
+        alias_use: Option<AliasUse<'yaml>>,
+        position: NodePosition,
+    ) -> TemplateNodeKind<'yaml> {
+        if let Err(reason) = self.admit_events(node, alias_use, 1) {
+            return TemplateNodeKind::Unavailable(reason);
+        }
+        let scalar = read_scalar(
+            scalar,
+            node.properties.tag.as_ref(),
+            node.span,
+            &mut self.problems,
+        );
+        if position == NodePosition::Value && matches!(scalar, TemplateScalar::InsertDirective(_)) {
+            self.problems.push(TemplateProblem {
+                span: usage_span(node, alias_use),
+                kind: TemplateProblemKind::InsertDirectiveOutsideMappingKey,
+            });
+        }
+        TemplateNodeKind::Scalar(scalar)
+    }
+
+    fn read_sequence(
+        &mut self,
+        node: &'yaml Node,
+        sequence: &'yaml SequenceNode,
+        alias_use: Option<AliasUse<'yaml>>,
+    ) -> TemplateNodeKind<'yaml> {
+        if let Err(reason) = self.enter_collection(node, alias_use) {
+            return TemplateNodeKind::Unavailable(reason);
+        }
+        let items = sequence
+            .items
+            .iter()
+            .map(|item| self.read_node(item, alias_use, NodePosition::Value))
+            .collect();
+        self.leave_collection(node);
+        TemplateNodeKind::Sequence(TemplateSequence {
+            style: sequence.style,
+            items,
+        })
+    }
+
+    fn read_mapping(
+        &mut self,
+        node: &'yaml Node,
+        mapping: &'yaml MappingNode,
+        alias_use: Option<AliasUse<'yaml>>,
+    ) -> TemplateNodeKind<'yaml> {
+        if let Err(reason) = self.enter_collection(node, alias_use) {
+            return TemplateNodeKind::Unavailable(reason);
+        }
+        let mut entries = Vec::with_capacity(mapping.entries.len());
+        for entry in &mapping.entries {
+            let key = self.read_node(&entry.key, alias_use, NodePosition::MappingKey);
+            if matches!(
+                key.kind,
+                TemplateNodeKind::Sequence(_) | TemplateNodeKind::Mapping(_)
+            ) {
+                self.problems.push(TemplateProblem {
+                    span: key.usage_span(),
+                    kind: TemplateProblemKind::NonScalarMappingKey,
+                });
+            }
+            let value = self.read_node(&entry.value, alias_use, NodePosition::Value);
+            entries.push(TemplateMappingEntry { key, value });
+        }
+        self.leave_collection(node);
+        TemplateNodeKind::Mapping(TemplateMapping {
+            style: mapping.style,
+            entries,
+        })
+    }
+
+    fn enter_collection(
+        &mut self,
+        node: &'yaml Node,
+        alias_use: Option<AliasUse<'yaml>>,
+    ) -> Result<(), UnavailableReason> {
+        self.admit_events(node, alias_use, 2)?;
+        if self.depth >= self.maximum_depth {
+            if self.depth_limit == LimitState::WithinLimit {
+                self.depth_limit = LimitState::Exceeded;
+                self.problems.push(TemplateProblem {
+                    span: usage_span(node, alias_use),
+                    kind: TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
+                        limit: self.maximum_depth,
+                    },
+                });
+            }
+            return Err(UnavailableReason::ExpandedNestingDepthLimitExceeded);
+        }
+        self.depth += 1;
+        if let Some(anchor) = &node.properties.anchor {
+            self.open_anchors.push(anchor.definition);
+        }
+        Ok(())
+    }
+
+    fn leave_collection(&mut self, node: &'yaml Node) {
+        self.depth -= 1;
+        if node.properties.anchor.is_some() {
+            self.open_anchors.pop();
+        }
+    }
+
+    fn admit_events(
+        &mut self,
+        node: &'yaml Node,
+        alias_use: Option<AliasUse<'yaml>>,
+        events: usize,
+    ) -> Result<(), UnavailableReason> {
+        if self.event_limit == LimitState::Exceeded {
+            return Err(UnavailableReason::RunnerYamlEventLimitExceeded);
+        }
+        self.event_count += events;
+        if self.event_count > RUNNER_YAML_EVENT_LIMIT {
+            self.event_limit = LimitState::Exceeded;
+            self.problems.push(TemplateProblem {
+                span: usage_span(node, alias_use),
+                kind: TemplateProblemKind::RunnerYamlEventLimitExceeded {
+                    limit: RUNNER_YAML_EVENT_LIMIT,
+                },
+            });
+            return Err(UnavailableReason::RunnerYamlEventLimitExceeded);
+        }
+        Ok(())
+    }
+}
+
+fn usage_span(node: &Node, alias_use: Option<AliasUse<'_>>) -> actionlint_source_text::Span {
+    alias_use.map_or(node.span, |alias_use| alias_use.alias.span)
+}
