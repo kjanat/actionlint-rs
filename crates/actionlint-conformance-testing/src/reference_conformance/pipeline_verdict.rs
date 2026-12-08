@@ -69,7 +69,7 @@ const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 8] = [
 ];
 
 // Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
-const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 29] = [
+const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 30] = [
     ("job-id", "invalid-job-id"),
     ("job-id", "reserved-job-id-prefix"),
     ("step-id", "invalid-step-id"),
@@ -85,6 +85,7 @@ const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 29] = [
     ("matrix", "empty-matrix-exclude-entry"),
     ("matrix", "unknown-matrix-exclude-key"),
     ("container-image", "service-container-without-image"),
+    ("container-image", "job-container-mapping-without-image-key"),
     ("container-image", "empty-image-after-docker-prefix"),
     ("runner-label", "invalid-runner-group-name"),
     (

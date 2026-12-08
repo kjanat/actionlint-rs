@@ -98,8 +98,8 @@ pub use crate::container_action_runner::{
 };
 pub use crate::container_credentials::{ContainerCredentials, HARDCODED_CONTAINER_PASSWORD};
 pub use crate::container_image::{
-    ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX, JOB_CONTAINER_WITHOUT_IMAGE,
-    SERVICE_CONTAINER_WITHOUT_IMAGE,
+    ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX, JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
+    JOB_CONTAINER_WITHOUT_IMAGE, SERVICE_CONTAINER_WITHOUT_IMAGE,
 };
 pub use crate::container_runner::{
     CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ON_RUNNER_WITHOUT_LINUX, ContainerRunner,

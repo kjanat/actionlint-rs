@@ -18,6 +18,11 @@ pub const JOB_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
     default_severity: Severity::Warning,
 };
 
+pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
+    name: "job-container-mapping-without-image-key",
+    default_severity: Severity::Error,
+};
+
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode {
     name: "empty-image-after-docker-prefix",
     default_severity: Severity::Error,
@@ -40,6 +45,7 @@ impl Rule for ContainerImage {
         codes: &[
             &SERVICE_CONTAINER_WITHOUT_IMAGE,
             &JOB_CONTAINER_WITHOUT_IMAGE,
+            &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
             &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
         ],
     };
@@ -65,7 +71,10 @@ impl Rule for ContainerImage {
         };
         let has_docker_prefix = match image {
             ImageText::Templated => return,
-            ImageText::Missing => false,
+            ImageText::Missing => {
+                report_missing_image_key(subject.role, span, report);
+                return;
+            }
             ImageText::Literal(text) => {
                 let trimmed = text.strip_prefix(DOCKER_PREFIX);
                 if !trimmed.unwrap_or(text).is_empty() {
@@ -75,6 +84,25 @@ impl Rule for ContainerImage {
             }
         };
         report_missing_image(subject.role, has_docker_prefix, span, report);
+    }
+}
+
+// GitHub rejected a workflow with a job container mapping without an image key in run 48044191166 of kjanat/actionlint-rs.
+fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Reporter) {
+    match role {
+        ContainerRole::JobContainer => report.report(
+            &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
+            span,
+            "job container has no key \"image\", and GitHub Actions rejects the workflow",
+        ),
+        ContainerRole::ServiceContainer { name } => report.report(
+            &SERVICE_CONTAINER_WITHOUT_IMAGE,
+            span,
+            format!(
+                "service container \"{}\" has no image, and GitHub Actions rejects a service without one",
+                name.value
+            ),
+        ),
     }
 }
 

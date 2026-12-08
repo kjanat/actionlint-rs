@@ -116,13 +116,11 @@ fn an_unknown_tag_on_a_plain_scalar_is_a_problem() {
     );
     assert_eq!(
         read("! x"),
-        (
-            Some(CoreSchemaScalarKind::String),
-            vec![(
-                "!".to_owned(),
-                TemplateProblemKind::UnsupportedScalarTag { resolved_tag: None }
-            )]
-        )
+        (Some(CoreSchemaScalarKind::String), Vec::new())
+    );
+    assert_eq!(
+        read("! 12"),
+        (Some(CoreSchemaScalarKind::String), Vec::new())
     );
 }
 

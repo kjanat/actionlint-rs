@@ -134,7 +134,7 @@ fn container_image_reports_job_containers_and_services() {
         [
             (
                 "workflow.yml",
-                "job-container-without-image",
+                "job-container-mapping-without-image-key",
                 "options: someoption"
             ),
             (
@@ -146,6 +146,18 @@ fn container_image_reports_job_containers_and_services() {
     );
     assert_eq!(
         findings[0].message,
+        "job container has no key \"image\", and GitHub Actions rejects the workflow"
+    );
+    let empty_image = workflow_findings(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: echo\n",
+        "container-image",
+    );
+    assert_eq!(
+        texts(&empty_image),
+        [("workflow.yml", "job-container-without-image", "''")]
+    );
+    assert_eq!(
+        empty_image[0].message,
         "job container has no image, so GitHub Actions runs the job without a container"
     );
     assert_eq!(

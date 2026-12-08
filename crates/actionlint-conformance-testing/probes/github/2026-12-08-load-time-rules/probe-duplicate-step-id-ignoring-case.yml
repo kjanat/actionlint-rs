@@ -1,0 +1,13 @@
+name: probe duplicate step id ignoring case
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: same
+        run: echo first
+      - id: SAME
+        run: echo second

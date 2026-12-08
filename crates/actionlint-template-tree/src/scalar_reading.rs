@@ -3,7 +3,7 @@ use std::ops::Range;
 use actionlint_expression_syntax::{ExpressionKind, scan_template_expressions};
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{
-    CoreSchemaScalarKind, ScalarNode, ScalarStyle, Tag, classify_plain_scalar,
+    CoreSchemaScalarKind, ScalarNode, ScalarStyle, Tag, TagNotation, classify_plain_scalar,
 };
 
 use crate::template_problems::{TemplateProblem, TemplateProblemKind};
@@ -58,7 +58,8 @@ fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> Sca
             _ => CoreSchemaScalarKind::String,
         });
     };
-    if tag.resolved.as_deref() == Some(STRING_TAG) {
+    // GitHub ran a workflow with `run: ! echo ran` in run 48019676893 of kjanat/actionlint-rs.
+    if tag.resolved.as_deref() == Some(STRING_TAG) || tag.notation == TagNotation::NonSpecific {
         return ScalarTyping::Typed(CoreSchemaScalarKind::String);
     }
     if scalar.style != ScalarStyle::Plain {
