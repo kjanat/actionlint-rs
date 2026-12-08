@@ -491,6 +491,22 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
         "{}",
         text(&output.stdout)
     );
+    let output = invoke_in(&fixtures(), &["rules", "explain", "id"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "id (a rule id of the Go implementation)\n",
+            "  a suppression or ignore that names \"id\" also selects what the Go rule reported there: job-id, step-id\n",
+        )
+    );
+    let output = invoke_in(&fixtures(), &["rules", "explain", "events"]);
+    assert!(
+        text(&output.stdout).contains(
+            "  a suppression or ignore that names \"events\" also selects what the Go rule reported there: cron-schedule, workflow-call-interface, workflow-dispatch-input, syntax-check/unknown-event\n"
+        ),
+        "{}",
+        text(&output.stdout)
+    );
     let output = invoke_in(&fixtures(), &["rules", "explain", "vendor-lockin"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(

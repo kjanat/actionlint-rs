@@ -25,7 +25,9 @@ pub use actionlint_project_model as project_model;
 pub use actionlint_report_rendering as report_rendering;
 pub use actionlint_rule_api as rule_api;
 pub use actionlint_source_text as source_text;
-pub use actionlint_suppression_policy::{RuleEnablement, RuleState, go_rule_ids_selecting};
+pub use actionlint_suppression_policy::{
+    RuleEnablement, RuleState, go_rule_correspondence, go_rule_ids_selecting,
+};
 
 pub use crate::configuration_messages::configuration_problem_message;
 pub use crate::configured_check::{

@@ -4,7 +4,8 @@ use std::fmt::{self, Write};
 use actionlint::diagnostic::{InvalidIdentifier, Severity};
 use actionlint::rule_api::{InvalidRuleDeclaration, RuleDeclaration, subject_description};
 use actionlint::{
-    RuleEnablement, builtin_rule_enablement, builtin_rule_set, go_rule_ids_selecting,
+    RuleEnablement, builtin_rule_enablement, builtin_rule_set, go_rule_correspondence,
+    go_rule_ids_selecting,
 };
 use serde::Serialize;
 
@@ -121,9 +122,29 @@ pub fn render_rules_listing(listing: &RulesListing) -> String {
 }
 
 pub fn rule_explanation(listing: &RulesListing, rule: &str) -> Option<String> {
-    let found = listing.rules.iter().find(|listed| listed.rule == rule)?;
+    let found = listing.rules.iter().find(|listed| listed.rule == rule);
+    let correspondence = go_rule_correspondence(rule);
     let mut text = String::new();
-    render_rule_listing(found, &mut text);
+    match found {
+        Some(found) => render_rule_listing(found, &mut text),
+        None => {
+            let _ = writeln!(text, "{rule} (a rule id of the Go implementation)");
+        }
+    }
+    if let Some(correspondence) = correspondence {
+        let checks: Vec<String> = correspondence
+            .checks
+            .iter()
+            .map(|check| check.text())
+            .collect();
+        let _ = writeln!(
+            text,
+            "  a suppression or ignore that names \"{rule}\" also selects what the Go rule reported there: {}",
+            checks.join(", ")
+        );
+    } else if found.is_none() {
+        return None;
+    }
     for go_rule in go_rule_ids_selecting(rule) {
         let _ = writeln!(
             text,

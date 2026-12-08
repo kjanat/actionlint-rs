@@ -8,6 +8,7 @@ use actionlint_conformance_testing::go_comparison::{
     read_recorded_go_differences, repository_root,
 };
 use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
+use actionlint_suppression_policy::go_rule_correspondence;
 
 struct GoComparisonRun {
     recorded: RecordedGoDifferences,
@@ -88,4 +89,38 @@ fn matching_inputs_and_differences_per_category() {
         println!("{rule:<40} {count:>5}");
     }
     assert!(run.report.inputs > 0);
+}
+
+#[test]
+fn every_recorded_finding_under_another_rule_id_has_a_go_rule_correspondence() {
+    let mut missing: Vec<String> = Vec::new();
+    for group in &GO_COMPARISON_RUN.recorded.assessment_groups {
+        if !group
+            .categories()
+            .contains(&AssessmentCategory::SameFindingDifferentRuleOrPosition)
+        {
+            continue;
+        }
+        for (input, differences) in &group.differences {
+            for go in &differences.only_go {
+                for rust in differences.only_rust.iter().filter(|rust| {
+                    rust.file == go.file && rust.line == go.line && rust.rule != go.rule
+                }) {
+                    let covered = go_rule_correspondence(&go.rule).is_some_and(|correspondence| {
+                        correspondence
+                            .checks
+                            .iter()
+                            .any(|check| check.rule() == rust.rule)
+                    });
+                    if !covered {
+                        missing.push(format!(
+                            "{input:?}:{}: Go {} is reported as {}",
+                            go.line, go.rule, rust.rule
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(missing, Vec::<String>::new());
 }

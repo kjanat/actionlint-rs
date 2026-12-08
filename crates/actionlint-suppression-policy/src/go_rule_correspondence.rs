@@ -34,8 +34,59 @@ pub struct GoRuleCorrespondence {
     pub checks: &'static [CorrespondingCheck],
 }
 
-// Each Go rule id below names no rule of this implementation, and the listed checks report what the Go rule reported, as the paired findings in crates/actionlint-conformance-testing/go_differences.json show.
+// Each entry lists the checks of this implementation that report what the Go rule reported, from the paired findings of the same-finding groups in crates/actionlint-conformance-testing/go_differences.json and the container-runner entry of upstream/actionlint docs/rules.md.
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
+    GoRuleCorrespondence {
+        go_rule: "container-runner",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "container-action-runner",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "context-availability",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "expression-not-allowed",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "empty-triggers",
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "empty-string",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "unknown-event",
+            },
+        ],
+    },
+    GoRuleCorrespondence {
+        go_rule: "event-payload",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "expression-reference",
+            code: "unknown-property",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "events",
+        checks: &[
+            CorrespondingCheck::WholeRule {
+                rule: "cron-schedule",
+            },
+            CorrespondingCheck::WholeRule {
+                rule: "workflow-call-interface",
+            },
+            CorrespondingCheck::WholeRule {
+                rule: "workflow-dispatch-input",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "unknown-event",
+            },
+        ],
+    },
     GoRuleCorrespondence {
         go_rule: "expression",
         checks: &[
@@ -62,6 +113,63 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             code: "invalid-uses-reference",
         }],
     },
+    GoRuleCorrespondence {
+        go_rule: "job-needs",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "workflow-entry-job",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "parallel-steps",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "ambiguous-step-kind",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "permissions",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "disallowed-value",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "syntax-check",
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "container-image",
+                code: "job-container-mapping-without-image-key",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "events",
+                code: "schedule-without-entries",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "matrix",
+                code: "empty-matrix-vector",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "parallel-steps",
+                code: "wait-all-set-to-false",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "runner-label",
+                code: "empty-runner-label-list",
+            },
+        ],
+    },
+    GoRuleCorrespondence {
+        go_rule: "workflow-call",
+        checks: &[
+            CorrespondingCheck::WholeRule {
+                rule: "reusable-workflow-path",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "invalid-uses-reference",
+            },
+        ],
+    },
 ];
 
 pub fn go_rule_correspondence(go_rule: &str) -> Option<&'static GoRuleCorrespondence> {
@@ -85,7 +193,13 @@ pub fn go_rule_ids_selecting(rule: &str) -> Vec<&'static str> {
 
 pub fn go_rule_selector(go_rule: &str, rules: &[RuleDeclaration]) -> Option<SuppressionSelector> {
     let correspondence = go_rule_correspondence(go_rule)?;
-    let checks: Vec<RuleCheck> =
+    let same_named_rule = rules
+        .iter()
+        .find(|declaration| declaration.id().as_str() == go_rule)
+        .map(|declaration| RuleCheck::WholeRule {
+            rule: declaration.id().clone(),
+        });
+    let mapped: Vec<RuleCheck> =
         correspondence
             .checks
             .iter()
@@ -106,6 +220,7 @@ pub fn go_rule_selector(go_rule: &str, rules: &[RuleDeclaration]) -> Option<Supp
                 }
             })
             .collect();
+    let checks: Vec<RuleCheck> = same_named_rule.into_iter().chain(mapped).collect();
     (!checks.is_empty()).then(|| SuppressionSelector::GoRule {
         go_rule: correspondence.go_rule.to_owned(),
         checks,

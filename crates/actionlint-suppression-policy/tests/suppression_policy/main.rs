@@ -596,13 +596,6 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     let rules = builtin_rule_set().unwrap();
     let declarations = rules.declarations();
     for correspondence in GO_RULE_CORRESPONDENCES {
-        assert!(
-            declarations
-                .iter()
-                .all(|declaration| declaration.id().as_str() != correspondence.go_rule),
-            "{} is a rule of this implementation",
-            correspondence.go_rule
-        );
         assert_eq!(
             go_rule_correspondence(correspondence.go_rule),
             Some(correspondence)
@@ -612,13 +605,27 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
         else {
             panic!("{} selects nothing", correspondence.go_rule);
         };
+        let same_named = declarations
+            .iter()
+            .any(|declaration| declaration.id().as_str() == correspondence.go_rule);
+        let mapped = if same_named {
+            assert_eq!(
+                checks.first(),
+                Some(&RuleCheck::WholeRule {
+                    rule: RuleId::new(correspondence.go_rule).unwrap()
+                })
+            );
+            &checks[1..]
+        } else {
+            &checks[..]
+        };
         assert_eq!(
-            checks.len(),
+            mapped.len(),
             correspondence.checks.len(),
             "{}",
             correspondence.go_rule
         );
-        for (check, declared) in correspondence.checks.iter().zip(&checks) {
+        for (check, declared) in correspondence.checks.iter().zip(mapped) {
             assert_eq!(check.rule(), declared.rule().as_str());
             let expected = match declared {
                 RuleCheck::WholeRule { rule } => rule.to_string(),
@@ -630,7 +637,40 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     assert_eq!(go_rule_ids_selecting("job-id"), ["id"]);
     assert_eq!(
         go_rule_ids_selecting("syntax-check"),
-        ["expression", "invalid-action-reference"]
+        [
+            "context-availability",
+            "empty-triggers",
+            "events",
+            "expression",
+            "invalid-action-reference",
+            "parallel-steps",
+            "permissions",
+            "workflow-call"
+        ]
     );
     assert_eq!(go_rule_ids_selecting("shellcheck"), Vec::<&str>::new());
+}
+
+#[test]
+fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_to() {
+    let project = workflow_project(
+        "on:\n  workflow_dispatch:\n    inputs:\n      a: # ignore events\n        type: choice\n      b: # ignore workflow-dispatch-input\n        type: choice\n      c: # ignore[events workflow-dispatch-input]\n        type: choice\n  schedule: [] # ignore workflow-dispatch-input\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(outcome.suppressed.len(), 3);
+    assert_eq!(
+        reported(&project, &outcome),
+        [
+            triple("events", "schedule-without-entries", "schedule: []"),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore workflow-dispatch-input"
+            ),
+        ]
+    );
+    assert_eq!(
+        messages(&outcome)[1],
+        "suppression of workflow-dispatch-input matches no diagnostic on this line; remove it"
+    );
 }

@@ -297,6 +297,9 @@ fn parse_selector(
             .iter()
             .find(|declaration| declaration.id().as_str() == rule)
     };
+    if let Some(selector) = go_rule_selector(name, rules) {
+        return Ok(selector);
+    }
     if let Some(declaration) = declared(name) {
         return Ok(SuppressionSelector::WholeRule {
             rule: declaration.id().clone(),
@@ -316,9 +319,6 @@ fn parse_selector(
                 code: code_name.to_owned(),
             }),
         };
-    }
-    if let Some(selector) = go_rule_selector(name, rules) {
-        return Ok(selector);
     }
     Err(unknown_rule(name, rules))
 }
