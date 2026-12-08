@@ -6,6 +6,6 @@
 		<Nullable>enable</Nullable>
 	</PropertyGroup>
 	<ItemGroup>
-		<PackageReference Include="YamlDotNet.Signed" Version="5.3.0" />
+		<PackageReference Include="YamlDotNet.Signed" Version="5.4.0" />
 	</ItemGroup>
 </Project>
