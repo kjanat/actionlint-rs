@@ -1,0 +1,15 @@
+name: probe choice input with empty options
+on:
+  push:
+    branches: ['probe/**']
+  workflow_dispatch:
+    inputs:
+      pick:
+        type: choice
+        options: []
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

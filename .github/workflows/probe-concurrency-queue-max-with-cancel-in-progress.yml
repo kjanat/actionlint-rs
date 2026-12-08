@@ -1,0 +1,14 @@
+name: probe concurrency queue max with cancel in progress
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+concurrency:
+  group: probe-queue-with-cancel
+  queue: max
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

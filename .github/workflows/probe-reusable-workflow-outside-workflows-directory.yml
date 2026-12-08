@@ -1,0 +1,12 @@
+name: probe reusable workflow outside workflows directory
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./workflows/reusable.yaml
+  other:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

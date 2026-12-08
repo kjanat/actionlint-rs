@@ -1,0 +1,13 @@
+name: probe matrix with empty include only
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        include: []
+    steps:
+      - run: echo ran

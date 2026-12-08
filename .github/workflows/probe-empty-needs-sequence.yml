@@ -1,0 +1,11 @@
+name: probe empty needs sequence
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    needs: []
+    steps:
+      - run: echo ran

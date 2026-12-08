@@ -1,0 +1,11 @@
+name: probe job permissions write string
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    permissions: write
+    steps:
+      - run: echo ran

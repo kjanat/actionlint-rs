@@ -1,0 +1,13 @@
+name: probe wait with expression
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: first
+        run: echo ran
+        background: true
+      - wait: ${{ 'first' }}
