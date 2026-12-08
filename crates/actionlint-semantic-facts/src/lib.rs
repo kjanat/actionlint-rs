@@ -2,6 +2,7 @@ mod context_property_tables;
 mod context_typing;
 mod expression_occurrences;
 mod inherited_environment;
+mod job_graph;
 mod runner_knowledge;
 mod semantic_facts;
 mod static_conditions;
@@ -12,11 +13,15 @@ pub use crate::expression_occurrences::{
     ExpressionPlacement,
 };
 pub use crate::inherited_environment::InheritedEnvironment;
+pub use crate::job_graph::{
+    JobGraph, JobGraphEntry, UnsatisfiedNeed, UnsatisfiedNeedReason, job_graph_of,
+};
 pub use crate::runner_knowledge::{
-    RunnerHosting, RunnerKnowledge, RunnerPlatform, runner_knowledge_of_job,
+    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, runner_knowledge_of_job,
+    runner_operating_system_of_job,
 };
 pub use crate::semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, SemanticFacts, SettingOrigin, WorkspaceCheckout,
 };
 pub use crate::static_conditions::{StaticCondition, static_condition};
-pub use crate::step_sites::{StepPosition, StepSite};
+pub use crate::step_sites::{StepPosition, StepSite, steps_of_sequence_owner};

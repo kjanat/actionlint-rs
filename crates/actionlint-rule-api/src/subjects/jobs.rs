@@ -1,0 +1,193 @@
+use actionlint_semantic_facts::{
+    RunnerOperatingSystem, SemanticFacts, UnsatisfiedNeed, job_graph_of,
+    runner_operating_system_of_job,
+};
+use actionlint_workflow_model::{
+    Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
+    RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated, TemplatedMappingEntry,
+};
+
+use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
+use crate::subjects::document_iteration::{job_scope, jobs_of, workflows_of};
+use crate::subjects::workflow_file::occurrence_without_context;
+
+pub struct Job;
+
+pub struct JobNeeds;
+
+pub struct RunsOn;
+
+pub struct MatrixStrategy;
+
+pub struct ContainerOrService;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobNeedsView<'project> {
+    pub job: &'project JobDeclaration,
+    pub needs: &'project JobNeedsDeclaration,
+    pub unsatisfied: Vec<UnsatisfiedNeed<'project>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RunsOnView<'project> {
+    pub job: &'project JobDeclaration,
+    pub runs_on: &'project Templated<RunsOnDeclaration>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MatrixStrategyView<'project> {
+    pub job: &'project JobDeclaration,
+    pub strategy: &'project Templated<Strategy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ContainerRole<'project> {
+    JobContainer,
+    ServiceContainer { name: &'project Spanned<String> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContainerOrServiceView<'project> {
+    pub job: &'project JobDeclaration,
+    pub container: &'project Templated<Container>,
+    pub role: ContainerRole<'project>,
+}
+
+impl Subject for Job {
+    type View<'project> = &'project JobDeclaration;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "Job";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        jobs_of(facts.project())
+            .map(|(document, workflow, job)| {
+                occurrence_without_context(job, job_scope(document, workflow, job))
+            })
+            .collect()
+    }
+}
+
+impl Subject for JobNeeds {
+    type View<'project> = JobNeedsView<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "JobNeeds";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow) in workflows_of(facts.project()) {
+            let graph = job_graph_of(workflow);
+            for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
+                let Some(needs) = &job.needs else {
+                    continue;
+                };
+                occurrences.push(occurrence_without_context(
+                    JobNeedsView {
+                        job,
+                        needs,
+                        unsatisfied: graph.unsatisfied_needs_of(job),
+                    },
+                    job_scope(document, workflow, job),
+                ));
+            }
+        }
+        occurrences
+    }
+}
+
+impl Subject for RunsOn {
+    type View<'project> = RunsOnView<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "RunsOn";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        jobs_of(facts.project())
+            .filter_map(|(document, workflow, job)| {
+                let JobKind::StepRunning(step_running) = &job.kind else {
+                    return None;
+                };
+                let runs_on = step_running.runs_on.as_ref()?;
+                Some(occurrence_without_context(
+                    RunsOnView { job, runs_on },
+                    job_scope(document, workflow, job),
+                ))
+            })
+            .collect()
+    }
+}
+
+impl Subject for MatrixStrategy {
+    type View<'project> = MatrixStrategyView<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "MatrixStrategy";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        jobs_of(facts.project())
+            .filter_map(|(document, workflow, job)| {
+                let strategy = job.strategy.as_ref()?;
+                Some(occurrence_without_context(
+                    MatrixStrategyView { job, strategy },
+                    job_scope(document, workflow, job),
+                ))
+            })
+            .collect()
+    }
+}
+
+impl Subject for ContainerOrService {
+    type View<'project> = ContainerOrServiceView<'project>;
+    type Inherited<'project> = RunnerOperatingSystem;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "ContainerOrService";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow, job) in jobs_of(facts.project()) {
+            let JobKind::StepRunning(step_running) = &job.kind else {
+                continue;
+            };
+            let runner = runner_operating_system_of_job(job);
+            let mut add = |container, role| {
+                occurrences.push(Occurrence {
+                    view: ContainerOrServiceView {
+                        job,
+                        container,
+                        role,
+                    },
+                    scope: job_scope(document, workflow, job),
+                    inherited: runner,
+                    preceding: NothingPrecedes,
+                    callee: NotACallSite,
+                });
+            };
+            if let Some(container) = &step_running.container {
+                add(container, ContainerRole::JobContainer);
+            }
+            let services = step_running
+                .services
+                .as_ref()
+                .and_then(Templated::literal)
+                .into_iter()
+                .flat_map(|services| &services.entries);
+            for entry in services {
+                if let TemplatedMappingEntry::Named { name, value } = entry {
+                    add(value, ContainerRole::ServiceContainer { name });
+                }
+            }
+        }
+        occurrences
+    }
+}

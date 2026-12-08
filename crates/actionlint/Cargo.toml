@@ -20,3 +20,4 @@ actionlint-project-model.workspace        = true
 actionlint-reference-resolution.workspace = true
 actionlint-report-rendering.workspace     = true
 actionlint-rule-api.workspace             = true
+actionlint-suppression-policy.workspace   = true

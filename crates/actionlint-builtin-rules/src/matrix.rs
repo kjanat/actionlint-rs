@@ -1,0 +1,351 @@
+use actionlint_diagnostic::Severity;
+use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_rule_api::{
+    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_workflow_model::{
+    MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
+    RawValueKind, ScalarValue, Spanned, Templated, TemplatedMappingEntry,
+};
+
+pub struct Matrix;
+
+pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
+    name: "empty-matrix-vector",
+    default_severity: Severity::Error,
+};
+
+pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
+    name: "matrix-without-vector",
+    default_severity: Severity::Error,
+};
+
+pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
+    name: "empty-matrix-include-entry",
+    default_severity: Severity::Error,
+};
+
+pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
+    name: "empty-matrix-exclude-entry",
+    default_severity: Severity::Error,
+};
+
+pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
+    name: "unknown-matrix-exclude-key",
+    default_severity: Severity::Error,
+};
+
+pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode {
+    name: "duplicate-matrix-value",
+    default_severity: Severity::Warning,
+};
+
+pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode {
+    name: "exclude-matches-no-combination",
+    default_severity: Severity::Warning,
+};
+
+struct Vector<'project> {
+    name: &'project Spanned<String>,
+    values: Option<&'project [RawValue]>,
+}
+
+impl Rule for Matrix {
+    type Subject = MatrixStrategy;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "matrix",
+        description: "Validate matrix vectors and the include and exclude entries that filter their combinations",
+        codes: &[
+            &EMPTY_MATRIX_VECTOR,
+            &MATRIX_WITHOUT_VECTOR,
+            &EMPTY_MATRIX_INCLUDE_ENTRY,
+            &EMPTY_MATRIX_EXCLUDE_ENTRY,
+            &UNKNOWN_MATRIX_EXCLUDE_KEY,
+            &DUPLICATE_MATRIX_VALUE,
+            &EXCLUDE_MATCHES_NO_COMBINATION,
+        ],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &MatrixStrategyView<'project>,
+        _context: &RuleContext<'project, MatrixStrategy>,
+        report: &mut Reporter,
+    ) {
+        let Some(strategy) = subject.strategy.literal() else {
+            return;
+        };
+        let Some(matrix_value) = &strategy.matrix else {
+            return;
+        };
+        let Templated::Literal(matrix) = matrix_value else {
+            return;
+        };
+        check_matrix(&matrix.value, matrix.span, report);
+    }
+}
+
+// The checks follow the matrix branch of ConvertToStrategy at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:912 and MatrixBuilder.cs:265 and :437.
+fn check_matrix(
+    matrix: &MatrixDeclaration,
+    matrix_span: actionlint_source_text::Span,
+    report: &mut Reporter,
+) {
+    let mut vectors: Vec<Vector<'_>> = Vec::new();
+    let mut has_computed_vector = false;
+    for axis in &matrix.axes {
+        match axis {
+            TemplatedMappingEntry::Named { name, value } => {
+                let values = match value {
+                    Templated::Literal(values) => Some(values.value.as_slice()),
+                    Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+                };
+                if let Some([]) = values {
+                    report.report(
+                        &EMPTY_MATRIX_VECTOR,
+                        value.span(),
+                        format!(
+                            "matrix vector \"{}\" has no values, and GitHub Actions rejects an empty vector",
+                            name.value
+                        ),
+                    );
+                }
+                vectors.push(Vector { name, values });
+            }
+            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
+                has_computed_vector = true;
+            }
+        }
+    }
+    let include_has_entries = match &matrix.include {
+        Some(Templated::Literal(include)) => !include.value.is_empty(),
+        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => true,
+        None => false,
+    };
+    if vectors.is_empty() && !has_computed_vector && !include_has_entries {
+        report.report(
+            &MATRIX_WITHOUT_VECTOR,
+            matrix_span,
+            "matrix defines no vector and no include entry, so it has no combination",
+        );
+    }
+    for entry in literal_entries(matrix.include.as_ref()) {
+        if entry.value.is_empty() {
+            report.report(
+                &EMPTY_MATRIX_INCLUDE_ENTRY,
+                entry.span,
+                "matrix include entry is empty; give it at least one key",
+            );
+        }
+    }
+    for entry in literal_entries(matrix.exclude.as_ref()) {
+        if entry.value.is_empty() {
+            report.report(
+                &EMPTY_MATRIX_EXCLUDE_ENTRY,
+                entry.span,
+                "matrix exclude entry is empty, and GitHub Actions rejects it",
+            );
+            continue;
+        }
+        check_exclude_entry(&entry.value, &vectors, has_computed_vector, report);
+    }
+    for vector in &vectors {
+        report_duplicate_values(vector, report);
+    }
+}
+
+fn literal_entries(
+    entries: Option<&Templated<Vec<Templated<MatrixCombination>>>>,
+) -> Vec<&Spanned<MatrixCombination>> {
+    let Some(Templated::Literal(entries)) = entries else {
+        return Vec::new();
+    };
+    entries
+        .value
+        .iter()
+        .filter_map(|entry| match entry {
+            Templated::Literal(entry) => Some(entry),
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+        })
+        .collect()
+}
+
+fn check_exclude_entry(
+    entry: &MatrixCombination,
+    vectors: &[Vector<'_>],
+    has_computed_vector: bool,
+    report: &mut Reporter,
+) {
+    for pair in entry {
+        let TemplatedMappingEntry::Named { name, value } = pair else {
+            continue;
+        };
+        let vector = vectors
+            .iter()
+            .find(|vector| equals_ordinal_ignore_case(&vector.name.value, &name.value));
+        let Some(vector) = vector else {
+            if !has_computed_vector {
+                report.report(
+                    &UNKNOWN_MATRIX_EXCLUDE_KEY,
+                    name.span,
+                    format!(
+                        "matrix exclude key \"{}\" names no matrix vector; {}",
+                        name.value,
+                        vector_list(vectors)
+                    ),
+                );
+            }
+            continue;
+        };
+        let Some(values) = vector.values else {
+            continue;
+        };
+        if values.is_empty()
+            || !is_known(value)
+            || values.iter().any(|candidate| !is_known(candidate))
+        {
+            continue;
+        }
+        if !values
+            .iter()
+            .any(|candidate| matches_filter(candidate, value))
+        {
+            report.report(
+                &EXCLUDE_MATCHES_NO_COMBINATION,
+                value.span,
+                format!(
+                    "matrix exclude value {} matches no value of vector \"{}\", so it excludes nothing",
+                    display(value),
+                    vector.name.value
+                ),
+            );
+        }
+    }
+}
+
+fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
+    let Some(values) = vector.values else {
+        return;
+    };
+    for (index, value) in values.iter().enumerate() {
+        if !is_known(value) {
+            continue;
+        }
+        let repeated = values[..index]
+            .iter()
+            .any(|earlier| is_known(earlier) && values_equal(earlier, value));
+        if repeated {
+            report.report(
+                &DUPLICATE_MATRIX_VALUE,
+                value.span,
+                format!(
+                    "matrix vector \"{}\" lists the value {} more than once, so the same combination runs again",
+                    vector.name.value,
+                    display(value)
+                ),
+            );
+        }
+    }
+}
+
+fn vector_list(vectors: &[Vector<'_>]) -> String {
+    if vectors.is_empty() {
+        return "the matrix has no vectors".to_owned();
+    }
+    format!(
+        "the vectors are {}",
+        vectors
+            .iter()
+            .map(|vector| format!("\"{}\"", vector.name.value))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+fn is_known(value: &RawValue) -> bool {
+    match &value.kind {
+        RawValueKind::Scalar(_) => true,
+        RawValueKind::Sequence(items) => items.iter().all(is_known),
+        RawValueKind::Mapping(entries) => entries
+            .iter()
+            .all(|entry| matches!(entry.key, MappingKey::Literal(_)) && is_known(&entry.value)),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => false,
+    }
+}
+
+fn values_equal(left: &RawValue, right: &RawValue) -> bool {
+    match (&left.kind, &right.kind) {
+        (RawValueKind::Scalar(left), RawValueKind::Scalar(right)) => left == right,
+        (RawValueKind::Sequence(left), RawValueKind::Sequence(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| values_equal(left, right))
+        }
+        (RawValueKind::Mapping(left), RawValueKind::Mapping(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|entry| {
+                    right.iter().any(|other| {
+                        literal_key(entry) == literal_key(other)
+                            && values_equal(&entry.value, &other.value)
+                    })
+                })
+        }
+        _ => false,
+    }
+}
+
+// MatrixFilter.Match compares each leaf of the filter with the expression == operator at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs:559.
+fn matches_filter(candidate: &RawValue, filter: &RawValue) -> bool {
+    match (&candidate.kind, &filter.kind) {
+        (RawValueKind::Mapping(candidate), RawValueKind::Mapping(filter)) => {
+            filter.iter().all(|entry| {
+                candidate.iter().any(|other| {
+                    literal_key(entry) == literal_key(other)
+                        && matches_filter(&other.value, &entry.value)
+                })
+            })
+        }
+        (RawValueKind::Scalar(candidate), RawValueKind::Scalar(filter)) => {
+            scalars_may_be_equal(candidate, filter)
+        }
+        _ => true,
+    }
+}
+
+fn scalars_may_be_equal(left: &ScalarValue, right: &ScalarValue) -> bool {
+    match (left, right) {
+        (ScalarValue::String(left), ScalarValue::String(right)) => {
+            equals_ordinal_ignore_case(left, right)
+        }
+        (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
+        (ScalarValue::Boolean(left), ScalarValue::Boolean(right)) => left == right,
+        (ScalarValue::Null, ScalarValue::Null) => true,
+        _ => true,
+    }
+}
+
+fn literal_key(entry: &RawMappingEntry) -> Option<&str> {
+    match &entry.key {
+        MappingKey::Literal(key) => Some(&key.value),
+        MappingKey::InsertDirective { .. } | MappingKey::Computed(_) => None,
+    }
+}
+
+fn display(value: &RawValue) -> String {
+    match &value.kind {
+        RawValueKind::Scalar(ScalarValue::String(text)) => format!("\"{text}\""),
+        RawValueKind::Scalar(ScalarValue::Number(number)) => number.to_string(),
+        RawValueKind::Scalar(ScalarValue::Boolean(boolean)) => boolean.to_string(),
+        RawValueKind::Scalar(ScalarValue::Null) => "null".to_owned(),
+        RawValueKind::Sequence(_) => "sequence".to_owned(),
+        RawValueKind::Mapping(_) => "mapping".to_owned(),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => "expression".to_owned(),
+    }
+}

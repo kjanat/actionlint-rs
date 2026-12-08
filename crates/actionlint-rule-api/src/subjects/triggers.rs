@@ -1,0 +1,147 @@
+use actionlint_semantic_facts::SemanticFacts;
+use actionlint_workflow_model::{
+    Spanned, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEventName,
+    TriggerFilter as TriggerFilterDeclaration, WorkflowCallConfiguration,
+    WorkflowDispatchInput as WorkflowDispatchInputDeclaration, WorkflowDispatchInputs,
+};
+
+use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
+use crate::subjects::document_iteration::{workflow_scope, workflows_of};
+use crate::subjects::workflow_file::occurrence_without_context;
+
+pub struct Trigger;
+
+pub struct TriggerFilter;
+
+pub struct WorkflowCallInterface;
+
+pub struct WorkflowDispatchInput;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TriggerFilterView<'project> {
+    pub event: &'project Spanned<TriggerEventName>,
+    pub filter: &'project TriggerFilterDeclaration,
+}
+
+impl Subject for Trigger {
+    type View<'project> = &'project TriggerDeclaration;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "Trigger";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow) in workflows_of(facts.project()) {
+            for trigger in workflow
+                .triggers
+                .iter()
+                .flat_map(|triggers| &triggers.triggers)
+            {
+                occurrences.push(occurrence_without_context(
+                    trigger,
+                    workflow_scope(document, workflow),
+                ));
+            }
+        }
+        occurrences
+    }
+}
+
+impl Subject for TriggerFilter {
+    type View<'project> = TriggerFilterView<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "TriggerFilter";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow) in workflows_of(facts.project()) {
+            for trigger in workflow
+                .triggers
+                .iter()
+                .flat_map(|triggers| &triggers.triggers)
+            {
+                let TriggerConfiguration::Webhook(webhook) = &trigger.configuration else {
+                    continue;
+                };
+                for filter in &webhook.filters {
+                    occurrences.push(occurrence_without_context(
+                        TriggerFilterView {
+                            event: &trigger.event,
+                            filter,
+                        },
+                        workflow_scope(document, workflow),
+                    ));
+                }
+            }
+        }
+        occurrences
+    }
+}
+
+impl Subject for WorkflowCallInterface {
+    type View<'project> = &'project WorkflowCallConfiguration;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "WorkflowCallInterface";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow) in workflows_of(facts.project()) {
+            for trigger in workflow
+                .triggers
+                .iter()
+                .flat_map(|triggers| &triggers.triggers)
+            {
+                if let TriggerConfiguration::WorkflowCall(configuration) = &trigger.configuration {
+                    occurrences.push(occurrence_without_context(
+                        configuration,
+                        workflow_scope(document, workflow),
+                    ));
+                }
+            }
+        }
+        occurrences
+    }
+}
+
+impl Subject for WorkflowDispatchInput {
+    type View<'project> = &'project WorkflowDispatchInputDeclaration;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "WorkflowDispatchInput";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        let mut occurrences = Vec::new();
+        for (document, workflow) in workflows_of(facts.project()) {
+            for trigger in workflow
+                .triggers
+                .iter()
+                .flat_map(|triggers| &triggers.triggers)
+            {
+                let TriggerConfiguration::WorkflowDispatch(configuration) = &trigger.configuration
+                else {
+                    continue;
+                };
+                let Some(WorkflowDispatchInputs::Declared(inputs)) = &configuration.inputs else {
+                    continue;
+                };
+                for input in &inputs.declarations {
+                    occurrences.push(occurrence_without_context(
+                        input,
+                        workflow_scope(document, workflow),
+                    ));
+                }
+            }
+        }
+        occurrences
+    }
+}

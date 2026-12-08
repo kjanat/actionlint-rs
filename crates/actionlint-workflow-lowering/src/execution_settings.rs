@@ -11,7 +11,7 @@ use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::mapping_reading::OrderedEntry;
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 
-const PERMISSION_SCOPES: [(PermissionScope, &str); 20] = [
+pub const PERMISSION_SCOPES: [(PermissionScope, &str); 20] = [
     (PermissionScope::Actions, "actions"),
     (PermissionScope::ArtifactMetadata, "artifact-metadata"),
     (PermissionScope::Attestations, "attestations"),
@@ -33,6 +33,13 @@ const PERMISSION_SCOPES: [(PermissionScope, &str); 20] = [
     (PermissionScope::Statuses, "statuses"),
     (PermissionScope::VulnerabilityAlerts, "vulnerability-alerts"),
 ];
+
+pub fn permission_scope_name(scope: PermissionScope) -> &'static str {
+    PERMISSION_SCOPES
+        .iter()
+        .find(|(known, _)| *known == scope)
+        .map_or("", |(_, name)| name)
+}
 
 pub fn permission_levels_of(scope: PermissionScope) -> &'static [&'static str] {
     match scope {

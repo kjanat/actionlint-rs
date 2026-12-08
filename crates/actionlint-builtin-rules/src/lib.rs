@@ -1,35 +1,99 @@
+mod action_branding;
+mod action_identifiers;
+mod action_input_deprecation;
+mod action_runtime;
+mod cache_write_untrusted;
+mod concurrency_group;
+mod container_credentials;
+mod container_image;
+mod container_runner;
 mod context_availability;
 mod cron_expression;
 mod cron_schedule;
+mod deprecated_commands;
+mod empty_defaults;
+mod empty_job;
+mod empty_run;
+mod empty_triggers;
+mod environment_variable_names;
+mod events;
 mod executable_bit;
 mod expression_call;
 mod expression_reference;
 mod expression_rule_support;
 mod expression_syntax;
 mod expression_type;
+mod glob;
+#[cfg(test)]
+mod glob_tests;
+mod identifier_validation;
 mod if_condition;
+mod job_id;
+mod job_needs;
 mod mapping_position_names;
+mod matrix;
+mod misspelled_action_metadata_key;
+mod permission_levels;
+mod permissions;
 mod required_input;
+mod reusable_workflow_path;
+mod runner_label;
 mod shell_name;
 mod shellcheck_scripts;
+mod step_id;
 mod syntax_check;
 #[cfg(test)]
 mod syntax_check_tests;
 mod unknown_input;
 mod unpinned_reference;
 mod workflow_call;
+mod workflow_call_interface;
+mod workflow_dispatch_input;
+mod workflow_entry_job;
 mod yaml_syntax_codes;
 mod yaml_syntax_problem_wording;
 #[cfg(test)]
 mod yaml_syntax_problem_wording_tests;
 
-use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
+use actionlint_diagnostic::{InvalidIdentifier, RuleId};
+use actionlint_rule_api::{InvalidRuleDeclaration, Rule, RuleSet};
+use actionlint_suppression_policy::{RuleEnablement, RuleState};
 
+pub use crate::action_branding::{ActionBrandingCheck, UNKNOWN_BRANDING_ICON};
+pub use crate::action_identifiers::{
+    ActionInputId, ActionOutputId, INVALID_ACTION_INPUT_ID, INVALID_ACTION_OUTPUT_ID,
+};
+pub use crate::action_input_deprecation::{ActionInputDeprecation, EMPTY_DEPRECATION_MESSAGE};
+pub use crate::action_runtime::{ActionRuntime, RUNTIME_REPLACED_BY_NODE24};
+pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
+pub use crate::concurrency_group::{
+    CONCURRENCY_GROUP_TOO_LONG, ConcurrencyGroup, MISSING_CONCURRENCY_GROUP,
+};
+pub use crate::container_credentials::{ContainerCredentials, HARDCODED_CONTAINER_PASSWORD};
+pub use crate::container_image::{
+    ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX, JOB_CONTAINER_WITHOUT_IMAGE,
+    SERVICE_CONTAINER_WITHOUT_IMAGE,
+};
+pub use crate::container_runner::{
+    CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ON_RUNNER_WITHOUT_LINUX, ContainerRunner,
+};
 pub use crate::context_availability::{
     CONTEXT_NOT_AVAILABLE, ContextAvailability, FUNCTION_NOT_AVAILABLE,
 };
 pub use crate::cron_schedule::{
     CronSchedule, INVALID_CRON_EXPRESSION, SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
+};
+pub use crate::deprecated_commands::{DEPRECATED_WORKFLOW_COMMAND, DeprecatedCommands};
+pub use crate::empty_defaults::{DEFAULTS_WITHOUT_SETTING, EmptyDefaults};
+pub use crate::empty_job::{EmptyJob, JOB_WITHOUT_STEPS};
+pub use crate::empty_run::{EMPTY_RUN_SCRIPT, EmptyRun};
+pub use crate::empty_triggers::{EmptyTriggers, WORKFLOW_WITHOUT_TRIGGERS};
+pub use crate::environment_variable_names::{
+    EnvironmentVariableNames, INVALID_ENVIRONMENT_VARIABLE_NAME,
+};
+pub use crate::events::{
+    ACTIVITY_TYPE_NOT_OF_EVENT, Events, FILTER_NOT_OF_EVENT, FILTER_WITH_ITS_IGNORE_FILTER,
+    TOO_MANY_WORKFLOW_DISPATCH_INPUTS, WORKFLOW_RUN_WITHOUT_WORKFLOWS,
 };
 pub use crate::executable_bit::{ExecutableBit, SCRIPT_WITHOUT_EXECUTABLE_BIT};
 pub use crate::expression_call::{
@@ -42,8 +106,27 @@ pub use crate::expression_reference::{
 };
 pub use crate::expression_syntax::{ExpressionSyntax, INVALID_EXPRESSION_SYNTAX};
 pub use crate::expression_type::{ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH};
+pub use crate::glob::{Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN};
 pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};
+pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
+pub use crate::job_needs::{
+    JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
+};
+pub use crate::matrix::{
+    DUPLICATE_MATRIX_VALUE, EMPTY_MATRIX_EXCLUDE_ENTRY, EMPTY_MATRIX_INCLUDE_ENTRY,
+    EMPTY_MATRIX_VECTOR, EXCLUDE_MATCHES_NO_COMBINATION, MATRIX_WITHOUT_VECTOR, Matrix,
+    UNKNOWN_MATRIX_EXCLUDE_KEY,
+};
+pub use crate::misspelled_action_metadata_key::{
+    KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
+};
+pub use crate::permissions::{INVALID_PERMISSION_LEVEL, Permissions, UNKNOWN_PERMISSION_SCOPE};
 pub use crate::required_input::{REQUIRED_INPUT_NOT_SUPPLIED, RequiredInput};
+pub use crate::reusable_workflow_path::{
+    REUSABLE_WORKFLOW_NOT_A_YAML_FILE, REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
+    ReusableWorkflowPath,
+};
+pub use crate::runner_label::{CONFLICTING_RUNNER_LABELS, INVALID_RUNNER_GROUP_NAME, RunnerLabel};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
@@ -51,6 +134,7 @@ pub use crate::shellcheck_scripts::{
     SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE, SHELLCHECK_WARNING,
     ShellCheckScripts,
 };
+pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
 pub use crate::syntax_check::SyntaxCheck;
 pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
 pub use crate::unpinned_reference::{
@@ -58,9 +142,18 @@ pub use crate::unpinned_reference::{
     REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
 };
 pub use crate::workflow_call::{
-    INPUT_NOT_DECLARED_BY_WORKFLOW, REQUIRED_SECRET_NOT_SUPPLIED,
-    REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED, SECRET_NOT_DECLARED_BY_WORKFLOW, WorkflowCall,
+    CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS, INPUT_NOT_DECLARED_BY_WORKFLOW,
+    REQUIRED_SECRET_NOT_SUPPLIED, REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED,
+    SECRET_NOT_DECLARED_BY_WORKFLOW, WorkflowCall,
 };
+pub use crate::workflow_call_interface::{
+    DEFAULT_DOES_NOT_MATCH_INPUT_TYPE, DEFAULT_OF_REQUIRED_INPUT, WorkflowCallInterfaceCheck,
+};
+pub use crate::workflow_dispatch_input::{
+    CHOICE_WITHOUT_OPTIONS, DEFAULT_NOT_AMONG_OPTIONS, DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
+    DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
+};
+pub use crate::workflow_entry_job::{NO_JOB_WITHOUT_NEEDS, WorkflowEntryJob};
 
 pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
     RuleSet::new()
@@ -78,5 +171,42 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ContextAvailability)?
         .with_rule(ExpressionCall)?
         .with_rule(ExpressionType)?
-        .with_rule(IfCondition)
+        .with_rule(IfCondition)?
+        .with_rule(JobId)?
+        .with_rule(StepId)?
+        .with_rule(JobNeedsCheck)?
+        .with_rule(WorkflowEntryJob)?
+        .with_rule(Glob)?
+        .with_rule(Matrix)?
+        .with_rule(ContainerImage)?
+        .with_rule(ContainerCredentials)?
+        .with_rule(ContainerRunner)?
+        .with_rule(RunnerLabel)?
+        .with_rule(ConcurrencyGroup)?
+        .with_rule(Events)?
+        .with_rule(WorkflowCallInterfaceCheck)?
+        .with_rule(WorkflowDispatchInputCheck)?
+        .with_rule(ReusableWorkflowPath)?
+        .with_rule(Permissions)?
+        .with_rule(DeprecatedCommands)?
+        .with_rule(EmptyRun)?
+        .with_rule(EnvironmentVariableNames)?
+        .with_rule(EmptyJob)?
+        .with_rule(EmptyTriggers)?
+        .with_rule(EmptyDefaults)?
+        .with_rule(CacheWriteUntrusted)?
+        .with_rule(ActionBrandingCheck)?
+        .with_rule(ActionInputDeprecation)?
+        .with_rule(ActionInputId)?
+        .with_rule(ActionOutputId)?
+        .with_rule(ActionRuntime)?
+        .with_rule(MisspelledActionMetadataKey)
+}
+
+// Go ships unpinned-reference disabled: upstream/actionlint docs/rules.md:1272.
+pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
+    Ok(RuleEnablement::every_rule_enabled().with_state(
+        RuleId::new(UnpinnedReference::METADATA.id)?,
+        RuleState::Disabled,
+    ))
 }

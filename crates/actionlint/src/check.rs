@@ -3,8 +3,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use actionlint_analysis_engine::{AnalysisReport, analyze};
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::Severity;
+use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_diagnostic::{InvalidIdentifier, Severity};
 use actionlint_host_interfaces::{
     FileSystem, FileSystemEntryKind, GitHubRawFiles, GitRepository, NativeHttpClient,
     RemoteRepositoryFiles, SystemClock, github_token_from_environment,
@@ -17,6 +17,7 @@ use actionlint_reference_resolution::{
 };
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::InvalidRuleDeclaration;
+use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
@@ -36,6 +37,7 @@ impl CheckedProject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckError {
     InvalidBuiltinRules(InvalidRuleDeclaration),
+    InvalidPolicyIdentifier(InvalidIdentifier),
     Discovery(DiscoveryError),
     Resolution(ResolutionError),
 }
@@ -45,6 +47,9 @@ impl fmt::Display for CheckError {
         match self {
             Self::InvalidBuiltinRules(error) => {
                 write!(formatter, "the built-in rules are invalid: {error}")
+            }
+            Self::InvalidPolicyIdentifier(error) => {
+                write!(formatter, "the suppression policy is invalid: {error}")
             }
             Self::Discovery(error) => error.fmt(formatter),
             Self::Resolution(error) => error.fmt(formatter),
@@ -85,6 +90,11 @@ pub fn check_paths(
     paths: &[PathBuf],
 ) -> Result<Vec<CheckedProject>, CheckError> {
     let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
+    let declarations = rules.declarations();
+    let policy = SuppressionPolicy {
+        enablement: builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?,
+        ..SuppressionPolicy::default()
+    };
     let current_directory = [PathBuf::from(CURRENT_DIRECTORY)];
     let paths = if paths.is_empty() {
         &current_directory[..]
@@ -115,7 +125,15 @@ pub fn check_paths(
         .map(|project| {
             let project =
                 resolve_references(project, file_system, remote).map_err(CheckError::Resolution)?;
-            let analysis = analyze(&project, &rules);
+            let mut analysis = analyze(&project, &rules);
+            let outcome = apply_policy(
+                &project,
+                &declarations,
+                std::mem::take(&mut analysis.diagnostics),
+                &policy,
+            )
+            .map_err(CheckError::InvalidPolicyIdentifier)?;
+            analysis.diagnostics = outcome.diagnostics;
             Ok(CheckedProject { project, analysis })
         })
         .collect()

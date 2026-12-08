@@ -8,8 +8,8 @@ mod uses_sites;
 
 pub use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::documents::{
-    DocumentId, DocumentOrigin, DocumentProblems, DocumentRole, JobReference, ProjectDocument,
-    StepReference,
+    DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
+    ProjectDocument, StepReference,
 };
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError};
 pub use crate::repository_files::RepositoryFileMode;

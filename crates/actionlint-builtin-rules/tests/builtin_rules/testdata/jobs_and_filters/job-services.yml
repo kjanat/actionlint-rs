@@ -1,0 +1,20 @@
+on: push
+jobs:
+  build:
+    runs-on: linux
+    services:
+      nginx: nginx
+      redis: redis:latest
+      postgres:
+        image: postgres:latest
+        ports:
+          - 5432
+        volumes:
+          - /dbdata:/data
+      service_from_gpr:
+        image: docker.pkg.github.com
+        credentials:
+          username: username
+          password: ${{ github.token }}
+    steps:
+      - run: echo hi

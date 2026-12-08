@@ -1,0 +1,346 @@
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_diagnostic::{DiagnosticCode, Location, RuleId};
+use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_source_text::{ByteOffset, Span};
+use actionlint_suppression_policy::{
+    ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, IgnoreLocation,
+    IgnoreLocationDefect, PolicyOutcome, RuleEnablement, RuleState, SuppressionPermission,
+    SuppressionPolicy, SuppressionSelector, SuppressionSource, apply_policy,
+};
+
+const CLEAN_JOB: &str = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+
+fn workflow_project(text: &str) -> Project {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            text,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    builder.build()
+}
+
+fn manifest_project(text: &str) -> Project {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "action.yml",
+            text,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    builder.build()
+}
+
+fn outcome(project: &Project, policy: &SuppressionPolicy) -> PolicyOutcome {
+    let rules = builtin_rule_set().unwrap();
+    let analysis = analyze(project, &rules);
+    apply_policy(project, &rules.declarations(), analysis.diagnostics, policy).unwrap()
+}
+
+fn reported(project: &Project, outcome: &PolicyOutcome) -> Vec<(String, String, String)> {
+    outcome
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            (
+                diagnostic.rule().to_string(),
+                diagnostic.code().to_string(),
+                source.slice(diagnostic.origin().span).unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn triple(rule: &str, code: &str, text: &str) -> (String, String, String) {
+    (rule.to_owned(), code.to_owned(), text.to_owned())
+}
+
+fn messages(outcome: &PolicyOutcome) -> Vec<&str> {
+    outcome
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message())
+        .collect()
+}
+
+#[test]
+fn every_directive_form_suppresses_in_a_workflow() {
+    let project = workflow_project(&format!(
+        "on: push\njobs:\n  my.job: # actionlint:ignore job-id\n{CLEAN_JOB}  0job: # actionlint-ignore job-id -- generated name\n{CLEAN_JOB}  # ignore-next-line job-id\n  -job:\n{CLEAN_JOB}  __job: # ignore[job-id/reserved-job-id-prefix, step-id]\n{CLEAN_JOB}  .job: # ignore job-id\n{CLEAN_JOB}"
+    ));
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&project, &outcome),
+        [triple(
+            "unused-suppression",
+            "unused-suppression-selector",
+            "# ignore[job-id/reserved-job-id-prefix, step-id]"
+        )]
+    );
+    assert_eq!(outcome.suppressed.len(), 5);
+    assert!(matches!(
+        outcome.suppressed[0].suppression,
+        SuppressionSource::InlineDirective { .. }
+    ));
+    assert_eq!(
+        messages(&outcome),
+        ["suppression of step-id matches no diagnostic on this line; remove it"]
+    );
+}
+
+#[test]
+fn a_directive_on_a_block_scalar_header_covers_its_body() {
+    let project = workflow_project(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: | # ignore[deprecated-commands]\n          echo ok\n          echo \"::set-output name=a::b\"\n      - run: |\n          echo \"::set-output name=a::b\"\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&project, &outcome),
+        [triple(
+            "deprecated-commands",
+            "deprecated-workflow-command",
+            "set-output"
+        )]
+    );
+    assert_eq!(outcome.suppressed.len(), 1);
+}
+
+#[test]
+fn directives_suppress_in_an_action_manifest() {
+    let project = manifest_project(
+        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - id: 1st # actionlint:ignore step-id -- kept for callers\n      run: echo\n      shell: bash\n    # actionlint:ignore-next-line step-id\n    - id: 2nd\n      run: echo\n      shell: bash\n    - id: 3rd\n      run: echo\n      shell: bash\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&project, &outcome),
+        [triple("step-id", "invalid-step-id", "3rd")]
+    );
+    assert_eq!(outcome.suppressed.len(), 2);
+}
+
+#[test]
+fn unused_directives_are_reported_in_a_manifest() {
+    let project = manifest_project(
+        "name: n # ignore[action-branding]\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&project, &outcome),
+        [triple(
+            "unused-suppression",
+            "unused-suppression-selector",
+            "# ignore[action-branding]"
+        )]
+    );
+}
+
+#[test]
+fn invalid_directives_are_reported() {
+    let project = workflow_project(&format!(
+        "on: push # actionlint:ignore shellchek\njobs:\n  a: # actionlint:ignore job-id --\n{CLEAN_JOB}  # actionlint:ignore job-id\n  b:\n{CLEAN_JOB}  # ignore-next-line job-id\n\n  c:\n{CLEAN_JOB}  d: # ignore-next-line job-id\n{CLEAN_JOB}  e: # ignore[job-id\n{CLEAN_JOB}  f: # ignore[job-id] because\n{CLEAN_JOB}  g: # actionlint:ignore job-id/no-such-code\n{CLEAN_JOB}  h: # actionlint:suppress job-id\n{CLEAN_JOB}  i: # actionlint:ignore\n{CLEAN_JOB}  j: # ignore unknown files\n{CLEAN_JOB}  k: # ignore\n{CLEAN_JOB}  l: # ignore[job-id[x]]\n{CLEAN_JOB}"
+    ));
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let expected = [
+        "suppression names the unknown rule \"shellchek\"; did you mean \"shellcheck\"?",
+        "suppression has \" -- \" and no reason after it; write the reason or remove \" --\"",
+        "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line; use actionlint:ignore-next-line before the declaration",
+        "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing; put it directly before the declaration",
+        "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
+        "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]",
+        "suppression has \"because\" after \"]\"; put a reason after \" -- \"",
+        "rule \"job-id\" has no diagnostic code \"no-such-code\"",
+        "\"actionlint:suppress\" is not a suppression directive; write ignore RULE, ignore[RULE ...] or ignore-next-line RULE",
+        "suppression names no rule; name at least one rule, separated by commas or spaces",
+        "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]",
+    ];
+    assert_eq!(messages(&outcome), expected);
+    assert!(
+        outcome
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.rule().as_str() == "inline-suppression")
+    );
+}
+
+fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
+    SuppressionPolicy {
+        permission: SuppressionPermission::Forbidden {
+            rules: ForbiddenRules::ListedRules(vec![RuleId::new("job-id").unwrap()]),
+            reporting,
+        },
+        ..SuppressionPolicy::default()
+    }
+}
+
+#[test]
+fn forbidden_suppressions_follow_the_reporting_mode() {
+    let project = workflow_project(&format!(
+        "on: push\njobs:\n  my.job: # ignore[job-id, step-id]\n{CLEAN_JOB}"
+    ));
+    let both = outcome(
+        &project,
+        &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding),
+    );
+    assert_eq!(
+        reported(&project, &both),
+        [
+            triple("job-id", "invalid-job-id", "my.job"),
+            triple(
+                "forbidden-suppression",
+                "forbidden-suppression",
+                "# ignore[job-id, step-id]"
+            ),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore[job-id, step-id]"
+            ),
+        ]
+    );
+    assert_eq!(
+        both.diagnostics[1].message(),
+        "the suppression policy forbids suppressing job-id; fix the finding instead"
+    );
+    let suppressed = outcome(
+        &project,
+        &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding),
+    );
+    assert_eq!(suppressed.suppressed.len(), 1);
+    assert_eq!(
+        suppressed.diagnostics[0].rule().as_str(),
+        "forbidden-suppression"
+    );
+    let quiet = outcome(
+        &project,
+        &forbidding(ForbiddenSuppressionReporting::KeepFindingWithoutReport),
+    );
+    assert_eq!(
+        reported(&project, &quiet)
+            .into_iter()
+            .map(|(rule, _, _)| rule)
+            .collect::<Vec<_>>(),
+        ["job-id", "unused-suppression"]
+    );
+    let everything = outcome(
+        &project,
+        &SuppressionPolicy {
+            permission: SuppressionPermission::Forbidden {
+                rules: ForbiddenRules::EveryRule,
+                reporting: ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding,
+            },
+            ..SuppressionPolicy::default()
+        },
+    );
+    assert_eq!(
+        everything.diagnostics[1].message(),
+        "the suppression policy forbids suppressing job-id, step-id; fix the finding instead"
+    );
+}
+
+fn declared_at() -> Location {
+    Location {
+        source: actionlint_source_text::SourceId::new(0),
+        span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
+    }
+}
+
+fn ignore(selector: SuppressionSelector, location: IgnoreLocation) -> ConfiguredIgnore {
+    ConfiguredIgnore {
+        declared_at: declared_at(),
+        selector,
+        location,
+    }
+}
+
+fn whole(rule: &str) -> SuppressionSelector {
+    SuppressionSelector::WholeRule {
+        rule: RuleId::new(rule).unwrap(),
+    }
+}
+
+#[test]
+fn configured_ignores_select_by_file_job_step_and_uses() {
+    let project = workflow_project(
+        "on: push\njobs:\n  my.job:\n    runs-on: ubuntu-latest\n    steps:\n      - id: 1st\n        name: First step\n        run: echo\n      - id: 2nd\n        uses: actions/checkout@v4\n      - id: 3rd\n        run: echo\n",
+    );
+    let policy = SuppressionPolicy {
+        configured_ignores: vec![
+            ignore(
+                whole("job-id"),
+                IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
+            ),
+            ignore(
+                SuppressionSelector::OneCode {
+                    rule: RuleId::new("step-id").unwrap(),
+                    code: DiagnosticCode::new("invalid-step-id").unwrap(),
+                },
+                IgnoreLocation::new(None, Some("my.job"), Some("First step"), None).unwrap(),
+            ),
+            ignore(
+                whole("step-id"),
+                IgnoreLocation::new(None, None, None, Some("actions/checkout@v4")).unwrap(),
+            ),
+            ignore(
+                whole("step-id"),
+                IgnoreLocation::new(Some("other/**"), None, None, None).unwrap(),
+            ),
+        ],
+        enablement: builtin_rule_enablement().unwrap(),
+        ..SuppressionPolicy::default()
+    };
+    let outcome = outcome(&project, &policy);
+    assert_eq!(outcome.suppressed.len(), 3);
+    assert!(matches!(
+        outcome.suppressed[0].suppression,
+        SuppressionSource::ConfiguredIgnore { .. }
+    ));
+    assert_eq!(
+        reported(&project, &outcome),
+        [
+            triple("unused-suppression", "unused-configured-ignore", "on"),
+            triple("step-id", "invalid-step-id", "3rd"),
+        ]
+    );
+    assert_eq!(
+        outcome.diagnostics[0].message(),
+        "ignore of step-id for file \"other/**\" matches no diagnostic; remove it"
+    );
+    assert_eq!(
+        IgnoreLocation::new(None, None, None, None),
+        Err(IgnoreLocationDefect::NoSelector)
+    );
+    assert!(matches!(
+        IgnoreLocation::new(Some("/absolute"), None, None, None),
+        Err(IgnoreLocationDefect::InvalidFilePattern(_))
+    ));
+}
+
+#[test]
+fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
+    let project = workflow_project(&format!(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4 # ignore[unpinned-reference]\n  my.job:\n{CLEAN_JOB}"
+    ));
+    let defaults = SuppressionPolicy {
+        enablement: builtin_rule_enablement().unwrap(),
+        ..SuppressionPolicy::default()
+    };
+    assert_eq!(
+        reported(&project, &outcome(&project, &defaults)),
+        [triple("job-id", "invalid-job-id", "my.job")]
+    );
+    let disabled_job_id = SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled()
+            .with_state(RuleId::new("job-id").unwrap(), RuleState::Disabled),
+        ..SuppressionPolicy::default()
+    };
+    let enabled = outcome(&project, &disabled_job_id);
+    assert_eq!(reported(&project, &enabled), []);
+    assert_eq!(enabled.suppressed.len(), 1);
+}

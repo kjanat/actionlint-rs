@@ -1,7 +1,11 @@
 use std::collections::HashMap;
 
-use actionlint_project_model::{Project, ProjectDocument, StepReference, step_sequences_of};
-use actionlint_workflow_model::{Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner};
+use actionlint_project_model::{
+    Project, ProjectDocument, StepReference, step_sequences_of, steps_in_sequence,
+};
+use actionlint_workflow_model::{
+    ActionExecution, JobKind, Step, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StepPosition<'project> {
@@ -98,4 +102,32 @@ fn collect_nested_steps<'model>(items: &'model [StepSequenceItem], steps: &mut V
             StepSequenceItem::Parallel(parallel) => collect_nested_steps(&parallel.steps, steps),
         }
     }
+}
+
+pub fn steps_of_sequence_owner<'model>(owner: StepSequenceOwner<'model>) -> Vec<&'model Step> {
+    let items = match owner {
+        StepSequenceOwner::Job { job, .. } => match &job.kind {
+            JobKind::StepRunning(step_running) => step_running
+                .steps
+                .as_ref()
+                .map(|steps| StepSequenceItems::WithParallelGroups(&steps.items)),
+            JobKind::ReusableWorkflowCall(_) => None,
+        },
+        StepSequenceOwner::CompositeAction { manifest } => {
+            match manifest.runs.as_ref().map(|runs| &runs.execution) {
+                Some(ActionExecution::Composite(composite)) => composite
+                    .steps
+                    .as_ref()
+                    .map(|steps| StepSequenceItems::StepsOnly(&steps.value)),
+                Some(
+                    ActionExecution::JavaScript(_)
+                    | ActionExecution::Container(_)
+                    | ActionExecution::Plugin(_)
+                    | ActionExecution::Undetermined,
+                )
+                | None => None,
+            }
+        }
+    };
+    items.map(steps_in_sequence).unwrap_or_default()
 }

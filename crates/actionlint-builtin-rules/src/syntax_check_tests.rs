@@ -1,15 +1,12 @@
 use std::collections::BTreeSet;
 
-use actionlint_glob_matching::{FilterPatternProblemKind, GitReferenceNameViolation};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
     DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance,
     LoweringProblem, LoweringProblemKind, ValueDomain,
 };
-use actionlint_workflow_model::{
-    MappingPosition, PermissionScope, TriggerFilterKind, UnknownUsesReason,
-};
+use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
 use actionlint_yaml_syntax::{
     BlockScalarChompingIndicator, BlockScalarHeader, CoreSchemaScalarKind, ScalarStyle,
 };
@@ -427,176 +424,6 @@ fn uses_reference_problems_have_messages() {
         assert_eq!(
             lowering(LoweringProblemKind::InvalidUsesReference { reason }),
             owned("invalid-uses-reference", message)
-        );
-    }
-}
-
-#[test]
-fn filter_pattern_problems_name_characters_by_code_point() {
-    let filters = [
-        (TriggerFilterKind::Branches, "branches"),
-        (TriggerFilterKind::BranchesIgnore, "branches-ignore"),
-        (TriggerFilterKind::Tags, "tags"),
-        (TriggerFilterKind::TagsIgnore, "tags-ignore"),
-        (TriggerFilterKind::Paths, "paths"),
-        (TriggerFilterKind::PathsIgnore, "paths-ignore"),
-        (TriggerFilterKind::Names, "names"),
-        (TriggerFilterKind::Versions, "versions"),
-        (TriggerFilterKind::Workflows, "workflows"),
-    ];
-    for (filter, name) in filters {
-        assert_eq!(
-            lowering(LoweringProblemKind::InvalidFilterPattern {
-                filter,
-                problem: FilterPatternProblemKind::EmptyPattern,
-            }),
-            ("invalid-filter-pattern", format!("{name} pattern is empty"))
-        );
-    }
-    let problems = [
-        (
-            FilterPatternProblemKind::NothingAfterNegation,
-            "has nothing after \"!\"".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter,
-            "has \"?\" without a character before it".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter,
-            "has \"+\" without a character before it".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::LineBreakInPattern {
-                character: '\u{2028}',
-            },
-            "contains the line break U+2028".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::EmptyCharacterClass,
-            "has an empty character class".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::UnterminatedCharacterClass,
-            "has a character class without \"]\"".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::InvalidCharacterClassMember {
-                character: '\u{200B}',
-            },
-            "has U+200B in a character class".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::MissingRangeEnd,
-            "has a character range without an end".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::RangeEndsOfDifferentKinds {
-                first: 'a',
-                last: '9',
-            },
-            "has the range U+0061-U+0039 between characters of different kinds".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::ReversedRange {
-                first: 'z',
-                last: 'a',
-            },
-            "has the range U+007A-U+0061 with its start after its end".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::SingleCharacterClass,
-            "has a character class with one character".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::LeadingOrTrailingSpace,
-            "starts or ends with a space".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::DotSegment,
-            "has a \".\" or \"..\" path segment".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::LeadingSlash,
-            "starts with \"/\"".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::ConsecutiveSlashes,
-            "has consecutive \"/\"".to_owned(),
-        ),
-        (
-            FilterPatternProblemKind::TrailingSlash,
-            "ends with \"/\"".to_owned(),
-        ),
-    ];
-    for (problem, description) in problems {
-        assert_eq!(
-            lowering(LoweringProblemKind::InvalidFilterPattern {
-                filter: TriggerFilterKind::Paths,
-                problem,
-            }),
-            (
-                "invalid-filter-pattern",
-                format!("paths pattern {description}")
-            )
-        );
-    }
-    let violations = [
-        (
-            GitReferenceNameViolation::UnescapableBackslash,
-            "cannot contain a backslash",
-        ),
-        (
-            GitReferenceNameViolation::ForbiddenCharacter,
-            "cannot contain this character",
-        ),
-        (
-            GitReferenceNameViolation::EscapedBackslash,
-            "cannot contain an escaped backslash",
-        ),
-        (
-            GitReferenceNameViolation::ControlCharacter,
-            "cannot contain control characters",
-        ),
-        (
-            GitReferenceNameViolation::ConsecutiveDots,
-            "cannot contain \"..\"",
-        ),
-        (GitReferenceNameViolation::AtBrace, "cannot contain \"@{\""),
-        (
-            GitReferenceNameViolation::LeadingSlash,
-            "cannot start with \"/\"",
-        ),
-        (
-            GitReferenceNameViolation::ConsecutiveSlashes,
-            "cannot contain consecutive \"/\"",
-        ),
-        (
-            GitReferenceNameViolation::TrailingSlashOrDot,
-            "cannot end with \"/\" or \".\"",
-        ),
-        (
-            GitReferenceNameViolation::ComponentStartsWithDot,
-            "cannot have a component that starts with \".\"",
-        ),
-        (
-            GitReferenceNameViolation::ComponentEndsWithLock,
-            "cannot have a component that ends with \".lock\"",
-        ),
-    ];
-    for (violation, description) in violations {
-        assert_eq!(
-            lowering(LoweringProblemKind::InvalidFilterPattern {
-                filter: TriggerFilterKind::Tags,
-                problem: FilterPatternProblemKind::InvalidGitReferenceNameCharacter {
-                    character: '\u{7}',
-                    violation,
-                },
-            }),
-            (
-                "invalid-filter-pattern",
-                format!("tags pattern has U+0007, and Git reference names {description}")
-            )
         );
     }
 }

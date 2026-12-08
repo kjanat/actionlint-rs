@@ -3,7 +3,7 @@ use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_template_tree::TemplateProblem;
 use actionlint_workflow_lowering::{DocumentKind, LoweringProblem};
 use actionlint_workflow_model::{ActionManifest, Document, Workflow};
-use actionlint_yaml_syntax::YamlSyntaxProblem;
+use actionlint_yaml_syntax::{Comment, YamlSyntaxProblem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
@@ -53,6 +53,12 @@ pub struct DocumentProblems {
     pub completeness: Completeness,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DocumentLayout {
+    pub comments: Vec<Comment>,
+    pub multi_line_scalars: Vec<Span>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectDocument {
     id: DocumentId,
@@ -62,6 +68,7 @@ pub struct ProjectDocument {
     origin: DocumentOrigin,
     model: Option<Document>,
     problems: DocumentProblems,
+    layout: DocumentLayout,
 }
 
 impl ProjectDocument {
@@ -72,6 +79,7 @@ impl ProjectDocument {
         origin: DocumentOrigin,
         model: Option<Document>,
         problems: DocumentProblems,
+        layout: DocumentLayout,
     ) -> Self {
         Self {
             id: DocumentId::new(source.id()),
@@ -81,6 +89,7 @@ impl ProjectDocument {
             origin,
             model,
             problems,
+            layout,
         }
     }
 
@@ -124,5 +133,9 @@ impl ProjectDocument {
 
     pub fn problems(&self) -> &DocumentProblems {
         &self.problems
+    }
+
+    pub fn layout(&self) -> &DocumentLayout {
+        &self.layout
     }
 }

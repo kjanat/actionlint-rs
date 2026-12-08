@@ -128,3 +128,60 @@ fn platform_of_label(label: &str) -> RunnerPlatform {
         RunnerPlatform::Undetermined
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunnerOperatingSystem {
+    Linux,
+    LinuxWithoutDockerDaemon,
+    MacOs,
+    Windows,
+    Undetermined,
+}
+
+// The label families follow allGitHubHostedRunnerLabels in upstream/actionlint internal/model/runners/labels.go:48, and ubuntu-slim runs without a Docker daemon: https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners
+fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
+    if label.split('-').any(|segment| segment == "windows") {
+        RunnerOperatingSystem::Windows
+    } else if label == "ubuntu-slim" {
+        RunnerOperatingSystem::LinuxWithoutDockerDaemon
+    } else if label == "linux" || label.starts_with("ubuntu-") {
+        RunnerOperatingSystem::Linux
+    } else if label == "macos" || label.starts_with("macos-") || label.starts_with("xcode-") {
+        RunnerOperatingSystem::MacOs
+    } else {
+        RunnerOperatingSystem::Undetermined
+    }
+}
+
+pub fn runner_operating_system_of_job(job: &Job) -> RunnerOperatingSystem {
+    let JobKind::StepRunning(step_running) = &job.kind else {
+        return RunnerOperatingSystem::Undetermined;
+    };
+    let Some(Templated::Literal(runs_on)) = &step_running.runs_on else {
+        return RunnerOperatingSystem::Undetermined;
+    };
+    let labels = match &runs_on.value {
+        RunsOn::Labels(labels) => labels.as_slice(),
+        RunsOn::Group {
+            labels: Some(Templated::Literal(labels)),
+            ..
+        } => labels.value.as_slice(),
+        RunsOn::Group { .. } => return RunnerOperatingSystem::Undetermined,
+    };
+    let mut operating_system = RunnerOperatingSystem::Undetermined;
+    for label in labels {
+        let Some(label) = label.literal() else {
+            return RunnerOperatingSystem::Undetermined;
+        };
+        match (
+            operating_system,
+            operating_system_of_label(&label.to_ascii_lowercase()),
+        ) {
+            (_, RunnerOperatingSystem::Undetermined) => {}
+            (RunnerOperatingSystem::Undetermined, next) => operating_system = next,
+            (current, next) if current != next => return RunnerOperatingSystem::Undetermined,
+            _ => {}
+        }
+    }
+    operating_system
+}

@@ -1,0 +1,17 @@
+on: push
+jobs:
+  build:
+    runs-on:
+      group: ent/org/my-group
+    steps:
+      - run: echo hi
+  build2:
+    runs-on:
+      group: asdf/my-group
+    steps:
+      - run: echo hi
+  build3:
+    runs-on:
+      group: ent/
+    steps:
+      - run: echo hi

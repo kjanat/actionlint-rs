@@ -1,0 +1,39 @@
+name: CI
+on:
+  push:
+jobs:
+  build:
+    runs-on: [self-hosted]
+    steps:
+      # Valid
+      - run: echo no-id # no id
+      - id: valid-id
+        run: echo valid-id
+      - id: _
+        run: echo _
+      - id: _a
+        run: echo _a
+      - id: a__
+        run: echo a__
+
+      # Duplicate
+      - id: my-step
+        run: echo my-step
+      - id: my-step
+        run: echo my-step-duplicate
+
+      # Duplicate (case insensitive)
+      - id: step1
+        run: echo step1
+      - id: STEP1
+        run: echo STEP1
+
+      # Invalid
+      - id: _invalid$stuff
+        run: echo _invalid$stuff
+      - id: -invalid-step!
+        run: echo -invalid-step!
+      - id: __
+        run: echo __
+      - id: __a
+        run: echo __a

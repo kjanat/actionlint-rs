@@ -73,11 +73,6 @@ const FINDINGS_PRETTY_REPORT: &str = r#"findings-repository/.github/workflows/ci
 4 |     - cron: "* * * * *"
   |             ^^^^^^^^^^^
 
-findings-repository/.github/workflows/ci.yml:9:15: warning: action "actions/checkout@v4" uses ref "v4"; pin it to a full commit SHA of 40 or 64 hexadecimal digits [unpinned-reference/action-not-pinned-to-commit]
-  |
-9 |       - uses: actions/checkout@v4
-  |               ^^^^^^^^^^^^^^^^^^^
-
 findings-repository/.github/workflows/ci.yml:12:11: warning: input "versoin" is not declared by action "./actions/setup"; it accepts "version" [unknown-input/input-not-declared-by-action]
    |
 12 |           versoin: "1"
@@ -94,7 +89,6 @@ note: the analysis is incomplete: "actions/checkout@v4" is not in the cache and 
 const FINDINGS_JSON_REPORT: &str = concat!(
     r#"{"column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"],"diagnostics":["#,
     r#"{"rule":"cron-schedule","code":"schedule-more-frequent-than-five-minutes","severity":"warning","message":"cron expression \"* * * * *\" runs 1 minute apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":36,"end":47},"start":{"line":4,"column":13},"end":{"line":4,"column":24}},"reported_through":[]},"#,
-    r#"{"rule":"unpinned-reference","code":"action-not-pinned-to-commit","severity":"warning","message":"action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":115,"end":134},"start":{"line":9,"column":15},"end":{"line":9,"column":34}},"reported_through":[]},"#,
     r#"{"rule":"unknown-input","code":"input-not-declared-by-action","severity":"warning","message":"input \"versoin\" is not declared by action \"./actions/setup\"; it accepts \"version\"","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":189,"end":196},"start":{"line":12,"column":11},"end":{"line":12,"column":18}},"reported_through":[]},"#,
     r#"{"rule":"shell-name","code":"unknown-shell-name","severity":"error","message":"shell \"fish\" is not a built-in shell on macOS or Linux; use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":240,"end":244},"start":{"line":14,"column":16},"end":{"line":14,"column":20}},"reported_through":[]}],"#,
     r#""rule_defects":[]}"#,
@@ -140,14 +134,14 @@ fn error_diagnostics_exit_with_status_one_in_both_formats() {
     assert_eq!(text(&output.stdout), FINDINGS_PRETTY_REPORT);
     assert_eq!(
         text(&output.stderr),
-        "Checked 2 files: 1 error, 3 warnings, 0 information\n"
+        "Checked 2 files: 1 error, 2 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(1));
     let output = offline_check(&["--format", "json", "findings-repository"]);
     assert_eq!(text(&output.stdout), FINDINGS_JSON_REPORT);
     assert_eq!(output.status.code(), Some(1));
     let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(parsed["diagnostics"][3]["severity"], "error");
+    assert_eq!(parsed["diagnostics"][2]["severity"], "error");
 }
 
 #[test]
@@ -176,10 +170,10 @@ fn warnings_alone_exit_with_status_zero() {
     assert_eq!(
         text(&output.stdout),
         [
-            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits [unpinned-reference/action-not-pinned-to-commit]\n",
+            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing; add commands or remove the step [empty-run/empty-run-script]\n",
             "  |\n",
-            "6 |       - uses: actions/checkout@v4\n",
-            "  |               ^^^^^^^^^^^^^^^^^^^\n",
+            "7 |       - run: \"\"\n",
+            "  |              ^^\n",
             "\n",
             CHECKOUT_V4_NOT_CACHED,
         ]
@@ -396,10 +390,10 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
             "6 |       - uses: actions/checkout@v4\n",
             "  |               ^^^^^^^^^^^^^^^^^^^\n",
             "\n",
-            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits [unpinned-reference/action-not-pinned-to-commit]\n",
+            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing; add commands or remove the step [empty-run/empty-run-script]\n",
             "  |\n",
-            "6 |       - uses: actions/checkout@v4\n",
-            "  |               ^^^^^^^^^^^^^^^^^^^\n",
+            "7 |       - run: \"\"\n",
+            "  |              ^^\n",
             "\n",
         )
     );

@@ -15,6 +15,7 @@ dependencies = [
  "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
+ "actionlint-suppression-policy",
 ]
 
 [[package]]
@@ -45,6 +46,7 @@ dependencies = [
  "actionlint-script-analysis",
  "actionlint-semantic-facts",
  "actionlint-source-text",
+ "actionlint-suppression-policy",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
@@ -220,6 +222,9 @@ dependencies = [
 name = "actionlint-script-analysis"
 version = "0.0.1"
 dependencies = [
+ "actionlint-expression-semantics",
+ "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
  "rshellcheck-core",
 ]
 
@@ -229,6 +234,7 @@ version = "0.0.1"
 dependencies = [
  "actionlint-expression-semantics",
  "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
  "actionlint-project-model",
  "actionlint-workflow-model",
 ]
@@ -240,6 +246,17 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-suppression-policy"
 version = "0.0.1"
+dependencies = [
+ "actionlint-analysis-engine",
+ "actionlint-builtin-rules",
+ "actionlint-diagnostic",
+ "actionlint-glob-matching",
+ "actionlint-project-model",
+ "actionlint-rule-api",
+ "actionlint-source-text",
+ "actionlint-workflow-model",
+ "actionlint-yaml-syntax",
+]
 
 [[package]]
 name = "actionlint-template-tree"

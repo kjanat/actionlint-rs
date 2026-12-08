@@ -214,20 +214,18 @@ impl Lowerer {
                             .as_scalar()
                             .filter(|scalar| scalar.value == text.value)
                             .map(text_source_map_of_scalar);
-                        for problem in problems {
-                            let span = source_map
-                                .as_ref()
-                                .and_then(|map| map.source_span_of(problem.span))
-                                .unwrap_or(item.usage_span());
-                            self.report(
-                                span,
-                                LoweringProblemKind::InvalidFilterPattern {
-                                    filter,
-                                    problem: problem.kind,
-                                },
-                            );
+                        ParsedFilterPattern::Invalid {
+                            problems: problems
+                                .into_iter()
+                                .map(|problem| Spanned {
+                                    value: problem.kind,
+                                    span: source_map
+                                        .as_ref()
+                                        .and_then(|map| map.source_span_of(problem.span))
+                                        .unwrap_or(item.usage_span()),
+                                })
+                                .collect(),
                         }
-                        ParsedFilterPattern::Invalid
                     }
                 },
             };

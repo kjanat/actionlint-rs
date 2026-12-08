@@ -1,0 +1,68 @@
+use actionlint_diagnostic::Severity;
+use actionlint_rule_api::{
+    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
+};
+use actionlint_semantic_facts::RunnerOperatingSystem;
+
+pub struct ContainerRunner;
+
+pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
+    name: "container-on-runner-without-linux",
+    default_severity: Severity::Error,
+};
+
+pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
+    name: "container-on-runner-without-docker-daemon",
+    default_severity: Severity::Warning,
+};
+
+impl Rule for ContainerRunner {
+    type Subject = ContainerOrService;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "container-runner",
+        description: "Require a Linux runner with a Docker daemon for job and service containers",
+        codes: &[
+            &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
+            &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
+        ],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &ContainerOrServiceView<'project>,
+        context: &RuleContext<'project, ContainerOrService>,
+        report: &mut Reporter,
+    ) {
+        let container = match subject.role {
+            ContainerRole::JobContainer => "job container".to_owned(),
+            ContainerRole::ServiceContainer { name } => {
+                format!("service container \"{}\"", name.value)
+            }
+        };
+        let span = match subject.role {
+            ContainerRole::JobContainer => subject.container.span(),
+            ContainerRole::ServiceContainer { name } => name.span,
+        };
+        // Container jobs need a Linux runner with Docker: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcontainer
+        match context.inherited() {
+            RunnerOperatingSystem::MacOs => report.report(
+                &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
+                span,
+                format!("{container} needs a Linux runner, and runs-on selects a macOS runner"),
+            ),
+            RunnerOperatingSystem::Windows => report.report(
+                &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
+                span,
+                format!("{container} needs a Linux runner, and runs-on selects a Windows runner"),
+            ),
+            RunnerOperatingSystem::LinuxWithoutDockerDaemon => report.report(
+                &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
+                span,
+                format!("{container} needs a Docker daemon, and ubuntu-slim has none unless the job configures a remote one"),
+            ),
+            RunnerOperatingSystem::Linux | RunnerOperatingSystem::Undetermined => {}
+        }
+    }
+}

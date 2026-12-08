@@ -52,126 +52,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "The runner rejects job and step IDs with characters outside letters, digits, underscore and hyphen, IDs that start with two underscores, and step IDs repeated case-insensitively in one job. No Rust rule validates IDs yet.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-id-format.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-id-leading-underscores.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-id.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L136-L146"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-job-id-format.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-job-id-leading-underscores.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-step-id.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The runner rejects a job graph without a job free of dependencies, a cycle in needs, and needs on an unknown job. No Rust rule checks the job graph yet.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-cycle.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-no-start-node.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-needs-unknown-job.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-jobs-at-least-one.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1285-L1326"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-job-needs-cycle.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-job-needs-no-start-node.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-job-needs-unknown-job.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-jobs-at-least-one.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The runner converter rejects an empty matrix vector and a job or service container without an image. The runner schema leaves image optional, so these checks belong to rules, and no Rust rule performs them yet.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-matrix-empty-vector.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/job-container-missing-image.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L973",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1113",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1214"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-matrix-empty-vector.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/job-container-missing-image.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Validation gap: no Rust rule checks the organization/ or enterprise/ prefix of a runs-on group name. The Go implementation has the same gap.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Lowering accepts a job-level uses path to a file that is neither .yml nor .yaml, which SchemaStore rejects. The runner converter only asserts that uses is a string, and the service resolves the file. It needs a reusable workflow call rule that checks the file extension. The Go implementation has the same gap.",
-					"evidence": [
-						"fixture:schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "adapter-limit",
 					"rationale": "Resolution boundary: the upstream fixture supplies remote reusable workflows to a mock file provider. The adapter lowers the caller document alone and resolves no remote bodies, permissions or nested calls.",
 					"evidence": [
@@ -396,7 +276,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a tags filter under image_version and an issue_comment activity type outside created, edited and deleted. The runner loads workflows with workflow-root, whose on-mapping accepts any value for every event except workflow_call, so the runner accepts both. Lowering reports neither. A rule that checks filters and activity types per event can warn about them.",
+					"rationale": "SchemaStore rejects a tags filter under image_version and an issue_comment activity type outside created, edited and deleted. The runner loads workflows with workflow-root, whose on-mapping accepts any value for every event except workflow_call, so the runner accepts both. The events rule warns about both with filter-not-of-event and activity-type-not-of-event, and the pipeline verdict counts neither as a rejection.",
 					"evidence": [
 						"fixture:schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml",
 						"fixture:schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml",
@@ -420,7 +300,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a choice input of workflow_dispatch without options. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. A workflow_dispatch input rule can warn about a choice without options.",
+					"rationale": "SchemaStore rejects a choice input of workflow_dispatch without options. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule reports it as choice-without-options, and the pipeline verdict does not count it as a rejection.",
 					"evidence": [
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
@@ -440,7 +320,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "SchemaStore rejects a quoted boolean default on a boolean input and a native boolean default on a string input. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. A workflow_dispatch input rule can warn about a default that does not match its type.",
+					"rationale": "SchemaStore rejects a quoted boolean default on a boolean input and a native boolean default on a string input. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule warns about a boolean default on a string input with default-does-not-match-input-type and accepts the quoted default true on a boolean input, which GitHub passes as the text true.",
 					"evidence": [
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml",
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml",
@@ -1276,6 +1156,29 @@
 					}
 				}
 			}
+		},
+		{
+			"cases": {
+				"schemastore/src/test/github-action/composite-run-steps.json": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"load-time-rules/step-id/duplicate-step-id"
+						]
+					}
+				}
+			},
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The fixture gives two composite steps the id pleasantries. SchemaStore checks the shape of each step and not the uniqueness of ids. The runner converts composite steps with ConvertToSteps, whose IdBuilder rejects an id used twice in one step sequence, compared without case.",
+					"evidence": [
+						"fixture:schemastore/src/test/github-action/composite-run-steps.json",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L432",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L143-L147"
+					]
+				}
+			]
 		}
 	]
 }

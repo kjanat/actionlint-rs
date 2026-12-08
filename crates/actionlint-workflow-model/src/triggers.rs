@@ -1,4 +1,4 @@
-use actionlint_glob_matching::FilterPattern;
+use actionlint_glob_matching::{FilterPattern, FilterPatternProblemKind};
 use actionlint_source_text::Span;
 
 use crate::source_values::{DeclarationSection, ScalarValue, Spanned, Templated};
@@ -281,7 +281,9 @@ pub struct TriggerFilterPattern {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParsedFilterPattern {
     Parsed(FilterPattern),
-    Invalid,
+    Invalid {
+        problems: Vec<Spanned<FilterPatternProblemKind>>,
+    },
     NotParsed,
 }
 

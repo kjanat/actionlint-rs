@@ -4,12 +4,14 @@ use actionlint_github_runner_compatibility::{
 };
 use actionlint_rule_api::{
     Reporter, Resolution, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_workflow_model::{
-    CalledWorkflowSecrets, Spanned, TemplatedMapping, TemplatedMappingEntry, TriggerConfiguration,
-    TriggerEvent, TriggerEventName, Workflow, WorkflowCallConfiguration,
+    CalledWorkflowSecrets, Permissions, Spanned, TemplatedMapping, TemplatedMappingEntry,
+    TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow, WorkflowCallConfiguration,
 };
+
+use crate::permission_levels::{access_of, all_permission_scopes};
 
 pub struct WorkflowCall;
 
@@ -30,6 +32,11 @@ pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode {
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
     name: "secret-not-declared-by-workflow",
+    default_severity: Severity::Error,
+};
+
+pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
+    name: "called-workflow-requests-more-permissions",
     default_severity: Severity::Error,
 };
 
@@ -90,6 +97,7 @@ impl Rule for WorkflowCall {
             &INPUT_NOT_DECLARED_BY_WORKFLOW,
             &REQUIRED_SECRET_NOT_SUPPLIED,
             &SECRET_NOT_DECLARED_BY_WORKFLOW,
+            &CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS,
         ],
     };
 
@@ -102,7 +110,15 @@ impl Rule for WorkflowCall {
         let Resolution::Resolved(document) = context.callee() else {
             return;
         };
-        let Some(interface) = document.workflow().and_then(workflow_call_interface) else {
+        let Some(called) = document.workflow() else {
+            return;
+        };
+        if let ScopeOwner::Job { workflow, job } = context.scope().owner
+            && let Some(allowed) = job.permissions.as_ref().or(workflow.permissions.as_ref())
+        {
+            check_permissions(report, &subject.uses.text, allowed, called);
+        }
+        let Some(interface) = workflow_call_interface(called) else {
             return;
         };
         let configuration = interface.configuration;
@@ -260,5 +276,49 @@ fn check_parameters(
                 ),
             );
         }
+    }
+}
+
+// ValidateEmbeddedPermissions rejects a called workflow whose root or job permissions exceed the caller's at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/PermissionsHelper.cs:21.
+fn check_permissions(
+    report: &mut Reporter,
+    uses: &Spanned<String>,
+    allowed: &Permissions,
+    called: &Workflow,
+) {
+    let root = called
+        .permissions
+        .iter()
+        .map(|requested| ("the workflow".to_owned(), requested));
+    let jobs = called
+        .jobs
+        .iter()
+        .flat_map(|jobs| &jobs.jobs)
+        .filter_map(|job| {
+            job.permissions
+                .as_ref()
+                .map(|requested| (format!("its job \"{}\"", job.id.value), requested))
+        });
+    for (requester, requested) in root.chain(jobs) {
+        let violations: Vec<String> = all_permission_scopes()
+            .filter_map(|(scope, name)| {
+                let wanted = access_of(requested, scope);
+                let granted = access_of(allowed, scope);
+                (wanted > granted)
+                    .then(|| format!("{name}: {} (allowed {})", wanted.name(), granted.name()))
+            })
+            .collect();
+        if violations.is_empty() {
+            continue;
+        }
+        report.report(
+            &CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS,
+            uses.span,
+            format!(
+                "reusable workflow \"{}\" fails to start: {requester} requests {}, more than this job grants",
+                uses.value,
+                violations.join(", ")
+            ),
+        );
     }
 }

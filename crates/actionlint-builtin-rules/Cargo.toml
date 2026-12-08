@@ -21,6 +21,7 @@ actionlint-rule-api.workspace                    = true
 actionlint-script-analysis.workspace             = true
 actionlint-semantic-facts.workspace              = true
 actionlint-source-text.workspace                 = true
+actionlint-suppression-policy.workspace          = true
 actionlint-template-tree.workspace               = true
 actionlint-workflow-lowering.workspace           = true
 actionlint-workflow-model.workspace              = true

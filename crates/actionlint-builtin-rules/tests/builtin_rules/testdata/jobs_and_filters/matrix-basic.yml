@@ -1,0 +1,35 @@
+on: push
+jobs:
+  matrix-basic:
+    strategy:
+      matrix:
+        version: [10, 12, 14]
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo hi
+  matrix-nested-sequences:
+    strategy:
+      matrix:
+        version: [[[[10]], 2], 12, 14]
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo hi
+  matrix-with-infinity:
+    strategy:
+      matrix:
+        version: [
+          1,
+          999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,
+        ]
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo hi
+  nested-matrix:
+    strategy:
+      matrix: { vector1: [{ foo: { bar: baz } }] }
+    runs-on: linux
+    steps:
+      - run: echo hi

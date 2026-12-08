@@ -1,0 +1,248 @@
+use crate::common::{texts, workflow_findings};
+
+const JOBS: &str = "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+
+fn with_triggers(triggers: &str) -> String {
+    format!("{triggers}{JOBS}")
+}
+
+#[test]
+fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
+    let activity = workflow_findings(
+        include_str!("testdata/triggers_and_calls/issue-comment-invalid-type.yaml"),
+        "events",
+    );
+    assert_eq!(
+        texts(&activity),
+        [("workflow.yml", "activity-type-not-of-event", "opened")]
+    );
+    assert_eq!(
+        activity[0].message,
+        "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it; the types are \"created\", \"edited\", \"deleted\""
+    );
+    let filter = workflow_findings(
+        include_str!("testdata/triggers_and_calls/image-version-unknown-key.yaml"),
+        "events",
+    );
+    assert_eq!(
+        texts(&filter),
+        [("workflow.yml", "filter-not-of-event", "tags")]
+    );
+    assert_eq!(
+        filter[0].message,
+        "image_version does not support the tags filter, so GitHub Actions ignores it"
+    );
+}
+
+#[test]
+fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
+    let findings = workflow_findings(
+        &with_triggers(
+            "on:\n  push:\n    types: [created]\n    branches: [main]\n    branches-ignore: [dev]\n  pull_request:\n    paths: [src]\n    paths-ignore: [docs]\n    types: [opened, synchronize]\n",
+        ),
+        "events",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "activity-type-not-of-event", "created"),
+            (
+                "workflow.yml",
+                "filter-with-its-ignore-filter",
+                "branches-ignore"
+            ),
+            (
+                "workflow.yml",
+                "filter-with-its-ignore-filter",
+                "paths-ignore"
+            ),
+        ]
+    );
+    assert_eq!(
+        findings[0].message,
+        "push has no activity types, so GitHub Actions ignores \"created\""
+    );
+    assert_eq!(
+        findings[1].message,
+        "push has both branches and branches-ignore, and GitHub Actions accepts only one of them; negate patterns with \"!\" in branches instead"
+    );
+}
+
+#[test]
+fn events_requires_workflows_for_workflow_run() {
+    let findings = workflow_findings(
+        &with_triggers("on:\n  workflow_run:\n    types: [completed]\n"),
+        "events",
+    );
+    assert_eq!(
+        texts(&findings),
+        [(
+            "workflow.yml",
+            "workflow-run-without-workflows",
+            "workflow_run"
+        )]
+    );
+    assert_eq!(
+        workflow_findings(&with_triggers("on: workflow_run\n"), "events").len(),
+        1
+    );
+    assert_eq!(
+        workflow_findings(
+            &with_triggers("on:\n  workflow_run:\n    workflows: [Build]\n"),
+            "events"
+        ),
+        []
+    );
+}
+
+#[test]
+fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
+    let inputs = |count: usize| {
+        (0..count)
+            .map(|index| format!("      input{index}:\n        type: string\n"))
+            .collect::<String>()
+    };
+    let findings = workflow_findings(
+        &with_triggers(&format!(
+            "on:\n  workflow_dispatch:\n    inputs:\n{}",
+            inputs(26)
+        )),
+        "events",
+    );
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].code, "too-many-workflow-dispatch-inputs");
+    assert_eq!(
+        findings[0].message,
+        "workflow_dispatch declares 26 inputs; GitHub Actions accepts at most 25"
+    );
+    assert_eq!(
+        workflow_findings(
+            &with_triggers(&format!(
+                "on:\n  workflow_dispatch:\n    inputs:\n{}",
+                inputs(25)
+            )),
+            "events"
+        ),
+        []
+    );
+}
+
+#[test]
+fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
+    let choice = workflow_findings(
+        include_str!(
+            "testdata/triggers_and_calls/workflow_dispatch-inputs-choice-without-options.yaml"
+        ),
+        "workflow-dispatch-input",
+    );
+    assert_eq!(
+        texts(&choice),
+        [("workflow.yml", "choice-without-options", "choice")]
+    );
+    assert_eq!(
+        choice[0].message,
+        "input \"choice\" has type choice and no options to choose from"
+    );
+    let string_default = workflow_findings(
+        include_str!(
+            "testdata/triggers_and_calls/workflow_dispatch-inputs-string-default-bool.yaml"
+        ),
+        "workflow-dispatch-input",
+    );
+    assert_eq!(
+        texts(&string_default),
+        [("workflow.yml", "default-does-not-match-input-type", "true")]
+    );
+    assert_eq!(
+        string_default[0].message,
+        "default of input \"string\" is not a string, the type the input declares; GitHub Actions passes it as the text \"true\""
+    );
+    assert_eq!(
+        workflow_findings(
+            include_str!("testdata/triggers_and_calls/workflow_dispatch-inputs-bool-default-.yaml"),
+            "workflow-dispatch-input"
+        ),
+        []
+    );
+}
+
+#[test]
+fn workflow_dispatch_input_checks_options_and_typed_defaults() {
+    let findings = workflow_findings(
+        &with_triggers(
+            "on:\n  workflow_dispatch:\n    inputs:\n      level:\n        type: choice\n        options: [low, high, low]\n        default: medium\n      count:\n        type: number\n        default: many\n      flag:\n        type: boolean\n        default: maybe\n        options: [a]\n      plain:\n        default: text\n",
+        ),
+        "workflow-dispatch-input",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "duplicate-choice-option", "low"),
+            ("workflow.yml", "default-not-among-options", "medium"),
+            ("workflow.yml", "default-does-not-match-input-type", "many"),
+            ("workflow.yml", "default-does-not-match-input-type", "maybe"),
+            ("workflow.yml", "options-without-choice-type", "[a]"),
+        ]
+    );
+}
+
+#[test]
+fn workflow_call_interface_checks_defaults() {
+    let findings = workflow_findings(
+        &with_triggers(
+            "on:\n  workflow_call:\n    inputs:\n      count:\n        type: number\n        default: many\n      flag:\n        type: boolean\n        default: 'TRUE'\n      needed:\n        type: string\n        required: true\n        default: x\n      size:\n        type: number\n        default: 3\n",
+        ),
+        "workflow-call-interface",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "default-does-not-match-input-type", "many"),
+            ("workflow.yml", "default-of-required-input", "x"),
+        ]
+    );
+    assert_eq!(
+        findings[0].message,
+        "default of input \"count\" is not a number, the type the input declares"
+    );
+}
+
+#[test]
+fn reusable_workflow_path_reports_the_schema_store_fixture() {
+    let findings = workflow_findings(
+        include_str!("testdata/triggers_and_calls/reusable-workflow-uses-has-wrong-filetype.yaml"),
+        "reusable-workflow-path",
+    );
+    assert_eq!(
+        texts(&findings),
+        [(
+            "workflow.yml",
+            "reusable-workflow-not-a-yaml-file",
+            "./.github/workflows/somefile.exe"
+        )]
+    );
+}
+
+#[test]
+fn reusable_workflow_path_requires_the_workflows_directory() {
+    let call = |uses: &str| {
+        workflow_findings(
+            &format!("on: push\njobs:\n  call:\n    uses: {uses}\n"),
+            "reusable-workflow-path",
+        )
+    };
+    assert_eq!(
+        texts(&call("owner/repo/workflows/build.yml@v1")),
+        [(
+            "workflow.yml",
+            "reusable-workflow-outside-workflows-directory",
+            "owner/repo/workflows/build.yml@v1"
+        )]
+    );
+    assert_eq!(
+        call("./.github/workflows/nested/build.yml")[0].code,
+        "reusable-workflow-outside-workflows-directory"
+    );
+    assert_eq!(call("owner/repo/.github/workflows/build.yaml@v1"), []);
+    assert_eq!(call("./.github/workflows/build.yml"), []);
+}

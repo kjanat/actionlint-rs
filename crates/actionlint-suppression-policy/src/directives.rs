@@ -1,0 +1,361 @@
+use actionlint_diagnostic::{DiagnosticCode, RuleId};
+use actionlint_project_model::ProjectDocument;
+use actionlint_rule_api::RuleDeclaration;
+use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
+use actionlint_yaml_syntax::{Comment, CommentPlacement};
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SuppressionSelector {
+    WholeRule { rule: RuleId },
+    OneCode { rule: RuleId, code: DiagnosticCode },
+}
+
+impl SuppressionSelector {
+    pub fn rule(&self) -> &RuleId {
+        match self {
+            Self::WholeRule { rule } | Self::OneCode { rule, .. } => rule,
+        }
+    }
+
+    pub fn selects(&self, rule: &RuleId, code: &DiagnosticCode) -> bool {
+        match self {
+            Self::WholeRule { rule: selected } => selected == rule,
+            Self::OneCode {
+                rule: selected,
+                code: selected_code,
+            } => selected == rule && selected_code == code,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            Self::WholeRule { rule } => rule.to_string(),
+            Self::OneCode { rule, code } => format!("{rule}/{code}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DirectivePlacement {
+    SameLine,
+    NextLine,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LineRange {
+    pub first: u32,
+    pub last: u32,
+}
+
+impl LineRange {
+    pub fn overlaps(self, other: Self) -> bool {
+        self.first <= other.last && other.first <= self.last
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuppressionDirective {
+    pub comment: Span,
+    pub placement: DirectivePlacement,
+    pub lines: LineRange,
+    pub selectors: Vec<SuppressionSelector>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DirectiveDefect {
+    EmptyReason,
+    UnclosedBracket,
+    TextAfterBracket {
+        text: String,
+    },
+    UnknownCommand {
+        command: String,
+    },
+    SameLineFormAloneOnLine {
+        command: String,
+    },
+    NextLineFormAfterContent {
+        command: String,
+    },
+    NextLineFormBeforeNoDeclaration {
+        command: String,
+    },
+    NoSelector,
+    UnknownRule {
+        name: String,
+        closest: Option<RuleId>,
+    },
+    UnknownCode {
+        rule: RuleId,
+        code: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidDirective {
+    pub comment: Span,
+    pub defect: DirectiveDefect,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DocumentDirectives {
+    pub directives: Vec<SuppressionDirective>,
+    pub invalid: Vec<InvalidDirective>,
+}
+
+const SAME_LINE_COMMANDS: [&str; 3] = ["actionlint:ignore", "actionlint-ignore", "ignore"];
+const NEXT_LINE_COMMANDS: [&str; 3] = [
+    "actionlint:ignore-next-line",
+    "actionlint-ignore-next-line",
+    "ignore-next-line",
+];
+const BARE_COMMAND: &str = "ignore";
+const BRACKET_PREFIX: &str = "ignore[";
+const REASON_SEPARATOR: &str = " -- ";
+
+// The directive grammar follows ParseInlineSuppressions in upstream/actionlint internal/results/suppression/inline.go:67 and its documentation in upstream/actionlint docs/config.md:600.
+pub fn directives_of(document: &ProjectDocument, rules: &[RuleDeclaration]) -> DocumentDirectives {
+    let mut found = DocumentDirectives::default();
+    let layout = document.layout();
+    for comment in &layout.comments {
+        let Some(text) = document.source().slice(comment.text_span).map(str::trim) else {
+            continue;
+        };
+        if !looks_like_directive(text) || reads_as_prose(text, rules) {
+            continue;
+        }
+        match parse_directive(document, comment, text, rules) {
+            Ok(directive) => found.directives.push(directive),
+            Err(defect) => found.invalid.push(InvalidDirective {
+                comment: comment.span,
+                defect,
+            }),
+        }
+    }
+    found
+}
+
+fn first_word(text: &str) -> &str {
+    text.split([' ', '\t', '[']).next().unwrap_or(text)
+}
+
+fn looks_like_directive(text: &str) -> bool {
+    let word = first_word(text);
+    text.starts_with("actionlint:")
+        || text.starts_with("actionlint-ignore")
+        || word == BARE_COMMAND
+        || word == "ignore-next-line"
+}
+
+fn reads_as_prose(text: &str, rules: &[RuleDeclaration]) -> bool {
+    let mut words = text.split_whitespace();
+    if words.next() != Some(BARE_COMMAND) {
+        return false;
+    }
+    let Some(selector) = words.next() else {
+        return true;
+    };
+    let first = selector.split(',').next().unwrap_or(selector);
+    !matches!(
+        parse_selector(first, rules),
+        Ok(_) | Err(DirectiveDefect::UnknownCode { .. })
+    )
+}
+
+fn parse_directive(
+    document: &ProjectDocument,
+    comment: &Comment,
+    text: &str,
+    rules: &[RuleDeclaration],
+) -> Result<SuppressionDirective, DirectiveDefect> {
+    let (declaration, reason) = match text.split_once(REASON_SEPARATOR) {
+        Some((declaration, reason)) => (declaration, Some(reason.trim())),
+        None => match text.strip_suffix(" --") {
+            Some(declaration) => (declaration, Some("")),
+            None => (text, None),
+        },
+    };
+    if reason == Some("") {
+        return Err(DirectiveDefect::EmptyReason);
+    }
+    let (command, selectors) = if let Some(inside) = declaration.strip_prefix(BRACKET_PREFIX) {
+        let Some((content, after)) = inside.split_once(']') else {
+            return Err(DirectiveDefect::UnclosedBracket);
+        };
+        if content.contains('[') {
+            return Err(DirectiveDefect::UnclosedBracket);
+        }
+        if !after.trim().is_empty() {
+            return Err(DirectiveDefect::TextAfterBracket {
+                text: after.trim().to_owned(),
+            });
+        }
+        (BARE_COMMAND, content)
+    } else {
+        declaration
+            .split_once([' ', '\t'])
+            .unwrap_or((declaration, ""))
+    };
+    let placement = if SAME_LINE_COMMANDS.contains(&command) {
+        DirectivePlacement::SameLine
+    } else if NEXT_LINE_COMMANDS.contains(&command) {
+        DirectivePlacement::NextLine
+    } else {
+        return Err(DirectiveDefect::UnknownCommand {
+            command: command.to_owned(),
+        });
+    };
+    let target = match (placement, comment.placement) {
+        (DirectivePlacement::SameLine, CommentPlacement::TrailingContent) => comment.one_based_line,
+        (DirectivePlacement::SameLine, CommentPlacement::AloneOnLine) => {
+            return Err(DirectiveDefect::SameLineFormAloneOnLine {
+                command: command.to_owned(),
+            });
+        }
+        (DirectivePlacement::NextLine, CommentPlacement::TrailingContent) => {
+            return Err(DirectiveDefect::NextLineFormAfterContent {
+                command: command.to_owned(),
+            });
+        }
+        (DirectivePlacement::NextLine, CommentPlacement::AloneOnLine) => {
+            let next = comment.one_based_line.saturating_add(1);
+            if !line_holds_declaration(document, next) {
+                return Err(DirectiveDefect::NextLineFormBeforeNoDeclaration {
+                    command: command.to_owned(),
+                });
+            }
+            next
+        }
+    };
+    let mut parsed: Vec<SuppressionSelector> = Vec::new();
+    for group in selectors.split(',') {
+        let names: Vec<&str> = group.split_whitespace().collect();
+        if names.is_empty() {
+            return Err(DirectiveDefect::NoSelector);
+        }
+        for name in names {
+            let selector = parse_selector(name, rules)?;
+            if !parsed.contains(&selector) {
+                parsed.push(selector);
+            }
+        }
+    }
+    Ok(SuppressionDirective {
+        comment: comment.span,
+        placement,
+        lines: lines_covered_from(document, target),
+        selectors: parsed,
+        reason: reason.map(str::to_owned),
+    })
+}
+
+fn parse_selector(
+    name: &str,
+    rules: &[RuleDeclaration],
+) -> Result<SuppressionSelector, DirectiveDefect> {
+    let declared = |rule: &str| {
+        rules
+            .iter()
+            .find(|declaration| declaration.metadata.id == rule)
+    };
+    if let Some(declaration) = declared(name) {
+        return RuleId::new(declaration.metadata.id)
+            .map(|rule| SuppressionSelector::WholeRule { rule })
+            .map_err(|_| unknown_rule(name, rules));
+    }
+    if let Some((rule_name, code_name)) = name.split_once('/')
+        && let Some(declaration) = declared(rule_name)
+    {
+        let rule = RuleId::new(declaration.metadata.id).map_err(|_| unknown_rule(name, rules))?;
+        let declares_code = declaration
+            .metadata
+            .codes
+            .iter()
+            .any(|code| code.name == code_name);
+        return match DiagnosticCode::new(code_name) {
+            Ok(code) if declares_code => Ok(SuppressionSelector::OneCode { rule, code }),
+            Ok(_) | Err(_) => Err(DirectiveDefect::UnknownCode {
+                rule,
+                code: code_name.to_owned(),
+            }),
+        };
+    }
+    Err(unknown_rule(name, rules))
+}
+
+fn unknown_rule(name: &str, rules: &[RuleDeclaration]) -> DirectiveDefect {
+    let rule_part = name.split('/').next().unwrap_or(name);
+    let closest = rules
+        .iter()
+        .map(|declaration| {
+            (
+                edit_distance(rule_part, declaration.metadata.id),
+                declaration.metadata.id,
+            )
+        })
+        .filter(|(distance, _)| *distance <= 2)
+        .min()
+        .and_then(|(_, id)| RuleId::new(id).ok());
+    DirectiveDefect::UnknownRule {
+        name: rule_part.to_owned(),
+        closest,
+    }
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_character) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_character) in right.iter().enumerate() {
+            let substitution = previous[column] + usize::from(left_character != *right_character);
+            let deletion = previous[column + 1] + 1;
+            let insertion = current[column] + 1;
+            current.push(substitution.min(deletion).min(insertion));
+        }
+        previous = current;
+    }
+    previous[right.len()]
+}
+
+fn line_holds_declaration(document: &ProjectDocument, one_based_line: u32) -> bool {
+    let source = document.source();
+    let Some(text) = source
+        .line_span(one_based_line)
+        .and_then(|span| source.slice(span))
+    else {
+        return false;
+    };
+    let content = text.trim();
+    !content.is_empty() && !content.starts_with('#')
+}
+
+pub(crate) fn line_of(document: &ProjectDocument, offset: ByteOffset) -> u32 {
+    document
+        .source()
+        .line_column(offset, ColumnUnit::Utf8Bytes)
+        .map_or(0, |position: LineColumn| position.one_based_line)
+}
+
+fn lines_covered_from(document: &ProjectDocument, target: u32) -> LineRange {
+    let last = document
+        .layout()
+        .multi_line_scalars
+        .iter()
+        .filter(|scalar| line_of(document, scalar.start()) == target)
+        .filter_map(|scalar| {
+            let text = document.source().slice(*scalar)?;
+            let content_end = u32::try_from(text.trim_end().len()).ok()?;
+            Some(line_of(
+                document,
+                ByteOffset::new(scalar.start().to_u32().checked_add(content_end)?),
+            ))
+        })
+        .max()
+        .unwrap_or(target);
+    LineRange {
+        first: target,
+        last: last.max(target),
+    }
+}

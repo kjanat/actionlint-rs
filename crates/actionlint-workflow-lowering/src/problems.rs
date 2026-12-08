@@ -1,8 +1,5 @@
-use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{
-    MappingPosition, PermissionScope, TriggerFilterKind, UnknownUsesReason,
-};
+use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
 
 use crate::dialects::{DialectViolation, DocumentKind};
 
@@ -57,10 +54,6 @@ pub enum LoweringProblemKind {
     },
     InvalidUsesReference {
         reason: UnknownUsesReason,
-    },
-    InvalidFilterPattern {
-        filter: TriggerFilterKind,
-        problem: FilterPatternProblemKind,
     },
     ContainerImageNeitherDockerfileNorRegistry,
     DialectViolation {

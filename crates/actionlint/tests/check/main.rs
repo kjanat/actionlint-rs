@@ -247,10 +247,35 @@ fn check_errors_describe_their_cause() {
 }
 
 #[test]
+fn check_applies_the_suppression_policy() {
+    let file_system = InMemoryFileSystem::new().with_file(
+        "policy/.github/workflows/ci.yml",
+        "on: push\njobs:\n  my.job: # ignore[job-id] -- kept for the deployment dashboard\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo # ignore[shell-name]\n",
+    );
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("policy")],
+    )
+    .unwrap();
+    let reported: Vec<(&str, &str)> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.code().as_str()))
+        .collect();
+    assert_eq!(
+        reported,
+        [("unused-suppression", "unused-suppression-selector")]
+    );
+}
+
+#[test]
 fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
     let file_system = InMemoryFileSystem::new()
         .with_file("clean/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
-        .with_file("warning/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n");
+        .with_file("warning/.github/workflows/ci.yml", "on:\n  push:\n    types: [created]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
     let clean = check_paths(
         &file_system,
         &OutsideGit,

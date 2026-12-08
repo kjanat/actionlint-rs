@@ -3,15 +3,15 @@ use std::error::Error;
 use std::fmt;
 
 use actionlint_diagnostic::Completeness;
-use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
+use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{DocumentKind, lower_action_manifest, lower_workflow};
 use actionlint_workflow_model::Document;
-use actionlint_yaml_syntax::{OmissionReason, parse_yaml};
+use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
 
 use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
 use crate::documents::{
-    DocumentId, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
+    DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
 use crate::repository_files::RepositoryFileMode;
 use crate::unavailable_references::UnavailableReference;
@@ -292,7 +292,17 @@ fn parse_and_lower(
             .combined_with(Completeness::incomplete(
                 "the source holds no YAML document",
             ));
-        return ProjectDocument::new(source, kind, role, origin, None, problems);
+        let layout = DocumentLayout {
+            comments: stream.comments.clone(),
+            multi_line_scalars: Vec::new(),
+        };
+        return ProjectDocument::new(source, kind, role, origin, None, problems, layout);
+    };
+    let mut multi_line_scalars = Vec::new();
+    collect_multi_line_scalars(&source, &yaml_document.root, &mut multi_line_scalars);
+    let layout = DocumentLayout {
+        comments: stream.comments.clone(),
+        multi_line_scalars,
     };
     let template = read_template_tree(yaml_document);
     problems.template_problems = template.problems.clone();
@@ -308,5 +318,30 @@ fn parse_and_lower(
             lowered.value.map(Document::ActionManifestFile)
         }
     };
-    ProjectDocument::new(source, kind, role, origin, model, problems)
+    ProjectDocument::new(source, kind, role, origin, model, problems, layout)
+}
+
+fn collect_multi_line_scalars(source: &SourceText, node: &Node, spans: &mut Vec<Span>) {
+    match &node.kind {
+        NodeKind::Scalar(_) => {
+            if source
+                .slice(node.span)
+                .is_some_and(|text| text.contains('\n'))
+            {
+                spans.push(node.span);
+            }
+        }
+        NodeKind::Sequence(sequence) => {
+            for item in &sequence.items {
+                collect_multi_line_scalars(source, item, spans);
+            }
+        }
+        NodeKind::Mapping(mapping) => {
+            for entry in &mapping.entries {
+                collect_multi_line_scalars(source, &entry.key, spans);
+                collect_multi_line_scalars(source, &entry.value, spans);
+            }
+        }
+        NodeKind::Alias(_) | NodeKind::Omitted(_) => {}
+    }
 }

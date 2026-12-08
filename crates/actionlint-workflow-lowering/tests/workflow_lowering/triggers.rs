@@ -192,23 +192,6 @@ jobs: {}
         problem_texts(&fixture, &lowered),
         [
             (
-                "a",
-                LoweringProblemKind::InvalidFilterPattern {
-                    filter: TriggerFilterKind::Branches,
-                    problem: FilterPatternProblemKind::ReversedRange {
-                        first: 'z',
-                        last: 'a'
-                    },
-                }
-            ),
-            (
-                "'${{ ''x[]'' }}'",
-                LoweringProblemKind::InvalidFilterPattern {
-                    filter: TriggerFilterKind::Branches,
-                    problem: FilterPatternProblemKind::EmptyCharacterClass,
-                }
-            ),
-            (
                 "\"${{ github.ref }}\"",
                 LoweringProblemKind::ExpressionNotAllowed {
                     usage: ExpressionUsage::Value
@@ -219,13 +202,6 @@ jobs: {}
                 LoweringProblemKind::WrongValueShape {
                     expected: &[ExpectedShape::String, ExpectedShape::Sequence],
                     found: FoundShape::Mapping,
-                }
-            ),
-            (
-                "\\x41..\\t",
-                LoweringProblemKind::InvalidFilterPattern {
-                    filter: TriggerFilterKind::Paths,
-                    problem: FilterPatternProblemKind::LeadingOrTrailingSpace,
                 }
             ),
         ]
@@ -239,9 +215,39 @@ jobs: {}
     let merged = &configuration.activity_types.as_ref().unwrap().types[1];
     assert_eq!(merged.activity_type, None);
     assert_eq!(fixture.slice(merged.text.span), "merged");
+    let problem_texts_of =
+        |filter: usize, pattern: usize| -> Vec<(&str, FilterPatternProblemKind)> {
+            match &configuration.filters[filter].patterns[pattern].pattern {
+                ParsedFilterPattern::Invalid { problems } => problems
+                    .iter()
+                    .map(|problem| (fixture.slice(problem.span), problem.value))
+                    .collect(),
+                ParsedFilterPattern::Parsed(_) | ParsedFilterPattern::NotParsed => Vec::new(),
+            }
+        };
     assert_eq!(
-        configuration.filters[0].patterns[0].pattern,
-        ParsedFilterPattern::Invalid
+        problem_texts_of(0, 0),
+        [(
+            "a",
+            FilterPatternProblemKind::ReversedRange {
+                first: 'z',
+                last: 'a'
+            }
+        )]
+    );
+    assert_eq!(
+        problem_texts_of(0, 1),
+        [(
+            "'${{ ''x[]'' }}'",
+            FilterPatternProblemKind::EmptyCharacterClass
+        )]
+    );
+    assert_eq!(
+        problem_texts_of(1, 0),
+        [(
+            "\\x41..\\t",
+            FilterPatternProblemKind::LeadingOrTrailingSpace
+        )]
     );
     assert_eq!(
         fixture.slice(configuration.filters[0].kind.span),

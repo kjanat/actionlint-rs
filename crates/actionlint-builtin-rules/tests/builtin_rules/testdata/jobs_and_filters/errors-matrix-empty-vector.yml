@@ -1,0 +1,10 @@
+on: push
+jobs:
+  empty-vector:
+    strategy:
+      matrix:
+        os: []
+        version: [10, 12]
+    runs-on: macos-latest
+    steps:
+      - run: echo hi

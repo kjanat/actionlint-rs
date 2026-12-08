@@ -18,7 +18,9 @@ pub use crate::dialects::{
     ACTION_MANIFEST_DIALECT, DialectViolation, DocumentKind, Evidence, FILE_DIALECTS, FileDialect,
     KeyCaseRule, Observed, Support, WORKFLOW_DIALECT, file_dialect,
 };
-pub use crate::execution_settings::permission_levels_of;
+pub use crate::execution_settings::{
+    PERMISSION_SCOPES, permission_levels_of, permission_scope_name,
+};
 pub use crate::key_table::{
     activity_types_of, configuration_keys_of, recognised_keys, required_keys,
 };

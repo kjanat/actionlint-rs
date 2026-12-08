@@ -1,0 +1,20 @@
+on: push
+jobs:
+  one:
+    needs: two
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+
+  three:
+    needs:
+      - four
+      - five
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+
+  six:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello

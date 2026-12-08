@@ -3,7 +3,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
-    ContextAvailability, ExpressionCall, ExpressionReference, ExpressionSyntax,
+    ConcurrencyGroup, ContainerImage, ContextAvailability, ExpressionCall, ExpressionReference,
+    ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, Permissions, ReusableWorkflowPath,
+    RunnerLabel, StepId, WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
@@ -25,14 +27,16 @@ pub enum PipelineStage {
     TemplateReading,
     Lowering,
     ExpressionRules,
+    LoadTimeRules,
 }
 
 impl PipelineStage {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::YamlSyntax,
         Self::TemplateReading,
         Self::Lowering,
         Self::ExpressionRules,
+        Self::LoadTimeRules,
     ];
 
     fn name(self) -> &'static str {
@@ -41,6 +45,7 @@ impl PipelineStage {
             Self::TemplateReading => "template-reading",
             Self::Lowering => "lowering",
             Self::ExpressionRules => "expression-rules",
+            Self::LoadTimeRules => "load-time-rules",
         }
     }
 }
@@ -62,15 +67,55 @@ const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 7] = [
     ("context-availability", "unavailable-function"),
 ];
 
-fn expression_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
+// Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
+const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 22] = [
+    ("job-id", "invalid-job-id"),
+    ("job-id", "reserved-job-id-prefix"),
+    ("step-id", "invalid-step-id"),
+    ("step-id", "reserved-step-id-prefix"),
+    ("step-id", "duplicate-step-id"),
+    ("job-needs", "needs-unknown-job"),
+    ("job-needs", "needs-dependency-cycle"),
+    ("job-needs", "needs-job-that-never-starts"),
+    ("workflow-entry-job", "no-job-without-needs"),
+    ("matrix", "empty-matrix-vector"),
+    ("matrix", "matrix-without-vector"),
+    ("matrix", "empty-matrix-include-entry"),
+    ("matrix", "empty-matrix-exclude-entry"),
+    ("matrix", "unknown-matrix-exclude-key"),
+    ("container-image", "service-container-without-image"),
+    ("container-image", "empty-image-after-docker-prefix"),
+    ("runner-label", "invalid-runner-group-name"),
+    (
+        "reusable-workflow-path",
+        "reusable-workflow-not-a-yaml-file",
+    ),
+    ("glob", "invalid-filter-pattern"),
+    ("concurrency-group", "concurrency-group-too-long"),
+    ("permissions", "invalid-permission-level"),
+    ("permissions", "unknown-permission-scope"),
+];
+
+fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
     RuleSet::new()
         .with_rule(ExpressionSyntax)?
         .with_rule(ExpressionReference)?
         .with_rule(ExpressionCall)?
-        .with_rule(ContextAvailability)
+        .with_rule(ContextAvailability)?
+        .with_rule(JobId)?
+        .with_rule(StepId)?
+        .with_rule(JobNeedsCheck)?
+        .with_rule(WorkflowEntryJob)?
+        .with_rule(Matrix)?
+        .with_rule(ContainerImage)?
+        .with_rule(RunnerLabel)?
+        .with_rule(ReusableWorkflowPath)?
+        .with_rule(Glob)?
+        .with_rule(ConcurrencyGroup)?
+        .with_rule(Permissions)
 }
 
-fn rejecting_expression_rule_problems(
+fn rejecting_rule_problems(
     input_kind: InputKind,
     source: &SourceText,
     rules: &RuleSet,
@@ -96,16 +141,20 @@ fn rejecting_expression_rule_problems(
     analyze(&builder.build(), rules)
         .diagnostics
         .iter()
-        .filter(|diagnostic| {
-            EXPRESSION_PROBLEMS_REJECTED_ON_LOAD
-                .contains(&(diagnostic.rule().as_str(), diagnostic.code().as_str()))
-        })
-        .map(|diagnostic| {
-            RejectingProblem::new(
-                PipelineStage::ExpressionRules,
+        .filter_map(|diagnostic| {
+            let problem = (diagnostic.rule().as_str(), diagnostic.code().as_str());
+            let stage = if EXPRESSION_PROBLEMS_REJECTED_ON_LOAD.contains(&problem) {
+                PipelineStage::ExpressionRules
+            } else if RULE_PROBLEMS_REJECTED_ON_LOAD.contains(&problem) {
+                PipelineStage::LoadTimeRules
+            } else {
+                return None;
+            };
+            Some(RejectingProblem::new(
+                stage,
                 &format!("{}/{}", diagnostic.rule(), diagnostic.code()),
                 diagnostic.origin().span,
-            )
+            ))
         })
         .collect()
 }
@@ -348,7 +397,6 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
         LoweringProblemKind::DuplicateKey { .. } => rejecting("duplicate-key"),
         LoweringProblemKind::DisallowedValue { .. } => rejecting("disallowed-value"),
         LoweringProblemKind::InvalidUsesReference { .. } => rejecting("invalid-uses-reference"),
-        LoweringProblemKind::InvalidFilterPattern { .. } => rejecting("invalid-filter-pattern"),
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
             rejecting("container-image-neither-dockerfile-nor-registry")
         }
@@ -411,15 +459,11 @@ pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, RustVer
         case.input.as_str(),
     )
     .map_err(RustVerdictError::SourceTextTooLarge)?;
-    let rules = expression_rule_set().map_err(RustVerdictError::InvalidRuleDeclaration)?;
+    let rules = load_time_rule_set().map_err(RustVerdictError::InvalidRuleDeclaration)?;
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let mut counted: Vec<ObservedProblem> = rejecting_problems(case.input_kind, &source)
             .into_iter()
-            .chain(rejecting_expression_rule_problems(
-                case.input_kind,
-                &source,
-                &rules,
-            ))
+            .chain(rejecting_rule_problems(case.input_kind, &source, &rules))
             .filter(|problem| counts_under_contract(problem, &case.contract, &source))
             .map(|problem| problem.observed)
             .collect();

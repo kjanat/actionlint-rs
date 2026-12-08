@@ -1,0 +1,58 @@
+use actionlint_diagnostic::Severity;
+use actionlint_rule_api::{
+    EnvironmentBlock, EnvironmentBlockView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
+
+use crate::identifier_validation::character_name;
+
+pub struct EnvironmentVariableNames;
+
+pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode {
+    name: "invalid-environment-variable-name",
+    default_severity: Severity::Error,
+};
+
+// The rejected characters follow environmentNameDiagnostics in upstream/actionlint internal/checking/rules/correctness/env-var.go:59.
+const REJECTED_CHARACTERS: [char; 4] = ['&', '=', ' ', '\t'];
+
+impl Rule for EnvironmentVariableNames {
+    type Subject = EnvironmentBlock;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "env-var",
+        description: "Report environment variable names that contain \"&\", \"=\" or whitespace",
+        codes: &[&INVALID_ENVIRONMENT_VARIABLE_NAME],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &EnvironmentBlockView<'project>,
+        _context: &RuleContext<'project, EnvironmentBlock>,
+        report: &mut Reporter,
+    ) {
+        let Templated::Literal(variables) = subject.variables else {
+            return;
+        };
+        for entry in &variables.value.entries {
+            let TemplatedMappingEntry::Named { name, .. } = entry else {
+                continue;
+            };
+            if let Some(character) = name
+                .value
+                .chars()
+                .find(|character| REJECTED_CHARACTERS.contains(character))
+            {
+                report.report(
+                    &INVALID_ENVIRONMENT_VARIABLE_NAME,
+                    name.span,
+                    format!(
+                        "environment variable name \"{}\" contains {}; a name cannot contain \"&\", \"=\", U+0020 or U+0009",
+                        name.value,
+                        character_name(character)
+                    ),
+                );
+            }
+        }
+    }
+}

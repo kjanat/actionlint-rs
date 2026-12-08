@@ -27,6 +27,7 @@ actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
 actionlint-script-analysis             = { path = "crates/actionlint-script-analysis" }
 actionlint-semantic-facts              = { path = "crates/actionlint-semantic-facts" }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
+actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
 actionlint-template-tree               = { path = "crates/actionlint-template-tree" }
 actionlint-workflow-lowering           = { path = "crates/actionlint-workflow-lowering" }
 actionlint-workflow-model              = { path = "crates/actionlint-workflow-model" }

@@ -1,0 +1,582 @@
+use std::collections::BTreeMap;
+
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId, Severity,
+};
+use actionlint_glob_matching::{
+    FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
+};
+use actionlint_project_model::{
+    DocumentOrigin, Project, ProjectDocument, step_sequences_of, steps_in_sequence,
+};
+use actionlint_rule_api::RuleDeclaration;
+use actionlint_source_text::Span;
+use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
+
+use crate::directives::{
+    DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
+    directives_of, line_of,
+};
+
+pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
+pub const UNUSED_SUPPRESSION_RULE: &str = "unused-suppression";
+pub const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
+
+const INVALID_SUPPRESSION_DIRECTIVE: &str = "invalid-suppression-directive";
+const UNUSED_SUPPRESSION_SELECTOR: &str = "unused-suppression-selector";
+const UNUSED_CONFIGURED_IGNORE: &str = "unused-configured-ignore";
+const FORBIDDEN_SUPPRESSION: &str = "forbidden-suppression";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RuleState {
+    Enabled,
+    Disabled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RuleEnablement {
+    states: BTreeMap<RuleId, RuleState>,
+}
+
+impl RuleEnablement {
+    pub fn every_rule_enabled() -> Self {
+        Self::default()
+    }
+
+    pub fn with_state(mut self, rule: RuleId, state: RuleState) -> Self {
+        self.states.insert(rule, state);
+        self
+    }
+
+    pub fn state_of(&self, rule: &RuleId) -> RuleState {
+        self.states.get(rule).copied().unwrap_or(RuleState::Enabled)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForbiddenRules {
+    EveryRule,
+    ListedRules(Vec<RuleId>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ForbiddenSuppressionReporting {
+    ReportSuppressionAndKeepFinding,
+    ReportSuppressionAndSuppressFinding,
+    KeepFindingWithoutReport,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum SuppressionPermission {
+    #[default]
+    Allowed,
+    Forbidden {
+        rules: ForbiddenRules,
+        reporting: ForbiddenSuppressionReporting,
+    },
+}
+
+impl SuppressionPermission {
+    fn forbids(&self, rule: &RuleId) -> Option<ForbiddenSuppressionReporting> {
+        match self {
+            Self::Allowed => None,
+            Self::Forbidden {
+                rules: ForbiddenRules::EveryRule,
+                reporting,
+            } => Some(*reporting),
+            Self::Forbidden {
+                rules: ForbiddenRules::ListedRules(rules),
+                reporting,
+            } => rules.contains(rule).then_some(*reporting),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileSelector {
+    text: String,
+    pattern: FilterPattern,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgnoreLocation {
+    file: Option<FileSelector>,
+    job: Option<String>,
+    step: Option<String>,
+    uses: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IgnoreLocationDefect {
+    NoSelector,
+    InvalidFilePattern(FilterPatternProblems),
+}
+
+impl IgnoreLocation {
+    pub fn new(
+        file: Option<&str>,
+        job: Option<&str>,
+        step: Option<&str>,
+        uses: Option<&str>,
+    ) -> Result<Self, IgnoreLocationDefect> {
+        if file.is_none() && job.is_none() && step.is_none() && uses.is_none() {
+            return Err(IgnoreLocationDefect::NoSelector);
+        }
+        let file = file
+            .map(|text| {
+                parse_filter_pattern(text, FilterPatternKind::RepositoryFilePath)
+                    .map(|pattern| FileSelector {
+                        text: text.to_owned(),
+                        pattern,
+                    })
+                    .map_err(IgnoreLocationDefect::InvalidFilePattern)
+            })
+            .transpose()?;
+        Ok(Self {
+            file,
+            job: job.map(str::to_owned),
+            step: step.map(str::to_owned),
+            uses: uses.map(str::to_owned),
+        })
+    }
+
+    fn describe(&self) -> String {
+        [
+            self.file
+                .as_ref()
+                .map(|file| format!("file \"{}\"", file.text)),
+            self.job.as_ref().map(|job| format!("job \"{job}\"")),
+            self.step.as_ref().map(|step| format!("step \"{step}\"")),
+            self.uses.as_ref().map(|uses| format!("uses \"{uses}\"")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfiguredIgnore {
+    pub declared_at: Location,
+    pub selector: SuppressionSelector,
+    pub location: IgnoreLocation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SuppressionPolicy {
+    pub enablement: RuleEnablement,
+    pub configured_ignores: Vec<ConfiguredIgnore>,
+    pub permission: SuppressionPermission,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SuppressionSource {
+    InlineDirective { comment: Location },
+    ConfiguredIgnore { declared_at: Location },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuppressedDiagnostic {
+    pub diagnostic: Diagnostic,
+    pub suppression: SuppressionSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PolicyOutcome {
+    pub diagnostics: Vec<Diagnostic>,
+    pub suppressed: Vec<SuppressedDiagnostic>,
+}
+
+struct DirectiveUse<'project> {
+    document: &'project ProjectDocument,
+    directive: SuppressionDirective,
+    matches_per_selector: Vec<usize>,
+}
+
+enum Decision {
+    Keep,
+    Suppress(SuppressionSource),
+}
+
+pub fn apply_policy(
+    project: &Project,
+    rules: &[RuleDeclaration],
+    diagnostics: Vec<Diagnostic>,
+    policy: &SuppressionPolicy,
+) -> Result<PolicyOutcome, InvalidIdentifier> {
+    let identifiers = PolicyIdentifiers::new()?;
+    let mut outcome = PolicyOutcome::default();
+    let mut directives: Vec<DirectiveUse<'_>> = Vec::new();
+    for document in project
+        .documents()
+        .iter()
+        .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
+    {
+        let found = directives_of(document, rules);
+        for invalid in found.invalid {
+            outcome.diagnostics.push(Diagnostic::new(
+                identifiers.inline_suppression.clone(),
+                identifiers.invalid_suppression_directive.clone(),
+                Severity::Error,
+                location_in(document, invalid.comment),
+                defect_message(&invalid.defect),
+            ));
+        }
+        directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
+            document,
+            matches_per_selector: vec![0; directive.selectors.len()],
+            directive,
+        }));
+    }
+    let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
+    for diagnostic in diagnostics {
+        if policy.enablement.state_of(diagnostic.rule()) == RuleState::Disabled {
+            continue;
+        }
+        match decide(
+            project,
+            &diagnostic,
+            policy,
+            &mut directives,
+            &mut configured_matches,
+        ) {
+            Decision::Keep => outcome.diagnostics.push(diagnostic),
+            Decision::Suppress(suppression) => outcome.suppressed.push(SuppressedDiagnostic {
+                diagnostic,
+                suppression,
+            }),
+        }
+    }
+    for directive_use in &directives {
+        report_directive_use(
+            directive_use,
+            policy,
+            &identifiers,
+            &mut outcome.diagnostics,
+        );
+    }
+    for (ignore, matches) in policy.configured_ignores.iter().zip(&configured_matches) {
+        report_configured_ignore(
+            ignore,
+            *matches,
+            policy,
+            &identifiers,
+            &mut outcome.diagnostics,
+        );
+    }
+    outcome.diagnostics.sort_by(|left, right| {
+        (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
+            right.origin(),
+            right.rule(),
+            right.code(),
+            right.message(),
+        ))
+    });
+    Ok(outcome)
+}
+
+fn decide(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    policy: &SuppressionPolicy,
+    directives: &mut [DirectiveUse<'_>],
+    configured_matches: &mut [usize],
+) -> Decision {
+    let rule = diagnostic.rule();
+    let suppressible = match policy.permission.forbids(rule) {
+        None | Some(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding) => true,
+        Some(
+            ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
+            | ForbiddenSuppressionReporting::KeepFindingWithoutReport,
+        ) => false,
+    };
+    let origin = diagnostic.origin();
+    let document = project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == origin.source);
+    let mut decision = Decision::Keep;
+    if let Some(document) = document {
+        let lines = LineRange {
+            first: line_of(document, origin.span.start()),
+            last: line_of(document, origin.span.end()),
+        };
+        for directive_use in directives
+            .iter_mut()
+            .filter(|directive_use| directive_use.document.id() == document.id())
+        {
+            if !directive_use.directive.lines.overlaps(lines) {
+                continue;
+            }
+            for (index, selector) in directive_use.directive.selectors.iter().enumerate() {
+                if !selector.selects(rule, diagnostic.code()) {
+                    continue;
+                }
+                if let Some(count) = directive_use.matches_per_selector.get_mut(index) {
+                    *count += 1;
+                }
+                if suppressible && matches!(decision, Decision::Keep) {
+                    decision = Decision::Suppress(SuppressionSource::InlineDirective {
+                        comment: location_in(
+                            directive_use.document,
+                            directive_use.directive.comment,
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    for (ignore, count) in policy
+        .configured_ignores
+        .iter()
+        .zip(configured_matches.iter_mut())
+    {
+        if !ignore.selector.selects(rule, diagnostic.code())
+            || !document
+                .is_some_and(|document| ignore_matches(&ignore.location, document, origin.span))
+        {
+            continue;
+        }
+        *count += 1;
+        if suppressible && matches!(decision, Decision::Keep) {
+            decision = Decision::Suppress(SuppressionSource::ConfiguredIgnore {
+                declared_at: ignore.declared_at,
+            });
+        }
+    }
+    decision
+}
+
+struct EnclosingDeclarations<'project> {
+    job: Option<&'project str>,
+    step_id: Option<&'project str>,
+    step_name: Option<&'project str>,
+    uses: Option<&'project str>,
+}
+
+fn enclosing_declarations(document: &ProjectDocument, span: Span) -> EnclosingDeclarations<'_> {
+    let mut enclosing = EnclosingDeclarations {
+        job: None,
+        step_id: None,
+        step_name: None,
+        uses: None,
+    };
+    let Some(model) = document.model() else {
+        return enclosing;
+    };
+    if let Document::WorkflowFile(workflow) = model {
+        let job = workflow
+            .jobs
+            .iter()
+            .flat_map(|jobs| &jobs.jobs)
+            .find(|job| job.span.contains_span(span) || job.id.span.contains_span(span));
+        if let Some(job) = job {
+            enclosing.job = Some(&job.id.value);
+            if let JobKind::ReusableWorkflowCall(call) = &job.kind {
+                enclosing.uses = call.uses.as_ref().map(|uses| uses.text.value.as_str());
+            }
+        }
+    }
+    let step = step_sequences_of(model)
+        .into_iter()
+        .flat_map(|sequence| steps_in_sequence(sequence.items))
+        .find(|step| step.span.contains_span(span));
+    if let Some(step) = step {
+        enclosing.step_id = step.id.as_ref().map(|id| id.value.as_str());
+        enclosing.step_name = step
+            .name
+            .as_ref()
+            .and_then(Templated::literal)
+            .map(String::as_str);
+        if let StepExecution::UsesAction(uses_step) = &step.execution {
+            enclosing.uses = uses_step.uses.as_ref().map(|uses| uses.text.value.as_str());
+        }
+    }
+    enclosing
+}
+
+fn ignore_matches(location: &IgnoreLocation, document: &ProjectDocument, span: Span) -> bool {
+    if let Some(file) = &location.file
+        && !file.pattern.matches(document.source().name())
+    {
+        return false;
+    }
+    let enclosing = enclosing_declarations(document, span);
+    let job_matches = location
+        .job
+        .as_deref()
+        .is_none_or(|job| enclosing.job == Some(job));
+    let step_matches = location
+        .step
+        .as_deref()
+        .is_none_or(|step| enclosing.step_id == Some(step) || enclosing.step_name == Some(step));
+    let uses_matches = location
+        .uses
+        .as_deref()
+        .is_none_or(|uses| enclosing.uses == Some(uses));
+    job_matches && step_matches && uses_matches
+}
+
+fn report_directive_use(
+    directive_use: &DirectiveUse<'_>,
+    policy: &SuppressionPolicy,
+    identifiers: &PolicyIdentifiers,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let location = location_in(directive_use.document, directive_use.directive.comment);
+    let mut forbidden: Vec<String> = Vec::new();
+    for (selector, matches) in directive_use
+        .directive
+        .selectors
+        .iter()
+        .zip(&directive_use.matches_per_selector)
+    {
+        match policy.permission.forbids(selector.rule()) {
+            Some(
+                ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
+                | ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
+            ) => forbidden.push(selector.text()),
+            Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
+        }
+        let enabled = policy.enablement.state_of(selector.rule()) == RuleState::Enabled;
+        if *matches == 0 && enabled {
+            let line_description = match directive_use.directive.placement {
+                DirectivePlacement::SameLine => "this line",
+                DirectivePlacement::NextLine => "the next line",
+            };
+            diagnostics.push(Diagnostic::new(
+                identifiers.unused_suppression.clone(),
+                identifiers.unused_suppression_selector.clone(),
+                Severity::Information,
+                location,
+                format!(
+                    "suppression of {} matches no diagnostic on {line_description}; remove it",
+                    selector.text()
+                ),
+            ));
+        }
+    }
+    if !forbidden.is_empty() {
+        diagnostics.push(Diagnostic::new(
+            identifiers.forbidden_suppression.clone(),
+            identifiers.forbidden_suppression_code.clone(),
+            Severity::Error,
+            location,
+            format!(
+                "the suppression policy forbids suppressing {}; fix the finding instead",
+                forbidden.join(", ")
+            ),
+        ));
+    }
+}
+
+fn report_configured_ignore(
+    ignore: &ConfiguredIgnore,
+    matches: usize,
+    policy: &SuppressionPolicy,
+    identifiers: &PolicyIdentifiers,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let rule = ignore.selector.rule();
+    match policy.permission.forbids(rule) {
+        Some(
+            ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
+            | ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
+        ) => diagnostics.push(Diagnostic::new(
+            identifiers.forbidden_suppression.clone(),
+            identifiers.forbidden_suppression_code.clone(),
+            Severity::Error,
+            ignore.declared_at,
+            format!(
+                "the suppression policy forbids ignoring {}; fix the finding instead",
+                ignore.selector.text()
+            ),
+        )),
+        Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
+    }
+    if matches == 0 && policy.enablement.state_of(rule) == RuleState::Enabled {
+        diagnostics.push(Diagnostic::new(
+            identifiers.unused_suppression.clone(),
+            identifiers.unused_configured_ignore.clone(),
+            Severity::Information,
+            ignore.declared_at,
+            format!(
+                "ignore of {} for {} matches no diagnostic; remove it",
+                ignore.selector.text(),
+                ignore.location.describe()
+            ),
+        ));
+    }
+}
+
+fn location_in(document: &ProjectDocument, span: Span) -> Location {
+    Location {
+        source: document.source().id(),
+        span,
+    }
+}
+
+struct PolicyIdentifiers {
+    inline_suppression: RuleId,
+    unused_suppression: RuleId,
+    forbidden_suppression: RuleId,
+    invalid_suppression_directive: DiagnosticCode,
+    unused_suppression_selector: DiagnosticCode,
+    unused_configured_ignore: DiagnosticCode,
+    forbidden_suppression_code: DiagnosticCode,
+}
+
+impl PolicyIdentifiers {
+    fn new() -> Result<Self, InvalidIdentifier> {
+        Ok(Self {
+            inline_suppression: RuleId::new(INLINE_SUPPRESSION_RULE)?,
+            unused_suppression: RuleId::new(UNUSED_SUPPRESSION_RULE)?,
+            forbidden_suppression: RuleId::new(FORBIDDEN_SUPPRESSION_RULE)?,
+            invalid_suppression_directive: DiagnosticCode::new(INVALID_SUPPRESSION_DIRECTIVE)?,
+            unused_suppression_selector: DiagnosticCode::new(UNUSED_SUPPRESSION_SELECTOR)?,
+            unused_configured_ignore: DiagnosticCode::new(UNUSED_CONFIGURED_IGNORE)?,
+            forbidden_suppression_code: DiagnosticCode::new(FORBIDDEN_SUPPRESSION)?,
+        })
+    }
+}
+
+fn defect_message(defect: &DirectiveDefect) -> String {
+    match defect {
+        DirectiveDefect::EmptyReason => {
+            "suppression has \" -- \" and no reason after it; write the reason or remove \" --\""
+                .to_owned()
+        }
+        DirectiveDefect::UnclosedBracket => {
+            "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]".to_owned()
+        }
+        DirectiveDefect::TextAfterBracket { text } => {
+            format!("suppression has \"{text}\" after \"]\"; put a reason after \" -- \"")
+        }
+        DirectiveDefect::UnknownCommand { command } => format!(
+            "\"{command}\" is not a suppression directive; write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"
+        ),
+        DirectiveDefect::SameLineFormAloneOnLine { command } => format!(
+            "\"{command}\" suppresses diagnostics on its own line, and this comment is alone on its line; use {command}-next-line before the declaration"
+        ),
+        DirectiveDefect::NextLineFormAfterContent { command } => format!(
+            "\"{command}\" suppresses the next line, so it must be alone on the line before the declaration"
+        ),
+        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => format!(
+            "\"{command}\" is followed by a blank line or a comment, so it suppresses nothing; put it directly before the declaration"
+        ),
+        DirectiveDefect::NoSelector => {
+            "suppression names no rule; name at least one rule, separated by commas or spaces"
+                .to_owned()
+        }
+        DirectiveDefect::UnknownRule { name, closest } => match closest {
+            Some(closest) => format!(
+                "suppression names the unknown rule \"{name}\"; did you mean \"{closest}\"?"
+            ),
+            None => format!("suppression names the unknown rule \"{name}\""),
+        },
+        DirectiveDefect::UnknownCode { rule, code } => {
+            format!("rule \"{rule}\" has no diagnostic code \"{code}\"")
+        }
+    }
+}

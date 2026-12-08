@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+jobs:
+  # Valid
+  _:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  _a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  a__:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+
+  # Invalid
+  __:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  __a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
