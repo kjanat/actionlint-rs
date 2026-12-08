@@ -9,3 +9,6 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 2
+
+[dependencies]
+rshellcheck-core.workspace = true
