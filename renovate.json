@@ -78,6 +78,12 @@
 			"schedule": [
 				"before 6am on monday"
 			]
+		},
+		{
+			"matchPackageNames": [
+				"YamlDotNet.Signed"
+			],
+			"enabled": false
 		}
 	]
 }
