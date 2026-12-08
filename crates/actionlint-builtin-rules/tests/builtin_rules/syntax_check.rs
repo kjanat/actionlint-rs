@@ -1,4 +1,4 @@
-use crate::common::{manifest_findings, texts, workflow_findings};
+use crate::common::{Finding, manifest_findings, texts, workflow_findings};
 
 const RULE: &str = "syntax-check";
 
@@ -97,4 +97,70 @@ fn uses_and_filter_problems_become_diagnostics() {
             .any(|finding| finding.message == "repository reference has no @ref"),
         "{findings:#?}"
     );
+}
+
+fn codes_of(findings: &[Finding]) -> Vec<&str> {
+    findings
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .collect()
+}
+
+#[test]
+fn yaml_syntax_problems_become_diagnostics_at_their_span() {
+    let findings = workflow_findings("on: [push\n", RULE);
+    let unterminated: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.code == "unterminated-flow-collection")
+        .collect();
+    assert_eq!(unterminated.len(), 1, "{findings:#?}");
+    assert_eq!(unterminated[0].text, "[");
+    assert_eq!(unterminated[0].message, "flow collection is never closed");
+}
+
+#[test]
+fn runner_only_yaml_rejections_are_reported_in_action_manifests_alone() {
+    let workflow_text = "on: push\nenv:\n  a: { b: c:d }\n  e: ! f\n";
+    let manifest_text = "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\nbranding:\n  a: { b: c:d }\n  e: ! f\n";
+    let in_workflow = workflow_findings(workflow_text, RULE);
+    assert!(
+        !codes_of(&in_workflow).contains(&"colon-inside-flow-plain-scalar"),
+        "{in_workflow:#?}"
+    );
+    assert!(
+        !codes_of(&in_workflow).contains(&"non-specific-tag"),
+        "{in_workflow:#?}"
+    );
+    let in_manifest = manifest_findings(manifest_text, RULE);
+    assert!(
+        codes_of(&in_manifest).contains(&"colon-inside-flow-plain-scalar"),
+        "{in_manifest:#?}"
+    );
+    assert!(
+        codes_of(&in_manifest).contains(&"non-specific-tag"),
+        "{in_manifest:#?}"
+    );
+}
+
+#[test]
+fn yaml_that_github_accepts_against_the_specification_is_not_reported() {
+    let workflow_text = "on: push\nenv:\n  a: 'b'#c\n";
+    let manifest_text = "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\nbranding:\n  a: 'b'#c\n";
+    for findings in [
+        workflow_findings(workflow_text, RULE),
+        manifest_findings(manifest_text, RULE),
+    ] {
+        assert!(
+            !codes_of(&findings).contains(&"comment-without-preceding-whitespace"),
+            "{findings:#?}"
+        );
+    }
+}
+
+#[test]
+fn anchor_problems_that_github_accepts_are_still_reported() {
+    let findings = workflow_findings("on: push\nenv:\n  a: &x 1\n  b: &x 2\n  c: *x\n", RULE);
+    let codes = codes_of(&findings);
+    assert!(codes.contains(&"duplicate-anchor"), "{findings:#?}");
+    assert!(codes.contains(&"unused-anchor"), "{findings:#?}");
 }

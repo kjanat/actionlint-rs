@@ -4,10 +4,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_diagnostic::Severity;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_yaml_syntax::{
-    Node, NodeKind, ScalarNode, ScalarSourceSegmentOrigin, YamlDocument, parse_yaml,
+    GithubYamlVerdict, Node, NodeKind, ScalarNode, ScalarSourceSegmentOrigin, YamlDocument,
+    YamlSyntaxProblem, parse_yaml,
 };
 use yaml_rust2::parser::{Event, EventReceiver, Parser};
 
@@ -265,7 +265,6 @@ enum Category {
     DocumentCountDiffers,
     ErrorReportedForFileReferenceAccepts,
     NoErrorReportedForFileReferenceRejects,
-    MissingSyntaxTree,
     ParserPanicked,
     ReferencePanicked,
     SourceMapDoesNotCoverDecodedValue,
@@ -280,12 +279,11 @@ impl Category {
             Self::TreeDiffersFromReference => "tree differs from reference",
             Self::DocumentCountDiffers => "document count differs",
             Self::ErrorReportedForFileReferenceAccepts => {
-                "error diagnostic where reference accepts"
+                "rejecting syntax problem where reference accepts"
             }
             Self::NoErrorReportedForFileReferenceRejects => {
-                "no error diagnostic where reference rejects"
+                "no rejecting syntax problem where reference rejects"
             }
-            Self::MissingSyntaxTree => "no syntax tree returned",
             Self::ParserPanicked => "our parser panicked",
             Self::ReferencePanicked => "reference parser panicked",
             Self::SourceMapDoesNotCoverDecodedValue => "source map does not cover decoded value",
@@ -467,34 +465,30 @@ struct FileOutcome {
     reference_accepted: bool,
 }
 
-fn first_error_description(
-    source: &SourceText,
-    diagnostics: &[actionlint_diagnostic::Diagnostic],
-) -> Option<String> {
-    let error_count = diagnostics
+fn first_error_description(source: &SourceText, problems: &[YamlSyntaxProblem]) -> Option<String> {
+    let rejecting_problems: Vec<_> = problems
         .iter()
-        .filter(|diagnostic| diagnostic.severity() == Severity::Error)
-        .count();
-    let first = diagnostics
-        .iter()
-        .find(|diagnostic| diagnostic.severity() == Severity::Error)?;
+        .filter(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
+        .collect();
+    let error_count = rejecting_problems.len();
+    let first = rejecting_problems.first()?;
     let position = source
-        .line_column(first.origin().span.start(), ColumnUnit::UnicodeScalarValues)
+        .line_column(first.span.start(), ColumnUnit::UnicodeScalarValues)
         .map_or_else(
             || "unknown position".to_owned(),
             |position| format!("{}:{}", position.one_based_line, position.one_based_column),
         );
     Some(truncate_for_display(&format!(
-        "{error_count} error(s), first at {position}: {}",
-        first.message()
+        "{error_count} error(s), first at {position}: {:?}",
+        first.kind
     )))
 }
 
 fn examine_file(source: &SourceText) -> FileOutcome {
     let mut outcome = FileOutcome::default();
     let reference = parse_with_reference(source.text());
-    let parsed = match catch_unwind(AssertUnwindSafe(|| parse_yaml(source))) {
-        Ok(parsed) => parsed,
+    let stream = match catch_unwind(AssertUnwindSafe(|| parse_yaml(source))) {
+        Ok(stream) => stream,
         Err(_) => {
             outcome.reference_accepted = matches!(reference, ReferenceOutcome::Accepted(_));
             outcome
@@ -503,22 +497,20 @@ fn examine_file(source: &SourceText) -> FileOutcome {
             return outcome;
         }
     };
-    for diagnostic in &parsed.diagnostics {
+    for problem in &stream.syntax_problems {
         check_span(
             source,
-            diagnostic.origin().span,
-            "diagnostic origin span",
+            problem.span,
+            "syntax problem span",
             &mut outcome.problems,
         );
     }
-    let error_description = first_error_description(source, &parsed.diagnostics);
-    if let Some(stream) = &parsed.value {
-        for comment in &stream.comments {
-            check_span(source, comment.span, "comment span", &mut outcome.problems);
-        }
-        for document in &stream.documents {
-            check_document(source, document, &mut outcome.problems);
-        }
+    let error_description = first_error_description(source, &stream.syntax_problems);
+    for comment in &stream.comments {
+        check_span(source, comment.span, "comment span", &mut outcome.problems);
+    }
+    for document in &stream.documents {
+        check_document(source, document, &mut outcome.problems);
     }
     match reference {
         ReferenceOutcome::Panicked => outcome.problems.push((
@@ -540,17 +532,11 @@ fn examine_file(source: &SourceText) -> FileOutcome {
                     .problems
                     .push((Category::ErrorReportedForFileReferenceAccepts, description));
             }
-            match &parsed.value {
-                None => outcome.problems.push((
-                    Category::MissingSyntaxTree,
-                    "Parsed::value is None".to_owned(),
-                )),
-                Some(stream) => compare_documents(
-                    stream.documents.as_slice(),
-                    &reference_documents,
-                    &mut outcome.problems,
-                ),
-            }
+            compare_documents(
+                stream.documents.as_slice(),
+                &reference_documents,
+                &mut outcome.problems,
+            );
         }
     }
     outcome
@@ -847,8 +833,7 @@ fn inline_documents_with_duplicates_aliases_and_block_scalars_agree() {
 fn spec_conformant_behaviour_where_yaml_rust2_deviates() {
     let with_byte_order_mark =
         SourceText::new(SourceId::new(0), "bom", "\u{feff}a: b\n").expect("small source");
-    let parsed = parse_yaml(&with_byte_order_mark);
-    let stream = parsed.value.expect("stream");
+    let stream = parse_yaml(&with_byte_order_mark);
     assert!(stream.byte_order_mark.is_some());
     let root = &stream.documents[0].root;
     let mapping = root.as_mapping().expect("mapping");
@@ -856,11 +841,11 @@ fn spec_conformant_behaviour_where_yaml_rust2_deviates() {
     assert_eq!(key.value, "a");
 
     let tab_indented = SourceText::new(SourceId::new(0), "tab", "\t- a\n").expect("small source");
-    let parsed = parse_yaml(&tab_indented);
+    let stream = parse_yaml(&tab_indented);
     assert!(
-        parsed
-            .diagnostics
+        stream
+            .syntax_problems
             .iter()
-            .any(|diagnostic| diagnostic.severity() == Severity::Error)
+            .any(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
     );
 }

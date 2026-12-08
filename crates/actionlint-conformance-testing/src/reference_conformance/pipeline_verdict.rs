@@ -279,10 +279,7 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
 }
 
 fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<RejectingProblem> {
-    let parsed = parse_yaml(source);
-    let Some(stream) = parsed.value.as_ref() else {
-        return Vec::new();
-    };
+    let stream = parse_yaml(source);
     let mut problems: Vec<RejectingProblem> = stream
         .syntax_problems
         .iter()

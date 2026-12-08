@@ -11,6 +11,10 @@ use actionlint_workflow_model::{TriggerFilterKind, UnknownUsesReason};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
 use crate::mapping_position_names::mapping_position_name;
+use crate::yaml_syntax_codes;
+use crate::yaml_syntax_problem_wording::{
+    yaml_syntax_problem_is_reported, yaml_syntax_problem_wording,
+};
 
 pub struct SyntaxCheck;
 
@@ -47,7 +51,7 @@ impl Rule for SyntaxCheck {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "syntax-check",
-        description: "Report template and structure problems that GitHub Actions rejects or ignores",
+        description: "Report YAML, template and structure problems that GitHub Actions rejects or ignores",
         codes: &[
             &UNKNOWN_KEY,
             &IGNORED_UNKNOWN_KEY,
@@ -66,6 +70,53 @@ impl Rule for SyntaxCheck {
             &INVALID_TEMPLATE,
             &TEMPLATE_LIMIT_EXCEEDED,
             &INVALID_SCALAR_TAG,
+            &yaml_syntax_codes::UNTERMINATED_QUOTED_SCALAR,
+            &yaml_syntax_codes::INVALID_ESCAPE,
+            &yaml_syntax_codes::TAB_IN_INDENTATION,
+            &yaml_syntax_codes::UNEXPECTED_CHARACTER,
+            &yaml_syntax_codes::MAPPING_VALUE_NOT_ALLOWED,
+            &yaml_syntax_codes::MAPPING_KEY_NOT_ALLOWED,
+            &yaml_syntax_codes::SEQUENCE_ENTRY_NOT_ALLOWED,
+            &yaml_syntax_codes::UNTERMINATED_FLOW_COLLECTION,
+            &yaml_syntax_codes::UNMATCHED_FLOW_COLLECTION_END,
+            &yaml_syntax_codes::MISMATCHED_FLOW_COLLECTION_END,
+            &yaml_syntax_codes::INVALID_BLOCK_SCALAR_HEADER,
+            &yaml_syntax_codes::INVALID_DIRECTIVE,
+            &yaml_syntax_codes::EMPTY_ANCHOR_NAME,
+            &yaml_syntax_codes::EMPTY_ALIAS_NAME,
+            &yaml_syntax_codes::INVALID_TAG,
+            &yaml_syntax_codes::UNTERMINATED_VERBATIM_TAG,
+            &yaml_syntax_codes::BAD_INDENTATION,
+            &yaml_syntax_codes::MISSING_MAPPING_VALUE_INDICATOR,
+            &yaml_syntax_codes::MISSING_SEQUENCE_ENTRY_INDICATOR,
+            &yaml_syntax_codes::MISSING_FLOW_ENTRY_SEPARATOR,
+            &yaml_syntax_codes::UNEXPECTED_TOKEN,
+            &yaml_syntax_codes::CONTENT_AFTER_DOCUMENT_ROOT,
+            &yaml_syntax_codes::UNDEFINED_ALIAS,
+            &yaml_syntax_codes::DUPLICATE_ANCHOR,
+            &yaml_syntax_codes::UNUSED_ANCHOR,
+            &yaml_syntax_codes::ALIAS_WITH_PROPERTIES,
+            &yaml_syntax_codes::DUPLICATE_NODE_PROPERTY,
+            &yaml_syntax_codes::DUPLICATE_YAML_DIRECTIVE,
+            &yaml_syntax_codes::UNSUPPORTED_YAML_VERSION,
+            &yaml_syntax_codes::DIRECTIVE_WITHOUT_DOCUMENT_START,
+            &yaml_syntax_codes::UNDEFINED_TAG_HANDLE,
+            &yaml_syntax_codes::DUPLICATE_TAG_DIRECTIVE,
+            &yaml_syntax_codes::NESTING_DEPTH_LIMIT_EXCEEDED,
+            &yaml_syntax_codes::NODE_COUNT_LIMIT_EXCEEDED,
+            &yaml_syntax_codes::UNKNOWN_DIRECTIVE,
+            &yaml_syntax_codes::NON_SPECIFIC_TAG,
+            &yaml_syntax_codes::COLON_INSIDE_FLOW_PLAIN_SCALAR,
+            &yaml_syntax_codes::UNSUPPORTED_ANCHOR_NAME_CHARACTER,
+            &yaml_syntax_codes::VALUE_INDICATOR_WITHOUT_KEY,
+            &yaml_syntax_codes::DOCUMENT_END_MARKER_BEFORE_ANY_DOCUMENT,
+            &yaml_syntax_codes::MISSING_DOCUMENT_START_MARKER,
+            &yaml_syntax_codes::COMMENT_WITHOUT_PRECEDING_WHITESPACE,
+            &yaml_syntax_codes::ESCAPED_SINGLE_QUOTE_IN_DOUBLE_QUOTED_SCALAR,
+            &yaml_syntax_codes::FLOW_CONTENT_LINE_NOT_INDENTED,
+            &yaml_syntax_codes::PLAIN_SCALAR_DASH_BEFORE_FLOW_INDICATOR,
+            &yaml_syntax_codes::TAG_SUFFIX_CHARACTER_OUTSIDE_THE_YAML_SPECIFICATION,
+            &yaml_syntax_codes::TAG_HANDLE_DECLARED_IN_AN_EARLIER_DOCUMENT,
         ],
     };
 
@@ -76,6 +127,12 @@ impl Rule for SyntaxCheck {
         report: &mut Reporter,
     ) {
         let problems = subject.problems();
+        for problem in &problems.yaml_syntax_problems {
+            if yaml_syntax_problem_is_reported(problem.github_verdict(), subject.kind()) {
+                let (code, message) = yaml_syntax_problem_wording(&problem.kind);
+                report.report(code, problem.span, message);
+            }
+        }
         for problem in &problems.template_problems {
             let (code, message) = template_problem(problem);
             report.report(code, problem.span, message);
@@ -363,7 +420,7 @@ fn filter_name(filter: TriggerFilterKind) -> &'static str {
     }
 }
 
-fn code_point(character: char) -> String {
+pub(crate) fn code_point(character: char) -> String {
     format!("U+{:04X}", u32::from(character))
 }
 

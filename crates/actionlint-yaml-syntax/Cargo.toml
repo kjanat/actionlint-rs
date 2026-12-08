@@ -11,5 +11,4 @@ publish.workspace    = true
 layer = 1
 
 [dependencies]
-actionlint-diagnostic.workspace  = true
 actionlint-source-text.workspace = true

@@ -1,6 +1,5 @@
-use actionlint_diagnostic::Severity;
 use actionlint_source_text::{SourceId, SourceText};
-use actionlint_yaml_syntax::{Node, parse_yaml};
+use actionlint_yaml_syntax::{GithubYamlVerdict, Node, parse_yaml};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GithubVerdict {
@@ -142,11 +141,10 @@ const YAML_SERVICE_PARSER_PROBES_FROM_2026_12_08: [GithubProbe; 15] = [
 
 fn verdict_of_the_yaml_parser(probe: &GithubProbe) -> GithubVerdict {
     let source = SourceText::new(SourceId::new(0), probe.file_name, probe.workflow_text).unwrap();
-    let parsed = parse_yaml(&source);
-    let reports_an_error = parsed
-        .diagnostics
+    let reports_an_error = parse_yaml(&source)
+        .syntax_problems
         .iter()
-        .any(|diagnostic| diagnostic.severity() == Severity::Error);
+        .any(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile);
     if reports_an_error {
         GithubVerdict::RejectedTheWorkflowFile
     } else {
@@ -189,9 +187,8 @@ fn value_of_key<'tree>(mapping: &'tree Node, key: &str) -> &'tree Node {
 fn the_repeated_insert_key_probe_keeps_both_entries() {
     let probe = &PROBES_FROM_2026_12_08[3];
     let source = SourceText::new(SourceId::new(0), probe.file_name, probe.workflow_text).unwrap();
-    let parsed = parse_yaml(&source);
-    assert!(parsed.diagnostics.is_empty());
-    let stream = parsed.value.unwrap();
+    let stream = parse_yaml(&source);
+    assert!(stream.syntax_problems.is_empty());
     let jobs = value_of_key(&stream.documents[0].root, "jobs");
     let environment = value_of_key(value_of_key(jobs, "probe"), "env");
     let entries = &environment.as_mapping().unwrap().entries;

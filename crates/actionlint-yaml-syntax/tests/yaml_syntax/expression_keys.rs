@@ -90,16 +90,10 @@ fn braces_inside_a_flow_sequence_stay_flow_indicators() {
 }
 
 #[test]
-fn typed_problems_match_the_diagnostics() {
-    let (source, stream, diagnostics) = parse("[a, , b]\nx: *missing");
+fn typed_problems_carry_spans_and_kinds() {
+    let (source, stream, _) = parse("[a, , b]\nx: *missing");
     let problems = &stream.syntax_problems;
-    assert_eq!(problems.len(), diagnostics.len());
-    assert!(
-        problems
-            .iter()
-            .zip(&diagnostics)
-            .all(|(problem, diagnostic)| problem.span == diagnostic.origin().span)
-    );
+    assert_eq!(problems.len(), 3);
     assert_eq!(
         problems[0].kind,
         YamlSyntaxProblemKind::UnexpectedToken {
@@ -107,21 +101,28 @@ fn typed_problems_match_the_diagnostics() {
         }
     );
     assert_eq!(slice(&source, problems[0].span), ",");
+    assert_eq!(
+        problems[2].kind,
+        YamlSyntaxProblemKind::UndefinedAlias {
+            name: "missing".to_owned()
+        }
+    );
+    assert_eq!(slice(&source, problems[2].span), "*missing");
 }
 
 #[test]
-fn messages_name_characters_by_code_point() {
-    let (_, _, diagnostics) = parse("a: ]\nb: [c}\nd: @e\n");
-    let messages: Vec<_> = diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.message())
-        .collect();
+fn flow_and_character_problems_carry_the_characters() {
+    let (_, _, problems) = parse("a: ]\nb: [c}\nd: @e\n");
+    let kinds: Vec<_> = problems.into_iter().map(|problem| problem.kind).collect();
     assert_eq!(
-        messages,
+        kinds,
         [
-            "U+005D closes no flow collection",
-            "U+007D closes a flow collection that U+005D should close",
-            "U+0040 cannot start a token here",
+            YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { character: ']' },
+            YamlSyntaxProblemKind::MismatchedFlowCollectionEnd {
+                expected: ']',
+                found: '}'
+            },
+            YamlSyntaxProblemKind::UnexpectedCharacter { character: '@' },
         ]
     );
 }

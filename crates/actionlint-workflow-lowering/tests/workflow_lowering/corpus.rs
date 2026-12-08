@@ -97,7 +97,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         )
         .unwrap();
         let file_length = source.text().len();
-        let stream = parse_yaml(&source).value.unwrap();
+        let stream = parse_yaml(&source);
         let manifest = is_action_manifest(path);
         manifests += usize::from(manifest);
         let mut problems = Vec::new();

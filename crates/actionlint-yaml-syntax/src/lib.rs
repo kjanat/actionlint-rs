@@ -1,6 +1,5 @@
 mod comments;
 mod core_schema;
-mod diagnostic_messages;
 mod parser;
 mod positions;
 mod scalar_source_map;
@@ -9,7 +8,6 @@ mod syntax_problems;
 mod syntax_tree;
 mod tokens;
 
-use actionlint_diagnostic::{Completeness, Parsed};
 use actionlint_source_text::SourceText;
 
 pub use crate::comments::{Comment, CommentPlacement};
@@ -29,11 +27,11 @@ pub use crate::syntax_tree::{
     TagNotation, YamlDocument, YamlStream,
 };
 
-pub fn parse_yaml(source: &SourceText) -> Parsed<YamlStream> {
+pub fn parse_yaml(source: &SourceText) -> YamlStream {
     parse_yaml_with_limits(source, ParseLimits::default())
 }
 
-pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> Parsed<YamlStream> {
+pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> YamlStream {
     let mut parser = parser::Parser::new(source.text(), limits);
     let documents = parser.parse_stream();
     let (scanner, mut problems, reasons_for_incompleteness) = parser.into_scanner_and_problems();
@@ -50,23 +48,11 @@ pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> Parse
             distinct_problems.push(problem);
         }
     }
-    let problems = distinct_problems;
-    let diagnostics = problems
-        .iter()
-        .filter_map(|problem| diagnostic_messages::syntax_diagnostic(problem, source.id()))
-        .collect();
-    let completeness = reasons_for_incompleteness
-        .into_iter()
-        .map(|reason| Completeness::incomplete(diagnostic_messages::incompleteness_reason(reason)))
-        .fold(Completeness::complete(), Completeness::combined_with);
-    Parsed {
-        value: Some(YamlStream {
-            byte_order_mark: scanner.byte_order_mark,
-            documents,
-            comments: scanner.comments,
-            syntax_problems: problems,
-        }),
-        diagnostics,
-        completeness,
+    YamlStream {
+        byte_order_mark: scanner.byte_order_mark,
+        documents,
+        comments: scanner.comments,
+        syntax_problems: distinct_problems,
+        reasons_for_incompleteness,
     }
 }

@@ -17,7 +17,7 @@ impl Fixture {
 
     pub fn with_limits(text: &str, limits: ParseLimits) -> Self {
         let source = SourceText::new(SourceId::new(7), "workflow.yml", text).unwrap();
-        let stream = parse_yaml_with_limits(&source, limits).value.unwrap();
+        let stream = parse_yaml_with_limits(&source, limits);
         Self { source, stream }
     }
 

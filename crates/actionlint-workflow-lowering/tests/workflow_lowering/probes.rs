@@ -47,7 +47,7 @@ fn yaml_errors(text: &str) -> usize {
     )
     .unwrap();
     actionlint_yaml_syntax::parse_yaml(&source)
-        .diagnostics
+        .syntax_problems
         .len()
 }
 

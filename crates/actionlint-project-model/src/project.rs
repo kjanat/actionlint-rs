@@ -7,7 +7,7 @@ use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{DocumentKind, lower_action_manifest, lower_workflow};
 use actionlint_workflow_model::Document;
-use actionlint_yaml_syntax::parse_yaml;
+use actionlint_yaml_syntax::{OmissionReason, parse_yaml};
 
 use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
 use crate::documents::{DocumentId, DocumentProblems, DocumentRole, ProjectDocument};
@@ -214,19 +214,30 @@ impl ProjectBuilder {
     }
 }
 
+fn incompleteness_reason_text(reason: OmissionReason) -> &'static str {
+    match reason {
+        OmissionReason::NestingDepthLimitExceeded => {
+            "the YAML stream nests deeper than the nesting depth limit"
+        }
+        OmissionReason::NodeCountLimitExceeded => {
+            "the YAML stream has more nodes than the node count limit"
+        }
+    }
+}
+
 fn parse_and_lower(source: SourceText, kind: DocumentKind, role: DocumentRole) -> ProjectDocument {
-    let parsed = parse_yaml(&source);
+    let stream = parse_yaml(&source);
     let mut problems = DocumentProblems {
-        syntax_diagnostics: parsed.diagnostics,
+        yaml_syntax_problems: stream.syntax_problems.clone(),
         template_problems: Vec::new(),
         lowering_problems: Vec::new(),
-        completeness: parsed.completeness,
+        completeness: stream
+            .reasons_for_incompleteness
+            .iter()
+            .map(|reason| Completeness::incomplete(incompleteness_reason_text(*reason)))
+            .fold(Completeness::complete(), Completeness::combined_with),
     };
-    let yaml_document = parsed
-        .value
-        .as_ref()
-        .and_then(|stream| stream.documents.first());
-    let Some(yaml_document) = yaml_document else {
+    let Some(yaml_document) = stream.documents.first() else {
         problems.completeness = problems
             .completeness
             .combined_with(Completeness::incomplete(

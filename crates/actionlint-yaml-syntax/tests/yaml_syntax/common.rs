@@ -1,25 +1,25 @@
-use actionlint_diagnostic::{Diagnostic, Severity};
 use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_yaml_syntax::{
-    CollectionStyle, Node, NodeKind, NodeProperties, ScalarNode, ScalarSourceSegmentOrigin,
-    ScalarStyle, TagNotation, YamlStream, parse_yaml,
+    CollectionStyle, GithubYamlVerdict, Node, NodeKind, NodeProperties, ScalarNode,
+    ScalarSourceSegmentOrigin, ScalarStyle, TagNotation, YamlStream, YamlSyntaxProblem,
+    YamlSyntaxProblemKind, parse_yaml,
 };
 
 pub fn source(text: &str) -> SourceText {
     SourceText::new(SourceId::new(3), "test.yml", text).unwrap()
 }
 
-pub fn parse(text: &str) -> (SourceText, YamlStream, Vec<Diagnostic>) {
+pub fn parse(text: &str) -> (SourceText, YamlStream, Vec<YamlSyntaxProblem>) {
     let source = source(text);
-    let parsed = parse_yaml(&source);
-    assert!(parsed.completeness.is_complete());
-    let stream = parsed.value.unwrap();
+    let stream = parse_yaml(&source);
+    assert!(stream.reasons_for_incompleteness.is_empty());
     for node in all_nodes(&stream) {
         if let Some(scalar) = node.as_scalar() {
             assert_source_map_invariants(&source, scalar);
         }
     }
-    (source, stream, parsed.diagnostics)
+    let problems = reported_problems(&stream);
+    (source, stream, problems)
 }
 
 pub fn all_nodes(stream: &YamlStream) -> Vec<&Node> {
@@ -87,18 +87,49 @@ pub fn assert_source_map_invariants(source: &SourceText, scalar: &ScalarNode) {
     );
 }
 
-pub fn codes(diagnostics: &[Diagnostic]) -> Vec<String> {
-    diagnostics
+pub fn reported_problems(stream: &YamlStream) -> Vec<YamlSyntaxProblem> {
+    stream
+        .syntax_problems
         .iter()
-        .map(|diagnostic| diagnostic.code().to_string())
+        .filter(|problem| {
+            matches!(
+                problem.github_verdict(),
+                GithubYamlVerdict::RejectsTheFile
+                    | GithubYamlVerdict::AcceptsLikeTheYamlSpecification
+            )
+        })
+        .cloned()
         .collect()
 }
 
-pub fn error_codes(diagnostics: &[Diagnostic]) -> Vec<String> {
-    diagnostics
+pub fn kind_name(kind: &YamlSyntaxProblemKind) -> String {
+    let debug = format!("{kind:?}");
+    let variant = debug
+        .split(|character: char| !character.is_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    let mut name = String::new();
+    for (index, character) in variant.chars().enumerate() {
+        if character.is_uppercase() && index > 0 {
+            name.push('-');
+        }
+        name.extend(character.to_lowercase());
+    }
+    name
+}
+
+pub fn codes(problems: &[YamlSyntaxProblem]) -> Vec<String> {
+    problems
         .iter()
-        .filter(|diagnostic| diagnostic.severity() == Severity::Error)
-        .map(|diagnostic| diagnostic.code().to_string())
+        .map(|problem| kind_name(&problem.kind))
+        .collect()
+}
+
+pub fn error_codes(problems: &[YamlSyntaxProblem]) -> Vec<String> {
+    problems
+        .iter()
+        .filter(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
+        .map(|problem| kind_name(&problem.kind))
         .collect()
 }
 

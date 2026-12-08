@@ -1,6 +1,6 @@
-use actionlint_diagnostic::Parsed;
 use actionlint_yaml_syntax::{
-    NodeKind, OmissionReason, ParseLimits, YamlStream, parse_yaml, parse_yaml_with_limits,
+    NodeKind, OmissionReason, ParseLimits, YamlStream, YamlSyntaxProblemKind, parse_yaml,
+    parse_yaml_with_limits,
 };
 
 use crate::common::{codes, render_stream, slice, source};
@@ -9,7 +9,7 @@ fn parse_limited(
     input: &str,
     maximum_nesting_depth: usize,
     maximum_node_count: usize,
-) -> Parsed<YamlStream> {
+) -> YamlStream {
     parse_yaml_with_limits(
         &source(input),
         ParseLimits {
@@ -19,8 +19,8 @@ fn parse_limited(
     )
 }
 
-fn rendered(parsed: &Parsed<YamlStream>) -> String {
-    render_stream(parsed.value.as_ref().unwrap())
+fn rendered(parsed: &YamlStream) -> String {
+    render_stream(parsed)
 }
 
 #[test]
@@ -60,21 +60,26 @@ fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
         .join("\n")
     );
     assert_eq!(
-        codes(&parsed.diagnostics),
+        codes(&parsed.syntax_problems),
         [
             "nesting-depth-limit-exceeded",
             "nesting-depth-limit-exceeded"
         ]
     );
-    assert!(!parsed.completeness.is_complete());
-    assert_eq!(parsed.completeness.reasons_for_incompleteness().len(), 1);
-    let text = source(input);
-    assert_eq!(slice(&text, parsed.diagnostics[0].origin().span), "c: 1");
     assert_eq!(
-        slice(&text, parsed.diagnostics[1].origin().span),
+        parsed.reasons_for_incompleteness,
+        [OmissionReason::NestingDepthLimitExceeded]
+    );
+    let text = source(input);
+    assert_eq!(slice(&text, parsed.syntax_problems[0].span), "c: 1");
+    assert_eq!(
+        slice(&text, parsed.syntax_problems[1].span),
         "[1, [2, {e: f}]]"
     );
-    assert!(parsed.diagnostics[0].message().contains("limit of 2"));
+    assert_eq!(
+        parsed.syntax_problems[0].kind,
+        YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 }
+    );
 }
 
 #[test]
@@ -90,10 +95,7 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         "+STR\n+DOC\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n=VAL :b\n=VAL :2\n-MAP\n-DOC\n-STR"
     );
     let parsed = parse_limited("- [a]\n- b\n", 1, 1000);
-    let sequence = parsed.value.as_ref().unwrap().documents[0]
-        .root
-        .as_sequence()
-        .unwrap();
+    let sequence = parsed.documents[0].root.as_sequence().unwrap();
     assert!(matches!(
         sequence.items[0].kind,
         NodeKind::Omitted(OmissionReason::NestingDepthLimitExceeded)
@@ -108,8 +110,14 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         rendered(&parsed),
         "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :1\n=VAL :b\n=VAL :2\n-MAP\n-DOC\n-STR"
     );
-    assert_eq!(codes(&parsed.diagnostics), ["node-count-limit-exceeded"]);
-    assert!(!parsed.completeness.is_complete());
+    assert_eq!(
+        codes(&parsed.syntax_problems),
+        ["node-count-limit-exceeded"]
+    );
+    assert_eq!(
+        parsed.reasons_for_incompleteness,
+        [OmissionReason::NodeCountLimitExceeded]
+    );
     let parsed = parse_limited("a: 1\nb: 2\n", 100, 2);
     assert_eq!(
         rendered(&parsed),
@@ -125,7 +133,7 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
     ] {
         let parsed = parse_limited(input, 100, 2);
         assert_eq!(
-            codes(&parsed.diagnostics),
+            codes(&parsed.syntax_problems),
             ["node-count-limit-exceeded"],
             "{input:?}"
         );
@@ -136,7 +144,7 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
 fn content_after_the_root_stops_at_the_node_count_limit() {
     let parsed = parse_limited("[a] [b] [c] [d]", 100, 3);
     assert_eq!(
-        codes(&parsed.diagnostics),
+        codes(&parsed.syntax_problems),
         ["content-after-document-root", "node-count-limit-exceeded"]
     );
 }
@@ -154,9 +162,9 @@ fn default_depth_limit_parses_deep_input_on_a_small_stack() {
             let beyond = parse_yaml(&source(&nested_flow_sequences(20_000)));
             let block = parse_yaml(&source(&"- ".repeat(5_000)));
             (
-                within.completeness.is_complete(),
-                codes(&beyond.diagnostics),
-                block.completeness.is_complete(),
+                within.reasons_for_incompleteness.is_empty(),
+                codes(&beyond.syntax_problems),
+                block.reasons_for_incompleteness.is_empty(),
             )
         })
         .unwrap();
@@ -174,7 +182,7 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
         "+STR\n+DOC\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n=VAL :d\n=VAL :3\n-MAP\n-DOC\n-STR"
     );
     assert_eq!(
-        codes(&parsed.diagnostics),
+        codes(&parsed.syntax_problems),
         [
             "nesting-depth-limit-exceeded",
             "bad-indentation",

@@ -23,12 +23,11 @@ fn assert_parse_is_sound(text: &str) {
         maximum_nesting_depth: 32,
         maximum_node_count: 10_000,
     };
-    let parsed = parse_yaml_with_limits(&source, limits);
-    let stream = parsed.value.unwrap();
-    for diagnostic in &parsed.diagnostics {
+    let stream = parse_yaml_with_limits(&source, limits);
+    for problem in &stream.syntax_problems {
         assert!(
-            source.slice(diagnostic.origin().span).is_some(),
-            "{text:?}: {diagnostic:?}"
+            source.slice(problem.span).is_some(),
+            "{text:?}: {problem:?}"
         );
     }
     for comment in &stream.comments {

@@ -164,15 +164,13 @@ impl From<&YamlDotNetVerdict> for ParserVerdict {
 
 pub fn rust_parser_verdict(input: &str) -> Result<ParserVerdict, SourceTextTooLarge> {
     let source = SourceText::new(SourceId::new(0), "input.yml", input)?;
-    let parsed = parse_yaml(&source);
-    let rejects = parsed.value.iter().any(|stream| {
-        stream.syntax_problems.iter().any(|problem| {
-            matches!(
-                problem.github_verdict(),
-                GithubYamlVerdict::RejectsTheFile
-                    | GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
-            )
-        })
+    let stream = parse_yaml(&source);
+    let rejects = stream.syntax_problems.iter().any(|problem| {
+        matches!(
+            problem.github_verdict(),
+            GithubYamlVerdict::RejectsTheFile
+                | GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
+        )
     });
     Ok(if rejects {
         ParserVerdict::Rejected

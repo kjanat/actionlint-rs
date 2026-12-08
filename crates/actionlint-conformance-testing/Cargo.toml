@@ -18,6 +18,3 @@ actionlint-yaml-syntax.workspace       = true
 serde.workspace                        = true
 serde_json.workspace                   = true
 yaml-rust2.workspace                   = true
-
-[dev-dependencies]
-actionlint-diagnostic.workspace = true

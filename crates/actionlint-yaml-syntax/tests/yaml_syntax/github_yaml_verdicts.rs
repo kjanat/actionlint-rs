@@ -1,13 +1,10 @@
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 
-use crate::common::{codes, events_with_diagnostics, slice, source};
+use crate::common::{codes, events_with_diagnostics, reported_problems, slice, source};
 
 fn problems(input: &str) -> Vec<(YamlSyntaxProblemKind, String)> {
     let source = source(input);
-    let parsed = parse_yaml(&source);
-    parsed
-        .value
-        .unwrap()
+    parse_yaml(&source)
         .syntax_problems
         .iter()
         .map(|problem| {
@@ -23,12 +20,12 @@ fn problem(kind: YamlSyntaxProblemKind, text: &str) -> (YamlSyntaxProblemKind, S
     (kind, text.to_owned())
 }
 
-fn diagnostic_codes(input: &str) -> Vec<String> {
+fn reported_codes(input: &str) -> Vec<String> {
     events_with_diagnostics(input).1
 }
 
 #[test]
-fn problems_that_github_accepts_against_the_yaml_specification_produce_no_diagnostic() {
+fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_problems() {
     let accepted = [
         YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
         YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
@@ -67,9 +64,9 @@ fn problems_that_github_accepts_against_the_yaml_specification_produce_no_diagno
             GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
         );
     }
-    assert_eq!(diagnostic_codes("run: ! echo ran"), Vec::<String>::new());
+    assert_eq!(reported_codes("run: ! echo ran"), Vec::<String>::new());
     assert_eq!(
-        diagnostic_codes("with: { tags: actionlint:test }"),
+        reported_codes("with: { tags: actionlint:test }"),
         Vec::<String>::new()
     );
     assert_eq!(
@@ -86,7 +83,7 @@ fn problems_that_github_accepts_against_the_yaml_specification_produce_no_diagno
         "%TAG !e! tag:e.com,2000:\n--- !e!a x\n--- !e!b y",
         "a: 'b'#c",
     ] {
-        assert_eq!(diagnostic_codes(input), Vec::<String>::new(), "{input:?}");
+        assert_eq!(reported_codes(input), Vec::<String>::new(), "{input:?}");
     }
 }
 
@@ -341,7 +338,7 @@ fn directives_follow_the_yamldotnet_grammar() {
         "%TAG ! a{\n--- a",
         "%YAML 1234567890.1\n--- a",
     ] {
-        assert_eq!(diagnostic_codes(input), ["invalid-directive"], "{input:?}");
+        assert_eq!(reported_codes(input), ["invalid-directive"], "{input:?}");
     }
     assert_eq!(
         problems("%TAG !e! a%4\n--- a"),
@@ -389,7 +386,7 @@ fn tag_directives_reach_later_documents_without_directives() {
         ]
     );
     let source = source(input);
-    let stream = parse_yaml(&source).value.unwrap();
+    let stream = parse_yaml(&source);
     let resolved: Vec<_> = stream
         .documents
         .iter()
@@ -411,7 +408,7 @@ fn tag_directives_reach_later_documents_without_directives() {
         ]
     );
     assert_eq!(
-        codes(&parse_yaml(&source).diagnostics),
+        codes(&reported_problems(&parse_yaml(&source))),
         ["undefined-tag-handle"]
     );
 }

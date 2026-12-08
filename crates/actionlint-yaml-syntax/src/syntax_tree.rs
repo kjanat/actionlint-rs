@@ -10,6 +10,7 @@ pub struct YamlStream {
     pub documents: Vec<YamlDocument>,
     pub comments: Vec<Comment>,
     pub syntax_problems: Vec<YamlSyntaxProblem>,
+    pub reasons_for_incompleteness: Vec<OmissionReason>,
 }
 
 impl YamlStream {

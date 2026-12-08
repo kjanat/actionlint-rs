@@ -1,8 +1,9 @@
-use actionlint_diagnostic::{Completeness, Diagnostic};
+use actionlint_diagnostic::Completeness;
 use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_template_tree::TemplateProblem;
 use actionlint_workflow_lowering::{DocumentKind, LoweringProblem};
 use actionlint_workflow_model::{ActionManifest, Document, Workflow};
+use actionlint_yaml_syntax::YamlSyntaxProblem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DocumentId(SourceId);
@@ -33,7 +34,7 @@ pub enum DocumentRole {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentProblems {
-    pub syntax_diagnostics: Vec<Diagnostic>,
+    pub yaml_syntax_problems: Vec<YamlSyntaxProblem>,
     pub template_problems: Vec<TemplateProblem>,
     pub lowering_problems: Vec<LoweringProblem>,
     pub completeness: Completeness,

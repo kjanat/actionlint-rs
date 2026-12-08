@@ -441,8 +441,7 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
 #[test]
 fn an_invalid_escape_is_kept_as_copied_source_text() {
     let source = crate::common::source("k: \"a\\qb\\x4\"");
-    let parsed = actionlint_yaml_syntax::parse_yaml(&source);
-    let stream = parsed.value.unwrap();
+    let stream = actionlint_yaml_syntax::parse_yaml(&source);
     let scalar = first_root(&stream).as_mapping().unwrap().entries[0]
         .value
         .as_scalar()
@@ -450,13 +449,18 @@ fn an_invalid_escape_is_kept_as_copied_source_text() {
         .clone();
     assert_eq!(scalar.value, "a\\qb\\x4");
     crate::common::assert_source_map_invariants(&source, &scalar);
-    let codes = crate::common::codes(&parsed.diagnostics);
-    assert_eq!(codes, ["invalid-escape", "invalid-escape"]);
-    assert_eq!(slice(&source, parsed.diagnostics[0].origin().span), "\\q");
-    assert_eq!(slice(&source, parsed.diagnostics[1].origin().span), "\\x4");
+    let problems = crate::common::reported_problems(&stream);
     assert_eq!(
-        parsed.diagnostics[0].message(),
-        "escape sequence \\q is invalid in a double-quoted scalar"
+        crate::common::codes(&problems),
+        ["invalid-escape", "invalid-escape"]
+    );
+    assert_eq!(slice(&source, problems[0].span), "\\q");
+    assert_eq!(slice(&source, problems[1].span), "\\x4");
+    assert_eq!(
+        problems[0].kind,
+        YamlSyntaxProblemKind::InvalidEscape {
+            sequence: "\\q".to_owned()
+        }
     );
 }
 
@@ -476,18 +480,20 @@ fn unicode_escape_bounds_follow_the_go_decoder() {
         ("\\UFFFFFFFF", None),
     ] {
         let source = crate::common::source(&format!("\"{escape}\""));
-        let parsed = actionlint_yaml_syntax::parse_yaml(&source);
-        let stream = parsed.value.unwrap();
+        let stream = actionlint_yaml_syntax::parse_yaml(&source);
         let value = &first_root(&stream).as_scalar().unwrap().value;
         match expected {
             Some(expected) => {
                 assert_eq!(value, expected, "{escape}");
-                assert!(parsed.diagnostics.is_empty(), "{escape}");
+                assert!(
+                    crate::common::reported_problems(&stream).is_empty(),
+                    "{escape}"
+                );
             }
             None => {
                 assert_eq!(value, escape, "{escape}");
                 assert_eq!(
-                    crate::common::codes(&parsed.diagnostics),
+                    crate::common::codes(&crate::common::reported_problems(&stream)),
                     ["invalid-escape"],
                     "{escape}"
                 );
@@ -529,16 +535,10 @@ fn github_decodes_an_escaped_single_quote_and_rejects_an_escaped_slash() {
 #[test]
 fn a_backslash_at_the_end_of_input_is_an_invalid_escape() {
     let source = crate::common::source("\"a\\");
-    let parsed = actionlint_yaml_syntax::parse_yaml(&source);
+    let stream = actionlint_yaml_syntax::parse_yaml(&source);
     assert_eq!(
-        crate::common::codes(&parsed.diagnostics),
+        crate::common::codes(&crate::common::reported_problems(&stream)),
         ["unterminated-quoted-scalar", "invalid-escape"]
     );
-    assert_eq!(
-        first_root(&parsed.value.unwrap())
-            .as_scalar()
-            .unwrap()
-            .value,
-        "a\\"
-    );
+    assert_eq!(first_root(&stream).as_scalar().unwrap().value, "a\\");
 }

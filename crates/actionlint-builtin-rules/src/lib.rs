@@ -8,6 +8,10 @@ mod syntax_check;
 mod syntax_check_tests;
 mod unknown_input;
 mod unpinned_reference;
+mod yaml_syntax_codes;
+mod yaml_syntax_problem_wording;
+#[cfg(test)]
+mod yaml_syntax_problem_wording_tests;
 
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 

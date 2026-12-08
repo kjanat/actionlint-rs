@@ -1,7 +1,6 @@
-use actionlint_diagnostic::Severity;
 use actionlint_source_text::{ByteOffset, Span};
 
-use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind};
+use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind, YamlTokenCategory};
 
 use crate::common::{events_with_diagnostics, parse, slice};
 
@@ -475,8 +474,13 @@ fn unexpected_tokens_are_reported_and_skipped() {
         &["unexpected-token", "missing-sequence-entry-indicator"],
         &["+DOC", "+SEQ", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
-    let (_, stream, diagnostics) = parse("[a, , b]");
-    assert_eq!(diagnostics[0].message(), "unexpected flow entry separator");
+    let (_, stream, problems) = parse("[a, , b]");
+    assert_eq!(
+        problems[0].kind,
+        YamlSyntaxProblemKind::UnexpectedToken {
+            found: YamlTokenCategory::FlowEntry
+        }
+    );
     assert_eq!(stream.documents.len(), 1);
 }
 
@@ -514,9 +518,19 @@ fn anchor_and_alias_problems() {
     assert_codes("a: &x 1\nb: !t *x", &["alias-with-properties"]);
     assert_codes("a: &x &y 1\nb: *x", &["duplicate-node-property"]);
     assert_codes("a: !t !u 1", &["duplicate-node-property"]);
-    let (_, _, diagnostics) = parse("a: &x 1\nb: &x 2\nc: *x");
-    assert_eq!(diagnostics[0].severity(), Severity::Information);
-    assert_eq!(diagnostics[1].severity(), Severity::Warning);
+    let (_, _, problems) = parse("a: &x 1\nb: &x 2\nc: *x");
+    assert_eq!(
+        problems[0].kind,
+        YamlSyntaxProblemKind::UnusedAnchor {
+            name: "x".to_owned()
+        }
+    );
+    assert_eq!(
+        problems[1].kind,
+        YamlSyntaxProblemKind::DuplicateAnchor {
+            name: "x".to_owned()
+        }
+    );
 }
 
 #[test]
@@ -549,18 +563,13 @@ fn directive_problems() {
 }
 
 #[test]
-fn diagnostics_point_at_the_problem() {
-    let (source, _, diagnostics) = parse("a: [b\nc: *missing\n");
-    let spans: Vec<_> = diagnostics
+fn problems_point_at_the_problem() {
+    let (source, _, problems) = parse("a: [b\nc: *missing\n");
+    let spans: Vec<_> = problems
         .iter()
-        .map(|diagnostic| slice(&source, diagnostic.origin().span))
+        .map(|problem| slice(&source, problem.span))
         .collect();
     assert_eq!(spans, ["[", ":", "*missing"]);
-    assert!(
-        diagnostics
-            .iter()
-            .all(|diagnostic| diagnostic.rule().as_str() == "syntax-check")
-    );
 }
 
 #[test]

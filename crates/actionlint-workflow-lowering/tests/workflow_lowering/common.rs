@@ -17,7 +17,7 @@ pub struct Fixture {
 impl Fixture {
     pub fn new(text: &str) -> Self {
         let source = SourceText::new(SourceId::new(3), "fixture.yml", text).unwrap();
-        let stream = parse_yaml(&source).value.unwrap();
+        let stream = parse_yaml(&source);
         Self { source, stream }
     }
 

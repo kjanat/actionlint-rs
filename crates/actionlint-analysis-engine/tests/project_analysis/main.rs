@@ -42,7 +42,7 @@ impl Rule for ReportsFilesBackwards {
 }
 
 #[test]
-fn the_report_merges_syntax_and_rule_diagnostics_in_source_order() {
+fn the_report_orders_rule_diagnostics_by_source_and_message() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -89,7 +89,6 @@ fn the_report_merges_syntax_and_rule_diagnostics_in_source_order() {
             (0, "reports-files", "second"),
             (1, "reports-files", "first"),
             (1, "reports-files", "second"),
-            (1, "syntax-check", "flow collection is never closed"),
             (2, "reports-files", "first"),
             (2, "reports-files", "second"),
         ]

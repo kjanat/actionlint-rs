@@ -13,12 +13,7 @@ pub struct AnalysisReport {
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     let facts = SemanticFacts::new(project);
     let run = rules.run(&facts);
-    let mut diagnostics: Vec<Diagnostic> = project
-        .documents()
-        .iter()
-        .flat_map(|document| document.problems().syntax_diagnostics.iter().cloned())
-        .chain(run.diagnostics)
-        .collect();
+    let mut diagnostics: Vec<Diagnostic> = run.diagnostics;
     diagnostics.sort_by(|left, right| {
         (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
             right.origin(),
