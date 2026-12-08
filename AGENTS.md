@@ -19,6 +19,8 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 - A rule names one subject type. The engine runs the rule on every occurrence of that subject. Applicability comes from the subject.
 - A rule reads extra data through `scope()`, `inherited()`, `preceding()` and `callee()`.
 - Every rule owns the code that produces its diagnostics.
+- A crate does one job. A syntax or matching crate returns typed problems with spans and typed data. The rule that reports a problem writes its message.
+- A message names an invisible or unusual character by code point, such as `U+200B`.
 - Syntax differences between file kinds live in the `FileDialect` table.
 - File, Git and network access happens before analysis. Analysis reads an immutable `Project`.
 - Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
@@ -26,6 +28,7 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 ## GitHub Actions facts
 
 - `action.yml` rejects YAML anchors and aliases. Workflow files accept them.
+- A mapping can repeat the key `${{ insert }}`. YAML calls that a duplicate key, and GitHub Actions accepts it.
 - `uses: ./path` on a step resolves against the runner workspace. Inside an action from another repository, that is the caller's checkout.
 - `uses: $/path` resolves against the declaring repository at the same revision.
 - A job-level `uses: ./path.yml` resolves against the declaring repository.

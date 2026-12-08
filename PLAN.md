@@ -291,15 +291,21 @@ Each step ends when its exit condition holds in CI.
 8. **Plugins.** Interface, host, registry, SDK, one example plugin. Exit: the example plugin reports a diagnostic through `check`.
 9. **Language server, fixes, configuration commands, browser package.** Exit: the playground runs the browser package.
 
+## Decisions
+
+- **Plugins:** compiled-in crates, WebAssembly components and an external command that prints SARIF.
+- **Rule ids:** a rule keeps the id it has in the Go implementation when it performs the same check. A rule split out of a larger one gets its own id.
+- **Messages:** written for this implementation.
+- **JSON report:** its schema derives from the `Diagnostic` type. SARIF follows the standard.
+- **Plugin registry:** the protocol and the index path are designed in step 8.
+- **Ruff:** runs as a WebAssembly component or an external command.
+- **YAML:** `actionlint-yaml-syntax` contains its own scanner and parser. Comments, exact spans and the file dialects depend on it.
+- **Oracles:** the Go implementation, GitHub's published expression and workflow test data vendored as fixtures, and probes on github.com.
+- **Language server:** re-analyzes the changed documents against the immutable `Project`.
+
 ## Unresolved questions
 
-- "Native plugin": compiled-in crates plus Wasm enough, or dylib too?
-- Rule ids and messages: keep Go names where behaviour same, or rename freely?
-- JSON and SARIF report shape: keep Go v2 shape?
-- Existing registry and published plugins: reuse registry, or start new?
-- Ruff as cargo dependency OK?
-- YAML tree: own parser, or build on a crate?
-- GitHub's published parser and test data as second oracle?
-- Language server: incremental from start (salsa), or batch first?
-- fujo has flag groups, `--help=TOPIC`, repeated `-o FORMAT=FILE`, TOML and YAML config loaders?
-- `shellcheck-rs` usable as library crate today?
+- fujo: flag groups, `--help=TOPIC`, repeated `-o FORMAT=FILE` there? Check in step 5.
+- `shellcheck-rs` library crate usable from here? Check in step 6.
+- Publish crates on crates.io under `actionlint-*`?
+- Go repo after parity: archive or keep?
