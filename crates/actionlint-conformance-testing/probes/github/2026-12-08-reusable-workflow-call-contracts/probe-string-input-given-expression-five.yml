@@ -1,0 +1,10 @@
+name: probe string input given expression five
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-string-input-callee.yml
+    with:
+      label: ${{ 5 }}

@@ -1,0 +1,8 @@
+name: probe chain of twelve workflows
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-chain-of-twelve-level-02-callee.yml

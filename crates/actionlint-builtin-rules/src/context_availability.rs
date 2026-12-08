@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::{ExpressionProblemKind, ExpressionSite};
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
 use crate::expression_rule_support::{analyzed_problems, context_list, quoted_list, source_span};
@@ -10,11 +12,13 @@ pub struct ContextAvailability;
 pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode {
     name: "unavailable-context",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode {
     name: "unavailable-function",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 impl Rule for ContextAvailability {

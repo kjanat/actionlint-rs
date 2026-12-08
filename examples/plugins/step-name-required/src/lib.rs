@@ -4,6 +4,7 @@ use actionlint_plugin_sdk::{Plugin, PluginRules, Reporter, Rule, RuleCode, RuleM
 const MISSING_STEP_NAME: RuleCode = RuleCode {
     name: "missing-step-name",
     default_severity: Severity::Warning,
+    effect_on_github_run: None,
 };
 
 struct StepNameRequired;

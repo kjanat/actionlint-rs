@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::file_system::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
@@ -56,5 +56,13 @@ impl FileSystem for NativeFileSystem {
         let bytes = fs::read(path).map_err(|error| input_output_error(path, &error))?;
         String::from_utf8(bytes)
             .map_err(|_| FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8))
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        std::env::current_dir().ok()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        fs::canonicalize(path).map_err(|error| input_output_error(path, &error))
     }
 }

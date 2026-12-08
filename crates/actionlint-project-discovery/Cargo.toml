@@ -11,6 +11,7 @@ publish.workspace    = true
 layer = 3
 
 [dependencies]
-actionlint-host-interfaces.workspace = true
-actionlint-project-model.workspace   = true
-actionlint-source-text.workspace     = true
+actionlint-analysis-cancellation.workspace = true
+actionlint-host-interfaces.workspace       = true
+actionlint-project-model.workspace         = true
+actionlint-source-text.workspace           = true

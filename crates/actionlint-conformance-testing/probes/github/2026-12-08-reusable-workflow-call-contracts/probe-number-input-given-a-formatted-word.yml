@@ -1,0 +1,10 @@
+name: probe number input given a formatted word
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-number-input-callee.yml
+    with:
+      qty: ${{ format('qty-{0}', github.run_id) }}

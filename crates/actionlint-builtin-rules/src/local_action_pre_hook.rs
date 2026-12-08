@@ -3,7 +3,8 @@ use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, DocumentId, Project, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_workflow_model::{ActionExecution, Step, StepExecution, UsesReference};
 
@@ -12,6 +13,7 @@ pub struct LocalActionPreHook;
 pub const PRE_HOOK_OF_LOCAL_ACTION_SKIPPED: RuleCode = RuleCode {
     name: "pre-hook-of-local-action-skipped",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 const NESTED_COMPOSITE_DEPTH_LIMIT: usize = 16;

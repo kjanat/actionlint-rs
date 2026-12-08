@@ -2,7 +2,7 @@ use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowCallInterface,
 };
 use actionlint_workflow_model::{
     EmbeddedExpression, InterpolatedSegment, ScalarValue, Templated, WorkflowCallConfiguration,
@@ -14,16 +14,19 @@ pub struct WorkflowCallInterfaceCheck;
 pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
     name: "default-does-not-match-input-type",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode {
     name: "default-of-required-input",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode {
     name: "default-reads-unset-input",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for WorkflowCallInterfaceCheck {
@@ -70,7 +73,7 @@ impl Rule for WorkflowCallInterfaceCheck {
             let (Some(input_type), Templated::Literal(value)) = (&input.input_type, default) else {
                 continue;
             };
-            // GitHub failed the calling run for a string literal default on a boolean input in run 48099231572 and on a number input in run 48099231498.
+            // GitHub failed the calling run for a string literal default on a boolean input in run 48099231572 and on a number input in run 48099231498, and for quoted 'true' and '5' defaults in runs 48149228053 and 48149228044, and the runner converts a default with the caller-value conversion at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:2142.
             if !literal_matches_input_type(input_type.value, &value.value) {
                 let expected = expected_value_of_input_type(input_type.value);
                 report.report(
@@ -85,6 +88,7 @@ impl Rule for WorkflowCallInterfaceCheck {
     }
 }
 
+// GitHub failed to start calls that passed '5' to a number input and 'true' to a boolean input in runs 48144514241 and 48144514075, and ran a call that passed 5.5 to a number input in run 48144514489.
 pub(crate) fn literal_matches_input_type(
     input_type: WorkflowCallInputType,
     value: &ScalarValue,
@@ -93,12 +97,6 @@ pub(crate) fn literal_matches_input_type(
         (WorkflowCallInputType::Number, ScalarValue::Number(_))
         | (WorkflowCallInputType::Boolean, ScalarValue::Boolean(_))
         | (WorkflowCallInputType::String, _) => true,
-        (WorkflowCallInputType::Number, ScalarValue::String(text)) => {
-            text.trim().parse::<f64>().is_ok()
-        }
-        (WorkflowCallInputType::Boolean, ScalarValue::String(text)) => {
-            text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("false")
-        }
         (WorkflowCallInputType::Number | WorkflowCallInputType::Boolean, _) => false,
     }
 }

@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step,
+};
 use actionlint_semantic_facts::steps_of_sequence_owner;
 use actionlint_workflow_model::Step as StepDeclaration;
 
@@ -13,16 +15,19 @@ pub struct StepId;
 pub const INVALID_STEP_ID: RuleCode = RuleCode {
     name: "invalid-step-id",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode {
     name: "reserved-step-id-prefix",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const DUPLICATE_STEP_ID: RuleCode = RuleCode {
     name: "duplicate-step-id",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 impl Rule for StepId {

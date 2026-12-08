@@ -1,86 +1,90 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::RuleCode;
+use actionlint_rule_api::{GithubRunEffect, RuleCode};
 
-const fn code(name: &'static str, default_severity: Severity) -> RuleCode {
+const fn rejected_by_github(name: &'static str) -> RuleCode {
     RuleCode {
         name,
-        default_severity,
+        default_severity: Severity::Error,
+        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
     }
 }
 
-pub const UNTERMINATED_QUOTED_SCALAR: RuleCode =
-    code("unterminated-quoted-scalar", Severity::Error);
-pub const INVALID_ESCAPE: RuleCode = code("invalid-escape", Severity::Error);
-pub const TAB_IN_INDENTATION: RuleCode = code("tab-in-indentation", Severity::Error);
-pub const UNEXPECTED_CHARACTER: RuleCode = code("unexpected-character", Severity::Error);
-pub const MAPPING_VALUE_NOT_ALLOWED: RuleCode = code("mapping-value-not-allowed", Severity::Error);
-pub const MAPPING_KEY_NOT_ALLOWED: RuleCode = code("mapping-key-not-allowed", Severity::Error);
-pub const SEQUENCE_ENTRY_NOT_ALLOWED: RuleCode =
-    code("sequence-entry-not-allowed", Severity::Error);
+const fn accepted_by_github(name: &'static str, default_severity: Severity) -> RuleCode {
+    RuleCode {
+        name,
+        default_severity,
+        effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+    }
+}
+
+pub const UNTERMINATED_QUOTED_SCALAR: RuleCode = rejected_by_github("unterminated-quoted-scalar");
+pub const INVALID_ESCAPE: RuleCode = rejected_by_github("invalid-escape");
+pub const TAB_IN_INDENTATION: RuleCode = rejected_by_github("tab-in-indentation");
+pub const UNEXPECTED_CHARACTER: RuleCode = rejected_by_github("unexpected-character");
+pub const MAPPING_VALUE_NOT_ALLOWED: RuleCode = rejected_by_github("mapping-value-not-allowed");
+pub const MAPPING_KEY_NOT_ALLOWED: RuleCode = rejected_by_github("mapping-key-not-allowed");
+pub const SEQUENCE_ENTRY_NOT_ALLOWED: RuleCode = rejected_by_github("sequence-entry-not-allowed");
 pub const UNTERMINATED_FLOW_COLLECTION: RuleCode =
-    code("unterminated-flow-collection", Severity::Error);
+    rejected_by_github("unterminated-flow-collection");
 pub const UNMATCHED_FLOW_COLLECTION_END: RuleCode =
-    code("unmatched-flow-collection-end", Severity::Error);
+    rejected_by_github("unmatched-flow-collection-end");
 pub const MISMATCHED_FLOW_COLLECTION_END: RuleCode =
-    code("mismatched-flow-collection-end", Severity::Error);
-pub const INVALID_BLOCK_SCALAR_HEADER: RuleCode =
-    code("invalid-block-scalar-header", Severity::Error);
-pub const INVALID_DIRECTIVE: RuleCode = code("invalid-directive", Severity::Error);
-pub const EMPTY_ANCHOR_NAME: RuleCode = code("empty-anchor-name", Severity::Error);
-pub const EMPTY_ALIAS_NAME: RuleCode = code("empty-alias-name", Severity::Error);
-pub const INVALID_TAG: RuleCode = code("invalid-tag", Severity::Error);
-pub const UNTERMINATED_VERBATIM_TAG: RuleCode = code("unterminated-verbatim-tag", Severity::Error);
-pub const BAD_INDENTATION: RuleCode = code("bad-indentation", Severity::Error);
+    rejected_by_github("mismatched-flow-collection-end");
+pub const INVALID_BLOCK_SCALAR_HEADER: RuleCode = rejected_by_github("invalid-block-scalar-header");
+pub const INVALID_DIRECTIVE: RuleCode = rejected_by_github("invalid-directive");
+pub const EMPTY_ANCHOR_NAME: RuleCode = rejected_by_github("empty-anchor-name");
+pub const EMPTY_ALIAS_NAME: RuleCode = rejected_by_github("empty-alias-name");
+pub const INVALID_TAG: RuleCode = rejected_by_github("invalid-tag");
+pub const UNTERMINATED_VERBATIM_TAG: RuleCode = rejected_by_github("unterminated-verbatim-tag");
+pub const BAD_INDENTATION: RuleCode = rejected_by_github("bad-indentation");
 pub const MISSING_MAPPING_VALUE_INDICATOR: RuleCode =
-    code("missing-mapping-value-indicator", Severity::Error);
+    rejected_by_github("missing-mapping-value-indicator");
 pub const MISSING_SEQUENCE_ENTRY_INDICATOR: RuleCode =
-    code("missing-sequence-entry-indicator", Severity::Error);
+    rejected_by_github("missing-sequence-entry-indicator");
 pub const MISSING_FLOW_ENTRY_SEPARATOR: RuleCode =
-    code("missing-flow-entry-separator", Severity::Error);
-pub const UNEXPECTED_TOKEN: RuleCode = code("unexpected-token", Severity::Error);
-pub const CONTENT_AFTER_DOCUMENT_ROOT: RuleCode =
-    code("content-after-document-root", Severity::Error);
-pub const UNDEFINED_ALIAS: RuleCode = code("undefined-alias", Severity::Error);
-pub const DUPLICATE_ANCHOR: RuleCode = code("duplicate-anchor", Severity::Warning);
-pub const UNUSED_ANCHOR: RuleCode = code("unused-anchor", Severity::Information);
-pub const ALIAS_WITH_PROPERTIES: RuleCode = code("alias-with-properties", Severity::Error);
-pub const DUPLICATE_NODE_PROPERTY: RuleCode = code("duplicate-node-property", Severity::Error);
-pub const DUPLICATE_YAML_DIRECTIVE: RuleCode = code("duplicate-yaml-directive", Severity::Error);
-pub const UNSUPPORTED_YAML_VERSION: RuleCode = code("unsupported-yaml-version", Severity::Error);
+    rejected_by_github("missing-flow-entry-separator");
+pub const UNEXPECTED_TOKEN: RuleCode = rejected_by_github("unexpected-token");
+pub const CONTENT_AFTER_DOCUMENT_ROOT: RuleCode = rejected_by_github("content-after-document-root");
+pub const UNDEFINED_ALIAS: RuleCode = rejected_by_github("undefined-alias");
+pub const DUPLICATE_ANCHOR: RuleCode = accepted_by_github("duplicate-anchor", Severity::Warning);
+pub const UNUSED_ANCHOR: RuleCode = accepted_by_github("unused-anchor", Severity::Information);
+pub const ALIAS_WITH_PROPERTIES: RuleCode = rejected_by_github("alias-with-properties");
+pub const DUPLICATE_NODE_PROPERTY: RuleCode = rejected_by_github("duplicate-node-property");
+pub const DUPLICATE_YAML_DIRECTIVE: RuleCode = rejected_by_github("duplicate-yaml-directive");
+pub const UNSUPPORTED_YAML_VERSION: RuleCode = rejected_by_github("unsupported-yaml-version");
 pub const DIRECTIVE_WITHOUT_DOCUMENT_START: RuleCode =
-    code("directive-without-document-start", Severity::Error);
-pub const UNDEFINED_TAG_HANDLE: RuleCode = code("undefined-tag-handle", Severity::Error);
-pub const DUPLICATE_TAG_DIRECTIVE: RuleCode = code("duplicate-tag-directive", Severity::Error);
+    rejected_by_github("directive-without-document-start");
+pub const UNDEFINED_TAG_HANDLE: RuleCode = rejected_by_github("undefined-tag-handle");
+pub const DUPLICATE_TAG_DIRECTIVE: RuleCode = rejected_by_github("duplicate-tag-directive");
 pub const NESTING_DEPTH_LIMIT_EXCEEDED: RuleCode =
-    code("nesting-depth-limit-exceeded", Severity::Error);
-pub const NODE_COUNT_LIMIT_EXCEEDED: RuleCode = code("node-count-limit-exceeded", Severity::Error);
-pub const UNKNOWN_DIRECTIVE: RuleCode = code("unknown-directive", Severity::Error);
-pub const NON_SPECIFIC_TAG: RuleCode = code("non-specific-tag", Severity::Error);
+    rejected_by_github("nesting-depth-limit-exceeded");
+pub const NODE_COUNT_LIMIT_EXCEEDED: RuleCode = rejected_by_github("node-count-limit-exceeded");
+pub const UNKNOWN_DIRECTIVE: RuleCode = rejected_by_github("unknown-directive");
+pub const NON_SPECIFIC_TAG: RuleCode = rejected_by_github("non-specific-tag");
 pub const COLON_INSIDE_FLOW_PLAIN_SCALAR: RuleCode =
-    code("colon-inside-flow-plain-scalar", Severity::Error);
+    rejected_by_github("colon-inside-flow-plain-scalar");
 pub const UNSUPPORTED_ANCHOR_NAME_CHARACTER: RuleCode =
-    code("unsupported-anchor-name-character", Severity::Error);
-pub const VALUE_INDICATOR_WITHOUT_KEY: RuleCode =
-    code("value-indicator-without-key", Severity::Error);
+    rejected_by_github("unsupported-anchor-name-character");
+pub const VALUE_INDICATOR_WITHOUT_KEY: RuleCode = rejected_by_github("value-indicator-without-key");
 pub const DOCUMENT_END_MARKER_BEFORE_ANY_DOCUMENT: RuleCode =
-    code("document-end-marker-before-any-document", Severity::Error);
+    rejected_by_github("document-end-marker-before-any-document");
 pub const MISSING_DOCUMENT_START_MARKER: RuleCode =
-    code("missing-document-start-marker", Severity::Error);
+    rejected_by_github("missing-document-start-marker");
 pub const COMMENT_WITHOUT_PRECEDING_WHITESPACE: RuleCode =
-    code("comment-without-preceding-whitespace", Severity::Warning);
-pub const ESCAPED_SINGLE_QUOTE_IN_DOUBLE_QUOTED_SCALAR: RuleCode = code(
+    accepted_by_github("comment-without-preceding-whitespace", Severity::Warning);
+pub const ESCAPED_SINGLE_QUOTE_IN_DOUBLE_QUOTED_SCALAR: RuleCode = accepted_by_github(
     "escaped-single-quote-in-double-quoted-scalar",
     Severity::Warning,
 );
 pub const FLOW_CONTENT_LINE_NOT_INDENTED: RuleCode =
-    code("flow-content-line-not-indented", Severity::Warning);
+    accepted_by_github("flow-content-line-not-indented", Severity::Warning);
 pub const PLAIN_SCALAR_DASH_BEFORE_FLOW_INDICATOR: RuleCode =
-    code("plain-scalar-dash-before-flow-indicator", Severity::Warning);
-pub const TAG_SUFFIX_CHARACTER_OUTSIDE_THE_YAML_SPECIFICATION: RuleCode = code(
+    accepted_by_github("plain-scalar-dash-before-flow-indicator", Severity::Warning);
+pub const TAG_SUFFIX_CHARACTER_OUTSIDE_THE_YAML_SPECIFICATION: RuleCode = accepted_by_github(
     "tag-suffix-character-outside-the-yaml-specification",
     Severity::Warning,
 );
-pub const TAG_HANDLE_DECLARED_IN_AN_EARLIER_DOCUMENT: RuleCode = code(
+pub const TAG_HANDLE_DECLARED_IN_AN_EARLIER_DOCUMENT: RuleCode = accepted_by_github(
     "tag-handle-declared-in-an-earlier-document",
     Severity::Warning,
 );

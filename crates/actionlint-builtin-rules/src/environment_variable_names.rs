@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    EnvironmentBlock, EnvironmentBlockView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    EnvironmentBlock, EnvironmentBlockView, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
 
@@ -11,6 +12,7 @@ pub struct EnvironmentVariableNames;
 pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode {
     name: "invalid-environment-variable-name",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // The rejected characters follow environmentNameDiagnostics in upstream/actionlint internal/checking/rules/correctness/env-var.go:59.

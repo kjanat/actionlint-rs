@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
 use actionlint_workflow_model::Templated;
 
@@ -9,6 +9,7 @@ pub struct EmptyRun;
 pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode {
     name: "empty-run-script",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for EmptyRun {

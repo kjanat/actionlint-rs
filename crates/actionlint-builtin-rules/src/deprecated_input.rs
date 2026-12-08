@@ -2,7 +2,8 @@ use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
+    StepWithView,
 };
 use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
 
@@ -11,6 +12,7 @@ pub struct DeprecatedInput;
 pub const DEPRECATED_INPUT_SUPPLIED: RuleCode = RuleCode {
     name: "deprecated-input-supplied",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for DeprecatedInput {

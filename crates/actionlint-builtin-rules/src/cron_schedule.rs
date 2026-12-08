@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger,
+};
 use actionlint_workflow_model::ScheduleEntry;
 
 use crate::cron_expression::{
@@ -8,20 +10,24 @@ use crate::cron_expression::{
 
 pub struct CronSchedule;
 
+// The workflow parser rejects an invalid cron expression at upstream/actions-languageservices workflow-parser/src/model/converter/events.ts:164.
 pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode {
     name: "invalid-cron-expression",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
     name: "schedule-more-frequent-than-five-minutes",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // GitHub rejected the schedule time zone Not/A/Timezone in run 48074538802.
 pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode {
     name: "unknown-time-zone",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;

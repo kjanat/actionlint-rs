@@ -11,8 +11,9 @@ publish.workspace    = true
 layer = 2
 
 [dependencies]
-actionlint-diagnostic.workspace     = true
-actionlint-project-model.workspace  = true
-actionlint-semantic-facts.workspace = true
-actionlint-source-text.workspace    = true
-actionlint-workflow-model.workspace = true
+actionlint-analysis-cancellation.workspace = true
+actionlint-diagnostic.workspace            = true
+actionlint-project-model.workspace         = true
+actionlint-semantic-facts.workspace        = true
+actionlint-source-text.workspace           = true
+actionlint-workflow-model.workspace        = true

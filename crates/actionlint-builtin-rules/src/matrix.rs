@@ -4,7 +4,8 @@ use actionlint_github_runner_compatibility::{
     equals_ordinal_ignore_case, parse_runner_number,
 };
 use actionlint_rule_api::{
-    MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    GithubRunEffect, MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
@@ -16,36 +17,43 @@ pub struct Matrix;
 pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
     name: "empty-matrix-vector",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
     name: "matrix-without-vector",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-include-entry",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-exclude-entry",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
     name: "unknown-matrix-exclude-key",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode {
     name: "duplicate-matrix-value",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode {
     name: "exclude-matches-no-combination",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 struct Vector<'project> {

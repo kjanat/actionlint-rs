@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference, UsesReferenceSite,
-    UsesReferenceView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
+    UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_workflow_model::{
     ActionHost, RepositoryReference, UsesReference as UsesReferenceKind,
@@ -12,16 +12,19 @@ pub struct UnpinnedReference;
 pub const ACTION_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode {
     name: "action-not-pinned-to-commit",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT: RuleCode = RuleCode {
     name: "reusable-workflow-not-pinned-to-commit",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST: RuleCode = RuleCode {
     name: "container-image-not-pinned-to-digest",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for UnpinnedReference {

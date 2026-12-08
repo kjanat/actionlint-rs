@@ -206,6 +206,15 @@ impl FileSystem for FailingFileSystem {
         self.check(path)?;
         self.inner.read_text_file(path)
     }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.inner.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.check(path)?;
+        self.inner.path_with_symbolic_links_resolved(path)
+    }
 }
 
 fn permission_denied(path: &str) -> FileSystemError {

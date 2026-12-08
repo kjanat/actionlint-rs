@@ -3,7 +3,8 @@ use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter, TriggerFilterView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter,
+    TriggerFilterView,
 };
 use actionlint_workflow_model::{ParsedFilterPattern, TriggerFilterKind};
 
@@ -14,11 +15,13 @@ pub struct Glob;
 pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode {
     name: "invalid-filter-pattern",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode {
     name: "no-including-filter-pattern",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for Glob {

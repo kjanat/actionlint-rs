@@ -4,6 +4,9 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
+use actionlint_analysis_cancellation::{
+    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
+};
 use actionlint_host_interfaces::{
     CommittedFileLocation, FileSystem, FileSystemFailure, RemoteCommit, RemoteFileContent,
     RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
@@ -28,12 +31,14 @@ pub enum ResolutionError {
         path: PathBuf,
         error: ProjectBuilderError,
     },
+    Cancelled(AnalysisCancelled),
 }
 
 impl fmt::Display for ResolutionError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Project { path, error } => write!(formatter, "{}: {error}", path.display()),
+            Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }
     }
 }
@@ -78,14 +83,20 @@ pub fn resolve_references(
     file_system: &dyn FileSystem,
     remote: &dyn RemoteRepositoryFiles,
 ) -> Result<Project, ResolutionError> {
-    resolve_references_in_discovered_project(project, file_system, remote)
-        .map(|project| project.into_builder().build())
+    resolve_references_in_discovered_project(
+        project,
+        file_system,
+        remote,
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .map(|project| project.into_builder().build())
 }
 
 pub fn resolve_references_in_discovered_project(
     project: DiscoveredProject,
     file_system: &dyn FileSystem,
     remote: &dyn RemoteRepositoryFiles,
+    cancellation: &AnalysisCancellation,
 ) -> Result<DiscoveredProject, ResolutionError> {
     let mut resolver = ReferenceResolver {
         project,
@@ -117,6 +128,9 @@ pub fn resolve_references_in_discovered_project(
             return Ok(resolver.project);
         }
         for site in pending {
+            cancellation
+                .stop_when_requested()
+                .map_err(ResolutionError::Cancelled)?;
             resolver.resolve(&site)?;
         }
     }

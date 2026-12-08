@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind};
 
 pub struct JobTimeout;
@@ -7,6 +9,7 @@ pub struct JobTimeout;
 pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode {
     name: "job-without-timeout",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for JobTimeout {

@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    BlockView, DefaultsBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    BlockView, DefaultsBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{Defaults, Templated};
 
@@ -9,6 +9,7 @@ pub struct EmptyDefaults;
 pub const DEFAULTS_WITHOUT_SETTING: RuleCode = RuleCode {
     name: "defaults-without-setting",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for EmptyDefaults {

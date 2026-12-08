@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    BlockView, ConcurrencyBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_model::{
     Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Templated,
@@ -11,17 +12,20 @@ pub struct ConcurrencyGroup;
 pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode {
     name: "missing-concurrency-group",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
     name: "concurrency-group-too-long",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 // GitHub rejected queue: max together with cancel-in-progress: true in run 48078557610.
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
     name: "queue-maximum-with-cancel-in-progress",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;

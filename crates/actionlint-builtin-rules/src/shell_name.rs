@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection, ShellSelectionView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
+    ShellSelectionView,
 };
 use actionlint_semantic_facts::RunnerPlatform;
 use actionlint_workflow_model::Templated;
@@ -10,11 +11,13 @@ pub struct ShellName;
 pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode {
     name: "unknown-shell-name",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode {
     name: "shell-arguments-without-script-placeholder",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";

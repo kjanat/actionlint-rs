@@ -2,7 +2,9 @@ use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::{
     BuiltinFunction, ExpressionProblemKind, ExpressionSite, ParameterType, ValueType,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
 use crate::context_availability::site_description;
@@ -13,21 +15,25 @@ pub struct ExpressionType;
 pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "argument-type",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode {
     name: "argument-content-unused",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "operand-type",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "result-type",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 impl Rule for ExpressionType {

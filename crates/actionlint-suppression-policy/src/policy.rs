@@ -287,7 +287,7 @@ pub fn apply_policy(
         ) {
             Decision::Keep => outcome
                 .diagnostics
-                .push(with_dependency_blocking(project, diagnostic)),
+                .push(with_dependency_blocking(project, rules, diagnostic)),
             Decision::Suppress(suppression) => outcome.suppressed.push(SuppressedDiagnostic {
                 diagnostic,
                 suppression,
@@ -727,15 +727,22 @@ impl PolicyIdentifiers {
 }
 
 // The Go implementation keeps dependency findings visible and lets only errors that guarantee an execution failure fail the check: upstream/actionlint docs/config.md:285.
-const RULES_THAT_BLOCK_IN_DEPENDENCIES: [&str; 2] = ["syntax-check", "expression-syntax"];
-
-fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {
+fn with_dependency_blocking(
+    project: &Project,
+    rules: &[RuleDeclaration],
+    diagnostic: Diagnostic,
+) -> Diagnostic {
     let in_dependency = project
         .documents()
         .iter()
         .find(|document| document.source().id() == diagnostic.origin().source)
         .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
-    if in_dependency && !RULES_THAT_BLOCK_IN_DEPENDENCIES.contains(&diagnostic.rule().as_str()) {
+    let fails_the_run = rules
+        .iter()
+        .find(|declaration| declaration.id() == diagnostic.rule())
+        .and_then(|declaration| declaration.declared_code(diagnostic.code().as_str()))
+        .is_some_and(|declared| declared.effect_on_github_run.fails_the_run());
+    if in_dependency && !fails_the_run {
         diagnostic.with_blocking(Blocking::ReportedWithoutBlocking)
     } else {
         diagnostic

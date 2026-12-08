@@ -2,6 +2,9 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use actionlint_analysis_cancellation::{
+    AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
+};
 use actionlint_host_interfaces::{
     FileSystem, FileSystemEntryKind, FileSystemError, GitError, GitFileMode, GitRecordedMode,
     GitRepository, GitWorkingTreeListing,
@@ -27,6 +30,7 @@ pub enum DiscoveryError {
         path: PathBuf,
         error: ProjectBuilderError,
     },
+    Cancelled(AnalysisCancelled),
 }
 
 impl fmt::Display for DiscoveryError {
@@ -45,6 +49,7 @@ impl fmt::Display for DiscoveryError {
             Self::FileSystem(error) => error.fmt(formatter),
             Self::Git(error) => error.fmt(formatter),
             Self::Project { path, error } => write!(formatter, "{}: {error}", path.display()),
+            Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }
     }
 }
@@ -64,6 +69,22 @@ pub fn discover_directory_selecting(
     git: &dyn GitRepository,
     directory: &Path,
     selects_repository_path: &dyn Fn(&str) -> bool,
+) -> Result<DiscoveredProject, DiscoveryError> {
+    discover_directory_until_cancelled(
+        file_system,
+        git,
+        directory,
+        selects_repository_path,
+        &AnalysisCancellation::never_cancelled(),
+    )
+}
+
+fn discover_directory_until_cancelled(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    directory: &Path,
+    selects_repository_path: &dyn Fn(&str) -> bool,
+    cancellation: &AnalysisCancellation,
 ) -> Result<DiscoveredProject, DiscoveryError> {
     match file_system
         .entry_kind(directory)
@@ -99,9 +120,16 @@ pub fn discover_directory_selecting(
         })
     });
     for candidate in candidates {
+        stop_when_cancelled(cancellation)?;
         add_candidate(file_system, &mut project, candidate, SkipWhenMissing::Yes)?;
     }
     Ok(project)
+}
+
+fn stop_when_cancelled(cancellation: &AnalysisCancellation) -> Result<(), DiscoveryError> {
+    cancellation
+        .stop_when_requested()
+        .map_err(DiscoveryError::Cancelled)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,7 +161,9 @@ pub fn discover_requested_paths(
     root: &Path,
     requested: &RequestedPathsInProjectRoot,
     selects_repository_path: &dyn Fn(&str) -> bool,
+    cancellation: &AnalysisCancellation,
 ) -> Result<DiscoveredProject, DiscoveryError> {
+    stop_when_cancelled(cancellation)?;
     let mut project = if requested.directories.is_empty() {
         let mut project = DiscoveredProject::new(root);
         if let GitWorkingTreeListing::Listed(listed) =
@@ -143,12 +173,19 @@ pub fn discover_requested_paths(
         }
         project
     } else {
-        discover_directory_selecting(file_system, git, root, &|repository_path| {
-            requested.directory_contains(repository_path)
-                && selects_repository_path(repository_path)
-        })?
+        discover_directory_until_cancelled(
+            file_system,
+            git,
+            root,
+            &|repository_path| {
+                requested.directory_contains(repository_path)
+                    && selects_repository_path(repository_path)
+            },
+            cancellation,
+        )?
     };
     for file in &requested.files {
+        stop_when_cancelled(cancellation)?;
         add_named_file(
             file_system,
             &mut project,

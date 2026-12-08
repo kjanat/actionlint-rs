@@ -1,14 +1,15 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
+use actionlint_expression_semantics::ValueType;
 use actionlint_project_model::{
     DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation,
 };
 use actionlint_workflow_model::{
-    ActionHost, Container, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step,
-    StepExecution, StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
-    Templated, TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep,
-    UsesReference, Workflow,
+    ActionHost, Container, Defaults, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
+    ReusableWorkflowCallJob, RunDefaults, Spanned, Step, StepExecution, StepRunningJob,
+    StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, Workflow,
 };
 
 use crate::call_graph::{
@@ -17,7 +18,8 @@ use crate::call_graph::{
 };
 
 use crate::expression_occurrences::{
-    CollectedExpressions, ConditionOccurrence, ExpressionOccurrence, collect_expressions,
+    CollectedExpressions, ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence,
+    collect_expressions,
 };
 use crate::inherited_environment::InheritedEnvironment;
 use crate::runner_knowledge::{
@@ -107,6 +109,13 @@ impl<'project> StepSequenceFacts<'project> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExpressionInputValue<'project> {
+    pub name: &'project Spanned<String>,
+    pub expression: &'project EmbeddedExpression,
+    pub value_type: ValueType,
+}
+
 pub struct SemanticFacts<'project> {
     project: &'project Project,
     step_sites: Vec<StepSite<'project>>,
@@ -136,6 +145,37 @@ impl<'project> SemanticFacts<'project> {
 
     pub fn condition_occurrences(&self) -> &[ConditionOccurrence<'project>] {
         &self.collected_expressions().conditions
+    }
+
+    pub fn expression_input_values_of_call(
+        &self,
+        call: &'project ReusableWorkflowCallJob,
+    ) -> Vec<ExpressionInputValue<'project>> {
+        let entries = call.inputs.iter().flat_map(|inputs| &inputs.entries);
+        entries
+            .filter_map(|entry| {
+                let TemplatedMappingEntry::Named {
+                    name,
+                    value: Templated::SingleExpression(expression),
+                } = entry
+                else {
+                    return None;
+                };
+                let expression: &'project EmbeddedExpression = expression;
+                let occurrence = self
+                    .expression_occurrences()
+                    .iter()
+                    .find(|occurrence| std::ptr::eq(occurrence.expression, expression))?;
+                let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
+                    return None;
+                };
+                analysis.problems.is_empty().then(|| ExpressionInputValue {
+                    name,
+                    expression,
+                    value_type: analysis.value_type.clone(),
+                })
+            })
+            .collect()
     }
 
     fn collected_expressions(&self) -> &CollectedExpressions<'project> {
@@ -349,6 +389,19 @@ impl<'project> SemanticFacts<'project> {
         calls.sort_unstable();
         calls.dedup();
         calls
+    }
+
+    pub fn deepest_call_chain_to_workflow(&self, workflow: DocumentId) -> Vec<UsesLocation> {
+        self.call_graph
+            .deepest_call_chain_to(workflow)
+            .into_iter()
+            .filter_map(|(caller, index)| {
+                let caller = self.project.document(caller)?;
+                workflow_call_sites_of(caller)
+                    .get(index)
+                    .map(WorkflowCallSite::location)
+            })
+            .collect()
     }
 
     pub fn workflow_call_returns_to_caller(&self, caller: DocumentId, callee: DocumentId) -> bool {

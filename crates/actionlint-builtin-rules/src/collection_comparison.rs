@@ -3,7 +3,9 @@ use actionlint_expression_semantics::ValueType;
 use actionlint_expression_syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{evaluated_subexpressions, source_span};
@@ -13,6 +15,7 @@ pub struct CollectionComparison;
 pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode {
     name: "collection-identity-comparison",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

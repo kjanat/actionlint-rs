@@ -33,8 +33,12 @@ pub use crate::configuration_messages::configuration_problem_message;
 pub use crate::configured_check::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
     ConfigurationLoadError, EffectiveSettings, LoadedConfiguration, SettingOrigin, SettingValue,
-    check_paths_with_configuration, configuration_choice_with_variable, effective_settings,
-    load_configuration, resolved_lint_settings,
+    check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
+    configuration_choice_with_variable, effective_settings, load_configuration,
+    resolved_lint_settings,
+};
+pub use actionlint_analysis_cancellation::{
+    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze};
 pub use actionlint_host_interfaces::{

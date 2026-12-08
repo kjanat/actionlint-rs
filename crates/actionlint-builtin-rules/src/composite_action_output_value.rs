@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
+    ActionOutputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ScopeOwner,
 };
 use actionlint_workflow_model::{ActionExecution, ActionOutput, ActionOutputValue};
 
@@ -9,6 +10,7 @@ pub struct CompositeActionOutputValue;
 pub const COMPOSITE_OUTPUT_WITHOUT_VALUE: RuleCode = RuleCode {
     name: "composite-output-without-value",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for CompositeActionOutputValue {

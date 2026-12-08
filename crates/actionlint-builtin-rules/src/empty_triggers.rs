@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
+};
 use actionlint_workflow_model::Workflow;
 
 pub struct EmptyTriggers;
@@ -7,6 +9,7 @@ pub struct EmptyTriggers;
 pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode {
     name: "workflow-without-triggers",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for EmptyTriggers {

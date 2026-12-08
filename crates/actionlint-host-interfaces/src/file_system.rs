@@ -68,4 +68,8 @@ pub trait FileSystem {
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError>;
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError>;
+
+    fn working_directory(&self) -> Option<PathBuf>;
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError>;
 }

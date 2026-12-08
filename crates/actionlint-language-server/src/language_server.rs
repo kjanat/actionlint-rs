@@ -8,7 +8,8 @@ use std::thread;
 
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{
-    CheckEnvironment, CheckError, CommandLineSettings, check_paths_with_configuration,
+    AnalysisCancellation, AnalysisCancellationRequester, CheckEnvironment, CheckError,
+    CommandLineSettings, ConfigurationChoice, check_paths_with_configuration_until_cancelled,
 };
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
@@ -31,7 +32,7 @@ use lsp_types::{
     OptionalVersionedTextDocumentIdentifier, Position, PositionEncodingKind,
     PublishDiagnosticsParams, Range, Registration, RegistrationParams, ServerCapabilities,
     ServerInfo, TextDocumentContentChangeEvent, TextDocumentEdit, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextDocumentSyncOptions, Uri, WorkspaceEdit,
+    TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri, WorkspaceEdit,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -40,8 +41,9 @@ use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
 use crate::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
 use crate::position_conversion::byte_span_of;
 use crate::published_diagnostics::{
-    FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis, PublishedDiagnostic, PublishedFix,
-    UnplacedDiagnostic, UnplacedLocationReason, published_analysis,
+    FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis, PublishedDiagnostic,
+    PublishedFix, PublishedValidity, UnplacedDiagnostic, UnplacedLocationReason,
+    published_analysis,
 };
 use crate::rule_explanation::{
     RuleListingError, RulesListing, builtin_rule_listings, rule_explanation,
@@ -135,6 +137,7 @@ struct AnalysisSnapshot {
     generation: AnalysisGeneration,
     paths: Vec<PathBuf>,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
+    cancellation: AnalysisCancellation,
 }
 
 struct CompletedAnalysis {
@@ -166,8 +169,9 @@ struct LanguageServer<'server> {
     workspace_edit_form: WorkspaceEditForm,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
     scheduled_generation: AnalysisGeneration,
+    scheduled_analysis_cancellation: AnalysisCancellationRequester,
     published: PublishedAnalysis,
-    published_generation: AnalysisGeneration,
+    configuration_file: Option<PathBuf>,
     rules: RulesListing,
     phase: ServerPhase,
 }
@@ -238,6 +242,22 @@ fn uri_of(open_documents: &BTreeMap<PathBuf, OpenDocument>, path: &Path) -> Opti
     }
 }
 
+fn text_edits_of(file: &FileEdits) -> Vec<TextEdit> {
+    file.edits
+        .iter()
+        .map(|tracked| tracked.edit.clone())
+        .collect()
+}
+
+fn configuration_file_of(settings: &CommandLineSettings) -> Option<PathBuf> {
+    match &settings.configuration {
+        ConfigurationChoice::UseFile(path) => Some(
+            std::env::current_dir().map_or_else(|_| path.clone(), |directory| directory.join(path)),
+        ),
+        ConfigurationChoice::DiscoverInProjectRoot | ConfigurationChoice::NoConfiguration => None,
+    }
+}
+
 fn analyze_snapshot(
     environment: &CheckEnvironment<'_>,
     settings: &CommandLineSettings,
@@ -267,7 +287,13 @@ fn analyze_snapshot(
             plugins: environment.plugins.clone(),
             repository_file_scope: environment.repository_file_scope,
         };
-        check_paths_with_configuration(&environment, &snapshot.paths, settings).map(|projects| {
+        check_paths_with_configuration_until_cancelled(
+            &environment,
+            &snapshot.paths,
+            settings,
+            &snapshot.cancellation,
+        )
+        .map(|projects| {
             published_analysis(&projects, &|path| uri_of(&snapshot.open_documents, path))
         })
     };
@@ -469,6 +495,11 @@ impl<'server> LanguageServer<'server> {
 
     fn schedule_analysis(&mut self) {
         self.scheduled_generation = self.scheduled_generation.next();
+        std::mem::replace(
+            &mut self.scheduled_analysis_cancellation,
+            AnalysisCancellationRequester::new(),
+        )
+        .request_cancellation();
         let paths: Vec<PathBuf> = if self.workspace_roots.is_empty() {
             self.open_documents.keys().cloned().collect()
         } else {
@@ -478,6 +509,7 @@ impl<'server> LanguageServer<'server> {
             generation: self.scheduled_generation,
             paths,
             open_documents: self.open_documents.clone(),
+            cancellation: self.scheduled_analysis_cancellation.cancellation(),
         };
         self.analysis_requests.send(snapshot).ok();
     }
@@ -486,7 +518,8 @@ impl<'server> LanguageServer<'server> {
         &mut self,
         completed: CompletedAnalysis,
     ) -> Result<(), LanguageServerError> {
-        if completed.generation != self.scheduled_generation
+        if matches!(completed.outcome, Err(CheckError::Cancelled(_)))
+            || completed.generation != self.scheduled_generation
             || self.phase == ServerPhase::ShutdownRequested
         {
             return Ok(());
@@ -535,7 +568,6 @@ impl<'server> LanguageServer<'server> {
             )?;
         }
         self.published = analysis;
-        self.published_generation = completed.generation;
         Ok(())
     }
 
@@ -564,6 +596,10 @@ impl<'server> LanguageServer<'server> {
         let Some(path) = self.document_path(&document.uri)? else {
             return Ok(());
         };
+        self.published
+            .withhold_findings_that_read(&path, self.configuration_file.as_deref());
+        self.published
+            .verify_against_opened_text(&path, &document.text);
         self.open_documents.insert(
             path,
             OpenDocument {
@@ -592,10 +628,11 @@ impl<'server> LanguageServer<'server> {
                 ),
             );
         };
-        let mut text = document.text.clone();
+        let mut texts = vec![document.text.clone()];
         for change in &parameters.content_changes {
-            match applied_change(&text, change) {
-                Ok(changed) => text = changed,
+            let latest = texts.last().map_or("", String::as_str);
+            match applied_change(latest, change) {
+                Ok(changed) => texts.push(changed),
                 Err(ContentChangeFailure::RangeOutsideTheDocument(range)) => {
                     return self.log(
                         MessageType::ERROR,
@@ -612,12 +649,15 @@ impl<'server> LanguageServer<'server> {
             }
         }
         let uri = document.uri.clone();
+        self.published.follow_text_changes(&path, &texts);
+        self.published
+            .withhold_findings_that_read(&path, self.configuration_file.as_deref());
         self.open_documents.insert(
             path,
             OpenDocument {
                 uri,
                 version: parameters.text_document.version,
-                text,
+                text: texts.pop().unwrap_or_default(),
             },
         );
         self.schedule_analysis();
@@ -632,8 +672,26 @@ impl<'server> LanguageServer<'server> {
             return Ok(());
         };
         self.open_documents.remove(&path);
+        self.withhold_findings_after_a_change_outside_the_editor(&path);
         self.schedule_analysis();
         Ok(())
+    }
+
+    fn withhold_findings_after_a_change_outside_the_editor(&mut self, path: &Path) {
+        self.published.withhold_findings_in(path);
+        self.published
+            .withhold_findings_that_read(path, self.configuration_file.as_deref());
+    }
+
+    fn did_change_watched_files(&mut self, parameters: &DidChangeWatchedFilesParams) {
+        for change in &parameters.changes {
+            if let Ok(path) = path_of_file_uri(&change.uri)
+                && !self.open_documents.contains_key(&path)
+            {
+                self.withhold_findings_after_a_change_outside_the_editor(&path);
+            }
+        }
+        self.schedule_analysis();
     }
 
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
@@ -643,7 +701,10 @@ impl<'server> LanguageServer<'server> {
         let matching: Vec<&PublishedDiagnostic> = file
             .diagnostics
             .iter()
-            .filter(|published| position_is_within(position.position, published.diagnostic.range))
+            .filter(|published| {
+                published.validity == PublishedValidity::MatchesTheCurrentText
+                    && position_is_within(position.position, published.diagnostic.range)
+            })
             .collect();
         let first = matching.first()?;
         let sections: Vec<String> = matching
@@ -665,7 +726,7 @@ impl<'server> LanguageServer<'server> {
                 changes: Some(
                     fix.edits
                         .iter()
-                        .map(|file| (file.uri.clone(), file.edits.clone()))
+                        .map(|file| (file.uri.clone(), text_edits_of(file)))
                         .collect(),
                 ),
                 ..WorkspaceEdit::default()
@@ -682,7 +743,7 @@ impl<'server> LanguageServer<'server> {
                                     .get(&file.path)
                                     .map(|document| document.version),
                             },
-                            edits: file.edits.iter().cloned().map(OneOf::Left).collect(),
+                            edits: text_edits_of(file).into_iter().map(OneOf::Left).collect(),
                         })
                         .collect(),
                 )),
@@ -692,9 +753,6 @@ impl<'server> LanguageServer<'server> {
     }
 
     fn code_actions(&self, parameters: &CodeActionParams) -> Vec<CodeActionOrCommand> {
-        if self.published_generation != self.scheduled_generation {
-            return Vec::new();
-        }
         let Ok(path) = path_of_file_uri(&parameters.text_document.uri) else {
             return Vec::new();
         };
@@ -703,20 +761,27 @@ impl<'server> LanguageServer<'server> {
         };
         file.diagnostics
             .iter()
-            .filter(|published| ranges_touch(published.diagnostic.range, parameters.range))
+            .filter(|published| {
+                published.validity == PublishedValidity::MatchesTheCurrentText
+                    && ranges_touch(published.diagnostic.range, parameters.range)
+            })
             .flat_map(|published| {
-                published.fixes.iter().map(|fix| {
-                    CodeActionOrCommand::CodeAction(CodeAction {
-                        title: fix.title.clone(),
-                        kind: Some(fix.kind.clone()),
-                        diagnostics: Some(vec![published.diagnostic.clone()]),
-                        edit: Some(self.workspace_edit(fix)),
-                        command: None,
-                        is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
-                        disabled: None,
-                        data: None,
+                published
+                    .fixes
+                    .iter()
+                    .filter(|fix| fix.validity == PublishedValidity::MatchesTheCurrentText)
+                    .map(|fix| {
+                        CodeActionOrCommand::CodeAction(CodeAction {
+                            title: fix.title.clone(),
+                            kind: Some(fix.kind.clone()),
+                            diagnostics: Some(vec![published.diagnostic.clone()]),
+                            edit: Some(self.workspace_edit(fix)),
+                            command: None,
+                            is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
+                            disabled: None,
+                            data: None,
+                        })
                     })
-                })
             })
             .collect()
     }
@@ -733,6 +798,7 @@ impl<'server> LanguageServer<'server> {
         match request.method.as_str() {
             Shutdown::METHOD => {
                 self.phase = ServerPhase::ShutdownRequested;
+                self.scheduled_analysis_cancellation.request_cancellation();
                 self.respond(request.id, Ok(serde_json::Value::Null))
             }
             HoverRequest::METHOD => match parameters_of::<HoverParams>(request.params) {
@@ -770,12 +836,13 @@ impl<'server> LanguageServer<'server> {
             DidCloseTextDocument::METHOD => {
                 parameters_of(notification.params).map(|parameters| self.did_close(parameters))
             }
-            DidChangeWatchedFiles::METHOD => {
-                parameters_of::<DidChangeWatchedFilesParams>(notification.params).map(|_| {
-                    self.schedule_analysis();
-                    Ok(())
-                })
-            }
+            DidChangeWatchedFiles::METHOD => parameters_of::<DidChangeWatchedFilesParams>(
+                notification.params,
+            )
+            .map(|parameters| {
+                self.did_change_watched_files(&parameters);
+                Ok(())
+            }),
             _ => Ok(Ok(())),
         };
         match outcome {
@@ -867,8 +934,9 @@ pub fn serve(
         workspace_edit_form: workspace_edit_form(&parameters),
         open_documents: BTreeMap::new(),
         scheduled_generation: AnalysisGeneration::default(),
+        scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
         published: PublishedAnalysis::default(),
-        published_generation: AnalysisGeneration::default(),
+        configuration_file: configuration_file_of(settings),
         rules: builtin_rule_listings().map_err(LanguageServerError::RuleListing)?,
         phase: ServerPhase::Running,
     };
@@ -888,30 +956,228 @@ mod tests {
 
     use super::*;
     use crate::published_diagnostics::PublishedFile;
+    use actionlint::AnalysisCancelled;
+    use std::collections::BTreeSet;
 
-    #[test]
-    fn analyses_that_complete_after_the_shutdown_request_are_dropped() {
-        let (server_connection, client_connection) = Connection::memory();
-        let (analysis_requests, _snapshots) = mpsc::channel();
-        let mut server = LanguageServer {
-            connection: &server_connection,
+    fn server_without_worker(
+        connection: &Connection,
+        analysis_requests: Sender<AnalysisSnapshot>,
+    ) -> LanguageServer<'_> {
+        LanguageServer {
+            connection,
             analysis_requests,
             workspace_roots: Vec::new(),
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             open_documents: BTreeMap::new(),
             scheduled_generation: AnalysisGeneration::default(),
+            scheduled_analysis_cancellation: AnalysisCancellationRequester::new(),
             published: PublishedAnalysis::default(),
-            published_generation: AnalysisGeneration::default(),
+            configuration_file: None,
             rules: builtin_rule_listings().unwrap(),
             phase: ServerPhase::Running,
-        };
+        }
+    }
+
+    fn shutdown_request() -> Request {
+        Request {
+            id: RequestId::from(1),
+            method: Shutdown::METHOD.to_owned(),
+            params: serde_json::Value::Null,
+        }
+    }
+
+    #[test]
+    fn a_newer_generation_and_the_shutdown_request_cancel_the_scheduled_analysis() {
+        let (server_connection, _client_connection) = Connection::memory();
+        let (analysis_requests, snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
+        server.schedule_analysis();
+        server.schedule_analysis();
+        let superseded = snapshots.try_recv().unwrap();
+        let newest = snapshots.try_recv().unwrap();
+        assert!(superseded.cancellation.is_requested());
+        assert!(!newest.cancellation.is_requested());
+        server.handle_request(shutdown_request()).unwrap();
+        assert!(newest.cancellation.is_requested());
+    }
+
+    #[test]
+    fn a_cancelled_analysis_of_the_scheduled_generation_publishes_nothing() {
+        let (server_connection, client_connection) = Connection::memory();
+        let (analysis_requests, _snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
         server
-            .handle_request(Request {
-                id: RequestId::from(1),
-                method: Shutdown::METHOD.to_owned(),
-                params: serde_json::Value::Null,
+            .publish_completed_analysis(CompletedAnalysis {
+                generation: AnalysisGeneration::default(),
+                outcome: Err(CheckError::Cancelled(AnalysisCancelled)),
             })
             .unwrap();
+        assert!(client_connection.receiver.try_recv().is_err());
+    }
+
+    fn notification(method: &str, params: serde_json::Value) -> Notification {
+        Notification {
+            method: method.to_owned(),
+            params,
+        }
+    }
+
+    fn opened(uri: &str, text: &str) -> Notification {
+        notification(
+            DidOpenTextDocument::METHOD,
+            serde_json::json!({ "textDocument": { "uri": uri, "languageId": "yaml", "version": 1, "text": text } }),
+        )
+    }
+
+    fn offered_fix_titles(
+        server: &mut LanguageServer<'_>,
+        client_connection: &Connection,
+    ) -> Vec<serde_json::Value> {
+        let request = Request {
+            id: RequestId::from(7),
+            method: CodeActionRequest::METHOD.to_owned(),
+            params: serde_json::json!({
+                "textDocument": { "uri": "file:///repository/a.yml" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 9, "character": 0 } },
+                "context": { "diagnostics": [] }
+            }),
+        };
+        server.handle_request(request).unwrap();
+        let Ok(Message::Response(Response {
+            response_result: Ok(serde_json::Value::Array(actions)),
+            ..
+        })) = client_connection.receiver.try_recv()
+        else {
+            panic!("the server answers a code action request with a list");
+        };
+        actions
+            .into_iter()
+            .map(|action| action["title"].clone())
+            .collect()
+    }
+
+    fn tracked_edit(path: &str, line: u32, replaced_text: &str) -> FileEdits {
+        let range = Range {
+            start: Position { line, character: 0 },
+            end: Position {
+                line,
+                character: u32::try_from(replaced_text.len()).unwrap(),
+            },
+        };
+        FileEdits {
+            path: PathBuf::from(path),
+            uri: Uri::from_str(&format!("file://{path}")).unwrap(),
+            edits: vec![crate::published_diagnostics::TrackedTextEdit {
+                edit: TextEdit {
+                    range,
+                    new_text: "renamed".to_owned(),
+                },
+                replaced_text: replaced_text.to_owned(),
+            }],
+        }
+    }
+
+    #[test]
+    fn an_edit_of_a_second_file_a_fix_modifies_withholds_that_fix() {
+        let (server_connection, client_connection) = Connection::memory();
+        let (analysis_requests, _snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
+        for (uri, text) in [
+            ("file:///repository/a.yml", "name: a\n"),
+            ("file:///repository/b.yml", "name: b\n"),
+            ("file:///repository/c.yml", "name: c\n"),
+        ] {
+            server.handle_notification(opened(uri, text)).unwrap();
+        }
+        server.published = PublishedAnalysis {
+            files: vec![PublishedFile {
+                path: PathBuf::from("/repository/a.yml"),
+                uri: Uri::from_str("file:///repository/a.yml").unwrap(),
+                diagnostics: vec![PublishedDiagnostic {
+                    rule: "rule".to_owned(),
+                    code: "code".to_owned(),
+                    diagnostic: lsp_types::Diagnostic {
+                        range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
+                            .edit
+                            .range,
+                        message: "rename both".to_owned(),
+                        ..lsp_types::Diagnostic::default()
+                    },
+                    fixes: vec![PublishedFix {
+                        title: "Rename both".to_owned(),
+                        kind: CodeActionKind::QUICKFIX,
+                        preferred: FixPreference::PreferredSafeFix,
+                        edits: vec![
+                            tracked_edit("/repository/a.yml", 0, "name: a"),
+                            tracked_edit("/repository/b.yml", 0, "name: b"),
+                        ],
+                        validity: PublishedValidity::MatchesTheCurrentText,
+                    }],
+                    origin_text: "name: a".to_owned(),
+                    depends_on: BTreeSet::new(),
+                    validity: PublishedValidity::MatchesTheCurrentText,
+                }],
+            }],
+            unplaced: Vec::new(),
+        };
+        let rename_both = vec![serde_json::json!("Rename both")];
+        let changed = |uri: &str| {
+            notification(
+                DidChangeTextDocument::METHOD,
+                serde_json::json!({
+                    "textDocument": { "uri": uri, "version": 2 },
+                    "contentChanges": [{ "text": "name: changed\n" }]
+                }),
+            )
+        };
+        let changed_on_disk = |uri: &str| {
+            notification(
+                DidChangeWatchedFiles::METHOD,
+                serde_json::json!({ "changes": [{ "uri": uri, "type": 2 }] }),
+            )
+        };
+        server
+            .handle_notification(changed("file:///repository/c.yml"))
+            .unwrap();
+        server
+            .handle_notification(changed_on_disk("file:///repository/b.yml"))
+            .unwrap();
+        assert_eq!(
+            offered_fix_titles(&mut server, &client_connection),
+            rename_both
+        );
+        server
+            .handle_notification(changed("file:///repository/b.yml"))
+            .unwrap();
+        assert!(offered_fix_titles(&mut server, &client_connection).is_empty());
+    }
+
+    #[test]
+    fn an_explicit_configuration_file_is_watched_by_its_absolute_path() {
+        let settings = |configuration| CommandLineSettings {
+            configuration,
+            ..CommandLineSettings::default()
+        };
+        assert_eq!(
+            configuration_file_of(&settings(ConfigurationChoice::UseFile(PathBuf::from(
+                "lint.yaml"
+            )))),
+            std::env::current_dir()
+                .ok()
+                .map(|directory| directory.join("lint.yaml"))
+        );
+        assert_eq!(
+            configuration_file_of(&settings(ConfigurationChoice::NoConfiguration)),
+            None
+        );
+    }
+
+    #[test]
+    fn analyses_that_complete_after_the_shutdown_request_are_dropped() {
+        let (server_connection, client_connection) = Connection::memory();
+        let (analysis_requests, _snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
+        server.handle_request(shutdown_request()).unwrap();
         let published = PublishedAnalysis {
             files: vec![PublishedFile {
                 path: PathBuf::from("/repository/.github/workflows/ci.yml"),

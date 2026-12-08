@@ -9,7 +9,9 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
-use actionlint_rule_api::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, Subject};
+use actionlint_rule_api::{
+    DeclaredCode, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, Subject,
+};
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
@@ -310,6 +312,18 @@ fn severity_of(severity: types::Severity) -> Severity {
     }
 }
 
+fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunEffect {
+    match effect {
+        Some(types::GithubRunEffect::RunFailsAtLoadOrStartup) => {
+            GithubRunEffect::RunFailsAtLoadOrStartup
+        }
+        Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
+            GithubRunEffect::StepOrJobFailsWhenReached
+        }
+        Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
+    }
+}
+
 pub(crate) fn subject_name(subject: SubjectKind) -> &'static str {
     match subject {
         SubjectKind::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
@@ -350,6 +364,7 @@ pub(crate) fn validated_description(
                     .map(|name| DeclaredCode {
                         code: name,
                         default_severity: severity_of(code.default_severity),
+                        effect_on_github_run: effect_on_github_run_of(code.effect_on_github_run),
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })
@@ -379,6 +394,18 @@ mod tests {
         types::RuleCode {
             name: name.to_owned(),
             default_severity,
+            effect_on_github_run: None,
+        }
+    }
+
+    fn code_with_effect(
+        name: &str,
+        default_severity: types::Severity,
+        effect: types::GithubRunEffect,
+    ) -> types::RuleCode {
+        types::RuleCode {
+            effect_on_github_run: Some(effect),
+            ..code(name, default_severity)
         }
     }
 
@@ -425,6 +452,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(name.as_str(), "example");
+        assert!(
+            rules
+                .iter()
+                .all(|rule| rule.declaration.codes()[0].effect_on_github_run
+                    == GithubRunEffect::NoEffectOnTheRun)
+        );
         let summary: Vec<(&str, &str, &str, &str, Severity)> = rules
             .iter()
             .map(|rule| {
@@ -462,6 +495,52 @@ mod tests {
                     "every-step description",
                     Severity::Error
                 ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_declared_effect_on_the_github_run_maps_to_the_rule_api_effect() {
+        let (_, rules) = validated_description(
+            "plugin.wasm",
+            description(
+                "example",
+                vec![rule(
+                    "every-step",
+                    SubjectKind::Step,
+                    vec![
+                        code_with_effect(
+                            "load",
+                            types::Severity::Error,
+                            types::GithubRunEffect::RunFailsAtLoadOrStartup,
+                        ),
+                        code_with_effect(
+                            "reached",
+                            types::Severity::Error,
+                            types::GithubRunEffect::StepOrJobFailsWhenReached,
+                        ),
+                        code_with_effect(
+                            "lint",
+                            types::Severity::Error,
+                            types::GithubRunEffect::NoEffectOnTheRun,
+                        ),
+                    ],
+                )],
+            ),
+        )
+        .unwrap();
+        let effects: Vec<GithubRunEffect> = rules[0]
+            .declaration
+            .codes()
+            .iter()
+            .map(|declared| declared.effect_on_github_run)
+            .collect();
+        assert_eq!(
+            effects,
+            [
+                GithubRunEffect::RunFailsAtLoadOrStartup,
+                GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::NoEffectOnTheRun,
             ]
         );
     }

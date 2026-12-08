@@ -3,7 +3,9 @@ mod language_server;
 mod open_document_overlay;
 mod position_conversion;
 mod published_diagnostics;
+mod published_finding_validity;
 mod rule_explanation;
+mod text_change_mapping;
 
 pub use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
 pub use crate::language_server::{

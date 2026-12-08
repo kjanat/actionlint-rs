@@ -3,7 +3,7 @@ use actionlint_project_model::{
     RepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
 };
 use actionlint_rule_api::{
-    ActionManifestFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ActionManifestFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::ActionManifest;
 
@@ -12,11 +12,13 @@ pub struct MissingFile;
 pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode {
     name: "execution-file-missing",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode {
     name: "execution-file-is-unbuilt-output",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for MissingFile {

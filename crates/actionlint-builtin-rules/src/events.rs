@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger,
+};
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
     TRIGGER_EVENT_NAMES, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEvent,
@@ -14,38 +16,45 @@ pub struct Events;
 pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode = RuleCode {
     name: "activity-type-not-of-event",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode {
     name: "filter-not-of-event",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode {
     name: "filter-with-its-ignore-filter",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
     name: "workflow-run-without-workflows",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // GitHub rejected workflow_run with workflows: [] in run 48080440478.
 pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
     name: "empty-workflows-filter",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 // GitHub rejected schedule: [] in run 48080438051.
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
     name: "schedule-without-entries",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
     name: "too-many-workflow-dispatch-inputs",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // workflow_dispatch takes at most 25 inputs: https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs

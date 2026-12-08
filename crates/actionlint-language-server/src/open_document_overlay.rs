@@ -70,6 +70,19 @@ impl FileSystem for OpenDocumentOverlay<'_> {
             None => self.base.read_text_file(path),
         }
     }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        match self.base.path_with_symbolic_links_resolved(path) {
+            Err(error) if error.is_not_found() && !self.open_children_of(path).is_empty() => {
+                Ok(path.to_path_buf())
+            }
+            resolved => resolved,
+        }
+    }
 }
 
 pub struct OpenDocumentGitOverlay<'documents> {
@@ -144,7 +157,7 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_host_interfaces::{GitFileMode, InMemoryFileSystem};
+    use actionlint_host_interfaces::{GitFileMode, InMemoryFileSystem, NativeFileSystem};
 
     fn entry(name: &str, kind: FileSystemEntryKind) -> DirectoryEntry {
         DirectoryEntry {
@@ -208,6 +221,47 @@ mod tests {
                 .read_directory(Path::new("/elsewhere"))
                 .unwrap_err()
                 .is_not_found()
+        );
+        assert_eq!(overlay.working_directory(), None);
+        let resolved = |path: &str| overlay.path_with_symbolic_links_resolved(Path::new(path));
+        assert_eq!(
+            resolved("/repository/./b.yml"),
+            Ok(PathBuf::from("/repository/b.yml"))
+        );
+        assert_eq!(
+            resolved("/repository/new"),
+            Ok(PathBuf::from("/repository/new"))
+        );
+    }
+
+    #[test]
+    fn a_directory_that_holds_only_open_documents_resolves_to_its_own_path() {
+        let base = NativeFileSystem;
+        let missing = std::env::temp_dir().join(format!(
+            "actionlint-overlay-without-disk-directory-{}",
+            std::process::id()
+        ));
+        let open_documents =
+            BTreeMap::from([(missing.join("unsaved/action.yml"), "unsaved".to_owned())]);
+        let overlay = OpenDocumentOverlay {
+            base: &base,
+            open_documents: &open_documents,
+        };
+        assert_eq!(
+            overlay.path_with_symbolic_links_resolved(&missing.join("unsaved")),
+            Ok(missing.join("unsaved"))
+        );
+        assert!(
+            overlay
+                .path_with_symbolic_links_resolved(&missing.join("elsewhere"))
+                .unwrap_err()
+                .is_not_found()
+        );
+        assert_eq!(
+            overlay
+                .path_with_symbolic_links_resolved(&std::env::temp_dir())
+                .ok(),
+            std::fs::canonicalize(std::env::temp_dir()).ok()
         );
     }
 

@@ -36,6 +36,7 @@ impl Guest for MisbehavingPlugin {
                 codes: vec![RuleCode {
                     name: DECLARED_CODE.to_owned(),
                     default_severity: Severity::Error,
+                    effect_on_github_run: None,
                 }],
             }],
         }

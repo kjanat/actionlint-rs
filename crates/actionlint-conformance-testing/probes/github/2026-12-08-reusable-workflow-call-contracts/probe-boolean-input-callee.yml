@@ -1,0 +1,12 @@
+name: probe boolean input callee
+on:
+  workflow_call:
+    inputs:
+      flag:
+        type: boolean
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "flag=${{ inputs.flag }}"

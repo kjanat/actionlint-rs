@@ -1,0 +1,9 @@
+name: probe chain of fifty level 50 callee
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "level 50 of 50"

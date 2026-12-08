@@ -1,0 +1,10 @@
+name: probe boolean input given quoted true
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-boolean-input-callee.yml
+    with:
+      flag: 'true'

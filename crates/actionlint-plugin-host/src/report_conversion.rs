@@ -100,7 +100,7 @@ pub fn diagnostics_from_reports(
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_api::DeclaredCode;
+    use actionlint_rule_api::{DeclaredCode, GithubRunEffect};
     use actionlint_source_text::SourceId;
 
     use super::*;
@@ -120,6 +120,7 @@ mod tests {
             vec![DeclaredCode {
                 code: DiagnosticCode::new("declared").unwrap(),
                 default_severity: Severity::Warning,
+                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
             }],
         )
         .unwrap()

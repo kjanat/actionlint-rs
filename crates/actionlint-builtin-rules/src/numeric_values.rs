@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
-use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
     ActionExecution, Container, Document, EnvironmentVariables, Job, JobKind, Matrix, RawValue,
@@ -13,16 +15,19 @@ pub struct NumericValues;
 pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode {
     name: "truncated",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
     name: "non-positive",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode {
     name: "trailing-zero-float",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 const SIGNIFICANT_DIGITS: usize = 15;

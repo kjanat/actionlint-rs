@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
+use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
     Severity,
@@ -10,7 +11,7 @@ use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
 use crate::reporter::{Reporter, RuleDefect};
-use crate::rule::{Rule, RuleMetadata};
+use crate::rule::{GithubRunEffect, Rule, RuleMetadata};
 use crate::subject::Subject;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +40,7 @@ impl Error for InvalidRuleDeclaration {}
 pub struct DeclaredCode {
     pub code: DiagnosticCode,
     pub default_severity: Severity,
+    pub effect_on_github_run: GithubRunEffect,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +88,7 @@ impl RuleDeclaration {
                     .map(|name| DeclaredCode {
                         code: name,
                         default_severity: code.default_severity,
+                        effect_on_github_run: code.effect_on_github_run,
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })
@@ -124,12 +127,27 @@ pub struct RuleRun {
 }
 
 trait RegisteredRule {
-    fn run(&self, rule: &RuleId, facts: &SemanticFacts<'_>, output: &mut RuleRun);
+    fn run(
+        &self,
+        rule: &RuleId,
+        facts: &SemanticFacts<'_>,
+        output: &mut RuleRun,
+        stop_requested: &dyn Fn() -> bool,
+    );
 }
 
 impl<R: Rule> RegisteredRule for R {
-    fn run(&self, rule: &RuleId, facts: &SemanticFacts<'_>, output: &mut RuleRun) {
+    fn run(
+        &self,
+        rule: &RuleId,
+        facts: &SemanticFacts<'_>,
+        output: &mut RuleRun,
+        stop_requested: &dyn Fn() -> bool,
+    ) {
         for occurrence in R::Subject::occurrences(facts) {
+            if stop_requested() {
+                return;
+            }
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses.to_vec();
             let (view, context) = RuleContext::new(facts.project(), occurrence);
@@ -210,14 +228,30 @@ impl RuleSet {
     }
 
     pub fn run(&self, facts: &SemanticFacts<'_>) -> RuleRun {
+        match self.run_until_cancelled(facts, &UncancellableAnalysis) {
+            Ok(run) => run,
+            Err(never) => match never {},
+        }
+    }
+
+    pub fn run_until_cancelled<C: CancellationCheckpoint>(
+        &self,
+        facts: &SemanticFacts<'_>,
+        cancellation: &C,
+    ) -> Result<RuleRun, C::Cancelled> {
         let mut output = RuleRun::default();
+        let stop_requested = || cancellation.stop_when_requested().is_err();
         for registered in &self.rules {
-            registered
-                .rule
-                .run(&registered.declaration.id, facts, &mut output);
+            registered.rule.run(
+                &registered.declaration.id,
+                facts,
+                &mut output,
+                &stop_requested,
+            );
+            cancellation.stop_when_requested()?;
         }
         output.diagnostics = merged_by_origin(output.diagnostics);
-        output
+        Ok(output)
     }
 }
 
@@ -255,6 +289,17 @@ fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             .iter()
             .cloned()
             .fold(combined, Diagnostic::with_fix);
+        let mut related_locations: Vec<Location> = earlier
+            .related_locations()
+            .iter()
+            .chain(diagnostic.related_locations())
+            .copied()
+            .collect();
+        related_locations.sort_unstable();
+        related_locations.dedup();
+        let combined = related_locations
+            .into_iter()
+            .fold(combined, Diagnostic::with_related_location);
         *earlier = through
             .into_iter()
             .fold(combined, Diagnostic::with_reported_through);

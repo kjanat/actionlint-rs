@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::UsesReference;
 
@@ -10,11 +10,13 @@ pub struct ReusableWorkflowPath;
 pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode {
     name: "reusable-workflow-not-a-yaml-file",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
     name: "reusable-workflow-outside-workflows-directory",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 const WORKFLOWS_DIRECTORY: &str = ".github/workflows";

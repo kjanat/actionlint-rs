@@ -7,8 +7,8 @@ use actionlint_expression_semantics::{
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_rule_api::{
-    Expression as ExpressionSubject, ExpressionSettings, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    Expression as ExpressionSubject, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_semantic_facts::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, MatrixDomains, MatrixKeyPresence,
@@ -27,11 +27,13 @@ pub struct ScriptInterpolation;
 pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode {
     name: "unknown-script-value",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode {
     name: "scalar-outside-data-argument",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

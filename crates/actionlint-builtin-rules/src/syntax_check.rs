@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::ProjectDocument;
-use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
     AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
@@ -22,6 +24,7 @@ const fn error(name: &'static str) -> RuleCode {
     RuleCode {
         name,
         default_severity: Severity::Error,
+        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
     }
 }
 
@@ -29,6 +32,7 @@ pub const UNKNOWN_KEY: RuleCode = error("unknown-key");
 pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode {
     name: "ignored-unknown-key",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 pub const MISSING_REQUIRED_KEY: RuleCode = error("missing-required-key");
 pub const MISSING_ONE_OF_KEYS: RuleCode = error("missing-one-of-keys");
@@ -45,6 +49,7 @@ pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = error("additional-yaml-document")
 pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode {
     name: "ignored-yaml-document",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 pub const UNKNOWN_EVENT: RuleCode = error("unknown-event");
 pub const FILE_DIALECT_VIOLATION: RuleCode = error("file-dialect-violation");

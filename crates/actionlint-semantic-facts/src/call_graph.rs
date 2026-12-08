@@ -129,6 +129,35 @@ impl CallGraph {
             .map_or(&[], Vec::as_slice)
     }
 
+    pub(crate) fn deepest_call_chain_to(&self, workflow: DocumentId) -> Vec<(DocumentId, usize)> {
+        self.deepest_call_chain_within(workflow, &mut BTreeSet::new(), &mut BTreeMap::new())
+    }
+
+    fn deepest_call_chain_within(
+        &self,
+        workflow: DocumentId,
+        visiting: &mut BTreeSet<DocumentId>,
+        known_chains: &mut BTreeMap<DocumentId, Vec<(DocumentId, usize)>>,
+    ) -> Vec<(DocumentId, usize)> {
+        if let Some(chain) = known_chains.get(&workflow) {
+            return chain.clone();
+        }
+        if !visiting.insert(workflow) {
+            return Vec::new();
+        }
+        let mut deepest: Vec<(DocumentId, usize)> = Vec::new();
+        for call in self.workflow_callers(workflow) {
+            let mut chain = self.deepest_call_chain_within(call.0, visiting, known_chains);
+            chain.push(*call);
+            if chain.len() > deepest.len() {
+                deepest = chain;
+            }
+        }
+        visiting.remove(&workflow);
+        known_chains.insert(workflow, deepest.clone());
+        deepest
+    }
+
     pub(crate) fn reaches(&self, from: DocumentId, target: DocumentId) -> bool {
         let mut visited = BTreeSet::new();
         let mut pending = vec![from];

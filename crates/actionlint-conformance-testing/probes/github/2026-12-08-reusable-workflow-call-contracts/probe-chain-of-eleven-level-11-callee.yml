@@ -1,0 +1,9 @@
+name: probe chain of eleven level 11 callee
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "level 11 of 11"

@@ -1,3 +1,4 @@
+use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
@@ -14,8 +15,21 @@ pub struct AnalysisReport {
 }
 
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
+    match analyze_until_cancelled(project, rules, &UncancellableAnalysis) {
+        Ok(report) => report,
+        Err(never) => match never {},
+    }
+}
+
+pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
+    project: &Project,
+    rules: &RuleSet,
+    cancellation: &C,
+) -> Result<AnalysisReport, C::Cancelled> {
+    cancellation.stop_when_requested()?;
     let facts = SemanticFacts::new(project);
-    let run = rules.run(&facts);
+    cancellation.stop_when_requested()?;
+    let run = rules.run_until_cancelled(&facts, cancellation)?;
     let mut incomplete_rule_analyses = run.incomplete_rule_analyses;
     incomplete_rule_analyses.extend(expression_rules_reading_unavailable_outputs(&facts, rules));
     let mut diagnostics: Vec<Diagnostic> = run
@@ -49,11 +63,11 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     let completeness = incomplete_rule_analyses
         .into_iter()
         .fold(completeness, Completeness::with_incomplete_rule_analysis);
-    AnalysisReport {
+    Ok(AnalysisReport {
         diagnostics,
         completeness,
         rule_defects: run.defects,
-    }
+    })
 }
 
 fn expression_rules_reading_unavailable_outputs(
@@ -104,6 +118,17 @@ fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic)
     else {
         return diagnostic;
     };
+    let reported_through_an_invocation_from_the_project =
+        diagnostic.reported_through().iter().any(|location| {
+            project
+                .documents()
+                .iter()
+                .find(|document| document.source().id() == location.source)
+                .is_some_and(|document| document.origin() == DocumentOrigin::ProjectFile)
+        });
+    if reported_through_an_invocation_from_the_project {
+        return diagnostic;
+    }
     let calls: Vec<Location> = facts
         .calls_from_project_files_reaching(dependency.id())
         .into_iter()

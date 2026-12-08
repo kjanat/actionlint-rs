@@ -5,9 +5,26 @@ use crate::reporter::Reporter;
 use crate::subject::{Subject, SubjectView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GithubRunEffect {
+    RunFailsAtLoadOrStartup,
+    StepOrJobFailsWhenReached,
+    NoEffectOnTheRun,
+}
+
+impl GithubRunEffect {
+    pub fn fails_the_run(self) -> bool {
+        match self {
+            Self::RunFailsAtLoadOrStartup | Self::StepOrJobFailsWhenReached => true,
+            Self::NoEffectOnTheRun => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
+    pub effect_on_github_run: GithubRunEffect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

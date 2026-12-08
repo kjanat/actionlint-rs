@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    BlockView, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    BlockView, GithubRunEffect, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_workflow_lowering::{
     LoweringProblem, LoweringProblemKind, PERMISSION_SCOPES, ValueDomain, permission_levels_of,
@@ -13,11 +14,13 @@ pub struct Permissions;
 pub const UNKNOWN_PERMISSION_SCOPE: RuleCode = RuleCode {
     name: "unknown-permission-scope",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const INVALID_PERMISSION_LEVEL: RuleCode = RuleCode {
     name: "invalid-permission-level",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub(crate) fn is_permissions_problem(problem: &LoweringProblem) -> bool {

@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
 use actionlint_source_text::{ByteOffset, Span};
 
@@ -9,6 +9,7 @@ pub struct DeprecatedCommands;
 pub const DEPRECATED_WORKFLOW_COMMAND: RuleCode = RuleCode {
     name: "deprecated-workflow-command",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 struct DeprecatedCommand {

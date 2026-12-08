@@ -34,7 +34,7 @@ macro_rules! github_probe {
     };
 }
 
-const PROBES_FROM_2026_12_08: [GithubProbe; 92] = [
+const PROBES_FROM_2026_12_08: [GithubProbe; 94] = [
     github_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-unquoted-expression.yml",
@@ -540,6 +540,18 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 92] = [
         RejectedTheWorkflowFile
     ),
     github_probe!(
+        "2026-12-08-workflow-call-quoted-default",
+        "probe-boolean-input-default-is-a-quoted-true-callee.yml",
+        48149228053,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-workflow-call-quoted-default",
+        "probe-number-input-default-is-a-quoted-five-callee.yml",
+        48149228044,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
         "2026-12-08-yaml-second-document",
         "probe-second-document-after-workflow.yml",
         48116403953,
@@ -626,6 +638,7 @@ fn the_pipeline_loads_and_rejects_the_workflows_github_did() {
 enum GithubCallVerdict {
     RanTheCall,
     FailedToStartTheCall,
+    FailedBeforeAnyJobRan,
     RejectedTheCallerFile,
 }
 
@@ -725,21 +738,22 @@ fn call_fails_in_the_pipeline(files: &[(String, String)], caller: &str) -> bool 
             (format!("./{path}"), document)
         })
         .collect();
-    let calls: Vec<(UsesSiteId, DocumentId)> = builder
+    let calls: Vec<(UsesSiteId, UsesResolution)> = builder
         .uses_sites()
         .iter()
         .filter(|site| matches!(site.caller, UsesCaller::Job(_)))
-        .filter_map(|site| {
-            documents
+        .map(|site| {
+            let resolution = documents
                 .iter()
                 .find(|(path, _)| *path == site.specification.text.value)
-                .map(|(_, document)| (site.id, *document))
+                .map_or(UsesResolution::LocalWorkflowFileMissing, |(_, document)| {
+                    UsesResolution::ReusableWorkflow(*document)
+                });
+            (site.id, resolution)
         })
         .collect();
-    for (site, callee) in calls {
-        builder
-            .resolve_uses(site, UsesResolution::ReusableWorkflow(callee))
-            .unwrap();
+    for (site, resolution) in calls {
+        builder.resolve_uses(site, resolution).unwrap();
     }
     let project = builder.build();
     let caller_source = documents
@@ -761,11 +775,9 @@ fn call_fails_in_the_pipeline(files: &[(String, String)], caller: &str) -> bool 
         })
 }
 
-#[test]
-fn the_pipeline_fails_the_reusable_workflow_calls_github_did_with_every_probe_file_in_one_project()
-{
-    let files = probe_directory_files(REUSABLE_WORKFLOW_CALL_PROBES_DIRECTORY);
-    let disagreements: Vec<String> = REUSABLE_WORKFLOW_CALL_PROBES
+fn disagreements_with_github(directory: &str, probes: &[GithubCallProbe]) -> Vec<String> {
+    let files = probe_directory_files(directory);
+    probes
         .iter()
         .filter(|probe| {
             call_fails_in_the_pipeline(&files, probe.caller)
@@ -777,6 +789,163 @@ fn the_pipeline_fails_the_reusable_workflow_calls_github_did_with_every_probe_fi
                 probe.caller, probe.github_run_id, probe.verdict
             )
         })
-        .collect();
-    assert_eq!(disagreements, Vec::<String>::new());
+        .collect()
+}
+
+#[test]
+fn the_pipeline_fails_the_reusable_workflow_calls_github_did_with_every_probe_file_in_one_project()
+{
+    assert_eq!(
+        disagreements_with_github(
+            REUSABLE_WORKFLOW_CALL_PROBES_DIRECTORY,
+            &REUSABLE_WORKFLOW_CALL_PROBES
+        ),
+        Vec::<String>::new()
+    );
+}
+
+const REUSABLE_WORKFLOW_CALL_CONTRACT_PROBES_DIRECTORY: &str =
+    "2026-12-08-reusable-workflow-call-contracts";
+
+const REUSABLE_WORKFLOW_CALL_CONTRACT_PROBES: [GithubCallProbe; 14] = [
+    GithubCallProbe {
+        caller: "probe-call-of-a-missing-workflow-file.yml",
+        github_run_id: 48144513722,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+    GithubCallProbe {
+        caller: "probe-call-of-a-push-only-workflow.yml",
+        github_run_id: 48144513713,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+    GithubCallProbe {
+        caller: "probe-boolean-input-given-expression-string-true.yml",
+        github_run_id: 48144514215,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-boolean-input-given-quoted-true.yml",
+        github_run_id: 48144514075,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-expression-string-five.yml",
+        github_run_id: 48144514152,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-quoted-five.yml",
+        github_run_id: 48144514241,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-boolean-input-given-expression-one.yml",
+        github_run_id: 48144514272,
+        verdict: GithubCallVerdict::FailedBeforeAnyJobRan,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-a-formatted-word.yml",
+        github_run_id: 48144514285,
+        verdict: GithubCallVerdict::FailedBeforeAnyJobRan,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-expression-true.yml",
+        github_run_id: 48144514122,
+        verdict: GithubCallVerdict::FailedBeforeAnyJobRan,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-five-point-five.yml",
+        github_run_id: 48144514489,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-string-input-given-expression-five.yml",
+        github_run_id: 48144514188,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-string-input-given-expression-true.yml",
+        github_run_id: 48144514176,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-chain-of-ten-workflows.yml",
+        github_run_id: 48144514985,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-chain-of-eleven-workflows.yml",
+        github_run_id: 48144514975,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+];
+
+#[test]
+fn the_pipeline_fails_the_call_contracts_github_did_with_every_probe_file_in_one_project() {
+    assert_eq!(
+        disagreements_with_github(
+            REUSABLE_WORKFLOW_CALL_CONTRACT_PROBES_DIRECTORY,
+            &REUSABLE_WORKFLOW_CALL_CONTRACT_PROBES
+        ),
+        Vec::<String>::new()
+    );
+}
+
+const CONTEXT_STRING_FOR_NUMBER_INPUT_PROBES_DIRECTORY: &str =
+    "2026-12-08-reusable-workflow-context-string-for-number-input";
+
+const CONTEXT_STRING_FOR_NUMBER_INPUT_PROBES: [GithubCallProbe; 2] = [
+    GithubCallProbe {
+        caller: "probe-number-input-given-github-run-number.yml",
+        github_run_id: 48147929962,
+        verdict: GithubCallVerdict::FailedBeforeAnyJobRan,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-from-json-of-github-run-number.yml",
+        github_run_id: 48147929923,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+];
+
+#[test]
+fn the_pipeline_fails_a_context_string_for_a_number_input_as_github_did() {
+    assert_eq!(
+        disagreements_with_github(
+            CONTEXT_STRING_FOR_NUMBER_INPUT_PROBES_DIRECTORY,
+            &CONTEXT_STRING_FOR_NUMBER_INPUT_PROBES
+        ),
+        Vec::<String>::new()
+    );
+}
+
+const REUSABLE_WORKFLOW_CHAIN_DEPTH_PROBES_DIRECTORY: &str =
+    "2026-12-08-reusable-workflow-chain-depth";
+
+const REUSABLE_WORKFLOW_CHAIN_DEPTH_PROBES: [GithubCallProbe; 3] = [
+    GithubCallProbe {
+        caller: "probe-chain-of-twelve-workflows.yml",
+        github_run_id: 48144891352,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+    GithubCallProbe {
+        caller: "probe-chain-of-twenty-workflows.yml",
+        github_run_id: 48144891077,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+    GithubCallProbe {
+        caller: "probe-chain-of-fifty-workflows.yml",
+        github_run_id: 48144891064,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+];
+
+#[test]
+fn the_pipeline_rejects_the_call_chains_github_did_with_every_probe_file_in_one_project() {
+    assert_eq!(
+        disagreements_with_github(
+            REUSABLE_WORKFLOW_CHAIN_DEPTH_PROBES_DIRECTORY,
+            &REUSABLE_WORKFLOW_CHAIN_DEPTH_PROBES
+        ),
+        Vec::<String>::new()
+    );
 }

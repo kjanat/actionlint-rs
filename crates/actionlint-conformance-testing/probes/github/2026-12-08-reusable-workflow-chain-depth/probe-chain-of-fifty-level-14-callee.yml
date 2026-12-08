@@ -1,0 +1,7 @@
+name: probe chain of fifty level 14 callee
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-chain-of-fifty-level-15-callee.yml

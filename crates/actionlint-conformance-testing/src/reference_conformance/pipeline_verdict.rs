@@ -9,7 +9,7 @@ use actionlint_builtin_rules::{
     WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
-use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
+use actionlint_rule_api::{Expression, GithubRunEffect, InvalidRuleDeclaration, RuleSet, Subject};
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
@@ -58,67 +58,6 @@ pub enum RustVerdictError {
     InvalidRuleDeclaration(InvalidRuleDeclaration),
 }
 
-// The runner expression parser rejects these when the template is read, at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146.
-const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 8] = [
-    ("expression-syntax", "invalid-syntax"),
-    ("expression-syntax", "expression-exceeds-maximum-length"),
-    ("expression-reference", "unknown-variable"),
-    ("expression-reference", "unknown-function"),
-    ("expression-call", "missing-call"),
-    ("expression-call", "argument-count"),
-    ("context-availability", "unavailable-context"),
-    ("context-availability", "unavailable-function"),
-];
-
-// Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
-const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 36] = [
-    ("job-id", "invalid-job-id"),
-    ("job-id", "reserved-job-id-prefix"),
-    ("step-id", "invalid-step-id"),
-    ("step-id", "reserved-step-id-prefix"),
-    ("step-id", "duplicate-step-id"),
-    ("job-needs", "needs-unknown-job"),
-    ("job-needs", "needs-dependency-cycle"),
-    ("job-needs", "needs-job-that-never-starts"),
-    ("workflow-entry-job", "no-job-without-needs"),
-    ("matrix", "empty-matrix-vector"),
-    ("matrix", "matrix-without-vector"),
-    ("matrix", "empty-matrix-include-entry"),
-    ("matrix", "empty-matrix-exclude-entry"),
-    ("matrix", "unknown-matrix-exclude-key"),
-    ("container-image", "service-container-without-image"),
-    ("container-image", "job-container-mapping-without-image-key"),
-    ("container-image", "empty-image-after-docker-prefix"),
-    ("runner-label", "invalid-runner-group-name"),
-    (
-        "reusable-workflow-path",
-        "reusable-workflow-not-a-yaml-file",
-    ),
-    (
-        "reusable-workflow-path",
-        "reusable-workflow-outside-workflows-directory",
-    ),
-    ("glob", "invalid-filter-pattern"),
-    ("concurrency-group", "concurrency-group-too-long"),
-    ("concurrency-group", "queue-maximum-with-cancel-in-progress"),
-    ("cron-schedule", "unknown-time-zone"),
-    ("events", "empty-workflows-filter"),
-    ("events", "schedule-without-entries"),
-    ("permissions", "invalid-permission-level"),
-    ("permissions", "unknown-permission-scope"),
-    ("parallel-steps", "background-inside-parallel-group"),
-    ("parallel-steps", "wait-or-cancel-inside-parallel-group"),
-    ("parallel-steps", "nested-parallel-group"),
-    ("parallel-steps", "wait-all-set-to-false"),
-    ("parallel-steps", "reference-to-reserved-step-id"),
-    ("parallel-steps", "step-references-itself"),
-    ("parallel-steps", "reference-to-unknown-step"),
-    (
-        "workflow-call-interface",
-        "default-does-not-match-input-type",
-    ),
-];
-
 fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
     RuleSet::new()
         .with_rule(ExpressionSyntax)?
@@ -165,17 +104,24 @@ fn rejecting_rule_problems(
     {
         return Vec::new();
     }
+    let declarations = rules.declarations();
     analyze(&builder.build(), rules)
         .diagnostics
         .iter()
         .filter_map(|diagnostic| {
-            let problem = (diagnostic.rule().as_str(), diagnostic.code().as_str());
-            let stage = if EXPRESSION_PROBLEMS_REJECTED_ON_LOAD.contains(&problem) {
-                PipelineStage::ExpressionRules
-            } else if RULE_PROBLEMS_REJECTED_ON_LOAD.contains(&problem) {
-                PipelineStage::LoadTimeRules
-            } else {
+            let declaration = declarations
+                .iter()
+                .find(|declaration| declaration.id() == diagnostic.rule())?;
+            let effect = declaration
+                .declared_code(diagnostic.code().as_str())?
+                .effect_on_github_run;
+            if effect != GithubRunEffect::RunFailsAtLoadOrStartup {
                 return None;
+            }
+            let stage = if declaration.subject() == Expression::NAME {
+                PipelineStage::ExpressionRules
+            } else {
+                PipelineStage::LoadTimeRules
             };
             Some(RejectingProblem::new(
                 stage,

@@ -3,6 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, builtin_rule_enablement, builtin_rule_set_with_inputs,
 };
@@ -18,8 +19,8 @@ use actionlint_host_interfaces::{
 use actionlint_plugin_registry::PluginReference;
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, LocatedProjectRoot, RequestedFileInProjectRoot,
-    RequestedPathsInProjectRoot, discover_requested_paths, lexically_normalized_path,
-    locate_project_root,
+    RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
+    lexically_normalized_path, locate_project_root,
 };
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_reference_resolution::{
@@ -286,8 +287,8 @@ fn located_project_root_of(
     file_system: &dyn FileSystem,
     start: &Path,
 ) -> Result<Option<PathBuf>, ConfigurationLoadError> {
-    let current_directory = std::env::current_dir().ok();
-    locate_project_root(file_system, start, current_directory.as_deref())
+    let working_directory = file_system.working_directory();
+    locate_project_root(file_system, start, working_directory.as_deref())
         .map(|located| located.map(|located| located.root))
         .map_err(ConfigurationLoadError::Unreadable)
 }
@@ -479,75 +480,128 @@ pub(crate) struct ProjectInput {
 fn entry_kind_of_input(
     file_system: &dyn FileSystem,
     path: &Path,
+    spelled_path: &Path,
 ) -> Result<FileSystemEntryKind, CheckError> {
     file_system
         .entry_kind(path)
         .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?
-        .ok_or_else(|| CheckError::Discovery(DiscoveryError::PathNotFound(path.to_path_buf())))
+        .ok_or_else(|| {
+            CheckError::Discovery(DiscoveryError::PathNotFound(spelled_path.to_path_buf()))
+        })
 }
 
-fn file_name_of_input(path: &Path) -> Result<&str, CheckError> {
+fn file_name_of_input<'path>(
+    path: &'path Path,
+    spelled_path: &Path,
+) -> Result<&'path str, CheckError> {
     path.file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| CheckError::Discovery(DiscoveryError::PathIsNotUtf8(path.to_path_buf())))
+        .ok_or_else(|| {
+            CheckError::Discovery(DiscoveryError::PathIsNotUtf8(spelled_path.to_path_buf()))
+        })
+}
+
+struct ProjectInputWithRootIdentity {
+    root_with_symbolic_links_resolved: PathBuf,
+    input: ProjectInput,
+}
+
+fn input_path_in_working_directory(working_directory: Option<&Path>, path: &Path) -> PathBuf {
+    match working_directory {
+        Some(directory) => lexically_normalized_path(&directory.join(path)),
+        None => lexically_normalized_path(path),
+    }
+}
+
+fn displayed_root(working_directory: Option<&Path>, root: &Path) -> PathBuf {
+    match working_directory {
+        Some(directory) => display_path_from_working_directory(directory, root),
+        None => root.to_path_buf(),
+    }
 }
 
 pub(crate) fn project_inputs_in_located_roots(
     file_system: &dyn FileSystem,
     paths: &[PathBuf],
 ) -> Result<Vec<ProjectInput>, CheckError> {
-    let current_directory = std::env::current_dir().ok();
-    let current_directory = current_directory.as_deref();
+    let working_directory = file_system.working_directory();
+    let working_directory = working_directory.as_deref();
     let current_directory_input = [PathBuf::from(CURRENT_DIRECTORY)];
     let paths = if paths.is_empty() {
         &current_directory_input[..]
     } else {
         paths
     };
-    let mut roots: Vec<(PathBuf, RequestedPathsInProjectRoot)> = Vec::new();
-    for path in paths {
-        let is_directory =
-            entry_kind_of_input(file_system, path)? == FileSystemEntryKind::Directory;
+    let mut roots: Vec<ProjectInputWithRootIdentity> = Vec::new();
+    for spelled_path in paths {
+        let path = input_path_in_working_directory(working_directory, spelled_path);
+        let is_directory = entry_kind_of_input(file_system, &path, spelled_path)?
+            == FileSystemEntryKind::Directory;
         let searched_directory = if is_directory {
             path.as_path()
         } else {
             path.parent().unwrap_or(Path::new(CURRENT_DIRECTORY))
         };
-        let located = locate_project_root(file_system, searched_directory, current_directory)
+        let located = locate_project_root(file_system, searched_directory, working_directory)
             .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?;
         let located = located.unwrap_or_else(|| LocatedProjectRoot {
             root: lexically_normalized_path(searched_directory),
             searched_directory_inside_root: String::new(),
         });
-        let index = match roots.iter().position(|(known, _)| *known == located.root) {
+        let root_with_symbolic_links_resolved = file_system
+            .path_with_symbolic_links_resolved(&located.root)
+            .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?;
+        let index = match roots.iter().position(|known| {
+            known.root_with_symbolic_links_resolved == root_with_symbolic_links_resolved
+        }) {
             Some(index) => index,
             None => {
-                roots.push((located.root.clone(), RequestedPathsInProjectRoot::default()));
+                roots.push(ProjectInputWithRootIdentity {
+                    root_with_symbolic_links_resolved,
+                    input: ProjectInput {
+                        root: displayed_root(working_directory, &located.root),
+                        requested: RequestedPathsInProjectRoot::default(),
+                    },
+                });
                 roots.len() - 1
             }
         };
-        let requested = &mut roots[index].1;
+        let input = &mut roots[index].input;
         if is_directory {
-            requested
+            input
+                .requested
                 .directories
                 .push(located.searched_directory_inside_root);
         } else {
-            requested.files.push(RequestedFileInProjectRoot {
-                location: path.clone(),
-                repository_path: located.repository_path_of_entry(file_name_of_input(path)?),
+            let repository_path =
+                located.repository_path_of_entry(file_name_of_input(&path, spelled_path)?);
+            input.requested.files.push(RequestedFileInProjectRoot {
+                location: PathBuf::from(display_name(&input.root, &repository_path)),
+                repository_path,
             });
         }
     }
-    Ok(roots
-        .into_iter()
-        .map(|(root, requested)| ProjectInput { root, requested })
-        .collect())
+    Ok(roots.into_iter().map(|root| root.input).collect())
 }
 
 pub fn check_paths_with_configuration(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],
     command_line: &CommandLineSettings,
+) -> Result<Vec<CheckedProject>, CheckError> {
+    check_paths_with_configuration_until_cancelled(
+        environment,
+        paths,
+        command_line,
+        &AnalysisCancellation::never_cancelled(),
+    )
+}
+
+pub fn check_paths_with_configuration_until_cancelled(
+    environment: &CheckEnvironment<'_>,
+    paths: &[PathBuf],
+    command_line: &CommandLineSettings,
+    cancellation: &AnalysisCancellation,
 ) -> Result<Vec<CheckedProject>, CheckError> {
     let mut checked = Vec::new();
     for input in project_inputs_in_located_roots(environment.file_system, paths)? {
@@ -567,8 +621,9 @@ pub fn check_paths_with_configuration(
             &input.root,
             &input.requested,
             &|path| selection.selects(path),
+            cancellation,
         )
-        .map_err(CheckError::Discovery)?;
+        .map_err(CheckError::of_discovery)?;
         for source in settings.local_action_sources() {
             project.builder_mut().record_local_action_source(
                 source.action_directory.value.clone(),
@@ -655,6 +710,7 @@ pub fn check_paths_with_configuration(
                 plugins: &plugins,
                 configuration_completeness,
             },
+            cancellation,
         )?;
         project_result
             .analysis

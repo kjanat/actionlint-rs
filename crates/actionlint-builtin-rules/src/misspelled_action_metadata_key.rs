@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_rule_api::{
-    ActionManifestFile, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    ActionManifestFile, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{ActionManifest, MappingPosition};
 
@@ -10,6 +10,7 @@ pub struct MisspelledActionMetadataKey;
 pub const KEY_ONE_EDIT_FROM_DOCUMENTED_KEY: RuleCode = RuleCode {
     name: "key-one-edit-from-documented-key",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for MisspelledActionMetadataKey {

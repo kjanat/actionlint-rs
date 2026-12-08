@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{ActionBranding, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    ActionBranding, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_workflow_model::Branding;
 
 pub struct ActionBrandingCheck;
@@ -7,6 +9,7 @@ pub struct ActionBrandingCheck;
 pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode {
     name: "unknown-branding-icon",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // The icons follow brandingIcons in upstream/actionlint internal/checking/rules/correctness/actioncheck/branding.go:20, Feather Icons v4.28.0 without the icons GitHub excludes: https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon

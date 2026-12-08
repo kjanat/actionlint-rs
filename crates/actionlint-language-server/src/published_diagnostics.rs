@@ -1,9 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use actionlint::CheckedProject;
 use actionlint::diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
-use actionlint::project_model::Project;
+use actionlint::project_model::{
+    ActionDeclaration, DocumentOrigin, Project, ProjectDocument, UsesResolution,
+};
+use actionlint::source_text::SourceId;
+use actionlint_workflow_model::UsesReference;
 use lsp_types::{
     CodeActionKind, DiagnosticRelatedInformation, DiagnosticSeverity, NumberOrString, Range,
     TextEdit, Uri,
@@ -15,11 +19,23 @@ pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
 pub const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishedValidity {
+    MatchesTheCurrentText,
+    WithheldUntilTheRecheck,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackedTextEdit {
+    pub edit: TextEdit,
+    pub replaced_text: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileEdits {
     pub path: PathBuf,
     pub uri: Uri,
-    pub edits: Vec<TextEdit>,
+    pub edits: Vec<TrackedTextEdit>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +44,7 @@ pub struct PublishedFix {
     pub kind: CodeActionKind,
     pub preferred: FixPreference,
     pub edits: Vec<FileEdits>,
+    pub validity: PublishedValidity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +59,9 @@ pub struct PublishedDiagnostic {
     pub code: String,
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
+    pub origin_text: String,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub validity: PublishedValidity,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -75,6 +95,7 @@ struct PlacedLocation {
     path: PathBuf,
     uri: Uri,
     range: Range,
+    text: String,
 }
 
 fn place(
@@ -90,7 +111,126 @@ fn place(
         uri_of(&path).ok_or_else(|| UnplacedLocationReason::PathHasNoFileUri(path.clone()))?;
     let range = lsp_range(source, location.span)
         .ok_or(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries)?;
-    Ok(PlacedLocation { path, uri, range })
+    let text = source
+        .slice(location.span)
+        .ok_or(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries)?
+        .to_owned();
+    Ok(PlacedLocation {
+        path,
+        uri,
+        range,
+        text,
+    })
+}
+
+fn repository_path_segments(reference_path: &str) -> Vec<&str> {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in reference_path.split('/') {
+        match segment {
+            "" | "." | "$" => {}
+            ".." => {
+                segments.pop();
+            }
+            name => segments.push(name),
+        }
+    }
+    segments
+}
+
+fn repository_root_of(project: &Project, document: &ProjectDocument) -> Option<PathBuf> {
+    let repository_path = project.document_repository_path(document.id())?;
+    Path::new(document.source().name())
+        .ancestors()
+        .nth(repository_path.split('/').count())
+        .map(Path::to_path_buf)
+}
+
+fn project_file_document(project: &Project, source: SourceId) -> Option<&ProjectDocument> {
+    project.documents().iter().find(|document| {
+        document.id().source() == source && document.origin() == DocumentOrigin::ProjectFile
+    })
+}
+
+fn callee_documents_and_files(project: &Project, document: &ProjectDocument) -> Vec<SourceId> {
+    let mut reached = Vec::new();
+    for site in project.uses_sites() {
+        if site.id.document != document.id() {
+            continue;
+        }
+        match project.uses_resolution(site.id) {
+            Some(UsesResolution::ReusableWorkflow(callee)) => reached.push(callee.source()),
+            Some(UsesResolution::Action(action)) => {
+                match project.action(action).map(|action| &action.declaration) {
+                    Some(ActionDeclaration::ManifestFile { manifest }) => {
+                        reached.push(manifest.source());
+                    }
+                    Some(ActionDeclaration::DockerfileWithoutManifest { dockerfile }) => {
+                        reached.push(*dockerfile);
+                    }
+                    Some(ActionDeclaration::ContainerImageInUses { .. }) | None => {}
+                }
+            }
+            Some(
+                UsesResolution::LocalWorkflowFileMissing | UsesResolution::DependsOnCallerCheckout,
+            )
+            | None => {}
+        }
+    }
+    reached
+}
+
+fn local_reference_paths(project: &Project, document: &ProjectDocument) -> Vec<PathBuf> {
+    let Some(root) = repository_root_of(project, document) else {
+        return Vec::new();
+    };
+    project
+        .uses_sites()
+        .into_iter()
+        .filter(|site| site.id.document == document.id())
+        .filter_map(|site| match &site.specification.reference {
+            UsesReference::Workspace { path } | UsesReference::SelfRepository { path } => Some(
+                repository_path_segments(path)
+                    .into_iter()
+                    .fold(root.clone(), |directory, segment| directory.join(segment)),
+            ),
+            UsesReference::Repository(_)
+            | UsesReference::UnresolvableRepository(_)
+            | UsesReference::ContainerImage { .. }
+            | UsesReference::Builtin { .. }
+            | UsesReference::Unknown(_) => None,
+        })
+        .collect()
+}
+
+fn files_the_finding_depends_on(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    origin_path: &Path,
+) -> BTreeSet<PathBuf> {
+    let mut depends_on: BTreeSet<PathBuf> = diagnostic
+        .reported_through()
+        .iter()
+        .chain(diagnostic.related_locations())
+        .filter_map(|location| project.source(location.source))
+        .map(|source| PathBuf::from(source.name()))
+        .collect();
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![diagnostic.origin().source];
+    while let Some(source) = pending.pop() {
+        if !visited.insert(source) {
+            continue;
+        }
+        if let Some(name) = project.source(source).map(|source| source.name()) {
+            depends_on.insert(PathBuf::from(name));
+        }
+        let Some(document) = project_file_document(project, source) else {
+            continue;
+        };
+        depends_on.extend(local_reference_paths(project, document));
+        pending.extend(callee_documents_and_files(project, document));
+    }
+    depends_on.remove(origin_path);
+    depends_on
 }
 
 fn lsp_severity(severity: Severity) -> DiagnosticSeverity {
@@ -109,9 +249,12 @@ fn published_fix(
     let mut edits: Vec<FileEdits> = Vec::new();
     for edit in fix.edits() {
         let placed = place(project, edit.location, uri_of)?;
-        let text_edit = TextEdit {
-            range: placed.range,
-            new_text: edit.replacement.clone(),
+        let text_edit = TrackedTextEdit {
+            edit: TextEdit {
+                range: placed.range,
+                new_text: edit.replacement.clone(),
+            },
+            replaced_text: placed.text,
         };
         match edits.iter_mut().find(|file| file.path == placed.path) {
             Some(file) => file.edits.push(text_edit),
@@ -134,6 +277,7 @@ fn published_fix(
         kind,
         preferred,
         edits,
+        validity: PublishedValidity::MatchesTheCurrentText,
     })
 }
 
@@ -163,6 +307,7 @@ fn published_diagnostic(
         .collect::<Result<Vec<_>, _>>()?;
     let rule = diagnostic.rule().to_string();
     let code = diagnostic.code().to_string();
+    let depends_on = files_the_finding_depends_on(project, diagnostic, &origin.path);
     let lsp_diagnostic = lsp_types::Diagnostic {
         range: origin.range,
         severity: Some(lsp_severity(diagnostic.severity())),
@@ -182,6 +327,9 @@ fn published_diagnostic(
             code,
             diagnostic: lsp_diagnostic,
             fixes,
+            origin_text: origin.text,
+            depends_on,
+            validity: PublishedValidity::MatchesTheCurrentText,
         },
     ))
 }
@@ -341,12 +489,19 @@ mod tests {
                         edits: vec![FileEdits {
                             path: PathBuf::from("/repository/b.yml"),
                             uri: uri("file:///repository/b.yml"),
-                            edits: vec![TextEdit {
-                                range: range(0, 2),
-                                new_text: "c".to_owned(),
+                            edits: vec![TrackedTextEdit {
+                                edit: TextEdit {
+                                    range: range(0, 2),
+                                    new_text: "c".to_owned(),
+                                },
+                                replaced_text: "bb".to_owned(),
                             }],
                         }],
+                        validity: PublishedValidity::MatchesTheCurrentText,
                     }],
+                    origin_text: "a".to_owned(),
+                    depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
+                    validity: PublishedValidity::MatchesTheCurrentText,
                 }],
             }]
         );
@@ -371,6 +526,97 @@ mod tests {
             unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
                 "/repository/a.yml"
             )))
+        );
+    }
+
+    #[test]
+    fn a_finding_depends_on_the_files_its_document_reaches_through_calls_and_reported_through_callers()
+     {
+        use actionlint::{InMemoryFile, InMemoryRemoteRepositoryFiles, check_in_memory_files};
+        use actionlint_host_interfaces::{
+            RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+        };
+        let file = |path: &str, text: &str| InMemoryFile {
+            path: path.to_owned(),
+            text: text.to_owned(),
+        };
+        let files = [
+            file(
+                ".github/workflows/ci.yml",
+                "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./actions/setup\n      - uses: ./docker-only\n      - uses: docker://alpine:3\n      - uses: ./missing\n      - uses: octo/remote@v1\n  call:\n    uses: ./.github/workflows/reusable.yml\n  absent:\n    uses: ./.github/workflows/absent.yml\n",
+            ),
+            file(
+                ".github/workflows/reusable.yml",
+                "on: workflow_call\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            ),
+            file(
+                "actions/setup/action.yml",
+                "name: setup\ndescription: setup\nruns:\n  using: composite\n  steps:\n    - uses: ./actions/inner\n",
+            ),
+            file(
+                "actions/inner/action.yml",
+                "name: inner\ndescription: inner\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+            ),
+            file("docker-only/Dockerfile", "FROM alpine\n"),
+        ];
+        let remote_action = RemoteFileLocation {
+            revision: RemoteRevision {
+                repository: RemoteRepository {
+                    host: RemoteRepositoryHost::GitHubDotCom,
+                    owner: "octo".to_owned(),
+                    name: "remote".to_owned(),
+                },
+                git_ref: "v1".to_owned(),
+            },
+            path: "action.yml".to_owned(),
+        };
+        let remote_files = |_policy,
+                            _directory: &Path|
+         -> Box<dyn actionlint::RemoteRepositoryFiles> {
+            Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                &remote_action,
+                "name: remote\ndescription: remote\nruns:\n  using: composite\n  steps:\n    - uses: ./local\n",
+            ))
+        };
+        let checked = check_in_memory_files(&files, None, &remote_files).unwrap();
+        let project = &checked[0].project;
+        let source_named = |name: &str| {
+            project
+                .documents()
+                .iter()
+                .find(|document| document.source().name() == name)
+                .map(|document| document.source().id())
+                .unwrap()
+        };
+        let remote_name = project
+            .documents()
+            .iter()
+            .find(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+            .map(|document| document.source().name().to_owned())
+            .unwrap();
+        let finding = diagnostic(location(source_named(".github/workflows/ci.yml"), 0, 2))
+            .with_reported_through(location(
+                source_named(".github/workflows/reusable.yml"),
+                0,
+                2,
+            ));
+        assert_eq!(
+            files_the_finding_depends_on(project, &finding, Path::new(".github/workflows/ci.yml")),
+            [
+                ".github/workflows/absent.yml",
+                ".github/workflows/reusable.yml",
+                "actions/inner",
+                "actions/inner/action.yml",
+                "actions/setup",
+                "actions/setup/action.yml",
+                "docker-only",
+                "docker-only/Dockerfile",
+                "missing",
+                remote_name.as_str(),
+            ]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect::<BTreeSet<_>>()
         );
     }
 }

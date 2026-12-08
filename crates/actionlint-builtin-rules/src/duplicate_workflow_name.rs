@@ -1,6 +1,8 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{Location, Severity};
 use actionlint_project_model::{DocumentRole, ProjectDocument};
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
+};
 use actionlint_workflow_model::{Spanned, Workflow};
 
 pub struct DuplicateWorkflowName;
@@ -8,6 +10,7 @@ pub struct DuplicateWorkflowName;
 pub const WORKFLOW_NAME_USED_TWICE: RuleCode = RuleCode {
     name: "workflow-name-used-twice",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for DuplicateWorkflowName {
@@ -33,7 +36,7 @@ impl Rule for DuplicateWorkflowName {
         let Some(name) = literal_name(own_document, subject) else {
             return;
         };
-        let mut others: Vec<String> = context
+        let mut others: Vec<(String, Location)> = context
             .project()
             .documents()
             .iter()
@@ -47,24 +50,36 @@ impl Rule for DuplicateWorkflowName {
                     return None;
                 }
                 let file = document.source().name();
-                Some(if other.value == name.value {
+                let description = if other.value == name.value {
                     format!("\"{file}\"")
                 } else {
                     format!("\"{file}\" (as \"{}\")", other.value)
-                })
+                };
+                let location = Location {
+                    source: document.source().id(),
+                    span: other.span,
+                };
+                Some((description, location))
             })
             .collect();
         if others.is_empty() {
             return;
         }
         others.sort();
-        report.report(
+        let descriptions: Vec<&str> = others
+            .iter()
+            .map(|(description, _)| description.as_str())
+            .collect();
+        let related_locations: Vec<Location> =
+            others.iter().map(|(_, location)| *location).collect();
+        report.report_with_related_locations(
             &WORKFLOW_NAME_USED_TWICE,
             name.span,
+            &related_locations,
             format!(
                 "workflow name \"{}\" is also used by {}, and the Actions tab and workflow_run filters cannot tell these workflows apart; give each workflow its own name",
                 name.value,
-                others.join(", ")
+                descriptions.join(", ")
             ),
         );
     }

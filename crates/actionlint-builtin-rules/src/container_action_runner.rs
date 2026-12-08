@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{Action, ActionContract, ActionDeclaration, Project};
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_semantic_facts::{RunnerOperatingSystem, StaticCondition, static_condition};
 use actionlint_workflow_model::{ActionExecution, UsesReference};
@@ -11,11 +12,13 @@ pub struct ContainerActionRunner;
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
     name: "container-action-on-runner-without-linux",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
     name: "container-action-on-runner-without-docker-daemon",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

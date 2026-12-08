@@ -2,7 +2,9 @@ use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::{
     ExpressionOccurrence, ExpressionOwner, StepSite, declared_event_names,
 };
@@ -15,26 +17,31 @@ pub struct ExpressionReference;
 pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
     name: "unknown-variable",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode {
     name: "unknown-property",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode {
     name: "undocumented-event-property",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const UNKNOWN_FUNCTION: RuleCode = RuleCode {
     name: "unknown-function",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode {
     name: "invalid-variable-name",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ExpressionReference {

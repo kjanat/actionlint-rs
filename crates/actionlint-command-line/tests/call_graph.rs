@@ -41,6 +41,12 @@ const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 const PUSH_WORKFLOW: &str = "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n";
 
+const DEPRECATED_COMMAND_ACTION: &str = "name: Deprecated command\ndescription: Print a deprecated command\nruns:\n  using: composite\n  steps:\n    - run: echo \"::set-output name=answer::42\"\n      shell: bash\n";
+
+const DEPRECATED_COMMAND: &str = "error deprecated-commands/deprecated-workflow-command";
+
+const NUMBER_BOOLEAN_AND_STRING_INPUTS: &str = "on:\n  workflow_call:\n    inputs:\n      qty:\n        type: number\n      flag:\n        type: boolean\n      label:\n        type: string\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n";
+
 struct ScratchTree {
     directory: PathBuf,
 }
@@ -435,8 +441,223 @@ fn a_value_of_the_wrong_type_for_a_typed_input_is_an_error() {
         [
             ".github/workflows/ci.yml:7:16 error workflow-call/input-value-does-not-match-input-type",
             ".github/workflows/ci.yml:8:16 error workflow-call/input-value-does-not-match-input-type",
+            ".github/workflows/ci.yml:19:16 error workflow-call/input-value-does-not-match-input-type",
         ]
     );
+    assert_eq!(report.status, Some(1));
+}
+
+#[test]
+fn an_expression_whose_type_cannot_become_the_input_type_is_an_error() {
+    let cases = [
+        ("qty", "${{ format('qty-{0}', github.run_id) }}", true),
+        ("qty", "${{ true }}", true),
+        ("qty", "${{ 'bananas' }}", true),
+        ("qty", "${{ '5' }}", true),
+        ("qty", "${{ null }}", true),
+        ("qty", "${{ github.run_number }}", true),
+        ("qty", "${{ 5 }}", false),
+        ("qty", "${{ fromJSON('5') }}", false),
+        ("qty", "${{ fromJSON(github.run_number) }}", false),
+        ("flag", "${{ 1 }}", true),
+        ("flag", "${{ 'true' }}", true),
+        ("flag", "${{ github.ref_name }}", true),
+        ("flag", "${{ false }}", false),
+        ("label", "${{ 5 }}", false),
+        ("label", "${{ true }}", false),
+        ("label", "${{ null }}", false),
+        ("label", "${{ github }}", true),
+        ("label", "${{ github.event.commits }}", true),
+    ];
+    let mut workflow = String::from("on: push\npermissions: {}\njobs:\n");
+    let mut expected = Vec::new();
+    for (index, (input, value, reported)) in cases.iter().enumerate() {
+        workflow.push_str(&format!(
+            "  case{index}:\n    uses: ./.github/workflows/called.yml\n    with:\n      {input}: {value}\n"
+        ));
+        if *reported {
+            expected.push(format!(
+                ".github/workflows/ci.yml:{}:{} error workflow-call/input-value-does-not-match-input-type",
+                7 + 4 * index,
+                input.len() + 9
+            ));
+        }
+    }
+    let tree = ScratchTree::new("cli-call-graph-expression-input-types");
+    tree.write(
+        ".github/workflows/called.yml",
+        NUMBER_BOOLEAN_AND_STRING_INPUTS,
+    );
+    tree.write(".github/workflows/ci.yml", &workflow);
+    let report = report_of(&tree.check(&[]));
+    assert_eq!(report.findings, expected, "{workflow}");
+    assert_eq!(report.status, Some(1));
+}
+
+#[test]
+fn a_text_value_for_a_number_or_boolean_input_suggests_from_json() {
+    let tree = ScratchTree::new("cli-call-graph-from-json-suggestion");
+    tree.write(
+        ".github/workflows/called.yml",
+        NUMBER_BOOLEAN_AND_STRING_INPUTS,
+    );
+    tree.write(
+        ".github/workflows/ci.yml",
+        "on: push\npermissions: {}\njobs:\n  text:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ github.run_number }}\n  boolean:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ false }}\n",
+    );
+    let output = tree.check(&[]);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let messages: Vec<bool> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|diagnostic| {
+            diagnostic["message"]
+                .as_str()
+                .unwrap()
+                .ends_with("; wrap the expression in fromJSON(...) to read the text as JSON")
+        })
+        .collect();
+    assert_eq!(messages, [true, false]);
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
+    let tree = ScratchTree::new("cli-call-graph-remote-input-type");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &format!(
+            "on: push\npermissions: {{}}\njobs:\n  call:\n    uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}\n"
+        ),
+    );
+    tree.warm_cache_with_remote_file(
+        "shared",
+        ".github/workflows/caller.yml",
+        "on:\n  workflow_call:\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: bananas\n",
+    );
+    tree.warm_cache_with_remote_file(
+        "shared",
+        ".github/workflows/called.yml",
+        NUMBER_BOOLEAN_AND_STRING_INPUTS,
+    );
+    let report = report_of(&tree.check(&[]));
+    assert_eq!(
+        report.findings,
+        [format!(
+            "github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}:8:12 error workflow-call/input-value-does-not-match-input-type through .github/workflows/ci.yml:5:11"
+        )]
+    );
+    assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
+    assert_eq!(report.status, Some(1));
+}
+
+#[test]
+fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_call_and_blocks() {
+    let tree = ScratchTree::new("cli-call-graph-remote-windows-only-finding");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &format!(
+            "on: push\npermissions: {{}}\njobs:\n  ubuntu:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        ),
+    );
+    tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+    let report = report_of(&tree.check(&[]));
+    assert_eq!(
+        report.findings,
+        [format!(
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} through .github/workflows/ci.yml:11:15"
+        )]
+    );
+    assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
+    assert_eq!(report.status, Some(1));
+}
+
+#[test]
+fn a_caller_independent_finding_in_a_remote_composite_action_names_every_call() {
+    let tree = ScratchTree::new("cli-call-graph-remote-caller-independent-finding");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &format!(
+            "on: push\npermissions: {{}}\njobs:\n  ubuntu:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        ),
+    );
+    tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
+    let report = report_of(&tree.check(&[]));
+    assert_eq!(
+        report.findings,
+        [format!(
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:20 {DEPRECATED_COMMAND} reported-without-blocking through .github/workflows/ci.yml:7:15, .github/workflows/ci.yml:11:15"
+        )]
+    );
+    assert_eq!(report.status, Some(0));
+}
+
+#[test]
+fn an_input_expression_with_an_expression_error_gets_no_type_finding() {
+    let tree = ScratchTree::new("cli-call-graph-input-expression-errors");
+    tree.write(
+        ".github/workflows/called.yml",
+        NUMBER_BOOLEAN_AND_STRING_INPUTS,
+    );
+    tree.write(
+        ".github/workflows/ci.yml",
+        "on: push\npermissions: {}\njobs:\n  unknown-property:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ github.no_such_property }}\n  syntax-error:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ ( }}\n",
+    );
+    let report = report_of(&tree.check(&[]));
+    assert_eq!(
+        report.findings,
+        [
+            ".github/workflows/ci.yml:7:23 error expression-reference/unknown-property",
+            ".github/workflows/ci.yml:11:18 error expression-syntax/invalid-syntax",
+        ]
+    );
+}
+
+fn write_workflow_chain(tree: &ScratchTree, levels: usize) {
+    for level in 1..=levels {
+        let trigger = if level == 1 { "push" } else { "workflow_call" };
+        let call = format!(
+            "  call:\n    uses: ./.github/workflows/level{:02}.yml\n",
+            level + 1
+        );
+        let jobs = if level == levels {
+            "  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n".to_owned()
+        } else if level == 1 {
+            format!(
+                "{call}  again:\n    uses: ./.github/workflows/level{:02}.yml\n",
+                level + 1
+            )
+        } else {
+            call
+        };
+        tree.write(
+            &format!(".github/workflows/level{level:02}.yml"),
+            &format!("on: {trigger}\npermissions: {{}}\njobs:\n{jobs}"),
+        );
+    }
+}
+
+#[test]
+fn the_call_past_ten_nested_reusable_workflow_calls_is_an_error_through_its_chain() {
+    let chain: Vec<String> = (1..=10)
+        .map(|level| format!(".github/workflows/level{level:02}.yml:5:11"))
+        .collect();
+    let too_deep = format!(
+        ".github/workflows/level11.yml:5:11 error workflow-call/reusable-workflow-nested-too-deeply through {}",
+        chain.join(", ")
+    );
+    for (levels, expected, status) in [
+        (11, Vec::<String>::new(), 0),
+        (12, vec![too_deep.clone()], 1),
+        (13, vec![too_deep.clone()], 1),
+    ] {
+        let tree = ScratchTree::new("cli-call-graph-nesting-depth");
+        write_workflow_chain(&tree, levels);
+        let report = report_of(&tree.check(&[]));
+        assert_eq!(report.findings, expected, "{levels} workflows");
+        assert_eq!(report.status, Some(status), "{levels} workflows");
+    }
 }
 
 #[test]
@@ -449,12 +670,12 @@ fn a_finding_in_a_remote_composite_action_stays_visible_with_its_call_and_report
             "on: push\npermissions: {{}}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
         ),
     );
-    tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+    tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
     let report = report_of(&tree.check(&[]));
     assert_eq!(
         report.findings,
         [format!(
-            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} reported-without-blocking through .github/workflows/ci.yml:7:15"
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:20 {DEPRECATED_COMMAND} reported-without-blocking through .github/workflows/ci.yml:7:15"
         )]
     );
     assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
@@ -470,12 +691,12 @@ fn the_pretty_report_and_the_summary_mark_a_remote_finding_as_non_blocking() {
             "on: push\npermissions: {{}}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
         ),
     );
-    tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+    tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
     let output = tree.check_with_report_format("pretty", &[]);
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(
         stdout.starts_with(&format!(
-            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13: error (non-blocking): "
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:20: error (non-blocking): "
         )),
         "{stdout}"
     );

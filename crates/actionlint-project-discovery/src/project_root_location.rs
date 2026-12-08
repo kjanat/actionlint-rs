@@ -79,6 +79,32 @@ pub fn lexically_normalized_path(path: &Path) -> PathBuf {
     LexicalPath::of(path).to_path()
 }
 
+// The rule follows upstream/actionlint internal/base/displaypath/displaypath.go:9.
+pub fn display_path_from_working_directory(working_directory: &Path, path: &Path) -> PathBuf {
+    let directory = LexicalPath::of(working_directory);
+    let target = LexicalPath::of(path);
+    if target.is_relative() || directory.anchor != target.anchor {
+        return path.to_path_buf();
+    }
+    let shared = directory
+        .names
+        .iter()
+        .zip(&target.names)
+        .take_while(|(directory_name, target_name)| directory_name == target_name)
+        .count();
+    let relative = LexicalPath {
+        anchor: PathBuf::new(),
+        leading_parent_directories: directory.names.len() - shared,
+        names: target.names[shared..].to_vec(),
+    }
+    .to_path();
+    if path.as_os_str().len() < relative.as_os_str().len() {
+        path.to_path_buf()
+    } else {
+        relative
+    }
+}
+
 struct RootCandidate {
     directory: PathBuf,
     searched_directory_inside_root: Vec<OsString>,

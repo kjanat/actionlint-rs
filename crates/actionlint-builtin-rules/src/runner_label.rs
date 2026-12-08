@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
 use actionlint_semantic_facts::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
@@ -27,21 +27,25 @@ pub struct RunnerLabel {
 pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode {
     name: "conflicting-runner-labels",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
     name: "unknown-runner-label",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode {
     name: "empty-runner-label-list",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode {
     name: "invalid-runner-group-name",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

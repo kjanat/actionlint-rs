@@ -1,7 +1,9 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
-use actionlint_rule_api::{Condition, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Condition, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ConditionOccurrence;
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -13,11 +15,13 @@ pub struct IfCondition;
 pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode {
     name: "text-around-expression",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const CONSTANT_CONDITION: RuleCode = RuleCode {
     name: "constant-condition",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for IfCondition {

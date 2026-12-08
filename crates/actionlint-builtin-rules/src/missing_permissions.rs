@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner};
+use actionlint_rule_api::{
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
+};
 use actionlint_workflow_model::{Job as JobDeclaration, TriggerEvent, TriggerEventName};
 
 pub struct MissingPermissions;
@@ -7,6 +9,7 @@ pub struct MissingPermissions;
 pub const JOB_WITHOUT_PERMISSIONS: RuleCode = RuleCode {
     name: "job-without-permissions",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for MissingPermissions {

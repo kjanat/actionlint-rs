@@ -135,6 +135,62 @@ fn the_repository_root_its_workflows_directory_and_the_named_workflow_give_the_s
 }
 
 #[test]
+fn overlapping_spellings_of_one_repository_report_each_finding_once() {
+    let tree = ScratchTree::in_target_directory("cli-project-roots-overlapping-spellings");
+    tree.repository_with_windows_docker_workflow("repository");
+    tree.write("repository/sub/notes.txt", "notes\n");
+    tree.git_init("repository");
+    let repository = tree.path("repository");
+    let cache = tree.path("cache");
+    let absolute_repository = repository.to_str().unwrap().to_owned();
+    let absolute_workflow = format!("{absolute_repository}/.github/workflows/ci.yml");
+    let expected = format!(".github/workflows/ci.yml:{DOCKER_ON_WINDOWS}");
+    for paths in [
+        &[".", absolute_workflow.as_str()][..],
+        &[".", "./.github/workflows/ci.yml"][..],
+        &[".github/workflows/ci.yml", ".github/workflows/ci.yml"][..],
+        &["sub/..", ".github//workflows/../workflows/ci.yml"][..],
+        &[absolute_repository.as_str(), "."][..],
+        &[absolute_workflow.as_str()][..],
+    ] {
+        let output = offline_check_in(&repository, &cache, paths);
+        assert_report(&output, &expected, ONE_ERROR_IN_TWO_FILES, 1);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn two_spellings_of_one_repository_through_a_symbolic_link_are_one_project() {
+    let tree = ScratchTree::in_target_directory("cli-project-roots-symbolic-link");
+    tree.repository_with_windows_docker_workflow("repository");
+    tree.git_init("repository");
+    std::os::unix::fs::symlink(tree.path("repository"), tree.path("link")).unwrap();
+    let cache = tree.path("cache");
+    let output = offline_check_in(
+        &tree.directory,
+        &cache,
+        &["repository", "link/.github/workflows/ci.yml"],
+    );
+    assert_report(
+        &output,
+        &format!("repository/.github/workflows/ci.yml:{DOCKER_ON_WINDOWS}"),
+        ONE_ERROR_IN_TWO_FILES,
+        1,
+    );
+    let output = offline_check_in(
+        &tree.path("repository"),
+        &cache,
+        &[".", "../link/.github/workflows/ci.yml"],
+    );
+    assert_report(
+        &output,
+        &format!(".github/workflows/ci.yml:{DOCKER_ON_WINDOWS}"),
+        ONE_ERROR_IN_TWO_FILES,
+        1,
+    );
+}
+
+#[test]
 fn a_named_workflow_checked_from_the_parent_directory_resolves_local_actions_in_its_repository() {
     let tree = ScratchTree::in_target_directory("cli-project-roots-from-the-parent-directory");
     tree.repository_with_windows_docker_workflow("repository");

@@ -2,7 +2,9 @@ use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::ValueType;
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::{
     ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, ExpressionPlacement, MatrixDomains,
     MatrixKeyValues, StepSite, matrix_domains_of,
@@ -14,6 +16,7 @@ pub struct ObjectRenderedAsText;
 pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode {
     name: "object-or-array-in-text",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ObjectRenderedAsText {

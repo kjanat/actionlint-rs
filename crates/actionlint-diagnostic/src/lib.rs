@@ -235,6 +235,7 @@ pub struct Diagnostic {
     message: String,
     origin: Location,
     reported_through: Vec<Location>,
+    related_locations: Vec<Location>,
     fixes: Vec<Fix>,
     blocking: Blocking,
 }
@@ -254,6 +255,7 @@ impl Diagnostic {
             message: message.into(),
             origin,
             reported_through: Vec::new(),
+            related_locations: Vec::new(),
             fixes: Vec::new(),
             blocking: Blocking::BlocksTheCheck,
         }
@@ -261,6 +263,11 @@ impl Diagnostic {
 
     pub fn with_reported_through(mut self, location: Location) -> Self {
         self.reported_through.push(location);
+        self
+    }
+
+    pub fn with_related_location(mut self, location: Location) -> Self {
+        self.related_locations.push(location);
         self
     }
 
@@ -309,6 +316,10 @@ impl Diagnostic {
 
     pub fn reported_through(&self) -> &[Location] {
         &self.reported_through
+    }
+
+    pub fn related_locations(&self) -> &[Location] {
+        &self.related_locations
     }
 
     pub fn fixes(&self) -> &[Fix] {
@@ -487,6 +498,14 @@ mod tests {
         assert_eq!(diagnostic.message(), "input id starts with a digit");
         assert_eq!(diagnostic.origin(), location(2, 10, 14));
         assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
+        assert_eq!(diagnostic.related_locations(), []);
+        assert_eq!(
+            diagnostic
+                .clone()
+                .with_related_location(location(2, 0, 4))
+                .related_locations(),
+            [location(2, 0, 4)]
+        );
         assert_eq!(diagnostic.fixes(), [fix]);
         assert_eq!(diagnostic.blocking(), Blocking::BlocksTheCheck);
         let lowered = diagnostic.with_severity(Severity::Information);

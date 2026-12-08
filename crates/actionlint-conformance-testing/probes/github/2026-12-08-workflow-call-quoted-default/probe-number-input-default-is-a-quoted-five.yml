@@ -1,0 +1,8 @@
+name: probe number input default is a quoted five
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-number-input-default-is-a-quoted-five-callee.yml

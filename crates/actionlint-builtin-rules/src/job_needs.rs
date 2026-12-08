@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    GithubRunEffect, JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_semantic_facts::UnsatisfiedNeedReason;
 
@@ -9,16 +9,19 @@ pub struct JobNeedsCheck;
 pub const NEEDS_UNKNOWN_JOB: RuleCode = RuleCode {
     name: "needs-unknown-job",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const NEEDS_DEPENDENCY_CYCLE: RuleCode = RuleCode {
     name: "needs-dependency-cycle",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const NEEDS_JOB_THAT_NEVER_STARTS: RuleCode = RuleCode {
     name: "needs-job-that-never-starts",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 impl Rule for JobNeedsCheck {

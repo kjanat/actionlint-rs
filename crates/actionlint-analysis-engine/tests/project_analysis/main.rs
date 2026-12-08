@@ -5,17 +5,20 @@ use actionlint_project_model::{
     UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
-    DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata, RuleSet,
+    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata,
+    RuleSet,
 };
 
 const FILE_CODE: RuleCode = RuleCode {
     name: "file",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 const UNDECLARED: RuleCode = RuleCode {
     name: "undeclared",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 struct ReportsFilesBackwards;

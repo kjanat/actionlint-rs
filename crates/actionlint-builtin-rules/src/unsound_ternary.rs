@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind, LogicalOperator};
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
 use crate::expression_rule_support::{source_span, subexpressions};
@@ -10,6 +12,7 @@ pub struct UnsoundTernary;
 pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode {
     name: "falsy-middle-operand",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

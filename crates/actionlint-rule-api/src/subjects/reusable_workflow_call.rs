@@ -1,6 +1,8 @@
-use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesResolution};
+use actionlint_project_model::{
+    Project, ProjectDocument, UnavailableReference, UsesLocation, UsesResolution,
+};
 use actionlint_semantic_facts::{
-    PermissionGrant, SemanticFacts, WorkflowCallSite, WorkflowCallTrigger,
+    ExpressionInputValue, PermissionGrant, SemanticFacts, WorkflowCallSite, WorkflowCallTrigger,
     workflow_call_configuration,
 };
 use actionlint_workflow_model::{Job, JobKind, ReusableWorkflowCallJob, UsesSpecification};
@@ -10,11 +12,13 @@ use crate::subject::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
 
 pub struct ReusableWorkflowCall;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReusableWorkflowCallView<'project> {
     pub job: &'project Job,
     pub call: &'project ReusableWorkflowCallJob,
     pub uses: &'project UsesSpecification,
+    pub expression_input_values: Vec<ExpressionInputValue<'project>>,
+    pub deepest_call_chain_to_calling_workflow: Vec<UsesLocation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,6 +64,9 @@ impl Subject for ReusableWorkflowCall {
                 continue;
             };
             let callee = workflow_callee(facts, &call);
+            let expression_input_values = facts.expression_input_values_of_call(job_call);
+            let deepest_call_chain_to_calling_workflow =
+                facts.deepest_call_chain_to_workflow(call.document.id());
             let declared = call
                 .job
                 .permissions
@@ -79,6 +86,9 @@ impl Subject for ReusableWorkflowCall {
                         job: call.job,
                         call: job_call,
                         uses: call.uses,
+                        expression_input_values: expression_input_values.clone(),
+                        deepest_call_chain_to_calling_workflow:
+                            deepest_call_chain_to_calling_workflow.clone(),
                     },
                     scope: Scope {
                         document: call.document,

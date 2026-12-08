@@ -2,7 +2,8 @@ use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_workflow_model::{ActionInput, StepInputs, Templated, TemplatedMappingEntry};
 
@@ -11,6 +12,7 @@ pub struct RequiredInput;
 pub const REQUIRED_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
     name: "required-input-not-supplied",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for RequiredInput {

@@ -1,7 +1,8 @@
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_rule_api::{
-    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_semantic_facts::ExpressionOccurrence;
 
@@ -16,6 +17,7 @@ pub struct JoinLiteral;
 pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode {
     name: "join-of-string-literal",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for JoinLiteral {

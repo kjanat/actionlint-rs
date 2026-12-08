@@ -1,0 +1,12 @@
+name: probe context string number input callee
+on:
+  workflow_call:
+    inputs:
+      qty:
+        type: number
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "qty=${{ inputs.qty }}"

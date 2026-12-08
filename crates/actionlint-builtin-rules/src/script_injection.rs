@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_semantics::ExpressionSite;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::{
     ExpressionOccurrence, ExpressionOwner, TaintSource, tainted_values_in_rendered_text,
 };
@@ -13,11 +15,13 @@ pub struct ScriptInjection;
 pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode {
     name: "untrusted-interpolation",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
     name: "secret-interpolation",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";

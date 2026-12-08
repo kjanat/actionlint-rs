@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_semantic_facts::WorkspaceCheckout;
 use actionlint_workflow_model::UsesReference;
@@ -11,11 +12,13 @@ pub struct MissingLocalAction;
 pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
     name: "local-action-not-found",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
     name: "local-action-before-checkout",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 impl Rule for MissingLocalAction {

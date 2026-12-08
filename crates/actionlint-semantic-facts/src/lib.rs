@@ -37,7 +37,7 @@ pub use crate::runner_knowledge::{
     runner_operating_system_of_job,
 };
 pub use crate::semantic_facts::{
-    EffectiveShell, EffectiveWorkingDirectory, SemanticFacts, SettingOrigin,
+    EffectiveShell, EffectiveWorkingDirectory, ExpressionInputValue, SemanticFacts, SettingOrigin,
     StepSequenceInvocation, WorkspaceCheckout,
 };
 pub use crate::static_conditions::{StaticCondition, static_condition};

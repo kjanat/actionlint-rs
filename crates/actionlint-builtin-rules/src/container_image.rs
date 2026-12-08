@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
+    RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, Templated};
@@ -11,16 +11,19 @@ pub struct ContainerImage;
 pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
     name: "service-container-without-image",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
     name: "job-container-mapping-without-image-key",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode {
     name: "empty-image-after-docker-prefix",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 const DOCKER_PREFIX: &str = "docker://";

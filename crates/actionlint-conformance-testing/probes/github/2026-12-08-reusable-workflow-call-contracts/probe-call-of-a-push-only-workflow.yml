@@ -1,0 +1,8 @@
+name: probe call of a push only workflow
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-push-only-callee.yml

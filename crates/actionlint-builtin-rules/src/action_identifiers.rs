@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ActionInputDeclaration, ActionOutputDeclaration, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    ActionInputDeclaration, ActionOutputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{ActionInput, ActionOutput, Spanned};
 
@@ -16,11 +16,13 @@ pub struct ActionOutputId;
 pub const INVALID_ACTION_INPUT_ID: RuleCode = RuleCode {
     name: "invalid-action-input-id",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode {
     name: "invalid-action-output-id",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // The id pattern follows checkActionIdentifiers in upstream/actionlint internal/checking/rules/correctness/actioncheck/check.go:425, which checks characters only.

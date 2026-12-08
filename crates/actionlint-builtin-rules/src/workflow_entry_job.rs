@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile};
+use actionlint_rule_api::{
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
+};
 use actionlint_semantic_facts::{JobGraphEntry, job_graph_of};
 use actionlint_workflow_model::Workflow;
 
@@ -8,6 +10,7 @@ pub struct WorkflowEntryJob;
 pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode {
     name: "no-job-without-needs",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 impl Rule for WorkflowEntryJob {

@@ -34,9 +34,16 @@ interface types {
         step,
     }
 
+    enum github-run-effect {
+        run-fails-at-load-or-startup,
+        step-or-job-fails-when-reached,
+        no-effect-on-the-run,
+    }
+
     record rule-code {
         name: string,
         default-severity: severity,
+        effect-on-github-run: option<github-run-effect>,
     }
 
     record rule-declaration {

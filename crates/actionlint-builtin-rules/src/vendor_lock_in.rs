@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_rule_api::{
-    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
-    UsesReferenceView,
+    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, UsesReference, UsesReferenceView,
 };
 use actionlint_workflow_model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
@@ -13,6 +13,7 @@ pub struct VendorLockIn;
 pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode {
     name: "repository-url-in-uses",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 impl Rule for VendorLockIn {

@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, Fix, FixApplicability, InvalidFix, Location, RuleId, TextEdit,
 };
+use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
 use actionlint_workflow_model::AliasUseSite;
 
@@ -89,6 +90,49 @@ impl Reporter {
             && let Some(diagnostic) = self.diagnostics.pop()
         {
             self.diagnostics.push(diagnostic.with_fix(fix));
+        }
+    }
+
+    pub fn report_with_related_locations(
+        &mut self,
+        code: &'static RuleCode,
+        origin: Span,
+        related_locations: &[Location],
+        message: impl Into<String>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, origin, Vec::new(), message);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(
+                related_locations
+                    .iter()
+                    .copied()
+                    .fold(diagnostic, Diagnostic::with_related_location),
+            );
+        }
+    }
+
+    pub fn report_through_calls(
+        &mut self,
+        code: &'static RuleCode,
+        origin: Span,
+        calls: &[UsesLocation],
+        message: impl Into<String>,
+    ) {
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, origin, Vec::new(), message);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            let diagnostic = calls.iter().fold(diagnostic, |diagnostic, call| {
+                diagnostic.with_reported_through(Location {
+                    source: call.document.source(),
+                    span: call.span,
+                })
+            });
+            self.diagnostics.push(diagnostic);
         }
     }
 

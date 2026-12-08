@@ -11,6 +11,7 @@ publish    = false
 
 [workspace.dependencies]
 actionlint                             = { path = "crates/actionlint", default-features = false }
+actionlint-analysis-cancellation       = { path = "crates/actionlint-analysis-cancellation" }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
 actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules", default-features = false }
 actionlint-configuration               = { path = "crates/actionlint-configuration" }

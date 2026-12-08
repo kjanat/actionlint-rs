@@ -91,4 +91,12 @@ impl FileSystem for InMemoryFileSystem {
             ))
         }
     }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        Ok(normalized(path))
+    }
 }

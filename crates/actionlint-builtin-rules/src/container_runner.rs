@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
+    RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_semantic_facts::RunnerOperatingSystem;
 
@@ -10,11 +10,13 @@ pub struct ContainerRunner;
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
     name: "container-on-runner-without-linux",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
     name: "container-on-runner-without-docker-daemon",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ContainerRunner {

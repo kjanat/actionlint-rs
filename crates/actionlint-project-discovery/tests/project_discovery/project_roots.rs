@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
+use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_host_interfaces::{GitFileMode, GitWorkingTreeListing, InMemoryFileSystem};
 use actionlint_project_discovery::{
     DiscoveryError, LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-    discover_requested_paths, lexically_normalized_path, locate_project_root,
+    discover_requested_paths, display_path_from_working_directory, lexically_normalized_path,
+    locate_project_root,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, RepositoryFileMode};
 
@@ -180,6 +182,7 @@ fn requested_directories_select_documents_and_roles_come_from_the_root() {
                 }],
             },
             &|path| path != ".github/workflows/release.yml",
+            &AnalysisCancellation::never_cancelled(),
         )
         .unwrap(),
     );
@@ -216,6 +219,7 @@ fn requested_files_alone_record_git_modes_and_skip_a_file_given_twice() {
                 files: vec![action.clone(), action],
             },
             &|_| true,
+            &AnalysisCancellation::never_cancelled(),
         )
         .unwrap(),
     );
@@ -244,6 +248,7 @@ fn a_requested_file_that_is_missing_or_a_directory_fails_discovery() {
                 }],
             },
             &|_| true,
+            &AnalysisCancellation::never_cancelled(),
         )
         .map(|_| ())
     };
@@ -257,4 +262,36 @@ fn a_requested_file_that_is_missing_or_a_directory_fails_discovery() {
         discover("repo/actions"),
         Err(DiscoveryError::ExpectedFile(PathBuf::from("repo/actions")))
     );
+}
+
+#[test]
+fn a_display_path_is_relative_to_the_working_directory_unless_the_absolute_path_is_shorter() {
+    let display = |working_directory: &str, path: &str| {
+        display_path_from_working_directory(Path::new(working_directory), Path::new(path))
+    };
+    assert_eq!(
+        display("/home/user/repository", "/home/user/repository"),
+        Path::new(".")
+    );
+    assert_eq!(
+        display("/home/user", "/home/user/repository/.github"),
+        Path::new("repository/.github")
+    );
+    assert_eq!(
+        display(
+            "/home/user/repository/.github/workflows",
+            "/home/user/repository"
+        ),
+        Path::new("../..")
+    );
+    assert_eq!(
+        display("/home/user/repository", "/home/user/other"),
+        Path::new("../other")
+    );
+    assert_eq!(display("/home/user/a/b/c/d", "/x"), Path::new("/x"));
+    assert_eq!(
+        display("/home/user", "relative/path"),
+        Path::new("relative/path")
+    );
+    assert_eq!(display("relative", "/home/user"), Path::new("/home/user"));
 }

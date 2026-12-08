@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
+    StepWithView,
 };
 use actionlint_workflow_model::{ActionExecution, Templated, TemplatedMappingEntry};
 
@@ -10,6 +11,7 @@ pub struct ContainerActionOverridePrecedence;
 pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode = RuleCode {
     name: "manifest-command-overrides-input",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ContainerActionOverridePrecedence {

@@ -15,6 +15,7 @@ default    = ["shellcheck"]
 shellcheck = ["actionlint-builtin-rules/shellcheck"]
 
 [dependencies]
+actionlint-analysis-cancellation.workspace = true
 actionlint-analysis-engine.workspace       = true
 actionlint-builtin-rules.workspace         = true
 actionlint-configuration.workspace         = true

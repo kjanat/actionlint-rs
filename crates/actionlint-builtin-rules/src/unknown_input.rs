@@ -4,7 +4,8 @@ use actionlint_github_runner_compatibility::{
 };
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
-    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
+    StepWithView,
 };
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
@@ -15,6 +16,7 @@ pub struct UnknownInput;
 pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode {
     name: "input-not-declared-by-action",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // A container action accepts these inputs without declaring them, at upstream/actions-runner src/Runner.Worker/ActionRunner.cs:198.

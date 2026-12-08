@@ -1,6 +1,6 @@
 use actionlint_plugin_sdk::types::{
-    self, Document, DocumentKind, Fix, FixApplicability, Occurrence, Report, Severity, Span,
-    SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
+    self, Document, DocumentKind, Fix, FixApplicability, GithubRunEffect, Occurrence, Report,
+    Severity, Span, SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
 };
 use actionlint_plugin_sdk::{
     DocumentFile, Job, PLUGIN_INTERFACE_VERSION, Plugin, PluginRules, Reporter, Rule, RuleCode,
@@ -10,16 +10,19 @@ use actionlint_plugin_sdk::{
 const UNNAMED: RuleCode = RuleCode {
     name: "unnamed",
     default_severity: Severity::Warning,
+    effect_on_github_run: None,
 };
 
 const EMPTY: RuleCode = RuleCode {
     name: "empty",
     default_severity: Severity::Error,
+    effect_on_github_run: Some(GithubRunEffect::RunFailsAtLoadOrStartup),
 };
 
 const LONG_ID: RuleCode = RuleCode {
     name: "long-id",
     default_severity: Severity::Information,
+    effect_on_github_run: None,
 };
 
 struct StepNameRequired;
@@ -139,14 +142,17 @@ fn job(id: &str) -> Occurrence {
 #[test]
 fn the_description_lists_every_rule_with_its_subject_and_codes() {
     let declared =
-        |id: &str, description: &str, subject, code: &str, severity| types::RuleDeclaration {
-            id: id.to_owned(),
-            description: description.to_owned(),
-            subject,
-            codes: vec![types::RuleCode {
-                name: code.to_owned(),
-                default_severity: severity,
-            }],
+        |id: &str, description: &str, subject, code: &str, severity, effect_on_github_run| {
+            types::RuleDeclaration {
+                id: id.to_owned(),
+                description: description.to_owned(),
+                subject,
+                codes: vec![types::RuleCode {
+                    name: code.to_owned(),
+                    default_severity: severity,
+                    effect_on_github_run,
+                }],
+            }
         };
     assert_eq!(
         describe_plugin::<TestPlugin>(),
@@ -158,21 +164,24 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                     "steps have names",
                     SubjectKind::Step,
                     "unnamed",
-                    Severity::Warning
+                    Severity::Warning,
+                    None
                 ),
                 declared(
                     "document-not-empty",
                     "documents have content",
                     SubjectKind::DocumentFile,
                     "empty",
-                    Severity::Error
+                    Severity::Error,
+                    Some(GithubRunEffect::RunFailsAtLoadOrStartup)
                 ),
                 declared(
                     "short-job-ids",
                     "job ids are short",
                     SubjectKind::Job,
                     "long-id",
-                    Severity::Information
+                    Severity::Information,
+                    None
                 ),
             ],
         }

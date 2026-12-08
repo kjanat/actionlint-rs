@@ -2,7 +2,8 @@ use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_expression_semantics::ExpressionSite;
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_rule_api::{
-    Condition, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    Condition, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata,
 };
 use actionlint_semantic_facts::ConditionOccurrence;
 use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
@@ -12,6 +13,7 @@ pub struct UncancellableCondition;
 pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode {
     name: "job-runs-after-cancellation",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

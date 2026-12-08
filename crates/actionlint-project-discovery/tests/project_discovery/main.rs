@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
     GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
@@ -15,6 +16,7 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryPathPresence,
 };
 
+mod discovery_cancellation;
 mod project_roots;
 
 struct FixedGitListing(Result<GitWorkingTreeListing, GitError>);
@@ -235,6 +237,7 @@ fn discover_named_files(
                 .collect(),
         },
         &|_| true,
+        &AnalysisCancellation::never_cancelled(),
     )
 }
 
@@ -344,6 +347,15 @@ impl FileSystem for FailingFileSystem {
         self.failure(path)?;
         self.inner.read_text_file(path)
     }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.inner.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.failure(path)?;
+        self.inner.path_with_symbolic_links_resolved(path)
+    }
 }
 
 fn permission_denied(path: &str) -> DiscoveryError {
@@ -411,6 +423,14 @@ impl FileSystem for VanishingFileSystem {
             path,
             FileSystemFailure::Io(io::ErrorKind::NotFound),
         ))
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        Ok(path.to_path_buf())
     }
 }
 
@@ -579,6 +599,14 @@ impl FileSystem for UnreadableEntryFileSystem {
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
         self.inner.read_text_file(path)
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.inner.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.inner.path_with_symbolic_links_resolved(path)
     }
 }
 

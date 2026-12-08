@@ -189,7 +189,7 @@ A syntax diagnostic and an incomplete analysis are separate facts.
 
 `actionlint-diagnostic` defines the one `Diagnostic` type. Its constructor requires a `RuleId` and a `Code`. A diagnostic has one origin location and a list of locations it was reported through. Suppression is evaluated at the origin.
 
-A diagnostic in a remote document lists the calls in project files that reach the document as reported-through locations. The policy reports it without blocking the check, except a `syntax-check` or `expression-syntax` finding. A remote document that fails to parse makes the analysis incomplete at each call that names it.
+A diagnostic in a remote document lists the calls in project files that reach the document as reported-through locations. A diagnostic of an invocation lists the calls of that invocation only. The policy blocks the check on a remote diagnostic whose code fails the GitHub run, and reports every other remote diagnostic without blocking. A remote document that fails to parse makes the analysis incomplete at each call that names it.
 
 ## Rules
 
@@ -224,7 +224,7 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 ```
 
 - A subject names the view a rule receives and the types its four context views return. A subject outside a call site sets `Callee` to `NotACallSite`.
-- `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its default severity.
+- `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its default severity and its `GithubRunEffect`: the run fails at load or startup, the step or job fails when reached, or the run is unaffected. A plugin code without an effect is unaffected.
 - `Reporter` takes a declared `RuleCode`. A report with an undeclared code becomes a `RuleDefect` in the analysis report.
 - A rule names one subject. The engine runs the rule on every occurrence of that subject in the project.
 - The model defines each subject type and the places it occurs. `actionlint rules list` prints that.
@@ -286,6 +286,7 @@ A crate depends only on crates in its own layer or a lower one. Layer 1 and laye
 | 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised        |
 | 1     | `actionlint-workflow-model`              | the typed model, data only                                            |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                     |
+| 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                        |
 | 2     | `actionlint-project-model`               | the immutable `Project`: documents, actions, resolutions              |
 | 2     | `actionlint-semantic-facts`              | shared analyses                                                       |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
@@ -336,9 +337,9 @@ Each step ends when its exit condition holds in CI.
 - **Oracles:** probes on github.com, then the `actions/runner` source, then GitHub's schemas and published test data from the `upstream/` checkouts, then the Go implementation. A test records each disagreement with an assessment.
 - **Probes:** a probe is one workflow file under `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that varies one thing and triggers on `push` to `probe/**`. GitHub's verdict and run id go into `tests/pipeline_against_github_probes.rs`.
 - **Browser build:** the facade and the host crates build for `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are native-only through `cfg(not(target_arch = "wasm32"))`.
-- **Project root:** the root of an input path is the nearest directory, the input included, that holds `.git` or `.github`. The Go implementation looks for `.git` alone. Every input of that root shares one project and one configuration, and the path limits which documents are checked.
+- **Project root:** the root of an input path is the nearest directory, the input included, that holds `.git` or `.github`. The Go implementation looks for `.git` alone. Every input of that root shares one project and one configuration, and the path limits which documents are checked. An absolute spelling, a relative spelling and a spelling through a symbolic link name one root, and a document named twice is checked once.
 - **Compiled plugins:** a plugin host compiles each component once and keeps it in memory under the SHA-256 of its bytes. The language server keeps one host for its whole session. wasmtime's compilation cache stores compiled code in `actionlint/compiled-plugin-components` under the user cache directory, and only the platform chooses that directory. wasmtime runs cached code as trusted native code, and a configured cache directory can sit inside the checked repository. A host that cannot create the directory compiles in memory.
-- **Language server:** analysis runs on a worker over a snapshot with a generation number. The server drops a result of an older generation and every result after `shutdown`.
+- **Language server:** analysis runs on a worker over a snapshot with a generation number. The server drops a result of an older generation and every result after `shutdown`. A newer generation and `shutdown` cancel the running analysis, and discovery, resolution and the rule engine stop before their next document, `uses:` site or subject. A published finding and its fixes stay in use while a recheck runs. An edit moves their ranges when the text under them is unchanged. An edit withholds them until the recheck when it touches their text, a file their document reaches through a call, a caller they are reported through, the configuration, or another file a fix modifies.
 - **Plugin rule ids:** `<plugin name>:<rule id>`. A plugin failure makes the analysis incomplete and exits 2.
 - **Rule enablement:** policy over the rule set in `actionlint-suppression-policy`. The rule runs, and the policy decides what the report shows.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor, with each alias use as a reported-through location.

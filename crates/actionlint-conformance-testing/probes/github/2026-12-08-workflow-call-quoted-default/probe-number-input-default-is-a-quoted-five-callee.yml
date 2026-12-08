@@ -1,0 +1,13 @@
+name: probe number input default is a quoted five callee
+on:
+  workflow_call:
+    inputs:
+      value:
+        type: number
+        default: '5'
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "value=${{ inputs.value }}"

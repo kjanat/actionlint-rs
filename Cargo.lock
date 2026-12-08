@@ -6,6 +6,7 @@ version = 4
 name = "actionlint"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-cancellation",
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
  "actionlint-configuration",
@@ -25,13 +26,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "actionlint-analysis-cancellation"
+version = "0.0.1"
+
+[[package]]
 name = "actionlint-analysis-engine"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-cancellation",
  "actionlint-diagnostic",
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-semantic-facts",
+ "actionlint-source-text",
 ]
 
 [[package]]
@@ -191,6 +198,8 @@ version = "0.0.1"
 dependencies = [
  "actionlint",
  "actionlint-host-interfaces",
+ "actionlint-reference-resolution",
+ "actionlint-workflow-model",
  "lsp-server",
  "lsp-types",
  "serde",
@@ -232,6 +241,7 @@ dependencies = [
 name = "actionlint-project-discovery"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-cancellation",
  "actionlint-host-interfaces",
  "actionlint-project-model",
  "actionlint-source-text",
@@ -253,6 +263,7 @@ dependencies = [
 name = "actionlint-reference-resolution"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-cancellation",
  "actionlint-host-interfaces",
  "actionlint-project-discovery",
  "actionlint-project-model",
@@ -281,6 +292,7 @@ dependencies = [
 name = "actionlint-rule-api"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-cancellation",
  "actionlint-diagnostic",
  "actionlint-project-model",
  "actionlint-semantic-facts",

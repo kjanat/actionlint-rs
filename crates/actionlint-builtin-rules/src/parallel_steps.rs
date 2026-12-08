@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
     StepSequenceItem, Templated, WaitAllValue,
@@ -10,41 +12,49 @@ pub struct ParallelSteps;
 pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "background-inside-parallel-group",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "wait-or-cancel-inside-parallel-group",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "nested-parallel-group",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
     name: "wait-all-set-to-false",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
     name: "reference-to-reserved-step-id",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
     name: "step-references-itself",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
     name: "reference-to-unknown-step",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode {
     name: "reference-to-step-not-in-background",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

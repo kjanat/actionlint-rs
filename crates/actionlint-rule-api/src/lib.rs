@@ -8,7 +8,7 @@ mod subjects;
 
 pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
 pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect};
-pub use crate::rule::{Rule, RuleCode, RuleMetadata};
+pub use crate::rule::{GithubRunEffect, Rule, RuleCode, RuleMetadata};
 pub use crate::rule_set::{
     DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet,
 };

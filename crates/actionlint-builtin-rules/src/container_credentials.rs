@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
-    RuleContext, RuleMetadata,
+    ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
+    RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, Templated};
@@ -11,11 +11,13 @@ pub struct ContainerCredentials;
 pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode {
     name: "hardcoded-container-password",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode {
     name: "incomplete-registry-credentials",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ContainerCredentials {

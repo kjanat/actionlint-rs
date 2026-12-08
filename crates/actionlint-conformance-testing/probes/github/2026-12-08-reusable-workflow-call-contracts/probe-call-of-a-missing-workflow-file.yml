@@ -1,0 +1,8 @@
+name: probe call of a missing workflow file
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-missing-callee.yml

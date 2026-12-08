@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView, ScopeOwner,
-    StepSettings,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+    ScopeOwner, StepSettings,
 };
 use actionlint_script_analysis::{
     ReportedWhen, ScriptFindingCode, ScriptFindingSeverity, ShellCheck, ShellScript,
@@ -18,21 +18,25 @@ pub struct ShellCheckScripts;
 pub const SHELLCHECK_ERROR: RuleCode = RuleCode {
     name: "shellcheck-error",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SHELLCHECK_WARNING: RuleCode = RuleCode {
     name: "shellcheck-warning",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SHELLCHECK_INFORMATION: RuleCode = RuleCode {
     name: "shellcheck-information",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SHELLCHECK_STYLE: RuleCode = RuleCode {
     name: "shellcheck-style",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 // upstream/actionlint internal/checking/executor/composites/script_analysis.go:132 marks the environment of every step as incompletely known because the runner process inherits further variables, so preparation.jq:24 always excludes SC2153 and SC2154.

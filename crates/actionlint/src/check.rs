@@ -6,9 +6,10 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
 
+use actionlint_analysis_cancellation::{AnalysisCancellation, AnalysisCancelled};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_analysis_engine::sort_diagnostics;
-use actionlint_analysis_engine::{AnalysisReport, analyze};
+use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
 
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
@@ -147,6 +148,23 @@ pub enum CheckError {
     PluginLoad(PluginLoadError),
     Configuration(ConfigurationLoadError),
     NoCacheDirectory,
+    Cancelled(AnalysisCancelled),
+}
+
+impl CheckError {
+    pub(crate) fn of_discovery(error: DiscoveryError) -> Self {
+        match error {
+            DiscoveryError::Cancelled(cancelled) => Self::Cancelled(cancelled),
+            other => Self::Discovery(other),
+        }
+    }
+
+    fn of_resolution(error: ResolutionError) -> Self {
+        match error {
+            ResolutionError::Cancelled(cancelled) => Self::Cancelled(cancelled),
+            other => Self::Resolution(other),
+        }
+    }
 }
 
 impl fmt::Display for CheckError {
@@ -169,6 +187,7 @@ impl fmt::Display for CheckError {
             Self::NoCacheDirectory => formatter.write_str(
                 "the platform has no cache directory; pass --cache-directory or set network.cache-directory",
             ),
+            Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }
     }
 }
@@ -374,11 +393,19 @@ pub fn check_paths_with_plugins(
         enablement: builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?,
         ..SuppressionPolicy::default()
     };
+    let cancellation = AnalysisCancellation::never_cancelled();
     let mut discovered = Vec::new();
     for input in project_inputs_in_located_roots(file_system, paths)? {
         discovered.push(
-            discover_requested_paths(file_system, git, &input.root, &input.requested, &|_| true)
-                .map_err(CheckError::Discovery)?,
+            discover_requested_paths(
+                file_system,
+                git,
+                &input.root,
+                &input.requested,
+                &|_| true,
+                &cancellation,
+            )
+            .map_err(CheckError::of_discovery)?,
         );
     }
     discovered
@@ -399,6 +426,7 @@ pub fn check_paths_with_plugins(
                     plugins,
                     configuration_completeness: Completeness::complete(),
                 },
+                &cancellation,
             )
         })
         .collect()
@@ -423,6 +451,7 @@ pub(crate) fn analyze_discovered_project(
     project: DiscoveredProject,
     hosts: ProjectHosts<'_>,
     settings: AnalysisSettings<'_>,
+    cancellation: &AnalysisCancellation,
 ) -> Result<CheckedProject, CheckError> {
     let AnalysisSettings {
         rules,
@@ -435,12 +464,17 @@ pub(crate) fn analyze_discovered_project(
     project
         .builder_mut()
         .record_repository_file_scope(hosts.repository_file_scope);
-    let mut project =
-        resolve_references_in_discovered_project(project, hosts.file_system, hosts.remote)
-            .map_err(CheckError::Resolution)?;
+    let mut project = resolve_references_in_discovered_project(
+        project,
+        hosts.file_system,
+        hosts.remote,
+        cancellation,
+    )
+    .map_err(CheckError::of_resolution)?;
     inspect_action_execution_files(&mut project, hosts.file_system, hosts.git);
     let project = project.into_builder().build();
-    let mut analysis = analyze(&project, rules);
+    let mut analysis =
+        analyze_until_cancelled(&project, rules, cancellation).map_err(CheckError::Cancelled)?;
     let plugin_failures = run_check_plugins(plugins, &project, &mut analysis);
     let unavailable_plugins = plugins.unavailable_references().to_vec();
     analysis.completeness =

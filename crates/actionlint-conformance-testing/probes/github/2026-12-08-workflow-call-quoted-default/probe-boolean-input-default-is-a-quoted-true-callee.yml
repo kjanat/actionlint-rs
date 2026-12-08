@@ -1,0 +1,13 @@
+name: probe boolean input default is a quoted true callee
+on:
+  workflow_call:
+    inputs:
+      value:
+        type: boolean
+        default: 'true'
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "value=${{ inputs.value }}"

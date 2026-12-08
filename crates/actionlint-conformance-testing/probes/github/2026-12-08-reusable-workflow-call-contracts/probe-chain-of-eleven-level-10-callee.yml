@@ -1,0 +1,7 @@
+name: probe chain of eleven level 10 callee
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-chain-of-eleven-level-11-callee.yml

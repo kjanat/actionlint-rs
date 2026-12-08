@@ -206,6 +206,28 @@ fn workflow_dispatch_input_checks_options_and_typed_defaults() {
 }
 
 #[test]
+fn a_quoted_boolean_default_fails_only_a_workflow_call_input() {
+    let inputs = "    inputs:\n      flag:\n        type: boolean\n        default: 'true'\n";
+    let dispatch = workflow_findings(
+        &with_triggers(&format!("on:\n  workflow_dispatch:\n{inputs}")),
+        "workflow-dispatch-input",
+    );
+    assert_eq!(texts(&dispatch), Vec::<(&str, &str, &str)>::new());
+    let call = workflow_findings(
+        &with_triggers(&format!("on:\n  workflow_call:\n{inputs}")),
+        "workflow-call-interface",
+    );
+    assert_eq!(
+        texts(&call),
+        [(
+            "workflow.yml",
+            "default-does-not-match-input-type",
+            "'true'"
+        )]
+    );
+}
+
+#[test]
 fn workflow_call_interface_checks_defaults() {
     let findings = workflow_findings(
         &with_triggers(
@@ -217,6 +239,11 @@ fn workflow_call_interface_checks_defaults() {
         texts(&findings),
         [
             ("workflow.yml", "default-does-not-match-input-type", "many"),
+            (
+                "workflow.yml",
+                "default-does-not-match-input-type",
+                "'TRUE'"
+            ),
             ("workflow.yml", "default-of-required-input", "x"),
         ]
     );

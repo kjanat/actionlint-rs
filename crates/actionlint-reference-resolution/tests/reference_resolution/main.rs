@@ -4,6 +4,9 @@ mod remote_references;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use actionlint_analysis_cancellation::{
+    AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
+};
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
@@ -17,7 +20,9 @@ use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,
     ReferenceUnavailability, UsesCaller, UsesResolution,
 };
-use actionlint_reference_resolution::{ResolutionError, resolve_references};
+use actionlint_reference_resolution::{
+    ResolutionError, resolve_references, resolve_references_in_discovered_project,
+};
 
 struct OutsideGit;
 
@@ -174,6 +179,7 @@ fn discover_named_workflow(
             }],
         },
         &|_| true,
+        &AnalysisCancellation::never_cancelled(),
     )
 }
 
@@ -356,6 +362,14 @@ impl FileSystem for UnreadableManifests {
         }
         self.0.read_text_file(path)
     }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.0.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.0.path_with_symbolic_links_resolved(path)
+    }
 }
 
 fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
@@ -426,6 +440,14 @@ impl FileSystem for Latin1Files {
             return Err(FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8));
         }
         self.0.read_text_file(path)
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.0.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.0.path_with_symbolic_links_resolved(path)
     }
 }
 
@@ -569,5 +591,29 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
                 DocumentRole::ReusableWorkflowReferencedByUses
             ),
         ]
+    );
+}
+
+#[test]
+fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
+    let discovered =
+        discover_directory_selecting(&repository(), &OutsideGit, Path::new("repo"), &|_| true)
+            .unwrap();
+    let requester = AnalysisCancellationRequester::new();
+    requester.request_cancellation();
+    let cancelled = ResolutionError::Cancelled(AnalysisCancelled);
+    assert_eq!(
+        resolve_references_in_discovered_project(
+            discovered,
+            &repository(),
+            &InMemoryRemoteRepositoryFiles::new(),
+            &requester.cancellation(),
+        )
+        .map(|_| ()),
+        Err(cancelled.clone())
+    );
+    assert_eq!(
+        cancelled.to_string(),
+        "the analysis stopped on a cancellation request"
     );
 }

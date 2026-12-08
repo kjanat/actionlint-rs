@@ -1,6 +1,9 @@
+mod fix_validity_during_rechecks;
+
 use actionlint::RepositoryFileScope;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -78,17 +81,23 @@ const VENDOR_LOCK_IN_EXPLANATION: &str = "vendor-lock-in (enabled by default)
 
 struct ReplaceableFileSystem {
     current: Mutex<InMemoryFileSystem>,
+    text_file_reads: AtomicUsize,
 }
 
 impl ReplaceableFileSystem {
     fn new(files: InMemoryFileSystem) -> Arc<Self> {
         Arc::new(Self {
             current: Mutex::new(files),
+            text_file_reads: AtomicUsize::new(0),
         })
     }
 
     fn replace(&self, files: InMemoryFileSystem) {
         *self.current.lock().unwrap() = files;
+    }
+
+    fn text_file_reads(&self) -> usize {
+        self.text_file_reads.load(Ordering::SeqCst)
     }
 }
 
@@ -102,7 +111,19 @@ impl FileSystem for ReplaceableFileSystem {
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        self.text_file_reads.fetch_add(1, Ordering::SeqCst);
         self.current.lock().unwrap().read_text_file(path)
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.current.lock().unwrap().working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.current
+            .lock()
+            .unwrap()
+            .path_with_symbolic_links_resolved(path)
     }
 }
 
@@ -352,10 +373,14 @@ fn workspace_parameters() -> Value {
     })
 }
 
+type RemoteFilesForCheck =
+    Box<dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles> + Send>;
+
 struct TestHost {
     file_system: Arc<ReplaceableFileSystem>,
     git: Arc<dyn GitRepository + Send + Sync>,
     plugin_runtime: PluginRuntime,
+    remote_files: RemoteFilesForCheck,
 }
 
 impl LanguageServerHost for TestHost {
@@ -364,7 +389,7 @@ impl LanguageServerHost for TestHost {
             file_system: &*self.file_system,
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
-            remote_files: &no_remote_files,
+            remote_files: &*self.remote_files,
             plugins: PluginSupport::RunComponents(self.plugin_runtime.clone()),
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
@@ -415,12 +440,41 @@ fn run_server_with_plugin_runtime(
     settings: &CommandLineSettings,
     script: impl FnOnce(&mut Client),
 ) -> Result<ServerExit, LanguageServerError> {
+    run_server_with_host(
+        TestHost {
+            file_system: Arc::clone(file_system),
+            git,
+            plugin_runtime,
+            remote_files: Box::new(no_remote_files),
+        },
+        settings,
+        script,
+    )
+}
+
+fn run_server_with_remote_files(
+    file_system: &Arc<ReplaceableFileSystem>,
+    remote_files: RemoteFilesForCheck,
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
+    run_server_with_host(
+        TestHost {
+            file_system: Arc::clone(file_system),
+            git: Arc::new(NoGitRepository),
+            plugin_runtime: process_memory_plugin_runtime(),
+            remote_files,
+        },
+        &CommandLineSettings::default(),
+        script,
+    )
+}
+
+fn run_server_with_host(
+    host: TestHost,
+    settings: &CommandLineSettings,
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
     let (server_connection, client_connection) = Connection::memory();
-    let host = TestHost {
-        file_system: Arc::clone(file_system),
-        git,
-        plugin_runtime,
-    };
     thread::scope(|scope| {
         let server = scope.spawn(move || serve(&server_connection, host, settings));
         let mut client = Client {
@@ -1064,7 +1118,15 @@ fn requests_are_answered_during_an_analysis_and_the_latest_change_supersedes_pen
             client.replace_text(WORKFLOW_URI, 4, FIXABLE_WORKFLOW);
             gate.wait_until_an_analysis_starts();
             let pending = client.request_code_actions(WORKFLOW_URI, range((0, 0), (9, 0)));
-            client.expect_response(&pending, json!([]));
+            let response = client.receive();
+            assert_eq!(response["id"], serde_json::to_value(&pending).unwrap());
+            assert_eq!(
+                response["result"].as_array().map(|actions| actions
+                    .iter()
+                    .map(|action| action["title"].clone())
+                    .collect::<Vec<_>>()),
+                Some(vec![json!("Swap the arguments of startsWith()")])
+            );
             gate.release_the_analysis();
             client.expect_diagnostics(
                 WORKFLOW_URI,
@@ -1076,6 +1138,41 @@ fn requests_are_answered_during_an_analysis_and_the_latest_change_supersedes_pen
             assert_eq!(response["id"], serde_json::to_value(&current).unwrap());
             assert_eq!(response["result"].as_array().map(Vec::len), Some(2));
             assert!(gate.started.try_recv().is_err());
+            client.shut_down();
+        },
+    );
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn a_change_during_a_running_analysis_cancels_it_before_it_reads_a_document() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new().with_file(
+        "/repository/actions/setup/action.yml",
+        ACTION_WITHOUT_INPUTS,
+    ));
+    let (git, gate) = gated_git_repository();
+    let reads = Arc::clone(&file_system);
+    let exit = run_server_with_git_repository(
+        &file_system,
+        Arc::new(git),
+        &CommandLineSettings::default(),
+        move |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+            gate.wait_until_an_analysis_starts();
+            client.replace_text(WORKFLOW_URI, 2, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            let hover = client.request_hover(WORKFLOW_URI, 6, 20);
+            client.expect_response(&hover, Value::Null);
+            gate.release_the_analysis();
+            gate.wait_until_an_analysis_starts();
+            assert_eq!(reads.text_file_reads(), 0);
+            gate.release_the_analysis();
+            client.expect_diagnostics(
+                WORKFLOW_URI,
+                Some(2),
+                json!([swapped_arguments_diagnostic()]),
+            );
+            assert_eq!(reads.text_file_reads(), 1);
             client.shut_down();
         },
     );
@@ -1131,7 +1228,7 @@ fn code_action_edits_carry_the_document_version_when_the_client_supports_documen
 }
 
 #[test]
-fn a_failed_recheck_withdraws_the_code_actions() {
+fn a_failed_recheck_withdraws_only_the_fixes_whose_inputs_changed() {
     let repository = || InMemoryFileSystem::new().with_file(GIT_DIRECTORY_ENTRY, "");
     let file_system = ReplaceableFileSystem::new(repository());
     let exit = run_server(&file_system, |client| {
@@ -1142,14 +1239,27 @@ fn a_failed_recheck_withdraws_the_code_actions() {
             Some(1),
             json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
         );
-        let actions = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
-        let response = client.receive();
-        assert_eq!(response["id"], serde_json::to_value(&actions).unwrap());
-        assert_eq!(response["result"].as_array().map(Vec::len), Some(2));
+        let offered_fixes = |client: &mut Client| {
+            let actions = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
+            let response = client.receive();
+            assert_eq!(response["id"], serde_json::to_value(&actions).unwrap());
+            response["result"].as_array().map(Vec::len)
+        };
+        assert_eq!(offered_fixes(client), Some(2));
 
         file_system.replace(
             repository().with_file("/repository/.github/actionlint.yaml/inside", "a directory"),
         );
+        client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": [{ "uri": "file:///repository/.github/workflows/other.yml", "type": 1 }] }),
+        );
+        client.expect_log(
+            1,
+            "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
+        );
+        assert_eq!(offered_fixes(client), Some(2));
+
         client.notify(
             "workspace/didChangeWatchedFiles",
             json!({ "changes": [{ "uri": CONFIGURATION_URI, "type": 1 }] }),
@@ -1158,8 +1268,7 @@ fn a_failed_recheck_withdraws_the_code_actions() {
             1,
             "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
         );
-        let withdrawn = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
-        client.expect_response(&withdrawn, json!([]));
+        assert_eq!(offered_fixes(client), Some(0));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);

@@ -1,6 +1,6 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    ActionInputDeclaration, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    ActionInputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::ActionInput;
 
@@ -9,6 +9,7 @@ pub struct ActionInputDeprecation;
 pub const EMPTY_DEPRECATION_MESSAGE: RuleCode = RuleCode {
     name: "empty-deprecation-message",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ActionInputDeprecation {

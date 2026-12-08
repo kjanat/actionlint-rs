@@ -1,6 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput};
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
@@ -11,11 +13,13 @@ pub struct ExpressionSyntax;
 pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
     name: "invalid-syntax",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode {
     name: "expression-exceeds-maximum-length",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 // The runner rejects longer expressions at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:443, with the limit at src/Sdk/Expressions/ExpressionConstants.cs:32.

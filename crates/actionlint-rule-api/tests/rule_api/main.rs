@@ -8,21 +8,23 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
-    NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
-    UsesStepView, subject_description,
+    DeclaredCode, DocumentFile, GithubRunEffect, InvalidRuleDeclaration, NotACallSite,
+    NothingInherited, NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Resolution, Rule,
+    RuleCode, RuleContext, RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS,
+    ScopeOwner, Step, UsesStep, UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
 const FIRST: RuleCode = RuleCode {
     name: "first-code",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
 };
 
 const UNDECLARED: RuleCode = RuleCode {
     name: "undeclared-code",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 struct ReportsEveryFile;
@@ -84,6 +86,7 @@ macro_rules! declared_rule {
 const BAD_CODE: RuleCode = RuleCode {
     name: "-bad",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 declared_rule!(InvalidId, "Invalid", &[]);
@@ -115,6 +118,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         [DeclaredCode {
             code: DiagnosticCode::new("first-code").unwrap(),
             default_severity: Severity::Warning,
+            effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
         }]
     );
     assert_eq!(
@@ -176,6 +180,7 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let code = DeclaredCode {
         code: DiagnosticCode::new("only-code").unwrap(),
         default_severity: Severity::Error,
+        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
     };
     let declaration =
         RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone()]).unwrap();
@@ -387,6 +392,7 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
 const AT_EVERY_STEP: RuleCode = RuleCode {
     name: "at-every-step",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 struct ReportsEveryStepAfterReadingItsRunner;

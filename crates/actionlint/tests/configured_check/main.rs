@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use actionlint::diagnostic::Severity;
 use actionlint::{
-    CONFIGURATION_VARIABLE, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
-    CompiledComponentStorage, ConfigurationChoice, ConfigurationLoadError, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, PluginLimits,
-    PluginRuntime, PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles, SettingOrigin,
-    check_paths_with_configuration, configuration_choice_with_variable, effective_settings,
-    load_configuration,
+    AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
+    CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
+    ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
+    RemoteFileCachePolicy, RemoteRepositoryFiles, SettingOrigin, check_paths_with_configuration,
+    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
+    effective_settings, load_configuration,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -811,5 +812,47 @@ fn the_configuration_variable_replaces_discovery_only() {
             Some("ci/actionlint.toml")
         ),
         ConfigurationChoice::NoConfiguration
+    );
+}
+
+#[test]
+fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_the_check() {
+    let file_system = repository(CONFIGURATION);
+    let environment = environment(
+        &file_system,
+        &no_remote_files,
+        Some(PathBuf::from("platform-cache")),
+    );
+    let paths = [PathBuf::from("repo")];
+    let settings = CommandLineSettings::default();
+    let requester = AnalysisCancellationRequester::new();
+    let checked = check_paths_with_configuration_until_cancelled(
+        &environment,
+        &paths,
+        &settings,
+        &requester.cancellation(),
+    );
+    assert!(
+        checked
+            .as_ref()
+            .is_ok_and(|checked| !findings(checked).is_empty())
+    );
+    assert_eq!(
+        checked,
+        check_paths_with_configuration(&environment, &paths, &settings)
+    );
+    requester.request_cancellation();
+    assert_eq!(
+        check_paths_with_configuration_until_cancelled(
+            &environment,
+            &paths,
+            &settings,
+            &requester.cancellation(),
+        ),
+        Err(CheckError::Cancelled(AnalysisCancelled))
+    );
+    assert_eq!(
+        CheckError::Cancelled(AnalysisCancelled).to_string(),
+        "the analysis stopped on a cancellation request"
     );
 }

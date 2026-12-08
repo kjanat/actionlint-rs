@@ -3,7 +3,9 @@ use actionlint_expression_semantics::{
     ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
 };
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
 use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
@@ -13,36 +15,43 @@ pub struct ExpressionCall;
 pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode {
     name: "missing-call",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode {
     name: "argument-count",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
 };
 
 pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode {
     name: "format-placeholder",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode {
     name: "unused-format-argument",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode {
     name: "invalid-json",
     default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode {
     name: "json-member-collision",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode {
     name: "permissive-json",
     default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ExpressionCall {

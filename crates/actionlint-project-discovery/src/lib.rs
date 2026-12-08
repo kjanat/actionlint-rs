@@ -14,5 +14,6 @@ pub use crate::document_classification::{
     classify_discovered_file, classify_named_file, location_name,
 };
 pub use crate::project_root_location::{
-    LocatedProjectRoot, lexically_normalized_path, locate_project_root,
+    LocatedProjectRoot, display_path_from_working_directory, lexically_normalized_path,
+    locate_project_root,
 };

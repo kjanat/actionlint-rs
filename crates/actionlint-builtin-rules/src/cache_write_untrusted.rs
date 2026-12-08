@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    BlockSite, BlockView, CacheModeDeclaration, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, ScopeOwner,
+    BlockSite, BlockView, CacheModeDeclaration, GithubRunEffect, Reporter, Rule, RuleCode,
+    RuleContext, RuleMetadata, ScopeOwner,
 };
 use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
 
@@ -12,6 +12,7 @@ pub struct CacheWriteUntrusted;
 pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode {
     name: "cache-writes-on-low-trust-trigger",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for CacheWriteUntrusted {

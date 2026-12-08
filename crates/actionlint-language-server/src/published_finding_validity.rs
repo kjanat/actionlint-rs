@@ -1,0 +1,337 @@
+use std::path::Path;
+
+use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
+use actionlint::source_text::{ByteOffset, SourceId, SourceText, Span};
+use lsp_types::Range;
+
+use crate::position_conversion::{byte_span_of, lsp_range};
+use crate::published_diagnostics::{
+    PublishedAnalysis, PublishedDiagnostic, PublishedValidity, TrackedTextEdit,
+};
+use crate::text_change_mapping::{span_after_change, text_change_between};
+
+fn source_text(text: &str) -> Option<SourceText> {
+    SourceText::new(SourceId::new(0), "", text).ok()
+}
+
+struct TextHistory<'texts> {
+    texts: &'texts [String],
+}
+
+impl TextHistory<'_> {
+    fn range_in_latest_text(&self, range: Range, expected_text: &str) -> Option<Range> {
+        let (first, later) = self.texts.split_first()?;
+        let span = byte_span_of(&source_text(first)?, range)?;
+        let mut bytes = span.start().to_usize()..span.end().to_usize();
+        let mut previous = first;
+        for text in later {
+            bytes = span_after_change(bytes, &text_change_between(previous, text))?;
+            previous = text;
+        }
+        (previous.get(bytes.clone())? == expected_text).then_some(())?;
+        let span = Span::new(
+            ByteOffset::from_usize(bytes.start)?,
+            ByteOffset::from_usize(bytes.end)?,
+        )?;
+        lsp_range(&source_text(previous)?, span)
+    }
+}
+
+fn withhold(diagnostic: &mut PublishedDiagnostic) {
+    diagnostic.validity = PublishedValidity::WithheldUntilTheRecheck;
+    for fix in &mut diagnostic.fixes {
+        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+    }
+}
+
+fn configuration_governs(
+    changed: &Path,
+    finding_path: &Path,
+    configuration_file: Option<&Path>,
+) -> bool {
+    configuration_file == Some(changed)
+        || CONFIGURATION_FILE_CANDIDATES.iter().any(|(candidate, _)| {
+            changed.ends_with(candidate)
+                && changed
+                    .ancestors()
+                    .nth(Path::new(candidate).components().count())
+                    .is_some_and(|root| finding_path.starts_with(root))
+        })
+}
+
+fn follow_edits(history: &TextHistory<'_>, edits: &mut [TrackedTextEdit]) -> bool {
+    edits.iter_mut().all(|tracked| {
+        match history.range_in_latest_text(tracked.edit.range, &tracked.replaced_text) {
+            Some(range) => {
+                tracked.edit.range = range;
+                true
+            }
+            None => false,
+        }
+    })
+}
+
+impl PublishedAnalysis {
+    pub fn withhold_findings_that_read(
+        &mut self,
+        changed: &Path,
+        configuration_file: Option<&Path>,
+    ) {
+        for file in &mut self.files {
+            for diagnostic in &mut file.diagnostics {
+                let reads_the_changed_file = file.path != changed
+                    && (diagnostic
+                        .depends_on
+                        .iter()
+                        .any(|dependency| changed.starts_with(dependency))
+                        || configuration_governs(changed, &file.path, configuration_file));
+                if reads_the_changed_file {
+                    withhold(diagnostic);
+                }
+                for fix in &mut diagnostic.fixes {
+                    if fix
+                        .edits
+                        .iter()
+                        .any(|edits| edits.path == changed && edits.path != file.path)
+                    {
+                        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn follow_text_changes(&mut self, path: &Path, texts: &[String]) {
+        let history = TextHistory { texts };
+        for file in self.files.iter_mut().filter(|file| file.path == path) {
+            for diagnostic in &mut file.diagnostics {
+                if diagnostic.validity == PublishedValidity::WithheldUntilTheRecheck {
+                    continue;
+                }
+                let Some(range) = history
+                    .range_in_latest_text(diagnostic.diagnostic.range, &diagnostic.origin_text)
+                else {
+                    withhold(diagnostic);
+                    continue;
+                };
+                diagnostic.diagnostic.range = range;
+                for fix in &mut diagnostic.fixes {
+                    let followed = fix
+                        .edits
+                        .iter_mut()
+                        .filter(|edits| edits.path == path)
+                        .all(|edits| follow_edits(&history, &mut edits.edits));
+                    if !followed {
+                        fix.validity = PublishedValidity::WithheldUntilTheRecheck;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn verify_against_opened_text(&mut self, path: &Path, text: &str) {
+        self.follow_text_changes(path, &[text.to_owned()]);
+    }
+
+    pub fn withhold_findings_in(&mut self, path: &Path) {
+        for file in self.files.iter_mut().filter(|file| file.path == path) {
+            file.diagnostics.iter_mut().for_each(withhold);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+    use std::str::FromStr;
+
+    use lsp_types::{CodeActionKind, Position, TextEdit, Uri};
+
+    use super::*;
+    use crate::published_diagnostics::{FileEdits, FixPreference, PublishedFile, PublishedFix};
+
+    const TEXT: &str = "on: push\nkey: bad\nother: thing\n";
+
+    fn range(line: u32, start: u32, end: u32) -> Range {
+        Range {
+            start: Position {
+                line,
+                character: start,
+            },
+            end: Position {
+                line,
+                character: end,
+            },
+        }
+    }
+
+    fn tracked(path: &str, range: Range, replaced_text: &str) -> FileEdits {
+        FileEdits {
+            path: PathBuf::from(path),
+            uri: Uri::from_str(&format!("file://{path}")).unwrap(),
+            edits: vec![TrackedTextEdit {
+                edit: TextEdit {
+                    range,
+                    new_text: "good".to_owned(),
+                },
+                replaced_text: replaced_text.to_owned(),
+            }],
+        }
+    }
+
+    fn fix(edits: Vec<FileEdits>) -> PublishedFix {
+        PublishedFix {
+            title: "Fix".to_owned(),
+            kind: CodeActionKind::QUICKFIX,
+            preferred: FixPreference::PreferredSafeFix,
+            edits,
+            validity: PublishedValidity::MatchesTheCurrentText,
+        }
+    }
+
+    fn analysis(depends_on: &[&str]) -> PublishedAnalysis {
+        PublishedAnalysis {
+            files: vec![PublishedFile {
+                path: PathBuf::from("/repository/a.yml"),
+                uri: Uri::from_str("file:///repository/a.yml").unwrap(),
+                diagnostics: vec![PublishedDiagnostic {
+                    rule: "rule".to_owned(),
+                    code: "code".to_owned(),
+                    diagnostic: lsp_types::Diagnostic {
+                        range: range(1, 5, 8),
+                        message: "bad".to_owned(),
+                        ..lsp_types::Diagnostic::default()
+                    },
+                    fixes: vec![
+                        fix(vec![tracked("/repository/a.yml", range(1, 5, 8), "bad")]),
+                        fix(vec![tracked("/repository/a.yml", range(2, 7, 12), "thing")]),
+                        fix(vec![
+                            tracked("/repository/a.yml", range(1, 5, 8), "bad"),
+                            tracked("/repository/b.yml", range(0, 0, 2), "on"),
+                        ]),
+                    ],
+                    origin_text: "bad".to_owned(),
+                    depends_on: depends_on
+                        .iter()
+                        .map(PathBuf::from)
+                        .collect::<BTreeSet<_>>(),
+                    validity: PublishedValidity::MatchesTheCurrentText,
+                }],
+            }],
+            unplaced: Vec::new(),
+        }
+    }
+
+    fn diagnostic(analysis: &PublishedAnalysis) -> &PublishedDiagnostic {
+        &analysis.files[0].diagnostics[0]
+    }
+
+    fn validities(analysis: &PublishedAnalysis) -> Vec<PublishedValidity> {
+        let diagnostic = diagnostic(analysis);
+        std::iter::once(diagnostic.validity)
+            .chain(diagnostic.fixes.iter().map(|fix| fix.validity))
+            .collect()
+    }
+
+    const VALID: PublishedValidity = PublishedValidity::MatchesTheCurrentText;
+    const WITHHELD: PublishedValidity = PublishedValidity::WithheldUntilTheRecheck;
+
+    fn texts(changed: &[&str]) -> Vec<String> {
+        std::iter::once(TEXT)
+            .chain(changed.iter().copied())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn a_comment_below_the_finding_keeps_its_ranges_and_a_line_above_moves_them() {
+        let path = Path::new("/repository/a.yml");
+        let mut published = analysis(&[]);
+        published.follow_text_changes(
+            path,
+            &texts(&["on: push\nkey: bad\n# note\nother: thing\n"]),
+        );
+        assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
+        assert_eq!(diagnostic(&published).diagnostic.range, range(1, 5, 8));
+        assert_eq!(
+            diagnostic(&published).fixes[1].edits[0].edits[0].edit.range,
+            range(3, 7, 12)
+        );
+        published.follow_text_changes(
+            path,
+            &[
+                "on: push\nkey: bad\n# note\nother: thing\n".to_owned(),
+                "# top\non: push\nkey: bad\n# note\nother: thing\n".to_owned(),
+                "# top\n\non: push\nkey: bad\n# note\nother: thing\n".to_owned(),
+            ],
+        );
+        assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
+        assert_eq!(diagnostic(&published).diagnostic.range, range(3, 5, 8));
+        assert_eq!(
+            diagnostic(&published).fixes[2].edits[0].edits[0].edit.range,
+            range(3, 5, 8)
+        );
+    }
+
+    #[test]
+    fn an_edit_of_the_text_a_fix_reads_withholds_the_fix_or_the_whole_finding() {
+        let path = Path::new("/repository/a.yml");
+        let mut published = analysis(&[]);
+        published.follow_text_changes(path, &texts(&["on: push\nkey: bad\nother: thong\n"]));
+        assert_eq!(validities(&published), [VALID, VALID, WITHHELD, VALID]);
+        published.follow_text_changes(path, &texts(&["on: push\nkey: bed\nother: thong\n"]));
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+        published.follow_text_changes(path, &texts(&[TEXT]));
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+    }
+
+    #[test]
+    fn an_opened_text_that_differs_under_the_finding_withholds_it() {
+        let path = Path::new("/repository/a.yml");
+        let mut published = analysis(&[]);
+        published.verify_against_opened_text(path, TEXT);
+        assert_eq!(validities(&published), [VALID; 4]);
+        published.verify_against_opened_text(path, "on: push\nkey: bed\n");
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+        let mut published = analysis(&[]);
+        published.withhold_findings_in(Path::new("/repository/b.yml"));
+        assert_eq!(validities(&published), [VALID; 4]);
+        published.withhold_findings_in(path);
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+    }
+
+    #[test]
+    fn a_change_to_a_dependency_the_configuration_or_another_edited_file_withholds_the_findings_that_read_it()
+     {
+        let after_change = |changed: &str, configuration_file: Option<&str>| {
+            let mut published = analysis(&["/repository/actions/setup", "/repository/caller.yml"]);
+            published
+                .withhold_findings_that_read(Path::new(changed), configuration_file.map(Path::new));
+            validities(&published)
+        };
+        assert_eq!(after_change("/repository/unrelated.yml", None), [VALID; 4]);
+        assert_eq!(after_change("/repository/a.yml", None), [VALID; 4]);
+        assert_eq!(
+            after_change("/repository/b.yml", None),
+            [VALID, VALID, VALID, WITHHELD]
+        );
+        assert_eq!(
+            after_change("/repository/actions/setup/action.yml", None),
+            [WITHHELD; 4]
+        );
+        assert_eq!(after_change("/repository/caller.yml", None), [WITHHELD; 4]);
+        assert_eq!(
+            after_change("/repository/.github/actionlint.toml", None),
+            [WITHHELD; 4]
+        );
+        assert_eq!(
+            after_change("/elsewhere/.github/actionlint.yaml", None),
+            [VALID; 4]
+        );
+        assert_eq!(
+            after_change("/settings/lint.yaml", Some("/settings/lint.yaml")),
+            [WITHHELD; 4]
+        );
+    }
+}

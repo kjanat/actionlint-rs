@@ -1,5 +1,6 @@
 use crate::bindings::actionlint::plugin::types::{
-    self, Document, Occurrence, PluginDescription, Report, RuleDeclaration, Severity, SubjectKind,
+    self, Document, GithubRunEffect, Occurrence, PluginDescription, Report, RuleDeclaration,
+    Severity, SubjectKind,
 };
 use crate::reporter::Reporter;
 use crate::subjects::Subject;
@@ -8,6 +9,7 @@ use crate::subjects::Subject;
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
+    pub effect_on_github_run: Option<GithubRunEffect>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -119,6 +121,7 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
                         .map(|code| types::RuleCode {
                             name: code.name.to_owned(),
                             default_severity: code.default_severity,
+                            effect_on_github_run: code.effect_on_github_run,
                         })
                         .collect(),
                 }

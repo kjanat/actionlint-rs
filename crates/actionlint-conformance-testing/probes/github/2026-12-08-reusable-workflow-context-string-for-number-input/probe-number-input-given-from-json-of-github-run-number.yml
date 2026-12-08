@@ -1,0 +1,10 @@
+name: probe number input given from json of github run number
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-context-string-number-input-callee.yml
+    with:
+      qty: ${{ fromJSON(github.run_number) }}

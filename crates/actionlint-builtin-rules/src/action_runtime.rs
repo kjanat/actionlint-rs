@@ -1,5 +1,7 @@
 use actionlint_diagnostic::Severity;
-use actionlint_rule_api::{ActionExecution, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    ActionExecution, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_workflow_model::{ActionExecution as ExecutionDeclaration, ActionRuns, NodeRuntime};
 
 pub struct ActionRuntime;
@@ -7,6 +9,7 @@ pub struct ActionRuntime;
 pub const RUNTIME_REPLACED_BY_NODE24: RuleCode = RuleCode {
     name: "runtime-replaced-by-node24",
     default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 impl Rule for ActionRuntime {
