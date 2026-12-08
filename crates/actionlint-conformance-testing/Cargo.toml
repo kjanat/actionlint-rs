@@ -9,3 +9,9 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 5
+
+[dev-dependencies]
+actionlint-diagnostic.workspace  = true
+actionlint-source-text.workspace = true
+actionlint-yaml-syntax.workspace = true
+yaml-rust2.workspace             = true
