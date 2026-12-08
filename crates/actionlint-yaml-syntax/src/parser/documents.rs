@@ -7,13 +7,24 @@ impl Parser<'_> {
     pub(crate) fn parse_stream(&mut self) -> Vec<YamlDocument> {
         self.take();
         let mut documents = Vec::new();
+        if matches!(self.peek(), TokenKind::DocumentEnd) {
+            // YamlDotNet Parser.cs:250-260 and 554-561 at v5.3.0 read a leading document end marker as an implicit document without content.
+            let span = self.peek_span();
+            self.report(
+                YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
+                span,
+            );
+        }
         while !self.node_count_limit_exceeded {
             match self.peek() {
                 TokenKind::StreamEnd => break,
                 TokenKind::DocumentEnd => {
                     self.take();
                 }
-                _ => documents.push(self.parse_document()),
+                _ => {
+                    let first = documents.is_empty();
+                    documents.push(self.parse_document(first));
+                }
             }
         }
         documents
@@ -44,7 +55,8 @@ impl Parser<'_> {
                         self.report(YamlSyntaxProblemKind::DuplicateYamlDirective, token.span);
                     }
                     yaml_directive_seen = true;
-                    if *major != 1 {
+                    if (*major, *minor) != (1, 1) {
+                        // YamlDotNet Parser.cs:321-324 at v5.3.0 reads only YAML version 1.1.
                         let (major, minor) = (*major, *minor);
                         self.report(
                             YamlSyntaxProblemKind::UnsupportedYamlVersion { major, minor },
@@ -80,9 +92,18 @@ impl Parser<'_> {
         directives
     }
 
-    fn parse_document(&mut self) -> YamlDocument {
+    fn parse_document(&mut self, first: bool) -> YamlDocument {
         self.document = DocumentState::default();
         let directives = self.parse_directives();
+        let declares_directives = directives.iter().any(|directive| {
+            matches!(
+                directive.kind,
+                DirectiveKind::YamlVersion { .. } | DirectiveKind::TagHandle { .. }
+            )
+        });
+        if declares_directives {
+            self.tag_handles_of_earlier_documents.clear();
+        }
         let start_marker = if matches!(self.peek(), TokenKind::DocumentStart) {
             Some(self.take().span)
         } else {
@@ -91,6 +112,10 @@ impl Parser<'_> {
                     YamlSyntaxProblemKind::DirectiveWithoutDocumentStart,
                     last.span,
                 );
+            } else if !first {
+                // YamlDotNet Parser.cs:264-274 at v5.3.0 requires a document start marker on every document after the first.
+                let span = self.peek_span();
+                self.report(YamlSyntaxProblemKind::MissingDocumentStartMarker, span);
             }
             None
         };
@@ -99,7 +124,10 @@ impl Parser<'_> {
         while !self.node_count_limit_exceeded && !self.peek().ends_document() {
             if !content_after_root_reported {
                 let span = self.peek_span();
-                self.report(YamlSyntaxProblemKind::ContentAfterDocumentRoot, span);
+                self.report_unless_reported_at(
+                    YamlSyntaxProblemKind::ContentAfterDocumentRoot,
+                    span,
+                );
                 content_after_root_reported = true;
             }
             if self.peek().starts_node() {
@@ -110,6 +138,9 @@ impl Parser<'_> {
         }
         let end_marker = matches!(self.peek(), TokenKind::DocumentEnd).then(|| self.take().span);
         let state = std::mem::take(&mut self.document);
+        if declares_directives {
+            self.tag_handles_of_earlier_documents = state.tag_handles.clone();
+        }
         for (index, definition) in state.anchor_definitions.iter().enumerate() {
             if !state
                 .used_anchor_definitions

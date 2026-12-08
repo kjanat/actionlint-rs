@@ -1,7 +1,8 @@
 use crate::positions::span_between;
 use crate::scalar_source_map::{DecodedScalarBuilder, ScalarSourceSegmentOrigin};
 use crate::scanner::{
-    Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator, is_line_break,
+    ScanPosition, Scanner, is_blank, is_blank_or_line_break_or_end, is_flow_indicator,
+    is_line_break,
 };
 use crate::syntax_problems::YamlSyntaxProblemKind;
 use crate::syntax_tree::ScalarStyle;
@@ -51,6 +52,20 @@ impl PendingSeparation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuotedContinuation {
+    Indented,
+    NotIndented,
+    AtDocumentMarker,
+}
+
+struct QuotedScalarCheckpoint {
+    position: ScanPosition,
+    builder: DecodedScalarBuilder,
+    content_end: usize,
+    problem_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Quote {
     Single,
     Double,
@@ -81,7 +96,8 @@ impl Scanner<'_> {
         let mut separation: Option<PendingSeparation> = None;
         let mut end = start;
         let mut forced = first_character_is_forced;
-        let mut last_separation_crossed_line = false;
+        let mut trailing_separation_crossed_line = false;
+        let minimum_continuation_column = self.indent.map_or(0, |indent| indent + 1);
         loop {
             if self.at_any_document_marker() || (self.current() == Some('#') && !forced) {
                 break;
@@ -95,6 +111,7 @@ impl Scanner<'_> {
                 }
                 forced = false;
                 self.flush_separation(&mut separation, &mut builder);
+                trailing_separation_crossed_line = false;
                 self.copy_current_character(&mut builder);
                 end = self.position;
             }
@@ -102,19 +119,36 @@ impl Scanner<'_> {
                 break;
             }
             let mut pending = PendingSeparation::starting_at(self.position);
+            let mut tab_reported = false;
             while is_blank(self.current()) || is_line_break(self.current()) {
                 if is_line_break(self.current()) {
                     pending.line_breaks += 1;
+                } else if self.current() == Some('\t')
+                    && pending.line_breaks > 0
+                    && self.column < minimum_continuation_column
+                    && !tab_reported
+                {
+                    // YamlDotNet Scanner.cs:1930-1933 at v5.3.0 rejects a tab before the indentation of a plain scalar line.
+                    self.report(
+                        YamlSyntaxProblemKind::TabInIndentation,
+                        span_between(self.position, self.position + 1),
+                    );
+                    tab_reported = true;
                 }
                 self.advance();
             }
-            last_separation_crossed_line = pending.crossed_line();
-            if pending.crossed_line() && !self.plain_scalar_continues_on_this_line() {
-                break;
+            trailing_separation_crossed_line = pending.crossed_line();
+            if pending.crossed_line() {
+                if self.current().is_none()
+                    || (!self.in_flow_context() && self.indent >= Some(self.column))
+                {
+                    break;
+                }
+                self.report_flow_content_line_not_indented();
             }
             separation = Some(pending);
         }
-        self.simple_key_allowed = last_separation_crossed_line;
+        self.simple_key_allowed = trailing_separation_crossed_line;
         let (value, source_map) = builder.finish();
         self.push_token(
             TokenKind::Scalar(ScalarToken {
@@ -126,16 +160,20 @@ impl Scanner<'_> {
         );
     }
 
-    fn plain_scalar_ends_at(&self, character: char) -> bool {
+    fn plain_scalar_ends_at(&mut self, character: char) -> bool {
         let next = self.peek_character(1);
-        let in_flow = self.in_flow_context();
-        (character == ':'
-            && (is_blank_or_line_break_or_end(next) || (in_flow && is_flow_indicator(next))))
-            || (in_flow && is_flow_indicator(Some(character)))
-    }
-
-    fn plain_scalar_continues_on_this_line(&self) -> bool {
-        self.current().is_some() && self.indent < Some(self.column)
+        if !self.in_flow_context() {
+            return character == ':' && is_blank_or_line_break_or_end(next);
+        }
+        if character == ':' && !is_blank_or_line_break_or_end(next) {
+            // YamlDotNet Scanner.cs:1859-1862 at v5.3.0 rejects U+003A without a following space in a flow plain scalar.
+            self.report(
+                YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
+                span_between(self.position, self.position + 1),
+            );
+            return is_flow_indicator(next);
+        }
+        matches!(character, ',' | ':' | '?' | '[' | ']' | '{' | '}')
     }
 
     pub(super) fn fetch_quoted_scalar(&mut self) {
@@ -155,15 +193,36 @@ impl Scanner<'_> {
         let mut builder = DecodedScalarBuilder::new(self.position);
         let mut separation: Option<PendingSeparation> = None;
         let mut content_end = self.position;
+        let mut first_unindented_line: Option<QuotedScalarCheckpoint> = None;
         let terminated = loop {
             let current = self.current();
+            let continuation = match current {
+                Some(' ' | '\t' | '\n' | '\r') | None => QuotedContinuation::Indented,
+                Some(_) => self.quoted_continuation(separation),
+            };
+            match continuation {
+                QuotedContinuation::AtDocumentMarker => break false,
+                QuotedContinuation::NotIndented => {
+                    if first_unindented_line.is_none() {
+                        first_unindented_line = Some(QuotedScalarCheckpoint {
+                            position: self.scan_position(),
+                            builder: builder.clone(),
+                            content_end,
+                            problem_count: self.problems.len(),
+                        });
+                    }
+                    let length = current.map_or(0, char::len_utf8);
+                    self.report(
+                        YamlSyntaxProblemKind::FlowContentLineNotIndented,
+                        span_between(self.position, self.position + length),
+                    );
+                }
+                QuotedContinuation::Indented => {}
+            }
             match current {
                 None => break false,
                 Some(character) if character == quote_character => {
                     if quote == Quote::Single && self.peek_character(1) == Some('\'') {
-                        if self.quoted_continuation_is_misplaced(separation) {
-                            break false;
-                        }
                         self.flush_separation(&mut separation, &mut builder);
                         let escape_start = self.position;
                         self.advance();
@@ -192,9 +251,6 @@ impl Scanner<'_> {
                     self.advance();
                 }
                 Some('\\') if quote == Quote::Double && is_line_break(self.peek_character(1)) => {
-                    if self.quoted_continuation_is_misplaced(separation) {
-                        break false;
-                    }
                     self.flush_separation(&mut separation, &mut builder);
                     separation = Some(PendingSeparation {
                         start: self.position,
@@ -205,9 +261,6 @@ impl Scanner<'_> {
                     self.advance();
                 }
                 Some(_) => {
-                    if self.quoted_continuation_is_misplaced(separation) {
-                        break false;
-                    }
                     self.flush_separation(&mut separation, &mut builder);
                     if current == Some('\\') && quote == Quote::Double {
                         self.scan_escape_sequence(&mut builder);
@@ -218,6 +271,12 @@ impl Scanner<'_> {
                 }
             }
         };
+        if !terminated && let Some(checkpoint) = first_unindented_line {
+            self.restore_scan_position(checkpoint.position);
+            self.problems.truncate(checkpoint.problem_count);
+            builder = checkpoint.builder;
+            content_end = checkpoint.content_end;
+        }
         self.simple_key_allowed =
             !self.in_flow_context() && self.only_whitespace_since_line_start();
         if !terminated {
@@ -239,13 +298,20 @@ impl Scanner<'_> {
             }),
             span_between(start, content_end),
         );
-        self.adjacent_value_allowed = true;
     }
 
-    fn quoted_continuation_is_misplaced(&self, separation: Option<PendingSeparation>) -> bool {
-        separation.is_some_and(PendingSeparation::crossed_line)
-            && self.only_whitespace_since_line_start()
-            && (self.at_any_document_marker() || self.indent >= Some(self.column))
+    fn quoted_continuation(&self, separation: Option<PendingSeparation>) -> QuotedContinuation {
+        let starts_a_continuation_line = separation.is_some_and(PendingSeparation::crossed_line)
+            && self.only_whitespace_since_line_start();
+        if !starts_a_continuation_line {
+            QuotedContinuation::Indented
+        } else if self.at_any_document_marker() {
+            QuotedContinuation::AtDocumentMarker
+        } else if self.continuation_line_is_not_indented() {
+            QuotedContinuation::NotIndented
+        } else {
+            QuotedContinuation::Indented
+        }
     }
 
     fn scan_escape_sequence(&mut self, builder: &mut DecodedScalarBuilder) {
@@ -263,7 +329,7 @@ impl Scanner<'_> {
             Some('e') => Some("\u{1B}"),
             Some(' ') => Some(" "),
             Some('"') => Some("\""),
-            Some('/') => Some("/"),
+            Some('\'') => Some("'"),
             Some('\\') => Some("\\"),
             Some('N') => Some("\u{85}"),
             Some('_') => Some("\u{A0}"),
@@ -272,6 +338,13 @@ impl Scanner<'_> {
             _ => None,
         };
         if let Some(decoded) = simple {
+            if decoded == "'" {
+                // YamlDotNet Scanner.cs:54 at v5.3.0 decodes the escape sequence \' that YAML 1.2 lacks.
+                self.report(
+                    YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
+                    span_between(start, self.position + 1),
+                );
+            }
             self.advance();
             builder.push_replaced(
                 decoded,

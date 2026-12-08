@@ -247,7 +247,10 @@ fn comments_after_directives_and_document_markers_are_recorded() {
 fn documents_expose_markers_directives_and_spans() {
     let input = "%YAML 1.2\n%TAG !e! tag:example.com,2000:\n%FOO bar\n---\n!e!x a\n...\n";
     let (source, stream, diagnostics) = parse(input);
-    assert!(diagnostics.is_empty());
+    assert_eq!(
+        crate::common::codes(&diagnostics),
+        ["unsupported-yaml-version", "unknown-directive"]
+    );
     let document = &stream.documents[0];
     let directives: Vec<_> = document
         .directives
@@ -286,7 +289,13 @@ fn documents_expose_markers_directives_and_spans() {
 #[test]
 fn empty_streams_and_documents() {
     assert_eq!(events(""), "+STR\n-STR");
-    assert_eq!(events("...\n"), "+STR\n-STR");
+    assert_eq!(
+        crate::common::events_with_diagnostics("...\n"),
+        (
+            "+STR\n-STR".to_owned(),
+            vec!["document-end-marker-before-any-document".to_owned()]
+        )
+    );
     assert_eq!(events("---"), "+STR\n+DOC ---\n=VAL :\n-DOC\n-STR");
     assert_eq!(
         events("---\n---\n"),

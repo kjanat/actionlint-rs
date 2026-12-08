@@ -3,132 +3,28 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Lowering reports a null workflow_dispatch inputs value and a null input definition as wrong value shapes. The runner converter returns no inputs for a null inputs value and types a null input definition as a string input. The shared reader fixtures expect acceptance.",
+					"category": "reference-gap",
+					"rationale": "The language service and SchemaStore reject an unknown key under an event configuration. The runner loads workflows with workflow-root, whose on-mapping types only workflow_call and accepts any value for every other event. The language service fixtures that reject these keys skip the C# parser, and on-workflow_dispatch-unknown-keys-ignored expects acceptance. Lowering reports these keys with GitHub acceptance Ignored.",
 					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs-null.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L215-L236",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L255"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs-null.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["lowering/wrong-value-shape"] }
-				},
-				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["lowering/wrong-value-shape"] }
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Lowering records an unknown key under workflow_dispatch with GitHub acceptance Rejected. The runner converter reads only the inputs key of workflow_dispatch, and the relaxed runner schema accepts any other key there. The reader fixture expects acceptance.",
-					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid-config.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L214-L216"
+						"fixture:schemastore/src/negative_test/github-workflow/bad_pull_request_event_declaration.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193"
 					]
 				}
 			],
 			"cases": {
-				"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["lowering/unknown-key"] }
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Lowering rejects the step reference org with space/repo with space@v2 as a path that identifies no repository. The runner converter checks only for two path segments and a ref, and the reader fixture expects acceptance.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1766-L1781"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["lowering/invalid-uses-reference"] }
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Lowering rejects cache-mode at the workflow root and in jobs as an unknown key. The runner passes a service-provided cache mode to every action, SchemaStore accepts the key, and PLAN.md lists CacheModeDeclaration as a rule subject.",
-					"evidence": [
-						"fixture:schemastore/src/test/github-workflow/cache-mode.yaml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/JobExtension.cs#L178-L181",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs#L81-L83",
-						"PLAN.md#rules"
-					]
-				}
-			],
-			"cases": {
-				"schemastore/src/test/github-workflow/cache-mode.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["lowering/unknown-key"] }
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The Rust YAML parser rejects a comment that follows a flow sequence end without a space, and a double-quoted scalar whose continuation line has the indentation of its sequence entry. Both fixtures document that GitHub accepted these workflows with YamlDotNet.Signed 6.0.0. The runner reads YAML with YamlDotNet.Signed 5.3.0, and its Parser read both workflow documents without an error in a local probe on 2026-12-08.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/yaml-schema-sequence.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/yaml-schema-str-flow-styles.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
-						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each fixture workflow document, 2026-12-08: accepted"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/yaml-schema-sequence.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"yaml-syntax/missing-sequence-entry-indicator",
-							"yaml-syntax/unexpected-character"
-						]
-					}
+				"languageservices/workflow-parser/testdata/reader/events-single-invalid-config.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
 				},
-				"languageservices/workflow-parser/testdata/reader/yaml-schema-str-flow-styles.yml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": {
-						"rejected": [
-							"yaml-syntax/missing-sequence-entry-indicator",
-							"yaml-syntax/unterminated-quoted-scalar"
-						]
-					}
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The runner parses workflows with a maximum object depth of 50 and fails above it. The template reader uses the YAML nesting limit of 256, so it accepts the nested matrix that the reader fixture rejects.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-matrix-max-depth.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs#L354-L358",
-						"source:crates/actionlint-template-tree/src/tree_reading.rs"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-matrix-max-depth.yml": {
+				"languageservices/workflow-parser/testdata/reader/events-single-invalid.yml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"schemastore/src/negative_test/github-workflow/bad_pull_request_event_declaration.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}
@@ -138,7 +34,7 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "The runner expression parser rejects an expression longer than 21000 characters, and a run script with an interpolation becomes one expression. The fixture sets no limit option. No Rust component checks this length.",
+					"rationale": "The runner expression parser rejects an expression longer than 21000 characters, and a run script with an interpolation becomes one expression. The fixture sets no limit option. It needs an expression length limit in actionlint-expression-syntax and a rule that reports expression syntax errors.",
 					"evidence": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-run-exceeds-length.yml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionParser.cs#L443-L445",
@@ -298,7 +194,7 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "Workflow-call validation gap: lowering accepts a job-level uses path to a file that is neither .yml nor .yaml, which SchemaStore rejects. The Go implementation has the same gap.",
+					"rationale": "Lowering accepts a job-level uses path to a file that is neither .yml nor .yaml, which SchemaStore rejects. The runner converter only asserts that uses is a string, and the service resolves the file. It needs a reusable workflow call rule that checks the file extension. The Go implementation has the same gap.",
 					"evidence": [
 						"fixture:schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml"
 					]
@@ -537,8 +433,14 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "Open question: does GitHub reject a tags filter under image_version and an issue_comment activity type outside created, edited and deleted? The strict runner schema rejects both. The relaxed runner schema used by workflow-root-new accepts tags and any non-empty activity type for every event. Lowering reports neither."
+					"category": "reference-gap",
+					"rationale": "SchemaStore rejects a tags filter under image_version and an issue_comment activity type outside created, edited and deleted. The runner loads workflows with workflow-root, whose on-mapping accepts any value for every event except workflow_call, so the runner accepts both. Lowering reports neither. A rule that checks filters and activity types per event can warn about them.",
+					"evidence": [
+						"fixture:schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml",
+						"fixture:schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193"
+					]
 				}
 			],
 			"cases": {
@@ -555,8 +457,14 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "Open question: does GitHub reject a choice input of workflow_dispatch without options when it loads the workflow? Neither runner schema requires options, and the runner converter reads only the input type."
+					"category": "reference-gap",
+					"rationale": "SchemaStore rejects a choice input of workflow_dispatch without options. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. A workflow_dispatch input rule can warn about a choice without options.",
+					"evidence": [
+						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L198-L254"
+					]
 				}
 			],
 			"cases": {
@@ -569,8 +477,15 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "Open question: does GitHub reject a quoted boolean default on a boolean input and a native boolean default on a string input? The strict runner schema accepts a string, boolean or number default. The relaxed runner schema accepts only a string default. The SchemaStore labels and the language service converter disagree on token types."
+					"category": "reference-gap",
+					"rationale": "SchemaStore rejects a quoted boolean default on a boolean input and a native boolean default on a string input. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. A workflow_dispatch input rule can warn about a default that does not match its type.",
+					"evidence": [
+						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml",
+						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L198-L254"
+					]
 				}
 			],
 			"cases": {
@@ -587,65 +502,53 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "The Rust YAML parser accepts these streams. The YAML Test Suite marks them invalid, and the Parser of YamlDotNet.Signed 5.3.0, the YAML library of the runner, rejected each one in a local probe on 2026-12-08.",
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite judges streams against YAML 1.2. GitHub reads workflows and action manifests with YamlDotNet.Signed 5.3.0. For these streams the Rust parser gives the verdict that tools/yamldotnet-verdicts recorded for that library: it accepts 9HCY, DK95/01, S98Z and Y79Y/003 and rejects 6CA3, DK95/00 and Q5MG.",
 					"evidence": [
-						"fixture:yaml-test-suite/3HFZ/in.yaml",
+						"fixture:yaml-test-suite/9HCY/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
-						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each in.yaml, 2026-12-08: rejected"
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
 					]
 				}
 			],
 			"cases": {
-				"yaml-test-suite/3HFZ/in.yaml": {
+				"yaml-test-suite/6CA3/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/9HCY/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/EB22/in.yaml": {
+				"yaml-test-suite/DK95/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/DK95/01/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/G9HC/in.yaml": {
+				"yaml-test-suite/Q5MG/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/S98Z/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/H7J7/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/MUS6/01/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/RHX7/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/000/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/004/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/005/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/006/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/007/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/008/in.yaml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"yaml-test-suite/Y79Y/009/in.yaml": {
+				"yaml-test-suite/Y79Y/003/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}
@@ -655,40 +558,768 @@
 			"findings": [
 				{
 					"category": "contract-difference",
-					"rationale": "The YAML Test Suite judges streams against YAML 1.2. GitHub reads workflows and action manifests with YamlDotNet.Signed 5.3.0. For these streams the Rust parser gives the verdict of that library: the probe accepted 9HCY, DK95/01, S98Z and Y79Y/003 and rejected 6CA3, DK95/00 and Q5MG on 2026-12-08.",
+					"rationale": "The YAML Test Suite accepts these streams with a %YAML 1.2 or 1.3 directive. The Parser of YamlDotNet.Signed 5.3.0 reads only version 1.1 and rejects them, and the Rust parser reports unsupported-yaml-version. DK95/07 also has a tab alone on a line, and W4TN has a line at column 0 inside a top-level literal scalar, which YamlDotNet reads as a directive.",
 					"evidence": [
-						"fixture:yaml-test-suite/9HCY/in.yaml",
+						"fixture:yaml-test-suite/27NA/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
-						"probe:YamlDotNet.Signed 5.3.0 Parser.MoveNext over each in.yaml, 2026-12-08"
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L321-L324",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
 					]
 				}
 			],
 			"cases": {
-				"yaml-test-suite/6CA3/in.yaml": {
+				"yaml-test-suite/27NA/in.yaml": {
 					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
 				},
-				"yaml-test-suite/9HCY/in.yaml": {
+				"yaml-test-suite/6ZKB/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				},
+				"yaml-test-suite/9DXL/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				},
+				"yaml-test-suite/BEC7/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				},
+				"yaml-test-suite/DK95/07/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation",
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				},
+				"yaml-test-suite/RTP8/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				},
+				"yaml-test-suite/W4TN/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/invalid-directive",
+							"yaml-syntax/unsupported-yaml-version"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts a reserved directive. The Scanner of YamlDotNet.Signed 5.3.0 reads only the YAML and TAG directives and rejects every other name, and the Rust parser reports unknown-directive.",
+					"evidence": [
+						"fixture:yaml-test-suite/2LFX/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L732-L744",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/2LFX/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unknown-directive"
+						]
+					}
+				},
+				"yaml-test-suite/6LVF/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unknown-directive"
+						]
+					}
+				},
+				"yaml-test-suite/MUS6/05/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unknown-directive"
+						]
+					}
+				},
+				"yaml-test-suite/MUS6/06/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unknown-directive"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts a bare document after a document end marker and a stream that starts with a document end marker. The Parser of YamlDotNet.Signed 5.3.0 requires a document start marker on every document after the first and reads a leading document end marker as a document without content, and the Rust parser reports missing-document-start-marker and document-end-marker-before-any-document. M7A3 also has a line at column 0 inside a top-level literal scalar.",
+					"evidence": [
+						"fixture:yaml-test-suite/7Z25/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L250-L283",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L554-L561",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/7Z25/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-document-start-marker"
+						]
+					}
+				},
+				"yaml-test-suite/M7A3/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/invalid-directive",
+							"yaml-syntax/missing-document-start-marker"
+						]
+					}
+				},
+				"yaml-test-suite/HWV9/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/document-end-marker-before-any-document"
+						]
+					}
+				},
+				"yaml-test-suite/QT73/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/document-end-marker-before-any-document"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts a mapping entry whose key is omitted before the value indicator. The Parser of YamlDotNet.Signed 5.3.0 requires a key token where a block mapping key or a flow entry starts, and its Scanner reads U+003A at the start of a flow token as a value indicator. The Rust parser reports value-indicator-without-key.",
+					"evidence": [
+						"fixture:yaml-test-suite/2JQS/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L683-L711",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L788-L799",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L896-L915",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L389-L393",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/2JQS/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/6M2F/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/CFD4/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/HM87/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/M2N8/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/NHX8/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/NKF9/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/S3PD/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/SM9W/01/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/UKK6/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts these flow collections. In a flow collection the Scanner of YamlDotNet.Signed 5.3.0 drops a simple key once its line ends, ends a plain scalar at U+003F and reads U+003A at the start of a token as a value indicator. A value indicator or a key indicator then follows an entry without a separator, and the Parser rejects it. The Rust parser reports missing-flow-entry-separator or value-indicator-without-key.",
+					"evidence": [
+						"fixture:yaml-test-suite/4MUZ/00/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L240-L252",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L389-L393",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1864-L1869",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L777-L785",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L883-L893",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/4MUZ/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/4MUZ/01/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/4MUZ/02/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/5MUD/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/9SA2/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/K3WX/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/NJ66/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/UT92/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/VJP3/01/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/58MP/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/5T43/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/JR7V/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				},
+				"yaml-test-suite/DBG4/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/missing-flow-entry-separator",
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				},
+				"yaml-test-suite/FRK4/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/value-indicator-without-key"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts these tabs as separation or as block scalar content. The Scanner of YamlDotNet.Signed 5.3.0 skips a tab only in flow context or where no simple key may start, rejects a tab before the indentation of a block scalar line, and rejects a tab before the indentation of a plain scalar continuation line. The Rust parser reports tab-in-indentation.",
+					"evidence": [
+						"fixture:yaml-test-suite/6BCT/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L491-L494",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1527-L1530",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1930-L1933",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/6BCT/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/A2M4/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/DK95/03/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/DK95/04/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/96NN/00/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/96NN/01/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/R4YG/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/Y79Y/001/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				},
+				"yaml-test-suite/Y79Y/010/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/tab-in-indentation"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts the non-specific tag U+0021 and a tag that ends before U+002C in a flow mapping. The Scanner of YamlDotNet.Signed 5.3.0 requires a tag suffix after U+0021 and reads U+002C as a tag character, so WZ62 loses the separator between two entries. The Rust parser reports non-specific-tag, duplicate-node-property and missing-flow-entry-separator.",
+					"evidence": [
+						"fixture:yaml-test-suite/52DL/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2160-L2165",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/52DL/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/non-specific-tag"
+						]
+					}
+				},
+				"yaml-test-suite/8MK2/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/non-specific-tag"
+						]
+					}
+				},
+				"yaml-test-suite/S4JQ/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/non-specific-tag"
+						]
+					}
+				},
+				"yaml-test-suite/UKK6/02/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/non-specific-tag"
+						]
+					}
+				},
+				"yaml-test-suite/WZ62/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/duplicate-node-property",
+							"yaml-syntax/missing-flow-entry-separator"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts anchor names with any character outside flow indicators. The Scanner of YamlDotNet.Signed 5.3.0 reads anchor and alias names from ASCII letters, digits, U+002D and U+005F and ends them at U+003A, so 2SXE gets a second value indicator on one line. The Rust parser reports unsupported-anchor-name-character, empty-anchor-name, empty-alias-name and mapping-value-not-allowed.",
+					"evidence": [
+						"fixture:yaml-test-suite/8XYN/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1050-L1058",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/8XYN/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/unsupported-anchor-name-character"
+						]
+					}
+				},
+				"yaml-test-suite/W5VH/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/empty-alias-name",
+							"yaml-syntax/empty-anchor-name",
+							"yaml-syntax/mapping-value-not-allowed"
+						]
+					}
+				},
+				"yaml-test-suite/2SXE/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/mapping-value-not-allowed"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "YAML 1.2 defines the escape sequence \\/ and lacks \\'. The Scanner of YamlDotNet.Signed 5.3.0 has the opposite table: it rejects 3UYS and decodes HRE5. The Rust parser reports invalid-escape for 3UYS and accepts HRE5 with a problem that GitHub accepts against the YAML specification.",
+					"evidence": [
+						"fixture:yaml-test-suite/3UYS/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L40-L60",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1664-L1673",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/3UYS/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/invalid-escape"
+						]
+					}
+				},
+				"yaml-test-suite/HRE5/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite accepts a top-level folded scalar with content at column 0. The Scanner of YamlDotNet.Signed 5.3.0 indents block scalar content by at least one column, ends the scalar before the first line and rejects the rest of the document. The Rust parser reports content-after-document-root.",
+					"evidence": [
+						"fixture:yaml-test-suite/DK3J/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/DK3J/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/content-after-document-root"
+						]
+					}
+				},
+				"yaml-test-suite/FP8R/in.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"yaml-syntax/content-after-document-root"
+						]
+					}
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite rejects a comment without whitespace before it. The Scanner of YamlDotNet.Signed 5.3.0 starts a comment at U+0023 wherever it scans for the next token, after a directive and after a block scalar header. The Rust parser accepts these streams with comment-without-preceding-whitespace, a problem that GitHub accepts against the YAML specification.",
+					"evidence": [
+						"fixture:yaml-test-suite/9JBA/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L556",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L580-L611",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L753",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1393",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/9JBA/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/DK95/00/in.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
-				},
-				"yaml-test-suite/DK95/01/in.yaml": {
+				"yaml-test-suite/CVW2/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/Q5MG/in.yaml": {
-					"reference_expectation": "accepted",
-					"rust_verdict": { "rejected": ["yaml-syntax/tab-in-indentation"] }
-				},
-				"yaml-test-suite/S98Z/in.yaml": {
+				"yaml-test-suite/MUS6/00/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				},
-				"yaml-test-suite/Y79Y/003/in.yaml": {
+				"yaml-test-suite/SU5Z/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/X4QW/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite rejects flow content and quoted scalar lines at the indentation of the parent block. The Scanner of YamlDotNet.Signed 5.3.0 checks no indentation in flow context or inside a quoted scalar. The Rust parser accepts these streams with flow-content-line-not-indented, a problem that GitHub accepts against the YAML specification.",
+					"evidence": [
+						"fixture:yaml-test-suite/9C9N/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L639-L646",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1593-L1608",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/9C9N/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/QB6E/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite rejects U+002D before a flow indicator. The Scanner of YamlDotNet.Signed 5.3.0 starts a plain scalar at U+002D unless whitespace follows it. The Rust parser accepts these streams with plain-scalar-dash-before-flow-indicator, a problem that GitHub accepts against the YAML specification.",
+					"evidence": [
+						"fixture:yaml-test-suite/G5U8/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L470-L475",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/G5U8/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/YJV2/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "The YAML Test Suite rejects a tag handle declared in an earlier document and a tag with U+002C. The Parser of YamlDotNet.Signed 5.3.0 keeps %TAG directives for later documents without directives, and its Scanner reads U+002C as a tag character. The Rust parser accepts these streams with tag-handle-declared-in-an-earlier-document and tag-suffix-character-outside-the-yaml-specification, problems that GitHub accepts against the YAML specification.",
+					"evidence": [
+						"fixture:yaml-test-suite/QLJ7/in.yaml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L346-L353",
+						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141",
+						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
+					]
+				}
+			],
+			"cases": {
+				"yaml-test-suite/QLJ7/in.yaml": {
+					"reference_expectation": "rejected",
+					"rust_verdict": "accepted"
+				},
+				"yaml-test-suite/U99R/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}

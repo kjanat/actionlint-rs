@@ -682,3 +682,24 @@ fn a_missing_or_empty_checkout_is_an_error() {
         Err(RecordedDifferencesError::UnreadableFile { .. })
     ));
 }
+
+#[test]
+fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
+    let workflow = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: docker/build-push-action@v6\n        with: { tags: actionlint:test }\n";
+    let manifest = "name: n\ndescription: d\nruns: { using: node20, main: dist:index.js }\n";
+    let verdict = |input: &str, input_kind: InputKind| {
+        observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)).unwrap()
+    };
+    assert_eq!(
+        verdict(workflow, InputKind::Workflow),
+        RustVerdict::Accepted
+    );
+    assert_eq!(
+        verdict("[a:b]", InputKind::YamlStream),
+        RustVerdict::Accepted
+    );
+    assert_eq!(
+        verdict(manifest, InputKind::ActionManifest),
+        RustVerdict::Rejected(vec![problem("yaml-syntax/colon-inside-flow-plain-scalar")])
+    );
+}

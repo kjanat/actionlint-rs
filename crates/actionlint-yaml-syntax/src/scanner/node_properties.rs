@@ -6,27 +6,19 @@ use crate::syntax_problems::YamlSyntaxProblemKind;
 use crate::syntax_tree::{DirectiveKind, TagNotation};
 use crate::tokens::TokenKind;
 
+const MAXIMUM_VERSION_NUMBER_LENGTH: usize = 9;
+
 fn is_word_character(character: char) -> bool {
-    character.is_ascii_alphanumeric() || character == '-'
+    character.is_ascii_alphanumeric() || character == '-' || character == '_'
 }
 
-fn is_uri_character(character: char) -> bool {
-    character.is_ascii_alphanumeric() || "-%#;/?:@&=+$,_.!~*'()[]".contains(character)
+fn is_tag_uri_character(character: char) -> bool {
+    is_word_character(character) || ";/?:@&=+$,.!~*'()[]%".contains(character)
 }
 
-fn is_tag_character(character: char) -> bool {
-    is_uri_character(character) && !matches!(character, '!' | ',' | '[' | ']' | '{' | '}')
-}
-
-fn is_tag_handle(handle: &str) -> bool {
-    handle == "!"
-        || handle == "!!"
-        || (handle.len() > 2
-            && handle.starts_with('!')
-            && handle.ends_with('!')
-            && handle
-                .get(1..handle.len() - 1)
-                .is_some_and(|word| word.chars().all(is_word_character)))
+fn ends_anchor_name(character: Option<char>) -> bool {
+    is_blank_or_line_break_or_end(character)
+        || character.is_some_and(|character| "?:,]}%@`".contains(character))
 }
 
 impl Scanner<'_> {
@@ -44,12 +36,30 @@ impl Scanner<'_> {
         let start = self.position;
         self.advance();
         let name_start = self.position;
-        while !is_blank_or_line_break_or_end(self.current()) && !is_flow_indicator(self.current()) {
+        while self.current().is_some_and(is_word_character) {
             self.advance();
+        }
+        let mut unsupported_character_reported = false;
+        if let Some(character) = self.current()
+            && !ends_anchor_name(Some(character))
+        {
+            // YamlDotNet Scanner.cs:1158-1173 at v5.3.0 reads anchor and alias names from ASCII letters, digits, U+002D and U+005F.
+            let length = character.len_utf8();
+            self.report(
+                YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character },
+                span_between(self.position, self.position + length),
+            );
+            unsupported_character_reported = true;
+            while !is_blank_or_line_break_or_end(self.current())
+                && !is_flow_indicator(self.current())
+            {
+                self.advance();
+            }
         }
         let name = self.slice(name_start, self.position).to_owned();
         let span = span_between(start, self.position);
         match (name.is_empty(), alias) {
+            (true, _) if unsupported_character_reported => {}
             (true, true) => self.report(YamlSyntaxProblemKind::EmptyAliasName, span),
             (true, false) => self.report(YamlSyntaxProblemKind::EmptyAnchorName, span),
             (false, true) => self.push_token(TokenKind::Alias(name), span),
@@ -61,24 +71,27 @@ impl Scanner<'_> {
         self.save_simple_key();
         self.simple_key_allowed = false;
         let start = self.position;
-        self.advance();
-        let notation = if self.current() == Some('<') {
+        let notation = if self.peek_character(1) == Some('<') {
             self.scan_verbatim_tag(start)
         } else {
             self.scan_shorthand_tag(start)
         };
-        if !(is_blank_or_line_break_or_end(self.current())
-            || (self.in_flow_context() && is_flow_indicator(self.current())))
-        {
+        if !is_blank_or_line_break_or_end(self.current()) {
+            // YamlDotNet Scanner.cs:1286-1289 at v5.3.0 requires whitespace or a line break after a tag.
             let invalid_start = self.position;
             while !is_blank_or_line_break_or_end(self.current())
                 && !is_flow_indicator(self.current())
             {
                 self.advance();
             }
+            let invalid_end = if self.position > invalid_start {
+                self.position
+            } else {
+                invalid_start + self.current().map_or(0, char::len_utf8)
+            };
             self.report(
                 YamlSyntaxProblemKind::InvalidTag,
-                span_between(invalid_start, self.position),
+                span_between(invalid_start, invalid_end),
             );
         }
         self.push_token(TokenKind::Tag(notation), span_between(start, self.position));
@@ -86,13 +99,9 @@ impl Scanner<'_> {
 
     fn scan_verbatim_tag(&mut self, start: usize) -> TagNotation {
         self.advance();
+        self.advance();
         let uri_start = self.position;
-        while self
-            .current()
-            .is_some_and(|character| character != '>' && is_uri_character(character))
-        {
-            self.advance();
-        }
+        self.scan_tag_uri(false);
         let uri = self.slice(uri_start, self.position).to_owned();
         if self.current() == Some('>') {
             self.advance();
@@ -112,31 +121,113 @@ impl Scanner<'_> {
     }
 
     fn scan_shorthand_tag(&mut self, start: usize) -> TagNotation {
-        let word_start = self.position;
+        self.advance();
         while self.current().is_some_and(is_word_character) {
             self.advance();
         }
-        let suffix_start = if self.current() == Some('!') {
+        if self.current() == Some('!') {
             self.advance();
-            self.position
-        } else {
-            word_start
-        };
-        let handle = self.slice(start, suffix_start).to_owned();
-        while self.current().is_some_and(is_tag_character) {
-            self.advance();
+            let handle = self.slice(start, self.position).to_owned();
+            let suffix_start = self.position;
+            self.scan_tag_uri(true);
+            let suffix = self.slice(suffix_start, self.position).to_owned();
+            if suffix.is_empty() {
+                self.report(
+                    YamlSyntaxProblemKind::InvalidTag,
+                    span_between(start, self.position),
+                );
+            }
+            return TagNotation::Shorthand { handle, suffix };
         }
+        self.scan_tag_uri(true);
+        let suffix_start = start + '!'.len_utf8();
         let suffix = self.slice(suffix_start, self.position).to_owned();
-        if suffix.is_empty() && handle == "!" {
-            return TagNotation::NonSpecific;
-        }
         if suffix.is_empty() {
+            // YamlDotNet Scanner.cs:2162-2165 at v5.3.0 requires a tag suffix after U+0021.
             self.report(
-                YamlSyntaxProblemKind::InvalidTag,
+                YamlSyntaxProblemKind::NonSpecificTag,
                 span_between(start, self.position),
             );
+            return TagNotation::NonSpecific;
         }
-        TagNotation::Shorthand { handle, suffix }
+        TagNotation::Shorthand {
+            handle: "!".to_owned(),
+            suffix,
+        }
+    }
+
+    fn scan_tag_uri(&mut self, report_characters_outside_the_specification: bool) {
+        let mut character_outside_the_specification_reported = false;
+        while let Some(character) = self
+            .current()
+            .filter(|character| is_tag_uri_character(*character))
+        {
+            if character == '%' {
+                let escape_start = self.position;
+                if !self.scan_uri_escape() {
+                    // YamlDotNet Scanner.cs:2174-2238 at v5.3.0 requires U+0025 to start a UTF-8 sequence of escaped octets.
+                    if self.position == escape_start {
+                        self.advance();
+                    }
+                    self.report(
+                        YamlSyntaxProblemKind::InvalidTag,
+                        span_between(escape_start, self.position),
+                    );
+                }
+                continue;
+            }
+            if report_characters_outside_the_specification
+                && !character_outside_the_specification_reported
+                && matches!(character, '!' | ',' | '[' | ']')
+            {
+                self.report(
+                    YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification {
+                        character,
+                    },
+                    span_between(self.position, self.position + 1),
+                );
+                character_outside_the_specification_reported = true;
+            }
+            self.advance();
+        }
+    }
+
+    fn scan_uri_escape(&mut self) -> bool {
+        let mut remaining_octets = 0_usize;
+        loop {
+            let octet = match (
+                self.current(),
+                self.peek_character(1),
+                self.peek_character(2),
+            ) {
+                (Some('%'), Some(high), Some(low)) => high
+                    .to_digit(16)
+                    .zip(low.to_digit(16))
+                    .map(|(high, low)| high * 16 + low),
+                _ => None,
+            };
+            let Some(octet) = octet else {
+                return false;
+            };
+            if remaining_octets == 0 {
+                remaining_octets = match octet {
+                    octet if octet & 0x80 == 0x00 => 1,
+                    octet if octet & 0xE0 == 0xC0 => 2,
+                    octet if octet & 0xF0 == 0xE0 => 3,
+                    octet if octet & 0xF8 == 0xF0 => 4,
+                    _ => return false,
+                };
+            } else if octet & 0xC0 != 0x80 {
+                return false;
+            }
+            for _ in 0..3 {
+                self.advance();
+            }
+            remaining_octets -= 1;
+            if remaining_octets == 0 {
+                return true;
+            }
+        }
     }
 
     pub(super) fn fetch_directive(&mut self) {
@@ -146,28 +237,41 @@ impl Scanner<'_> {
         self.simple_key_allowed = false;
         let start = self.position;
         self.advance();
-        let name = self.scan_directive_word().to_owned();
-        let kind = match name.as_str() {
-            "YAML" => self.scan_yaml_version_parameters(),
-            "TAG" => self.scan_tag_directive_parameters(),
-            "" => None,
-            _ => {
-                while !is_line_break(self.current())
-                    && self.current().is_some()
-                    && !self.at_directive_comment()
-                {
-                    self.advance();
+        let name_start = self.position;
+        while self.current().is_some_and(is_word_character) {
+            self.advance();
+        }
+        let name = self.slice(name_start, self.position).to_owned();
+        let kind = if name.is_empty() || !is_blank_or_line_break_or_end(self.current()) {
+            None
+        } else {
+            match name.as_str() {
+                "YAML" => self.scan_yaml_version_parameters(),
+                "TAG" => self.scan_tag_directive_parameters(),
+                _ => {
+                    // YamlDotNet Scanner.cs:732-744 at v5.3.0 reads only the YAML and TAG directives.
+                    self.report(
+                        YamlSyntaxProblemKind::UnknownDirective { name: name.clone() },
+                        span_between(start, self.position),
+                    );
+                    while !is_line_break(self.current())
+                        && self.current().is_some()
+                        && !self.at_directive_comment()
+                    {
+                        self.advance();
+                    }
+                    Some(DirectiveKind::Reserved { name })
                 }
-                Some(DirectiveKind::Reserved { name })
             }
         };
         let end = self.position;
         while is_blank(self.current()) {
             self.advance();
         }
-        let line_is_finished = is_line_break(self.current())
-            || self.current().is_none()
-            || self.at_directive_comment();
+        if kind.is_some() && self.current() == Some('#') {
+            self.scan_comment();
+        }
+        let line_is_finished = is_line_break(self.current()) || self.current().is_none();
         match kind {
             Some(kind) if line_is_finished => {
                 self.push_token(TokenKind::Directive(kind), span_between(start, end))
@@ -188,50 +292,60 @@ impl Scanner<'_> {
         self.current() == Some('#') && self.comment_can_start_here()
     }
 
-    fn scan_directive_word(&mut self) -> &str {
-        let start = self.position;
-        while !is_blank_or_line_break_or_end(self.current()) {
-            self.advance();
-        }
-        self.slice(start, self.position)
-    }
-
-    fn skip_directive_separation(&mut self) -> bool {
-        let separated = is_blank(self.current());
+    fn skip_blanks(&mut self) {
         while is_blank(self.current()) {
             self.advance();
         }
-        separated
+    }
+
+    fn scan_version_number(&mut self) -> Option<u32> {
+        let digits_start = self.position;
+        while self
+            .current()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
+            self.advance();
+        }
+        let digits = self.slice(digits_start, self.position);
+        if digits.is_empty() || digits.len() > MAXIMUM_VERSION_NUMBER_LENGTH {
+            return None;
+        }
+        digits.parse().ok()
     }
 
     fn scan_yaml_version_parameters(&mut self) -> Option<DirectiveKind> {
-        if !self.skip_directive_separation() {
+        self.skip_blanks();
+        let major = self.scan_version_number()?;
+        if self.current() != Some('.') {
             return None;
         }
-        let version = self.scan_directive_word().to_owned();
-        let (major, minor) = version.split_once('.')?;
-        let all_digits = |text: &str| {
-            !text.is_empty() && text.chars().all(|character| character.is_ascii_digit())
-        };
-        if !all_digits(major) || !all_digits(minor) {
-            return None;
-        }
-        Some(DirectiveKind::YamlVersion {
-            major: major.parse().ok()?,
-            minor: minor.parse().ok()?,
-        })
+        self.advance();
+        let minor = self.scan_version_number()?;
+        Some(DirectiveKind::YamlVersion { major, minor })
     }
 
     fn scan_tag_directive_parameters(&mut self) -> Option<DirectiveKind> {
-        if !self.skip_directive_separation() {
+        self.skip_blanks();
+        let handle_start = self.position;
+        if self.current() != Some('!') {
             return None;
         }
-        let handle = self.scan_directive_word().to_owned();
-        if !is_tag_handle(&handle) || !self.skip_directive_separation() {
+        self.advance();
+        while self.current().is_some_and(is_word_character) {
+            self.advance();
+        }
+        if self.current() == Some('!') {
+            self.advance();
+        }
+        let handle = self.slice(handle_start, self.position).to_owned();
+        if !(handle == "!" || handle.ends_with('!')) || !is_blank(self.current()) {
             return None;
         }
-        let prefix = self.scan_directive_word().to_owned();
-        if prefix.is_empty() {
+        self.skip_blanks();
+        let prefix_start = self.position;
+        self.scan_tag_uri(false);
+        let prefix = self.slice(prefix_start, self.position).to_owned();
+        if prefix.is_empty() || !is_blank_or_line_break_or_end(self.current()) {
             return None;
         }
         Some(DirectiveKind::TagHandle { handle, prefix })

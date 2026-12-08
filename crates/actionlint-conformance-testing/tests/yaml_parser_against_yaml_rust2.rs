@@ -814,7 +814,7 @@ fn inline_documents_with_duplicates_aliases_and_block_scalars_agree() {
         "plain: multi\n  line\n  scalar\n",
         "a: 'multi\n\n  line'\n",
         "!!str 123: !custom value\n",
-        "%YAML 1.2\n---\na: b\n",
+        "%YAML 1.1\n---\na: b\n",
         "a: b\r\nc: d\r\n",
         "a: b # comment\n# only\nc: d\n",
         "a:\n- 1\n- 2\n",

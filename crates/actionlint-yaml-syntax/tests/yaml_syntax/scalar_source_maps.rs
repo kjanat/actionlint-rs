@@ -1,7 +1,7 @@
 use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{
-    BlockScalarChompingIndicator, BlockScalarHeader, ScalarNode, ScalarSourceSegmentOrigin,
-    ScalarStyle,
+    BlockScalarChompingIndicator, BlockScalarHeader, GithubYamlVerdict, ScalarNode,
+    ScalarSourceSegmentOrigin, ScalarStyle, YamlSyntaxProblem, YamlSyntaxProblemKind,
 };
 
 use crate::common::{error_codes, first_root, parse, slice};
@@ -394,7 +394,7 @@ fn explicit_indentation_keeps_extra_spaces_as_content() {
         let scalar = first_root(&stream).as_scalar().unwrap().clone();
         (source, scalar, ())
     };
-    assert_eq!(top_level.value, "  two\n");
+    assert_eq!(top_level.value, " two\n");
 }
 
 #[test]
@@ -498,12 +498,32 @@ fn unicode_escape_bounds_follow_the_go_decoder() {
 
 #[test]
 fn every_simple_escape_decodes() {
-    let (_, stream, diagnostics) = parse(r#""\0\a\b\t\	\n\v\f\r\e\ \"\/\\\N\_\L\P""#);
+    let (_, stream, diagnostics) = parse(r#""\0\a\b\t\	\n\v\f\r\e\ \"\\\N\_\L\P""#);
     assert!(diagnostics.is_empty());
     assert_eq!(
         first_root(&stream).as_scalar().unwrap().value,
-        "\0\u{7}\u{8}\t\t\n\u{b}\u{c}\r\u{1b} \"/\\\u{85}\u{a0}\u{2028}\u{2029}"
+        "\0\u{7}\u{8}\t\t\n\u{b}\u{c}\r\u{1b} \"\\\u{85}\u{a0}\u{2028}\u{2029}"
     );
+}
+
+#[test]
+fn github_decodes_an_escaped_single_quote_and_rejects_an_escaped_slash() {
+    let (_, stream, diagnostics) = parse(r#""it\'s""#);
+    assert!(diagnostics.is_empty());
+    assert_eq!(first_root(&stream).as_scalar().unwrap().value, "it's");
+    assert_eq!(
+        stream.syntax_problems,
+        [YamlSyntaxProblem {
+            span: Span::new(ByteOffset::new(3), ByteOffset::new(5)).unwrap(),
+            kind: YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
+        }]
+    );
+    assert_eq!(
+        stream.syntax_problems[0].github_verdict(),
+        GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+    );
+    let (_, _, diagnostics) = parse(r#""a\/b""#);
+    assert_eq!(crate::common::codes(&diagnostics), ["invalid-escape"]);
 }
 
 #[test]

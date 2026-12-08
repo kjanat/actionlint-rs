@@ -6,7 +6,7 @@ use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_templ
 use actionlint_workflow_lowering::{
     GithubAcceptance, LoweringProblem, LoweringProblemKind, lower_action_manifest, lower_workflow,
 };
-use actionlint_yaml_syntax::{YamlSyntaxProblemKind, parse_yaml};
+use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
 
 use super::reference_cases::{
@@ -122,13 +122,31 @@ impl RejectingProblem {
 }
 
 fn rejecting_yaml_syntax_problem(
+    input_kind: InputKind,
     kind: &YamlSyntaxProblemKind,
     span: Span,
 ) -> Option<RejectingProblem> {
+    let github_rejects = match kind.github_verdict() {
+        GithubYamlVerdict::RejectsTheFile => true,
+        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts => {
+            input_kind == InputKind::ActionManifest
+        }
+        GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+        | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => false,
+    };
+    if !github_rejects {
+        return None;
+    }
     let rejecting = |name: &str| Some(RejectingProblem::new(PipelineStage::YamlSyntax, name, span));
     match kind {
         YamlSyntaxProblemKind::UnusedAnchor { .. }
-        | YamlSyntaxProblemKind::DuplicateAnchor { .. } => None,
+        | YamlSyntaxProblemKind::DuplicateAnchor { .. }
+        | YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace
+        | YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar
+        | YamlSyntaxProblemKind::FlowContentLineNotIndented
+        | YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator
+        | YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { .. }
+        | YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument { .. } => None,
         YamlSyntaxProblemKind::UnterminatedQuotedScalar => rejecting("unterminated-quoted-scalar"),
         YamlSyntaxProblemKind::InvalidEscape { .. } => rejecting("invalid-escape"),
         YamlSyntaxProblemKind::TabInIndentation => rejecting("tab-in-indentation"),
@@ -181,6 +199,21 @@ fn rejecting_yaml_syntax_problem(
         }
         YamlSyntaxProblemKind::NodeCountLimitExceeded { .. } => {
             rejecting("node-count-limit-exceeded")
+        }
+        YamlSyntaxProblemKind::UnknownDirective { .. } => rejecting("unknown-directive"),
+        YamlSyntaxProblemKind::NonSpecificTag => rejecting("non-specific-tag"),
+        YamlSyntaxProblemKind::ColonInsideFlowPlainScalar => {
+            rejecting("colon-inside-flow-plain-scalar")
+        }
+        YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { .. } => {
+            rejecting("unsupported-anchor-name-character")
+        }
+        YamlSyntaxProblemKind::ValueIndicatorWithoutKey => rejecting("value-indicator-without-key"),
+        YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument => {
+            rejecting("document-end-marker-before-any-document")
+        }
+        YamlSyntaxProblemKind::MissingDocumentStartMarker => {
+            rejecting("missing-document-start-marker")
         }
     }
 }
@@ -253,7 +286,9 @@ fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<Rejecti
     let mut problems: Vec<RejectingProblem> = stream
         .syntax_problems
         .iter()
-        .filter_map(|problem| rejecting_yaml_syntax_problem(&problem.kind, problem.span))
+        .filter_map(|problem| {
+            rejecting_yaml_syntax_problem(input_kind, &problem.kind, problem.span)
+        })
         .collect();
     let lower: fn(&TemplateDocument<'_>) -> Vec<LoweringProblem> = match input_kind {
         InputKind::YamlStream => return problems,

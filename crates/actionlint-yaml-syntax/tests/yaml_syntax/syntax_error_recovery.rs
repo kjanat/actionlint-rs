@@ -1,4 +1,7 @@
 use actionlint_diagnostic::Severity;
+use actionlint_source_text::{ByteOffset, Span};
+
+use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind};
 
 use crate::common::{events_with_diagnostics, parse, slice};
 
@@ -86,23 +89,6 @@ fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
             "+DOC", "+MAP", "=VAL :a", "=VAL \"x", "=VAL :b", "=VAL :1", "-MAP", "-DOC",
         ],
     );
-    assert_recovers(
-        "a: \"x\n\\t\"\n",
-        &[
-            "unterminated-quoted-scalar",
-            "missing-mapping-value-indicator",
-        ],
-        &[
-            "+DOC",
-            "+MAP",
-            "=VAL :a",
-            "=VAL \"x",
-            "=VAL :\\\\t\"",
-            "=VAL :",
-            "-MAP",
-            "-DOC",
-        ],
-    );
 }
 
 #[test]
@@ -111,6 +97,25 @@ fn a_closing_quote_at_the_parent_indentation_is_accepted() {
         "key: \"a\n\"\n",
         &[],
         &["+DOC", "+MAP", "=VAL :key", "=VAL \"a ", "-MAP", "-DOC"],
+    );
+}
+
+#[test]
+fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
+    assert_recovers(
+        "a: \"x\n\\t\"\n",
+        &[],
+        &["+DOC", "+MAP", "=VAL :a", "=VAL \"x \\t", "-MAP", "-DOC"],
+    );
+    let (source, stream, _) = parse("a: \"x\n\\t\"\n");
+    let kinds: Vec<_> = stream
+        .syntax_problems
+        .iter()
+        .map(|problem| (problem.kind.clone(), slice(&source, problem.span)))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(YamlSyntaxProblemKind::FlowContentLineNotIndented, "\\")]
     );
 }
 
@@ -127,7 +132,7 @@ fn tabs_in_indentation_are_reported_and_skipped() {
     assert_eq!(codes[0], "tab-in-indentation");
     assert_recovers(
         "k: |\n  a\n\t\n  b\n",
-        &[],
+        &["tab-in-indentation"],
         &["+DOC", "+MAP", "=VAL :k", r"=VAL |a\n\nb\n", "-MAP", "-DOC"],
     );
     assert_recovers(
@@ -137,7 +142,7 @@ fn tabs_in_indentation_are_reported_and_skipped() {
     );
     assert_recovers(
         "a:\n\t# only a comment\nb: 1",
-        &[],
+        &["tab-in-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "=VAL :", "=VAL :b", "=VAL :1", "-MAP", "-DOC",
         ],
@@ -171,12 +176,23 @@ fn reserved_and_misplaced_indicators_start_a_plain_scalar() {
         &["unexpected-character"],
         &["+DOC", "+SEQ", "=VAL :, a", "-SEQ", "-DOC"],
     );
+}
+
+#[test]
+fn a_comment_without_whitespace_before_it_is_a_comment_for_github() {
     assert_recovers(
         "k: \"a\"#b",
-        &["unexpected-character", "missing-mapping-value-indicator"],
-        &[
-            "+DOC", "+MAP", "=VAL :k", "=VAL \"a", "=VAL :#b", "=VAL :", "-MAP", "-DOC",
-        ],
+        &[],
+        &["+DOC", "+MAP", "=VAL :k", "=VAL \"a", "-MAP", "-DOC"],
+    );
+    let (source, stream, _) = parse("k: \"a\"#b");
+    assert_eq!(slice(&source, stream.comments[0].span), "#b");
+    assert_eq!(
+        stream.syntax_problems,
+        [YamlSyntaxProblem {
+            span: Span::new(ByteOffset::new(6), ByteOffset::new(7)).unwrap(),
+            kind: YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
+        }]
     );
 }
 
@@ -207,13 +223,27 @@ fn indicators_in_the_wrong_context_are_reported_and_skipped() {
 }
 
 #[test]
-fn an_unclosed_flow_collection_closes_at_block_indentation() {
+fn an_unclosed_flow_collection_runs_to_the_end_of_the_document() {
     assert_recovers(
         "a: [b, c\nd: e\n",
-        &["unterminated-flow-collection"],
         &[
-            "+DOC", "+MAP", "=VAL :a", "+SEQ []", "=VAL :b", "=VAL :c", "-SEQ", "=VAL :d",
-            "=VAL :e", "-MAP", "-DOC",
+            "unterminated-flow-collection",
+            "missing-flow-entry-separator",
+        ],
+        &[
+            "+DOC",
+            "+MAP",
+            "=VAL :a",
+            "+SEQ []",
+            "=VAL :b",
+            "=VAL :c d",
+            "+MAP {}",
+            "=VAL :",
+            "=VAL :e",
+            "-MAP",
+            "-SEQ",
+            "-MAP",
+            "-DOC",
         ],
     );
     assert_recovers(
@@ -221,10 +251,24 @@ fn an_unclosed_flow_collection_closes_at_block_indentation() {
         &[
             "unterminated-flow-collection",
             "unterminated-flow-collection",
+            "missing-flow-entry-separator",
         ],
         &[
-            "+DOC", "+MAP", "=VAL :a", "+MAP {}", "=VAL :b", "+SEQ []", "=VAL :c", "-SEQ", "-MAP",
-            "=VAL :d", "=VAL :e", "-MAP", "-DOC",
+            "+DOC",
+            "+MAP",
+            "=VAL :a",
+            "+MAP {}",
+            "=VAL :b",
+            "+SEQ []",
+            "=VAL :c d",
+            "+MAP {}",
+            "=VAL :",
+            "=VAL :e",
+            "-MAP",
+            "-SEQ",
+            "-MAP",
+            "-MAP",
+            "-DOC",
         ],
     );
     assert_recovers(
@@ -479,7 +523,7 @@ fn anchor_and_alias_problems() {
 fn directive_problems() {
     assert_recovers(
         "%YAML 1.2\n%YAML 1.1\n---\nfoo",
-        &["duplicate-yaml-directive"],
+        &["unsupported-yaml-version", "duplicate-yaml-directive"],
         &["+DOC ---", "=VAL :foo", "-DOC"],
     );
     assert_recovers(
@@ -488,7 +532,7 @@ fn directive_problems() {
         &["+DOC ---", "=VAL :foo", "-DOC"],
     );
     assert_recovers(
-        "%YAML 1.2\nfoo",
+        "%YAML 1.1\nfoo",
         &["directive-without-document-start"],
         &["+DOC", "=VAL :foo", "-DOC"],
     );
@@ -511,7 +555,7 @@ fn diagnostics_point_at_the_problem() {
         .iter()
         .map(|diagnostic| slice(&source, diagnostic.origin().span))
         .collect();
-    assert_eq!(spans, ["[", "*missing"]);
+    assert_eq!(spans, ["[", ":", "*missing"]);
     assert!(
         diagnostics
             .iter()

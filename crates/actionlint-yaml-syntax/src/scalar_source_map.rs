@@ -101,6 +101,7 @@ impl ScalarSourceMap {
     }
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct DecodedScalarBuilder {
     value: String,
     segments: Vec<ScalarSourceSegment>,

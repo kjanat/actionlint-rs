@@ -2,7 +2,8 @@ use actionlint_diagnostic::{Diagnostic, DiagnosticCode, Location, RuleId, Severi
 use actionlint_source_text::SourceId;
 
 use crate::syntax_problems::{
-    NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind, YamlTokenCategory,
+    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    YamlTokenCategory,
 };
 use crate::syntax_tree::OmissionReason;
 
@@ -10,13 +11,14 @@ pub(crate) fn syntax_diagnostic(
     problem: &YamlSyntaxProblem,
     source: SourceId,
 ) -> Option<Diagnostic> {
+    let severity = severity(&problem.kind)?;
     let rule = RuleId::new("syntax-check").ok();
     let code = DiagnosticCode::new(code(&problem.kind)).ok();
     rule.zip(code).map(|(rule, code)| {
         Diagnostic::new(
             rule,
             code,
-            severity(&problem.kind),
+            severity,
             Location {
                 source,
                 span: problem.span,
@@ -75,14 +77,49 @@ fn code(kind: &YamlSyntaxProblemKind) -> &'static str {
         YamlSyntaxProblemKind::DuplicateTagDirective { .. } => "duplicate-tag-directive",
         YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. } => "nesting-depth-limit-exceeded",
         YamlSyntaxProblemKind::NodeCountLimitExceeded { .. } => "node-count-limit-exceeded",
+        YamlSyntaxProblemKind::UnknownDirective { .. } => "unknown-directive",
+        YamlSyntaxProblemKind::NonSpecificTag => "non-specific-tag",
+        YamlSyntaxProblemKind::ColonInsideFlowPlainScalar => "colon-inside-flow-plain-scalar",
+        YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { .. } => {
+            "unsupported-anchor-name-character"
+        }
+        YamlSyntaxProblemKind::ValueIndicatorWithoutKey => "value-indicator-without-key",
+        YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument => {
+            "document-end-marker-before-any-document"
+        }
+        YamlSyntaxProblemKind::MissingDocumentStartMarker => "missing-document-start-marker",
+        YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace => {
+            "comment-without-preceding-whitespace"
+        }
+        YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar => {
+            "escaped-single-quote-in-double-quoted-scalar"
+        }
+        YamlSyntaxProblemKind::FlowContentLineNotIndented => "flow-content-line-not-indented",
+        YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator => {
+            "plain-scalar-dash-before-flow-indicator"
+        }
+        YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { .. } => {
+            "tag-suffix-character-outside-the-yaml-specification"
+        }
+        YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument { .. } => {
+            "tag-handle-declared-in-an-earlier-document"
+        }
     }
 }
 
-fn severity(kind: &YamlSyntaxProblemKind) -> Severity {
-    match kind {
-        YamlSyntaxProblemKind::UnusedAnchor { .. } => Severity::Information,
-        YamlSyntaxProblemKind::DuplicateAnchor { .. } => Severity::Warning,
-        _ => Severity::Error,
+fn severity(kind: &YamlSyntaxProblemKind) -> Option<Severity> {
+    match (kind.github_verdict(), kind) {
+        (GithubYamlVerdict::RejectsTheFile, _) => Some(Severity::Error),
+        (
+            GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
+            | GithubYamlVerdict::AcceptsAgainstTheYamlSpecification,
+            _,
+        ) => None,
+        (
+            GithubYamlVerdict::AcceptsLikeTheYamlSpecification,
+            YamlSyntaxProblemKind::UnusedAnchor { .. },
+        ) => Some(Severity::Information),
+        (GithubYamlVerdict::AcceptsLikeTheYamlSpecification, _) => Some(Severity::Warning),
     }
 }
 
@@ -210,6 +247,46 @@ fn message(kind: &YamlSyntaxProblemKind) -> String {
         YamlSyntaxProblemKind::NodeCountLimitExceeded { limit } => {
             format!("document has more nodes than the limit of {limit}")
         }
+        YamlSyntaxProblemKind::UnknownDirective { name } => {
+            format!("GitHub rejects the directive %{name}; it reads only %YAML and %TAG")
+        }
+        YamlSyntaxProblemKind::NonSpecificTag => {
+            "GitHub rejects the non-specific tag U+0021 without a suffix".to_owned()
+        }
+        YamlSyntaxProblemKind::ColonInsideFlowPlainScalar => {
+            "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it".to_owned()
+        }
+        YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character } => format!(
+            "GitHub rejects {} in an anchor or alias name; it reads only ASCII letters, digits, U+002D and U+005F",
+            code_point(*character)
+        ),
+        YamlSyntaxProblemKind::ValueIndicatorWithoutKey => {
+            "GitHub rejects a mapping value indicator without a key before it".to_owned()
+        }
+        YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument => {
+            "GitHub rejects a document end marker before the first document".to_owned()
+        }
+        YamlSyntaxProblemKind::MissingDocumentStartMarker => {
+            "GitHub rejects a document after the first one without a document start marker".to_owned()
+        }
+        YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace => {
+            "comment has no whitespace before it".to_owned()
+        }
+        YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar => {
+            "escape sequence \\' is not YAML".to_owned()
+        }
+        YamlSyntaxProblemKind::FlowContentLineNotIndented => {
+            "flow content line is not indented past its parent block".to_owned()
+        }
+        YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator => {
+            "plain scalar starts with U+002D before a flow indicator".to_owned()
+        }
+        YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { character } => {
+            format!("tag suffix contains {}", code_point(*character))
+        }
+        YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument { handle } => {
+            format!("tag handle {handle} is declared in an earlier document")
+        }
     }
 }
 
@@ -246,6 +323,47 @@ mod tests {
         .collect();
         assert_eq!(names.len(), 20);
         assert!(names.iter().all(|name| !name.is_empty()));
+    }
+
+    #[test]
+    fn github_portability_problems_have_codes_and_messages_without_diagnostics() {
+        let kinds = [
+            YamlSyntaxProblemKind::UnknownDirective {
+                name: "FOO".to_owned(),
+            },
+            YamlSyntaxProblemKind::NonSpecificTag,
+            YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
+            YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
+            YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
+            YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
+            YamlSyntaxProblemKind::MissingDocumentStartMarker,
+            YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
+            YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
+            YamlSyntaxProblemKind::FlowContentLineNotIndented,
+            YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator,
+            YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { character: ',' },
+            YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument {
+                handle: "!e!".to_owned(),
+            },
+        ];
+        for kind in kinds {
+            assert!(!code(&kind).is_empty());
+            assert!(!message(&kind).is_empty());
+            let problem = YamlSyntaxProblem {
+                span: crate::positions::empty_span_at(0),
+                kind: kind.clone(),
+            };
+            let diagnostic = syntax_diagnostic(&problem, SourceId::new(0));
+            assert_eq!(
+                diagnostic.is_none(),
+                kind.github_verdict() != GithubYamlVerdict::RejectsTheFile,
+                "{kind:?}"
+            );
+        }
+        assert_eq!(
+            message(&YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' }),
+            "GitHub rejects U+002E in an anchor or alias name; it reads only ASCII letters, digits, U+002D and U+005F"
+        );
     }
 
     #[test]

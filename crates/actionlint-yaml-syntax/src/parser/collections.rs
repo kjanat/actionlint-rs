@@ -8,6 +8,12 @@ use crate::syntax_tree::{
 };
 use crate::tokens::TokenKind;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FlowEntrySeparator {
+    Present,
+    Missing,
+}
+
 fn mapping_entry_end(entry: &MappingEntry) -> usize {
     entry
         .key
@@ -59,8 +65,13 @@ impl Parser<'_> {
                 )
             }
             _ => {
-                let position = self.peek_span().start().to_usize();
-                let key = self.empty_node_at(position);
+                let span = self.peek_span();
+                // YamlDotNet Parser.cs:683-711, 788-799 and 896-915 at v5.3.0 reject U+003A where a key has to start.
+                self.report_unless_reported_at(
+                    YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
+                    span,
+                );
+                let key = self.empty_node_at(span.start().to_usize());
                 self.parse_mapping_entry_after_key(None, key, indentless_sequence_allowed)
             }
         }
@@ -182,18 +193,20 @@ impl Parser<'_> {
         }
     }
 
-    fn expect_flow_entry_separator(&mut self, closing: &TokenKind) {
+    fn expect_flow_entry_separator(&mut self, closing: &TokenKind) -> FlowEntrySeparator {
         if self.node_count_limit_exceeded {
-            return;
+            return FlowEntrySeparator::Present;
         }
         match self.peek() {
             TokenKind::FlowEntry => {
                 self.take();
+                FlowEntrySeparator::Present
             }
-            kind if kind == closing => {}
+            kind if kind == closing => FlowEntrySeparator::Present,
             _ => {
                 let span = self.peek_span();
                 self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
+                FlowEntrySeparator::Missing
             }
         }
     }
@@ -236,6 +249,7 @@ impl Parser<'_> {
     pub(super) fn parse_flow_mapping(&mut self) -> (NodeKind, Span) {
         let start = self.take().span.start().to_usize();
         let mut entries: Vec<MappingEntry> = Vec::new();
+        let mut separator_before_entry = FlowEntrySeparator::Present;
         while !self.node_count_limit_exceeded && !self.peek().ends_document() {
             match self.peek() {
                 TokenKind::FlowMappingEnd => {
@@ -247,6 +261,13 @@ impl Parser<'_> {
                 }
                 kind if kind.starts_node() => {
                     let key = self.parse_node(false);
+                    if separator_before_entry == FlowEntrySeparator::Present
+                        && matches!(self.peek(), TokenKind::Value)
+                    {
+                        // YamlDotNet Parser.cs:881-894 at v5.3.0 gives an entry without a key token an empty value.
+                        let span = self.peek_span();
+                        self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
+                    }
                     entries.push(self.parse_mapping_entry_after_key(None, key, false));
                 }
                 kind => {
@@ -256,7 +277,7 @@ impl Parser<'_> {
                     continue;
                 }
             }
-            self.expect_flow_entry_separator(&TokenKind::FlowMappingEnd);
+            separator_before_entry = self.expect_flow_entry_separator(&TokenKind::FlowMappingEnd);
         }
         (
             NodeKind::Mapping(MappingNode {

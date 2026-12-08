@@ -1,0 +1,5931 @@
+{
+	"parser": "YamlDotNet.Signed 5.3.0 YamlDotNet.Core.Parser",
+	"reference_revisions": {
+		"languageservices": "8e5973b4c9a14ebd526a44799823ac168dbcd291",
+		"runner": "34c96b712197f3952e87e3c45135824c8d3b96ab",
+		"schemastore": "aa4b978fadbed456afc19e70a2b9e94ab4f6558b",
+		"yaml-test-suite": "6ad3d2c62885d82fc349026c136ef560838fdf3d"
+	},
+	"cases": {
+		"languageservices/languageservice/src/validate.service-container-command.test.ts/allows both command and entrypoint in service container": {
+			"input_fingerprint": "fnv1a64:6e88595e6b73e8cf",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.service-container-command.test.ts/allows command in service container": {
+			"input_fingerprint": "fnv1a64:09a83d52134f7dc4",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.service-container-command.test.ts/allows entrypoint in service container": {
+			"input_fingerprint": "fnv1a64:39e46fe93277341c",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.service-container-command.test.ts/rejects command in job container": {
+			"input_fingerprint": "fnv1a64:8a422ee256f71ba7",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.service-container-command.test.ts/rejects entrypoint in job container": {
+			"input_fingerprint": "fnv1a64:c24377843e98f5c5",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle anchors and aliases in env": {
+			"input_fingerprint": "fnv1a64:2be9d6da330cd6d9",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle anchors in matrix strategy": {
+			"input_fingerprint": "fnv1a64:4112e6d33c3b15b7",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle anchors in steps": {
+			"input_fingerprint": "fnv1a64:00c657f12d66f8fd",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle circular aliases without hanging": {
+			"input_fingerprint": "fnv1a64:c328605e7278e6db",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle multiple aliases to the same anchor": {
+			"input_fingerprint": "fnv1a64:d380c3189d882abe",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle scalar anchors": {
+			"input_fingerprint": "fnv1a64:43891bb1186b6975",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle undefined alias references": {
+			"input_fingerprint": "fnv1a64:f2734cd2ca055822",
+			"verdict": "accepted"
+		},
+		"languageservices/languageservice/src/validate.yaml-anchors.test.ts/should work without anchors (control test)": {
+			"input_fingerprint": "fnv1a64:b2a008f948859ed5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/background-steps.yml": {
+			"input_fingerprint": "fnv1a64:6ce8df7e7ce814be",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/bad-character.yml": {
+			"input_fingerprint": "fnv1a64:5e655c91e26f3c01",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/basic.yml": {
+			"input_fingerprint": "fnv1a64:214918f411275594",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/coercion-to-string.yml": {
+			"input_fingerprint": "fnv1a64:f98c9c59f40f69fe",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/concurrency.yml": {
+			"input_fingerprint": "fnv1a64:650d202c938b87d1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/error.yml": {
+			"input_fingerprint": "fnv1a64:5f29a6d21f696834",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-anchor-tag.yml": {
+			"input_fingerprint": "fnv1a64:e4132fac9aa39a02",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-empty-expression.yml": {
+			"input_fingerprint": "fnv1a64:8e0cd4d32aa7b251",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-expression-not-allowed.yml": {
+			"input_fingerprint": "fnv1a64:11d35794aafc8e65",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-expression-not-closed.yml": {
+			"input_fingerprint": "fnv1a64:a6b958679fb1c304",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-expressions.yml": {
+			"input_fingerprint": "fnv1a64:659725c9850d340f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-insert.yml": {
+			"input_fingerprint": "fnv1a64:3a849cd85254280c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-invalid-mapping-key.yml": {
+			"input_fingerprint": "fnv1a64:018ac3e13c3db581",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-invalid-permissions.yml": {
+			"input_fingerprint": "fnv1a64:1b2b11e112b131a9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-concurrency.yml": {
+			"input_fingerprint": "fnv1a64:05c13fc750d8b80c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-id-empty.yml": {
+			"input_fingerprint": "fnv1a64:ec8424ef11b897dd",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-id-format.yml": {
+			"input_fingerprint": "fnv1a64:7c4d4a61f63088f4",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-id-leading-underscores.yml": {
+			"input_fingerprint": "fnv1a64:bc4c23225ec1787d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-id-unique.yml": {
+			"input_fingerprint": "fnv1a64:109de815cab5b35b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-needs-cycle.yml": {
+			"input_fingerprint": "fnv1a64:7ea51667ea62d815",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-needs-no-start-node.yml": {
+			"input_fingerprint": "fnv1a64:6d26ec3cae138776",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-needs-unknown-job.yml": {
+			"input_fingerprint": "fnv1a64:401213a61195ff95",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-and-uses.yml": {
+			"input_fingerprint": "fnv1a64:14a74a573bd80c65",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml": {
+			"input_fingerprint": "fnv1a64:d43047002014c4d1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-missing.yml": {
+			"input_fingerprint": "fnv1a64:8389ecebb7bce542",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-jobs-at-least-one.yml": {
+			"input_fingerprint": "fnv1a64:aa0ca6be4097ff1a",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-jobs-missing.yml": {
+			"input_fingerprint": "fnv1a64:cd1090b3963b7e8a",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-matrix-bad-key.yml": {
+			"input_fingerprint": "fnv1a64:305f524df6095744",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-matrix-empty-vector.yml": {
+			"input_fingerprint": "fnv1a64:f1c4c0e24f8ead49",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-matrix-max-depth.yml": {
+			"input_fingerprint": "fnv1a64:ce0e9deebef2b778",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-max-depth.yml": {
+			"input_fingerprint": "fnv1a64:af1135add512144c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-max-file-size.yml": {
+			"input_fingerprint": "fnv1a64:ee14ae7da7aa2071",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-max-job-limit-with-reusable-workflow.yml": {
+			"input_fingerprint": "fnv1a64:673d9320c2ce7e95",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-max-result-size.yml": {
+			"input_fingerprint": "fnv1a64:750907ded91e5786",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-on-workflow_call-input-type-missing.yml": {
+			"input_fingerprint": "fnv1a64:a4367612f34bf2c7",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-on-workflow_call-input-unexpected-property.yml": {
+			"input_fingerprint": "fnv1a64:d3f22dfb57c1acfa",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-on-workflow_call-output.yml": {
+			"input_fingerprint": "fnv1a64:41f4278c4ae6eeaa",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-parse-boolean.yml": {
+			"input_fingerprint": "fnv1a64:a49fb66bbb224ddd",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-parse-float.yml": {
+			"input_fingerprint": "fnv1a64:30ae3902e22f3717",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-parse-integer.yml": {
+			"input_fingerprint": "fnv1a64:959ec55e8fe7288f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-required-property-missing.yml": {
+			"input_fingerprint": "fnv1a64:881a39ac13facde5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml": {
+			"input_fingerprint": "fnv1a64:46a5a0fa4a4ccd78",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-type-mismatch.yml": {
+			"input_fingerprint": "fnv1a64:66fdd4a2becd28c8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-undefined.yml": {
+			"input_fingerprint": "fnv1a64:ac15c8fb3435d0f9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-depth-exceeded.yml": {
+			"input_fingerprint": "fnv1a64:c62eb9b6039a3bf5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-job-level-from-caller-job-level.yml": {
+			"input_fingerprint": "fnv1a64:a03d93a62fcd0753",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-job-level-from-caller-workflow-level.yml": {
+			"input_fingerprint": "fnv1a64:a03d93a62fcd0753",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-workflow-level-from-caller-job-level.yml": {
+			"input_fingerprint": "fnv1a64:a03d93a62fcd0753",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-nested-permissions-not-allowed-workflow-level-from-caller-workflow-level.yml": {
+			"input_fingerprint": "fnv1a64:a03d93a62fcd0753",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-secrets-required.yml": {
+			"input_fingerprint": "fnv1a64:46a5a0fa4a4ccd78",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-secrets-undefined.yml": {
+			"input_fingerprint": "fnv1a64:d46935ea1b5da964",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-secrets.yml": {
+			"input_fingerprint": "fnv1a64:074e958e6ec60afd",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-max-result-size.yml": {
+			"input_fingerprint": "fnv1a64:a1a8521015b6be53",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-default.yml": {
+			"input_fingerprint": "fnv1a64:46a5a0fa4a4ccd78",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-job-level.yml": {
+			"input_fingerprint": "fnv1a64:23b31cca82e41ce9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-job-level-from-caller-workflow-level.yml": {
+			"input_fingerprint": "fnv1a64:b2df2cacce8b4dab",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-actions-write.yml": {
+			"input_fingerprint": "fnv1a64:06974c479b4618aa",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-checks-write.yml": {
+			"input_fingerprint": "fnv1a64:a03b415bdba0feda",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-contents-write.yml": {
+			"input_fingerprint": "fnv1a64:a9982bb8ee40e6a7",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-deployments-write.yml": {
+			"input_fingerprint": "fnv1a64:6b66412d1f53ed7b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-discussions-write.yml": {
+			"input_fingerprint": "fnv1a64:1d41500b0822c68c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-id-token-write.yml": {
+			"input_fingerprint": "fnv1a64:fe7d7329ec0a5603",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-issues-write.yml": {
+			"input_fingerprint": "fnv1a64:a63bcba1e6c2075d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-packages-write.yml": {
+			"input_fingerprint": "fnv1a64:eb844602ea93ae06",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-pages-write.yml": {
+			"input_fingerprint": "fnv1a64:82f09fbbbf0e7e63",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-pull-requests-write.yml": {
+			"input_fingerprint": "fnv1a64:8052c0b4bc43332b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-read-all-allowed-none.yml": {
+			"input_fingerprint": "fnv1a64:cc9df7d40f265761",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-repository-projects-write.yml": {
+			"input_fingerprint": "fnv1a64:0f0c4594467ba8e8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-security-events-write.yml": {
+			"input_fingerprint": "fnv1a64:291a32b1d4037cb3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-statuses-write.yml": {
+			"input_fingerprint": "fnv1a64:4205095f7a8b0733",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-write-all-allowed-none.yml": {
+			"input_fingerprint": "fnv1a64:cc9df7d40f265761",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-request-write-all-allowed-read-all.yml": {
+			"input_fingerprint": "fnv1a64:6660265618f75cef",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-default.yml": {
+			"input_fingerprint": "fnv1a64:46a5a0fa4a4ccd78",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-job-level.yml": {
+			"input_fingerprint": "fnv1a64:23b31cca82e41ce9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-permissions-not-allowed-workflow-level-from-caller-workflow-level.yml": {
+			"input_fingerprint": "fnv1a64:b2df2cacce8b4dab",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-id.yml": {
+			"input_fingerprint": "fnv1a64:6e081289ea378dda",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-if.yml": {
+			"input_fingerprint": "fnv1a64:6f09ae3d668bfc55",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-run-exceeds-length.yml": {
+			"input_fingerprint": "fnv1a64:32ddf21f3fd2562b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-run-missing.yml": {
+			"input_fingerprint": "fnv1a64:c2a300490a0f46fb",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-uses-missing.yml": {
+			"input_fingerprint": "fnv1a64:9254b88990eceeac",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-step-uses-syntax.yml": {
+			"input_fingerprint": "fnv1a64:37184abd59454c57",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-unclosed-tokens.yml": {
+			"input_fingerprint": "fnv1a64:2f428b7aebada559",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-unexpected-mapping.yml": {
+			"input_fingerprint": "fnv1a64:cc4220418b2c6b4a",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-unexpected-sequence.yml": {
+			"input_fingerprint": "fnv1a64:d7ef7ef67addc6fc",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-value-already-defined.yml": {
+			"input_fingerprint": "fnv1a64:f4540fb7af172007",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-yaml-invalid-style.yml": {
+			"input_fingerprint": "fnv1a64:a3c74781f624fd62",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/errors-yaml-tags-explicit-unsupported.yml": {
+			"input_fingerprint": "fnv1a64:c76529da24fd5c24",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/escape-html-values.yml": {
+			"input_fingerprint": "fnv1a64:fcfd9ca216b8ec85",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-mapping-all.yml": {
+			"input_fingerprint": "fnv1a64:2d2c842afa9df928",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-mapping-repo-dispatch.yml": {
+			"input_fingerprint": "fnv1a64:edb01b17e57c640f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-mapping.yml": {
+			"input_fingerprint": "fnv1a64:de59cbd55be1be35",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-sequence.yml": {
+			"input_fingerprint": "fnv1a64:9193a4d7c9cbe213",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-single-invalid-config.yml": {
+			"input_fingerprint": "fnv1a64:4f1ff83775d4d19f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-single-invalid.yml": {
+			"input_fingerprint": "fnv1a64:9d7a24b83b1d5cce",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-single-with-types.yml": {
+			"input_fingerprint": "fnv1a64:13756f37b9e62368",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/events-single.yml": {
+			"input_fingerprint": "fnv1a64:214918f411275594",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/float-folded-style.yml": {
+			"input_fingerprint": "fnv1a64:b293e9fa1eeba1cf",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/id-to-long.yml": {
+			"input_fingerprint": "fnv1a64:937e45770a0b0b23",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/insert.yml": {
+			"input_fingerprint": "fnv1a64:86e424369056f31b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/is-partial-rerun.yml": {
+			"input_fingerprint": "fnv1a64:6867c7003d8dc73d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-basic.yml": {
+			"input_fingerprint": "fnv1a64:c7ece1338bfb40e1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-cancel-timeout-minutes.yml": {
+			"input_fingerprint": "fnv1a64:551a8a6e5bd2de70",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-concurrency.yml": {
+			"input_fingerprint": "fnv1a64:9762fb24c90bf78b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-container-invalid-credentials.yml": {
+			"input_fingerprint": "fnv1a64:5e9a8efd7743d2c0",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-container-invalid.yml": {
+			"input_fingerprint": "fnv1a64:123396af62c973f1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-container-missing-image.yml": {
+			"input_fingerprint": "fnv1a64:74c15da98077c088",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-container.yml": {
+			"input_fingerprint": "fnv1a64:c47fcd862ff0a71d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-continue-on-error.yml": {
+			"input_fingerprint": "fnv1a64:1b1ff5583f418f82",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-defaults.yml": {
+			"input_fingerprint": "fnv1a64:71032a970010980e",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-environment-deployment.yml": {
+			"input_fingerprint": "fnv1a64:cfa905e69ee8c2bd",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-environment.yml": {
+			"input_fingerprint": "fnv1a64:b8ba8f26988bddd5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-id.yml": {
+			"input_fingerprint": "fnv1a64:73a1a073e9570140",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-if.yml": {
+			"input_fingerprint": "fnv1a64:644e4940bfee1fa7",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-needs.yml": {
+			"input_fingerprint": "fnv1a64:0f6bc2ca90eb753c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-outputs.yml": {
+			"input_fingerprint": "fnv1a64:85855da79ed7adfe",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-permissions.yml": {
+			"input_fingerprint": "fnv1a64:973eeb91dfc7ba95",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-runs-on.yml": {
+			"input_fingerprint": "fnv1a64:33e2bbf2f85d3ded",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-services-args.yml": {
+			"input_fingerprint": "fnv1a64:bd728f4c85a9a6a7",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-services.yml": {
+			"input_fingerprint": "fnv1a64:4e8404932ddccb7b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-snapshot-mapping.yml": {
+			"input_fingerprint": "fnv1a64:23f3be9bc0ad5eb3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-snapshot-simple.yml": {
+			"input_fingerprint": "fnv1a64:f9420d4b6b48a0d9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-strategy.yml": {
+			"input_fingerprint": "fnv1a64:1a72f38cebbc0065",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-timeout-minutes.yml": {
+			"input_fingerprint": "fnv1a64:f24d8d8ee8ce2cb5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/job-with-outputs-context.yml": {
+			"input_fingerprint": "fnv1a64:edcd5cc4f92eedf1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/matrix-basic.yml": {
+			"input_fingerprint": "fnv1a64:54a6ec26dba5cb09",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/max-result-size.yml": {
+			"input_fingerprint": "fnv1a64:750907ded91e5786",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/misc-jobs.yml": {
+			"input_fingerprint": "fnv1a64:e1a8580183e7fe50",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/misc-steps.yml": {
+			"input_fingerprint": "fnv1a64:000d6eb1940ec426",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/mvp.yml": {
+			"input_fingerprint": "fnv1a64:4350eee14a861e11",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-event-config-image-version-name-version.yml": {
+			"input_fingerprint": "fnv1a64:fc8f315495422c48",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-event-config-image-version-names.yml": {
+			"input_fingerprint": "fnv1a64:5221812348fed963",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-event-config-image-version-versions.yml": {
+			"input_fingerprint": "fnv1a64:a2eca336fe65c2a1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-event-config-string-image-version.yml": {
+			"input_fingerprint": "fnv1a64:c80066e762e993a4",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_call-mapping.yml": {
+			"input_fingerprint": "fnv1a64:6efcf295f84bf3e6",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_call-sequence.yml": {
+			"input_fingerprint": "fnv1a64:56871233b5894cbc",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_call.yml": {
+			"input_fingerprint": "fnv1a64:0e78b1aad7958ab4",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs-null.yml": {
+			"input_fingerprint": "fnv1a64:0f4e165cce6bf327",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-inputs.yml": {
+			"input_fingerprint": "fnv1a64:2d8cb2611f8e78e8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-mapping.yml": {
+			"input_fingerprint": "fnv1a64:80cbcaff4fa2cf86",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-null.yml": {
+			"input_fingerprint": "fnv1a64:518e6f0fef3ed4f2",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-string.yml": {
+			"input_fingerprint": "fnv1a64:4ca9121c50afdc26",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml": {
+			"input_fingerprint": "fnv1a64:11e674ddc29ca51c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/permissions.yml": {
+			"input_fingerprint": "fnv1a64:f1acd447f51ecc92",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/preserves-source-info-basic.yml": {
+			"input_fingerprint": "fnv1a64:7ecf608a690e85b2",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/preserves-source-info-reusable-workflow.yml": {
+			"input_fingerprint": "fnv1a64:9931451597056d67",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/preserves-source-info-simple.yml": {
+			"input_fingerprint": "fnv1a64:67e08426bc75f5a3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-inputs.yml": {
+			"input_fingerprint": "fnv1a64:f762ab62e0b2aa1c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-basic.yml": {
+			"input_fingerprint": "fnv1a64:c46aa37844a50698",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-inputs-type-coercion.yml": {
+			"input_fingerprint": "fnv1a64:943fe97593033b31",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-mvp.yml": {
+			"input_fingerprint": "fnv1a64:1f849c6b30ece0ed",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-name.yml": {
+			"input_fingerprint": "fnv1a64:800464b560114a3d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-nested-basic.yml": {
+			"input_fingerprint": "fnv1a64:c62eb9b6039a3bf5",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-nested-multiple.yml": {
+			"input_fingerprint": "fnv1a64:88a204a08b053454",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-nested-permissions.yml": {
+			"input_fingerprint": "fnv1a64:46341e80c1a304d3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-default-limited-read-allows-contents-packages.yml": {
+			"input_fingerprint": "fnv1a64:257b5c31d8b88467",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-embedded-permissions-after-jobs.yml": {
+			"input_fingerprint": "fnv1a64:ec7f13183e77e7d3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-embedded-permissions.yml": {
+			"input_fingerprint": "fnv1a64:ec7f13183e77e7d3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-overrides-default-limited-read.yml": {
+			"input_fingerprint": "fnv1a64:dda0215c3f7a0ca8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-overrides-default-limited-write.yml": {
+			"input_fingerprint": "fnv1a64:dda0215c3f7a0ca8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-overrides-default-write.yml": {
+			"input_fingerprint": "fnv1a64:dda0215c3f7a0ca8",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-permissions-overrides-workflow-level.yml": {
+			"input_fingerprint": "fnv1a64:b2c1d2f57296c18c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-job-strategy.yml": {
+			"input_fingerprint": "fnv1a64:3c030a94a697678e",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-multiple.yml": {
+			"input_fingerprint": "fnv1a64:e81c5a0926d81954",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-no-inputs.yml": {
+			"input_fingerprint": "fnv1a64:9b7a143f9fb26826",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-outputs.yml": {
+			"input_fingerprint": "fnv1a64:9b7a143f9fb26826",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-secrets-secret-without-definition.yml": {
+			"input_fingerprint": "fnv1a64:3445c0b6665efdc7",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/reusable-workflow-secrets.yml": {
+			"input_fingerprint": "fnv1a64:03aed114313c9448",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/root-env-defaults.yml": {
+			"input_fingerprint": "fnv1a64:6b565807417b8657",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/round-to-infinity.yml": {
+			"input_fingerprint": "fnv1a64:1d1a9e637c61baa1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/scientific-notation-number.yml": {
+			"input_fingerprint": "fnv1a64:8c0f4006a850ba45",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/skip-reusable-workflows.yml": {
+			"input_fingerprint": "fnv1a64:5315ffa69eab4c9b",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-continue-on-error.yml": {
+			"input_fingerprint": "fnv1a64:7b242a25a29de689",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-id-generates-counter-per-collision.yml": {
+			"input_fingerprint": "fnv1a64:6a1672f47c6caa5d",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty-and-considers-collisions.yml": {
+			"input_fingerprint": "fnv1a64:062bf856315ac621",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-id-generates-when-empty.yml": {
+			"input_fingerprint": "fnv1a64:6eb5dfd057dbdcb3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-id.yml": {
+			"input_fingerprint": "fnv1a64:e0273b832e8bdd45",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-if.yml": {
+			"input_fingerprint": "fnv1a64:666b7a8f83e53ec3",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-name.yml": {
+			"input_fingerprint": "fnv1a64:27f2d575c0fa7d4e",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/step-run.yml": {
+			"input_fingerprint": "fnv1a64:d01d4340a2e737be",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-concurrency-expression.yml": {
+			"input_fingerprint": "fnv1a64:ed131ec6e4661dec",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-concurrency-mapping.yml": {
+			"input_fingerprint": "fnv1a64:7f80c191679ae1f9",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-defaults.yml": {
+			"input_fingerprint": "fnv1a64:891285663eb4489e",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-description.yml": {
+			"input_fingerprint": "fnv1a64:4e8dfcc661ba35b1",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-env.yml": {
+			"input_fingerprint": "fnv1a64:19e58afde320dd2c",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/workflow-name.yml": {
+			"input_fingerprint": "fnv1a64:93640251e07c3232",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-bool.yml": {
+			"input_fingerprint": "fnv1a64:765e70ea8d8489ae",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-exceptions.yml": {
+			"input_fingerprint": "fnv1a64:3ccf77bb1bb64b11",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-float.yml": {
+			"input_fingerprint": "fnv1a64:475b4a79400cf58f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-int.yml": {
+			"input_fingerprint": "fnv1a64:4f1cb9083c1a7193",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-null.yml": {
+			"input_fingerprint": "fnv1a64:089075a38df2c0be",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-sequence.yml": {
+			"input_fingerprint": "fnv1a64:7dfb450b5fdda19f",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-str-block-styles.yml": {
+			"input_fingerprint": "fnv1a64:621b21ca55bb9330",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-str-flow-styles.yml": {
+			"input_fingerprint": "fnv1a64:e9eb2f012254bf36",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-string.yml": {
+			"input_fingerprint": "fnv1a64:bf7692efe42a2c00",
+			"verdict": "accepted"
+		},
+		"languageservices/workflow-parser/testdata/reader/yaml-schema-timestamp.yml": {
+			"input_fingerprint": "fnv1a64:5f8551e247204227",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/composite_action_without_using_token.yml": {
+			"input_fingerprint": "fnv1a64:339875bec0f49512",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/conditional_composite_action.yml": {
+			"input_fingerprint": "fnv1a64:e1ad3f32f8decdd4",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction.yml": {
+			"input_fingerprint": "fnv1a64:1e38897bf5f401f3",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_arg_env_expression.yml": {
+			"input_fingerprint": "fnv1a64:23dbcdcba1125eb3",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_cleanup.yml": {
+			"input_fingerprint": "fnv1a64:17135bdb1801f95e",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_cleanup_default.yml": {
+			"input_fingerprint": "fnv1a64:daa185955ab1eef9",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_env_invalid_context.yml": {
+			"input_fingerprint": "fnv1a64:c5d1b3ecd8487a28",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_init.yml": {
+			"input_fingerprint": "fnv1a64:f875f0e3bd0291f5",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_init_default.yml": {
+			"input_fingerprint": "fnv1a64:eb51c73365d53cd4",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerfileaction_noargs_noenv_noentrypoint.yml": {
+			"input_fingerprint": "fnv1a64:98255e9489f72fd7",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/dockerhubaction.yml": {
+			"input_fingerprint": "fnv1a64:847aa7508c137311",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/node16action.yml": {
+			"input_fingerprint": "fnv1a64:5cc472bac06166c7",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/node20action.yml": {
+			"input_fingerprint": "fnv1a64:8a1a5593b14b0b68",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/node24action.yml": {
+			"input_fingerprint": "fnv1a64:74f0e04c6559009c",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/nodeaction.yml": {
+			"input_fingerprint": "fnv1a64:d5272770b35d78d3",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/nodeaction_cleanup.yml": {
+			"input_fingerprint": "fnv1a64:1aa7a659e6ac9f30",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/nodeaction_cleanup_default.yml": {
+			"input_fingerprint": "fnv1a64:73c075585bad5466",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/nodeaction_init.yml": {
+			"input_fingerprint": "fnv1a64:a2373a8ea38e2e8a",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/nodeaction_init_default.yml": {
+			"input_fingerprint": "fnv1a64:26902015232b84bb",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/pluginaction.yml": {
+			"input_fingerprint": "fnv1a64:592fe3be7b43c0cc",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/self_repository_composite_action.yml": {
+			"input_fingerprint": "fnv1a64:c9568b2df091e5b1",
+			"verdict": "accepted"
+		},
+		"runner/src/Test/TestData/self_repository_ref_composite_action.yml": {
+			"input_fingerprint": "fnv1a64:f4cee625a085847c",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/composite-output-missing-value.json": {
+			"input_fingerprint": "fnv1a64:0a071547e07f62eb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/composite-step-action-shell.yaml": {
+			"input_fingerprint": "fnv1a64:94cdeb9afb6a84db",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/composite-step-mixed-run.yaml": {
+			"input_fingerprint": "fnv1a64:68fd8477418b36ce",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/empty_json_must_always_fail.json": {
+			"input_fingerprint": "fnv1a64:c735ad1983dc7ddd",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/javascript-output-with-value.json": {
+			"input_fingerprint": "fnv1a64:970550f2bf117bcb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-action/missing_items_in_run.json": {
+			"input_fingerprint": "fnv1a64:3642496e2261dc74",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/all-steps-must-contain-run-or-uses.yaml": {
+			"input_fingerprint": "fnv1a64:f937ac7815824abe",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/bad_pull_request_event_declaration.yaml": {
+			"input_fingerprint": "fnv1a64:33ed8d8f360e0fd7",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/cache-mode-invalid.yaml": {
+			"input_fingerprint": "fnv1a64:2baee9c7ea3dbbeb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/container-command-is-invalid.yaml": {
+			"input_fingerprint": "fnv1a64:23fd511d1d6f19bf",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/container-entrypoint-is-invalid.yaml": {
+			"input_fingerprint": "fnv1a64:d36b15a90d828425",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/empty_json_must_always_fail.yaml": {
+			"input_fingerprint": "fnv1a64:5a2cfd0d135b201d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/env-must-be-object-or-has-from-json.yaml": {
+			"input_fingerprint": "fnv1a64:2e8568cd76c30bc6",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml": {
+			"input_fingerprint": "fnv1a64:f76fabedfce82b0c",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml": {
+			"input_fingerprint": "fnv1a64:29c7195dea6b1555",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-event-has-wrong-level.yaml": {
+			"input_fingerprint": "fnv1a64:ed6041eff2eed8da",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-event-has-wrong-property-keys.yaml": {
+			"input_fingerprint": "fnv1a64:7129e1dac9efd24e",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-id-token-read.yaml": {
+			"input_fingerprint": "fnv1a64:219cee936c3e6716",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-job-id-token-read.yaml": {
+			"input_fingerprint": "fnv1a64:359793153376a3aa",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-must-be-object-or-string.yaml": {
+			"input_fingerprint": "fnv1a64:163c1d23dfa666d1",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/permissions-string-is-not-from-enum.yaml": {
+			"input_fingerprint": "fnv1a64:80341f01ef350ed1",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/reusable-workflow-input-must-declare-type.yaml": {
+			"input_fingerprint": "fnv1a64:45313b4cfe89a8fc",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-filetype.yaml": {
+			"input_fingerprint": "fnv1a64:76ca43cf3be411d7",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/reusable-workflow-uses-has-wrong-pattern.yaml": {
+			"input_fingerprint": "fnv1a64:893cd768e8e6d19c",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/runs-on.yaml": {
+			"input_fingerprint": "fnv1a64:62f9ed5cb7b78aca",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/services-must-be-object-or-has-from-json.yaml": {
+			"input_fingerprint": "fnv1a64:c69c944d6e804b71",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/steps-must-contain-run-or-uses.yaml": {
+			"input_fingerprint": "fnv1a64:c5cb4dfdaa1974f0",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/with-must-be-object-or-has-from-json-copy.yaml": {
+			"input_fingerprint": "fnv1a64:3a043be55bd9ba1b",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml": {
+			"input_fingerprint": "fnv1a64:e79fbcbf2c6c283d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml": {
+			"input_fingerprint": "fnv1a64:d1d0e1c78cfebdef",
+			"verdict": "accepted"
+		},
+		"schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml": {
+			"input_fingerprint": "fnv1a64:8e568047c91408fa",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/composite-run-steps.json": {
+			"input_fingerprint": "fnv1a64:cf4e59a9e73b8b1c",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/composite-step-modes.yaml": {
+			"input_fingerprint": "fnv1a64:30f1e88a5e0bb4c7",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/docker.json": {
+			"input_fingerprint": "fnv1a64:d951ef007d92be3e",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/javascript.json": {
+			"input_fingerprint": "fnv1a64:ea9eb5cb73f5fa21",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/output-id-runs.json": {
+			"input_fingerprint": "fnv1a64:4b5f5e16ba24db1a",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-action/outputs-empty.json": {
+			"input_fingerprint": "fnv1a64:640229adc6f95463",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/1162.yaml": {
+			"input_fingerprint": "fnv1a64:3e270d666fe3f6a4",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/1567.yaml": {
+			"input_fingerprint": "fnv1a64:7cd020ae04475c7b",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/2579-1.yaml": {
+			"input_fingerprint": "fnv1a64:bb7cf0f329862b25",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/2579-2.yaml": {
+			"input_fingerprint": "fnv1a64:49b3d894ca81532b",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/918.yaml": {
+			"input_fingerprint": "fnv1a64:138cce782d5ffccb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/919.yaml": {
+			"input_fingerprint": "fnv1a64:fee41525a98474cb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/cache-mode.yaml": {
+			"input_fingerprint": "fnv1a64:119e25a4857a4b0a",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/call-reusable-workflow-inherit-secrets.yaml": {
+			"input_fingerprint": "fnv1a64:f60411c7dc9e09df",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/call-reusable-workflow-local-file.yaml": {
+			"input_fingerprint": "fnv1a64:ad54c01462b1495d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/call-reusable-workflow.yaml": {
+			"input_fingerprint": "fnv1a64:d05329c3f39ffedb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/concurrency.yaml": {
+			"input_fingerprint": "fnv1a64:da120abc1598bbe0",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/conditions.yaml": {
+			"input_fingerprint": "fnv1a64:646c3e3301e82150",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/containers.yaml": {
+			"input_fingerprint": "fnv1a64:172aec0de82baee6",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/continue-on-error.yaml": {
+			"input_fingerprint": "fnv1a64:32167af5ed92a75d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/defaults.yaml": {
+			"input_fingerprint": "fnv1a64:57163683cbf968eb",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/env-from-json.yaml": {
+			"input_fingerprint": "fnv1a64:141b71d928eb84a4",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/env-with-simple-expression.yaml": {
+			"input_fingerprint": "fnv1a64:4f51d943f684ffd2",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/environments.yaml": {
+			"input_fingerprint": "fnv1a64:69aed8ce2fa41fb5",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/event-trigger.yaml": {
+			"input_fingerprint": "fnv1a64:948c53251819f5cc",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/fail-fast.yaml": {
+			"input_fingerprint": "fnv1a64:62c9569c5b0b9215",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/image-version-event-empty.yaml": {
+			"input_fingerprint": "fnv1a64:7bebd600faa2c23d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/image-version-event.yaml": {
+			"input_fingerprint": "fnv1a64:be19161cdf6ed821",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/issue-3208.yaml": {
+			"input_fingerprint": "fnv1a64:f72b1b4c80ac6e68",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/issue_2463_file_1.yaml": {
+			"input_fingerprint": "fnv1a64:9b1389c183cfe463",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/issue_2463_file_2.yaml": {
+			"input_fingerprint": "fnv1a64:c1c836fefef4c9cc",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/issues-activity-types.yaml": {
+			"input_fingerprint": "fnv1a64:1f1952321870b68a",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/matrix_from_json.yaml": {
+			"input_fingerprint": "fnv1a64:fe63a46d8b6afce0",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/matrix_include.yaml": {
+			"input_fingerprint": "fnv1a64:4e7f516a1ba88422",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/matrix_include_expression.yaml": {
+			"input_fingerprint": "fnv1a64:1be5ced2e4a4870c",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/npm-publish.yaml": {
+			"input_fingerprint": "fnv1a64:31da0156f104b798",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/on-event_name-null.yaml": {
+			"input_fingerprint": "fnv1a64:922a6bee36c94a07",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/parallel-steps.yaml": {
+			"input_fingerprint": "fnv1a64:49ccbf5fdc41e8a9",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/permissions-id-token.yaml": {
+			"input_fingerprint": "fnv1a64:e02bb2ee2813b640",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/permissions-none.yaml": {
+			"input_fingerprint": "fnv1a64:3207faea1ef32cff",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/permissions-object.yaml": {
+			"input_fingerprint": "fnv1a64:4dc62250eebb8a1d",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/permissions-string.yaml": {
+			"input_fingerprint": "fnv1a64:aa25dd26f4ef824b",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/pull-request-target-activity-types.yaml": {
+			"input_fingerprint": "fnv1a64:2850571cd1f356c3",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/reusable-workflow.yaml": {
+			"input_fingerprint": "fnv1a64:51631103dfff36b9",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/runs-on-interpolated.yaml": {
+			"input_fingerprint": "fnv1a64:ade373e8ff2bf34b",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/runs-on.yaml": {
+			"input_fingerprint": "fnv1a64:f610612341cb4200",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/services-from-json.yaml": {
+			"input_fingerprint": "fnv1a64:7c684993209db1d7",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/with-from-json.yaml": {
+			"input_fingerprint": "fnv1a64:32c5372877fbb3a8",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/workflow_call_input_issue_2501.yaml": {
+			"input_fingerprint": "fnv1a64:9cb1874eb77757c2",
+			"verdict": "accepted"
+		},
+		"schemastore/src/test/github-workflow/workflow_dispatch-inputs.yaml": {
+			"input_fingerprint": "fnv1a64:862d26489d968e85",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/229Q/in.yaml": {
+			"input_fingerprint": "fnv1a64:4c4b209174378312",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/236B/in.yaml": {
+			"input_fingerprint": "fnv1a64:6ca2935d424cfe05",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 19) - (Line: 4, Col: 1, Idx: 19): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/26DV/in.yaml": {
+			"input_fingerprint": "fnv1a64:d6565d6967ce3fe3",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/27NA/in.yaml": {
+			"input_fingerprint": "fnv1a64:677c11bc7d8fe6c4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/2AUY/in.yaml": {
+			"input_fingerprint": "fnv1a64:83e996ba71fca44a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/2CMS/in.yaml": {
+			"input_fingerprint": "fnv1a64:acceeee9d7498d82",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 10
+					},
+					"end": {
+						"line": 3,
+						"column": 10
+					},
+					"message": "(Line: 3, Col: 10, Idx: 18) - (Line: 3, Col: 10, Idx: 18): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/2EBW/in.yaml": {
+			"input_fingerprint": "fnv1a64:84aad3348e823ab7",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/2G84/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:d2811c5fc8ba602c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 6, Idx: 5): While scanning a block scalar, find an indentation indicator equal to 0."
+				}
+			}
+		},
+		"yaml-test-suite/2G84/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:74587fc2198820ab",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 7, Idx: 6): While scanning a block scalar, did not find expected comment or line break."
+				}
+			}
+		},
+		"yaml-test-suite/2G84/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:d284775fc8bd30a4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/2G84/03/in.yaml": {
+			"input_fingerprint": "fnv1a64:d284755fc8bd2d3e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/2JQS/in.yaml": {
+			"input_fingerprint": "fnv1a64:c106f4eae35047ae",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/2LFX/in.yaml": {
+			"input_fingerprint": "fnv1a64:76280f5bab3e9100",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 5, Idx: 4): While scanning a directive, find uknown directive name."
+				}
+			}
+		},
+		"yaml-test-suite/2SXE/in.yaml": {
+			"input_fingerprint": "fnv1a64:b33b3eea9e4ed8f4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 8
+					},
+					"end": {
+						"line": 1,
+						"column": 8
+					},
+					"message": "(Line: 1, Col: 8, Idx: 7) - (Line: 1, Col: 8, Idx: 7): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/2XXW/in.yaml": {
+			"input_fingerprint": "fnv1a64:61bfd8c015588aaf",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/33X3/in.yaml": {
+			"input_fingerprint": "fnv1a64:a9582e94053b95ee",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/35KP/in.yaml": {
+			"input_fingerprint": "fnv1a64:89119beedcff1338",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/36F6/in.yaml": {
+			"input_fingerprint": "fnv1a64:5b02c33360187aac",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3ALJ/in.yaml": {
+			"input_fingerprint": "fnv1a64:8244721a61e84efb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3GZX/in.yaml": {
+			"input_fingerprint": "fnv1a64:a5f81f02a7a46a70",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3HFZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:b9c2ef8833048efd",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 5
+					},
+					"end": {
+						"line": 3,
+						"column": 12
+					},
+					"message": "(Line: 3, Col: 5, Idx: 19) - (Line: 3, Col: 12, Idx: 26): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/3MYT/in.yaml": {
+			"input_fingerprint": "fnv1a64:4ede4eaa74ef95fb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3R3P/in.yaml": {
+			"input_fingerprint": "fnv1a64:215dd949fd34a440",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:6d434b6ad7e96ab3",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:49e5e05937f49c57",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:d20a02f73ad5ac6c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/03/in.yaml": {
+			"input_fingerprint": "fnv1a64:30b1a4e8d08df6b0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/04/in.yaml": {
+			"input_fingerprint": "fnv1a64:85adee5e2ef2a5c2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3RLN/05/in.yaml": {
+			"input_fingerprint": "fnv1a64:1341aa9562d9aff5",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/3UYS/in.yaml": {
+			"input_fingerprint": "fnv1a64:a3486a31fa964845",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 16
+					},
+					"end": {
+						"line": 1,
+						"column": 18
+					},
+					"message": "(Line: 1, Col: 16, Idx: 15) - (Line: 1, Col: 18, Idx: 17): While parsing a quoted scalar, find unknown escape character."
+				}
+			}
+		},
+		"yaml-test-suite/4ABK/in.yaml": {
+			"input_fingerprint": "fnv1a64:d7653841444d2159",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 5
+					},
+					"message": "(Line: 3, Col: 1, Idx: 25) - (Line: 3, Col: 5, Idx: 29): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/4CQQ/in.yaml": {
+			"input_fingerprint": "fnv1a64:c879f5bd3b51bfe2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4EJS/in.yaml": {
+			"input_fingerprint": "fnv1a64:d881c945e535a82c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 7) - (Line: 3, Col: 2, Idx: 8): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/4FJ6/in.yaml": {
+			"input_fingerprint": "fnv1a64:23aed6ac8564be34",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4GC6/in.yaml": {
+			"input_fingerprint": "fnv1a64:a62b4aa7ea37940e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4H7K/in.yaml": {
+			"input_fingerprint": "fnv1a64:be3288e330a36d29",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 13
+					},
+					"end": {
+						"line": 2,
+						"column": 13
+					},
+					"message": "(Line: 2, Col: 13, Idx: 16) - (Line: 2, Col: 13, Idx: 16): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/4HVU/in.yaml": {
+			"input_fingerprint": "fnv1a64:f4c29018f764a1ff",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 3
+					},
+					"end": {
+						"line": 4,
+						"column": 3
+					},
+					"message": "(Line: 4, Col: 3, Idx: 28) - (Line: 4, Col: 3, Idx: 28): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/4JVG/in.yaml": {
+			"input_fingerprint": "fnv1a64:4cd53f7465dd2612",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 3
+					},
+					"end": {
+						"line": 4,
+						"column": 6
+					},
+					"message": "(Line: 4, Col: 3, Idx: 45) - (Line: 4, Col: 6, Idx: 48): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/4MUZ/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:3054d8e57bc18ce2",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 7) - (Line: 2, Col: 2, Idx: 8): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/4MUZ/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:5fc3bfe3d3cb4cac",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 7) - (Line: 2, Col: 2, Idx: 8): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/4MUZ/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:69bb39f031b6d818",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 5) - (Line: 2, Col: 2, Idx: 6): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/4Q9F/in.yaml": {
+			"input_fingerprint": "fnv1a64:abe4581c2c050af4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4QFQ/in.yaml": {
+			"input_fingerprint": "fnv1a64:4c44f403d68ec85d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4RWC/in.yaml": {
+			"input_fingerprint": "fnv1a64:61e6c8db00c2c5a9",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4UYU/in.yaml": {
+			"input_fingerprint": "fnv1a64:c1c57b82f46a576b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4V8U/in.yaml": {
+			"input_fingerprint": "fnv1a64:efa590c58e7ca6af",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4WA9/in.yaml": {
+			"input_fingerprint": "fnv1a64:c414392fd651b92d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/4ZYM/in.yaml": {
+			"input_fingerprint": "fnv1a64:dde27185af05402e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/52DL/in.yaml": {
+			"input_fingerprint": "fnv1a64:b6265c9aba323eea",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 2, Col: 2, Idx: 5): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yaml-test-suite/54T7/in.yaml": {
+			"input_fingerprint": "fnv1a64:34d41dcdecb4d62c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/55WF/in.yaml": {
+			"input_fingerprint": "fnv1a64:3f93da14fdbd0260",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 2, Col: 2, Idx: 5): While parsing a quoted scalar, find unknown escape character."
+				}
+			}
+		},
+		"yaml-test-suite/565N/in.yaml": {
+			"input_fingerprint": "fnv1a64:d2de5bf85e45d80a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/57H4/in.yaml": {
+			"input_fingerprint": "fnv1a64:800aba4c8d3aea35",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/58MP/in.yaml": {
+			"input_fingerprint": "fnv1a64:95b5992d1dab0e69",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 6, Idx: 5): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/5BVJ/in.yaml": {
+			"input_fingerprint": "fnv1a64:169edb7c08d50a14",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5C5M/in.yaml": {
+			"input_fingerprint": "fnv1a64:74cc4aecb920a0d1",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5GBF/in.yaml": {
+			"input_fingerprint": "fnv1a64:d5d7dcdab11c2a8d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5KJE/in.yaml": {
+			"input_fingerprint": "fnv1a64:cc8d5afa6a7ff20f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5LLU/in.yaml": {
+			"input_fingerprint": "fnv1a64:602c7e319c5e7b71",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 2
+					},
+					"end": {
+						"line": 5,
+						"column": 9
+					},
+					"message": "(Line: 5, Col: 2, Idx: 26) - (Line: 5, Col: 9, Idx: 33): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/5MUD/in.yaml": {
+			"input_fingerprint": "fnv1a64:677fc1e6b2fc8665",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 3, Idx: 14) - (Line: 3, Col: 4, Idx: 15): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/5NYZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:295ca9626c7a0551",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5T43/in.yaml": {
+			"input_fingerprint": "fnv1a64:fd40eaa34f7820b1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 11
+					},
+					"end": {
+						"line": 2,
+						"column": 12
+					},
+					"message": "(Line: 2, Col: 11, Idx: 28) - (Line: 2, Col: 12, Idx: 29): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/5TRB/in.yaml": {
+			"input_fingerprint": "fnv1a64:6a32f6348a77c259",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 3, Col: 1, Idx: 6): While scanning a quoted scalar, find unexpected document indicator."
+				}
+			}
+		},
+		"yaml-test-suite/5TYM/in.yaml": {
+			"input_fingerprint": "fnv1a64:c81db7b5837c7fa8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/5U3A/in.yaml": {
+			"input_fingerprint": "fnv1a64:6e47b858c94c8b61",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 1, Col: 6, Idx: 5): Block sequence entries are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/5WE3/in.yaml": {
+			"input_fingerprint": "fnv1a64:20aa226059152cb6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/62EZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:6951741fd01c61f2",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 12
+					},
+					"end": {
+						"line": 2,
+						"column": 14
+					},
+					"message": "(Line: 2, Col: 12, Idx: 15) - (Line: 2, Col: 14, Idx: 17): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/652Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:48e67d886e7b99e4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/65WH/in.yaml": {
+			"input_fingerprint": "fnv1a64:453f9ac36a82be6e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6BCT/in.yaml": {
+			"input_fingerprint": "fnv1a64:8f3d6cd89a811500",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 5
+					},
+					"message": "(Line: 3, Col: 4, Idx: 23) - (Line: 3, Col: 5, Idx: 24): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/6BFJ/in.yaml": {
+			"input_fingerprint": "fnv1a64:2d6060a62c459e07",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6CA3/in.yaml": {
+			"input_fingerprint": "fnv1a64:889e0e08acca6363",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/6CK3/in.yaml": {
+			"input_fingerprint": "fnv1a64:b7b21ebf0d59c07e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6FWR/in.yaml": {
+			"input_fingerprint": "fnv1a64:203487386b9e419c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6H3V/in.yaml": {
+			"input_fingerprint": "fnv1a64:2abc2758fc3acbaa",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6HB6/in.yaml": {
+			"input_fingerprint": "fnv1a64:17aaa27fa17bab32",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6JQW/in.yaml": {
+			"input_fingerprint": "fnv1a64:1c73a9f1378ce1d2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6JTT/in.yaml": {
+			"input_fingerprint": "fnv1a64:d24419c5ab42f443",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 18) - (Line: 3, Col: 1, Idx: 18): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/6JWB/in.yaml": {
+			"input_fingerprint": "fnv1a64:3ce8946a18686d25",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6KGN/in.yaml": {
+			"input_fingerprint": "fnv1a64:0bae3e0447f15985",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6LVF/in.yaml": {
+			"input_fingerprint": "fnv1a64:05cd8a5394691072",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 5, Idx: 4): While scanning a directive, find uknown directive name."
+				}
+			}
+		},
+		"yaml-test-suite/6M2F/in.yaml": {
+			"input_fingerprint": "fnv1a64:9ba9011b52b0dbe7",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 14) - (Line: 3, Col: 2, Idx: 15): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/6PBE/in.yaml": {
+			"input_fingerprint": "fnv1a64:6ad14f56307d9b81",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6S55/in.yaml": {
+			"input_fingerprint": "fnv1a64:91365d2519fe5143",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 1
+					},
+					"end": {
+						"line": 5,
+						"column": 1
+					},
+					"message": "(Line: 5, Col: 1, Idx: 28) - (Line: 5, Col: 1, Idx: 28): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/6SLA/in.yaml": {
+			"input_fingerprint": "fnv1a64:e11a523902ac547b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6VJK/in.yaml": {
+			"input_fingerprint": "fnv1a64:c18d25f90040dbc4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6WLZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:aab8cc191c48334a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6WPF/in.yaml": {
+			"input_fingerprint": "fnv1a64:1e4384b213763f44",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6XDY/in.yaml": {
+			"input_fingerprint": "fnv1a64:3702e9bd361ac825",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/6ZKB/in.yaml": {
+			"input_fingerprint": "fnv1a64:825474c06d0c522f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 1
+					},
+					"end": {
+						"line": 5,
+						"column": 1
+					},
+					"message": "(Line: 5, Col: 1, Idx: 25) - (Line: 5, Col: 1, Idx: 25): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/735Y/in.yaml": {
+			"input_fingerprint": "fnv1a64:1152f33e25d04e96",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/74H7/in.yaml": {
+			"input_fingerprint": "fnv1a64:c2d858efdb29c701",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/753E/in.yaml": {
+			"input_fingerprint": "fnv1a64:26497078b016a042",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7A4E/in.yaml": {
+			"input_fingerprint": "fnv1a64:c0f89a57469224a2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7BMT/in.yaml": {
+			"input_fingerprint": "fnv1a64:c120ee4451a86f9a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7BUB/in.yaml": {
+			"input_fingerprint": "fnv1a64:914dbc6c8cfbf2b5",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7FWL/in.yaml": {
+			"input_fingerprint": "fnv1a64:6d92e432b0f42706",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7LBH/in.yaml": {
+			"input_fingerprint": "fnv1a64:7ac20d6b05377c3d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 4, Idx: 16) - (Line: 3, Col: 4, Idx: 16): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/7MNF/in.yaml": {
+			"input_fingerprint": "fnv1a64:616e5cac59a9b990",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 24) - (Line: 4, Col: 1, Idx: 24): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/7T8X/in.yaml": {
+			"input_fingerprint": "fnv1a64:a380943391c1ed07",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7TMG/in.yaml": {
+			"input_fingerprint": "fnv1a64:f7ec7dcc024eecfb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7W2P/in.yaml": {
+			"input_fingerprint": "fnv1a64:de6254198d92348b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/7Z25/in.yaml": {
+			"input_fingerprint": "fnv1a64:f68c65556089622d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 16) - (Line: 4, Col: 1, Idx: 16): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/7ZZ5/in.yaml": {
+			"input_fingerprint": "fnv1a64:64d986671b2923d8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/82AN/in.yaml": {
+			"input_fingerprint": "fnv1a64:e1a3c1b3a05b4941",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/87E4/in.yaml": {
+			"input_fingerprint": "fnv1a64:351299c78a857ac9",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8CWC/in.yaml": {
+			"input_fingerprint": "fnv1a64:8ebf7bec88d0213e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8G76/in.yaml": {
+			"input_fingerprint": "fnv1a64:02724698a61876b9",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8KB6/in.yaml": {
+			"input_fingerprint": "fnv1a64:75f0ca2d0e13d741",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8MK2/in.yaml": {
+			"input_fingerprint": "fnv1a64:c44e456d1ef89c2f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yaml-test-suite/8QBE/in.yaml": {
+			"input_fingerprint": "fnv1a64:c59c3d2824b1f561",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8UDB/in.yaml": {
+			"input_fingerprint": "fnv1a64:768b768118ff6ae6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/8XDJ/in.yaml": {
+			"input_fingerprint": "fnv1a64:6623fb538198aa1c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 8
+					},
+					"message": "(Line: 3, Col: 3, Idx: 20) - (Line: 3, Col: 8, Idx: 25): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/8XYN/in.yaml": {
+			"input_fingerprint": "fnv1a64:5d8b9df4778925cd",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 3
+					},
+					"end": {
+						"line": 2,
+						"column": 4
+					},
+					"message": "(Line: 2, Col: 3, Idx: 6) - (Line: 2, Col: 4, Idx: 7): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yaml-test-suite/93JH/in.yaml": {
+			"input_fingerprint": "fnv1a64:274a90c6529c6131",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/93WF/in.yaml": {
+			"input_fingerprint": "fnv1a64:6a98360286541381",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/96L6/in.yaml": {
+			"input_fingerprint": "fnv1a64:dec80a75e54ba05c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/96NN/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:9d6f86a7d0790032",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 2, Col: 2, Idx: 9): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yaml-test-suite/96NN/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:ad351b5df54c320c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 2, Col: 2, Idx: 9): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yaml-test-suite/98YD/in.yaml": {
+			"input_fingerprint": "fnv1a64:ba594cc06d7e7eff",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9BXH/in.yaml": {
+			"input_fingerprint": "fnv1a64:3711e9ed76c679eb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9C9N/in.yaml": {
+			"input_fingerprint": "fnv1a64:3d3dbacc8705640e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9CWY/in.yaml": {
+			"input_fingerprint": "fnv1a64:78db62597feebc4a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 1
+					},
+					"end": {
+						"line": 5,
+						"column": 1
+					},
+					"message": "(Line: 5, Col: 1, Idx: 31) - (Line: 5, Col: 1, Idx: 31): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/9DXL/in.yaml": {
+			"input_fingerprint": "fnv1a64:b1df2fc83265338d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 1
+					},
+					"end": {
+						"line": 5,
+						"column": 1
+					},
+					"message": "(Line: 5, Col: 1, Idx: 34) - (Line: 5, Col: 1, Idx: 34): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/9FMG/in.yaml": {
+			"input_fingerprint": "fnv1a64:d526fbef66a8e7ac",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9HCY/in.yaml": {
+			"input_fingerprint": "fnv1a64:06efa1420f8fdf77",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9J7A/in.yaml": {
+			"input_fingerprint": "fnv1a64:20b43741cc9314bb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9JBA/in.yaml": {
+			"input_fingerprint": "fnv1a64:45b2bda642febe8a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9KAX/in.yaml": {
+			"input_fingerprint": "fnv1a64:0ce30983eef3a782",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9KBC/in.yaml": {
+			"input_fingerprint": "fnv1a64:811b70508ea77a72",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 9
+					},
+					"end": {
+						"line": 1,
+						"column": 9
+					},
+					"message": "(Line: 1, Col: 9, Idx: 8) - (Line: 1, Col: 9, Idx: 8): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/9MAG/in.yaml": {
+			"input_fingerprint": "fnv1a64:2751f8a6a7be8bd4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 3
+					},
+					"end": {
+						"line": 2,
+						"column": 4
+					},
+					"message": "(Line: 2, Col: 3, Idx: 6) - (Line: 2, Col: 4, Idx: 7): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/9MMA/in.yaml": {
+			"input_fingerprint": "fnv1a64:8701828da269e66a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/9MMW/in.yaml": {
+			"input_fingerprint": "fnv1a64:73244f778aee4a1c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9MQT/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:7d2235d50652cf0d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9MQT/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:579ec9bc102a8117",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 2, Col: 1, Idx: 7): While scanning a quoted scalar, find unexpected document indicator."
+				}
+			}
+		},
+		"yaml-test-suite/9SA2/in.yaml": {
+			"input_fingerprint": "fnv1a64:275abe241e6ff6cd",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 8
+					},
+					"end": {
+						"line": 4,
+						"column": 9
+					},
+					"message": "(Line: 4, Col: 8, Idx: 48) - (Line: 4, Col: 9, Idx: 49): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/9SHH/in.yaml": {
+			"input_fingerprint": "fnv1a64:98aa1a10553e6ee2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9TFX/in.yaml": {
+			"input_fingerprint": "fnv1a64:17e42e5f70869f70",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9U5K/in.yaml": {
+			"input_fingerprint": "fnv1a64:58d98bed511a72af",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9WXW/in.yaml": {
+			"input_fingerprint": "fnv1a64:9f9c761ec7c79b87",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/9YRD/in.yaml": {
+			"input_fingerprint": "fnv1a64:8fd5a37ca5c276aa",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/A2M4/in.yaml": {
+			"input_fingerprint": "fnv1a64:5e661d9c1becf3ba",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 5
+					},
+					"message": "(Line: 2, Col: 4, Idx: 7) - (Line: 2, Col: 5, Idx: 8): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/A6F9/in.yaml": {
+			"input_fingerprint": "fnv1a64:e23309bf1d183211",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/A984/in.yaml": {
+			"input_fingerprint": "fnv1a64:00b4f3a18c7e9f40",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/AB8U/in.yaml": {
+			"input_fingerprint": "fnv1a64:a2197164debc98c5",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/AVM7/in.yaml": {
+			"input_fingerprint": "fnv1a64:cbf29ce484222325",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/AZ63/in.yaml": {
+			"input_fingerprint": "fnv1a64:14933339a542a67b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/AZW3/in.yaml": {
+			"input_fingerprint": "fnv1a64:386ea212e68ca1d8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/B3HG/in.yaml": {
+			"input_fingerprint": "fnv1a64:82086730af8556e5",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/B63P/in.yaml": {
+			"input_fingerprint": "fnv1a64:430e22e6b37b6076",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/BD7L/in.yaml": {
+			"input_fingerprint": "fnv1a64:eef49f57a158a011",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 16) - (Line: 3, Col: 1, Idx: 16): While parsing a block collection, did not find expected \u0027-\u0027 indicator."
+				}
+			}
+		},
+		"yaml-test-suite/BEC7/in.yaml": {
+			"input_fingerprint": "fnv1a64:69a6820feb0c7bc8",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/BF9H/in.yaml": {
+			"input_fingerprint": "fnv1a64:4b1e74123bf184bf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 8
+					},
+					"end": {
+						"line": 4,
+						"column": 9
+					},
+					"message": "(Line: 4, Col: 8, Idx: 45) - (Line: 4, Col: 9, Idx: 46): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/BS4K/in.yaml": {
+			"input_fingerprint": "fnv1a64:8829282522b4b75e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 6
+					},
+					"message": "(Line: 2, Col: 1, Idx: 17) - (Line: 2, Col: 6, Idx: 22): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/BU8L/in.yaml": {
+			"input_fingerprint": "fnv1a64:3e8bbd0152238efe",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/C2DT/in.yaml": {
+			"input_fingerprint": "fnv1a64:8a09573c9cff70c8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/C2SP/in.yaml": {
+			"input_fingerprint": "fnv1a64:3efc5552b71d2f2a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 2, Idx: 5) - (Line: 2, Col: 2, Idx: 5): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/C4HZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:f0c74b1c6273ec4f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CC74/in.yaml": {
+			"input_fingerprint": "fnv1a64:8bc06d4bc9fd64dd",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CFD4/in.yaml": {
+			"input_fingerprint": "fnv1a64:575107956a3b3dca",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 6, Idx: 5): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/CML9/in.yaml": {
+			"input_fingerprint": "fnv1a64:99757c713e1896e8",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 8
+					},
+					"message": "(Line: 3, Col: 3, Idx: 22) - (Line: 3, Col: 8, Idx: 27): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/CN3R/in.yaml": {
+			"input_fingerprint": "fnv1a64:2d466bbceaf9c7a1",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CPZ3/in.yaml": {
+			"input_fingerprint": "fnv1a64:c8ed2a501e8268d0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CQ3W/in.yaml": {
+			"input_fingerprint": "fnv1a64:12116efe97a77182",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 6
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 6, Idx: 9) - (Line: 3, Col: 1, Idx: 32): While scanning a quoted scalar, find unexpected end of stream."
+				}
+			}
+		},
+		"yaml-test-suite/CT4Q/in.yaml": {
+			"input_fingerprint": "fnv1a64:c64c1e15d8f022b4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CTN5/in.yaml": {
+			"input_fingerprint": "fnv1a64:fdb9b9139b9d6c1a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 12
+					},
+					"end": {
+						"line": 2,
+						"column": 13
+					},
+					"message": "(Line: 2, Col: 12, Idx: 15) - (Line: 2, Col: 13, Idx: 16): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/CUP7/in.yaml": {
+			"input_fingerprint": "fnv1a64:4d3135770b0793ac",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CVW2/in.yaml": {
+			"input_fingerprint": "fnv1a64:df8b716b0666dce4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/CXX2/in.yaml": {
+			"input_fingerprint": "fnv1a64:495eceecbe140b8c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 14
+					},
+					"end": {
+						"line": 1,
+						"column": 14
+					},
+					"message": "(Line: 1, Col: 14, Idx: 13) - (Line: 1, Col: 14, Idx: 13): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/D49Q/in.yaml": {
+			"input_fingerprint": "fnv1a64:63fdf55a3545ed89",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 4, Idx: 16) - (Line: 3, Col: 4, Idx: 16): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/D83L/in.yaml": {
+			"input_fingerprint": "fnv1a64:a5ca4fa9c190073f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/D88J/in.yaml": {
+			"input_fingerprint": "fnv1a64:50ec01b04b995fef",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/D9TU/in.yaml": {
+			"input_fingerprint": "fnv1a64:4672bfabca9aad60",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DBG4/in.yaml": {
+			"input_fingerprint": "fnv1a64:5178de05867de70a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 8,
+						"column": 5
+					},
+					"end": {
+						"line": 8,
+						"column": 6
+					},
+					"message": "(Line: 8, Col: 5, Idx: 135) - (Line: 8, Col: 6, Idx: 136): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/DC7X/in.yaml": {
+			"input_fingerprint": "fnv1a64:98c1ff487fdd1c3b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:cd8792ced663ce65",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:37e0807bfe66c10e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:ea39586321314920",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/03/in.yaml": {
+			"input_fingerprint": "fnv1a64:61acf14c76d722df",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/04/in.yaml": {
+			"input_fingerprint": "fnv1a64:f04c25149aef7292",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DE56/05/in.yaml": {
+			"input_fingerprint": "fnv1a64:74da90d4ca818eff",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DFF7/in.yaml": {
+			"input_fingerprint": "fnv1a64:71361c6e3b44cf04",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DHP8/in.yaml": {
+			"input_fingerprint": "fnv1a64:c3a26ee479c4045e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DK3J/in.yaml": {
+			"input_fingerprint": "fnv1a64:d23ce692a2049ddf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 6
+					},
+					"message": "(Line: 2, Col: 1, Idx: 6) - (Line: 2, Col: 6, Idx: 11): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/DK4H/in.yaml": {
+			"input_fingerprint": "fnv1a64:b4509635a0d9cf06",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 3, Idx: 12) - (Line: 3, Col: 4, Idx: 13): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:8688682aadde9071",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 3
+					},
+					"message": "(Line: 2, Col: 2, Idx: 6) - (Line: 2, Col: 3, Idx: 7): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:c5b500e95be5bb60",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DK95/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:f9cd0680e0c12ba0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DK95/03/in.yaml": {
+			"input_fingerprint": "fnv1a64:c020db7f4b29f8f1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/04/in.yaml": {
+			"input_fingerprint": "fnv1a64:5d63ec5c6b3b7dd8",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 2, Col: 1, Idx: 7): While scanning a plain scalar, find a tab character that violate indentation."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/05/in.yaml": {
+			"input_fingerprint": "fnv1a64:60778462f9d4ad14",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DK95/06/in.yaml": {
+			"input_fingerprint": "fnv1a64:054a86109d5944aa",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 6
+					},
+					"end": {
+						"line": 3,
+						"column": 3
+					},
+					"message": "(Line: 2, Col: 6, Idx: 10) - (Line: 3, Col: 3, Idx: 14): While scanning a plain scalar, find a tab character that violate indentation."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/07/in.yaml": {
+			"input_fingerprint": "fnv1a64:b4d637459ddb19b0",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/DK95/08/in.yaml": {
+			"input_fingerprint": "fnv1a64:9d8fddd68768314f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/DMG6/in.yaml": {
+			"input_fingerprint": "fnv1a64:7c5fad091c8b94c4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 2
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 2, Idx: 14) - (Line: 3, Col: 2, Idx: 14): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/DWX9/in.yaml": {
+			"input_fingerprint": "fnv1a64:bee0e3cb40350671",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/E76Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:68de1bb83868aff8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/EB22/in.yaml": {
+			"input_fingerprint": "fnv1a64:2b09b477a86e9e79",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 22) - (Line: 3, Col: 1, Idx: 22): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/EHF6/in.yaml": {
+			"input_fingerprint": "fnv1a64:f6b3843c2972251b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/EW3V/in.yaml": {
+			"input_fingerprint": "fnv1a64:fead92e29f33cf4f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 4
+					},
+					"message": "(Line: 2, Col: 4, Idx: 10) - (Line: 2, Col: 4, Idx: 10): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/EX5H/in.yaml": {
+			"input_fingerprint": "fnv1a64:619852e7f220f8a9",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/EXG3/in.yaml": {
+			"input_fingerprint": "fnv1a64:52023dcc51bc8a82",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/F2C7/in.yaml": {
+			"input_fingerprint": "fnv1a64:c3fa11021394c90b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/F3CP/in.yaml": {
+			"input_fingerprint": "fnv1a64:1b4cacd00cbb5c53",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/F6MC/in.yaml": {
+			"input_fingerprint": "fnv1a64:4eb8fd33e50b778f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/F8F9/in.yaml": {
+			"input_fingerprint": "fnv1a64:2fab4de604b2d18b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/FBC9/in.yaml": {
+			"input_fingerprint": "fnv1a64:a22175d22b37e422",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/FH7J/in.yaml": {
+			"input_fingerprint": "fnv1a64:688e7d1fc0258356",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/FP8R/in.yaml": {
+			"input_fingerprint": "fnv1a64:0fe32ba18dd65526",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 6
+					},
+					"message": "(Line: 2, Col: 1, Idx: 6) - (Line: 4, Col: 6, Idx: 23): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/FQ7F/in.yaml": {
+			"input_fingerprint": "fnv1a64:2f6a5454046ba16a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/FRK4/in.yaml": {
+			"input_fingerprint": "fnv1a64:55eba032d8b01b95",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 5
+					},
+					"end": {
+						"line": 2,
+						"column": 9
+					},
+					"message": "(Line: 2, Col: 5, Idx: 6) - (Line: 2, Col: 9, Idx: 10): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/FTA2/in.yaml": {
+			"input_fingerprint": "fnv1a64:883bbf1867857d97",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/FUP4/in.yaml": {
+			"input_fingerprint": "fnv1a64:0efe676689410b2f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/G4RS/in.yaml": {
+			"input_fingerprint": "fnv1a64:e89c39519b543fd6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/G5U8/in.yaml": {
+			"input_fingerprint": "fnv1a64:bccb23777010a537",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/G7JE/in.yaml": {
+			"input_fingerprint": "fnv1a64:c65d0eabb78ac1f1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 3
+					},
+					"message": "(Line: 3, Col: 3, Idx: 12) - (Line: 3, Col: 3, Idx: 12): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/G992/in.yaml": {
+			"input_fingerprint": "fnv1a64:32fb96ca6a71388e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/G9HC/in.yaml": {
+			"input_fingerprint": "fnv1a64:97172ea2d32fff53",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 17) - (Line: 4, Col: 1, Idx: 17): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/GDY7/in.yaml": {
+			"input_fingerprint": "fnv1a64:27ebec613b877eaf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 31) - (Line: 3, Col: 1, Idx: 31): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/GH63/in.yaml": {
+			"input_fingerprint": "fnv1a64:66c5903c710d14de",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/GT5M/in.yaml": {
+			"input_fingerprint": "fnv1a64:2beb63dcf88ac606",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 14) - (Line: 3, Col: 1, Idx: 14): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/H2RW/in.yaml": {
+			"input_fingerprint": "fnv1a64:3761f121fd33070a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/H3Z8/in.yaml": {
+			"input_fingerprint": "fnv1a64:d850a4a7d2060bb4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/H7J7/in.yaml": {
+			"input_fingerprint": "fnv1a64:0625b3af6a9068b1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 3
+					},
+					"message": "(Line: 3, Col: 3, Idx: 16) - (Line: 3, Col: 3, Idx: 16): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/H7TQ/in.yaml": {
+			"input_fingerprint": "fnv1a64:29da751be403111f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 11
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 11, Idx: 10): While scanning a directive, did not find expected comment or line break."
+				}
+			}
+		},
+		"yaml-test-suite/HM87/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:9d115dcf59375edf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/HM87/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:47a2d1f956d55226",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/HMK4/in.yaml": {
+			"input_fingerprint": "fnv1a64:018a99e066d92a51",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/HMQ5/in.yaml": {
+			"input_fingerprint": "fnv1a64:666adca80bf0b93c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/HRE5/in.yaml": {
+			"input_fingerprint": "fnv1a64:5d9d76f2810208c0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/HS5T/in.yaml": {
+			"input_fingerprint": "fnv1a64:e00094e902c48176",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/HU3P/in.yaml": {
+			"input_fingerprint": "fnv1a64:8a2ce550f3eed2d3",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 5
+					},
+					"end": {
+						"line": 3,
+						"column": 5
+					},
+					"message": "(Line: 3, Col: 5, Idx: 23) - (Line: 3, Col: 5, Idx: 23): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/HWV9/in.yaml": {
+			"input_fingerprint": "fnv1a64:713695a6838fb649",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/J3BT/in.yaml": {
+			"input_fingerprint": "fnv1a64:80c42c5dbd809ef2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/J5UC/in.yaml": {
+			"input_fingerprint": "fnv1a64:5f2a5fd29c6a990f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/J7PZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:14a735bd93bc5633",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/J7VC/in.yaml": {
+			"input_fingerprint": "fnv1a64:e260725a93c1e05f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/J9HZ/in.yaml": {
+			"input_fingerprint": "fnv1a64:649284bcf4d86ca7",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JEF9/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:155e43e074a207bd",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JEF9/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:af046cca14681a1f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JEF9/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:10493965b00297ef",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JHB9/in.yaml": {
+			"input_fingerprint": "fnv1a64:505a6766a7aeb7bf",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JKF3/in.yaml": {
+			"input_fingerprint": "fnv1a64:9359f312a4a1cd4d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 5
+					},
+					"end": {
+						"line": 2,
+						"column": 5
+					},
+					"message": "(Line: 2, Col: 5, Idx: 13) - (Line: 2, Col: 5, Idx: 13): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/JQ4R/in.yaml": {
+			"input_fingerprint": "fnv1a64:a9382dbe71832e27",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JR7V/in.yaml": {
+			"input_fingerprint": "fnv1a64:9fe48c98b1087fbd",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 5
+					},
+					"end": {
+						"line": 4,
+						"column": 6
+					},
+					"message": "(Line: 4, Col: 5, Idx: 48) - (Line: 4, Col: 6, Idx: 49): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/JS2J/in.yaml": {
+			"input_fingerprint": "fnv1a64:52e7a35c97168ef4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JTV5/in.yaml": {
+			"input_fingerprint": "fnv1a64:730e95f0a16dc5c6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/JY7Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:0c6abf24d6083c78",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 17
+					},
+					"end": {
+						"line": 2,
+						"column": 23
+					},
+					"message": "(Line: 2, Col: 17, Idx: 32) - (Line: 2, Col: 23, Idx: 38): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/K3WX/in.yaml": {
+			"input_fingerprint": "fnv1a64:d589a259da091c11",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 3, Idx: 24) - (Line: 3, Col: 4, Idx: 25): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/K4SU/in.yaml": {
+			"input_fingerprint": "fnv1a64:f176a3edbfeca359",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/K527/in.yaml": {
+			"input_fingerprint": "fnv1a64:4574cefbf280c1ea",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/K54U/in.yaml": {
+			"input_fingerprint": "fnv1a64:08a953e349ef8ddd",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/K858/in.yaml": {
+			"input_fingerprint": "fnv1a64:d0cd34a3a908d2ca",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KH5V/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:2c0084e4834a6734",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KH5V/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:67c501ee930048e0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KH5V/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:8dbe225230ecf435",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KK5P/in.yaml": {
+			"input_fingerprint": "fnv1a64:5b0c21dbcf1e5e01",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KMK3/in.yaml": {
+			"input_fingerprint": "fnv1a64:b5c7394930c127c0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/KS4U/in.yaml": {
+			"input_fingerprint": "fnv1a64:c0e1a5086bfa613c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 5,
+						"column": 1
+					},
+					"end": {
+						"line": 5,
+						"column": 13
+					},
+					"message": "(Line: 5, Col: 1, Idx: 22) - (Line: 5, Col: 13, Idx: 34): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/KSS4/in.yaml": {
+			"input_fingerprint": "fnv1a64:a9abc2b22b983544",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/L24T/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:eb30bdc4b064f0bb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/L24T/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:338f6947a94e80d3",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/L383/in.yaml": {
+			"input_fingerprint": "fnv1a64:9667a330264c87db",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/L94M/in.yaml": {
+			"input_fingerprint": "fnv1a64:a3236c990beb463b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/L9U5/in.yaml": {
+			"input_fingerprint": "fnv1a64:9e707b8d711be111",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/LE5A/in.yaml": {
+			"input_fingerprint": "fnv1a64:217fc87ff0fcaee6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/LHL4/in.yaml": {
+			"input_fingerprint": "fnv1a64:8fd4f9503d7b1680",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 9
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 2, Col: 9, Idx: 12): While scanning a tag, did not find expected whitespace or line break."
+				}
+			}
+		},
+		"yaml-test-suite/LP6E/in.yaml": {
+			"input_fingerprint": "fnv1a64:5542246e8c1eee17",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/LQZ7/in.yaml": {
+			"input_fingerprint": "fnv1a64:d7153d45747091eb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/LX3P/in.yaml": {
+			"input_fingerprint": "fnv1a64:e601a5c5ae501d62",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M29M/in.yaml": {
+			"input_fingerprint": "fnv1a64:ed0ce9e0a803d287",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M2N8/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:94352aa16ab062ef",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 6, Idx: 5): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/M2N8/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:6337473ac7a53306",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M5C3/in.yaml": {
+			"input_fingerprint": "fnv1a64:378930ba9b0f12c2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M5DY/in.yaml": {
+			"input_fingerprint": "fnv1a64:0c049291a51884b0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M6YH/in.yaml": {
+			"input_fingerprint": "fnv1a64:4c86f66baea9a018",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M7A3/in.yaml": {
+			"input_fingerprint": "fnv1a64:ca95e397ec0186d0",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 6,
+						"column": 1
+					},
+					"end": {
+						"line": 7,
+						"column": 1
+					},
+					"message": "(Line: 6, Col: 1, Idx: 36) - (Line: 7, Col: 1, Idx: 38): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yaml-test-suite/M7NX/in.yaml": {
+			"input_fingerprint": "fnv1a64:ee4b04ddb9c06f73",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/M9B4/in.yaml": {
+			"input_fingerprint": "fnv1a64:d97bb9f1494c323c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MJS9/in.yaml": {
+			"input_fingerprint": "fnv1a64:f80b8ee034a94dda",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MUS6/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:0137a5cb70be9343",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MUS6/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:267f6de4dc0b03c1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/MUS6/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:2faeadbcd3052d4a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MUS6/03/in.yaml": {
+			"input_fingerprint": "fnv1a64:94682e48a5397955",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MUS6/04/in.yaml": {
+			"input_fingerprint": "fnv1a64:dee0b1dabf01c0d6",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MUS6/05/in.yaml": {
+			"input_fingerprint": "fnv1a64:03e253da7bd024ce",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 5, Idx: 4): While scanning a directive, find uknown directive name."
+				}
+			}
+		},
+		"yaml-test-suite/MUS6/06/in.yaml": {
+			"input_fingerprint": "fnv1a64:d6eb30190717042e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 7, Idx: 6): While scanning a directive, find uknown directive name."
+				}
+			}
+		},
+		"yaml-test-suite/MXS3/in.yaml": {
+			"input_fingerprint": "fnv1a64:1643b8e0a244cd07",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MYW6/in.yaml": {
+			"input_fingerprint": "fnv1a64:c9cfe62ef4c689ff",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/MZX3/in.yaml": {
+			"input_fingerprint": "fnv1a64:fce4bb0d2f0b4ba2",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/N4JP/in.yaml": {
+			"input_fingerprint": "fnv1a64:e691f7acd7501b57",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 2
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 2, Idx: 24) - (Line: 3, Col: 2, Idx: 24): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/N782/in.yaml": {
+			"input_fingerprint": "fnv1a64:f814a62e5827645a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 4
+					},
+					"message": "(Line: 2, Col: 1, Idx: 2) - (Line: 2, Col: 4, Idx: 5): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/NAT4/in.yaml": {
+			"input_fingerprint": "fnv1a64:58f0c6bf3217d366",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/NB6Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:1e6471cb9cce19fc",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/NHX8/in.yaml": {
+			"input_fingerprint": "fnv1a64:596e824d7b3885f5",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/NJ66/in.yaml": {
+			"input_fingerprint": "fnv1a64:906e72d8f06c91bf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 7
+					},
+					"end": {
+						"line": 4,
+						"column": 8
+					},
+					"message": "(Line: 4, Col: 7, Idx: 44) - (Line: 4, Col: 8, Idx: 45): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/NKF9/in.yaml": {
+			"input_fingerprint": "fnv1a64:70d2b3b6e8c73423",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 15) - (Line: 3, Col: 2, Idx: 16): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/NP9H/in.yaml": {
+			"input_fingerprint": "fnv1a64:cb58cdc20b364818",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/P2AD/in.yaml": {
+			"input_fingerprint": "fnv1a64:9fa15a57e012a99a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/P2EQ/in.yaml": {
+			"input_fingerprint": "fnv1a64:cd212e716acfcb52",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 11
+					},
+					"end": {
+						"line": 2,
+						"column": 11
+					},
+					"message": "(Line: 2, Col: 11, Idx: 14) - (Line: 2, Col: 11, Idx: 14): Block sequence entries are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/P76L/in.yaml": {
+			"input_fingerprint": "fnv1a64:6a8581b6e1770b7f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/P94K/in.yaml": {
+			"input_fingerprint": "fnv1a64:1b9a6182294f6775",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/PBJ2/in.yaml": {
+			"input_fingerprint": "fnv1a64:02ab4729121287aa",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/PRH3/in.yaml": {
+			"input_fingerprint": "fnv1a64:0a33235d59f7e642",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/PUW8/in.yaml": {
+			"input_fingerprint": "fnv1a64:0ad630847d3d1d34",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/PW8X/in.yaml": {
+			"input_fingerprint": "fnv1a64:8160a7da34f73911",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Q4CL/in.yaml": {
+			"input_fingerprint": "fnv1a64:59d23e17727ebd29",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 17
+					},
+					"end": {
+						"line": 2,
+						"column": 33
+					},
+					"message": "(Line: 2, Col: 17, Idx: 32) - (Line: 2, Col: 33, Idx: 48): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/Q5MG/in.yaml": {
+			"input_fingerprint": "fnv1a64:83013fb9e1dc2c6e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Q88A/in.yaml": {
+			"input_fingerprint": "fnv1a64:e65ae8901c5797aa",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Q8AD/in.yaml": {
+			"input_fingerprint": "fnv1a64:5cc4e79ca7f75c1c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Q9WF/in.yaml": {
+			"input_fingerprint": "fnv1a64:1ee156901ee0535c",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/QB6E/in.yaml": {
+			"input_fingerprint": "fnv1a64:a53491362a5d0dc8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/QF4Y/in.yaml": {
+			"input_fingerprint": "fnv1a64:6c5f556767ed95e8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/QLJ7/in.yaml": {
+			"input_fingerprint": "fnv1a64:de94ea4ec23d4ca5",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/QT73/in.yaml": {
+			"input_fingerprint": "fnv1a64:b386a0391d2026bf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 1, Idx: 10) - (Line: 2, Col: 1, Idx: 10): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yaml-test-suite/R4YG/in.yaml": {
+			"input_fingerprint": "fnv1a64:c39b7cfb0497b520",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 9,
+						"column": 3
+					},
+					"end": {
+						"line": 10,
+						"column": 2
+					},
+					"message": "(Line: 9, Col: 3, Idx: 54) - (Line: 10, Col: 2, Idx: 57): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yaml-test-suite/R52L/in.yaml": {
+			"input_fingerprint": "fnv1a64:cd2ae3fc784711cc",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/RHX7/in.yaml": {
+			"input_fingerprint": "fnv1a64:99a426e52ee3984e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 15) - (Line: 3, Col: 1, Idx: 15): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/RLU9/in.yaml": {
+			"input_fingerprint": "fnv1a64:45cc1d8f1c5ee8b0",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/RR7F/in.yaml": {
+			"input_fingerprint": "fnv1a64:8f7dcf384281bb3a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/RTP8/in.yaml": {
+			"input_fingerprint": "fnv1a64:197763fa6a280166",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/RXY3/in.yaml": {
+			"input_fingerprint": "fnv1a64:016f589d58342f44",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 3, Col: 1, Idx: 6): While scanning a quoted scalar, find unexpected document indicator."
+				}
+			}
+		},
+		"yaml-test-suite/RZP5/in.yaml": {
+			"input_fingerprint": "fnv1a64:b9433b3e5370b473",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/RZT7/in.yaml": {
+			"input_fingerprint": "fnv1a64:7e316c4e3e37c0e7",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/S3PD/in.yaml": {
+			"input_fingerprint": "fnv1a64:9d4773f19221ca74",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 25) - (Line: 2, Col: 2, Idx: 26): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/S4GJ/in.yaml": {
+			"input_fingerprint": "fnv1a64:f72eb504c63de3a8",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 9
+					},
+					"end": {
+						"line": 2,
+						"column": 11
+					},
+					"message": "(Line: 2, Col: 9, Idx: 12) - (Line: 2, Col: 11, Idx: 14): While scanning a block scalar, did not find expected comment or line break."
+				}
+			}
+		},
+		"yaml-test-suite/S4JQ/in.yaml": {
+			"input_fingerprint": "fnv1a64:e100041ce78cdce0",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 3
+					},
+					"end": {
+						"line": 4,
+						"column": 4
+					},
+					"message": "(Line: 4, Col: 3, Idx: 50) - (Line: 4, Col: 4, Idx: 51): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yaml-test-suite/S4T7/in.yaml": {
+			"input_fingerprint": "fnv1a64:19f0863c555ba1cc",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/S7BG/in.yaml": {
+			"input_fingerprint": "fnv1a64:10b67eac41e74737",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/S98Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:08b590772143dee7",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/S9E8/in.yaml": {
+			"input_fingerprint": "fnv1a64:2e91929ca58f1946",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SBG9/in.yaml": {
+			"input_fingerprint": "fnv1a64:a860075965985fba",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SF5V/in.yaml": {
+			"input_fingerprint": "fnv1a64:b0ba699a061641dc",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/SKE5/in.yaml": {
+			"input_fingerprint": "fnv1a64:e37dc2f0f1379235",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SM9W/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:af63a04c86018698",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SM9W/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:af63b74c8601adad",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/SR86/in.yaml": {
+			"input_fingerprint": "fnv1a64:c5bb55d753e1d379",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 10
+					},
+					"end": {
+						"line": 2,
+						"column": 12
+					},
+					"message": "(Line: 2, Col: 10, Idx: 24) - (Line: 2, Col: 12, Idx: 26): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/SSW6/in.yaml": {
+			"input_fingerprint": "fnv1a64:d898a373c94ddd43",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SU5Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:115d0e20d2086976",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/SU74/in.yaml": {
+			"input_fingerprint": "fnv1a64:17e303ff6676352e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 10
+					},
+					"message": "(Line: 2, Col: 4, Idx: 23) - (Line: 2, Col: 10, Idx: 29): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/SY6V/in.yaml": {
+			"input_fingerprint": "fnv1a64:89d13ad0e4fd3aba",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 9
+					},
+					"end": {
+						"line": 1,
+						"column": 9
+					},
+					"message": "(Line: 1, Col: 9, Idx: 8) - (Line: 1, Col: 9, Idx: 8): Block sequence entries are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/SYW4/in.yaml": {
+			"input_fingerprint": "fnv1a64:9456eed5122d9ad1",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/T26H/in.yaml": {
+			"input_fingerprint": "fnv1a64:d939db71ce894268",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/T4YY/in.yaml": {
+			"input_fingerprint": "fnv1a64:8defc139145ec4d4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/T5N4/in.yaml": {
+			"input_fingerprint": "fnv1a64:99d4227cad7b77d3",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/T833/in.yaml": {
+			"input_fingerprint": "fnv1a64:ffe82460a75146c2",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 5
+					},
+					"end": {
+						"line": 4,
+						"column": 6
+					},
+					"message": "(Line: 4, Col: 5, Idx: 18) - (Line: 4, Col: 6, Idx: 19): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/TD5N/in.yaml": {
+			"input_fingerprint": "fnv1a64:e0155cac41663001",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 24) - (Line: 4, Col: 1, Idx: 24): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/TE2A/in.yaml": {
+			"input_fingerprint": "fnv1a64:ccc6d20f538d28d4",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/TL85/in.yaml": {
+			"input_fingerprint": "fnv1a64:984ba5185e06114a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/TS54/in.yaml": {
+			"input_fingerprint": "fnv1a64:12a4f7867e963d5f",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/U3C3/in.yaml": {
+			"input_fingerprint": "fnv1a64:480d69ed9b493541",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/U3XV/in.yaml": {
+			"input_fingerprint": "fnv1a64:95a49f5bf3f8202e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/U44R/in.yaml": {
+			"input_fingerprint": "fnv1a64:cf8b6c0927020957",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 4, Idx: 26) - (Line: 3, Col: 4, Idx: 26): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/U99R/in.yaml": {
+			"input_fingerprint": "fnv1a64:7a8ce6bc789611bf",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/U9NS/in.yaml": {
+			"input_fingerprint": "fnv1a64:d48e8ab91c244716",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/UDM2/in.yaml": {
+			"input_fingerprint": "fnv1a64:24be8b3ed30f68ab",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 10
+					},
+					"end": {
+						"line": 1,
+						"column": 14
+					},
+					"message": "(Line: 1, Col: 10, Idx: 9) - (Line: 1, Col: 14, Idx: 13): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/UDR7/in.yaml": {
+			"input_fingerprint": "fnv1a64:c59d5634241187b1",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/UGM3/in.yaml": {
+			"input_fingerprint": "fnv1a64:69be82a146c7d81d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/UKK6/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:42a49b8e76781194",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 3
+					},
+					"end": {
+						"line": 1,
+						"column": 4
+					},
+					"message": "(Line: 1, Col: 3, Idx: 2) - (Line: 1, Col: 4, Idx: 3): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/UKK6/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:a50976184e5fc32d",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/UKK6/02/in.yaml": {
+			"input_fingerprint": "fnv1a64:07c25c07b48c1d72",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yaml-test-suite/UT92/in.yaml": {
+			"input_fingerprint": "fnv1a64:0f528c9a1e3256f1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 3, Idx: 16) - (Line: 3, Col: 4, Idx: 17): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/UV7Q/in.yaml": {
+			"input_fingerprint": "fnv1a64:daa75f5345e74e17",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/V55R/in.yaml": {
+			"input_fingerprint": "fnv1a64:4540e86baa7181f8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/V9D5/in.yaml": {
+			"input_fingerprint": "fnv1a64:c85f6b88958f5ef8",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/VJP3/00/in.yaml": {
+			"input_fingerprint": "fnv1a64:2082cbce10b49207",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 7) - (Line: 3, Col: 2, Idx: 8): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/VJP3/01/in.yaml": {
+			"input_fingerprint": "fnv1a64:180929320c562711",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 2
+					},
+					"end": {
+						"line": 3,
+						"column": 3
+					},
+					"message": "(Line: 3, Col: 2, Idx: 9) - (Line: 3, Col: 3, Idx: 10): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/W42U/in.yaml": {
+			"input_fingerprint": "fnv1a64:4deaac5224d18f78",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/W4TN/in.yaml": {
+			"input_fingerprint": "fnv1a64:9310201286c1e37f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): Found incompatible YAML document."
+				}
+			}
+		},
+		"yaml-test-suite/W5VH/in.yaml": {
+			"input_fingerprint": "fnv1a64:d7e9929f7cea4fc9",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 1, Col: 5, Idx: 4): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yaml-test-suite/W9L4/in.yaml": {
+			"input_fingerprint": "fnv1a64:8153bda95f67638f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 3
+					},
+					"end": {
+						"line": 5,
+						"column": 14
+					},
+					"message": "(Line: 4, Col: 3, Idx: 28) - (Line: 5, Col: 14, Idx: 70): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yaml-test-suite/WZ62/in.yaml": {
+			"input_fingerprint": "fnv1a64:5ae5e0030539d684",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 3
+					},
+					"end": {
+						"line": 3,
+						"column": 8
+					},
+					"message": "(Line: 3, Col: 3, Idx: 19) - (Line: 3, Col: 8, Idx: 24): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yaml-test-suite/X38W/in.yaml": {
+			"input_fingerprint": "fnv1a64:d0a5f04382a7fa6b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/X4QW/in.yaml": {
+			"input_fingerprint": "fnv1a64:4b4234afdb82f452",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/X8DW/in.yaml": {
+			"input_fingerprint": "fnv1a64:6082481a00175929",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/XLQ9/in.yaml": {
+			"input_fingerprint": "fnv1a64:0f58488c64719319",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/XV9V/in.yaml": {
+			"input_fingerprint": "fnv1a64:329f5ae278341632",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/XW4D/in.yaml": {
+			"input_fingerprint": "fnv1a64:d26bd2760f8e37ab",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Y2GN/in.yaml": {
+			"input_fingerprint": "fnv1a64:fed9b22b585ffe6b",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Y79Y/000/in.yaml": {
+			"input_fingerprint": "fnv1a64:c4c44ccc3867989c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 2, Col: 1, Idx: 7): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/001/in.yaml": {
+			"input_fingerprint": "fnv1a64:9f471bac82a23762",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 6
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 6, Idx: 5) - (Line: 2, Col: 2, Idx: 8): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/002/in.yaml": {
+			"input_fingerprint": "fnv1a64:85a44bb82e4664a7",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Y79Y/003/in.yaml": {
+			"input_fingerprint": "fnv1a64:bad558ffef05edcb",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Y79Y/004/in.yaml": {
+			"input_fingerprint": "fnv1a64:f0d6348db7230d80",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/005/in.yaml": {
+			"input_fingerprint": "fnv1a64:3831d01398088e70",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 3
+					},
+					"end": {
+						"line": 1,
+						"column": 4
+					},
+					"message": "(Line: 1, Col: 3, Idx: 2) - (Line: 1, Col: 4, Idx: 3): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/006/in.yaml": {
+			"input_fingerprint": "fnv1a64:3134a123c78c0776",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/007/in.yaml": {
+			"input_fingerprint": "fnv1a64:a3cffa3042423f53",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 3
+					},
+					"message": "(Line: 2, Col: 2, Idx: 5) - (Line: 2, Col: 3, Idx: 6): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/008/in.yaml": {
+			"input_fingerprint": "fnv1a64:2d98a1220743e758",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/009/in.yaml": {
+			"input_fingerprint": "fnv1a64:c55f1c6d4c602227",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 3
+					},
+					"message": "(Line: 2, Col: 2, Idx: 8) - (Line: 2, Col: 3, Idx: 9): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/Y79Y/010/in.yaml": {
+			"input_fingerprint": "fnv1a64:5fd158ce313a5bf1",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yaml-test-suite/YD5X/in.yaml": {
+			"input_fingerprint": "fnv1a64:1dec6c55fb428202",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/YJV2/in.yaml": {
+			"input_fingerprint": "fnv1a64:e578806623e61e36",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Z67P/in.yaml": {
+			"input_fingerprint": "fnv1a64:7630dc5b3a657808",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/Z9M4/in.yaml": {
+			"input_fingerprint": "fnv1a64:a8ca18a7adb5ed72",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/ZCZ6/in.yaml": {
+			"input_fingerprint": "fnv1a64:ddad6241c3b8aa33",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 5, Idx: 4): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/ZF4X/in.yaml": {
+			"input_fingerprint": "fnv1a64:1f5cc62e493d107a",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/ZH7C/in.yaml": {
+			"input_fingerprint": "fnv1a64:98af4c155661ad10",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/ZK9H/in.yaml": {
+			"input_fingerprint": "fnv1a64:54a9adcb9d4ebb39",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/ZL4Z/in.yaml": {
+			"input_fingerprint": "fnv1a64:b1309077929cc356",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 7
+					},
+					"end": {
+						"line": 2,
+						"column": 7
+					},
+					"message": "(Line: 2, Col: 7, Idx: 10) - (Line: 2, Col: 7, Idx: 10): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yaml-test-suite/ZVH3/in.yaml": {
+			"input_fingerprint": "fnv1a64:28642e82da12d0ed",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 2, Idx: 14) - (Line: 2, Col: 2, Idx: 14): While parsing a block collection, did not find expected \u0027-\u0027 indicator."
+				}
+			}
+		},
+		"yaml-test-suite/ZWK4/in.yaml": {
+			"input_fingerprint": "fnv1a64:aabede92e243841e",
+			"verdict": "accepted"
+		},
+		"yaml-test-suite/ZXT5/in.yaml": {
+			"input_fingerprint": "fnv1a64:ff04bc9b440d258f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 3
+					},
+					"end": {
+						"line": 2,
+						"column": 4
+					},
+					"message": "(Line: 2, Col: 3, Idx: 10) - (Line: 2, Col: 4, Idx: 11): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/alias-with-full-stop": {
+			"input_fingerprint": "fnv1a64:b58b954779a81318",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 6
+					},
+					"message": "(Line: 2, Col: 4, Idx: 11) - (Line: 2, Col: 6, Idx: 13): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yamldotnet-probe/anchor-before-brace": {
+			"input_fingerprint": "fnv1a64:b3ae8c4adde502c9",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yamldotnet-probe/anchor-before-closing-bracket": {
+			"input_fingerprint": "fnv1a64:108b04663c3a9ab6",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/anchor-before-colon-and-text": {
+			"input_fingerprint": "fnv1a64:5b31b44300e81f24",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/anchor-before-space-and-bracket": {
+			"input_fingerprint": "fnv1a64:558260b856766c60",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/anchor-before-value-indicator": {
+			"input_fingerprint": "fnv1a64:d564874c12fde420",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/anchor-with-full-stop": {
+			"input_fingerprint": "fnv1a64:b03963ddbbaad358",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yamldotnet-probe/bare-document-after-document-end": {
+			"input_fingerprint": "fnv1a64:6c4f4ee11407e675",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 10) - (Line: 3, Col: 2, Idx: 11): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yamldotnet-probe/block-mapping-after-document-end": {
+			"input_fingerprint": "fnv1a64:f31f1ba46841e5f3",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 9) - (Line: 3, Col: 1, Idx: 9): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yamldotnet-probe/closing-bracket-at-column-zero": {
+			"input_fingerprint": "fnv1a64:af5acd566c1bef36",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/closing-bracket-at-parent-indentation": {
+			"input_fingerprint": "fnv1a64:fd7a0efff945d6a7",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/colon-after-space-in-flow-plain-scalar": {
+			"input_fingerprint": "fnv1a64:14be37d390c13da2",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 4
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 4, Idx: 3): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/colon-before-closing-brace": {
+			"input_fingerprint": "fnv1a64:09b9f65b719b1c14",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/colon-before-closing-bracket": {
+			"input_fingerprint": "fnv1a64:3447d767730b5994",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/colon-inside-flow-mapping-value": {
+			"input_fingerprint": "fnv1a64:a8abc957b4ca4a4f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 6, Idx: 5): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/colon-inside-flow-plain-scalar": {
+			"input_fingerprint": "fnv1a64:e1840dc87c5cdc2c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning a plain scalar, find unexpected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/comma-at-start-of-flow-line": {
+			"input_fingerprint": "fnv1a64:e88b191b59595966",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/comment-after-closing-quote": {
+			"input_fingerprint": "fnv1a64:f34a24181928d7c0",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/comment-after-single-quoted-scalar": {
+			"input_fingerprint": "fnv1a64:8d6debe526bc7f7a",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/dash-and-line-break-in-flow": {
+			"input_fingerprint": "fnv1a64:e69ff36624e0f3b0",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yamldotnet-probe/dash-and-space-in-flow": {
+			"input_fingerprint": "fnv1a64:56758d8fdbc60395",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yamldotnet-probe/dash-before-closing-bracket": {
+			"input_fingerprint": "fnv1a64:fd6ba5152971aaa3",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/dash-before-letter-in-flow": {
+			"input_fingerprint": "fnv1a64:e534336623abce93",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/directive-without-name": {
+			"input_fingerprint": "fnv1a64:db2421079420cc33",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning a directive, could not find expected directive name."
+				}
+			}
+		},
+		"yamldotnet-probe/document-end-after-bare-document": {
+			"input_fingerprint": "fnv1a64:effa6dcbe10553e0",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/document-end-after-comment": {
+			"input_fingerprint": "fnv1a64:1decc28d190ea163",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 1, Idx: 4) - (Line: 2, Col: 1, Idx: 4): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yamldotnet-probe/document-end-before-first-document": {
+			"input_fingerprint": "fnv1a64:f58a94479c8a333d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 1, Idx: 0): While parsing a node, did not find expected node content."
+				}
+			}
+		},
+		"yamldotnet-probe/document-marker-inside-single-quoted-scalar": {
+			"input_fingerprint": "fnv1a64:5b41954f484b8080",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 2, Col: 1, Idx: 6): While scanning a quoted scalar, find unexpected document indicator."
+				}
+			}
+		},
+		"yamldotnet-probe/double-quoted-continuation-at-parent-indentation": {
+			"input_fingerprint": "fnv1a64:6b7cb2b152ead370",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/double-quoted-continuation-in-sequence": {
+			"input_fingerprint": "fnv1a64:98b77c885b78133f",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/double-quoted-line-at-key-indentation": {
+			"input_fingerprint": "fnv1a64:c1f5db6f988cc8e1",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/double-quoted-line-at-parent-indentation": {
+			"input_fingerprint": "fnv1a64:995391b26aa689f6",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/empty-alias": {
+			"input_fingerprint": "fnv1a64:1a503817ffc3b3cd",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yamldotnet-probe/empty-anchor": {
+			"input_fingerprint": "fnv1a64:b3374417c59b62f9",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning an anchor or alias, did not find expected alphabetic or numeric character."
+				}
+			}
+		},
+		"yamldotnet-probe/empty-verbatim-tag": {
+			"input_fingerprint": "fnv1a64:c4e0ea8bb0513772",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yamldotnet-probe/escaped-code-point-above-unicode": {
+			"input_fingerprint": "fnv1a64:60b9c3daf8fd6826",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 1, Col: 7, Idx: 6): While parsing a quoted scalar, find invalid Unicode character escape code."
+				}
+			}
+		},
+		"yamldotnet-probe/escaped-single-quote": {
+			"input_fingerprint": "fnv1a64:590e1ab4700552d5",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/escaped-slash": {
+			"input_fingerprint": "fnv1a64:9d8072b4968c7ded",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 1, Col: 6, Idx: 5): While parsing a quoted scalar, find unknown escape character."
+				}
+			}
+		},
+		"yamldotnet-probe/escaped-surrogate": {
+			"input_fingerprint": "fnv1a64:6b5e0847f6416fec",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 1, Col: 7, Idx: 6): While parsing a quoted scalar, find invalid Unicode character escape code."
+				}
+			}
+		},
+		"yamldotnet-probe/explicit-document-after-document-end": {
+			"input_fingerprint": "fnv1a64:0448bc8d555616e0",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/explicit-key-in-flow-sequence": {
+			"input_fingerprint": "fnv1a64:8c144eba7cce326b",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/explicit-key-of-1030-characters": {
+			"input_fingerprint": "fnv1a64:440297861b665114",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/explicit-literal-key": {
+			"input_fingerprint": "fnv1a64:9614429d605336c7",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/flow-key-after-missing-comma": {
+			"input_fingerprint": "fnv1a64:ff111053e56df7d9",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 7
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 7, Idx: 6) - (Line: 1, Col: 7, Idx: 6): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/flow-mapping-ending-with-adjacent-comment": {
+			"input_fingerprint": "fnv1a64:2c8eba6b4f13a857",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/flow-sequence-key": {
+			"input_fingerprint": "fnv1a64:cb515f1a9e862ba3",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/flow-sequence-key-at-block-indentation": {
+			"input_fingerprint": "fnv1a64:7cb4d223b30f46d5",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/flow-sequence-line-at-parent-indentation": {
+			"input_fingerprint": "fnv1a64:690661e4a714d4e9",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/flow-sequence-line-at-sequence-indentation": {
+			"input_fingerprint": "fnv1a64:4b66ec96e31518c2",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/literal-header-with-adjacent-comment": {
+			"input_fingerprint": "fnv1a64:59bf322b755cb79e",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/multi-line-plain-scalar-before-value-indicator": {
+			"input_fingerprint": "fnv1a64:d0bb19a5d5158e21",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 4
+					},
+					"message": "(Line: 3, Col: 4, Idx: 10) - (Line: 3, Col: 4, Idx: 10): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yamldotnet-probe/named-tag-handle-without-suffix": {
+			"input_fingerprint": "fnv1a64:44a5ef3a92523f26",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 4
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 4, Idx: 3): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yamldotnet-probe/nested-literal-with-indentation-indicator": {
+			"input_fingerprint": "fnv1a64:c3ccc978ede6d368",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/non-specific-tag": {
+			"input_fingerprint": "fnv1a64:bbe16f17ca848cb4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yamldotnet-probe/plain-continuation-at-parent-indentation-in-flow": {
+			"input_fingerprint": "fnv1a64:12b950d9b30a511b",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/plain-key-of-1024-characters": {
+			"input_fingerprint": "fnv1a64:3bba757c08b3c053",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/plain-key-of-1024-two-byte-characters": {
+			"input_fingerprint": "fnv1a64:40e2e25b9ccec053",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/plain-key-of-1024-utf-16-code-units-with-an-astral-character": {
+			"input_fingerprint": "fnv1a64:bfc27eb67c6be5ac",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/plain-key-of-1025-characters": {
+			"input_fingerprint": "fnv1a64:d7d262c94f306b49",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1026
+					},
+					"end": {
+						"line": 1,
+						"column": 1026
+					},
+					"message": "(Line: 1, Col: 1026, Idx: 1025) - (Line: 1, Col: 1026, Idx: 1025): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yamldotnet-probe/plain-key-of-1025-utf-16-code-units-with-an-astral-character": {
+			"input_fingerprint": "fnv1a64:b91fea1992137574",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1026
+					},
+					"end": {
+						"line": 1,
+						"column": 1026
+					},
+					"message": "(Line: 1, Col: 1026, Idx: 1025) - (Line: 1, Col: 1026, Idx: 1025): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yamldotnet-probe/plain-key-with-space-before-colon": {
+			"input_fingerprint": "fnv1a64:64124f0a356e1504",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/plain-scalar-at-required-key-position": {
+			"input_fingerprint": "fnv1a64:b0b1ba5862ee2f31",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 4,
+						"column": 1
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 4, Col: 1, Idx: 15) - (Line: 4, Col: 1, Idx: 15): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/question-mark-at-start-of-flow-mapping-key": {
+			"input_fingerprint": "fnv1a64:c459f15945c1a621",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/question-mark-at-start-of-flow-scalar": {
+			"input_fingerprint": "fnv1a64:4a231565cc14be65",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/question-mark-inside-flow-plain-scalar": {
+			"input_fingerprint": "fnv1a64:fb7388c88b0a5ecf",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 3
+					},
+					"end": {
+						"line": 1,
+						"column": 4
+					},
+					"message": "(Line: 1, Col: 3, Idx: 2) - (Line: 1, Col: 4, Idx: 3): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/quoted-key-of-1032-characters": {
+			"input_fingerprint": "fnv1a64:26f6d41e3e2409fb",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1033
+					},
+					"end": {
+						"line": 1,
+						"column": 1033
+					},
+					"message": "(Line: 1, Col: 1033, Idx: 1032) - (Line: 1, Col: 1033, Idx: 1032): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yamldotnet-probe/quoted-key-with-space-before-colon": {
+			"input_fingerprint": "fnv1a64:7cd0972bb8ba8152",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/required-key-in-sequence": {
+			"input_fingerprint": "fnv1a64:b9cf6197cb5b4e2b",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 3, Col: 1, Idx: 6) - (Line: 3, Col: 1, Idx: 6): While scanning a simple key, could not find expected \u0027:\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/second-value-after-explicit-key": {
+			"input_fingerprint": "fnv1a64:1fd5c55826cdb98e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 3,
+						"column": 1
+					},
+					"end": {
+						"line": 3,
+						"column": 2
+					},
+					"message": "(Line: 3, Col: 1, Idx: 8) - (Line: 3, Col: 2, Idx: 9): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yamldotnet-probe/second-value-on-one-line": {
+			"input_fingerprint": "fnv1a64:221e5d8e8e34157f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 5, Idx: 4): Mapping values are not allowed in this context."
+				}
+			}
+		},
+		"yamldotnet-probe/secondary-tag-handle-without-suffix": {
+			"input_fingerprint": "fnv1a64:cb41bc6d226cc9b7",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While parsing a tag, did not find expected tag URI."
+				}
+			}
+		},
+		"yamldotnet-probe/sequence-entry-at-mapping-indentation": {
+			"input_fingerprint": "fnv1a64:ace6d3cf5d367586",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 5) - (Line: 2, Col: 2, Idx: 6): While parsing a block mapping, did not find expected key."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-after-literal-block-scalar": {
+			"input_fingerprint": "fnv1a64:9676a14e597d6f8c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 3, Col: 1, Idx: 9): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-after-sequence-entry-indicator": {
+			"input_fingerprint": "fnv1a64:de01f817ddb27b66",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 2
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 2, Idx: 1) - (Line: 1, Col: 3, Idx: 2): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-after-value-indicator": {
+			"input_fingerprint": "fnv1a64:fa92bc5ca2667cf3",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tab-at-start-of-stream": {
+			"input_fingerprint": "fnv1a64:128fb5003fa3001d",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 2
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 2, Idx: 1): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-before-comment-after-quoted-scalar": {
+			"input_fingerprint": "fnv1a64:a950a6d3c5c42614",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tab-before-comment-line": {
+			"input_fingerprint": "fnv1a64:d0b152eb96407025",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 3) - (Line: 2, Col: 2, Idx: 4): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-before-flow-entry": {
+			"input_fingerprint": "fnv1a64:cf7895f701edd63f",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tab-before-folded-block-scalar-content": {
+			"input_fingerprint": "fnv1a64:f52d32746804120f",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 2, Col: 1, Idx: 5): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-before-nested-key": {
+			"input_fingerprint": "fnv1a64:c0b3198180861ef4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 3) - (Line: 2, Col: 2, Idx: 4): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-before-nested-sequence": {
+			"input_fingerprint": "fnv1a64:a9341e8070d51f33",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 2) - (Line: 2, Col: 2, Idx: 3): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-line-after-empty-value": {
+			"input_fingerprint": "fnv1a64:1862d682dc70f8a3",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 3) - (Line: 2, Col: 2, Idx: 4): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-line-after-plain-scalar": {
+			"input_fingerprint": "fnv1a64:b1719a2a9c46085b",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 2, Col: 1, Idx: 5): While scanning a plain scalar, find a tab character that violate indentation."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-line-after-quoted-scalar": {
+			"input_fingerprint": "fnv1a64:f0ab19b3357fb2e3",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 7) - (Line: 2, Col: 2, Idx: 8): While scanning for the next token, find character that cannot start any token."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-on-empty-line-after-plain-scalar": {
+			"input_fingerprint": "fnv1a64:32fbc8808271f658",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 2, Col: 1, Idx: 5): While scanning a plain scalar, find a tab character that violate indentation."
+				}
+			}
+		},
+		"yamldotnet-probe/tab-on-empty-line-in-block-scalar": {
+			"input_fingerprint": "fnv1a64:22f13c79de5a3182",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 3,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 3, Col: 1, Idx: 9): While scanning a block scalar, find a tab character where an indentation space is expected."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-at-end-of-line": {
+			"input_fingerprint": "fnv1a64:d6d44d89ebb75333",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-before-closing-brace": {
+			"input_fingerprint": "fnv1a64:ae99be992c9ed827",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 5
+					},
+					"end": {
+						"line": 1,
+						"column": 10
+					},
+					"message": "(Line: 1, Col: 5, Idx: 4) - (Line: 1, Col: 10, Idx: 9): While scanning a tag, did not find expected whitespace or line break."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-before-closing-bracket": {
+			"input_fingerprint": "fnv1a64:d46e128c66dbcd36",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 1
+					},
+					"message": "(Line: 2, Col: 1, Idx: 7) - (Line: 2, Col: 1, Idx: 7): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-before-space-and-bracket": {
+			"input_fingerprint": "fnv1a64:d185eb92c65f3be0",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-directive-after-yaml-directive-document": {
+			"input_fingerprint": "fnv1a64:6d0c4c575e7dce43",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-directive-for-a-later-document": {
+			"input_fingerprint": "fnv1a64:a75a80fa610c848b",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-directive-with-short-escape": {
+			"input_fingerprint": "fnv1a64:ef0400f6dcc06074",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 11
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 11, Idx: 10): While parsing a tag, did not find URI escaped octet."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-directive-without-closing-exclamation-mark": {
+			"input_fingerprint": "fnv1a64:3023d79879511deb",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 8
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 8, Idx: 7): While parsing a tag directive, did not find expected \u0027!\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-with-comma": {
+			"input_fingerprint": "fnv1a64:6b9272d421bb7cfe",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-with-comma-in-sequence": {
+			"input_fingerprint": "fnv1a64:faf2e5787cfc3b84",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-with-escaped-ascii-octet": {
+			"input_fingerprint": "fnv1a64:a42fb95638077615",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-with-escaped-two-octet-character": {
+			"input_fingerprint": "fnv1a64:036aa6805c344ddd",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-with-invalid-leading-octet": {
+			"input_fingerprint": "fnv1a64:1ca585ab029245da",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While parsing a tag, find an incorrect leading UTF-8 octet."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-with-plus": {
+			"input_fingerprint": "fnv1a64:fc753962a657779a",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/tag-with-short-escape": {
+			"input_fingerprint": "fnv1a64:28788f10164dab9e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 3
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 3, Idx: 2): While parsing a tag, did not find URI escaped octet."
+				}
+			}
+		},
+		"yamldotnet-probe/tag-with-truncated-escape-sequence": {
+			"input_fingerprint": "fnv1a64:399eeed2fcf719ac",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 6, Idx: 5): While parsing a tag, did not find URI escaped octet."
+				}
+			}
+		},
+		"yamldotnet-probe/top-level-double-quoted-continuation": {
+			"input_fingerprint": "fnv1a64:762cc13483cb0979",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/top-level-literal": {
+			"input_fingerprint": "fnv1a64:cf9fd3fac2b3d046",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/top-level-literal-with-indentation-indicator": {
+			"input_fingerprint": "fnv1a64:dc42b8a34f7a6cb1",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/top-level-literal-with-indentation-indicator-at-column-zero": {
+			"input_fingerprint": "fnv1a64:1b1be1d1e15a7d93",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 7) - (Line: 2, Col: 2, Idx: 8): Did not find expected \u003Cdocument start\u003E."
+				}
+			}
+		},
+		"yamldotnet-probe/trailing-tab-after-plain-scalar": {
+			"input_fingerprint": "fnv1a64:d0453b2a1cbeb42f",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/trailing-tab-in-sequence": {
+			"input_fingerprint": "fnv1a64:cdddfcbb24470e09",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/two-document-ends": {
+			"input_fingerprint": "fnv1a64:07a14bed7d63c3b4",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/unclosed-flow-sequence-before-key": {
+			"input_fingerprint": "fnv1a64:53c3b52acc41f8b3",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 2
+					},
+					"end": {
+						"line": 2,
+						"column": 3
+					},
+					"message": "(Line: 2, Col: 2, Idx: 10) - (Line: 2, Col: 3, Idx: 11): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/undeclared-named-tag-handle": {
+			"input_fingerprint": "fnv1a64:444dc531c7744f88",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 5, Idx: 4): While parsing a node, find undefined tag handle."
+				}
+			}
+		},
+		"yamldotnet-probe/undeclared-named-tag-handle-with-underscore": {
+			"input_fingerprint": "fnv1a64:742a72f222df9562",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 7
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 7, Idx: 6): While parsing a node, find undefined tag handle."
+				}
+			}
+		},
+		"yamldotnet-probe/undefined-alias": {
+			"input_fingerprint": "fnv1a64:eae4392909bcb148",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/unknown-directive": {
+			"input_fingerprint": "fnv1a64:4d8481c3e9f79856",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 5
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 5, Idx: 4): While scanning a directive, find uknown directive name."
+				}
+			}
+		},
+		"yamldotnet-probe/unterminated-single-quoted-scalar": {
+			"input_fingerprint": "fnv1a64:495285906e890822",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 4
+					},
+					"end": {
+						"line": 4,
+						"column": 1
+					},
+					"message": "(Line: 1, Col: 4, Idx: 3) - (Line: 4, Col: 1, Idx: 14): While scanning a quoted scalar, find unexpected end of stream."
+				}
+			}
+		},
+		"yamldotnet-probe/value-indicator-after-quoted-key-on-next-line": {
+			"input_fingerprint": "fnv1a64:c2f3ce52d8b5627c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 5) - (Line: 2, Col: 2, Idx: 6): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/value-indicator-on-next-line-in-flow-mapping": {
+			"input_fingerprint": "fnv1a64:a9520df3de097dea",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 3) - (Line: 2, Col: 2, Idx: 4): While parsing a flow mapping,  did not find expected \u0027,\u0027 or \u0027}\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/value-indicator-on-next-line-in-flow-sequence": {
+			"input_fingerprint": "fnv1a64:4f5729e2cccd97ea",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 3) - (Line: 2, Col: 2, Idx: 4): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/value-indicator-on-next-line-in-flow-sequence-after-quoted-key": {
+			"input_fingerprint": "fnv1a64:3c9b8dac6c04b13c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 2,
+						"column": 1
+					},
+					"end": {
+						"line": 2,
+						"column": 2
+					},
+					"message": "(Line: 2, Col: 1, Idx: 5) - (Line: 2, Col: 2, Idx: 6): While parsing a flow sequence, did not find expected \u0027,\u0027 or \u0027]\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/verbatim-local-tag": {
+			"input_fingerprint": "fnv1a64:c663077755bdfbc7",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/verbatim-tag-with-number-sign": {
+			"input_fingerprint": "fnv1a64:ccabef7e03fd9c8a",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 8
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 8, Idx: 7): While scanning a tag, did not find the expected \u0027\u003E\u0027."
+				}
+			}
+		},
+		"yamldotnet-probe/yaml-directive-1-1": {
+			"input_fingerprint": "fnv1a64:42b1342b8a641cd9",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/yaml-directive-with-adjacent-comment": {
+			"input_fingerprint": "fnv1a64:47c9212092beb88b",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/yaml-directive-with-colon": {
+			"input_fingerprint": "fnv1a64:e2494b6540cc640c",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 6, Idx: 5): While scanning a directive, find unexpected non-alphabetical character."
+				}
+			}
+		},
+		"yamldotnet-probe/yaml-directive-with-leading-zero-major": {
+			"input_fingerprint": "fnv1a64:d4d2e3d7d4bd9cb4",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/yaml-directive-with-leading-zero-minor": {
+			"input_fingerprint": "fnv1a64:75727254fd9c9802",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/yaml-directive-with-ten-digit-major": {
+			"input_fingerprint": "fnv1a64:3e3abe393e9ebb7e",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 16
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 16, Idx: 15): While scanning a %YAML directive, find extremely long version number."
+				}
+			}
+		},
+		"yamldotnet-probe/yaml-directive-with-trailing-word": {
+			"input_fingerprint": "fnv1a64:bef7e9959ae667c6",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 11
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 11, Idx: 10): While scanning a directive, did not find expected comment or line break."
+				}
+			}
+		},
+		"yamldotnet-probe/yaml-directive-with-two-spaces": {
+			"input_fingerprint": "fnv1a64:060535a081f4d484",
+			"verdict": "accepted"
+		},
+		"yamldotnet-probe/yaml-directive-without-version": {
+			"input_fingerprint": "fnv1a64:a97d399942148ee4",
+			"verdict": {
+				"rejected": {
+					"start": {
+						"line": 1,
+						"column": 1
+					},
+					"end": {
+						"line": 1,
+						"column": 6
+					},
+					"message": "(Line: 1, Col: 1, Idx: 0) - (Line: 1, Col: 6, Idx: 5): While scanning a %YAML directive, did not find expected version number."
+				}
+			}
+		}
+	}
+}

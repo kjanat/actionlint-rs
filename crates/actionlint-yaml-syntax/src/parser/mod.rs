@@ -8,7 +8,9 @@ use actionlint_source_text::Span;
 use crate::positions::{empty_span_at, span_between};
 use crate::scalar_source_map::ScalarSourceMap;
 use crate::scanner::Scanner;
-use crate::syntax_problems::{NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind};
+use crate::syntax_problems::{
+    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind,
+};
 use crate::syntax_tree::{
     AliasNode, Anchor, AnchorDefinition, AnchorDefinitionId, Node, NodeKind, NodeProperties,
     OmissionReason, ScalarNode, ScalarStyle, Tag, TagNotation,
@@ -48,6 +50,7 @@ pub(crate) struct Parser<'text> {
     node_count_limit_exceeded: bool,
     previous_token_end: usize,
     document: DocumentState,
+    tag_handles_of_earlier_documents: Vec<(String, String)>,
 }
 
 impl<'text> Parser<'text> {
@@ -62,6 +65,7 @@ impl<'text> Parser<'text> {
             node_count_limit_exceeded: false,
             previous_token_end: 0,
             document: DocumentState::default(),
+            tag_handles_of_earlier_documents: Vec::new(),
         }
     }
 
@@ -88,7 +92,27 @@ impl<'text> Parser<'text> {
     }
 
     fn report(&mut self, kind: YamlSyntaxProblemKind, span: Span) {
+        if kind.github_verdict() == GithubYamlVerdict::RejectsTheFile {
+            let required_key_problem =
+                recent_problems_from(&self.scanner.problems, span).position(|problem| {
+                    problem.span == span
+                        && problem.kind == YamlSyntaxProblemKind::MissingMappingValueIndicator
+                });
+            if let Some(offset_from_end) = required_key_problem {
+                let index = self.scanner.problems.len() - 1 - offset_from_end;
+                self.scanner.problems.remove(index);
+            }
+        }
         self.problems.push(YamlSyntaxProblem { span, kind });
+    }
+
+    fn report_unless_reported_at(&mut self, kind: YamlSyntaxProblemKind, span: Span) {
+        let already_reported = recent_problems_from(&self.problems, span)
+            .chain(recent_problems_from(&self.scanner.problems, span))
+            .any(|problem| problem.span == span);
+        if !already_reported {
+            self.report(kind, span);
+        }
     }
 
     fn record_incompleteness(&mut self, reason: OmissionReason) {
@@ -194,15 +218,29 @@ impl<'text> Parser<'text> {
             TagNotation::NonSpecific => return None,
             TagNotation::Shorthand { handle, suffix } => (handle, suffix),
         };
-        let declared = self
-            .document
-            .tag_handles
-            .iter()
-            .find(|(declared_handle, _)| declared_handle == handle)
-            .map(|(_, prefix)| prefix.as_str());
-        let prefix = declared.or(match handle.as_str() {
-            "!" => Some("!"),
-            "!!" => Some("tag:yaml.org,2002:"),
+        let find = |handles: &[(String, String)]| {
+            handles
+                .iter()
+                .find(|(declared_handle, _)| declared_handle == handle)
+                .map(|(_, prefix)| prefix.clone())
+        };
+        let declared = find(&self.document.tag_handles);
+        let inherited = declared
+            .is_none()
+            .then(|| find(&self.tag_handles_of_earlier_documents))
+            .flatten();
+        if inherited.is_some() {
+            // YamlDotNet Parser.cs:346-353 at v5.3.0 keeps %TAG directives for later documents without directives.
+            self.report(
+                YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument {
+                    handle: handle.clone(),
+                },
+                span,
+            );
+        }
+        let prefix = declared.or(inherited).or(match handle.as_str() {
+            "!" => Some("!".to_owned()),
+            "!!" => Some("tag:yaml.org,2002:".to_owned()),
             _ => None,
         });
         match prefix {
@@ -393,6 +431,16 @@ impl<'text> Parser<'text> {
             self.take();
         }
     }
+}
+
+fn recent_problems_from(
+    problems: &[YamlSyntaxProblem],
+    span: Span,
+) -> impl Iterator<Item = &YamlSyntaxProblem> {
+    problems
+        .iter()
+        .rev()
+        .take_while(move |problem| problem.span.start() >= span.start())
 }
 
 fn empty_scalar_at(position: usize) -> ScalarNode {

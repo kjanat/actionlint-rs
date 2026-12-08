@@ -9,6 +9,8 @@ mod reference_projects;
 mod runner_adapter;
 mod schema_store_adapter;
 mod yaml_test_suite_adapter;
+mod yamldotnet_probe_inputs;
+mod yamldotnet_verdicts;
 
 pub use adapter_errors::{AdapterError, FixtureStructureProblem};
 pub use comparison::{
@@ -32,3 +34,8 @@ pub use reference_cases::{
 };
 pub use reference_projects::ReferenceProject;
 pub use runner_adapter::manifest_load_expectations;
+pub use yamldotnet_verdicts::{
+    InputFingerprint, ParserVerdict, ReferenceCaseInput, ReferenceCaseInputs,
+    YamlDotNetCaseVerdict, YamlDotNetMark, YamlDotNetVerdict, YamlDotNetVerdicts,
+    YamlDotNetVerdictsError, read_yamldotnet_verdicts, reference_case_inputs, rust_parser_verdict,
+};

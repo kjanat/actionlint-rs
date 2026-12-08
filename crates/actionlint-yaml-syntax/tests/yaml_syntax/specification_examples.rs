@@ -7,6 +7,15 @@ fn assert_events(input: &str, expected: &[&str]) {
     assert_eq!(events(input), lines.join("\n"), "input: {input:?}");
 }
 
+fn assert_events_that_github_rejects(input: &str, expected_codes: &[&str], expected: &[&str]) {
+    let (rendered, codes) = events_with_diagnostics(input);
+    assert_eq!(codes, expected_codes, "input: {input:?}\n{rendered}");
+    let mut lines = vec!["+STR"];
+    lines.extend_from_slice(expected);
+    lines.push("-STR");
+    assert_eq!(rendered, lines.join("\n"), "input: {input:?}");
+}
+
 #[test]
 fn example_2_1_sequence_of_scalars() {
     assert_events(
@@ -775,8 +784,9 @@ fn example_6_1_indentation_spaces() {
 
 #[test]
 fn example_6_2_indentation_indicators() {
-    assert_events(
+    assert_events_that_github_rejects(
         "? a\n: -\tb\n  -  -\tc\n     - d",
+        &["tab-in-indentation", "tab-in-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "+SEQ", "=VAL :b", "+SEQ", "=VAL :c", "=VAL :d", "-SEQ",
             "-SEQ", "-MAP", "-DOC",
@@ -786,8 +796,9 @@ fn example_6_2_indentation_indicators() {
 
 #[test]
 fn example_6_3_separation_spaces() {
-    assert_events(
+    assert_events_that_github_rejects(
         "- foo:\t bar\n- - baz\n  -\tbaz",
+        &["tab-in-indentation"],
         &[
             "+DOC",
             "+SEQ",
@@ -899,12 +910,14 @@ fn example_6_12_separation_spaces_in_a_flow_key() {
 
 #[test]
 fn example_6_13_and_6_14_reserved_and_newer_directives() {
-    assert_events(
+    assert_events_that_github_rejects(
         "%FOO  bar baz # Should be ignored\n               # with a warning.\n--- \"foo\"",
+        &["unknown-directive"],
         &["+DOC ---", "=VAL \"foo", "-DOC"],
     );
-    assert_events(
+    assert_events_that_github_rejects(
         "%YAML 1.3 # Attempt parsing\n           # with a warning\n---\n\"foo\"",
+        &["unsupported-yaml-version"],
         &["+DOC ---", "=VAL \"foo", "-DOC"],
     );
 }
@@ -1017,8 +1030,9 @@ fn example_6_26_tag_shorthands() {
 
 #[test]
 fn example_6_28_non_specific_tags() {
-    assert_events(
+    assert_events_that_github_rejects(
         "# Assuming conventional resolution:\n- \"12\"\n- 12\n- ! 12",
+        &["non-specific-tag"],
         &[
             "+DOC",
             "+SEQ",
@@ -1054,14 +1068,15 @@ fn example_7_1_alias_nodes() {
 
 #[test]
 fn example_7_2_empty_content() {
-    assert_events(
+    assert_events_that_github_rejects(
         "{\n  foo : !!str,\n  !!str : bar,\n}",
+        &["duplicate-node-property", "missing-flow-entry-separator"],
         &[
             "+DOC",
             "+MAP {}",
             "=VAL :foo",
-            "=VAL <tag:yaml.org,2002:str> :",
-            "=VAL <tag:yaml.org,2002:str> :",
+            "=VAL <tag:yaml.org,2002:str,> :",
+            "=VAL :",
             "=VAL :bar",
             "-MAP",
             "-DOC",
@@ -1071,8 +1086,9 @@ fn example_7_2_empty_content() {
 
 #[test]
 fn example_7_3_completely_empty_flow_nodes() {
-    assert_events(
+    assert_events_that_github_rejects(
         "{\n  ? foo :,\n  : bar,\n}\n",
+        &["value-indicator-without-key"],
         &[
             "+DOC",
             "+MAP {}",
@@ -1155,8 +1171,12 @@ fn example_7_7_single_quoted_characters() {
 
 #[test]
 fn example_7_10_plain_characters() {
-    assert_events(
+    assert_events_that_github_rejects(
         "# Outside flow collection:\n- ::vector\n- \": - ()\"\n- Up, up, and away!\n- -123\n- http://example.com/foo#bar\n# Inside flow collection:\n- [ ::vector,\n  \": - ()\",\n  \"Up, up, and away!\",\n  -123,\n  http://example.com/foo#bar ]",
+        &[
+            "value-indicator-without-key",
+            "missing-flow-entry-separator",
+        ],
         &[
             "+DOC",
             "+SEQ",
@@ -1166,7 +1186,14 @@ fn example_7_10_plain_characters() {
             "=VAL :-123",
             "=VAL :http://example.com/foo#bar",
             "+SEQ []",
-            "=VAL :::vector",
+            "+MAP {}",
+            "=VAL :",
+            "=VAL :",
+            "-MAP",
+            "+MAP {}",
+            "=VAL :",
+            "=VAL :vector",
+            "-MAP",
             "=VAL \": - ()",
             "=VAL \"Up, up, and away!",
             "=VAL :-123",
@@ -1300,8 +1327,9 @@ fn example_7_16_flow_mapping_entries() {
 
 #[test]
 fn example_7_17_flow_mapping_separate_values() {
-    assert_events(
+    assert_events_that_github_rejects(
         "{\nunquoted : \"separate\",\nhttp://foo.com,\nomitted value:,\n: omitted key,\n}",
+        &["value-indicator-without-key"],
         &[
             "+DOC",
             "+MAP {}",
@@ -1370,8 +1398,9 @@ fn example_7_19_and_7_20_single_pair_flow_mappings() {
 
 #[test]
 fn example_7_21_single_pair_implicit_entries() {
-    assert_events(
+    assert_events_that_github_rejects(
         "- [ YAML : separate ]\n- [ : empty key entry ]\n- [ {JSON: like}:adjacent ]",
+        &["value-indicator-without-key"],
         &[
             "+DOC",
             "+SEQ",
@@ -1446,15 +1475,16 @@ fn example_8_1_block_scalar_header() {
 
 #[test]
 fn example_8_2_block_indentation_indicator() {
-    assert_events(
+    assert_events_that_github_rejects(
         "- |\n detected\n- >\n \n  \n  # detected\n- |1\n  explicit\n- >\n \t\n detected\n",
+        &["tab-in-indentation"],
         &[
             "+DOC",
             "+SEQ",
             r"=VAL |detected\n",
             r"=VAL >\n\n# detected\n",
             r"=VAL | explicit\n",
-            r"=VAL >\t\ndetected\n",
+            r"=VAL >\ndetected\n",
             "-SEQ",
             "-DOC",
         ],
@@ -1630,8 +1660,9 @@ fn example_8_17_explicit_block_mapping_entries() {
 
 #[test]
 fn example_8_18_implicit_block_mapping_entries() {
-    assert_events(
+    assert_events_that_github_rejects(
         "plain key: in-line value\n:  # Both empty\n\"quoted key\":\n- entry\n",
+        &["value-indicator-without-key"],
         &[
             "+DOC",
             "+MAP",

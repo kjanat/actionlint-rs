@@ -19,7 +19,8 @@ pub use crate::scalar_source_map::{
     ScalarSourceMap, ScalarSourceSegment, ScalarSourceSegmentOrigin,
 };
 pub use crate::syntax_problems::{
-    NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind, YamlTokenCategory,
+    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    YamlTokenCategory,
 };
 pub use crate::syntax_tree::{
     AliasNode, Anchor, AnchorDefinition, AnchorDefinitionId, BlockScalarChompingIndicator,
@@ -38,7 +39,18 @@ pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> Parse
     let (scanner, mut problems, reasons_for_incompleteness) = parser.into_scanner_and_problems();
     problems.extend(scanner.problems);
     problems.sort_by_key(|problem| (problem.span.start(), problem.span.end()));
-    problems.dedup();
+    let mut distinct_problems: Vec<YamlSyntaxProblem> = Vec::with_capacity(problems.len());
+    for problem in problems {
+        let already_kept = distinct_problems
+            .iter()
+            .rev()
+            .take_while(|kept| kept.span == problem.span)
+            .any(|kept| *kept == problem);
+        if !already_kept {
+            distinct_problems.push(problem);
+        }
+    }
+    let problems = distinct_problems;
     let diagnostics = problems
         .iter()
         .filter_map(|problem| diagnostic_messages::syntax_diagnostic(problem, source.id()))

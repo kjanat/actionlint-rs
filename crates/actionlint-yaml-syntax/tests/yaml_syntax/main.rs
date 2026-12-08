@@ -1,6 +1,7 @@
 mod common;
 mod core_schema;
 mod expression_keys;
+mod github_yaml_verdicts;
 mod never_panics;
 mod parse_limits;
 mod scalar_source_maps;

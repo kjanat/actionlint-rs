@@ -31,7 +31,7 @@ impl Scanner<'_> {
         let parent = self.indent;
         let mut content_indent = header.explicit_indentation_indicator.map(|indicator| {
             let indicator = usize::from(indicator);
-            parent.map_or(indicator.saturating_sub(1), |parent| parent + indicator)
+            parent.map_or(indicator, |parent| parent + indicator)
         });
         let first_line_start = self.position;
         let mut builder = DecodedScalarBuilder::new(first_line_start);
@@ -168,7 +168,7 @@ impl Scanner<'_> {
         while is_blank(self.current()) {
             self.advance();
         }
-        if self.current() == Some('#') && self.comment_can_start_here() {
+        if self.current() == Some('#') {
             self.scan_comment();
         }
         if !is_line_break(self.current()) && self.current().is_some() {
@@ -202,18 +202,19 @@ impl Scanner<'_> {
             }
             deepest_column = deepest_column.max(self.column);
             if self.current() == Some('\t')
-                && content_indent.is_some_and(|indent| self.column < indent)
+                && content_indent.is_none_or(|indent| self.column < indent)
             {
+                // YamlDotNet Scanner.cs:1527-1530 at v5.3.0 rejects a tab where block scalar indentation is expected.
+                self.report(
+                    YamlSyntaxProblemKind::TabInIndentation,
+                    span_between(self.position, self.position + 1),
+                );
                 let line_is_empty = self
                     .rest()
                     .chars()
                     .take_while(|character| !matches!(character, '\n' | '\r'))
                     .all(|character| character == ' ' || character == '\t');
                 if !line_is_empty {
-                    self.report(
-                        YamlSyntaxProblemKind::TabInIndentation,
-                        span_between(self.position, self.position + 1),
-                    );
                     break;
                 }
                 while is_blank(self.current()) {
@@ -228,7 +229,8 @@ impl Scanner<'_> {
             empty_lines.end_of_last_line_break = self.position;
         }
         if content_indent.is_none() && self.current().is_some() {
-            *content_indent = Some(deepest_column.max(parent.map_or(0, |parent| parent + 1)));
+            // YamlDotNet Scanner.cs:1550 at v5.3.0 indents block scalar content by at least one column.
+            *content_indent = Some(deepest_column.max(parent.map_or(1, |parent| parent + 1)));
         }
         empty_lines
     }

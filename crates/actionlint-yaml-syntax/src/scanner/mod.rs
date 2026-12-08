@@ -16,10 +16,21 @@ const MAXIMUM_IMPLICIT_KEY_LENGTH: usize = 1024;
 #[derive(Debug, Clone, Copy, Default)]
 struct SimpleKey {
     possible: bool,
+    required: bool,
     token_number: usize,
     position: usize,
+    utf16_position: usize,
     line: usize,
     column: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ScanPosition {
+    position: usize,
+    utf16_position: usize,
+    line: usize,
+    column: usize,
+    line_start: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +64,7 @@ struct OpenFlowCollection {
 pub(crate) struct Scanner<'text> {
     text: &'text str,
     position: usize,
+    utf16_position: usize,
     line: usize,
     column: usize,
     line_start: usize,
@@ -66,7 +78,6 @@ pub(crate) struct Scanner<'text> {
     simple_keys: Vec<SimpleKey>,
     maximum_tracked_flow_depth: usize,
     open_flow_collections: Vec<OpenFlowCollection>,
-    adjacent_value_allowed: bool,
     end_of_stream: Token,
     pub(crate) problems: Vec<YamlSyntaxProblem>,
     pub(crate) comments: Vec<Comment>,
@@ -98,6 +109,7 @@ impl<'text> Scanner<'text> {
         Self {
             text,
             position: 0,
+            utf16_position: 0,
             line: 0,
             column: 0,
             line_start: 0,
@@ -111,7 +123,6 @@ impl<'text> Scanner<'text> {
             simple_keys: vec![SimpleKey::default()],
             maximum_tracked_flow_depth,
             open_flow_collections: Vec::new(),
-            adjacent_value_allowed: false,
             end_of_stream: Token {
                 kind: TokenKind::StreamEnd,
                 span: empty_span_at(text.len()),
@@ -174,6 +185,7 @@ impl<'text> Scanner<'text> {
             }
             Some(character) => {
                 self.position += character.len_utf8();
+                self.utf16_position += character.len_utf16();
                 self.column += 1;
             }
         }
@@ -181,9 +193,28 @@ impl<'text> Scanner<'text> {
 
     fn start_new_line(&mut self, terminator_length: usize) {
         self.position += terminator_length;
+        self.utf16_position += terminator_length;
         self.line += 1;
         self.column = 0;
         self.line_start = self.position;
+    }
+
+    pub(super) fn scan_position(&self) -> ScanPosition {
+        ScanPosition {
+            position: self.position,
+            utf16_position: self.utf16_position,
+            line: self.line,
+            column: self.column,
+            line_start: self.line_start,
+        }
+    }
+
+    pub(super) fn restore_scan_position(&mut self, saved: ScanPosition) {
+        self.position = saved.position;
+        self.utf16_position = saved.utf16_position;
+        self.line = saved.line;
+        self.column = saved.column;
+        self.line_start = saved.line_start;
     }
 
     fn slice(&self, start: usize, end: usize) -> &'text str {
@@ -216,7 +247,6 @@ impl<'text> Scanner<'text> {
 
     fn push_token(&mut self, kind: TokenKind, span: Span) {
         self.tokens.push_back(Token { kind, span });
-        self.adjacent_value_allowed = false;
     }
 
     fn fetch_more_tokens(&mut self) {
@@ -242,9 +272,11 @@ impl<'text> Scanner<'text> {
             self.fetch_stream_start();
             return;
         }
-        self.scan_to_next_token();
+        let token_starts_a_line = self.scan_to_next_token();
         self.mark_stale_simple_keys();
-        self.close_flow_collections_left_at_block_indentation();
+        if token_starts_a_line {
+            self.report_flow_content_line_not_indented();
+        }
         self.unroll_indent(Some(self.column));
         let in_flow = self.in_flow_context();
         let next = self.peek_character(1);
@@ -263,19 +295,21 @@ impl<'text> Scanner<'text> {
             Some('}') => self.fetch_flow_collection_end(FlowCollectionKind::Mapping),
             Some(',') if in_flow => self.fetch_flow_entry(),
             Some('-') if is_blank_or_line_break_or_end(next) => self.fetch_block_entry(),
-            Some('?') if self.indicator_is_separated(next) => self.fetch_key(),
-            Some(':')
-                if self.indicator_is_separated(next)
-                    || (in_flow && self.adjacent_value_allowed) =>
-            {
-                self.fetch_value();
-            }
+            Some('?') if in_flow || is_blank_or_line_break_or_end(next) => self.fetch_key(),
+            Some(':') if in_flow || is_blank_or_line_break_or_end(next) => self.fetch_value(),
             Some('*') => self.fetch_alias(),
             Some('&') => self.fetch_anchor(),
             Some('!') => self.fetch_tag(),
             Some('|' | '>') if !in_flow => self.fetch_block_scalar(),
             Some('\'' | '"') => self.fetch_quoted_scalar(),
             Some(character) if self.plain_scalar_can_start(character, next) => {
+                if character == '-' && in_flow && is_flow_indicator(next) {
+                    let start = self.position;
+                    self.report(
+                        YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator,
+                        span_between(start, start + 1),
+                    );
+                }
                 self.fetch_plain_scalar(false);
             }
             Some(character) => {
@@ -290,52 +324,46 @@ impl<'text> Scanner<'text> {
         }
     }
 
-    fn indicator_is_separated(&self, next: Option<char>) -> bool {
-        is_blank_or_line_break_or_end(next) || (self.in_flow_context() && is_flow_indicator(next))
-    }
-
     fn plain_scalar_can_start(&self, character: char, next: Option<char>) -> bool {
         !is_indicator(character)
-            || (matches!(character, '-' | '?' | ':')
-                && !is_blank_or_line_break_or_end(next)
-                && !(self.in_flow_context() && is_flow_indicator(next)))
+            || (character == '-' && !is_blank(next))
+            || (!self.in_flow_context()
+                && matches!(character, '?' | ':')
+                && !is_blank_or_line_break_or_end(next))
     }
 
-    fn scan_to_next_token(&mut self) {
-        let mut tab_in_indentation = None;
-        let mut in_line_indentation = self.only_whitespace_since_line_start();
+    fn scan_to_next_token(&mut self) -> bool {
+        let mut starts_a_line = self.position == self.line_start;
+        let mut tab_reported = false;
         loop {
-            while is_blank(self.current()) {
-                if self.current() == Some('\t')
-                    && in_line_indentation
-                    && tab_in_indentation.is_none()
+            while let Some(character @ (' ' | '\t')) = self.current() {
+                if character == '\t'
+                    && !tab_reported
                     && !self.in_flow_context()
+                    && self.simple_key_allowed
                 {
-                    tab_in_indentation = Some(self.position);
+                    // YamlDotNet Scanner.cs:491-494 at v5.3.0 skips a tab only in flow context or where no simple key may start.
+                    self.report(
+                        YamlSyntaxProblemKind::TabInIndentation,
+                        span_between(self.position, self.position + 1),
+                    );
+                    tab_reported = true;
                 }
                 self.advance();
             }
-            if self.current() == Some('#') && self.comment_can_start_here() {
+            if self.current() == Some('#') {
                 self.scan_comment();
             }
             if !is_line_break(self.current()) {
                 break;
             }
             self.advance();
-            tab_in_indentation = None;
-            in_line_indentation = true;
+            starts_a_line = true;
             if !self.in_flow_context() {
                 self.simple_key_allowed = true;
             }
         }
-        if let Some(tab_position) = tab_in_indentation
-            && self.current().is_some()
-        {
-            self.report(
-                YamlSyntaxProblemKind::TabInIndentation,
-                span_between(tab_position, tab_position + 1),
-            );
-        }
+        starts_a_line
     }
 
     fn comment_can_start_here(&self) -> bool {
@@ -344,6 +372,12 @@ impl<'text> Scanner<'text> {
 
     fn scan_comment(&mut self) {
         let start = self.position;
+        if !self.comment_can_start_here() {
+            self.report(
+                YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
+                span_between(start, start + 1),
+            );
+        }
         let placement = if self.only_whitespace_since_line_start() {
             CommentPlacement::AloneOnLine
         } else {
@@ -361,13 +395,35 @@ impl<'text> Scanner<'text> {
     }
 
     fn mark_stale_simple_keys(&mut self) {
-        let (line, position) = (self.line, self.position);
-        for key in &mut self.simple_keys {
-            if key.possible
-                && (key.line != line || position > key.position + MAXIMUM_IMPLICIT_KEY_LENGTH)
-            {
-                key.possible = false;
-            }
+        let (line, utf16_position) = (self.line, self.utf16_position);
+        let stale_keys: Vec<(usize, SimpleKey)> = self
+            .simple_keys
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, key)| {
+                key.possible
+                    && (key.line != line
+                        || utf16_position > key.utf16_position + MAXIMUM_IMPLICIT_KEY_LENGTH)
+            })
+            .collect();
+        for (level, key) in stale_keys {
+            self.discard_simple_key(level, key);
+        }
+    }
+
+    fn discard_simple_key(&mut self, level: usize, key: SimpleKey) {
+        if key.possible && key.required {
+            // YamlDotNet Scanner.cs:245-249 and 1992-1997 at v5.3.0 reject a key at the block indentation without U+003A.
+            let index = key.token_number.saturating_sub(self.tokens_taken);
+            let span = self
+                .tokens
+                .get(index)
+                .map_or(empty_span_at(key.position), |token| token.span);
+            self.report(YamlSyntaxProblemKind::MissingMappingValueIndicator, span);
+        }
+        if let Some(slot) = self.simple_keys.get_mut(level) {
+            slot.possible = false;
         }
     }
 
@@ -377,11 +433,14 @@ impl<'text> Scanner<'text> {
         }
         let key = SimpleKey {
             possible: true,
+            required: !self.in_flow_context() && self.indent == Some(self.column),
             token_number: self.tokens_taken + self.tokens.len(),
             position: self.position,
+            utf16_position: self.utf16_position,
             line: self.line,
             column: self.column,
         };
+        self.remove_simple_key();
         let level = self.open_flow_collections.len();
         if let Some(slot) = self.simple_keys.get_mut(level) {
             *slot = key;
@@ -390,8 +449,8 @@ impl<'text> Scanner<'text> {
 
     fn remove_simple_key(&mut self) {
         let level = self.open_flow_collections.len();
-        if let Some(slot) = self.simple_keys.get_mut(level) {
-            slot.possible = false;
+        if let Some(key) = self.simple_keys.get(level).copied() {
+            self.discard_simple_key(level, key);
         }
     }
 
@@ -456,15 +515,28 @@ impl<'text> Scanner<'text> {
         self.push_token(TokenKind::StreamEnd, empty_span_at(self.position));
     }
 
-    fn close_flow_collections_left_at_block_indentation(&mut self) {
+    fn line_indentation(&self) -> usize {
+        self.slice(self.line_start, self.position)
+            .chars()
+            .take_while(|character| *character == ' ')
+            .count()
+    }
+
+    pub(super) fn continuation_line_is_not_indented(&self) -> bool {
+        self.only_whitespace_since_line_start() && self.indent >= Some(self.line_indentation())
+    }
+
+    fn report_flow_content_line_not_indented(&mut self) {
         if self.in_flow_context()
-            && self.indent >= Some(self.column)
             && self.current().is_some()
-            && !matches!(self.current(), Some(']' | '}'))
-            && self.only_whitespace_since_line_start()
+            && self.continuation_line_is_not_indented()
         {
-            self.close_all_flow_collections();
-            self.simple_key_allowed = true;
+            let start = self.position;
+            let length = self.current().map_or(0, char::len_utf8);
+            self.report(
+                YamlSyntaxProblemKind::FlowContentLineNotIndented,
+                span_between(start, start + length),
+            );
         }
     }
 
@@ -537,7 +609,6 @@ impl<'text> Scanner<'text> {
             .truncate(self.open_flow_collections.len() + 1);
         self.simple_key_allowed = false;
         self.push_token(collection.kind.end_token(), span);
-        self.adjacent_value_allowed = true;
     }
 
     fn fetch_flow_entry(&mut self) {
@@ -612,7 +683,9 @@ impl<'text> Scanner<'text> {
                 TokenKind::BlockMappingStart,
                 key.position,
             );
-            self.remove_simple_key();
+            if let Some(slot) = self.simple_keys.get_mut(self.open_flow_collections.len()) {
+                slot.possible = false;
+            }
             self.simple_key_allowed = false;
         } else {
             if !self.in_flow_context() {
