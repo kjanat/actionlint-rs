@@ -24,7 +24,7 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 }
 "upstream/actions-languageservices" = {
   url    = "https://github.com/actions/languageservices.git",
-  ref    = "4043eda158e16579cc5fb1b0b07a4bce2a76f0b5",
+  ref    = "8e5973b4c9a14ebd526a44799823ac168dbcd291",
   filter = "blob:none"
 }
 "upstream/actions-runner"           = {
