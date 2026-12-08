@@ -2,8 +2,8 @@ use actionlint_workflow_lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind,
 };
 use actionlint_workflow_model::{
-    MappingPosition, StepExecution, StepSequenceItem, Templated, TemplatedMappingEntry,
-    WaitAllValue,
+    MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem, Templated,
+    TemplatedMappingEntry, WaitAllValue,
 };
 
 use crate::common::{
@@ -143,6 +143,65 @@ jobs:
 }
 
 #[test]
+fn a_step_with_run_and_parallel_keeps_the_parallel_children() {
+    let fixture = Fixture::new(
+        "on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo outer
+        parallel:
+          - run: echo first
+          - uses: actions/checkout@v6
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "run: echo outer\n        parallel:\n          - run: echo first\n          - uses: actions/checkout@v6",
+            LoweringProblemKind::AmbiguousStepKind {
+                keys: vec!["run", "parallel"],
+                position: MappingPosition::UndeterminedStep,
+            }
+        )]
+    );
+    let workflow = lowered.value.unwrap();
+    let StepSequenceItem::Step(step) = &step_running(first_job(&workflow))
+        .steps
+        .as_ref()
+        .unwrap()
+        .items[0]
+    else {
+        panic!()
+    };
+    let StepExecution::Ambiguous(candidates) = &step.execution else {
+        panic!("{step:?}")
+    };
+    let [
+        StepExecutionCandidate::RunScript(run),
+        StepExecutionCandidate::Parallel(parallel),
+    ] = candidates.as_slice()
+    else {
+        panic!("{candidates:?}")
+    };
+    assert_eq!(text(run.script.as_ref().unwrap()), "echo outer");
+    let [
+        StepSequenceItem::Step(first),
+        StepSequenceItem::Step(second),
+    ] = parallel.steps.as_slice()
+    else {
+        panic!("{parallel:?}")
+    };
+    let StepExecution::RunScript(first) = &first.execution else {
+        panic!("{first:?}")
+    };
+    assert_eq!(text(first.script.as_ref().unwrap()), "echo first");
+    assert!(matches!(second.execution, StepExecution::UsesAction(_)));
+}
+
+#[test]
 fn step_problems() {
     let fixture = Fixture::new(
         "on: push
@@ -230,26 +289,29 @@ jobs:
     let StepSequenceItem::Step(ambiguous) = &items[1] else {
         panic!()
     };
-    let StepExecution::Ambiguous(executions) = &ambiguous.execution else {
+    let StepExecution::Ambiguous(candidates) = &ambiguous.execution else {
         panic!("{ambiguous:?}")
     };
     assert!(matches!(
-        executions.as_slice(),
+        candidates.as_slice(),
         [
-            StepExecution::RunScript(_),
-            StepExecution::UsesAction(_),
-            StepExecution::WaitForBackgroundSteps(_)
+            StepExecutionCandidate::RunScript(_),
+            StepExecutionCandidate::UsesAction(_),
+            StepExecutionCandidate::WaitForBackgroundSteps(_)
         ]
     ));
     let StepSequenceItem::Step(run_and_parallel) = &items[5] else {
         panic!()
     };
-    let StepExecution::Ambiguous(executions) = &run_and_parallel.execution else {
+    let StepExecution::Ambiguous(candidates) = &run_and_parallel.execution else {
         panic!()
     };
     assert!(matches!(
-        executions.as_slice(),
-        [StepExecution::RunScript(_)]
+        candidates.as_slice(),
+        [
+            StepExecutionCandidate::RunScript(_),
+            StepExecutionCandidate::Parallel(_)
+        ]
     ));
     let StepSequenceItem::Parallel(parallel) = &items[4] else {
         panic!()

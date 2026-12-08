@@ -33,9 +33,9 @@ pub use crate::source_values::{
     ScalarValue, Spanned, Templated, TemplatedMapping, TemplatedMappingEntry,
 };
 pub use crate::steps::{
-    CancelBackgroundStep, ParallelSteps, RunScriptStep, Step, StepExecution, StepInputs,
-    StepSequenceItem, UsesActionStep, WaitAllValue, WaitForAllBackgroundSteps,
-    WaitForBackgroundSteps,
+    CancelBackgroundStep, ParallelSteps, RunScriptStep, Step, StepExecution,
+    StepExecutionCandidate, StepInputs, StepSequenceItem, UsesActionStep, WaitAllValue,
+    WaitForAllBackgroundSteps, WaitForBackgroundSteps,
 };
 pub use crate::text_source_map::{TextSourceMap, TextSourceOrigin, TextSourceSegment};
 pub use crate::triggers::{

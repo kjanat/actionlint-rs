@@ -34,8 +34,33 @@ pub enum StepExecution {
     WaitForBackgroundSteps(WaitForBackgroundSteps),
     WaitForAllBackgroundSteps(WaitForAllBackgroundSteps),
     CancelBackgroundStep(CancelBackgroundStep),
-    Ambiguous(Vec<StepExecution>),
+    Ambiguous(Vec<StepExecutionCandidate>),
     Undetermined,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepExecutionCandidate {
+    RunScript(RunScriptStep),
+    UsesAction(UsesActionStep),
+    WaitForBackgroundSteps(WaitForBackgroundSteps),
+    WaitForAllBackgroundSteps(WaitForAllBackgroundSteps),
+    CancelBackgroundStep(CancelBackgroundStep),
+    Parallel(ParallelSteps),
+}
+
+impl StepExecutionCandidate {
+    pub fn into_step_execution(self) -> Result<StepExecution, ParallelSteps> {
+        match self {
+            Self::RunScript(step) => Ok(StepExecution::RunScript(step)),
+            Self::UsesAction(step) => Ok(StepExecution::UsesAction(step)),
+            Self::WaitForBackgroundSteps(step) => Ok(StepExecution::WaitForBackgroundSteps(step)),
+            Self::WaitForAllBackgroundSteps(step) => {
+                Ok(StepExecution::WaitForAllBackgroundSteps(step))
+            }
+            Self::CancelBackgroundStep(step) => Ok(StepExecution::CancelBackgroundStep(step)),
+            Self::Parallel(parallel) => Err(parallel),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

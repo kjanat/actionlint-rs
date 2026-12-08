@@ -1,8 +1,8 @@
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step, StepExecution,
-    StepList, StepSequenceItem, UsesActionStep, WaitAllValue, WaitForAllBackgroundSteps,
-    WaitForBackgroundSteps,
+    StepExecutionCandidate, StepList, StepSequenceItem, UsesActionStep, WaitAllValue,
+    WaitForAllBackgroundSteps, WaitForBackgroundSteps,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -84,25 +84,31 @@ impl Lowerer {
     fn step_sequence_item(&mut self, node: &TemplateNode<'_>) -> Option<StepSequenceItem> {
         let classified = self.classified(node, Expressions::Forbidden)?;
         let (kinds, fields) = self.step_fields(classified, StepOwner::Job);
-        if kinds == ["parallel"] {
-            let steps = fields.value("parallel").and_then(|value| {
-                self.plain(value, |lowerer, value| {
-                    lowerer.sequence(value, Self::step_sequence_item)
-                })
-            });
-            return Some(StepSequenceItem::Parallel(ParallelSteps {
-                span: fields.span,
-                steps: steps.map(|steps| steps.value).unwrap_or_default(),
-            }));
-        }
-        let step = self.step(&fields, &kinds, StepOwner::Job);
-        Some(StepSequenceItem::Step(Box::new(step)))
+        Some(match self.step_execution(&fields, &kinds, StepOwner::Job) {
+            Ok(execution) => StepSequenceItem::Step(Box::new(self.step(&fields, execution))),
+            Err(parallel) => StepSequenceItem::Parallel(parallel),
+        })
     }
 
     pub(crate) fn composite_step(&mut self, node: &TemplateNode<'_>) -> Option<Step> {
         let classified = self.classified(node, Expressions::Forbidden)?;
         let (kinds, fields) = self.step_fields(classified, StepOwner::CompositeAction);
-        Some(self.step(&fields, &kinds, StepOwner::CompositeAction))
+        let execution = self
+            .step_execution(&fields, &kinds, StepOwner::CompositeAction)
+            .unwrap_or(StepExecution::Undetermined);
+        Some(self.step(&fields, execution))
+    }
+
+    fn parallel_steps(&mut self, fields: &Fields<'_, '_>) -> ParallelSteps {
+        let steps = fields.value("parallel").and_then(|value| {
+            self.plain(value, |lowerer, value| {
+                lowerer.sequence(value, Self::step_sequence_item)
+            })
+        });
+        ParallelSteps {
+            span: fields.span,
+            steps: steps.map(|steps| steps.value).unwrap_or_default(),
+        }
     }
 
     fn step_fields<'tree, 'yaml>(
@@ -141,20 +147,30 @@ impl Lowerer {
         (present, fields)
     }
 
-    fn step(&mut self, fields: &Fields<'_, '_>, kinds: &[&str], owner: StepOwner) -> Step {
-        let allowed = Expressions::Allowed;
-        let execution = match kinds {
-            [] => StepExecution::Undetermined,
+    fn step_execution(
+        &mut self,
+        fields: &Fields<'_, '_>,
+        kinds: &[&str],
+        owner: StepOwner,
+    ) -> Result<StepExecution, ParallelSteps> {
+        match kinds {
+            [] => Ok(StepExecution::Undetermined),
             [kind] => self
-                .execution(fields, kind, owner)
-                .unwrap_or(StepExecution::Undetermined),
-            several => StepExecution::Ambiguous(
+                .step_execution_candidate(fields, kind, owner)
+                .map_or(Ok(StepExecution::Undetermined), |candidate| {
+                    candidate.into_step_execution()
+                }),
+            several => Ok(StepExecution::Ambiguous(
                 several
                     .iter()
-                    .filter_map(|kind| self.execution(fields, kind, owner))
+                    .filter_map(|kind| self.step_execution_candidate(fields, kind, owner))
                     .collect(),
-            ),
-        };
+            )),
+        }
+    }
+
+    fn step(&mut self, fields: &Fields<'_, '_>, execution: StepExecution) -> Step {
+        let allowed = Expressions::Allowed;
         Step {
             span: fields.span,
             id: fields
@@ -170,12 +186,12 @@ impl Lowerer {
         }
     }
 
-    fn execution(
+    fn step_execution_candidate(
         &mut self,
         fields: &Fields<'_, '_>,
         kind: &str,
         owner: StepOwner,
-    ) -> Option<StepExecution> {
+    ) -> Option<StepExecutionCandidate> {
         let allowed = Expressions::Allowed;
         let condition = |lowerer: &mut Self| {
             fields
@@ -198,7 +214,7 @@ impl Lowerer {
                 .and_then(|value| lowerer.plain(value, Self::boolean))
         };
         Some(match kind {
-            "run" => StepExecution::RunScript(RunScriptStep {
+            "run" => StepExecutionCandidate::RunScript(RunScriptStep {
                 condition: condition(self),
                 timeout_minutes: timeout_minutes(self),
                 environment_variables: environment_variables(self),
@@ -213,7 +229,7 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
-            "uses" => StepExecution::UsesAction(UsesActionStep {
+            "uses" => StepExecutionCandidate::UsesAction(UsesActionStep {
                 condition: condition(self),
                 timeout_minutes: timeout_minutes(self),
                 environment_variables: environment_variables(self),
@@ -234,22 +250,25 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
-            "wait" => StepExecution::WaitForBackgroundSteps(WaitForBackgroundSteps {
+            "wait" => StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
                 step_ids: fields
                     .value("wait")
                     .and_then(|value| self.texts_or_text(value))
                     .unwrap_or_default(),
             }),
-            "wait-all" => StepExecution::WaitForAllBackgroundSteps(WaitForAllBackgroundSteps {
-                value: fields
-                    .value("wait-all")
-                    .and_then(|value| self.plain(value, wait_all_value)),
-            }),
-            "cancel" => StepExecution::CancelBackgroundStep(CancelBackgroundStep {
+            "wait-all" => {
+                StepExecutionCandidate::WaitForAllBackgroundSteps(WaitForAllBackgroundSteps {
+                    value: fields
+                        .value("wait-all")
+                        .and_then(|value| self.plain(value, wait_all_value)),
+                })
+            }
+            "cancel" => StepExecutionCandidate::CancelBackgroundStep(CancelBackgroundStep {
                 step_id: fields
                     .value("cancel")
                     .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
             }),
+            "parallel" => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
             _ => return None,
         })
     }
