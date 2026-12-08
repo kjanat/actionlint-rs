@@ -1,0 +1,10 @@
+name: probe job id of 100 characters
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  a123456789b123456789c123456789d123456789e123456789f123456789g123456789h123456789i123456789j123456789:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

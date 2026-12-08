@@ -1,0 +1,10 @@
+name: probe job id with double underscore prefix
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  __probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

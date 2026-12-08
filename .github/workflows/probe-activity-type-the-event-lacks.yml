@@ -1,0 +1,13 @@
+name: probe activity type the event lacks
+on:
+  push:
+    branches: ['probe/**']
+    types: [opened]
+  issues:
+    types: [not-an-activity-type]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

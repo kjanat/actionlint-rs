@@ -1,0 +1,14 @@
+name: probe service without image
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    services:
+      database:
+        env:
+          A: one
+    steps:
+      - run: echo ran

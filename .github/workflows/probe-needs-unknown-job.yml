@@ -1,0 +1,11 @@
+name: probe needs unknown job
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    needs: [missing]
+    steps:
+      - run: echo ran
