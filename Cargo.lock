@@ -51,6 +51,7 @@ dependencies = [
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "unicode-width",
 ]
 
 [[package]]
@@ -236,6 +237,7 @@ dependencies = [
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
  "actionlint-project-model",
+ "actionlint-source-text",
  "actionlint-workflow-model",
 ]
 

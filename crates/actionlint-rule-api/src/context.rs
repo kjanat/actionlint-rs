@@ -1,4 +1,4 @@
-use actionlint_project_model::{Project, ProjectDocument};
+use actionlint_project_model::{Project, ProjectDocument, ReferenceUnavailability};
 use actionlint_workflow_model::{ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow};
 
 use crate::subject::{Callee, EffectiveSettings, Occurrence, Preceding, Subject};
@@ -30,6 +30,7 @@ pub struct Scope<'project> {
 pub enum Resolution<'project, T> {
     Resolved(&'project T),
     DependsOnCallerCheckout,
+    Unavailable(&'project ReferenceUnavailability),
     Unresolved,
 }
 

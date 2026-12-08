@@ -116,7 +116,10 @@ impl ReferenceResolver<'_> {
                 UsesCaller::Step(step),
                 None,
             ) => match repository_path(path) {
-                Some(directory) => Ok(self.action_in(directory, step)?.map(UsesResolution::Action)),
+                Some(directory) => match self.action_in(directory, step)? {
+                    Some(action) => Ok(Some(UsesResolution::Action(action))),
+                    None => Err(ReferenceUnavailability::NothingFoundAtReference),
+                },
                 None => Ok(None),
             },
             (UsesReference::SelfRepository { path }, UsesCaller::Step(step), Some(revision)) => {

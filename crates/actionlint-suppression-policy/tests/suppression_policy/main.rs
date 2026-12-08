@@ -16,7 +16,7 @@ fn workflow_project(text: &str) -> Project {
     builder
         .add_document(
             ".github/workflows/ci.yml",
-            text,
+            format!("{}\npermissions: {{}}\n", text.trim_end_matches('\n')),
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -39,8 +39,12 @@ fn manifest_project(text: &str) -> Project {
 
 fn outcome(project: &Project, policy: &SuppressionPolicy) -> PolicyOutcome {
     let rules = builtin_rule_set().unwrap();
-    let analysis = analyze(project, &rules);
-    apply_policy(project, &rules.declarations(), analysis.diagnostics, policy).unwrap()
+    let diagnostics = analyze(project, &rules)
+        .diagnostics
+        .into_iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() != "job-timeout")
+        .collect();
+    apply_policy(project, &rules.declarations(), diagnostics, policy).unwrap()
 }
 
 fn reported(project: &Project, outcome: &PolicyOutcome) -> Vec<(String, String, String)> {

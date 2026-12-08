@@ -3,9 +3,9 @@ use actionlint_rule_api::{
     BlockSite, BlockView, CacheModeDeclaration, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, ScopeOwner,
 };
-use actionlint_workflow_model::{
-    CacheMode, Job, Spanned, TRIGGER_EVENT_NAMES, TriggerEvent, TriggerEventName, Workflow,
-};
+use actionlint_workflow_model::{CacheMode, Job, Spanned, Workflow};
+
+use crate::trigger_trust::low_trust_event_names;
 
 pub struct CacheWriteUntrusted;
 
@@ -13,27 +13,6 @@ pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode {
     name: "cache-writes-on-low-trust-trigger",
     default_severity: Severity::Warning,
 };
-
-// The trust classes follow cacheEventClasses in upstream/actionlint internal/checking/cachepolicy/trust.go:34 and https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
-fn is_low_trust(event: TriggerEvent) -> bool {
-    !matches!(
-        event,
-        TriggerEvent::Create
-            | TriggerEvent::Delete
-            | TriggerEvent::MergeGroup
-            | TriggerEvent::PageBuild
-            | TriggerEvent::PullRequest
-            | TriggerEvent::PullRequestReview
-            | TriggerEvent::PullRequestReviewComment
-            | TriggerEvent::Push
-            | TriggerEvent::RegistryPackage
-            | TriggerEvent::Release
-            | TriggerEvent::RepositoryDispatch
-            | TriggerEvent::Schedule
-            | TriggerEvent::WorkflowCall
-            | TriggerEvent::WorkflowDispatch
-    )
-}
 
 impl Rule for CacheWriteUntrusted {
     type Subject = CacheModeDeclaration;
@@ -71,20 +50,7 @@ impl Rule for CacheWriteUntrusted {
         if !reaches_unguarded_job {
             return;
         }
-        let mut events: Vec<&str> = workflow
-            .triggers
-            .iter()
-            .flat_map(|triggers| &triggers.triggers)
-            .filter_map(|trigger| match &trigger.event.value {
-                TriggerEventName::Known(event) if is_low_trust(*event) => TRIGGER_EVENT_NAMES
-                    .iter()
-                    .find(|(known, _)| known == event)
-                    .map(|(_, name)| *name),
-                TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => None,
-            })
-            .collect();
-        events.sort_unstable();
-        events.dedup();
+        let events = low_trust_event_names(workflow);
         if events.is_empty() {
             return;
         }

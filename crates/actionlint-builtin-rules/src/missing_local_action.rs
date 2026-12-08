@@ -1,0 +1,75 @@
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ReferenceUnavailability;
+use actionlint_rule_api::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
+};
+use actionlint_semantic_facts::WorkspaceCheckout;
+use actionlint_workflow_model::UsesReference;
+
+pub struct MissingLocalAction;
+
+pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
+    name: "local-action-not-found",
+    default_severity: Severity::Error,
+};
+
+pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
+    name: "local-action-before-checkout",
+    default_severity: Severity::Error,
+};
+
+impl Rule for MissingLocalAction {
+    type Subject = UsesStep;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "missing-local-action",
+        description: "Report local action references that name no action",
+        codes: &[&LOCAL_ACTION_NOT_FOUND, &LOCAL_ACTION_BEFORE_CHECKOUT],
+    };
+
+    // The runner fails with "Can't find 'action.yml', 'action.yaml' or 'Dockerfile'" at upstream/actions-runner src/Runner.Worker/ActionManager.cs:912.
+    fn check<'project>(
+        &self,
+        subject: &UsesStepView<'project>,
+        context: &RuleContext<'project, UsesStep>,
+        report: &mut Reporter,
+    ) {
+        let uses = &subject.uses.text;
+        let nothing_found = matches!(
+            context.callee(),
+            Resolution::Unavailable(ReferenceUnavailability::NothingFoundAtReference)
+        );
+        match (&subject.uses.reference, context.preceding().workspace) {
+            (UsesReference::Workspace { .. }, WorkspaceCheckout::NothingCheckedOut) => {
+                report.report(
+                    &LOCAL_ACTION_BEFORE_CHECKOUT,
+                    uses.span,
+                    format!(
+                        "\"{}\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there; check out the repository first",
+                        uses.value
+                    ),
+                );
+            }
+            (
+                UsesReference::Workspace { path },
+                WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository,
+            ) if nothing_found => report.report(
+                &LOCAL_ACTION_NOT_FOUND,
+                uses.span,
+                format!(
+                    "\"{}\" names directory \"{path}\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+                    uses.value
+                ),
+            ),
+            (UsesReference::SelfRepository { path }, _) if nothing_found => report.report(
+                &LOCAL_ACTION_NOT_FOUND,
+                uses.span,
+                format!(
+                    "\"{}\" names directory \"{path}\", which has no action.yml, action.yaml or Dockerfile in this repository",
+                    uses.value
+                ),
+            ),
+            _ => {}
+        }
+    }
+}

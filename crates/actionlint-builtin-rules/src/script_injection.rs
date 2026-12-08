@@ -1,0 +1,121 @@
+use actionlint_diagnostic::Severity;
+use actionlint_expression_semantics::ExpressionSite;
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_semantic_facts::{
+    ExpressionOccurrence, ExpressionOwner, TaintSource, tainted_values_in_rendered_text,
+};
+use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
+
+use crate::expression_rule_support::{quoted_list, source_span};
+
+pub struct ScriptInjection;
+
+pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode {
+    name: "untrusted-interpolation",
+    default_severity: Severity::Error,
+};
+
+pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
+    name: "secret-interpolation",
+    default_severity: Severity::Error,
+};
+
+const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScriptPlacement {
+    ScriptText,
+    OtherValue,
+}
+
+impl Rule for ScriptInjection {
+    type Subject = Expression;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "script-injection",
+        description: "Report untrusted input and secrets that the runner pastes into script text",
+        codes: &[&UNTRUSTED_INTERPOLATION, &SECRET_INTERPOLATION],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &ExpressionOccurrence<'project>,
+        _context: &RuleContext<'project, Expression>,
+        report: &mut Reporter,
+    ) {
+        if script_placement(subject) != ScriptPlacement::ScriptText {
+            return;
+        }
+        for value in tainted_values_in_rendered_text(&subject.expression.expression) {
+            let span = source_span(subject.expression, value.span);
+            match &value.source {
+                TaintSource::UntrustedEventInput { paths } => {
+                    let message = match paths.as_slice() {
+                        [path] => format!(
+                            "\"{path}\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code; pass it through an environment variable and read the variable"
+                        ),
+                        paths => format!(
+                            "the object filter extracts the untrusted inputs {}, and the runner pastes them into the script text before the script runs, so they can run as code; pass the value through an environment variable and read the variable",
+                            quoted_list(paths.iter().map(String::as_str))
+                        ),
+                    };
+                    report.report(&UNTRUSTED_INTERPOLATION, span, message);
+                }
+                TaintSource::Secret { name } => report.report(
+                    &SECRET_INTERPOLATION,
+                    span,
+                    format!(
+                        "secret \"{name}\" is pasted into the script text, where tracing, error messages and process listings can show it; pass it through an environment variable and read the variable"
+                    ),
+                ),
+            }
+        }
+    }
+}
+
+fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
+    match subject.site {
+        ExpressionSite::JobStepRunScript | ExpressionSite::CompositeStepRunScript => {
+            ScriptPlacement::ScriptText
+        }
+        ExpressionSite::JobStepInputs | ExpressionSite::CompositeStepInputs => {
+            github_script_placement(subject)
+        }
+        _ => ScriptPlacement::OtherValue,
+    }
+}
+
+// The script input of actions/github-script runs as JavaScript, as Go treats it at upstream/actionlint internal/checking/expressions/fields.go:110.
+fn github_script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
+    let ExpressionOwner::Step(site) = subject.owner else {
+        return ScriptPlacement::OtherValue;
+    };
+    let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+        return ScriptPlacement::OtherValue;
+    };
+    let calls_github_script = uses_step.uses.as_ref().is_some_and(|uses| {
+        uses.text
+            .value
+            .to_ascii_lowercase()
+            .starts_with(GITHUB_SCRIPT_ACTION_PREFIX)
+    });
+    let Some(Templated::Literal(inputs)) = &uses_step.inputs else {
+        return ScriptPlacement::OtherValue;
+    };
+    let inside_script_input = inputs.value.entries.iter().any(|entry| match entry {
+        TemplatedMappingEntry::Named { name, value } => {
+            name.value.eq_ignore_ascii_case("script")
+                && value
+                    .span()
+                    .contains_span(subject.expression.delimited_span)
+        }
+        TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
+            false
+        }
+    });
+    if calls_github_script && inside_script_input {
+        ScriptPlacement::ScriptText
+    } else {
+        ScriptPlacement::OtherValue
+    }
+}

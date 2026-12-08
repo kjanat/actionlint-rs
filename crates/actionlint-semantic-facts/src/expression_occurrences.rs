@@ -52,6 +52,7 @@ pub struct ExpressionOccurrence<'project> {
     pub site: ExpressionSite,
     pub placement: ExpressionPlacement,
     pub expression: &'project EmbeddedExpression,
+    pub enclosing_text: Option<&'project InterpolatedText>,
     pub meaning: ExpressionMeaning,
 }
 
@@ -201,6 +202,16 @@ impl<'project> Collector<'project, '_> {
         placement: ExpressionPlacement,
         expression: &'project EmbeddedExpression,
     ) {
+        self.embedded_in(site, placement, expression, None);
+    }
+
+    fn embedded_in(
+        &mut self,
+        site: ExpressionSite,
+        placement: ExpressionPlacement,
+        expression: &'project EmbeddedExpression,
+        enclosing_text: Option<&'project InterpolatedText>,
+    ) {
         let meaning = if expression.syntax_errors.is_empty() {
             let environment = ExpressionEnvironment {
                 availability: site.availability(),
@@ -216,6 +227,7 @@ impl<'project> Collector<'project, '_> {
             site,
             placement,
             expression,
+            enclosing_text,
             meaning,
         });
     }
@@ -250,7 +262,7 @@ impl<'project> Collector<'project, '_> {
     ) {
         for segment in &text.segments {
             if let InterpolatedSegment::Expression(expression) = segment {
-                self.embedded(site, placement, expression);
+                self.embedded_in(site, placement, expression, Some(text));
             }
         }
     }

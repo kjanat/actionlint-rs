@@ -8,3 +8,4 @@ jobs:
         with:
           version: "1"
       - run: echo finished
+permissions: {}

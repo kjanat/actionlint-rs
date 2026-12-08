@@ -13,7 +13,8 @@ pub(crate) fn action_callee<'project>(
             .action(action)
             .map_or(Resolution::Unresolved, Resolution::Resolved),
         Some(UsesResolution::DependsOnCallerCheckout) => Resolution::DependsOnCallerCheckout,
-        Some(UsesResolution::ReusableWorkflow(_)) | None => Resolution::Unresolved,
+        Some(UsesResolution::ReusableWorkflow(_)) => Resolution::Unresolved,
+        None => unavailability(project, document, uses),
     }
 }
 
@@ -27,8 +28,24 @@ pub(crate) fn workflow_callee<'project>(
             .document(workflow)
             .map_or(Resolution::Unresolved, Resolution::Resolved),
         Some(UsesResolution::DependsOnCallerCheckout) => Resolution::DependsOnCallerCheckout,
-        Some(UsesResolution::Action(_)) | None => Resolution::Unresolved,
+        Some(UsesResolution::Action(_)) => Resolution::Unresolved,
+        None => unavailability(project, document, uses),
     }
+}
+
+fn unavailability<'project, T>(
+    project: &'project Project,
+    document: &ProjectDocument,
+    uses: &UsesSpecification,
+) -> Resolution<'project, T> {
+    let location = uses_location(document, uses);
+    project
+        .unavailable_references()
+        .iter()
+        .find(|unavailable| unavailable.location == location)
+        .map_or(Resolution::Unresolved, |unavailable| {
+            Resolution::Unavailable(&unavailable.reason)
+        })
 }
 
 fn uses_location(document: &ProjectDocument, uses: &UsesSpecification) -> UsesLocation {

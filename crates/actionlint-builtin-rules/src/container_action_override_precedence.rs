@@ -1,0 +1,78 @@
+use actionlint_diagnostic::Severity;
+use actionlint_project_model::ActionContract;
+use actionlint_rule_api::{
+    Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith, StepWithView,
+};
+use actionlint_workflow_model::{ActionExecution, Templated, TemplatedMappingEntry};
+
+pub struct ContainerActionOverridePrecedence;
+
+pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode = RuleCode {
+    name: "manifest-command-overrides-input",
+    default_severity: Severity::Information,
+};
+
+impl Rule for ContainerActionOverridePrecedence {
+    type Subject = StepWith;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "container-action-override-precedence",
+        description: "Report entrypoint and args inputs that the container action manifest overrides",
+        codes: &[&MANIFEST_COMMAND_OVERRIDES_INPUT],
+    };
+
+    // The runner prefers a nonempty runs.entrypoint and any runs.args at upstream/actions-runner src/Runner.Worker/Handlers/ContainerActionHandler.cs:103 and :139.
+    fn check<'project>(
+        &self,
+        subject: &StepWithView<'project>,
+        context: &RuleContext<'project, StepWith>,
+        report: &mut Reporter,
+    ) {
+        let Resolution::Resolved(action) = context.callee() else {
+            return;
+        };
+        let ActionContract::Declared { manifest } = context.project().action_contract(action)
+        else {
+            return;
+        };
+        let Some(ActionExecution::Container(container)) =
+            manifest.runs.as_ref().map(|runs| &runs.execution)
+        else {
+            return;
+        };
+        let Templated::Literal(inputs) = subject.inputs else {
+            return;
+        };
+        let declared = |name: &str| {
+            manifest
+                .inputs
+                .iter()
+                .flat_map(|inputs| &inputs.declarations)
+                .any(|declaration| declaration.id.value.eq_ignore_ascii_case(name))
+        };
+        for entry in &inputs.value.entries {
+            let TemplatedMappingEntry::Named { name, .. } = entry else {
+                continue;
+            };
+            let field = name.value.to_ascii_lowercase();
+            let manifest_selects = match field.as_str() {
+                "entrypoint" => container
+                    .entrypoint
+                    .as_ref()
+                    .is_some_and(|entrypoint| !entrypoint.value.is_empty()),
+                "args" => container.arguments.is_some(),
+                _ => false,
+            };
+            if manifest_selects && !declared(&field) {
+                report.report(
+                    &MANIFEST_COMMAND_OVERRIDES_INPUT,
+                    name.span,
+                    format!(
+                        "the runner takes runs.{field} from the manifest of \"{}\" and ignores with.{}; set the command through the inputs the manifest reads",
+                        subject.uses.text.value, name.value
+                    ),
+                );
+            }
+        }
+    }
+}

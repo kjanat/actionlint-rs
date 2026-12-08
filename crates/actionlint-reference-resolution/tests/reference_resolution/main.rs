@@ -10,8 +10,8 @@ use actionlint_host_interfaces::{
 };
 use actionlint_project_discovery::{discover_directory, discover_files};
 use actionlint_project_model::{
-    ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, UsesCaller,
-    UsesResolution,
+    ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,
+    ReferenceUnavailability, UsesCaller, UsesResolution,
 };
 use actionlint_reference_resolution::{ResolutionError, resolve_references};
 
@@ -204,6 +204,28 @@ fn a_discovered_repository_resolves_its_local_references() {
     assert_eq!(setup.role(), DocumentRole::ActionManifestByFileName);
     let first_site = project.uses_sites()[0];
     assert!(matches!(first_site.caller, UsesCaller::Step(_)));
+    let unavailable: Vec<(&str, &ReferenceUnavailability)> = project
+        .unavailable_references()
+        .iter()
+        .map(|unavailable| (unavailable.reference.as_str(), &unavailable.reason))
+        .collect();
+    assert_eq!(
+        unavailable,
+        [
+            (
+                "./missing",
+                &ReferenceUnavailability::NothingFoundAtReference
+            ),
+            (
+                "actions/checkout@v4",
+                &ReferenceUnavailability::NothingFoundAtReference
+            ),
+            (
+                "octo/repo/.github/workflows/w.yml@v1",
+                &ReferenceUnavailability::NothingFoundAtReference
+            ),
+        ]
+    );
 }
 
 #[test]

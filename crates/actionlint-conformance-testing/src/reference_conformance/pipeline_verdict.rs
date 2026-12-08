@@ -4,8 +4,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
     ConcurrencyGroup, ContainerImage, ContextAvailability, ExpressionCall, ExpressionReference,
-    ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, Permissions, ReusableWorkflowPath,
-    RunnerLabel, StepId, WorkflowEntryJob,
+    ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps, Permissions,
+    ReusableWorkflowPath, RunnerLabel, StepId, WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
@@ -57,8 +57,9 @@ pub enum RustVerdictError {
 }
 
 // The runner expression parser rejects these when the template is read, at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146.
-const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 7] = [
+const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 8] = [
     ("expression-syntax", "invalid-syntax"),
+    ("expression-syntax", "expression-exceeds-maximum-length"),
     ("expression-reference", "unknown-variable"),
     ("expression-reference", "unknown-function"),
     ("expression-call", "missing-call"),
@@ -68,7 +69,7 @@ const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 7] = [
 ];
 
 // Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
-const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 22] = [
+const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 29] = [
     ("job-id", "invalid-job-id"),
     ("job-id", "reserved-job-id-prefix"),
     ("step-id", "invalid-step-id"),
@@ -94,6 +95,13 @@ const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 22] = [
     ("concurrency-group", "concurrency-group-too-long"),
     ("permissions", "invalid-permission-level"),
     ("permissions", "unknown-permission-scope"),
+    ("parallel-steps", "background-inside-parallel-group"),
+    ("parallel-steps", "wait-or-cancel-inside-parallel-group"),
+    ("parallel-steps", "nested-parallel-group"),
+    ("parallel-steps", "wait-all-set-to-false"),
+    ("parallel-steps", "reference-to-reserved-step-id"),
+    ("parallel-steps", "step-references-itself"),
+    ("parallel-steps", "reference-to-unknown-step"),
 ];
 
 fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
@@ -112,7 +120,8 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ReusableWorkflowPath)?
         .with_rule(Glob)?
         .with_rule(ConcurrencyGroup)?
-        .with_rule(Permissions)
+        .with_rule(Permissions)?
+        .with_rule(ParallelSteps)
 }
 
 fn rejecting_rule_problems(

@@ -2,8 +2,11 @@ mod action_branding;
 mod action_identifiers;
 mod action_input_deprecation;
 mod action_runtime;
+mod cache_call_unrestricted;
 mod cache_write_untrusted;
 mod concurrency_group;
+mod container_action_override_precedence;
+mod container_action_runner;
 mod container_credentials;
 mod container_image;
 mod container_runner;
@@ -11,6 +14,8 @@ mod context_availability;
 mod cron_expression;
 mod cron_schedule;
 mod deprecated_commands;
+mod deprecated_input;
+mod duplicate_workflow_name;
 mod empty_defaults;
 mod empty_job;
 mod empty_run;
@@ -30,22 +35,34 @@ mod identifier_validation;
 mod if_condition;
 mod job_id;
 mod job_needs;
+mod job_timeout;
+mod join_literal;
+mod local_action_pre_hook;
 mod mapping_position_names;
 mod matrix;
+mod missing_local_action;
+mod missing_permissions;
 mod misspelled_action_metadata_key;
+mod parallel_steps;
 mod permission_levels;
 mod permissions;
 mod required_input;
 mod reusable_workflow_path;
 mod runner_label;
+mod script_injection;
 mod shell_name;
 mod shellcheck_scripts;
 mod step_id;
+mod step_name_truncated_in_job_log;
+mod swapped_starts_with_ends_with_arguments;
 mod syntax_check;
 #[cfg(test)]
 mod syntax_check_tests;
+mod trigger_trust;
 mod unknown_input;
 mod unpinned_reference;
+mod unsound_ternary;
+mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
 mod workflow_dispatch_input;
@@ -65,9 +82,19 @@ pub use crate::action_identifiers::{
 };
 pub use crate::action_input_deprecation::{ActionInputDeprecation, EMPTY_DEPRECATION_MESSAGE};
 pub use crate::action_runtime::{ActionRuntime, RUNTIME_REPLACED_BY_NODE24};
+pub use crate::cache_call_unrestricted::{
+    CacheCallUnrestricted, REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
+};
 pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
 pub use crate::concurrency_group::{
     CONCURRENCY_GROUP_TOO_LONG, ConcurrencyGroup, MISSING_CONCURRENCY_GROUP,
+};
+pub use crate::container_action_override_precedence::{
+    ContainerActionOverridePrecedence, MANIFEST_COMMAND_OVERRIDES_INPUT,
+};
+pub use crate::container_action_runner::{
+    CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
+    ContainerActionRunner,
 };
 pub use crate::container_credentials::{ContainerCredentials, HARDCODED_CONTAINER_PASSWORD};
 pub use crate::container_image::{
@@ -84,6 +111,8 @@ pub use crate::cron_schedule::{
     CronSchedule, INVALID_CRON_EXPRESSION, SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
 };
 pub use crate::deprecated_commands::{DEPRECATED_WORKFLOW_COMMAND, DeprecatedCommands};
+pub use crate::deprecated_input::{DEPRECATED_INPUT_SUPPLIED, DeprecatedInput};
+pub use crate::duplicate_workflow_name::{DuplicateWorkflowName, WORKFLOW_NAME_USED_TWICE};
 pub use crate::empty_defaults::{DEFAULTS_WITHOUT_SETTING, EmptyDefaults};
 pub use crate::empty_job::{EmptyJob, JOB_WITHOUT_STEPS};
 pub use crate::empty_run::{EMPTY_RUN_SCRIPT, EmptyRun};
@@ -104,7 +133,9 @@ pub use crate::expression_reference::{
     ExpressionReference, INVALID_CONFIGURATION_VARIABLE_NAME, UNKNOWN_CONTEXT, UNKNOWN_FUNCTION,
     UNKNOWN_PROPERTY,
 };
-pub use crate::expression_syntax::{ExpressionSyntax, INVALID_EXPRESSION_SYNTAX};
+pub use crate::expression_syntax::{
+    EXPRESSION_EXCEEDS_MAXIMUM_LENGTH, ExpressionSyntax, INVALID_EXPRESSION_SYNTAX,
+};
 pub use crate::expression_type::{ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH};
 pub use crate::glob::{Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN};
 pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};
@@ -112,13 +143,25 @@ pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
     JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
 };
+pub use crate::job_timeout::{JOB_WITHOUT_TIMEOUT, JobTimeout};
+pub use crate::join_literal::{JOIN_OF_STRING_LITERAL, JoinLiteral};
+pub use crate::local_action_pre_hook::{LocalActionPreHook, PRE_HOOK_OF_LOCAL_ACTION_SKIPPED};
 pub use crate::matrix::{
     DUPLICATE_MATRIX_VALUE, EMPTY_MATRIX_EXCLUDE_ENTRY, EMPTY_MATRIX_INCLUDE_ENTRY,
     EMPTY_MATRIX_VECTOR, EXCLUDE_MATCHES_NO_COMBINATION, MATRIX_WITHOUT_VECTOR, Matrix,
     UNKNOWN_MATRIX_EXCLUDE_KEY,
 };
+pub use crate::missing_local_action::{
+    LOCAL_ACTION_BEFORE_CHECKOUT, LOCAL_ACTION_NOT_FOUND, MissingLocalAction,
+};
+pub use crate::missing_permissions::{JOB_WITHOUT_PERMISSIONS, MissingPermissions};
 pub use crate::misspelled_action_metadata_key::{
     KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
+};
+pub use crate::parallel_steps::{
+    BACKGROUND_INSIDE_PARALLEL_GROUP, NESTED_PARALLEL_GROUP, ParallelSteps,
+    REFERENCE_TO_RESERVED_STEP_ID, REFERENCE_TO_STEP_NOT_IN_BACKGROUND, REFERENCE_TO_UNKNOWN_STEP,
+    STEP_REFERENCES_ITSELF, WAIT_ALL_SET_TO_FALSE, WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
 };
 pub use crate::permissions::{INVALID_PERMISSION_LEVEL, Permissions, UNKNOWN_PERMISSION_SCOPE};
 pub use crate::required_input::{REQUIRED_INPUT_NOT_SUPPLIED, RequiredInput};
@@ -127,6 +170,7 @@ pub use crate::reusable_workflow_path::{
     ReusableWorkflowPath,
 };
 pub use crate::runner_label::{CONFLICTING_RUNNER_LABELS, INVALID_RUNNER_GROUP_NAME, RunnerLabel};
+pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
@@ -135,12 +179,20 @@ pub use crate::shellcheck_scripts::{
     ShellCheckScripts,
 };
 pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
+pub use crate::step_name_truncated_in_job_log::{
+    STEP_NAME_WIDER_THAN_JOB_LOG_LINE, StepNameTruncatedInJobLog,
+};
+pub use crate::swapped_starts_with_ends_with_arguments::{
+    LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, SwappedStartsWithEndsWithArguments,
+};
 pub use crate::syntax_check::SyntaxCheck;
 pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
 pub use crate::unpinned_reference::{
     ACTION_NOT_PINNED_TO_COMMIT, CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
     REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
 };
+pub use crate::unsound_ternary::{FALSY_MIDDLE_OPERAND, UnsoundTernary};
+pub use crate::vendor_lock_in::{REPOSITORY_URL_IN_USES, VendorLockIn};
 pub use crate::workflow_call::{
     CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS, INPUT_NOT_DECLARED_BY_WORKFLOW,
     REQUIRED_SECRET_NOT_SUPPLIED, REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED,
@@ -200,13 +252,35 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ActionInputId)?
         .with_rule(ActionOutputId)?
         .with_rule(ActionRuntime)?
-        .with_rule(MisspelledActionMetadataKey)
+        .with_rule(MisspelledActionMetadataKey)?
+        .with_rule(ParallelSteps)?
+        .with_rule(VendorLockIn)?
+        .with_rule(ContainerActionRunner)?
+        .with_rule(LocalActionPreHook)?
+        .with_rule(MissingLocalAction)?
+        .with_rule(ScriptInjection)?
+        .with_rule(MissingPermissions)?
+        .with_rule(DuplicateWorkflowName)?
+        .with_rule(JobTimeout)?
+        .with_rule(StepNameTruncatedInJobLog)?
+        .with_rule(CacheCallUnrestricted)?
+        .with_rule(DeprecatedInput)?
+        .with_rule(ContainerActionOverridePrecedence)?
+        .with_rule(SwappedStartsWithEndsWithArguments)?
+        .with_rule(JoinLiteral)?
+        .with_rule(UnsoundTernary)
 }
 
-// Go ships unpinned-reference disabled: upstream/actionlint docs/rules.md:1272.
+// Go ships these rules disabled at upstream/actionlint docs/rules.md:1272, :681, :1146 and :691.
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
-    Ok(RuleEnablement::every_rule_enabled().with_state(
-        RuleId::new(UnpinnedReference::METADATA.id)?,
-        RuleState::Disabled,
-    ))
+    [
+        UnpinnedReference::METADATA.id,
+        JobTimeout::METADATA.id,
+        StepNameTruncatedInJobLog::METADATA.id,
+        JoinLiteral::METADATA.id,
+    ]
+    .into_iter()
+    .try_fold(RuleEnablement::every_rule_enabled(), |enablement, rule| {
+        Ok(enablement.with_state(RuleId::new(rule)?, RuleState::Disabled))
+    })
 }

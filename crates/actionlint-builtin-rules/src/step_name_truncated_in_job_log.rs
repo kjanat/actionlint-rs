@@ -1,0 +1,51 @@
+use actionlint_diagnostic::Severity;
+use actionlint_rule_api::{Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Step};
+use actionlint_workflow_model::{Step as StepDeclaration, Templated};
+use unicode_width::UnicodeWidthStr;
+
+pub struct StepNameTruncatedInJobLog;
+
+pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode {
+    name: "step-name-wider-than-job-log-line",
+    default_severity: Severity::Information,
+};
+
+// The job log page shows about 73 columns of a step name in a 1012 px window, as measured for StepNameColumnsVisibleInJobLogWithoutTruncation at upstream/actionlint internal/checking/rules/conventions/step-name-truncated-in-job-log.go:15.
+const VISIBLE_STEP_NAME_COLUMNS: usize = 73;
+
+impl Rule for StepNameTruncatedInJobLog {
+    type Subject = Step;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "step-name-truncated-in-job-log",
+        description: "Report step names wider than the job log page shows on one line",
+        codes: &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project StepDeclaration,
+        _context: &RuleContext<'project, Step>,
+        report: &mut Reporter,
+    ) {
+        let Some(Templated::Literal(name)) = &subject.name else {
+            return;
+        };
+        let collapsed = name
+            .value
+            .split([' ', '\t', '\n', '\u{c}', '\r'])
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let columns = collapsed.width();
+        if columns > VISIBLE_STEP_NAME_COLUMNS {
+            report.report(
+                &STEP_NAME_WIDER_THAN_JOB_LOG_LINE,
+                name.span,
+                format!(
+                    "step name is {columns} columns wide, and the job log page ends names wider than {VISIBLE_STEP_NAME_COLUMNS} columns with an ellipsis; shorten the name"
+                ),
+            );
+        }
+    }
+}

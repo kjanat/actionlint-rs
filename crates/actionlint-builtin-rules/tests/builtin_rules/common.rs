@@ -2,7 +2,8 @@ use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, RepositoryFileMode, StepReference, UsesCaller, UsesResolution,
+    ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, StepReference,
+    UnavailableReference, UsesCaller, UsesResolution,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +116,26 @@ impl ProjectFixture {
         for location in locations {
             self.builder
                 .resolve_uses(location, UsesResolution::ReusableWorkflow(workflow))
+                .unwrap();
+        }
+    }
+
+    pub fn record_nothing_found(&mut self, uses: &str) {
+        let locations: Vec<_> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.specification.text.value == uses)
+            .map(|site| site.location)
+            .collect();
+        assert!(!locations.is_empty(), "no uses site {uses}");
+        for location in locations {
+            self.builder
+                .record_unavailable_reference(UnavailableReference {
+                    location,
+                    reference: uses.to_owned(),
+                    reason: ReferenceUnavailability::NothingFoundAtReference,
+                })
                 .unwrap();
         }
     }

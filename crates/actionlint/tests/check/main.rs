@@ -26,10 +26,12 @@ impl GitRepository for OutsideGit {
 }
 
 const WORKFLOW: &str = "on: push
+permissions: {}
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: ./actions/setup
         with:
           undeclared: value
@@ -121,11 +123,18 @@ fn no_paths_check_the_current_directory() {
     .unwrap();
     assert_eq!(
         findings(&checked),
-        [finding(
-            ".github/workflows/ci.yml",
-            "shell-name",
-            "unknown-shell-name"
-        )]
+        [
+            finding(
+                ".github/workflows/ci.yml",
+                "missing-local-action",
+                "local-action-not-found"
+            ),
+            finding(
+                ".github/workflows/ci.yml",
+                "shell-name",
+                "unknown-shell-name"
+            ),
+        ]
     );
 }
 
@@ -250,7 +259,7 @@ fn check_errors_describe_their_cause() {
 fn check_applies_the_suppression_policy() {
     let file_system = InMemoryFileSystem::new().with_file(
         "policy/.github/workflows/ci.yml",
-        "on: push\njobs:\n  my.job: # ignore[job-id] -- kept for the deployment dashboard\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo # ignore[shell-name]\n",
+        "on: push\npermissions: {}\njobs:\n  my.job: # ignore[job-id] -- kept for the deployment dashboard\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo # ignore[shell-name]\n",
     );
     let checked = check_paths(
         &file_system,
@@ -274,8 +283,8 @@ fn check_applies_the_suppression_policy() {
 #[test]
 fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
     let file_system = InMemoryFileSystem::new()
-        .with_file("clean/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
-        .with_file("warning/.github/workflows/ci.yml", "on:\n  push:\n    types: [created]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
+        .with_file("clean/.github/workflows/ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
+        .with_file("warning/.github/workflows/ci.yml", "on:\n  push:\n    types: [created]\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
     let clean = check_paths(
         &file_system,
         &OutsideGit,

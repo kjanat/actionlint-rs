@@ -7,6 +7,7 @@ mod runner_knowledge;
 mod semantic_facts;
 mod static_conditions;
 mod step_sites;
+mod taint;
 
 pub use crate::expression_occurrences::{
     ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
@@ -25,3 +26,7 @@ pub use crate::semantic_facts::{
 };
 pub use crate::static_conditions::{StaticCondition, static_condition};
 pub use crate::step_sites::{StepPosition, StepSite, steps_of_sequence_owner};
+pub use crate::taint::{
+    TaintSource, TaintedValue, ValueShape, tainted_values_in_rendered_text,
+    tainted_values_reaching_result,
+};

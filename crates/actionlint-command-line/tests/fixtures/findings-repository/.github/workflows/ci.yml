@@ -12,3 +12,4 @@ jobs:
           versoin: "1"
       - run: echo done
         shell: fish
+permissions: {}

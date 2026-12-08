@@ -1,6 +1,6 @@
 use actionlint_semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, RunnerKnowledge,
-    SemanticFacts, StepPosition, StepSite, WorkspaceCheckout,
+    RunnerOperatingSystem, SemanticFacts, StepPosition, StepSite, WorkspaceCheckout,
 };
 
 use crate::context::{Scope, ScopeOwner};
@@ -8,6 +8,7 @@ use crate::context::{Scope, ScopeOwner};
 #[derive(Debug, Clone, PartialEq)]
 pub struct StepSettings<'project> {
     pub runner: RunnerKnowledge,
+    pub operating_system: RunnerOperatingSystem,
     pub shell: EffectiveShell<'project>,
     pub working_directory: EffectiveWorkingDirectory<'project>,
     pub environment: InheritedEnvironment<'project>,
@@ -33,6 +34,7 @@ pub(crate) fn step_settings<'project>(
 ) -> StepSettings<'project> {
     StepSettings {
         runner: facts.runner_of_steps(site.document, site.owner),
+        operating_system: facts.runner_operating_system_of_steps(site.document, site.owner),
         shell: facts.effective_shell(site),
         working_directory: facts.effective_working_directory(site),
         environment: facts.inherited_environment(site),

@@ -1,0 +1,280 @@
+use actionlint_diagnostic::Severity;
+use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_workflow_model::{
+    Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
+    StepSequenceItem, WaitAllValue,
+};
+
+pub struct ParallelSteps;
+
+pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
+    name: "background-inside-parallel-group",
+    default_severity: Severity::Error,
+};
+
+pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
+    name: "wait-or-cancel-inside-parallel-group",
+    default_severity: Severity::Error,
+};
+
+pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
+    name: "nested-parallel-group",
+    default_severity: Severity::Error,
+};
+
+pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
+    name: "wait-all-set-to-false",
+    default_severity: Severity::Error,
+};
+
+pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
+    name: "reference-to-reserved-step-id",
+    default_severity: Severity::Error,
+};
+
+pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
+    name: "step-references-itself",
+    default_severity: Severity::Error,
+};
+
+pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
+    name: "reference-to-unknown-step",
+    default_severity: Severity::Error,
+};
+
+pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode {
+    name: "reference-to-step-not-in-background",
+    default_severity: Severity::Warning,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReferenceKind {
+    Wait,
+    Cancel,
+}
+
+impl ReferenceKind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Wait => "wait",
+            Self::Cancel => "cancel",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Execution {
+    InBackground,
+    InSequence,
+}
+
+struct EarlierStep<'project> {
+    id: &'project str,
+    execution: Execution,
+}
+
+impl Rule for ParallelSteps {
+    type Subject = Job;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "parallel-steps",
+        description: "Validate background steps, their wait and cancel references, and parallel step groups",
+        codes: &[
+            &BACKGROUND_INSIDE_PARALLEL_GROUP,
+            &WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
+            &NESTED_PARALLEL_GROUP,
+            &WAIT_ALL_SET_TO_FALSE,
+            &REFERENCE_TO_RESERVED_STEP_ID,
+            &STEP_REFERENCES_ITSELF,
+            &REFERENCE_TO_UNKNOWN_STEP,
+            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
+        ],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project JobDeclaration,
+        _context: &RuleContext<'project, Job>,
+        report: &mut Reporter,
+    ) {
+        let JobKind::StepRunning(job) = &subject.kind else {
+            return;
+        };
+        let Some(steps) = &job.steps else {
+            return;
+        };
+        check_sequence(&steps.items, report);
+    }
+}
+
+fn check_sequence(items: &[StepSequenceItem], report: &mut Reporter) {
+    let mut earlier: Vec<EarlierStep<'_>> = Vec::new();
+    for item in items {
+        match item {
+            StepSequenceItem::Step(step) => {
+                check_step_references(step, &earlier, report);
+                if let Some(id) = &step.id {
+                    earlier.push(EarlierStep {
+                        id: &id.value,
+                        execution: execution_of(step),
+                    });
+                }
+            }
+            StepSequenceItem::Parallel(group) => check_group(group, report),
+        }
+    }
+}
+
+fn execution_of(step: &Step) -> Execution {
+    let background = match &step.execution {
+        StepExecution::RunScript(run) => run.background.as_ref(),
+        StepExecution::UsesAction(uses) => uses.background.as_ref(),
+        StepExecution::WaitForBackgroundSteps(_)
+        | StepExecution::WaitForAllBackgroundSteps(_)
+        | StepExecution::CancelBackgroundStep(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => None,
+    };
+    if background.is_some_and(|background| background.value) {
+        Execution::InBackground
+    } else {
+        Execution::InSequence
+    }
+}
+
+fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut Reporter) {
+    match &step.execution {
+        StepExecution::WaitForBackgroundSteps(wait) => {
+            for target in &wait.step_ids {
+                check_reference(ReferenceKind::Wait, target, step, earlier, report);
+            }
+        }
+        StepExecution::CancelBackgroundStep(cancel) => {
+            if let Some(target) = &cancel.step_id {
+                check_reference(ReferenceKind::Cancel, target, step, earlier, report);
+            }
+        }
+        StepExecution::WaitForAllBackgroundSteps(wait_all) => {
+            // The workflow parser rejects false at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:293.
+            if let Some(value) = &wait_all.value
+                && value.value == WaitAllValue::Boolean(false)
+            {
+                report.report(
+                    &WAIT_ALL_SET_TO_FALSE,
+                    value.span,
+                    "wait-all is false, and GitHub Actions accepts only true or an empty value",
+                );
+            }
+        }
+        StepExecution::RunScript(_)
+        | StepExecution::UsesAction(_)
+        | StepExecution::Ambiguous(_)
+        | StepExecution::Undetermined => {}
+    }
+}
+
+// The order of these checks follows validateTargetStepId at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:299.
+fn check_reference(
+    kind: ReferenceKind,
+    target: &Spanned<String>,
+    step: &Step,
+    earlier: &[EarlierStep<'_>],
+    report: &mut Reporter,
+) {
+    let key = kind.key();
+    let name = &target.value;
+    if name.starts_with("__") {
+        report.report(
+            &REFERENCE_TO_RESERVED_STEP_ID,
+            target.span,
+            format!(
+                "{key} refers to \"{name}\", and GitHub Actions reserves step IDs that start with \"__\""
+            ),
+        );
+        return;
+    }
+    if step
+        .id
+        .as_ref()
+        .is_some_and(|own| own.value.eq_ignore_ascii_case(name))
+    {
+        report.report(
+            &STEP_REFERENCES_ITSELF,
+            target.span,
+            format!("{key} refers to its own step \"{name}\", and GitHub Actions rejects that"),
+        );
+        return;
+    }
+    match earlier.iter().rev().find(|earlier| earlier.id == name) {
+        None => report.report(
+            &REFERENCE_TO_UNKNOWN_STEP,
+            target.span,
+            format!(
+                "{key} refers to \"{name}\", and no earlier step of this step list has that ID; GitHub Actions rejects the workflow"
+            ),
+        ),
+        // The runner ignores a target without a background task at upstream/actions-runner src/Runner.Worker/BackgroundStepCoordinator.cs:310.
+        Some(EarlierStep {
+            execution: Execution::InSequence,
+            ..
+        }) => report.report(
+            &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
+            target.span,
+            format!(
+                "{key} refers to step \"{name}\", which does not run in the background, so the runner has nothing to {key}; set background: true on that step"
+            ),
+        ),
+        Some(EarlierStep {
+            execution: Execution::InBackground,
+            ..
+        }) => {}
+    }
+}
+
+// The workflow parser rejects these children at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:194.
+fn check_group(group: &ParallelGroup, report: &mut Reporter) {
+    for child in &group.steps {
+        let step = match child {
+            StepSequenceItem::Step(step) => step,
+            StepSequenceItem::Parallel(nested) => {
+                report.report(
+                    &NESTED_PARALLEL_GROUP,
+                    nested.span,
+                    "a parallel group is nested in another parallel group, and GitHub Actions rejects nested groups",
+                );
+                check_group(nested, report);
+                continue;
+            }
+        };
+        let background = match &step.execution {
+            StepExecution::RunScript(run) => run.background.as_ref(),
+            StepExecution::UsesAction(uses) => uses.background.as_ref(),
+            StepExecution::WaitForBackgroundSteps(_)
+            | StepExecution::WaitForAllBackgroundSteps(_)
+            | StepExecution::CancelBackgroundStep(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => None,
+        };
+        if let Some(background) = background {
+            report.report(
+                &BACKGROUND_INSIDE_PARALLEL_GROUP,
+                background.span,
+                "a step in a parallel group sets background, and GitHub Actions rejects it; the steps of a parallel group already run in the background",
+            );
+        }
+        let key = match &step.execution {
+            StepExecution::WaitForBackgroundSteps(_) => "wait",
+            StepExecution::WaitForAllBackgroundSteps(_) => "wait-all",
+            StepExecution::CancelBackgroundStep(_) => "cancel",
+            StepExecution::RunScript(_)
+            | StepExecution::UsesAction(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => continue,
+        };
+        report.report(
+            &WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
+            step.span,
+            format!("a {key} step is inside a parallel group, and GitHub Actions rejects it"),
+        );
+    }
+}

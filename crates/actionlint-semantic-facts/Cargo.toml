@@ -15,6 +15,7 @@ actionlint-expression-semantics.workspace        = true
 actionlint-expression-syntax.workspace           = true
 actionlint-github-runner-compatibility.workspace = true
 actionlint-project-model.workspace               = true
+actionlint-source-text.workspace                 = true
 actionlint-workflow-model.workspace              = true
 
 [dev-dependencies]

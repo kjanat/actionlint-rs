@@ -12,7 +12,8 @@ use crate::expression_occurrences::{
 };
 use crate::inherited_environment::InheritedEnvironment;
 use crate::runner_knowledge::{
-    RunnerHosting, RunnerKnowledge, RunnerPlatform, runner_knowledge_of_job,
+    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, runner_knowledge_of_job,
+    runner_operating_system_of_job,
 };
 use crate::static_conditions::{StaticCondition, static_condition};
 use crate::step_sites::{StepPosition, StepSite, index_step_sites};
@@ -123,6 +124,38 @@ impl<'project> SemanticFacts<'project> {
         owner: StepSequenceOwner<'_>,
     ) -> RunnerKnowledge {
         self.runner_of_steps_within(document, owner, COMPOSITE_CALLER_DEPTH_LIMIT)
+    }
+
+    pub fn runner_operating_system_of_steps(
+        &self,
+        document: &ProjectDocument,
+        owner: StepSequenceOwner<'_>,
+    ) -> RunnerOperatingSystem {
+        self.runner_operating_system_within(document, owner, COMPOSITE_CALLER_DEPTH_LIMIT)
+    }
+
+    fn runner_operating_system_within(
+        &self,
+        document: &ProjectDocument,
+        owner: StepSequenceOwner<'_>,
+        remaining_depth: usize,
+    ) -> RunnerOperatingSystem {
+        match owner {
+            StepSequenceOwner::Job { job, .. } => runner_operating_system_of_job(job),
+            StepSequenceOwner::CompositeAction { .. } => {
+                match (
+                    self.composite_caller(document),
+                    remaining_depth.checked_sub(1),
+                ) {
+                    (Some(caller), Some(remaining_depth)) => self.runner_operating_system_within(
+                        caller.document,
+                        caller.owner,
+                        remaining_depth,
+                    ),
+                    _ => RunnerOperatingSystem::Undetermined,
+                }
+            }
+        }
     }
 
     fn runner_of_steps_within(

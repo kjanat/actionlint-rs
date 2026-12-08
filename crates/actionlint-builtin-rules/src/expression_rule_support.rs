@@ -1,4 +1,5 @@
 use actionlint_expression_semantics::{ContextName, ExpressionProblem};
+use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_source_text::Span;
 use actionlint_workflow_model::EmbeddedExpression;
@@ -36,4 +37,48 @@ pub(crate) fn character_name(character: char) -> String {
     } else {
         format!("U+{:04X}", u32::from(character))
     }
+}
+
+pub(crate) fn subexpressions(expression: &Expression) -> Vec<&Expression> {
+    let mut pending = vec![expression];
+    let mut visited = Vec::new();
+    while let Some(next) = pending.pop() {
+        visited.push(next);
+        pending.extend(next.children().into_iter().rev());
+    }
+    visited
+}
+
+fn literal_truthiness(expression: &Expression) -> Option<bool> {
+    match &expression.kind {
+        ExpressionKind::NullLiteral => Some(false),
+        ExpressionKind::BooleanLiteral(value) => Some(*value),
+        ExpressionKind::IntegerLiteral(value) => Some(*value != 0),
+        ExpressionKind::FloatLiteral(value) => Some(*value != 0.0 && !value.is_nan()),
+        ExpressionKind::StringLiteral(text) => Some(!text.is_empty()),
+        ExpressionKind::Grouping { inner } => literal_truthiness(inner),
+        _ => None,
+    }
+}
+
+// The runner skips operands after a deciding operand at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/And.cs:41 and Or.cs:41.
+pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expression> {
+    let mut pending = vec![expression];
+    let mut visited = Vec::new();
+    while let Some(next) = pending.pop() {
+        visited.push(next);
+        let children = match &next.kind {
+            ExpressionKind::LogicalChain { operator, operands } => {
+                let deciding = matches!(operator, LogicalOperator::Or);
+                let evaluated = operands
+                    .iter()
+                    .position(|operand| literal_truthiness(operand) == Some(deciding))
+                    .map_or(operands.len(), |index| index + 1);
+                operands.iter().take(evaluated).collect()
+            }
+            _ => next.children(),
+        };
+        pending.extend(children.into_iter().rev());
+    }
+    visited
 }

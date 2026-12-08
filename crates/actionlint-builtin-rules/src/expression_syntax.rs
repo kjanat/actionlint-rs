@@ -2,6 +2,7 @@ use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{character_name, source_span};
 
@@ -12,13 +13,24 @@ pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode {
+    name: "expression-exceeds-maximum-length",
+    default_severity: Severity::Error,
+};
+
+// The runner rejects longer expressions at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:443, with the limit at src/Sdk/Expressions/ExpressionConstants.cs:32.
+const MAXIMUM_EXPRESSION_LENGTH: usize = 21000;
+
 impl Rule for ExpressionSyntax {
     type Subject = Expression;
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "expression-syntax",
         description: "Report expressions that the runner cannot parse",
-        codes: &[&INVALID_EXPRESSION_SYNTAX],
+        codes: &[
+            &INVALID_EXPRESSION_SYNTAX,
+            &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
+        ],
     };
 
     fn check<'project>(
@@ -34,7 +46,75 @@ impl Rule for ExpressionSyntax {
                 syntax_error_message(error),
             );
         }
+        check_length(subject, report);
     }
+}
+
+fn runner_length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
+    let expression = subject.expression;
+    let own_length = runner_length(expression.text.trim());
+    if own_length > MAXIMUM_EXPRESSION_LENGTH {
+        report.report(
+            &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
+            expression.delimited_span,
+            format!(
+                "the expression is {own_length} characters long, and the runner rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
+            ),
+        );
+        return;
+    }
+    let Some(text) = subject.enclosing_text else {
+        return;
+    };
+    let first_expression = text.segments.iter().find_map(|segment| match segment {
+        InterpolatedSegment::Expression(first) => Some(first),
+        InterpolatedSegment::Text(_) => None,
+    });
+    if !first_expression.is_some_and(|first| std::ptr::eq(first, expression)) {
+        return;
+    }
+    let format_length = format_call_length(text);
+    if format_length > MAXIMUM_EXPRESSION_LENGTH {
+        report.report(
+            &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
+            text.span,
+            format!(
+                "the runner turns this text into a format() expression of {format_length} characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}; move the text into a file or an environment variable"
+            ),
+        );
+    }
+}
+
+// The runner builds the format() call at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs:599 and validates it at line 621.
+fn format_call_length(text: &InterpolatedText) -> usize {
+    let mut format = String::new();
+    let mut arguments = String::new();
+    let mut argument_index = 0_usize;
+    for segment in &text.segments {
+        match segment {
+            InterpolatedSegment::Text(literal) => {
+                for character in literal.value.chars() {
+                    match character {
+                        '\'' => format.push_str("''"),
+                        '{' => format.push_str("{{"),
+                        '}' => format.push_str("}}"),
+                        other => format.push(other),
+                    }
+                }
+            }
+            InterpolatedSegment::Expression(expression) => {
+                format.push_str(&format!("{{{argument_index}}}"));
+                argument_index += 1;
+                arguments.push_str(", ");
+                arguments.push_str(expression.text.trim());
+            }
+        }
+    }
+    runner_length(&format!("format('{format}'{arguments})"))
 }
 
 fn input_name(input: UnexpectedInput) -> String {
