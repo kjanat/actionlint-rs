@@ -1,0 +1,11 @@
+name: probe job container empty string
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    container: ''
+    steps:
+      - run: echo ran
