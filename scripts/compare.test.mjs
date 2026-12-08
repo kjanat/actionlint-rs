@@ -33,10 +33,13 @@ test('shared diagnostics match while raw API envelope remains incompatible', () 
 });
 
 for (
-	const [field, value] of [['message', 'different'], ['filepath', 'other.yml'], ['line', 9], ['column', 8], [
-		'kind',
-		'other',
-	]]
+	const [field, value] of [
+		['message', 'different'],
+		['filepath', 'other.yml'],
+		['line', 9],
+		['column', 8],
+		['kind', 'other'],
+	]
 ) {
 	test(`a changed diagnostic ${field} is a mismatch`, () => {
 		assert.equal(compareResults(output('go'), output('rust', [{ ...diagnostic, [field]: value }])).compatible, false);

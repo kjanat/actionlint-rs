@@ -117,10 +117,12 @@ export function discoverCorpus(referenceRoot) {
 		const projectWorkflow = /^(?:projects|find_project)\/.*\/(?:workflows|reusable)\/.*\.ya?ml$/i.test(name);
 		const githubWorkflow = /(?:^|\/)\.github\/(?:workflows|reusable)\/.*\.ya?ml$/i.test(name);
 		if (directWorkflow || projectWorkflow || githubWorkflow) workflowFiles.push(path);
-		else {excludedYaml.push({
+		else {
+			excludedYaml.push({
 				path: `testdata/${name}`,
 				reason: 'Outside known workflow input directories (includes action metadata/configuration)',
-			});}
+			});
+		}
 	}
 	return {
 		testdataFileCount: allFiles.length,

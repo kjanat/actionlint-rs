@@ -1,13 +1,2 @@
 allowBuilds:
-  dprint: true
-minimumReleaseAgeExclude:
-  - '@tombi-toml/cli-darwin-arm64@1.5.3'
-  - '@tombi-toml/cli-darwin-x64@1.5.3'
-  - '@tombi-toml/cli-linux-arm64-musl@1.5.3'
-  - '@tombi-toml/cli-linux-arm64@1.5.3'
-  - '@tombi-toml/cli-linux-x64-musl@1.5.3'
-  - '@tombi-toml/cli-linux-x64@1.5.3'
-  - '@tombi-toml/cli-sunos-x64@1.5.3'
-  - '@tombi-toml/cli-win32-arm64@1.5.3'
-  - '@tombi-toml/cli-win32-x64@1.5.3'
-  - tombi@1.5.3
+  '@kprint/kprint': true
