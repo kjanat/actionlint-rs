@@ -3,6 +3,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
+use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_diagnostic::Severity;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_yaml_syntax::{
@@ -651,7 +652,7 @@ struct Corpus {
 fn collect_corpus() -> Corpus {
     let crate_directory = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workspace_root = crate_directory.join("../..");
-    let go_checkout = workspace_root.join("../actionlint");
+    let go_checkout = upstream_checkouts::actionlint();
     let go_checkout_present = go_checkout.is_dir();
     let mut roots = vec![
         workspace_root.join(".github"),
@@ -675,9 +676,7 @@ fn collect_corpus() -> Corpus {
 fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
     let corpus = collect_corpus();
     if !corpus.go_checkout_present {
-        println!(
-            "Go checkout /home/kjanat/projects/actionlint is absent; testing local files only"
-        );
+        println!("Go checkout upstream/actionlint is absent; testing local files only");
     }
     assert!(
         !corpus.files.is_empty(),

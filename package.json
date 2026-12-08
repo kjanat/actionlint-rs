@@ -11,6 +11,7 @@
 		"site": "node scripts/build-site.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs",
+		"test:renovate": "node --test scripts/renovate-upstream-pins.test.mjs",
 		"test:site": "node --test tests/site.test.mjs",
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},

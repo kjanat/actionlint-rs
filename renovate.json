@@ -2,5 +2,40 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
 		"config:recommended"
+	],
+	"customManagers": [
+		{
+			"customType": "regex",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"url\\s*=\\s*\"https://github\\.com/kjanat/actionlint\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
+			],
+			"currentValueTemplate": "master",
+			"depNameTemplate": "kjanat/actionlint",
+			"packageNameTemplate": "https://github.com/kjanat/actionlint",
+			"datasourceTemplate": "git-refs"
+		},
+		{
+			"customType": "regex",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"url\\s*=\\s*\"https://github\\.com/actions/languageservices\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
+			],
+			"currentValueTemplate": "main",
+			"depNameTemplate": "actions/languageservices",
+			"packageNameTemplate": "https://github.com/actions/languageservices",
+			"datasourceTemplate": "git-refs"
+		},
+		{
+			"customType": "regex",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"url\\s*=\\s*\"https://github\\.com/actions/runner\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
+			],
+			"currentValueTemplate": "main",
+			"depNameTemplate": "actions/runner",
+			"packageNameTemplate": "https://github.com/actions/runner",
+			"datasourceTemplate": "git-refs"
+		}
 	]
 }

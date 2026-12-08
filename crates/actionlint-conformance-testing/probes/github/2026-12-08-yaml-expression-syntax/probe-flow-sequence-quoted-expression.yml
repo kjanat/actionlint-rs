@@ -1,0 +1,13 @@
+name: probe flow sequence with a quoted expression
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        value: ["${{ github.run_attempt }}"]
+    steps:
+      - run: echo "${{ toJSON(matrix) }}"

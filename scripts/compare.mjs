@@ -185,7 +185,7 @@ function markdownReport(report) {
 
 export function parseOptions(argv) {
 	const options = {
-		reference: resolve(root, '../actionlint'),
+		reference: resolve(root, 'upstream/actionlint'),
 		corpus: false,
 		strict: false,
 		build: true,

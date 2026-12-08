@@ -1,0 +1,11 @@
+name: probe plain scalar with colon space inside an expression string
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    if: ${{ 'b: c' == 'b: c' }}
+    steps:
+      - run: echo ran

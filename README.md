@@ -7,7 +7,7 @@ Today the code checks `${{ }}` expressions in one workflow file: syntax, context
 ## Build and test
 
 ```sh
-mise install
+mise bootstrap
 pnpm install
 mise run check
 ```
@@ -43,7 +43,7 @@ console.log(result.diagnostics, result.coverage);
 
 ## Compare with the Go implementation
 
-The comparison needs Go and a checkout of [kjanat/actionlint](https://github.com/kjanat/actionlint) at `../actionlint`.
+The comparison needs Go and the checkout of [kjanat/actionlint](https://github.com/kjanat/actionlint) at `upstream/actionlint`.
 
 ```sh
 node scripts/compare.mjs --strict

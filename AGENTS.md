@@ -6,11 +6,11 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 
 ## The Go implementation
 
-`../actionlint` is the Go implementation. Use it as a source of GitHub behaviour.
+`upstream/` holds three pinned checkouts that `mise bootstrap` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices` and `actions-runner`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
 
 - Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`, a cited `actions/runner` source line, a hosted probe, or an issue with measured output. Port the evidence with it as test data.
 - Design structure from PLAN.md: document kinds, parsing flow, model shapes, rule declaration, registration, applicability, suppression and the plugin protocol.
-- For a behaviour question, find what GitHub does. Read `../actionlint` for the answer before you rely on recall.
+- For a behaviour question, find what GitHub does. Read `upstream/` for the answer before you rely on recall.
 
 ## Model invariants
 
@@ -37,7 +37,7 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 
 ## Commands
 
-`mise install` provides Rust, Node.js, pnpm and the wasm-bindgen CLI. `pnpm install` provides kprint.
+`mise bootstrap` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. `pnpm install` provides kprint.
 
 | Command            | What it does                                                        |
 | ------------------ | ------------------------------------------------------------------- |

@@ -16,6 +16,23 @@ wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
+[bootstrap.repos]
+"upstream/actionlint"               = {
+  url    = "https://github.com/kjanat/actionlint.git",
+  ref    = "49769405999e5ee94e275e0a9659bec14ff0119a",
+  filter = "blob:none"
+}
+"upstream/actions-languageservices" = {
+  url    = "https://github.com/actions/languageservices.git",
+  ref    = "4043eda158e16579cc5fb1b0b07a4bce2a76f0b5",
+  filter = "blob:none"
+}
+"upstream/actions-runner"           = {
+  url    = "https://github.com/actions/runner.git",
+  ref    = "759385a3510197a58b5c08dc1f373b74b9f4643b",
+  filter = "blob:none"
+}
+
 [tasks.format]
 alias = ["fmt", "f"]
 run   = "kprint fmt"
@@ -44,6 +61,7 @@ run = [
   "pnpm run test:site",
   "pnpm run test:harness",
   "pnpm run test:layers",
+  "pnpm run test:renovate",
 ]
 
 [tasks.check]
