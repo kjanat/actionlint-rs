@@ -1,4 +1,4 @@
-use actionlint_project_model::{Action, UsesLocation, UsesResolution};
+use actionlint_project_model::Action;
 use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{
     Step, StepExecution, StepInputs, Templated, UsesActionStep, UsesSpecification,
@@ -6,6 +6,7 @@ use actionlint_workflow_model::{
 
 use crate::context::Resolution;
 use crate::subject::{Occurrence, Subject};
+use crate::subjects::call_sites::action_callee;
 use crate::subjects::step_context::{
     PrecedingSteps, StepSettings, preceding_steps, step_scope, step_settings,
 };
@@ -39,19 +40,7 @@ impl Subject for StepWith {
                 };
                 let inputs = uses_step.inputs.as_ref()?;
                 let uses = uses_step.uses.as_ref()?;
-                let resolution = project.uses_resolution(UsesLocation {
-                    document: site.document.id(),
-                    span: uses.text.span,
-                });
-                let callee = match resolution {
-                    Some(UsesResolution::Action(action)) => project
-                        .action(action)
-                        .map_or(Resolution::Unresolved, Resolution::Resolved),
-                    Some(UsesResolution::DependsOnCallerCheckout) => {
-                        Resolution::DependsOnCallerCheckout
-                    }
-                    Some(UsesResolution::ReusableWorkflow(_)) | None => Resolution::Unresolved,
-                };
+                let callee = action_callee(project, site.document, uses);
                 Some(Occurrence {
                     view: StepWithView {
                         step: site.step,

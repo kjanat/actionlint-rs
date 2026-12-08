@@ -1,6 +1,9 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
+    UnavailableReference, UsesLocation,
+};
 use actionlint_rule_api::{
     DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata, RuleSet,
 };
@@ -103,5 +106,81 @@ fn the_report_orders_rule_diagnostics_by_source_and_message() {
             rule: actionlint_diagnostic::RuleId::new("reports-files").unwrap(),
             code: "undeclared",
         }]
+    );
+}
+
+#[test]
+fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make_the_report_incomplete()
+ {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "caller.yml",
+            "on: push\njobs:\n  call:\n    uses: octo/missing/.github/workflows/w.yml@v1\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/offline@v1\n      - uses: octo/broken@v1\n      - uses: example.com/octo/act@v1\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    builder
+        .add_remote_document(
+            "github.com/octo/act/action.yml@v1",
+            "",
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let reasons = [
+        ReferenceUnavailability::NothingFoundAtReference,
+        ReferenceUnavailability::NotCachedWhileOffline,
+        ReferenceUnavailability::RetrievalFailed {
+            detail: "the server answered with status 503".to_owned(),
+        },
+        ReferenceUnavailability::HostNotSupported,
+    ];
+    let sites: Vec<(UsesLocation, String)> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| (site.location, site.specification.text.value.clone()))
+        .collect();
+    let repeated = (
+        sites[0].0,
+        sites[0].1.clone(),
+        ReferenceUnavailability::NothingFoundAtReference,
+    );
+    for ((location, reference), reason) in sites.into_iter().zip(reasons) {
+        builder
+            .record_unavailable_reference(UnavailableReference {
+                location,
+                reference,
+                reason,
+            })
+            .unwrap();
+    }
+    builder
+        .record_unavailable_reference(UnavailableReference {
+            location: repeated.0,
+            reference: repeated.1,
+            reason: repeated.2,
+        })
+        .unwrap();
+    let project = builder.build();
+    assert_eq!(project.unavailable_references().len(), 5);
+    let rules = RuleSet::new().with_rule(ReportsFilesBackwards).unwrap();
+    let report = analyze(&project, &rules);
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.origin().source.index() == 0)
+    );
+    assert_eq!(report.diagnostics.len(), 2);
+    assert_eq!(
+        report.completeness.reasons_for_incompleteness(),
+        [
+            "\"octo/offline@v1\" names no action or workflow file at its ref, so its contract is unknown",
+            "\"octo/broken@v1\" is not in the cache and the check runs offline, so its contract is unknown",
+            "\"example.com/octo/act@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
+            "\"octo/missing/.github/workflows/w.yml@v1\" names a host other than github.com, so its contract is unknown",
+        ]
     );
 }

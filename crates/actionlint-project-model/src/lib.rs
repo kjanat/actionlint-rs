@@ -3,14 +3,17 @@ mod documents;
 mod project;
 mod repository_files;
 mod step_sequences;
+mod unavailable_references;
 mod uses_sites;
 
 pub use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::documents::{
-    DocumentId, DocumentProblems, DocumentRole, ProjectDocument, StepReference,
+    DocumentId, DocumentOrigin, DocumentProblems, DocumentRole, JobReference, ProjectDocument,
+    StepReference,
 };
 pub use crate::project::{Project, ProjectBuilder, ProjectBuilderError};
 pub use crate::repository_files::RepositoryFileMode;
 pub use crate::step_sequences::{step_sequences_of, steps_in_sequence};
+pub use crate::unavailable_references::{ReferenceUnavailability, UnavailableReference};
 pub use crate::uses_sites::{UsesCaller, UsesLocation, UsesResolution, UsesSite};
 pub use actionlint_workflow_lowering::DocumentKind;

@@ -90,6 +90,7 @@ impl<'project> SemanticFacts<'project> {
         match document.role() {
             DocumentRole::ActionReferencedByUses { caller } => self.step_site(caller),
             DocumentRole::WorkflowInWorkflowsDirectory
+            | DocumentRole::ReusableWorkflowReferencedByUses { .. }
             | DocumentRole::ActionManifestByFileName
             | DocumentRole::DeclaredByCaller(_) => None,
         }

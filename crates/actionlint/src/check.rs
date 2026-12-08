@@ -5,10 +5,16 @@ use std::path::{Path, PathBuf};
 use actionlint_analysis_engine::{AnalysisReport, analyze};
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::Severity;
-use actionlint_host_interfaces::{FileSystem, FileSystemEntryKind, GitRepository};
+use actionlint_host_interfaces::{
+    FileSystem, FileSystemEntryKind, GitHubRawFiles, GitRepository, NativeHttpClient,
+    RemoteRepositoryFiles, SystemClock, github_token_from_environment,
+};
 use actionlint_project_discovery::{DiscoveryError, discover_directory, discover_files};
 use actionlint_project_model::Project;
-use actionlint_reference_resolution::{ResolutionError, resolve_local_references};
+use actionlint_reference_resolution::{
+    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
+    RemoteFileCachePolicy, ResolutionError, resolve_references,
+};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::InvalidRuleDeclaration;
 
@@ -50,9 +56,32 @@ impl Error for CheckError {}
 
 const CURRENT_DIRECTORY: &str = ".";
 
+pub type GitHubRemoteFiles =
+    CachedRemoteRepositoryFiles<GitHubRawFiles<NativeHttpClient>, SystemClock>;
+
+pub fn github_remote_files(
+    network_access: NetworkAccess,
+    cache_directory: &Path,
+    read_environment_variable: impl Fn(&str) -> Option<String>,
+) -> GitHubRemoteFiles {
+    CachedRemoteRepositoryFiles::new(
+        GitHubRawFiles::new(
+            NativeHttpClient::new(),
+            github_token_from_environment(read_environment_variable),
+        ),
+        SystemClock,
+        cache_directory,
+        RemoteFileCachePolicy {
+            network_access,
+            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
+        },
+    )
+}
+
 pub fn check_paths(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
+    remote: &dyn RemoteRepositoryFiles,
     paths: &[PathBuf],
 ) -> Result<Vec<CheckedProject>, CheckError> {
     let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
@@ -85,7 +114,7 @@ pub fn check_paths(
         .into_iter()
         .map(|project| {
             let project =
-                resolve_local_references(project, file_system).map_err(CheckError::Resolution)?;
+                resolve_references(project, file_system, remote).map_err(CheckError::Resolution)?;
             let analysis = analyze(&project, &rules);
             Ok(CheckedProject { project, analysis })
         })

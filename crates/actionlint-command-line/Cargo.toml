@@ -20,4 +20,6 @@ actionlint.workspace = true
 fujo.workspace       = true
 
 [dev-dependencies]
-serde_json.workspace = true
+actionlint-host-interfaces.workspace      = true
+actionlint-reference-resolution.workspace = true
+serde_json.workspace                      = true

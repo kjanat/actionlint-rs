@@ -1,11 +1,14 @@
+use std::env;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use actionlint::{
-    CheckVerdict, GitCommandLine, NativeFileSystem, ProjectAnalysis, TerminalColors, check_paths,
-    check_verdict, render_json_report, render_pretty_report, render_summary_line,
+    CheckVerdict, GitCommandLine, NativeFileSystem, NetworkAccess, ProjectAnalysis, TerminalColors,
+    check_paths, check_verdict, default_cache_directory, github_remote_files, render_json_report,
+    render_pretty_report, render_summary_line,
 };
-use fujo::{Command, arg, flag};
+use fujo::{CliError, Command, arg, flag};
 
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure};
 
@@ -58,6 +61,26 @@ pub fn terminal_colors_for(standard_output_takes_color: bool) -> TerminalColors 
 
 const GIT_PROGRAM: &str = "git";
 
+pub fn network_access_for(offline: bool) -> NetworkAccess {
+    if offline {
+        NetworkAccess::Offline
+    } else {
+        NetworkAccess::Online
+    }
+}
+
+pub fn chosen_cache_directory(
+    requested: Option<PathBuf>,
+    platform: Option<PathBuf>,
+) -> Result<PathBuf, CliError> {
+    requested.or(platform).ok_or_else(|| {
+        operational_failure(
+            "NO_CACHE_DIRECTORY",
+            "the platform has no cache directory; pass --cache-directory",
+        )
+    })
+}
+
 pub fn check_command() -> Command {
     let paths = arg::path("paths")
         .optional()
@@ -67,13 +90,31 @@ pub fn check_command() -> Command {
         .describe("Report format: pretty or json")
         .default(ReportFormat::Pretty)
         .default_description("pretty");
+    let offline = flag::boolean("offline").describe(
+        "Resolve remote actions and reusable workflows only from the cache, without network access",
+    );
+    let cache_directory = flag::path("cache-directory")
+        .optional()
+        .describe("Directory for cached remote action manifests and reusable workflows")
+        .default_description("the actionlint directory in the platform cache directory");
     Command::new("check")
         .describe("Lint the workflows and action manifests of a repository")
-        .inputs((paths, format))
-        .action(|context, (paths, format), ()| {
+        .inputs((paths, format, offline, cache_directory))
+        .action(|context, (paths, format, offline, cache_directory), ()| {
             let paths = paths.map_or(&[][..], Vec::as_slice);
-            let checked = check_paths(&NativeFileSystem, &GitCommandLine::new(GIT_PROGRAM), paths)
-                .map_err(|error| operational_failure("CHECK_FAILED", error))?;
+            let cache_directory =
+                chosen_cache_directory(cache_directory.cloned(), default_cache_directory())?;
+            let remote =
+                github_remote_files(network_access_for(*offline), &cache_directory, |name| {
+                    env::var(name).ok()
+                });
+            let checked = check_paths(
+                &NativeFileSystem,
+                &GitCommandLine::new(GIT_PROGRAM),
+                &remote,
+                paths,
+            )
+            .map_err(|error| operational_failure("CHECK_FAILED", error))?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(|checked| checked.view()).collect();
             let report = match format {
@@ -108,6 +149,28 @@ mod tests {
     fn colors_follow_the_terminal_decision_of_the_output() {
         assert_eq!(terminal_colors_for(true), TerminalColors::Enabled);
         assert_eq!(terminal_colors_for(false), TerminalColors::Disabled);
+    }
+
+    #[test]
+    fn the_offline_flag_selects_the_network_access() {
+        assert_eq!(network_access_for(true), NetworkAccess::Offline);
+        assert_eq!(network_access_for(false), NetworkAccess::Online);
+    }
+
+    #[test]
+    fn a_requested_cache_directory_wins_over_the_platform_directory() {
+        let requested = PathBuf::from("requested");
+        let platform = PathBuf::from("platform");
+        assert_eq!(
+            chosen_cache_directory(Some(requested.clone()), Some(platform.clone())).ok(),
+            Some(requested)
+        );
+        assert_eq!(
+            chosen_cache_directory(None, Some(platform.clone())).ok(),
+            Some(platform)
+        );
+        let failure = chosen_cache_directory(None, None).unwrap_err();
+        assert_eq!(failure.code, "NO_CACHE_DIRECTORY");
     }
 
     #[test]

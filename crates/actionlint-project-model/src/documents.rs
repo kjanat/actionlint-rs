@@ -24,12 +24,25 @@ pub struct StepReference {
     pub step_span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct JobReference {
+    pub document: DocumentId,
+    pub job_span: Span,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentRole {
     WorkflowInWorkflowsDirectory,
     ActionReferencedByUses { caller: StepReference },
+    ReusableWorkflowReferencedByUses { caller: JobReference },
     ActionManifestByFileName,
     DeclaredByCaller(DocumentKind),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DocumentOrigin {
+    ProjectFile,
+    RemoteRepositoryFile,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +59,7 @@ pub struct ProjectDocument {
     source: SourceText,
     kind: DocumentKind,
     role: DocumentRole,
+    origin: DocumentOrigin,
     model: Option<Document>,
     problems: DocumentProblems,
 }
@@ -55,6 +69,7 @@ impl ProjectDocument {
         source: SourceText,
         kind: DocumentKind,
         role: DocumentRole,
+        origin: DocumentOrigin,
         model: Option<Document>,
         problems: DocumentProblems,
     ) -> Self {
@@ -63,6 +78,7 @@ impl ProjectDocument {
             source,
             kind,
             role,
+            origin,
             model,
             problems,
         }
@@ -82,6 +98,10 @@ impl ProjectDocument {
 
     pub fn role(&self) -> DocumentRole {
         self.role
+    }
+
+    pub fn origin(&self) -> DocumentOrigin {
+        self.origin
     }
 
     pub fn model(&self) -> Option<&Document> {

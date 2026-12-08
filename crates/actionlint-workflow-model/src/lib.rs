@@ -37,7 +37,9 @@ pub use crate::steps::{
     StepExecutionCandidate, StepInputs, StepSequenceItem, UsesActionStep, WaitAllValue,
     WaitForAllBackgroundSteps, WaitForBackgroundSteps,
 };
-pub use crate::text_source_map::{TextSourceMap, TextSourceOrigin, TextSourceSegment};
+pub use crate::text_source_map::{
+    TextSourceMap, TextSourceOrigin, TextSourceSegment, TextWithSourceMap,
+};
 pub use crate::triggers::{
     ACTIVITY_TYPE_NAMES, ActivityType, ActivityTypeEntry, ActivityTypes, ParsedFilterPattern,
     RepositoryDispatchConfiguration, ScheduleEntry, TRIGGER_EVENT_NAMES, Trigger,

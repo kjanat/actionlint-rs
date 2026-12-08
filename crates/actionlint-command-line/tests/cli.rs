@@ -2,6 +2,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use actionlint_host_interfaces::{
+    InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision, SystemClock,
+};
+use actionlint_reference_resolution::{
+    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
+    RemoteFileCachePolicy,
+};
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
@@ -33,6 +42,28 @@ fn invoke(args: &[&str], source: &str) -> Output {
     invoke_in(&fixtures(), args, source)
 }
 
+fn empty_cache_directory() -> String {
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-empty-cache")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn offline_check_in(directory: &Path, args: &[&str]) -> Output {
+    let cache_directory = empty_cache_directory();
+    let mut arguments = vec!["check", "--offline", "--cache-directory", &cache_directory];
+    arguments.extend_from_slice(args);
+    let output = invoke_in(directory, &arguments, "");
+    assert!(!Path::new(&cache_directory).exists());
+    output
+}
+
+fn offline_check(args: &[&str]) -> Output {
+    offline_check_in(&fixtures(), args)
+}
+
+const CHECKOUT_V4_NOT_CACHED: &str = "note: the analysis is incomplete: \"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown\n";
+
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }
@@ -57,10 +88,11 @@ findings-repository/.github/workflows/ci.yml:14:16: error: shell "fish" is not a
 14 |         shell: fish
    |                ^^^^
 
+note: the analysis is incomplete: "actions/checkout@v4" is not in the cache and the check runs offline, so its contract is unknown
 "#;
 
 const FINDINGS_JSON_REPORT: &str = concat!(
-    r#"{"column_unit":"unicode-scalar-values","complete":true,"reasons_for_incompleteness":[],"diagnostics":["#,
+    r#"{"column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"],"diagnostics":["#,
     r#"{"rule":"cron-schedule","code":"schedule-more-frequent-than-five-minutes","severity":"warning","message":"cron expression \"* * * * *\" runs 1 minute apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":36,"end":47},"start":{"line":4,"column":13},"end":{"line":4,"column":24}},"reported_through":[]},"#,
     r#"{"rule":"unpinned-reference","code":"action-not-pinned-to-commit","severity":"warning","message":"action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":115,"end":134},"start":{"line":9,"column":15},"end":{"line":9,"column":34}},"reported_through":[]},"#,
     r#"{"rule":"unknown-input","code":"input-not-declared-by-action","severity":"warning","message":"input \"versoin\" is not declared by action \"./actions/setup\"; it accepts \"version\"","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":189,"end":196},"start":{"line":12,"column":11},"end":{"line":12,"column":18}},"reported_through":[]},"#,
@@ -70,32 +102,48 @@ const FINDINGS_JSON_REPORT: &str = concat!(
 );
 
 #[test]
-fn check_lints_this_repository_through_discovery_resolution_and_analysis() {
-    let output = invoke_in(&repository_root(), &["check"], "");
-    assert_eq!(text(&output.stdout), "");
+fn check_lints_this_repository_offline_through_discovery_resolution_and_analysis() {
+    let output = offline_check_in(&repository_root(), &[]);
+    let notes = text(&output.stdout);
+    assert!(!notes.is_empty());
+    for note in notes.lines() {
+        assert!(
+            note.starts_with("note: the analysis is incomplete: \"")
+                && note.ends_with(
+                    "\" is not in the cache and the check runs offline, so its contract is unknown"
+                ),
+            "{note}"
+        );
+    }
     assert_eq!(
         text(&output.stderr),
         "Checked 4 files: 0 errors, 0 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(0));
-    let output = invoke_in(&repository_root(), &["check", "--format", "json"], "");
+    let output = offline_check_in(&repository_root(), &["--format", "json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["diagnostics"], serde_json::json!([]));
+    assert_eq!(report["complete"], false);
     assert_eq!(
-        text(&output.stdout),
-        "{\"column_unit\":\"unicode-scalar-values\",\"complete\":true,\"reasons_for_incompleteness\":[],\"diagnostics\":[],\"rule_defects\":[]}\n"
+        report["reasons_for_incompleteness"]
+            .as_array()
+            .unwrap()
+            .len(),
+        notes.lines().count()
     );
     assert_eq!(output.status.code(), Some(0));
 }
 
 #[test]
 fn error_diagnostics_exit_with_status_one_in_both_formats() {
-    let output = invoke(&["check", "findings-repository"], "");
+    let output = offline_check(&["findings-repository"]);
     assert_eq!(text(&output.stdout), FINDINGS_PRETTY_REPORT);
     assert_eq!(
         text(&output.stderr),
         "Checked 2 files: 1 error, 3 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(1));
-    let output = invoke(&["check", "--format", "json", "findings-repository"], "");
+    let output = offline_check(&["--format", "json", "findings-repository"]);
     assert_eq!(text(&output.stdout), FINDINGS_JSON_REPORT);
     assert_eq!(output.status.code(), Some(1));
     let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -104,9 +152,15 @@ fn error_diagnostics_exit_with_status_one_in_both_formats() {
 
 #[test]
 fn named_files_resolve_local_actions_against_the_current_directory() {
+    let cache_directory = empty_cache_directory();
     let output = invoke_in(
         &fixtures().join("findings-repository"),
-        &[".github/workflows/ci.yml"],
+        &[
+            "--offline",
+            "--cache-directory",
+            &cache_directory,
+            ".github/workflows/ci.yml",
+        ],
         "",
     );
     assert_eq!(
@@ -118,24 +172,29 @@ fn named_files_resolve_local_actions_against_the_current_directory() {
 
 #[test]
 fn warnings_alone_exit_with_status_zero() {
-    let output = invoke(&["check", "warnings-repository"], "");
+    let output = offline_check(&["warnings-repository"]);
     assert_eq!(
         text(&output.stdout),
-        concat!(
+        [
             "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits [unpinned-reference/action-not-pinned-to-commit]\n",
             "  |\n",
             "6 |       - uses: actions/checkout@v4\n",
             "  |               ^^^^^^^^^^^^^^^^^^^\n",
             "\n",
-        )
+            CHECKOUT_V4_NOT_CACHED,
+        ]
+        .concat()
     );
     assert_eq!(output.status.code(), Some(0));
 }
 
 #[test]
-fn a_clean_repository_prints_only_the_summary() {
-    let output = invoke(&["check", "clean-repository"], "");
-    assert_eq!(text(&output.stdout), "");
+fn a_clean_repository_prints_only_its_incompleteness_and_the_summary() {
+    let output = offline_check(&["clean-repository"]);
+    assert_eq!(
+        text(&output.stdout),
+        "note: the analysis is incomplete: \"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\" is not in the cache and the check runs offline, so its contract is unknown\n"
+    );
     assert_eq!(
         text(&output.stderr),
         "Checked 2 files: 0 errors, 0 warnings, 0 information\n"
@@ -145,14 +204,14 @@ fn a_clean_repository_prints_only_the_summary() {
 
 #[test]
 fn operational_failures_exit_with_status_two() {
-    let output = invoke(&["check", "missing-directory"], "");
+    let output = offline_check(&["missing-directory"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(text(&output.stdout), "");
     assert_eq!(
         text(&output.stderr),
         "missing-directory: no such file or directory\n"
     );
-    let output = invoke(&["check", "--format", "xml", "clean-repository"], "");
+    let output = offline_check(&["--format", "xml", "clean-repository"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(text(&output.stdout), "");
     assert!(
@@ -262,7 +321,7 @@ fn the_first_slice_command_is_hidden_from_help() {
 
 #[test]
 fn yaml_syntax_errors_reach_the_report_through_the_syntax_check_rule() {
-    let output = invoke(&["check", "syntax-error-repository"], "");
+    let output = offline_check(&["syntax-error-repository"]);
     assert_eq!(
         text(&output.stdout),
         concat!(
@@ -283,4 +342,67 @@ fn yaml_syntax_errors_reach_the_report_through_the_syntax_check_rule() {
         "Checked 1 file: 2 errors, 0 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
+    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-warm-cache");
+    match std::fs::remove_dir_all(&cache_directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+    let checkout = RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: "actions".to_owned(),
+                name: "checkout".to_owned(),
+            },
+            git_ref: "v4".to_owned(),
+        },
+        path: "action.yml".to_owned(),
+    };
+    let warming = CachedRemoteRepositoryFiles::new(
+        InMemoryRemoteRepositoryFiles::new().with_file(
+            &checkout,
+            "name: Checkout\ndescription: d\ninputs:\n  repository:\n    required: true\nruns:\n  using: node24\n  main: dist/index.js\n",
+        ),
+        SystemClock,
+        &cache_directory,
+        RemoteFileCachePolicy {
+            network_access: NetworkAccess::Online,
+            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
+        },
+    );
+    assert!(matches!(
+        warming.fetch_file(&checkout),
+        Ok(RemoteFileContent::Found(_))
+    ));
+    let output = invoke(
+        &[
+            "check",
+            "--offline",
+            "--cache-directory",
+            cache_directory.to_str().unwrap(),
+            "warnings-repository",
+        ],
+        "",
+    );
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" requires input \"repository\", which has no default; supply it under \"with\" [required-input/required-input-not-supplied]\n",
+            "  |\n",
+            "6 |       - uses: actions/checkout@v4\n",
+            "  |               ^^^^^^^^^^^^^^^^^^^\n",
+            "\n",
+            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits [unpinned-reference/action-not-pinned-to-commit]\n",
+            "  |\n",
+            "6 |       - uses: actions/checkout@v4\n",
+            "  |               ^^^^^^^^^^^^^^^^^^^\n",
+            "\n",
+        )
+    );
+    assert_eq!(output.status.code(), Some(0));
+    std::fs::remove_dir_all(&cache_directory).unwrap();
 }

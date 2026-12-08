@@ -1,0 +1,488 @@
+use std::path::Path;
+
+use actionlint_host_interfaces::{
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+};
+use actionlint_project_discovery::discover_directory;
+use actionlint_project_model::{
+    ActionDeclaration, ActionIdentity, DocumentOrigin, DocumentRole, Project,
+    ReferenceUnavailability, UsesResolution,
+};
+use actionlint_reference_resolution::resolve_references;
+use actionlint_workflow_model::{ActionHost, RepositoryReference};
+
+use crate::OutsideGit;
+
+pub fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: repository.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
+
+fn workflow_with_steps(steps: &[&str]) -> String {
+    let mut text =
+        String::from("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n");
+    for uses in steps {
+        text.push_str(&format!("      - uses: {uses}\n"));
+    }
+    text
+}
+
+fn resolved(workflow: &str, remote: &InMemoryRemoteRepositoryFiles) -> Project {
+    let file_system =
+        InMemoryFileSystem::new().with_file("repo/.github/workflows/ci.yml", workflow);
+    let discovered = discover_directory(&file_system, &OutsideGit, Path::new("repo")).unwrap();
+    resolve_references(discovered, &file_system, remote).unwrap()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Outcome {
+    Manifest {
+        action: RepositoryReference,
+        document: String,
+    },
+    Dockerfile {
+        action: RepositoryReference,
+        source: String,
+    },
+    Container {
+        image: String,
+    },
+    Workflow(String),
+    DependsOnCallerCheckout,
+    Unavailable(ReferenceUnavailability),
+    Unresolved,
+}
+
+fn outcomes(project: &Project) -> Vec<(String, Outcome)> {
+    project
+        .uses_sites()
+        .into_iter()
+        .map(|site| {
+            let unavailable = project
+                .unavailable_references()
+                .iter()
+                .find(|unavailable| unavailable.location == site.location);
+            let outcome = match (project.uses_resolution(site.location), unavailable) {
+                (Some(UsesResolution::Action(action)), _) => {
+                    let action = project.action(action).unwrap();
+                    match (&action.identity, &action.declaration) {
+                        (
+                            ActionIdentity::Repository(reference),
+                            ActionDeclaration::ManifestFile { manifest },
+                        ) => Outcome::Manifest {
+                            action: reference.clone(),
+                            document: project
+                                .document(*manifest)
+                                .unwrap()
+                                .source()
+                                .name()
+                                .to_owned(),
+                        },
+                        (
+                            ActionIdentity::Repository(reference),
+                            ActionDeclaration::DockerfileWithoutManifest { dockerfile },
+                        ) => Outcome::Dockerfile {
+                            action: reference.clone(),
+                            source: project.source(*dockerfile).unwrap().name().to_owned(),
+                        },
+                        (
+                            ActionIdentity::ContainerImage { image },
+                            ActionDeclaration::ContainerImageInUses { image: declared },
+                        ) => {
+                            assert_eq!(image, declared);
+                            Outcome::Container {
+                                image: image.clone(),
+                            }
+                        }
+                        other => panic!("unexpected action {other:?}"),
+                    }
+                }
+                (Some(UsesResolution::ReusableWorkflow(document)), _) => Outcome::Workflow(
+                    project
+                        .document(document)
+                        .unwrap()
+                        .source()
+                        .name()
+                        .to_owned(),
+                ),
+                (Some(UsesResolution::DependsOnCallerCheckout), _) => {
+                    Outcome::DependsOnCallerCheckout
+                }
+                (None, Some(unavailable)) => {
+                    assert_eq!(unavailable.reference, site.specification.text.value);
+                    Outcome::Unavailable(unavailable.reason.clone())
+                }
+                (None, None) => Outcome::Unresolved,
+            };
+            (site.specification.text.value.clone(), outcome)
+        })
+        .collect()
+}
+
+fn reference(
+    owner: &str,
+    repository: &str,
+    subpath: Option<&str>,
+    git_ref: &str,
+) -> RepositoryReference {
+    RepositoryReference {
+        host: ActionHost::DefaultHost,
+        owner: owner.to_owned(),
+        repository: repository.to_owned(),
+        subpath: subpath.map(str::to_owned),
+        git_ref: Some(git_ref.to_owned()),
+    }
+}
+
+const MANIFEST: &str = "name: n\ndescription: d\ninputs:\n  token:\n    required: true\nruns:\n  using: node24\n  main: index.js\n";
+
+#[test]
+fn a_step_resolves_an_action_manifest_from_the_remote_repository() {
+    let action_yml = location("octo", "act", "v1", "action.yml");
+    let remote = InMemoryRemoteRepositoryFiles::new().with_file(&action_yml, MANIFEST);
+    let project = resolved(&workflow_with_steps(&["octo/act@v1"]), &remote);
+    assert_eq!(
+        outcomes(&project),
+        [(
+            "octo/act@v1".to_owned(),
+            Outcome::Manifest {
+                action: reference("octo", "act", None, "v1"),
+                document: "github.com/octo/act/action.yml@v1".to_owned()
+            }
+        )]
+    );
+    assert_eq!(remote.fetches(), [action_yml]);
+    let manifest = &project.documents()[1];
+    assert_eq!(manifest.origin(), DocumentOrigin::RemoteRepositoryFile);
+    assert!(matches!(
+        manifest.role(),
+        DocumentRole::ActionReferencedByUses { .. }
+    ));
+    assert!(manifest.action_manifest().is_some());
+    assert_eq!(project.documents()[0].origin(), DocumentOrigin::ProjectFile);
+}
+
+#[test]
+fn an_action_yaml_manifest_is_the_fallback_inside_a_subdirectory() {
+    let remote = InMemoryRemoteRepositoryFiles::new().with_file(
+        &location("octo", "tools", "v2", "lint/action.yaml"),
+        MANIFEST,
+    );
+    let project = resolved(&workflow_with_steps(&["octo/tools/lint@v2"]), &remote);
+    assert_eq!(
+        outcomes(&project),
+        [(
+            "octo/tools/lint@v2".to_owned(),
+            Outcome::Manifest {
+                action: reference("octo", "tools", Some("lint"), "v2"),
+                document: "github.com/octo/tools/lint/action.yaml@v2".to_owned()
+            }
+        )]
+    );
+    assert_eq!(
+        remote.fetches(),
+        [
+            location("octo", "tools", "v2", "lint/action.yml"),
+            location("octo", "tools", "v2", "lint/action.yaml"),
+        ]
+    );
+}
+
+#[test]
+fn a_dockerfile_without_a_manifest_is_an_action_in_either_spelling() {
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(
+            &location("octo", "upper", "v1", "Dockerfile"),
+            "FROM alpine\n",
+        )
+        .with_file(
+            &location("octo", "lower", "v1", "dockerfile"),
+            "FROM alpine\n",
+        );
+    let project = resolved(
+        &workflow_with_steps(&["octo/upper@v1", "octo/lower@v1"]),
+        &remote,
+    );
+    assert_eq!(
+        outcomes(&project),
+        [
+            (
+                "octo/upper@v1".to_owned(),
+                Outcome::Dockerfile {
+                    action: reference("octo", "upper", None, "v1"),
+                    source: "github.com/octo/upper/Dockerfile@v1".to_owned()
+                }
+            ),
+            (
+                "octo/lower@v1".to_owned(),
+                Outcome::Dockerfile {
+                    action: reference("octo", "lower", None, "v1"),
+                    source: "github.com/octo/lower/dockerfile@v1".to_owned()
+                }
+            ),
+        ]
+    );
+    assert_eq!(project.documents().len(), 1);
+}
+
+#[test]
+fn a_local_directory_with_a_lowercase_dockerfile_is_an_action() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            workflow_with_steps(&["./lower"]),
+        )
+        .with_file("repo/lower/dockerfile", "FROM alpine\n");
+    let discovered = discover_directory(&file_system, &OutsideGit, Path::new("repo")).unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    let site = project.uses_sites()[0];
+    let Some(UsesResolution::Action(action)) = project.uses_resolution(site.location) else {
+        panic!("./lower resolves to an action");
+    };
+    let ActionDeclaration::DockerfileWithoutManifest { dockerfile } =
+        project.action(action).unwrap().declaration
+    else {
+        panic!("./lower is declared by its Dockerfile");
+    };
+    assert_eq!(
+        project.source(dockerfile).unwrap().name(),
+        "repo/lower/dockerfile"
+    );
+}
+
+#[test]
+fn a_job_resolves_a_reusable_workflow_from_the_remote_repository() {
+    let workflow_file = location("octo", "flows", "v1", ".github/workflows/build.yml");
+    let remote = InMemoryRemoteRepositoryFiles::new().with_file(
+        &workflow_file,
+        "on:\n  workflow_call:\n    inputs:\n      name:\n        type: string\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+    );
+    let project = resolved(
+        "on: push\njobs:\n  call:\n    uses: octo/flows/.github/workflows/build.yml@v1\n",
+        &remote,
+    );
+    assert_eq!(
+        outcomes(&project),
+        [(
+            "octo/flows/.github/workflows/build.yml@v1".to_owned(),
+            Outcome::Workflow("github.com/octo/flows/.github/workflows/build.yml@v1".to_owned())
+        )]
+    );
+    assert_eq!(remote.fetches(), [workflow_file]);
+    let workflow = &project.documents()[1];
+    assert!(matches!(
+        workflow.role(),
+        DocumentRole::ReusableWorkflowReferencedByUses { .. }
+    ));
+    assert_eq!(workflow.origin(), DocumentOrigin::RemoteRepositoryFile);
+    assert!(workflow.workflow().is_some());
+}
+
+#[test]
+fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(&location("octo", "act", "v1", "action.yml"), MANIFEST);
+    let project = resolved(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/missing@v1\n      - uses: octo/act@v9\n  call:\n    uses: octo/act/.github/workflows/missing.yml@v1\n",
+        &remote,
+    );
+    let nothing_found = Outcome::Unavailable(ReferenceUnavailability::NothingFoundAtReference);
+    assert_eq!(
+        outcomes(&project),
+        [
+            ("octo/missing@v1".to_owned(), nothing_found.clone()),
+            ("octo/act@v9".to_owned(), nothing_found.clone()),
+            (
+                "octo/act/.github/workflows/missing.yml@v1".to_owned(),
+                nothing_found
+            ),
+        ]
+    );
+    assert_eq!(
+        remote.fetches(),
+        [
+            location("octo", "missing", "v1", "action.yml"),
+            location("octo", "missing", "v1", "action.yaml"),
+            location("octo", "missing", "v1", "Dockerfile"),
+            location("octo", "missing", "v1", "dockerfile"),
+            location("octo", "act", "v9", "action.yml"),
+            location("octo", "act", "v9", "action.yaml"),
+            location("octo", "act", "v9", "Dockerfile"),
+            location("octo", "act", "v9", "dockerfile"),
+            location("octo", "act", "v1", ".github/workflows/missing.yml"),
+        ]
+    );
+}
+
+#[test]
+fn retrieval_failures_are_typed_unavailable_references() {
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_failure(
+            &location("octo", "act", "v1", "action.yml"),
+            RemoteRetrievalFailure::UnexpectedStatus { status: 503 },
+        )
+        .with_failure(
+            &location("octo", "docker", "v1", "Dockerfile"),
+            RemoteRetrievalFailure::NotCachedWhileOffline,
+        )
+        .with_failure(
+            &location("octo", "flows", "v1", "w.yml"),
+            RemoteRetrievalFailure::Transport {
+                detail: "connection refused".to_owned(),
+            },
+        );
+    let project = resolved(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/act@v1\n      - uses: octo/docker@v1\n  call:\n    uses: octo/flows/w.yml@v1\n",
+        &remote,
+    );
+    assert_eq!(
+        outcomes(&project),
+        [
+            (
+                "octo/act@v1".to_owned(),
+                Outcome::Unavailable(ReferenceUnavailability::RetrievalFailed {
+                    detail: "the server answered with status 503".to_owned()
+                })
+            ),
+            (
+                "octo/docker@v1".to_owned(),
+                Outcome::Unavailable(ReferenceUnavailability::NotCachedWhileOffline)
+            ),
+            (
+                "octo/flows/w.yml@v1".to_owned(),
+                Outcome::Unavailable(ReferenceUnavailability::RetrievalFailed {
+                    detail: "the request failed: connection refused".to_owned()
+                })
+            ),
+        ]
+    );
+}
+
+#[test]
+fn container_images_unresolvable_repositories_and_other_hosts_are_never_fetched() {
+    let remote = InMemoryRemoteRepositoryFiles::new();
+    let project = resolved(
+        &workflow_with_steps(&[
+            "docker://alpine:3",
+            "docker://alpine:3",
+            "'org with space/repo@v2'",
+            "self:octo/act@v1",
+            "octo@v1",
+        ]),
+        &remote,
+    );
+    let container = Outcome::Container {
+        image: "alpine:3".to_owned(),
+    };
+    let host = Outcome::Unavailable(ReferenceUnavailability::HostNotSupported);
+    assert_eq!(
+        outcomes(&project),
+        [
+            ("docker://alpine:3".to_owned(), container.clone()),
+            ("docker://alpine:3".to_owned(), container),
+            ("org with space/repo@v2".to_owned(), Outcome::Unresolved),
+            ("self:octo/act@v1".to_owned(), host),
+            ("octo@v1".to_owned(), Outcome::Unresolved),
+        ]
+    );
+    assert_eq!(remote.fetches(), []);
+    let first = project.uses_sites()[0].location;
+    let second = project.uses_sites()[1].location;
+    assert_eq!(
+        project.uses_resolution(first),
+        project.uses_resolution(second)
+    );
+}
+
+#[test]
+fn references_inside_remote_documents_resolve_against_their_declaring_revision() {
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file(
+            &location("octo", "suite", "v3", "action.yml"),
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./from-caller\n    - uses: $/inner\n    - uses: $/../outside\n    - uses: octo/act@v1\n",
+        )
+        .with_file(&location("octo", "suite", "v3", "inner/action.yml"), MANIFEST)
+        .with_file(&location("octo", "act", "v1", "action.yml"), MANIFEST)
+        .with_file(
+            &location("octo", "flows", "v1", ".github/workflows/outer.yml"),
+            "on: workflow_call\njobs:\n  nested:\n    uses: ./.github/workflows/inner.yml\n  outside:\n    uses: ./../outside.yml\n  steps:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
+        )
+        .with_file(
+            &location("octo", "flows", "v1", ".github/workflows/inner.yml"),
+            "on: workflow_call\njobs: {}\n",
+        );
+    let project = resolved(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/suite@v3\n      - uses: octo/suite@v3\n  call:\n    uses: octo/flows/.github/workflows/outer.yml@v1\n",
+        &remote,
+    );
+    assert_eq!(
+        outcomes(&project),
+        [
+            (
+                "octo/suite@v3".to_owned(),
+                Outcome::Manifest {
+                    action: reference("octo", "suite", None, "v3"),
+                    document: "github.com/octo/suite/action.yml@v3".to_owned()
+                }
+            ),
+            (
+                "octo/suite@v3".to_owned(),
+                Outcome::Manifest {
+                    action: reference("octo", "suite", None, "v3"),
+                    document: "github.com/octo/suite/action.yml@v3".to_owned()
+                }
+            ),
+            (
+                "octo/flows/.github/workflows/outer.yml@v1".to_owned(),
+                Outcome::Workflow(
+                    "github.com/octo/flows/.github/workflows/outer.yml@v1".to_owned()
+                )
+            ),
+            ("./from-caller".to_owned(), Outcome::DependsOnCallerCheckout),
+            (
+                "$/inner".to_owned(),
+                Outcome::Manifest {
+                    action: reference("octo", "suite", Some("inner"), "v3"),
+                    document: "github.com/octo/suite/inner/action.yml@v3".to_owned()
+                }
+            ),
+            ("$/../outside".to_owned(), Outcome::Unresolved),
+            (
+                "octo/act@v1".to_owned(),
+                Outcome::Manifest {
+                    action: reference("octo", "act", None, "v1"),
+                    document: "github.com/octo/act/action.yml@v1".to_owned()
+                }
+            ),
+            ("./local".to_owned(), Outcome::DependsOnCallerCheckout),
+            (
+                "./.github/workflows/inner.yml".to_owned(),
+                Outcome::Workflow(
+                    "github.com/octo/flows/.github/workflows/inner.yml@v1".to_owned()
+                )
+            ),
+            ("./../outside.yml".to_owned(), Outcome::Unresolved),
+        ]
+    );
+    let fetched_suite = remote
+        .fetches()
+        .into_iter()
+        .filter(|fetched| *fetched == location("octo", "suite", "v3", "action.yml"))
+        .count();
+    assert_eq!(fetched_suite, 1);
+}

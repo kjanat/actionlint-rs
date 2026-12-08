@@ -14,6 +14,12 @@ pub struct TextSourceSegment {
     pub origin: TextSourceOrigin,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextWithSourceMap {
+    pub text: String,
+    pub source_map: TextSourceMap,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TextSourceMap {
     segments: Vec<TextSourceSegment>,

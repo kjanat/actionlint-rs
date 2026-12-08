@@ -101,6 +101,24 @@ impl ProjectFixture {
         }
     }
 
+    pub fn resolve_jobs_to_workflow(&mut self, uses: &str, workflow: DocumentId) {
+        let locations: Vec<_> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| {
+                site.specification.text.value == uses && matches!(site.caller, UsesCaller::Job(_))
+            })
+            .map(|site| site.location)
+            .collect();
+        assert!(!locations.is_empty(), "no job uses site {uses}");
+        for location in locations {
+            self.builder
+                .resolve_uses(location, UsesResolution::ReusableWorkflow(workflow))
+                .unwrap();
+        }
+    }
+
     pub fn repository_file(&mut self, path: &str, mode: RepositoryFileMode) {
         self.builder.add_repository_file(path, mode);
     }

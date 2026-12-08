@@ -14,6 +14,7 @@ pub use crate::subject::{
     Preceding, Subject, SubjectView,
 };
 pub use crate::subjects::document_file::DocumentFile;
+pub use crate::subjects::reusable_workflow_call::{ReusableWorkflowCall, ReusableWorkflowCallView};
 pub use crate::subjects::run_step::{RunStep, RunStepView};
 pub use crate::subjects::schedule_trigger::ScheduleTrigger;
 pub use crate::subjects::shell_selection::{
@@ -22,3 +23,4 @@ pub use crate::subjects::shell_selection::{
 pub use crate::subjects::step_context::{PrecedingSteps, StepSettings};
 pub use crate::subjects::step_with::{StepWith, StepWithView};
 pub use crate::subjects::uses_reference::{UsesReference, UsesReferenceSite, UsesReferenceView};
+pub use crate::subjects::uses_step::{UsesStep, UsesStepView};

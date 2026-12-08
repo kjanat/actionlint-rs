@@ -1,15 +1,32 @@
+mod clock;
 mod file_system;
 mod git_repository;
+mod github_raw_files;
+mod http_client;
 mod in_memory_file_system;
+mod in_memory_remote_repository_files;
 mod native_file_system;
 mod native_git_repository;
+mod native_http_client;
+mod remote_repository_files;
 
+pub use crate::clock::{Clock, SystemClock};
 pub use crate::file_system::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
 };
 pub use crate::git_repository::{
     GitError, GitFileMode, GitListedFile, GitRecordedMode, GitRepository, GitWorkingTreeListing,
 };
+pub use crate::github_raw_files::{GitHubRawFiles, github_token_from_environment};
+pub use crate::http_client::{
+    BearerToken, HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody,
+};
 pub use crate::in_memory_file_system::InMemoryFileSystem;
+pub use crate::in_memory_remote_repository_files::InMemoryRemoteRepositoryFiles;
 pub use crate::native_file_system::NativeFileSystem;
 pub use crate::native_git_repository::GitCommandLine;
+pub use crate::native_http_client::NativeHttpClient;
+pub use crate::remote_repository_files::{
+    RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
+    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+};

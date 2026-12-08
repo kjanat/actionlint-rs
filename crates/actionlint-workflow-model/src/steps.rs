@@ -2,6 +2,7 @@ use actionlint_source_text::Span;
 
 use crate::execution_settings::EnvironmentVariables;
 use crate::source_values::{Condition, Spanned, Templated, TemplatedMapping};
+use crate::text_source_map::TextWithSourceMap;
 use crate::uses_reference::UsesSpecification;
 
 pub type StepInputs = TemplatedMapping<Templated<String>>;
@@ -69,6 +70,7 @@ pub struct RunScriptStep {
     pub timeout_minutes: Option<Templated<f64>>,
     pub environment_variables: Option<Templated<EnvironmentVariables>>,
     pub script: Option<Templated<String>>,
+    pub script_text: Option<TextWithSourceMap>,
     pub working_directory: Option<Templated<String>>,
     pub shell: Option<Templated<String>>,
     pub background: Option<Spanned<bool>>,

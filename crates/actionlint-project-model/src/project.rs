@@ -10,8 +10,11 @@ use actionlint_workflow_model::Document;
 use actionlint_yaml_syntax::{OmissionReason, parse_yaml};
 
 use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
-use crate::documents::{DocumentId, DocumentProblems, DocumentRole, ProjectDocument};
+use crate::documents::{
+    DocumentId, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
+};
 use crate::repository_files::RepositoryFileMode;
+use crate::unavailable_references::UnavailableReference;
 use crate::uses_sites::{UsesLocation, UsesResolution, UsesSite, uses_sites_of};
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -20,6 +23,7 @@ pub struct Project {
     other_sources: Vec<SourceText>,
     actions: Vec<Action>,
     uses_resolutions: BTreeMap<UsesLocation, UsesResolution>,
+    unavailable_references: Vec<UnavailableReference>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
 }
 
@@ -50,6 +54,10 @@ impl Project {
 
     pub fn uses_sites(&self) -> Vec<UsesSite<'_>> {
         self.documents.iter().flat_map(uses_sites_of).collect()
+    }
+
+    pub fn unavailable_references(&self) -> &[UnavailableReference] {
+        &self.unavailable_references
     }
 
     pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
@@ -128,9 +136,30 @@ impl ProjectBuilder {
         kind: DocumentKind,
         role: DocumentRole,
     ) -> Result<DocumentId, ProjectBuilderError> {
+        self.add_document_from(name, text, kind, role, DocumentOrigin::ProjectFile)
+    }
+
+    pub fn add_remote_document(
+        &mut self,
+        name: impl Into<String>,
+        text: impl Into<String>,
+        kind: DocumentKind,
+        role: DocumentRole,
+    ) -> Result<DocumentId, ProjectBuilderError> {
+        self.add_document_from(name, text, kind, role, DocumentOrigin::RemoteRepositoryFile)
+    }
+
+    fn add_document_from(
+        &mut self,
+        name: impl Into<String>,
+        text: impl Into<String>,
+        kind: DocumentKind,
+        role: DocumentRole,
+        origin: DocumentOrigin,
+    ) -> Result<DocumentId, ProjectBuilderError> {
         let source = SourceText::new(self.next_source_id()?, name, text)
             .map_err(ProjectBuilderError::SourceTextTooLarge)?;
-        let document = parse_and_lower(source, kind, role);
+        let document = parse_and_lower(source, kind, role, origin);
         let id = document.id();
         self.project.documents.push(document);
         Ok(id)
@@ -173,14 +202,7 @@ impl ProjectBuilder {
         location: UsesLocation,
         resolution: UsesResolution,
     ) -> Result<(), ProjectBuilderError> {
-        let known_location = self
-            .project
-            .uses_sites()
-            .iter()
-            .any(|site| site.location == location);
-        if !known_location {
-            return Err(ProjectBuilderError::UnknownUsesLocation(location));
-        }
+        self.require_uses_location(location)?;
         match resolution {
             UsesResolution::Action(action) if self.project.action(action).is_none() => {
                 return Err(ProjectBuilderError::UnknownAction(action));
@@ -196,6 +218,28 @@ impl ProjectBuilder {
         }
         self.project.uses_resolutions.insert(location, resolution);
         Ok(())
+    }
+
+    pub fn record_unavailable_reference(
+        &mut self,
+        unavailable: UnavailableReference,
+    ) -> Result<(), ProjectBuilderError> {
+        self.require_uses_location(unavailable.location)?;
+        self.project.unavailable_references.push(unavailable);
+        Ok(())
+    }
+
+    fn require_uses_location(&self, location: UsesLocation) -> Result<(), ProjectBuilderError> {
+        let known_location = self
+            .project
+            .uses_sites()
+            .iter()
+            .any(|site| site.location == location);
+        if known_location {
+            Ok(())
+        } else {
+            Err(ProjectBuilderError::UnknownUsesLocation(location))
+        }
     }
 
     pub fn add_repository_file(&mut self, path: impl Into<String>, mode: RepositoryFileMode) {
@@ -225,7 +269,12 @@ fn incompleteness_reason_text(reason: OmissionReason) -> &'static str {
     }
 }
 
-fn parse_and_lower(source: SourceText, kind: DocumentKind, role: DocumentRole) -> ProjectDocument {
+fn parse_and_lower(
+    source: SourceText,
+    kind: DocumentKind,
+    role: DocumentRole,
+    origin: DocumentOrigin,
+) -> ProjectDocument {
     let stream = parse_yaml(&source);
     let mut problems = DocumentProblems {
         yaml_syntax_problems: stream.syntax_problems.clone(),
@@ -243,7 +292,7 @@ fn parse_and_lower(source: SourceText, kind: DocumentKind, role: DocumentRole) -
             .combined_with(Completeness::incomplete(
                 "the source holds no YAML document",
             ));
-        return ProjectDocument::new(source, kind, role, None, problems);
+        return ProjectDocument::new(source, kind, role, origin, None, problems);
     };
     let template = read_template_tree(yaml_document);
     problems.template_problems = template.problems.clone();
@@ -259,5 +308,5 @@ fn parse_and_lower(source: SourceText, kind: DocumentKind, role: DocumentRole) -
             lowered.value.map(Document::ActionManifestFile)
         }
     };
-    ProjectDocument::new(source, kind, role, model, problems)
+    ProjectDocument::new(source, kind, role, origin, model, problems)
 }

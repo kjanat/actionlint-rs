@@ -2,15 +2,19 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem, check_paths,
-    check_verdict,
+    AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, check_paths, check_verdict,
 };
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitRepository, GitWorkingTreeListing,
+    GitRepository, GitWorkingTreeListing, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryHost, RemoteRevision, SystemClock,
 };
 use actionlint_project_discovery::DiscoveryError;
-use actionlint_reference_resolution::ResolutionError;
+use actionlint_reference_resolution::{
+    CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
+    RemoteFileCachePolicy, ResolutionError,
+};
 use actionlint_rule_api::InvalidRuleDeclaration;
 
 struct OutsideGit;
@@ -79,6 +83,7 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
     let checked = check_paths(
         &repository(),
         &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
         &[PathBuf::from("loose.yml"), PathBuf::from("repo")],
     )
     .unwrap();
@@ -107,7 +112,13 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
 #[test]
 fn no_paths_check_the_current_directory() {
     let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", WORKFLOW);
-    let checked = check_paths(&file_system, &OutsideGit, &[]).unwrap();
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[],
+    )
+    .unwrap();
     assert_eq!(
         findings(&checked),
         [finding(
@@ -121,7 +132,12 @@ fn no_paths_check_the_current_directory() {
 #[test]
 fn a_missing_path_is_a_discovery_error() {
     assert_eq!(
-        check_paths(&repository(), &OutsideGit, &[PathBuf::from("missing.yml")]),
+        check_paths(
+            &repository(),
+            &OutsideGit,
+            &InMemoryRemoteRepositoryFiles::new(),
+            &[PathBuf::from("missing.yml")]
+        ),
         Err(CheckError::Discovery(DiscoveryError::PathNotFound(
             PathBuf::from("missing.yml")
         )))
@@ -130,6 +146,7 @@ fn a_missing_path_is_a_discovery_error() {
         check_paths(
             &repository(),
             &OutsideGit,
+            &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("repo"), PathBuf::from("missing")]
         ),
         Err(CheckError::Discovery(DiscoveryError::PathNotFound(
@@ -187,7 +204,12 @@ fn file_system_failures_stop_the_check() {
         failing_path,
     };
     assert_eq!(
-        check_paths(&failing("repo"), &OutsideGit, &[PathBuf::from("repo")]),
+        check_paths(
+            &failing("repo"),
+            &OutsideGit,
+            &InMemoryRemoteRepositoryFiles::new(),
+            &[PathBuf::from("repo")]
+        ),
         Err(CheckError::Discovery(DiscoveryError::FileSystem(
             permission_denied("repo")
         )))
@@ -196,6 +218,7 @@ fn file_system_failures_stop_the_check() {
         check_paths(
             &failing("./actions/setup/action.yml"),
             &OutsideGit,
+            &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("loose.yml")]
         ),
         Err(CheckError::Resolution(ResolutionError::FileSystem(
@@ -228,12 +251,30 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
     let file_system = InMemoryFileSystem::new()
         .with_file("clean/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
         .with_file("warning/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n");
-    let clean = check_paths(&file_system, &OutsideGit, &[PathBuf::from("clean")]).unwrap();
+    let clean = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("clean")],
+    )
+    .unwrap();
     assert_eq!(check_verdict(&clean), CheckVerdict::NoErrorDiagnostics);
-    let warning = check_paths(&file_system, &OutsideGit, &[PathBuf::from("warning")]).unwrap();
+    let warning = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("warning")],
+    )
+    .unwrap();
     assert_eq!(warning[0].analysis.diagnostics.len(), 1);
     assert_eq!(check_verdict(&warning), CheckVerdict::NoErrorDiagnostics);
-    let errors = check_paths(&repository(), &OutsideGit, &[PathBuf::from("repo")]).unwrap();
+    let errors = check_paths(
+        &repository(),
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo")],
+    )
+    .unwrap();
     assert_eq!(check_verdict(&errors), CheckVerdict::ErrorDiagnostics);
     let mut defective = errors.clone();
     defective[0].analysis = AnalysisReport {
@@ -244,4 +285,143 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
         ..defective[0].analysis.clone()
     };
     assert_eq!(check_verdict(&defective), CheckVerdict::RuleDefects);
+}
+
+const CALLS_REMOTE_WORKFLOW: &str = "on: push
+jobs:
+  upper:
+    uses: octo/flows/.github/workflows/upper.yaml@v1
+    with:
+      my_input_1: hello
+    secrets:
+      my_secret_1: hello
+permissions: {}
+";
+
+fn remote_location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
+    RemoteFileLocation {
+        revision: RemoteRevision {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: owner.to_owned(),
+                name: repository.to_owned(),
+            },
+            git_ref: git_ref.to_owned(),
+        },
+        path: path.to_owned(),
+    }
+}
+
+fn cache_over(
+    upstream: InMemoryRemoteRepositoryFiles,
+    directory: &Path,
+    network_access: NetworkAccess,
+) -> CachedRemoteRepositoryFiles<InMemoryRemoteRepositoryFiles, SystemClock> {
+    CachedRemoteRepositoryFiles::new(
+        upstream,
+        SystemClock,
+        directory,
+        RemoteFileCachePolicy {
+            network_access,
+            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
+        },
+    )
+}
+
+fn messages(checked: &[CheckedProject]) -> Vec<(String, String)> {
+    checked
+        .iter()
+        .flat_map(|checked| {
+            checked.analysis.diagnostics.iter().map(|diagnostic| {
+                (
+                    diagnostic.code().to_string(),
+                    diagnostic.message().to_owned(),
+                )
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn call_site_rules_run_offline_from_a_warm_cache() {
+    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("warm-cache-check");
+    match std::fs::remove_dir_all(&cache_directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/popular.yaml",
+            include_str!("testdata/popular_action_inputs.yaml"),
+        )
+        .with_file("repo/.github/workflows/calls.yaml", CALLS_REMOTE_WORKFLOW);
+    let paths = [PathBuf::from("repo")];
+    let cold = cache_over(
+        InMemoryRemoteRepositoryFiles::new(),
+        &cache_directory,
+        NetworkAccess::Offline,
+    );
+    let unwarmed = check_paths(&file_system, &OutsideGit, &cold, &paths).unwrap();
+    assert_eq!(
+        unwarmed[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"octo/flows/.github/workflows/upper.yaml@v1\" is not in the cache and the check runs offline, so its contract is unknown",
+            "\"actions/cache@v6\" is not in the cache and the check runs offline, so its contract is unknown",
+        ]
+    );
+    let online = cache_over(
+        InMemoryRemoteRepositoryFiles::new()
+            .with_file(
+                &remote_location("actions", "cache", "v6", "action.yml"),
+                include_str!("testdata/actions_cache_v6_action.yml"),
+            )
+            .with_file(
+                &remote_location("octo", "flows", "v1", ".github/workflows/upper.yaml"),
+                include_str!("testdata/workflow_call_upper_case_reusable_upper.yaml"),
+            ),
+        &cache_directory,
+        NetworkAccess::Online,
+    );
+    let warmed = check_paths(&file_system, &OutsideGit, &online, &paths).unwrap();
+    let offline = cache_over(
+        InMemoryRemoteRepositoryFiles::new(),
+        &cache_directory,
+        NetworkAccess::Offline,
+    );
+    let from_cache = check_paths(&file_system, &OutsideGit, &offline, &paths).unwrap();
+    assert_eq!(offline.upstream().fetches(), []);
+    assert!(from_cache[0].analysis.completeness.is_complete());
+    assert_eq!(messages(&from_cache), messages(&warmed));
+    let call_sites: Vec<(String, String)> = messages(&from_cache)
+        .into_iter()
+        .filter(|(code, _)| {
+            !code.starts_with("action-not-pinned")
+                && !code.starts_with("reusable-workflow-not-pinned")
+        })
+        .collect();
+    assert_eq!(
+        call_sites,
+        [
+            (
+                "required-input-not-supplied".to_owned(),
+                "input \"MY_INPUT_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"; supply it under \"with\"".to_owned()
+            ),
+            (
+                "required-secret-not-supplied".to_owned(),
+                "secret \"MY_SECRET_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"; pass it under \"secrets\" or pass \"secrets: inherit\"".to_owned()
+            ),
+            (
+                "required-input-not-supplied".to_owned(),
+                "action \"actions/cache@v6\" requires input \"key\", which has no default; supply it under \"with\"".to_owned()
+            ),
+            (
+                "input-not-declared-by-action".to_owned(),
+                "input \"keys\" is not declared by action \"actions/cache@v6\"; it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned()
+            ),
+        ]
+    );
+    std::fs::remove_dir_all(&cache_directory).unwrap();
 }

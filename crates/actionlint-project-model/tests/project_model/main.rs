@@ -1,7 +1,8 @@
 use actionlint_project_model::{
-    Action, ActionContract, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole,
-    ProjectBuilder, ProjectBuilderError, RepositoryFileMode, StepReference, UsesCaller,
-    UsesLocation, UsesResolution,
+    Action, ActionContract, ActionDeclaration, ActionIdentity, DocumentKind, DocumentOrigin,
+    DocumentRole, JobReference, ProjectBuilder, ProjectBuilderError, ReferenceUnavailability,
+    RepositoryFileMode, StepReference, UnavailableReference, UsesCaller, UsesLocation,
+    UsesResolution,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_model::Document;
@@ -128,7 +129,7 @@ fn uses_sites_cover_job_steps_parallel_steps_composite_steps_and_job_calls() {
             .all(|site| site.location.document == workflow)
     );
     assert_eq!(sites[3].location.document, manifest);
-    let UsesCaller::Job { document, job_span } = sites[2].caller else {
+    let UsesCaller::Job(JobReference { document, job_span }) = sites[2].caller else {
         panic!("{:?}", sites[2].caller)
     };
     assert_eq!(document, workflow);
@@ -357,6 +358,36 @@ fn the_builder_rejects_unknown_references() {
     assert_eq!(
         unknown_location.unwrap_err().to_string(),
         "source 0 has no uses value at bytes 0..2"
+    );
+    let unavailable = |location| UnavailableReference {
+        location,
+        reference: "octo/act@v1".to_owned(),
+        reason: ReferenceUnavailability::NotCachedWhileOffline,
+    };
+    assert_eq!(
+        builder.record_unavailable_reference(unavailable(nowhere)),
+        Err(ProjectBuilderError::UnknownUsesLocation(nowhere))
+    );
+    builder
+        .record_unavailable_reference(unavailable(location))
+        .unwrap();
+    let remote = builder
+        .add_remote_document(
+            "github.com/octo/act/action.yml@v1",
+            "name: n\n",
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let project = builder.build();
+    assert_eq!(project.unavailable_references(), [unavailable(location)]);
+    assert_eq!(
+        project.document(remote).unwrap().origin(),
+        DocumentOrigin::RemoteRepositoryFile
+    );
+    assert_eq!(
+        project.document(workflow).unwrap().origin(),
+        DocumentOrigin::ProjectFile
     );
 }
 

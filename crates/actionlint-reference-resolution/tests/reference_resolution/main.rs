@@ -1,16 +1,19 @@
+mod remote_file_cache;
+mod remote_references;
+
 use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
+    GitRepository, GitWorkingTreeListing, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
 };
 use actionlint_project_discovery::{discover_directory, discover_files};
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, UsesCaller,
     UsesResolution,
 };
-use actionlint_reference_resolution::{ResolutionError, resolve_local_references};
+use actionlint_reference_resolution::{ResolutionError, resolve_references};
 
 struct OutsideGit;
 
@@ -140,7 +143,12 @@ fn repository() -> InMemoryFileSystem {
 #[test]
 fn a_discovered_repository_resolves_its_local_references() {
     let discovered = discover_directory(&repository(), &OutsideGit, Path::new("repo")).unwrap();
-    let project = resolve_local_references(discovered, &repository()).unwrap();
+    let project = resolve_references(
+        discovered,
+        &repository(),
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
     assert_eq!(
         resolutions(&project),
         [
@@ -208,7 +216,12 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )
     .unwrap();
-    let project = resolve_local_references(discovered, &file_system).unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
     let loaded: Vec<(String, DocumentKind, bool)> = project
         .documents()
         .iter()
@@ -239,6 +252,11 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
                 true
             ),
             (
+                "repo/.github/workflows/reusable.yml".to_owned(),
+                DocumentKind::Workflow,
+                false
+            ),
+            (
                 "repo/actions/inner/action.yaml".to_owned(),
                 DocumentKind::ActionManifest,
                 true
@@ -249,15 +267,26 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
         panic!("the setup manifest is referenced by a step");
     };
     assert_eq!(caller.document, project.documents()[0].id());
+    let DocumentRole::ReusableWorkflowReferencedByUses { caller } = project.documents()[3].role()
+    else {
+        panic!("the reusable workflow is referenced by a job");
+    };
+    assert_eq!(caller.document, project.documents()[0].id());
     assert_eq!(
         resolutions(&project)
             .into_iter()
-            .filter(|(text, _)| text == "./.github/workflows/reusable.yml")
+            .filter(|(text, _)| text.starts_with("./.github/workflows/"))
             .collect::<Vec<_>>(),
-        [(
-            "./.github/workflows/reusable.yml".to_owned(),
-            Resolved::Unresolved
-        )]
+        [
+            (
+                "./.github/workflows/reusable.yml".to_owned(),
+                Resolved::ReusableWorkflow("repo/.github/workflows/reusable.yml".to_owned())
+            ),
+            (
+                "./.github/workflows/missing.yml".to_owned(),
+                Resolved::Unresolved
+            ),
+        ]
     );
 }
 
@@ -293,8 +322,12 @@ fn a_manifest_that_cannot_be_read_stops_resolution() {
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )
     .unwrap();
-    let error =
-        resolve_local_references(discovered, &UnreadableManifests(file_system)).unwrap_err();
+    let error = resolve_references(
+        discovered,
+        &UnreadableManifests(file_system),
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap_err();
     assert_eq!(
         error,
         ResolutionError::FileSystem(FileSystemError::new(

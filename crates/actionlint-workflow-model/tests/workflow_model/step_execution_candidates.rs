@@ -10,6 +10,7 @@ fn run_script_step() -> RunScriptStep {
         timeout_minutes: None,
         environment_variables: None,
         script: None,
+        script_text: None,
         working_directory: None,
         shell: None,
         background: None,

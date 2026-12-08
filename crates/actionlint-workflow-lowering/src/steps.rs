@@ -1,11 +1,12 @@
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
     CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step, StepExecution,
-    StepExecutionCandidate, StepList, StepSequenceItem, UsesActionStep, WaitAllValue,
-    WaitForAllBackgroundSteps, WaitForBackgroundSteps,
+    StepExecutionCandidate, StepList, StepSequenceItem, TextWithSourceMap, UsesActionStep,
+    WaitAllValue, WaitForAllBackgroundSteps, WaitForBackgroundSteps,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
+use crate::embedded_values::text_source_map_of_scalar;
 use crate::key_table::{COMPOSITE_STEP_KIND_KEYS, STEP_KIND_KEYS};
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::mapping_reading::ClassifiedMapping;
@@ -264,6 +265,13 @@ impl Lowerer {
                 script: fields
                     .value("run")
                     .and_then(|value| self.templated_text(value, allowed, Emptiness::Allowed)),
+                script_text: fields
+                    .value("run")
+                    .and_then(|value| value.yaml.as_scalar())
+                    .map(|scalar| TextWithSourceMap {
+                        text: scalar.value.clone(),
+                        source_map: text_source_map_of_scalar(scalar),
+                    }),
                 working_directory: fields
                     .value("working-directory")
                     .and_then(|value| self.templated_text(value, allowed, Emptiness::Forbidden)),

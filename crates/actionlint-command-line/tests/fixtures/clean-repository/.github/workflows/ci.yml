@@ -7,4 +7,4 @@ jobs:
       - uses: ./actions/setup
         with:
           version: "1"
-      - run: echo done
+      - run: echo finished

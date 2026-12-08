@@ -1,3 +1,5 @@
+mod remote_repository_files;
+
 use std::io;
 use std::path::{Path, PathBuf};
 

@@ -2,7 +2,7 @@ use actionlint_source_text::Span;
 use actionlint_workflow_model::{Document, JobKind, StepExecution, UsesSpecification};
 
 use crate::actions::ActionId;
-use crate::documents::{DocumentId, ProjectDocument, StepReference};
+use crate::documents::{DocumentId, JobReference, ProjectDocument, StepReference};
 use crate::step_sequences::{step_sequences_of, steps_in_sequence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -21,10 +21,7 @@ pub enum UsesResolution {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UsesCaller {
     Step(StepReference),
-    Job {
-        document: DocumentId,
-        job_span: Span,
-    },
+    Job(JobReference),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,10 +69,10 @@ pub(crate) fn uses_sites_of(document: &ProjectDocument) -> Vec<UsesSite<'_>> {
                         span: specification.text.span,
                     },
                     specification,
-                    caller: UsesCaller::Job {
+                    caller: UsesCaller::Job(JobReference {
                         document: id,
                         job_span: job.span,
-                    },
+                    }),
                 });
             }
         }
