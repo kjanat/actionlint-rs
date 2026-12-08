@@ -36,6 +36,7 @@ version = "0.0.1"
 dependencies = [
  "actionlint-analysis-engine",
  "actionlint-diagnostic",
+ "actionlint-expression-semantics",
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
@@ -73,6 +74,13 @@ version = "0.0.1"
 name = "actionlint-conformance-testing"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-engine",
+ "actionlint-builtin-rules",
+ "actionlint-expression-semantics",
+ "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
+ "actionlint-project-model",
+ "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
@@ -92,11 +100,17 @@ dependencies = [
 [[package]]
 name = "actionlint-expression-semantics"
 version = "0.0.1"
+dependencies = [
+ "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
+ "actionlint-source-text",
+]
 
 [[package]]
 name = "actionlint-expression-syntax"
 version = "0.0.1"
 dependencies = [
+ "actionlint-github-runner-compatibility",
  "actionlint-source-text",
 ]
 
@@ -213,6 +227,7 @@ dependencies = [
 name = "actionlint-semantic-facts"
 version = "0.0.1"
 dependencies = [
+ "actionlint-expression-semantics",
  "actionlint-expression-syntax",
  "actionlint-project-model",
  "actionlint-workflow-model",

@@ -11,7 +11,7 @@ fn parses_representative_syntax() {
     for source in [
         " github.event.pull_request.labels.*.name }}",
         " !success() || contains(github.event.labels.*.name, 'ready') && 1 < 2 }}",
-        " fromJSON('[1,2]')[0] == -0x1f }}",
+        " fromJSON('[1,2]')[0] == 0x1f }}",
         " format('a''b {0}', (env.NAME || github.ref)) }}",
         " null == false || -1.2e+3 < 0.01 }}",
         " GITHUB.EVENT[env.KEY].name }}",
@@ -132,14 +132,27 @@ fn syntax_errors_preserve_reference_messages() {
 
 #[test]
 fn malformed_numbers_and_missing_end_markers() {
+    for source in [
+        " 01 }}",
+        " 0x01 }}",
+        " 1. }}",
+        " 2147483648 }}",
+        " 1e999 }}",
+        " 1}}",
+        " toJSON(.5)}}",
+    ] {
+        assert_eq!(check_expression(source), [], "{source}");
+    }
     for (source, message) in [
-        (" 01 }}", "character following number 0"),
-        (" 0x01 }}", "character following hex integer 0x0"),
-        (" -word }}", "integer part of number"),
-        (" 1. }}", "fraction part of float number"),
-        (" 1e+ }}", "exponent part of float number"),
-        (" 2147483648 }}", "value out of range"),
-        (" 1e999 }}", "value out of range"),
+        (
+            " -word }}",
+            "unexpected symbol \"-word\" while lexing number",
+        ),
+        (" 1e+ }}", "unexpected symbol \"1e+\" while lexing number"),
+        (
+            " -0x1f }}",
+            "unexpected symbol \"-0x1f\" while lexing number",
+        ),
         (" 'abc }}", "end of string literal"),
         (" github.ref", "unexpected EOF while lexing expression"),
         (" true }x", "end marker }}"),
@@ -167,12 +180,7 @@ fn unicode_offsets_count_bytes_not_characters() {
 
 #[test]
 fn invisible_unicode_and_nul_match_reference_diagnostics() {
-    for (character, escaped) in [
-        ('\u{00a0}', "\\u00a0"),
-        ('\u{200b}', "\\u200b"),
-        ('\u{feff}', "\\ufeff"),
-        ('\u{0085}', "\\u0085"),
-    ] {
+    for (character, escaped) in [('\u{200b}', "\\u200b"), ('\u{feff}', "\\ufeff")] {
         let source = format!(" true && {character} }}}}");
         let error = &check_expression(&source)[0];
         assert_eq!(error.offset, 9);

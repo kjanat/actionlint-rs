@@ -1,3 +1,4 @@
+use actionlint_github_runner_compatibility::parse_runner_number;
 use actionlint_source_text::{ByteOffset, Span};
 
 use crate::syntax_errors::{SyntaxError, SyntaxErrorKind, UnexpectedInput};
@@ -57,6 +58,7 @@ pub(crate) struct Lexer<'text> {
     token_start: usize,
     termination: ExpressionTermination,
     first_error: Option<SyntaxError>,
+    previous_token: Option<TokenKind>,
 }
 
 impl<'text> Lexer<'text> {
@@ -72,6 +74,7 @@ impl<'text> Lexer<'text> {
             token_start: position,
             termination,
             first_error: None,
+            previous_token: None,
         };
         lexer.report_nul_character_in_lookahead();
         lexer
@@ -82,8 +85,18 @@ impl<'text> Lexer<'text> {
     }
 
     pub(crate) fn next_token(&mut self) -> Token {
-        while matches!(self.peek(), Some(b' ' | b'\n' | b'\r' | b'\t')) {
-            self.advance(1);
+        let token = self.read_token();
+        self.previous_token = Some(token.kind);
+        token
+    }
+
+    fn read_token(&mut self) -> Token {
+        // The runner skips every character for which Char.IsWhiteSpace holds, at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:23.
+        while let Some(whitespace) = self
+            .peek_character()
+            .filter(|character| character.is_whitespace())
+        {
+            self.advance(whitespace.len_utf8());
         }
         self.token_start = self.position;
         let Some(byte) = self.peek() else {
@@ -100,7 +113,8 @@ impl<'text> Lexer<'text> {
         };
         match byte {
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.lex_identifier(),
-            b'0'..=b'9' | b'-' => self.lex_number(),
+            b'0'..=b'9' | b'-' | b'+' => self.lex_number(),
+            b'.' if self.number_may_start() => self.lex_number(),
             b'\'' => self.lex_string(),
             b'}' => self.lex_closing_braces(),
             b'!' => self.lex_optional_equals_suffix(TokenKind::Not, TokenKind::NotEqual),
@@ -207,87 +221,60 @@ impl<'text> Lexer<'text> {
         self.finish(TokenKind::Identifier)
     }
 
+    // A number may start with "." after these tokens at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:86.
+    fn number_may_start(&self) -> bool {
+        match self.previous_token {
+            None => true,
+            Some(kind) => matches!(
+                kind,
+                TokenKind::Comma
+                    | TokenKind::LeftParenthesis
+                    | TokenKind::LeftBracket
+                    | TokenKind::Not
+                    | TokenKind::Less
+                    | TokenKind::LessOrEqual
+                    | TokenKind::Greater
+                    | TokenKind::GreaterOrEqual
+                    | TokenKind::Equal
+                    | TokenKind::NotEqual
+                    | TokenKind::And
+                    | TokenKind::Or
+            ),
+        }
+    }
+
+    // The number token ends at a token boundary other than "." at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:121.
     fn lex_number(&mut self) -> Token {
-        let mut current = self.peek();
-        if current == Some(b'-') {
-            current = self.eat();
-        }
-        if current == Some(b'0') {
-            current = self.eat();
-            if current == Some(b'x') {
-                self.advance(1);
-                return self.lex_hexadecimal_integer();
+        self.eat();
+        while let Some(character) = self.peek_character() {
+            let ends_token = character.is_whitespace()
+                || matches!(
+                    character,
+                    '(' | '[' | ')' | ']' | ',' | '!' | '>' | '<' | '=' | '&' | '|'
+                )
+                || (character == '}' && self.termination == ExpressionTermination::ClosingBraces);
+            if ends_token {
+                break;
             }
+            self.advance(character.len_utf8());
+        }
+        let text = self
+            .text
+            .get(self.token_start..self.position)
+            .unwrap_or_default();
+        if parse_runner_number(text).is_nan() {
+            self.record_error(
+                SyntaxErrorKind::UnrecognizedNumber,
+                byte_span(self.token_start, self.position),
+            );
+            return self.failed_token();
+        }
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            self.finish(TokenKind::IntegerLiteral)
         } else {
-            if !is_digit(current) {
-                return self.unexpected_input(|found| {
-                    SyntaxErrorKind::UnexpectedInputInIntegerPart { found }
-                });
-            }
-            current = self.eat_digits();
+            self.finish(TokenKind::FloatLiteral)
         }
-        let mut kind = TokenKind::IntegerLiteral;
-        if current == Some(b'.') {
-            current = self.eat();
-            if !is_digit(current) {
-                return self.unexpected_input(|found| {
-                    SyntaxErrorKind::UnexpectedInputInFractionPart { found }
-                });
-            }
-            current = self.eat_digits();
-            kind = TokenKind::FloatLiteral;
-        }
-        if matches!(current, Some(b'e' | b'E')) {
-            current = self.eat();
-            if matches!(current, Some(b'+' | b'-')) {
-                current = self.eat();
-            }
-            if !is_digit(current) {
-                return self.unexpected_input(|found| {
-                    SyntaxErrorKind::UnexpectedInputInExponentPart { found }
-                });
-            }
-            current = self.eat_digits();
-            kind = TokenKind::FloatLiteral;
-        }
-        if current.is_some_and(|byte| byte.is_ascii_alphanumeric()) {
-            let number_span = byte_span(self.token_start, self.position);
-            return self.unexpected_character(|found| {
-                SyntaxErrorKind::UnexpectedCharacterAfterNumber { number_span, found }
-            });
-        }
-        self.finish(kind)
-    }
-
-    fn lex_hexadecimal_integer(&mut self) -> Token {
-        let mut current = self.peek();
-        if current == Some(b'0') {
-            current = self.eat();
-        } else {
-            if !current.is_some_and(|byte| byte.is_ascii_hexdigit()) {
-                return self.unexpected_input(|found| {
-                    SyntaxErrorKind::UnexpectedInputInHexadecimalInteger { found }
-                });
-            }
-            while current.is_some_and(|byte| byte.is_ascii_hexdigit()) {
-                current = self.eat();
-            }
-        }
-        if current.is_some_and(|byte| byte.is_ascii_alphanumeric()) {
-            let number_span = byte_span(self.token_start, self.position);
-            return self.unexpected_character(|found| {
-                SyntaxErrorKind::UnexpectedCharacterAfterHexadecimalInteger { number_span, found }
-            });
-        }
-        self.finish(TokenKind::IntegerLiteral)
-    }
-
-    fn eat_digits(&mut self) -> Option<u8> {
-        let mut current = self.eat();
-        while is_digit(current) {
-            current = self.eat();
-        }
-        current
     }
 
     fn lex_string(&mut self) -> Token {
@@ -355,8 +342,4 @@ impl<'text> Lexer<'text> {
         self.advance(1);
         self.finish(kind)
     }
-}
-
-fn is_digit(byte: Option<u8>) -> bool {
-    byte.is_some_and(|byte| byte.is_ascii_digit())
 }

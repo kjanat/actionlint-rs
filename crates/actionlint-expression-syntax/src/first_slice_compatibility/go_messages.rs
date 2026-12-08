@@ -16,33 +16,10 @@ pub(super) fn go_message(error: &SyntaxError, source: &str) -> String {
         SyntaxErrorKind::UnexpectedCharacterInExpression { found } => {
             lexing_message(kind, UnexpectedInput::Character(*found), "expression")
         }
-        SyntaxErrorKind::UnexpectedInputInIntegerPart { found } => {
-            lexing_message(kind, *found, "integer part of number")
-        }
-        SyntaxErrorKind::UnexpectedInputInFractionPart { found } => {
-            lexing_message(kind, *found, "fraction part of float number")
-        }
-        SyntaxErrorKind::UnexpectedInputInExponentPart { found } => {
-            lexing_message(kind, *found, "exponent part of float number")
-        }
-        SyntaxErrorKind::UnexpectedInputInHexadecimalInteger { found } => {
-            lexing_message(kind, *found, "hex integer")
-        }
-        SyntaxErrorKind::UnexpectedCharacterAfterNumber { number_span, found } => lexing_message(
-            kind,
-            UnexpectedInput::Character(*found),
-            &format!("character following number {}", slice(source, *number_span)),
+        SyntaxErrorKind::UnrecognizedNumber => format!(
+            "unexpected symbol {} while lexing number",
+            quote_like_go_string(slice(source, error.span))
         ),
-        SyntaxErrorKind::UnexpectedCharacterAfterHexadecimalInteger { number_span, found } => {
-            lexing_message(
-                kind,
-                UnexpectedInput::Character(*found),
-                &format!(
-                    "character following hex integer {}",
-                    slice(source, *number_span)
-                ),
-            )
-        }
         SyntaxErrorKind::UnterminatedStringLiteral => {
             lexing_message(kind, UnexpectedInput::EndOfInput, "end of string literal")
         }
@@ -76,18 +53,6 @@ pub(super) fn go_message(error: &SyntaxError, source: &str) -> String {
         }
         SyntaxErrorKind::UnexpectedTokenInFunctionArguments { found } => {
             parsing_message(kind, *found, "arguments of function call")
-        }
-        SyntaxErrorKind::IntegerLiteralOutOfRange => {
-            let quoted = quote_like_go_string(slice(source, error.span));
-            format!(
-                "parsing invalid integer literal {quoted}: strconv.ParseInt: parsing {quoted}: value out of range"
-            )
-        }
-        SyntaxErrorKind::FloatLiteralOutOfRange => {
-            let quoted = quote_like_go_string(slice(source, error.span));
-            format!(
-                "parsing invalid float literal {quoted}: strconv.ParseFloat: parsing {quoted}: value out of range"
-            )
         }
         SyntaxErrorKind::TokensAfterExpression { remaining } => format!(
             "parser did not reach end of input after parsing the expression. {} remaining token(s) in the input: {}",
@@ -134,11 +99,6 @@ fn go_expected_characters(expected: ExpectedCharacters) -> &'static str {
     match expected {
         ExpectedCharacters::ExpressionStart => {
             "'a'..'z', 'A'..'Z', '_', '0'..'9', ''', '}', '(', ')', '[', ']', '.', '!', '<', '>', '=', '&', '|', '*', ',', ' '"
-        }
-        ExpectedCharacters::DecimalDigit => "'0'..'9'",
-        ExpectedCharacters::HexadecimalDigit => "'0'..'9', 'a'..'f', 'A'..'F'",
-        ExpectedCharacters::DelimiterAfterNumber => {
-            "''', '}', '(', ')', '[', ']', '.', '!', '<', '>', '=', '&', '|', '*', ',', ' '"
         }
         ExpectedCharacters::SingleQuote => "'''",
         ExpectedCharacters::ClosingBrace => "'}'",

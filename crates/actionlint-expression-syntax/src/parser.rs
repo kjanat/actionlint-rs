@@ -1,3 +1,4 @@
+use actionlint_github_runner_compatibility::parse_runner_number;
 use actionlint_source_text::Span;
 
 use crate::lexer::{ExpressionTermination, Lexer, byte_span};
@@ -21,6 +22,12 @@ pub fn parse_expression(text: &str) -> ParsedExpression {
 
 pub(crate) fn parse_expression_terminated_by_closing_braces(text: &str) -> ParsedExpression {
     Parser::new(text, ExpressionTermination::ClosingBraces).parse()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ComparisonLevel {
+    Equality,
+    Relational,
 }
 
 struct Subtree {
@@ -168,32 +175,55 @@ impl<'text> Parser<'text> {
         }
     }
 
+    // Relational operators bind tighter than equality operators, and both associate to the left, at upstream/actions-runner src/Sdk/Expressions/Tokens/Token.cs:94.
     fn parse_comparison(&mut self, depth: usize) -> Subtree {
-        let left = self.parse_logical_not(depth);
-        let operator = match self.current.kind {
-            TokenKind::Less => ComparisonOperator::Less,
-            TokenKind::LessOrEqual => ComparisonOperator::LessOrEqual,
-            TokenKind::Greater => ComparisonOperator::Greater,
-            TokenKind::GreaterOrEqual => ComparisonOperator::GreaterOrEqual,
-            TokenKind::Equal => ComparisonOperator::Equal,
-            TokenKind::NotEqual => ComparisonOperator::NotEqual,
-            _ => return left,
+        self.parse_comparison_level(depth, ComparisonLevel::Equality)
+    }
+
+    fn parse_comparison_level(&mut self, depth: usize, level: ComparisonLevel) -> Subtree {
+        let parse_operand = |parser: &mut Self| match level {
+            ComparisonLevel::Equality => {
+                parser.parse_comparison_level(depth, ComparisonLevel::Relational)
+            }
+            ComparisonLevel::Relational => parser.parse_logical_not(depth),
         };
-        if self.has_failed() {
-            return left;
-        }
-        self.advance();
-        let right = self.parse_comparison(depth + 1);
-        Subtree {
-            expression: Expression {
-                span: byte_span(left.expression.span.start().to_usize(), right.end()),
-                kind: ExpressionKind::Comparison {
-                    operator,
-                    left: Box::new(left.expression),
-                    right: Box::new(right.expression),
+        let mut left = parse_operand(self);
+        loop {
+            let operator = match (level, self.current.kind) {
+                (ComparisonLevel::Relational, TokenKind::Less) => ComparisonOperator::Less,
+                (ComparisonLevel::Relational, TokenKind::LessOrEqual) => {
+                    ComparisonOperator::LessOrEqual
+                }
+                (ComparisonLevel::Relational, TokenKind::Greater) => ComparisonOperator::Greater,
+                (ComparisonLevel::Relational, TokenKind::GreaterOrEqual) => {
+                    ComparisonOperator::GreaterOrEqual
+                }
+                (ComparisonLevel::Equality, TokenKind::Equal) => ComparisonOperator::Equal,
+                (ComparisonLevel::Equality, TokenKind::NotEqual) => ComparisonOperator::NotEqual,
+                _ => return left,
+            };
+            if self.has_failed() {
+                return left;
+            }
+            if left.height >= PARSER_NESTING_DEPTH_LIMIT {
+                self.fail(SyntaxErrorKind::NestingDepthExceedsParserLimit {
+                    limit: PARSER_NESTING_DEPTH_LIMIT,
+                });
+                return left;
+            }
+            self.advance();
+            let right = parse_operand(self);
+            left = Subtree {
+                expression: Expression {
+                    span: byte_span(left.expression.span.start().to_usize(), right.end()),
+                    kind: ExpressionKind::Comparison {
+                        operator,
+                        left: Box::new(left.expression),
+                        right: Box::new(right.expression),
+                    },
                 },
-            },
-            height: left.height.max(right.height) + 1,
+                height: left.height.max(right.height) + 1,
+            };
         }
     }
 
@@ -259,6 +289,19 @@ impl<'text> Parser<'text> {
                         break;
                     }
                 }
+            } else if self.current.kind == TokenKind::Star {
+                self.advance();
+                if self.current.kind != TokenKind::RightBracket {
+                    self.fail(SyntaxErrorKind::UnexpectedTokenInsteadOfClosingBracket {
+                        found: self.current.kind,
+                    });
+                    break;
+                }
+                let closing = self.advance();
+                let kind = ExpressionKind::ObjectFilter {
+                    receiver: Box::new(receiver.expression),
+                };
+                (kind, closing.span.end().to_usize())
             } else {
                 let index = self.parse_logical_or(depth + 1);
                 let mut end = index.end();
@@ -301,23 +344,16 @@ impl<'text> Parser<'text> {
         match token.kind {
             TokenKind::Identifier => self.parse_identifier(depth),
             TokenKind::LeftParenthesis => self.parse_grouping(depth),
-            TokenKind::IntegerLiteral => {
+            TokenKind::IntegerLiteral | TokenKind::FloatLiteral => {
                 let literal = self.token_text(token);
-                let Some(value) = parse_integer_literal(literal) else {
-                    self.fail(SyntaxErrorKind::IntegerLiteralOutOfRange);
-                    return self.missing_operand();
+                let kind = match parse_integer_literal(literal) {
+                    Some(value) if token.kind == TokenKind::IntegerLiteral => {
+                        ExpressionKind::IntegerLiteral(value)
+                    }
+                    Some(_) | None => ExpressionKind::FloatLiteral(parse_runner_number(literal)),
                 };
                 self.advance();
-                Subtree::leaf(token.span, ExpressionKind::IntegerLiteral(value))
-            }
-            TokenKind::FloatLiteral => {
-                let literal = self.token_text(token);
-                let Some(value) = parse_float_literal(literal) else {
-                    self.fail(SyntaxErrorKind::FloatLiteralOutOfRange);
-                    return self.missing_operand();
-                };
-                self.advance();
-                Subtree::leaf(token.span, ExpressionKind::FloatLiteral(value))
+                Subtree::leaf(token.span, kind)
             }
             TokenKind::StringLiteral => {
                 self.advance();
@@ -339,6 +375,8 @@ impl<'text> Parser<'text> {
                 "null" => ExpressionKind::NullLiteral,
                 "true" => ExpressionKind::BooleanLiteral(true),
                 "false" => ExpressionKind::BooleanLiteral(false),
+                "NaN" => ExpressionKind::FloatLiteral(f64::NAN),
+                "Infinity" => ExpressionKind::FloatLiteral(f64::INFINITY),
                 _ => ExpressionKind::ContextAccess(Identifier {
                     spelling: spelling.to_owned(),
                     span: name.span,
@@ -420,28 +458,7 @@ impl<'text> Parser<'text> {
 }
 
 pub(crate) fn parse_integer_literal(literal: &str) -> Option<i32> {
-    let (negative, magnitude) = match literal.strip_prefix('-') {
-        Some(magnitude) => (true, magnitude),
-        None => (false, literal),
-    };
-    let (radix, digits) = match magnitude.strip_prefix("0x") {
-        Some(digits) => (16, digits),
-        None => (10, magnitude),
-    };
-    let value = i64::from_str_radix(digits, radix).ok()?;
-    let signed = if negative {
-        value.checked_neg()?
-    } else {
-        value
-    };
-    i32::try_from(signed).ok()
-}
-
-pub(crate) fn parse_float_literal(literal: &str) -> Option<f64> {
-    literal
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite())
+    literal.parse::<i32>().ok()
 }
 
 fn unescape_string_literal(literal: &str) -> String {

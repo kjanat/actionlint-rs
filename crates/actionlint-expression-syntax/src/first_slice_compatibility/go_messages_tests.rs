@@ -14,7 +14,7 @@ fn every_error_kind_has_the_go_message() {
     use TokenKind::{EndOfExpression, Identifier};
     let character = UnexpectedInput::Character('x');
     let end = UnexpectedInput::EndOfInput;
-    let source = "12x 0x1z 2147483648 1e999";
+    let source = "12x 0x1z";
     let cases = [
         (
             NulCharacter,
@@ -32,40 +32,14 @@ fn every_error_kind_has_the_go_message() {
             "got unexpected character '?' while lexing expression, expecting 'a'..'z', 'A'..'Z', '_', '0'..'9', ''', '}', '(', ')', '[', ']', '.', '!', '<', '>', '=', '&', '|', '*', ',', ' '",
         ),
         (
-            UnexpectedInputInIntegerPart { found: end },
-            span(0, 0),
-            "got unexpected EOF while lexing integer part of number, expecting '0'..'9'",
+            UnrecognizedNumber,
+            span(0, 3),
+            "unexpected symbol \"12x\" while lexing number",
         ),
         (
-            UnexpectedInputInFractionPart { found: character },
-            span(0, 0),
-            "got unexpected character 'x' while lexing fraction part of float number, expecting '0'..'9'",
-        ),
-        (
-            UnexpectedInputInExponentPart { found: character },
-            span(0, 0),
-            "got unexpected character 'x' while lexing exponent part of float number, expecting '0'..'9'",
-        ),
-        (
-            UnexpectedInputInHexadecimalInteger { found: end },
-            span(0, 0),
-            "got unexpected EOF while lexing hex integer, expecting '0'..'9', 'a'..'f', 'A'..'F'",
-        ),
-        (
-            UnexpectedCharacterAfterNumber {
-                number_span: span(0, 2),
-                found: 'x',
-            },
-            span(2, 3),
-            "got unexpected character 'x' while lexing character following number 12, expecting ''', '}', '(', ')', '[', ']', '.', '!', '<', '>', '=', '&', '|', '*', ',', ' '",
-        ),
-        (
-            UnexpectedCharacterAfterHexadecimalInteger {
-                number_span: span(4, 7),
-                found: 'z',
-            },
-            span(7, 8),
-            "got unexpected character 'z' while lexing character following hex integer 0x1, expecting ''', '}', '(', ')', '[', ']', '.', '!', '<', '>', '=', '&', '|', '*', ',', ' '",
+            UnrecognizedNumber,
+            span(4, 8),
+            "unexpected symbol \"0x1z\" while lexing number",
         ),
         (
             UnterminatedStringLiteral,
@@ -130,16 +104,6 @@ fn every_error_kind_has_the_go_message() {
             },
             span(0, 0),
             "unexpected token \"STRING\" while parsing arguments of function call. expecting \",\", \")\"",
-        ),
-        (
-            IntegerLiteralOutOfRange,
-            span(9, 19),
-            "parsing invalid integer literal \"2147483648\": strconv.ParseInt: parsing \"2147483648\": value out of range",
-        ),
-        (
-            FloatLiteralOutOfRange,
-            span(20, 25),
-            "parsing invalid float literal \"1e999\": strconv.ParseFloat: parsing \"1e999\": value out of range",
         ),
         (
             TokensAfterExpression {

@@ -14,9 +14,6 @@ pub enum UnexpectedInput {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExpectedCharacters {
     ExpressionStart,
-    DecimalDigit,
-    HexadecimalDigit,
-    DelimiterAfterNumber,
     SingleQuote,
     ClosingBrace,
     EqualsSign,
@@ -29,12 +26,7 @@ pub enum SyntaxErrorKind {
     NulCharacter,
     UnexpectedEndOfInput,
     UnexpectedCharacterInExpression { found: char },
-    UnexpectedInputInIntegerPart { found: UnexpectedInput },
-    UnexpectedInputInFractionPart { found: UnexpectedInput },
-    UnexpectedInputInExponentPart { found: UnexpectedInput },
-    UnexpectedInputInHexadecimalInteger { found: UnexpectedInput },
-    UnexpectedCharacterAfterNumber { number_span: Span, found: char },
-    UnexpectedCharacterAfterHexadecimalInteger { number_span: Span, found: char },
+    UnrecognizedNumber,
     UnterminatedStringLiteral,
     UnexpectedInputInClosingBraces { found: UnexpectedInput },
     UnexpectedInputInEqualityOperator { found: UnexpectedInput },
@@ -45,8 +37,6 @@ pub enum SyntaxErrorKind {
     UnexpectedTokenInsteadOfClosingBracket { found: TokenKind },
     UnexpectedTokenInsteadOfClosingParenthesis { found: TokenKind },
     UnexpectedTokenInFunctionArguments { found: TokenKind },
-    IntegerLiteralOutOfRange,
-    FloatLiteralOutOfRange,
     TokensAfterExpression { remaining: Vec<TokenKind> },
     ExpressionDepthExceedsRunnerLimit { limit: usize },
     NestingDepthExceedsParserLimit { limit: usize },
@@ -58,16 +48,6 @@ impl SyntaxErrorKind {
         match self {
             Self::UnexpectedCharacterInExpression { .. } => {
                 Some(ExpectedCharacters::ExpressionStart)
-            }
-            Self::UnexpectedInputInIntegerPart { .. }
-            | Self::UnexpectedInputInFractionPart { .. }
-            | Self::UnexpectedInputInExponentPart { .. } => Some(ExpectedCharacters::DecimalDigit),
-            Self::UnexpectedInputInHexadecimalInteger { .. } => {
-                Some(ExpectedCharacters::HexadecimalDigit)
-            }
-            Self::UnexpectedCharacterAfterNumber { .. }
-            | Self::UnexpectedCharacterAfterHexadecimalInteger { .. } => {
-                Some(ExpectedCharacters::DelimiterAfterNumber)
             }
             Self::UnterminatedStringLiteral => Some(ExpectedCharacters::SingleQuote),
             Self::UnexpectedInputInClosingBraces { .. } => Some(ExpectedCharacters::ClosingBrace),

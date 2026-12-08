@@ -1,5 +1,3 @@
-use actionlint_source_text::{ByteOffset, Span};
-
 use crate::lexer::{ExpressionTermination, lex_expression, lex_until_end_of_expression};
 use crate::syntax_errors::{SyntaxErrorKind, UnexpectedInput};
 use crate::tokens::TokenKind;
@@ -8,10 +6,6 @@ const GO_LEXER_TESTS: &str = "internal/languages/expressions/syntax/expr_lexer_t
 
 fn lex_like_go(text: &str) -> crate::lexer::LexedExpression {
     lex_until_end_of_expression(text, ExpressionTermination::ClosingBraces)
-}
-
-fn span(start: u32, end: u32) -> Span {
-    Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()
 }
 
 fn token_texts<'text>(text: &'text str, lexed: &crate::lexer::LexedExpression) -> Vec<&'text str> {
@@ -51,12 +45,11 @@ fn go_test_lex_one_token() {
         ("zero", "0", IntegerLiteral),
         ("negative int", "-42", IntegerLiteral),
         ("negative zero", "-0", IntegerLiteral),
-        ("hex int", "0x1e", IntegerLiteral),
-        ("hex int part2", "0xf", IntegerLiteral),
-        ("hex int with upper case", "0x1E", IntegerLiteral),
-        ("hex int part3", "0xa", IntegerLiteral),
-        ("negative hex int", "-0x1e", IntegerLiteral),
-        ("hex zero", "0x0", IntegerLiteral),
+        ("hex int", "0x1e", FloatLiteral),
+        ("hex int part2", "0xf", FloatLiteral),
+        ("hex int with upper case", "0x1E", FloatLiteral),
+        ("hex int part3", "0xa", FloatLiteral),
+        ("hex zero", "0x0", FloatLiteral),
         ("float", "1.0", FloatLiteral),
         ("float smaller than 1", "0.123", FloatLiteral),
         ("float zero", "0.0", FloatLiteral),
@@ -98,7 +91,6 @@ fn go_test_lex_one_token() {
         ("right paren", ")", RightParenthesis),
         ("left bracket", "[", LeftBracket),
         ("right bracket", "]", RightBracket),
-        ("dot operator", ".", Dot),
         ("not operator", "!", Not),
         ("less", "<", Less),
         ("less equal", "<=", LessOrEqual),
@@ -312,88 +304,36 @@ fn go_test_lex_expression_error() {
             UnterminatedStringLiteral,
             11,
         ),
-        (
-            "invalid char after -",
-            "-a",
-            UnexpectedInputInIntegerPart {
-                found: Character('a'),
-            },
-            2,
-        ),
-        (
-            "EOF after -",
-            "-",
-            UnexpectedInputInIntegerPart { found: EndOfInput },
-            2,
-        ),
-        (
-            "invalid char after 0",
-            "0d",
-            UnexpectedCharacterAfterNumber {
-                number_span: span(0, 1),
-                found: 'd',
-            },
-            2,
-        ),
-        (
-            "invalid char after number",
-            "123d",
-            UnexpectedCharacterAfterNumber {
-                number_span: span(0, 3),
-                found: 'd',
-            },
-            4,
-        ),
-        (
-            "invalid char in fraction part of float",
-            "1.e1",
-            UnexpectedInputInFractionPart {
-                found: Character('e'),
-            },
-            3,
-        ),
+        ("invalid char after -", "-a", UnrecognizedNumber, 1),
+        ("EOF after -", "-", UnrecognizedNumber, 1),
+        ("invalid char after 0", "0d", UnrecognizedNumber, 1),
+        ("invalid char after number", "123d", UnrecognizedNumber, 1),
         (
             "invalid char in exponent part of float",
             "1.0e_",
-            UnexpectedInputInExponentPart {
-                found: Character('_'),
-            },
-            5,
+            UnrecognizedNumber,
+            1,
         ),
         (
             "no number after - in exponent part",
             "1.0e-",
-            UnexpectedInputInExponentPart { found: EndOfInput },
-            6,
+            UnrecognizedNumber,
+            1,
         ),
         (
             "no number after + in exponent part",
             "1.0e+",
-            UnexpectedInputInExponentPart { found: EndOfInput },
-            6,
+            UnrecognizedNumber,
+            1,
         ),
         (
             "invalid char in exponent part after +",
             "1.0e+_",
-            UnexpectedInputInExponentPart {
-                found: Character('_'),
-            },
-            6,
+            UnrecognizedNumber,
+            1,
         ),
-        (
-            "invalid char in hex int",
-            "0xg",
-            UnexpectedInputInHexadecimalInteger {
-                found: Character('g'),
-            },
-            3,
-        ),
-        (
-            "unexpected EOF after 0x",
-            "0x",
-            UnexpectedInputInHexadecimalInteger { found: EndOfInput },
-            3,
-        ),
+        ("invalid char in hex int", "0xg", UnrecognizedNumber, 1),
+        ("unexpected EOF after 0x", "0x", UnrecognizedNumber, 1),
         (
             "invalid char at end of input",
             "'in {string} it {{is}} ok'}_",
@@ -429,20 +369,14 @@ fn go_test_lex_expression_error() {
         (
             "unexpected EOF while lexing int",
             "0x",
-            UnexpectedInputInHexadecimalInteger { found: EndOfInput },
-            3,
-        ),
-        (
-            "unexpected EOF while lexing fraction of float",
-            "0.",
-            UnexpectedInputInFractionPart { found: EndOfInput },
-            3,
+            UnrecognizedNumber,
+            1,
         ),
         (
             "unexpected EOF while lexing exponent of float",
             "0.1e",
-            UnexpectedInputInExponentPart { found: EndOfInput },
-            5,
+            UnrecognizedNumber,
+            1,
         ),
         (
             "unexpected EOF while lexing end marker",
@@ -476,67 +410,156 @@ fn go_test_lex_expression_error() {
             1,
         ),
         (
-            "integer starts with zero",
-            "0123",
-            UnexpectedCharacterAfterNumber {
-                number_span: span(0, 1),
-                found: '1',
-            },
-            2,
-        ),
-        (
-            "hex integer starts with zero",
-            "0x0123",
-            UnexpectedCharacterAfterHexadecimalInteger {
-                number_span: span(0, 3),
-                found: '1',
-            },
-            4,
-        ),
-        (
-            "hex integer starts with zero and followed by e",
-            "0x0e1",
-            UnexpectedCharacterAfterHexadecimalInteger {
-                number_span: span(0, 3),
-                found: 'e',
-            },
-            4,
-        ),
-        (
-            "integer part lacks in float number",
-            "-.0",
-            UnexpectedInputInIntegerPart {
-                found: Character('.'),
-            },
-            2,
-        ),
-        (
-            "fraction part lacks in float number",
-            "0.e1",
-            UnexpectedInputInFractionPart {
-                found: Character('e'),
-            },
-            3,
-        ),
-        (
             "invalid char after hex number",
             "0x1fz",
-            UnexpectedCharacterAfterHexadecimalInteger {
-                number_span: span(0, 4),
-                found: 'z',
-            },
-            5,
+            UnrecognizedNumber,
+            1,
         ),
+        ("negative hex int", "-0x1e", UnrecognizedNumber, 1),
+        ("dot operator", ".", UnrecognizedNumber, 1),
     ];
     for (what, input, kind, one_based_column) in cases {
         let Some(error) = lex_like_go(input).error else {
             panic!("{GO_LEXER_TESTS}: {what}: no error");
         };
+        if kind == UnrecognizedNumber {
+            assert_eq!(
+                error.span.end().to_usize(),
+                input.len(),
+                "{GO_LEXER_TESTS}: {what}"
+            );
+        }
         assert_eq!(error.kind, kind, "{GO_LEXER_TESTS}: {what}");
         assert_eq!(
             error.span.start().to_usize() + 1,
             one_based_column,
             "{GO_LEXER_TESTS}: {what}"
+        );
+    }
+}
+
+#[test]
+fn go_lexer_errors_that_the_runner_accepts_as_numbers() {
+    use TokenKind::{FloatLiteral, IntegerLiteral};
+    let cases = [
+        (
+            "invalid char in fraction part of float",
+            "1.e1",
+            FloatLiteral,
+        ),
+        (
+            "unexpected EOF while lexing fraction of float",
+            "0.",
+            FloatLiteral,
+        ),
+        ("integer starts with zero", "0123", IntegerLiteral),
+        ("hex integer starts with zero", "0x0123", FloatLiteral),
+        (
+            "hex integer starts with zero and followed by e",
+            "0x0e1",
+            FloatLiteral,
+        ),
+        ("integer part lacks in float number", "-.0", FloatLiteral),
+        ("fraction part lacks in float number", "0.e1", FloatLiteral),
+        ("leading dot", ".5", FloatLiteral),
+        ("trailing dot", "1.", FloatLiteral),
+        ("plus sign", "+1", FloatLiteral),
+        ("lower case hex", "0x0f", FloatLiteral),
+        ("octal", "0o7", FloatLiteral),
+        ("exponent beyond double range", "1e309", FloatLiteral),
+        (
+            "integer beyond thirty two bits",
+            "2147483648",
+            IntegerLiteral,
+        ),
+        ("negative infinity", "-Infinity", FloatLiteral),
+        ("positive infinity", "+Infinity", FloatLiteral),
+    ];
+    for (what, input, kind) in cases {
+        let lexed = lex_expression(input);
+        assert_eq!(lexed.error, None, "{GO_LEXER_TESTS}: {what}");
+        let kinds: Vec<_> = lexed.tokens.iter().map(|token| token.kind).collect();
+        assert_eq!(
+            kinds,
+            [kind, TokenKind::EndOfExpression],
+            "{GO_LEXER_TESTS}: {what}"
+        );
+        assert_eq!(
+            token_texts(input, &lexed),
+            [input, ""],
+            "{GO_LEXER_TESTS}: {what}"
+        );
+    }
+}
+
+#[test]
+fn a_leading_dot_starts_a_number_only_where_an_operand_may_start() {
+    use TokenKind::*;
+    let cases: [(&str, &[TokenKind], &[&str]); 5] = [
+        (
+            "f(.5)",
+            &[Identifier, LeftParenthesis, FloatLiteral, RightParenthesis],
+            &["f", "(", ".5", ")"],
+        ),
+        (
+            "f(1,.5)",
+            &[
+                Identifier,
+                LeftParenthesis,
+                IntegerLiteral,
+                Comma,
+                FloatLiteral,
+                RightParenthesis,
+            ],
+            &["f", "(", "1", ",", ".5", ")"],
+        ),
+        (
+            "a == .5",
+            &[Identifier, Equal, FloatLiteral],
+            &["a", "==", ".5"],
+        ),
+        ("a.b", &[Identifier, Dot, Identifier], &["a", ".", "b"]),
+        (
+            "a[0].b",
+            &[
+                Identifier,
+                LeftBracket,
+                IntegerLiteral,
+                RightBracket,
+                Dot,
+                Identifier,
+            ],
+            &["a", "[", "0", "]", ".", "b"],
+        ),
+    ];
+    for (input, kinds, texts) in cases {
+        let lexed = lex_expression(input);
+        assert_eq!(lexed.error, None, "{input}");
+        let mut expected_kinds = kinds.to_vec();
+        expected_kinds.push(EndOfExpression);
+        let mut expected_texts = texts.to_vec();
+        expected_texts.push("");
+        let lexed_kinds: Vec<_> = lexed.tokens.iter().map(|token| token.kind).collect();
+        assert_eq!(lexed_kinds, expected_kinds, "{input}");
+        assert_eq!(token_texts(input, &lexed), expected_texts, "{input}");
+    }
+}
+
+#[test]
+fn numbers_the_runner_rejects_are_one_unrecognized_number_error() {
+    for (input, span_start, span_end) in [
+        ("-0xFF", 0, 5),
+        ("1x", 0, 2),
+        ("0o8", 0, 3),
+        ("a == 1x", 5, 7),
+        ("f(0o8, 1)", 2, 5),
+    ] {
+        let error = lex_expression(input).error.unwrap();
+        assert_eq!(error.kind, SyntaxErrorKind::UnrecognizedNumber, "{input}");
+        assert_eq!(
+            (error.span.start().to_usize(), error.span.end().to_usize()),
+            (span_start, span_end),
+            "{input}"
         );
     }
 }
@@ -624,4 +647,52 @@ fn a_nul_character_is_reported_once_the_scanner_looks_ahead_at_it() {
     let error = lex_like_go("true }}\0").error.unwrap();
     assert_eq!(error.kind, SyntaxErrorKind::NulCharacter);
     assert_eq!(error.span.start().to_usize(), 7);
+}
+
+#[test]
+fn unicode_whitespace_separates_tokens_like_the_runner() {
+    for whitespace in ['\u{00a0}', '\u{0085}', '\u{2003}', '\u{3000}', '\u{000b}'] {
+        let text = format!("secrets.TOKEN{whitespace}&&{whitespace}true");
+        let lexed = lex_expression(&text);
+        assert_eq!(lexed.error, None, "{whitespace:?}");
+        assert_eq!(
+            lexed
+                .tokens
+                .iter()
+                .map(|token| token.kind)
+                .collect::<Vec<_>>(),
+            [
+                TokenKind::Identifier,
+                TokenKind::Dot,
+                TokenKind::Identifier,
+                TokenKind::And,
+                TokenKind::Identifier,
+                TokenKind::EndOfExpression,
+            ]
+        );
+    }
+    let zero_width_space = lex_expression("true &&\u{200b}true");
+    assert_eq!(
+        zero_width_space.error.map(|error| error.kind),
+        Some(SyntaxErrorKind::UnexpectedCharacterInExpression { found: '\u{200b}' })
+    );
+}
+
+#[test]
+fn numbers_end_before_closing_braces_only_when_braces_terminate_the_expression() {
+    let terminated = lex_until_end_of_expression("1}}", ExpressionTermination::ClosingBraces);
+    assert_eq!(terminated.error, None);
+    assert_eq!(
+        terminated
+            .tokens
+            .iter()
+            .map(|token| token.kind)
+            .collect::<Vec<_>>(),
+        [TokenKind::IntegerLiteral, TokenKind::EndOfExpression]
+    );
+    let whole_text = lex_expression("1}");
+    assert_eq!(
+        whole_text.error.map(|error| error.kind),
+        Some(SyntaxErrorKind::UnrecognizedNumber)
+    );
 }
