@@ -17,8 +17,8 @@ mise run check
 ## Command line
 
 ```sh
-cargo run -- --format json workflow.yaml
-cargo run -- --format json --stdin-filename workflow.yaml -
+cargo run --bin actionlint -- --format json workflow.yaml
+cargo run --bin actionlint -- --format json --stdin-filename workflow.yaml -
 ```
 
 The command reads one file or stdin and prints JSON. It exits 0 without findings, 1 with findings and 2 on a usage or I/O failure.

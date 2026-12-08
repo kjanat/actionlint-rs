@@ -4,11 +4,14 @@ actionlint-rs becomes the Rust implementation of actionlint: a linter for GitHub
 
 ## Current state
 
-The tree holds the first slice: `crates/core` (an expression parser and an untyped YAML walker), a JSON command line in `src/main.rs`, a wasm-bindgen package in `pkg/`, and a comparison harness in `scripts/compare.mjs`.
+Every crate in the table below exists under `crates/<crate name>`. Four hold code:
 
-- `crates/core/src/expression.rs` seeds `actionlint-expression-syntax`.
-- `scripts/compare.mjs` seeds `actionlint-conformance-testing`.
-- The typed model below replaces `crates/core/src/workflow.rs`.
+- `actionlint-expression-syntax`: an expression lexer and parser with name and argument count checks.
+- `actionlint-analysis-engine`: `lint_text` and an untyped YAML walker in `workflow.rs`. The typed model below replaces the walker.
+- `actionlint-command-line`: a JSON command line.
+- `actionlint-webassembly-bindings`: the `lintText` export that `pkg/` is built from.
+
+`scripts/compare.mjs` seeds `actionlint-conformance-testing`.
 
 ## What comes from the Go implementation
 
@@ -268,6 +271,7 @@ A crate depends only on crates in its own layer or a lower one. Layer 1 and laye
 | 3     | `actionlint-plugin-sdk`                  | guest bindings for plugin authors                                     |
 | 4     | `actionlint-report-rendering`            | the report formats                                                    |
 | 4     | `actionlint-fix-application`             | applies fixes, prints diffs                                           |
+| 4     | `actionlint`                             | the public library API, re-exported from the crates above             |
 | 4     | `actionlint-language-server`             | LSP                                                                   |
 | 4     | `actionlint-command-line`                | the `actionlint` binary                                               |
 | 4     | `actionlint-webassembly-bindings`        | the browser package                                                   |

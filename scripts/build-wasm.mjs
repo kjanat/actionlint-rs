@@ -10,15 +10,14 @@ function run(command, args) {
 
 const version = spawnSync('wasm-bindgen', ['--version'], { encoding: 'utf8', shell: false });
 if (version.error || version.status !== 0 || version.stdout.trim() !== 'wasm-bindgen 0.2.130') {
-	throw new Error('Install the matching CLI: cargo install wasm-bindgen-cli --version 0.2.130 --locked');
+	throw new Error('Install the matching CLI: cargo install wasm-bindgen-cli --version 0.2.130');
 }
 run('cargo', [
 	'build',
-	'--locked',
 	'--profile',
 	'wasm-release',
 	'-p',
-	'actionlint-core',
+	'actionlint-webassembly-bindings',
 	'--lib',
 	'--target-dir',
 	'target',
@@ -26,7 +25,7 @@ run('cargo', [
 	'wasm32-unknown-unknown',
 ]);
 run('wasm-bindgen', [
-	'target/wasm32-unknown-unknown/wasm-release/actionlint_core.wasm',
+	'target/wasm32-unknown-unknown/wasm-release/actionlint_webassembly_bindings.wasm',
 	'--remove-name-section',
 	'--remove-producers-section',
 	'--target',

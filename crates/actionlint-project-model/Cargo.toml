@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-project-model"
+version.workspace    = true
+edition.workspace    = true
+description          = "Immutable project: documents, actions and resolutions"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

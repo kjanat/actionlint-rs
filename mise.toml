@@ -24,19 +24,19 @@ run   = "kprint fmt"
 run = [
   "kprint check",
   "cargo fmt --all --check",
-  "cargo clippy --locked --workspace --all-targets -- -D warnings",
-  "cargo clippy --locked -p actionlint-core --lib --target wasm32-unknown-unknown -- -D warnings",
+  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
 
 [tasks.test]
-run = "cargo test --locked --workspace"
+run = "cargo test --workspace"
 
 [tasks.wasm]
 run = ["pnpm run build:wasm", "kprint fmt pkg"]
 
 [tasks."test:js"]
 run = [
-  "cargo build --locked --bin actionlint-rs",
+  "cargo build --bin actionlint",
   "pnpm run site",
   "kprint fmt pkg",
   "pnpm run test:wasm",

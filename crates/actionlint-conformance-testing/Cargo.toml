@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-conformance-testing"
+version.workspace    = true
+edition.workspace    = true
+description          = "Differential runs against the Go implementation and GitHub test data"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

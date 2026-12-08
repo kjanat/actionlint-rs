@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-fix-application"
+version.workspace    = true
+edition.workspace    = true
+description          = "Applies fixes and prints diffs"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

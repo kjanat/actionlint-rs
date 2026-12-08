@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-expression-semantics"
+version.workspace    = true
+edition.workspace    = true
+description          = "Types, contexts, functions and constant evaluation for GitHub Actions expressions"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

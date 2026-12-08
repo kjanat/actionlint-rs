@@ -191,7 +191,7 @@ export function parseOptions(argv) {
 		build: true,
 		customRustBin: false,
 		goBin: join(root, 'target/reference', `actionlint-go${executableSuffix}`),
-		rustBin: join(root, 'target/debug', `actionlint-rs${executableSuffix}`),
+		rustBin: join(root, 'target/debug', `actionlint${executableSuffix}`),
 		report: join(root, 'reports/latest'),
 	};
 	for (let index = 0; index < argv.length; index++) {
@@ -210,7 +210,7 @@ export function parseOptions(argv) {
 		} else throw new Error(`Unknown argument: ${arg}`);
 	}
 	if (options.customRustBin && options.build) {
-		throw new Error('--rust-bin requires --no-build: the harness only builds target/debug/actionlint-rs');
+		throw new Error('--rust-bin requires --no-build: the harness only builds target/debug/actionlint');
 	}
 	return options;
 }
@@ -218,7 +218,7 @@ export function parseOptions(argv) {
 export function buildCommands(options) {
 	return [
 		['go', ['build', '-mod=readonly', '-o', options.goBin, './cmd/actionlint'], options.reference],
-		['cargo', ['build', '--locked', '--target-dir', join(root, 'target'), '--bin', 'actionlint-rs'], root],
+		['cargo', ['build', '--target-dir', join(root, 'target'), '--bin', 'actionlint'], root],
 	];
 }
 

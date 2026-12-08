@@ -1,23 +1,23 @@
-[package]
-name        = "actionlint-rs"
-version     = "0.0.1"
-edition     = "2024"
-description = "Linter for GitHub Actions workflows and actions"
-license     = "MIT"
-publish     = false
-
-[[bin]]
-name = "actionlint-rs"
-path = "src/main.rs"
-
-[dependencies]
-actionlint-core = { path = "crates/core" }
-serde_json      = "1"
-
 [workspace]
-resolver        = "3"
-members         = ["crates/*"]
-default-members = [".", "crates/core"]
+resolver = "3"
+members  = ["crates/*"]
+
+[workspace.package]
+version    = "0.0.1"
+edition    = "2024"
+repository = "https://github.com/kjanat/actionlint-rs"
+license    = "MIT"
+publish    = false
+
+[workspace.dependencies]
+actionlint                   = { path = "crates/actionlint" }
+actionlint-analysis-engine   = { path = "crates/actionlint-analysis-engine" }
+actionlint-expression-syntax = { path = "crates/actionlint-expression-syntax" }
+serde                        = { version = "1", features = ["derive"] }
+serde_json                   = "1"
+serde-wasm-bindgen           = "0.6"
+wasm-bindgen                 = "=0.2.130"
+yaml-rust2                   = { version = "=0.13.2", default-features = false }
 
 [profile.release]
 opt-level     = "s"

@@ -15,17 +15,17 @@ function run(command, args) {
 	if (result.status !== 0) throw new Error(`${command} failed with exit ${result.status}, signal ${result.signal}`);
 }
 
-run('cargo', ['doc', '--locked', '--workspace', '--no-deps', '--all-features', '--target-dir', 'target']);
+run('cargo', ['doc', '--workspace', '--no-deps', '--all-features', '--target-dir', 'target']);
 run(process.execPath, ['scripts/build-wasm.mjs']);
 
 const docs = resolve(root, 'target/doc');
 const output = resolve(root, '_site');
-await access(resolve(docs, 'actionlint_core/index.html'));
+await access(resolve(docs, 'actionlint/index.html'));
 let html = await readFile(resolve(root, 'examples/playground.html'), 'utf8');
 if (!html.includes('<!-- site-navigation -->')) throw new Error('Playground site navigation marker is missing');
 html = html.replace(
 	'<!-- site-navigation -->',
-	'<nav><a href="./api/actionlint_core/index.html">Rust API documentation</a></nav>',
+	'<nav><a href="./api/actionlint/index.html">Rust API documentation</a></nav>',
 );
 
 // Only the fixed _site directory immediately inside this repository is removed.

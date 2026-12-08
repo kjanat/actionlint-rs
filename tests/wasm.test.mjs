@@ -7,7 +7,7 @@ import { initSync, lintText } from '../pkg/actionlint_rs.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const binary = fileURLToPath(
-	new URL(`../target/debug/actionlint-rs${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
+	new URL(`../target/debug/actionlint${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
 );
 const wasm = readFileSync(new URL('../pkg/actionlint_rs_bg.wasm', import.meta.url));
 initSync({ module: wasm });

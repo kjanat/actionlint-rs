@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-semantic-facts"
+version.workspace    = true
+edition.workspace    = true
+description          = "Analyses shared by rules: expression types, taint, job graph, effective settings"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

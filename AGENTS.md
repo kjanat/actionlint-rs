@@ -2,7 +2,7 @@
 
 actionlint-rs is the Rust implementation of actionlint, a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule interface, the crate layers and the order of work. Read it before you change a crate boundary, a model type or the `Rule` trait.
 
-The tree currently holds the first slice: `crates/core`, the root command line, `pkg/` and `scripts/compare.mjs`.
+Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today: `actionlint-expression-syntax`, `actionlint-analysis-engine`, `actionlint-command-line` and `actionlint-webassembly-bindings`. `actionlint` re-exports the public API.
 
 ## The Go implementation
 
@@ -45,6 +45,8 @@ The tree currently holds the first slice: `crates/core`, the root command line, 
 | `mise run test:js` | Builds the site and runs the Node.js tests.                         |
 | `mise run check`   | Runs `test:js`, `test` and `lint` in that order.                    |
 
-Run `mise run wasm` after a change to `crates/core`, and commit `pkg/`.
+Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`, and commit `pkg/`.
+
+A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one.
 
 Name crates, types and functions in full words that say what they hold or do: `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.

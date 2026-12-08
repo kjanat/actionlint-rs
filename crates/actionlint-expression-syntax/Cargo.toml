@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-expression-syntax"
+version.workspace    = true
+edition.workspace    = true
+description          = "Lexer and parser for GitHub Actions expressions"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

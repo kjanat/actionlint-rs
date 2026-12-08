@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-diagnostic"
+version.workspace    = true
+edition.workspace    = true
+description          = "Diagnostic, severity, rule id, fix and completeness types"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

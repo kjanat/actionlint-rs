@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-configuration-editing"
+version.workspace    = true
+edition.workspace    = true
+description          = "Lossless edits of TOML, YAML and JSONC configuration files"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-workflow-model"
+version.workspace    = true
+edition.workspace    = true
+description          = "Typed model of workflows, actions, jobs and steps"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

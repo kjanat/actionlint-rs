@@ -3,22 +3,149 @@
 version = 4
 
 [[package]]
-name = "actionlint-core"
+name = "actionlint"
 version = "0.0.1"
 dependencies = [
+ "actionlint-analysis-engine",
+]
+
+[[package]]
+name = "actionlint-analysis-engine"
+version = "0.0.1"
+dependencies = [
+ "actionlint-expression-syntax",
  "serde",
- "serde-wasm-bindgen",
- "wasm-bindgen",
  "yaml-rust2",
 ]
 
 [[package]]
-name = "actionlint-rs"
+name = "actionlint-builtin-rules"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-command-line"
 version = "0.0.1"
 dependencies = [
- "actionlint-core",
+ "actionlint",
  "serde_json",
 ]
+
+[[package]]
+name = "actionlint-configuration"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-configuration-editing"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-conformance-testing"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-diagnostic"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-expression-semantics"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-expression-syntax"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-fix-application"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-github-runner-compatibility"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-glob-matching"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-host-interfaces"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-language-server"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-plugin-host"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-plugin-interface"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-plugin-registry"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-plugin-sdk"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-project-discovery"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-project-model"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-reference-resolution"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-report-rendering"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-rule-api"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-script-analysis"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-semantic-facts"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-source-text"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-suppression-policy"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-webassembly-bindings"
+version = "0.0.1"
+dependencies = [
+ "actionlint-analysis-engine",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "actionlint-workflow-lowering"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-workflow-model"
+version = "0.0.1"
+
+[[package]]
+name = "actionlint-yaml-syntax"
+version = "0.0.1"
 
 [[package]]
 name = "arraydeque"

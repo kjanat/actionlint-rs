@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-report-rendering"
+version.workspace    = true
+edition.workspace    = true
+description          = "Renders reports as pretty, text, oneline, gcc, json, jsonl, sarif and github"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

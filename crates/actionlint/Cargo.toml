@@ -1,0 +1,11 @@
+[package]
+name                 = "actionlint"
+version.workspace    = true
+edition.workspace    = true
+description          = "Linter for GitHub Actions workflows and actions"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true
+
+[dependencies]
+actionlint-analysis-engine.workspace = true

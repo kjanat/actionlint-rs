@@ -141,7 +141,7 @@ test('Cargo target directory is explicit even with inherited CARGO_TARGET_DIR', 
 		const target = args[args.indexOf('--target-dir') + 1];
 		assert.ok(args.includes('--target-dir'));
 		assert.notEqual(target, process.env.CARGO_TARGET_DIR);
-		assert.equal(options.rustBin, join(target, 'debug', `actionlint-rs${process.platform === 'win32' ? '.exe' : ''}`));
+		assert.equal(options.rustBin, join(target, 'debug', `actionlint${process.platform === 'win32' ? '.exe' : ''}`));
 	} finally {
 		if (before === undefined) delete process.env.CARGO_TARGET_DIR;
 		else process.env.CARGO_TARGET_DIR = before;

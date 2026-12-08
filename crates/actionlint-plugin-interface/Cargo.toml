@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-plugin-interface"
+version.workspace    = true
+edition.workspace    = true
+description          = "The plugin WIT package and its shared types"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

@@ -1,0 +1,8 @@
+[package]
+name                 = "actionlint-yaml-syntax"
+version.workspace    = true
+edition.workspace    = true
+description          = "Lossless YAML tree with anchors, aliases and tags"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true

@@ -1,0 +1,13 @@
+[package]
+name                 = "actionlint-analysis-engine"
+version.workspace    = true
+edition.workspace    = true
+description          = "Runs the rules over a project and returns the analysis report"
+repository.workspace = true
+license.workspace    = true
+publish.workspace    = true
+
+[dependencies]
+actionlint-expression-syntax.workspace = true
+serde.workspace                        = true
+yaml-rust2.workspace                   = true

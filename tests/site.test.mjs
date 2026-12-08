@@ -7,8 +7,8 @@ const site = new URL('../_site/', import.meta.url);
 
 test('Pages artifact contains linked rustdoc and a runnable WASM package', async () => {
 	const html = await readFile(new URL('index.html', site), 'utf8');
-	assert.ok(html.includes('href="./api/actionlint_core/index.html"'));
-	const docs = await readFile(new URL('api/actionlint_core/index.html', site), 'utf8');
+	assert.ok(html.includes('href="./api/actionlint/index.html"'));
+	const docs = await readFile(new URL('api/actionlint/index.html', site), 'utf8');
 	assert.ok(docs.includes('lint_text'), 'core API must be included in rustdoc');
 	const module = await readFile(new URL('pkg/actionlint_rs_bg.wasm', site));
 	initSync({ module });
