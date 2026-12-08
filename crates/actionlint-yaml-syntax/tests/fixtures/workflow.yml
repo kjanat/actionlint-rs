@@ -1,0 +1,23 @@
+# CI workflow
+name: CI
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+defaults: &defaults
+  shell: bash
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          echo "${{ github.ref }}"
+          make test
+        env:
+          <<: *defaults
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]

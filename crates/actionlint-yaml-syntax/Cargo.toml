@@ -9,3 +9,7 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 1
+
+[dependencies]
+actionlint-diagnostic.workspace  = true
+actionlint-source-text.workspace = true

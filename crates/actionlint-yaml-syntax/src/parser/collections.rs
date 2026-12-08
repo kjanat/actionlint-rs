@@ -1,0 +1,269 @@
+use actionlint_source_text::Span;
+
+use crate::parser::Parser;
+use crate::positions::span_between;
+use crate::syntax_problems::YamlSyntaxProblemKind;
+use crate::syntax_tree::{
+    CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, NodeProperties, SequenceNode,
+};
+use crate::tokens::TokenKind;
+
+fn mapping_entry_end(entry: &MappingEntry) -> usize {
+    entry
+        .key
+        .span
+        .end()
+        .max(entry.value.span.end())
+        .max(
+            entry
+                .value_indicator
+                .map_or(entry.key.span.end(), Span::end),
+        )
+        .to_usize()
+}
+
+impl Parser<'_> {
+    fn parse_mapping_entry_after_key(
+        &mut self,
+        explicit_key_indicator: Option<Span>,
+        key: Node,
+        indentless_sequence_allowed: bool,
+    ) -> MappingEntry {
+        let (value_indicator, value) = if matches!(self.peek(), TokenKind::Value) {
+            let indicator = self.take().span;
+            (
+                Some(indicator),
+                self.parse_node(indentless_sequence_allowed),
+            )
+        } else {
+            (None, self.empty_node_at(key.span.end().to_usize()))
+        };
+        MappingEntry {
+            explicit_key_indicator,
+            key,
+            value_indicator,
+            value,
+        }
+    }
+
+    fn parse_mapping_entry(&mut self, indentless_sequence_allowed: bool) -> MappingEntry {
+        match self.peek() {
+            TokenKind::Key { explicit } => {
+                let explicit = *explicit;
+                let indicator = self.take().span;
+                let key = self.parse_node(indentless_sequence_allowed);
+                self.parse_mapping_entry_after_key(
+                    explicit.then_some(indicator),
+                    key,
+                    indentless_sequence_allowed,
+                )
+            }
+            _ => {
+                let position = self.peek_span().start().to_usize();
+                let key = self.empty_node_at(position);
+                self.parse_mapping_entry_after_key(None, key, indentless_sequence_allowed)
+            }
+        }
+    }
+
+    pub(super) fn parse_block_mapping(&mut self) -> (NodeKind, Span) {
+        let start = self.take().span.start().to_usize();
+        let mut entries: Vec<MappingEntry> = Vec::new();
+        while !self.node_count_limit_exceeded && !self.peek().ends_document() {
+            match self.peek() {
+                TokenKind::BlockEnd => {
+                    self.take();
+                    break;
+                }
+                TokenKind::Key { .. } | TokenKind::Value => {
+                    entries.push(self.parse_mapping_entry(true))
+                }
+                TokenKind::BlockMappingStart => {
+                    let span = self.peek_span();
+                    self.report(YamlSyntaxProblemKind::BadIndentation, span);
+                    if let NodeKind::Mapping(nested) = self.parse_node(true).kind {
+                        entries.extend(nested.entries);
+                    }
+                }
+                kind if kind.starts_node() => {
+                    let span = self.peek_span();
+                    self.report(YamlSyntaxProblemKind::MissingMappingValueIndicator, span);
+                    let key = self.parse_node(true);
+                    entries.push(self.parse_mapping_entry_after_key(None, key, true));
+                }
+                kind => {
+                    let found = kind.category();
+                    let span = self.take().span;
+                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                }
+            }
+        }
+        let end = entries.iter().map(mapping_entry_end).max().unwrap_or(start);
+        (
+            NodeKind::Mapping(MappingNode {
+                style: CollectionStyle::Block,
+                entries,
+            }),
+            span_between(start, end),
+        )
+    }
+
+    pub(super) fn parse_block_sequence(&mut self) -> (NodeKind, Span) {
+        let start = self.take().span.start().to_usize();
+        let mut items: Vec<Node> = Vec::new();
+        let mut end = start;
+        while !self.node_count_limit_exceeded && !self.peek().ends_document() {
+            match self.peek() {
+                TokenKind::BlockEnd => {
+                    self.take();
+                    break;
+                }
+                TokenKind::BlockEntry => {
+                    end = self.take().span.end().to_usize();
+                    let item = self.parse_node(false);
+                    end = end.max(item.span.end().to_usize());
+                    items.push(item);
+                }
+                kind if kind.starts_node() => {
+                    let span = self.peek_span();
+                    self.report(YamlSyntaxProblemKind::MissingSequenceEntryIndicator, span);
+                    let item = self.parse_node(false);
+                    end = end.max(item.span.end().to_usize());
+                    items.push(item);
+                }
+                kind => {
+                    let found = kind.category();
+                    let span = self.take().span;
+                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                }
+            }
+        }
+        (
+            NodeKind::Sequence(SequenceNode {
+                style: CollectionStyle::Block,
+                items,
+            }),
+            span_between(start, end),
+        )
+    }
+
+    pub(super) fn parse_indentless_sequence(&mut self) -> (NodeKind, Span) {
+        let start = self.peek_span().start().to_usize();
+        let mut items: Vec<Node> = Vec::new();
+        let mut end = start;
+        while !self.node_count_limit_exceeded && matches!(self.peek(), TokenKind::BlockEntry) {
+            end = self.take().span.end().to_usize();
+            let item = self.parse_node(false);
+            end = end.max(item.span.end().to_usize());
+            items.push(item);
+        }
+        (
+            NodeKind::Sequence(SequenceNode {
+                style: CollectionStyle::Block,
+                items,
+            }),
+            span_between(start, end),
+        )
+    }
+
+    fn parse_flow_pair(&mut self) -> Node {
+        let start = self.peek_span().start().to_usize();
+        let entry = self.parse_mapping_entry(false);
+        let end = mapping_entry_end(&entry);
+        let span = span_between(start, end);
+        self.count_node(span);
+        Node {
+            span,
+            properties: NodeProperties::default(),
+            kind: NodeKind::Mapping(MappingNode {
+                style: CollectionStyle::Flow,
+                entries: vec![entry],
+            }),
+        }
+    }
+
+    fn expect_flow_entry_separator(&mut self, closing: &TokenKind) {
+        if self.node_count_limit_exceeded {
+            return;
+        }
+        match self.peek() {
+            TokenKind::FlowEntry => {
+                self.take();
+            }
+            kind if kind == closing => {}
+            _ => {
+                let span = self.peek_span();
+                self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
+            }
+        }
+    }
+
+    pub(super) fn parse_flow_sequence(&mut self) -> (NodeKind, Span) {
+        let start = self.take().span.start().to_usize();
+        let mut items: Vec<Node> = Vec::new();
+        while !self.node_count_limit_exceeded && !self.peek().ends_document() {
+            match self.peek() {
+                TokenKind::FlowSequenceEnd => {
+                    self.take();
+                    break;
+                }
+                TokenKind::Key { .. } | TokenKind::Value => {
+                    let pair = self.parse_flow_pair();
+                    items.push(pair);
+                }
+                kind if kind.starts_node() => {
+                    let item = self.parse_node(false);
+                    items.push(item);
+                }
+                kind => {
+                    let found = kind.category();
+                    let span = self.take().span;
+                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                    continue;
+                }
+            }
+            self.expect_flow_entry_separator(&TokenKind::FlowSequenceEnd);
+        }
+        (
+            NodeKind::Sequence(SequenceNode {
+                style: CollectionStyle::Flow,
+                items,
+            }),
+            span_between(start, self.previous_token_end.max(start)),
+        )
+    }
+
+    pub(super) fn parse_flow_mapping(&mut self) -> (NodeKind, Span) {
+        let start = self.take().span.start().to_usize();
+        let mut entries: Vec<MappingEntry> = Vec::new();
+        while !self.node_count_limit_exceeded && !self.peek().ends_document() {
+            match self.peek() {
+                TokenKind::FlowMappingEnd => {
+                    self.take();
+                    break;
+                }
+                TokenKind::Key { .. } | TokenKind::Value => {
+                    entries.push(self.parse_mapping_entry(false))
+                }
+                kind if kind.starts_node() => {
+                    let key = self.parse_node(false);
+                    entries.push(self.parse_mapping_entry_after_key(None, key, false));
+                }
+                kind => {
+                    let found = kind.category();
+                    let span = self.take().span;
+                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                    continue;
+                }
+            }
+            self.expect_flow_entry_separator(&TokenKind::FlowMappingEnd);
+        }
+        (
+            NodeKind::Mapping(MappingNode {
+                style: CollectionStyle::Flow,
+                entries,
+            }),
+            span_between(start, self.previous_token_end.max(start)),
+        )
+    }
+}
