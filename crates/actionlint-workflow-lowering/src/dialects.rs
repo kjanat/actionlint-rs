@@ -1,0 +1,180 @@
+use actionlint_template_tree::KeyComparison;
+use actionlint_yaml_syntax::{Node, NodeKind, YamlDocument};
+
+use crate::problems::{LoweringProblem, LoweringProblemKind};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DocumentKind {
+    Workflow,
+    ActionManifest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    Supported,
+    Unsupported,
+    WhereExpressionsAreAllowed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyCaseRule {
+    pub property_names: KeyComparison,
+    pub duplicate_detection: KeyComparison,
+    pub action_input_metadata: KeyComparison,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidence {
+    RunnerOutput,
+    RunnerSource { file: &'static str, line: u32 },
+    GoImplementation { file: &'static str, line: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Observed<T> {
+    pub value: T,
+    pub runner_version: &'static str,
+    pub evidence: Evidence,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileDialect {
+    pub document: DocumentKind,
+    pub anchors_and_aliases: Observed<Support>,
+    pub merge_keys: Observed<Support>,
+    pub key_case: Observed<KeyCaseRule>,
+    pub expression_in_keys: Observed<Support>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DialectViolation {
+    AnchorNotSupported,
+    AliasNotSupported,
+    MergeKeyNotSupported,
+}
+
+const RUNNER_SOURCE_VERSION: &str = "2.337.0";
+
+const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
+    property_names: KeyComparison::Exact,
+    duplicate_detection: KeyComparison::AsciiCaseInsensitive,
+    action_input_metadata: KeyComparison::AsciiCaseInsensitive,
+};
+
+// In actions/runner, property lookup is ordinal at src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs:72, duplicate detection ignores case at src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs:182, and input metadata ignores case at src/Runner.Worker/ActionManifestManager.cs:535.
+const KEY_CASE_EVIDENCE: Evidence = Evidence::RunnerSource {
+    file: "src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs",
+    line: 72,
+};
+
+const EXPRESSION_KEY_EVIDENCE: Evidence = Evidence::RunnerSource {
+    file: "src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs",
+    line: 189,
+};
+
+const MERGE_KEY_EVIDENCE: Evidence = Evidence::GoImplementation {
+    file: "internal/model/workflows/parser/parse.go",
+    line: 448,
+};
+
+pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
+    document: DocumentKind::Workflow,
+    anchors_and_aliases: Observed {
+        value: Support::Supported,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: Evidence::RunnerSource {
+            file: "src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs",
+            line: 94,
+        },
+    },
+    merge_keys: Observed {
+        value: Support::Unsupported,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: MERGE_KEY_EVIDENCE,
+    },
+    key_case: Observed {
+        value: KEY_CASE_RULE,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: KEY_CASE_EVIDENCE,
+    },
+    expression_in_keys: Observed {
+        value: Support::WhereExpressionsAreAllowed,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: EXPRESSION_KEY_EVIDENCE,
+    },
+};
+
+pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
+    document: DocumentKind::ActionManifest,
+    anchors_and_aliases: Observed {
+        value: Support::Unsupported,
+        runner_version: "2.338.0",
+        evidence: Evidence::RunnerOutput,
+    },
+    merge_keys: Observed {
+        value: Support::Unsupported,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: MERGE_KEY_EVIDENCE,
+    },
+    key_case: Observed {
+        value: KEY_CASE_RULE,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: KEY_CASE_EVIDENCE,
+    },
+    expression_in_keys: Observed {
+        value: Support::WhereExpressionsAreAllowed,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: EXPRESSION_KEY_EVIDENCE,
+    },
+};
+
+pub const FILE_DIALECTS: [FileDialect; 2] = [WORKFLOW_DIALECT, ACTION_MANIFEST_DIALECT];
+
+pub fn file_dialect(document: DocumentKind) -> &'static FileDialect {
+    match document {
+        DocumentKind::Workflow => &WORKFLOW_DIALECT,
+        DocumentKind::ActionManifest => &ACTION_MANIFEST_DIALECT,
+    }
+}
+
+pub(crate) fn check_anchors_and_aliases(
+    dialect: &FileDialect,
+    document: &YamlDocument,
+    problems: &mut Vec<LoweringProblem>,
+) {
+    if dialect.anchors_and_aliases.value == Support::Supported {
+        return;
+    }
+    let violation = |span, violation| LoweringProblem {
+        span,
+        kind: LoweringProblemKind::DialectViolation {
+            violation,
+            document: dialect.document,
+        },
+    };
+    problems.extend(
+        document.anchor_definitions.iter().map(|definition| {
+            violation(definition.anchor_span, DialectViolation::AnchorNotSupported)
+        }),
+    );
+    let mut pending = vec![&document.root];
+    while let Some(node) = pending.pop() {
+        push_children(node, &mut pending);
+        if let NodeKind::Alias(_) = node.kind {
+            problems.push(violation(node.span, DialectViolation::AliasNotSupported));
+        }
+    }
+}
+
+fn push_children<'yaml>(node: &'yaml Node, pending: &mut Vec<&'yaml Node>) {
+    match &node.kind {
+        NodeKind::Sequence(sequence) => pending.extend(sequence.items.iter()),
+        NodeKind::Mapping(mapping) => pending.extend(
+            mapping
+                .entries
+                .iter()
+                .flat_map(|entry| [&entry.key, &entry.value]),
+        ),
+        NodeKind::Scalar(_) | NodeKind::Alias(_) | NodeKind::Omitted(_) => {}
+    }
+}

@@ -1,0 +1,477 @@
+use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
+use actionlint_source_text::Span;
+use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
+use actionlint_workflow_model::{
+    ACTIVITY_TYPE_NAMES, ActivityTypeEntry, ActivityTypes, DeclarationSection, MappingPosition,
+    ParsedFilterPattern, RepositoryDispatchConfiguration, ScalarValue, ScheduleEntry, Spanned,
+    TRIGGER_EVENT_NAMES, Trigger, TriggerConfiguration, TriggerEvent, TriggerEventName,
+    TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm, Triggers,
+    WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
+    WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
+    WorkflowDispatchInput, WorkflowDispatchInputType,
+};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+
+use crate::embedded_values::{literal_scalar_value, text_source_map};
+use crate::lowerer::{Emptiness, Expressions, Lowerer};
+use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
+
+const FILTER_KINDS: [(TriggerFilterKind, &str); 9] = [
+    (TriggerFilterKind::Branches, "branches"),
+    (TriggerFilterKind::BranchesIgnore, "branches-ignore"),
+    (TriggerFilterKind::Tags, "tags"),
+    (TriggerFilterKind::TagsIgnore, "tags-ignore"),
+    (TriggerFilterKind::Paths, "paths"),
+    (TriggerFilterKind::PathsIgnore, "paths-ignore"),
+    (TriggerFilterKind::Names, "names"),
+    (TriggerFilterKind::Versions, "versions"),
+    (TriggerFilterKind::Workflows, "workflows"),
+];
+
+pub fn filter_pattern_kind(filter: TriggerFilterKind) -> Option<FilterPatternKind> {
+    match filter {
+        TriggerFilterKind::Branches
+        | TriggerFilterKind::BranchesIgnore
+        | TriggerFilterKind::Tags
+        | TriggerFilterKind::TagsIgnore => Some(FilterPatternKind::GitReferenceName),
+        TriggerFilterKind::Paths | TriggerFilterKind::PathsIgnore => {
+            Some(FilterPatternKind::RepositoryFilePath)
+        }
+        TriggerFilterKind::Workflows => Some(FilterPatternKind::WorkflowName),
+        TriggerFilterKind::Names | TriggerFilterKind::Versions => None,
+    }
+}
+
+fn trigger_event_named(name: String) -> TriggerEventName {
+    TRIGGER_EVENT_NAMES
+        .iter()
+        .find(|(_, event_name)| *event_name == name)
+        .map_or(TriggerEventName::Unrecognized(name), |(event, _)| {
+            TriggerEventName::Known(*event)
+        })
+}
+
+fn is_null(node: &TemplateNode<'_>) -> bool {
+    matches!(
+        &node.kind,
+        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
+            if literal.core_schema_kind == CoreSchemaScalarKind::Null
+    )
+}
+
+impl Lowerer {
+    pub(crate) fn triggers(&mut self, node: &TemplateNode<'_>) -> Option<Triggers> {
+        if let Some(mapping) = node.as_mapping() {
+            let classified = self.classify_mapping(node.span, mapping, Expressions::Forbidden);
+            let triggers = classified
+                .literal_entries
+                .into_iter()
+                .map(|entry| {
+                    let event = trigger_event_named(entry.key.value);
+                    Trigger {
+                        span: entry.key.span.cover(entry.value.span),
+                        configuration: self.trigger_configuration(&event, entry.value),
+                        event: Spanned {
+                            value: event,
+                            span: entry.key.span,
+                        },
+                    }
+                })
+                .collect();
+            return Some(Triggers {
+                span: node.span,
+                form: TriggerForm::EventMapping,
+                triggers,
+            });
+        }
+        let (form, names) = match node.as_sequence() {
+            Some(sequence) => (
+                TriggerForm::EventSequence,
+                sequence
+                    .items
+                    .iter()
+                    .filter_map(|item| self.plain_text(item, Emptiness::Forbidden))
+                    .collect(),
+            ),
+            None => (
+                TriggerForm::SingleEvent,
+                vec![self.plain_text(node, Emptiness::Forbidden)?],
+            ),
+        };
+        let triggers = names
+            .into_iter()
+            .map(|name| Trigger {
+                span: name.span,
+                event: Spanned {
+                    value: trigger_event_named(name.value),
+                    span: name.span,
+                },
+                configuration: TriggerConfiguration::Unconfigured,
+            })
+            .collect();
+        Some(Triggers {
+            span: node.span,
+            form,
+            triggers,
+        })
+    }
+
+    fn trigger_configuration(
+        &mut self,
+        event: &TriggerEventName,
+        node: &TemplateNode<'_>,
+    ) -> TriggerConfiguration {
+        let configuration = match event {
+            TriggerEventName::Known(TriggerEvent::Schedule) => self
+                .sequence(node, Self::schedule_entry)
+                .map(TriggerConfiguration::Schedule),
+            _ if is_null(node) => None,
+            TriggerEventName::Known(TriggerEvent::WorkflowCall) => self
+                .workflow_call(node)
+                .map(TriggerConfiguration::WorkflowCall),
+            TriggerEventName::Known(TriggerEvent::WorkflowDispatch) => self
+                .workflow_dispatch(node)
+                .map(TriggerConfiguration::WorkflowDispatch),
+            TriggerEventName::Known(TriggerEvent::RepositoryDispatch) => self
+                .repository_dispatch(node)
+                .map(TriggerConfiguration::RepositoryDispatch),
+            TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => self.webhook(node),
+        };
+        configuration.unwrap_or(TriggerConfiguration::Unconfigured)
+    }
+
+    fn webhook(&mut self, node: &TemplateNode<'_>) -> Option<TriggerConfiguration> {
+        let fields = self.fields(
+            node,
+            MappingPosition::EventConfiguration,
+            Expressions::Forbidden,
+        )?;
+        let activity_types = fields
+            .value("types")
+            .and_then(|value| self.activity_types(value));
+        let mut filters: Vec<TriggerFilter> = FILTER_KINDS
+            .iter()
+            .filter_map(|(filter, name)| {
+                let (key_span, value) = fields.entry(name)?;
+                Some(self.trigger_filter(*filter, key_span, value))
+            })
+            .collect();
+        filters.sort_by_key(|filter| filter.span.start());
+        Some(TriggerConfiguration::Webhook(WebhookTriggerConfiguration {
+            span: fields.span,
+            activity_types,
+            filters,
+        }))
+    }
+
+    fn activity_types(&mut self, node: &TemplateNode<'_>) -> Option<ActivityTypes> {
+        let types = self
+            .texts_or_text(node)?
+            .into_iter()
+            .map(|text| ActivityTypeEntry {
+                activity_type: ACTIVITY_TYPE_NAMES
+                    .iter()
+                    .find(|(_, name)| *name == text.value)
+                    .map(|(activity_type, _)| *activity_type),
+                text,
+            })
+            .collect();
+        Some(ActivityTypes {
+            span: node.span,
+            types,
+        })
+    }
+
+    fn trigger_filter(
+        &mut self,
+        filter: TriggerFilterKind,
+        key_span: Span,
+        node: &TemplateNode<'_>,
+    ) -> TriggerFilter {
+        let items: Vec<&TemplateNode<'_>> = match node.as_sequence() {
+            Some(sequence) => sequence.items.iter().collect(),
+            None => vec![node],
+        };
+        let mut patterns = Vec::with_capacity(items.len());
+        for item in items {
+            let Some(text) = self.plain(item, |lowerer, item| {
+                lowerer.text_expecting(
+                    item,
+                    Emptiness::Forbidden,
+                    &[ExpectedShape::String, ExpectedShape::Sequence],
+                )
+            }) else {
+                continue;
+            };
+            let pattern = match filter_pattern_kind(filter) {
+                None => ParsedFilterPattern::NotParsed,
+                Some(kind) => match parse_filter_pattern(&text.value, kind) {
+                    Ok(pattern) => ParsedFilterPattern::Parsed(pattern),
+                    Err(problems) => {
+                        let source_map = item
+                            .yaml
+                            .as_scalar()
+                            .filter(|scalar| scalar.value == text.value)
+                            .map(|scalar| text_source_map(scalar, 0..scalar.value.len()));
+                        for problem in problems {
+                            let span = source_map
+                                .as_ref()
+                                .and_then(|map| map.source_span_of(problem.span))
+                                .unwrap_or(item.usage_span());
+                            self.report(
+                                span,
+                                LoweringProblemKind::InvalidFilterPattern {
+                                    filter,
+                                    problem: problem.kind,
+                                },
+                            );
+                        }
+                        ParsedFilterPattern::Invalid
+                    }
+                },
+            };
+            patterns.push(TriggerFilterPattern { text, pattern });
+        }
+        TriggerFilter {
+            span: key_span.cover(node.span),
+            kind: Spanned {
+                value: filter,
+                span: key_span,
+            },
+            patterns,
+        }
+    }
+
+    fn schedule_entry(&mut self, node: &TemplateNode<'_>) -> Option<ScheduleEntry> {
+        let fields = self.fields(node, MappingPosition::ScheduleEntry, Expressions::Forbidden)?;
+        Some(ScheduleEntry {
+            span: fields.span,
+            cron: fields
+                .value("cron")
+                .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+            timezone: fields
+                .value("timezone")
+                .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+        })
+    }
+
+    pub(crate) fn declaration_section<'tree, 'yaml, T>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        mut declaration: impl FnMut(&mut Self, Spanned<String>, &'tree TemplateNode<'yaml>) -> Option<T>,
+    ) -> Option<DeclarationSection<T>> {
+        let classified = self.classified(node, Expressions::Forbidden)?;
+        let span = classified.span;
+        let mut declarations = Vec::new();
+        for entry in classified.literal_entries {
+            if entry.key.value.is_empty() {
+                self.report(entry.key.span, LoweringProblemKind::EmptyString);
+            }
+            declarations.extend(declaration(self, entry.key, entry.value));
+        }
+        Some(DeclarationSection { span, declarations })
+    }
+
+    pub(crate) fn scalar_value(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
+        match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
+                Some(match literal_scalar_value(literal) {
+                    ScalarValue::Null => ScalarValue::String(String::new()),
+                    value => value,
+                })
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
+                Some(ScalarValue::String(literal.value.clone()))
+            }
+            _ => {
+                self.wrong_shape(
+                    node,
+                    &[
+                        ExpectedShape::String,
+                        ExpectedShape::Boolean,
+                        ExpectedShape::Number,
+                    ],
+                );
+                None
+            }
+        }
+    }
+
+    fn workflow_call(&mut self, node: &TemplateNode<'_>) -> Option<WorkflowCallConfiguration> {
+        let forbidden = Expressions::Forbidden;
+        let fields = self.fields(node, MappingPosition::WorkflowCallTrigger, forbidden)?;
+        Some(WorkflowCallConfiguration {
+            span: fields.span,
+            inputs: fields.value("inputs").and_then(|value| {
+                self.declaration_section(value, |lowerer, name, node| {
+                    let fields =
+                        lowerer.fields(node, MappingPosition::WorkflowCallInput, forbidden)?;
+                    Some(WorkflowCallInput {
+                        span: fields.span,
+                        name,
+                        description: fields
+                            .value("description")
+                            .and_then(|value| lowerer.plain_text(value, Emptiness::Allowed)),
+                        input_type: fields.value("type").and_then(|value| {
+                            lowerer.plain_choice(
+                                value,
+                                ValueDomain::WorkflowCallInputType,
+                                &[
+                                    ("string", WorkflowCallInputType::String),
+                                    ("boolean", WorkflowCallInputType::Boolean),
+                                    ("number", WorkflowCallInputType::Number),
+                                ],
+                                &["string", "boolean", "number"],
+                            )
+                        }),
+                        required: fields
+                            .value("required")
+                            .and_then(|value| lowerer.plain(value, Self::boolean)),
+                        default: fields.value("default").and_then(|value| {
+                            lowerer.templated(value, Expressions::Allowed, Self::scalar_value)
+                        }),
+                    })
+                })
+            }),
+            secrets: fields.value("secrets").and_then(|value| {
+                self.declaration_section(value, |lowerer, name, node| {
+                    if is_null(node) {
+                        return Some(WorkflowCallSecret {
+                            span: node.span,
+                            name,
+                            description: None,
+                            required: None,
+                        });
+                    }
+                    let fields =
+                        lowerer.fields(node, MappingPosition::WorkflowCallSecret, forbidden)?;
+                    Some(WorkflowCallSecret {
+                        span: fields.span,
+                        name,
+                        description: fields
+                            .value("description")
+                            .and_then(|value| lowerer.plain_text(value, Emptiness::Allowed)),
+                        required: fields
+                            .value("required")
+                            .and_then(|value| lowerer.plain(value, Self::boolean)),
+                    })
+                })
+            }),
+            outputs: fields.value("outputs").and_then(|value| {
+                self.declaration_section(value, |lowerer, name, node| {
+                    let fields =
+                        lowerer.fields(node, MappingPosition::WorkflowCallOutput, forbidden)?;
+                    Some(WorkflowCallOutput {
+                        span: fields.span,
+                        name,
+                        description: fields
+                            .value("description")
+                            .and_then(|value| lowerer.plain_text(value, Emptiness::Allowed)),
+                        value: fields.value("value").and_then(|value| {
+                            lowerer.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
+                        }),
+                    })
+                })
+            }),
+        })
+    }
+
+    fn workflow_dispatch(
+        &mut self,
+        node: &TemplateNode<'_>,
+    ) -> Option<WorkflowDispatchConfiguration> {
+        let forbidden = Expressions::Forbidden;
+        let fields = self.fields(node, MappingPosition::WorkflowDispatchTrigger, forbidden)?;
+        Some(WorkflowDispatchConfiguration {
+            span: fields.span,
+            inputs: fields.value("inputs").and_then(|value| {
+                self.declaration_section(value, |lowerer, name, node| {
+                    let fields =
+                        lowerer.fields(node, MappingPosition::WorkflowDispatchInput, forbidden)?;
+                    Some(WorkflowDispatchInput {
+                        span: fields.span,
+                        name,
+                        description: fields
+                            .value("description")
+                            .and_then(|value| lowerer.plain_text(value, Emptiness::Allowed)),
+                        input_type: fields.value("type").and_then(|value| {
+                            lowerer.plain_choice(
+                                value,
+                                ValueDomain::WorkflowDispatchInputType,
+                                &[
+                                    ("string", WorkflowDispatchInputType::String),
+                                    ("boolean", WorkflowDispatchInputType::Boolean),
+                                    ("number", WorkflowDispatchInputType::Number),
+                                    ("environment", WorkflowDispatchInputType::Environment),
+                                    ("choice", WorkflowDispatchInputType::Choice),
+                                ],
+                                &["string", "boolean", "number", "environment", "choice"],
+                            )
+                        }),
+                        required: fields
+                            .value("required")
+                            .and_then(|value| lowerer.plain(value, Self::boolean)),
+                        default: fields
+                            .value("default")
+                            .and_then(|value| lowerer.plain(value, Self::scalar_value)),
+                        options: fields.value("options").and_then(|value| {
+                            lowerer.plain(value, |lowerer, value| {
+                                lowerer.sequence(value, |lowerer, item| {
+                                    lowerer.plain_text(item, Emptiness::Allowed)
+                                })
+                            })
+                        }),
+                    })
+                })
+            }),
+        })
+    }
+
+    fn repository_dispatch(
+        &mut self,
+        node: &TemplateNode<'_>,
+    ) -> Option<RepositoryDispatchConfiguration> {
+        let fields = self.fields(
+            node,
+            MappingPosition::RepositoryDispatchTrigger,
+            Expressions::Forbidden,
+        )?;
+        Some(RepositoryDispatchConfiguration {
+            span: fields.span,
+            types: fields.value("types").and_then(|value| {
+                self.plain(value, |lowerer, value| {
+                    lowerer.sequence(value, |lowerer, item| {
+                        lowerer.plain_text(item, Emptiness::Forbidden)
+                    })
+                })
+            }),
+        })
+    }
+
+    pub(crate) fn plain_choice<T: Copy>(
+        &mut self,
+        node: &TemplateNode<'_>,
+        domain: ValueDomain,
+        choices: &[(&str, T)],
+        allowed: &'static [&'static str],
+    ) -> Option<Spanned<T>> {
+        let text = self.plain_text(node, Emptiness::Allowed)?;
+        match choices.iter().find(|(name, _)| *name == text.value) {
+            Some((_, value)) => Some(Spanned {
+                value: *value,
+                span: text.span,
+            }),
+            None => {
+                self.report(
+                    text.span,
+                    LoweringProblemKind::DisallowedValue {
+                        domain,
+                        found: text.value,
+                        allowed,
+                    },
+                );
+                None
+            }
+        }
+    }
+}

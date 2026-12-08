@@ -1,0 +1,55 @@
+use actionlint_template_tree::TemplateDocument;
+use actionlint_workflow_model::{MappingPosition, Workflow};
+use actionlint_yaml_syntax::YamlDocument;
+
+use crate::dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
+use crate::lowerer::{Emptiness, Expressions, Lowerer};
+use crate::problems::Lowered;
+
+pub fn lower_workflow(yaml: &YamlDocument, template: &TemplateDocument<'_>) -> Lowered<Workflow> {
+    let mut lowerer = Lowerer::new(&WORKFLOW_DIALECT);
+    check_anchors_and_aliases(&WORKFLOW_DIALECT, yaml, &mut lowerer.problems);
+    let value = lowerer.workflow(&template.root);
+    lowerer
+        .problems
+        .sort_by_key(|problem| (problem.span.start(), problem.span.end()));
+    Lowered {
+        value,
+        problems: lowerer.problems,
+    }
+}
+
+impl Lowerer {
+    fn workflow(&mut self, node: &actionlint_template_tree::TemplateNode<'_>) -> Option<Workflow> {
+        let forbidden = Expressions::Forbidden;
+        let fields = self.fields(node, MappingPosition::WorkflowRoot, forbidden)?;
+        let workflow = Workflow {
+            span: fields.span,
+            name: fields
+                .value("name")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            description: fields
+                .value("description")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            run_name: fields.value("run-name").and_then(|value| {
+                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
+            }),
+            triggers: fields.value("on").and_then(|value| self.triggers(value)),
+            defaults: fields
+                .value("defaults")
+                .and_then(|value| self.defaults(value, forbidden)),
+            environment_variables: fields
+                .value("env")
+                .and_then(|value| self.environment_variables(value, Expressions::Allowed)),
+            permissions: fields
+                .value("permissions")
+                .and_then(|value| self.permissions(value)),
+            concurrency: fields
+                .value("concurrency")
+                .and_then(|value| self.concurrency(value, Emptiness::Allowed)),
+            jobs: fields.value("jobs").and_then(|value| self.jobs(value)),
+            unrecognized: std::mem::take(&mut self.unrecognized),
+        };
+        Some(workflow)
+    }
+}

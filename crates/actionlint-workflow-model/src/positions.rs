@@ -1,0 +1,71 @@
+use actionlint_source_text::Span;
+
+use crate::source_values::{MappingKey, RawValue, Spanned};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MappingPosition {
+    WorkflowRoot,
+    Triggers,
+    EventConfiguration,
+    ScheduleEntry,
+    WorkflowCallTrigger,
+    WorkflowCallInput,
+    WorkflowCallSecret,
+    WorkflowCallOutput,
+    WorkflowDispatchTrigger,
+    WorkflowDispatchInput,
+    RepositoryDispatchTrigger,
+    Permissions,
+    Defaults,
+    RunDefaults,
+    Concurrency,
+    StepRunningJob,
+    ReusableWorkflowCallJob,
+    Strategy,
+    Matrix,
+    RunsOn,
+    DeploymentEnvironment,
+    JobContainer,
+    ServiceContainer,
+    ContainerCredentials,
+    Snapshot,
+    RunScriptStep,
+    UsesActionStep,
+    WaitStep,
+    WaitAllStep,
+    CancelStep,
+    ParallelSteps,
+    UndeterminedStep,
+    ActionManifestRoot,
+    ActionInput,
+    ActionOutput,
+    ContainerActionRuns,
+    JavaScriptActionRuns,
+    CompositeActionRuns,
+    PluginActionRuns,
+    UndeterminedActionRuns,
+    Branding,
+    CompositeRunScriptStep,
+    CompositeUsesActionStep,
+    UndeterminedCompositeStep,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownKey {
+    pub position: MappingPosition,
+    pub key: Spanned<String>,
+    pub value_span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComputedKeyEntry {
+    pub position: MappingPosition,
+    pub key: MappingKey,
+    pub value: RawValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct UnrecognizedContent {
+    pub unknown_keys: Vec<UnknownKey>,
+    pub computed_keys: Vec<ComputedKeyEntry>,
+}

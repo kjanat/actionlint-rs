@@ -1,0 +1,361 @@
+use actionlint_source_text::Span;
+use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
+use actionlint_workflow_model::{
+    Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent,
+};
+use actionlint_yaml_syntax::CoreSchemaScalarKind;
+
+use crate::dialects::FileDialect;
+use crate::embedded_values::{
+    delimited_expression, implicit_expression, interpolated_text, literal_scalar_value,
+    literal_text, number_of,
+};
+use crate::problems::{
+    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblem, LoweringProblemKind,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Expressions {
+    Allowed,
+    Forbidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Emptiness {
+    Allowed,
+    Forbidden,
+}
+
+pub(crate) struct Fields<'tree, 'yaml> {
+    pub(crate) span: Span,
+    pub(crate) values: Vec<(&'static str, Span, &'tree TemplateNode<'yaml>)>,
+}
+
+impl<'tree, 'yaml> Fields<'tree, 'yaml> {
+    pub(crate) fn entry(&self, key: &str) -> Option<(Span, &'tree TemplateNode<'yaml>)> {
+        self.values
+            .iter()
+            .find(|(name, _, _)| *name == key)
+            .map(|(_, key_span, node)| (*key_span, *node))
+    }
+
+    pub(crate) fn value(&self, key: &str) -> Option<&'tree TemplateNode<'yaml>> {
+        self.values
+            .iter()
+            .find(|(name, _, _)| *name == key)
+            .map(|(_, _, node)| *node)
+    }
+}
+
+pub(crate) struct Lowerer {
+    pub(crate) dialect: &'static FileDialect,
+    pub(crate) problems: Vec<LoweringProblem>,
+    pub(crate) unrecognized: UnrecognizedContent,
+}
+
+fn found_shape(node: &TemplateNode<'_>) -> Option<FoundShape> {
+    match &node.kind {
+        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
+            Some(match literal.core_schema_kind {
+                CoreSchemaScalarKind::Null => FoundShape::Null,
+                CoreSchemaScalarKind::Boolean => FoundShape::Boolean,
+                CoreSchemaScalarKind::Integer | CoreSchemaScalarKind::FloatingPoint => {
+                    FoundShape::Number
+                }
+                CoreSchemaScalarKind::String => FoundShape::String,
+            })
+        }
+        TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(_)) => {
+            Some(FoundShape::String)
+        }
+        TemplateNodeKind::Sequence(_) => Some(FoundShape::Sequence),
+        TemplateNodeKind::Mapping(_) => Some(FoundShape::Mapping),
+        TemplateNodeKind::Scalar(
+            TemplateScalar::SingleExpression(_)
+            | TemplateScalar::Interpolated(_)
+            | TemplateScalar::InsertDirective(_),
+        )
+        | TemplateNodeKind::Unavailable(_) => None,
+    }
+}
+
+impl Lowerer {
+    pub(crate) fn new(dialect: &'static FileDialect) -> Self {
+        Self {
+            dialect,
+            problems: Vec::new(),
+            unrecognized: UnrecognizedContent::default(),
+        }
+    }
+
+    pub(crate) fn report(&mut self, span: Span, kind: LoweringProblemKind) {
+        self.problems.push(LoweringProblem { span, kind });
+    }
+
+    pub(crate) fn wrong_shape(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expected: &'static [ExpectedShape],
+    ) {
+        if let Some(found) = found_shape(node) {
+            self.report(
+                node.usage_span(),
+                LoweringProblemKind::WrongValueShape { expected, found },
+            );
+        }
+    }
+
+    fn check_expression(&mut self, span: Span, expressions: Expressions, usage: ExpressionUsage) {
+        if expressions == Expressions::Forbidden {
+            self.report(span, LoweringProblemKind::ExpressionNotAllowed { usage });
+        }
+    }
+
+    pub(crate) fn text_expecting(
+        &mut self,
+        node: &TemplateNode<'_>,
+        emptiness: Emptiness,
+        expected: &'static [ExpectedShape],
+    ) -> Option<String> {
+        let text = match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => literal_text(literal),
+            TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
+                literal.value.clone()
+            }
+            _ => {
+                self.wrong_shape(node, expected);
+                return None;
+            }
+        };
+        if emptiness == Emptiness::Forbidden && text.is_empty() {
+            self.report(node.usage_span(), LoweringProblemKind::EmptyString);
+        }
+        Some(text)
+    }
+
+    pub(crate) fn text(&mut self, node: &TemplateNode<'_>, emptiness: Emptiness) -> Option<String> {
+        self.text_expecting(node, emptiness, &[ExpectedShape::String])
+    }
+
+    pub(crate) fn boolean(&mut self, node: &TemplateNode<'_>) -> Option<bool> {
+        match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
+                if literal.core_schema_kind == CoreSchemaScalarKind::Boolean =>
+            {
+                Some(literal.value.eq_ignore_ascii_case("true"))
+            }
+            _ => {
+                self.wrong_shape(node, &[ExpectedShape::Boolean]);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn number(&mut self, node: &TemplateNode<'_>) -> Option<f64> {
+        match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
+                if matches!(
+                    literal.core_schema_kind,
+                    CoreSchemaScalarKind::Integer | CoreSchemaScalarKind::FloatingPoint
+                ) =>
+            {
+                Some(number_of(literal.value))
+            }
+            _ => {
+                self.wrong_shape(node, &[ExpectedShape::Number]);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn plain<'tree, 'yaml, T>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        read: impl FnOnce(&mut Self, &'tree TemplateNode<'yaml>) -> Option<T>,
+    ) -> Option<Spanned<T>> {
+        if let Some(TemplateScalar::SingleExpression(_) | TemplateScalar::Interpolated(_)) =
+            node.as_scalar()
+        {
+            self.check_expression(
+                node.usage_span(),
+                Expressions::Forbidden,
+                ExpressionUsage::Value,
+            );
+            return None;
+        }
+        read(self, node).map(|value| Spanned {
+            value,
+            span: node.span,
+        })
+    }
+
+    pub(crate) fn plain_text(
+        &mut self,
+        node: &TemplateNode<'_>,
+        emptiness: Emptiness,
+    ) -> Option<Spanned<String>> {
+        self.plain(node, |lowerer, node| lowerer.text(node, emptiness))
+    }
+
+    pub(crate) fn templated<'tree, 'yaml, T>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        expressions: Expressions,
+        read: impl FnOnce(&mut Self, &'tree TemplateNode<'yaml>) -> Option<T>,
+    ) -> Option<Templated<T>> {
+        match node.as_scalar() {
+            Some(TemplateScalar::SingleExpression(expression)) => {
+                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                Some(Templated::SingleExpression(Box::new(delimited_expression(
+                    node, expression,
+                ))))
+            }
+            Some(TemplateScalar::Interpolated(interpolated)) => {
+                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                Some(Templated::Interpolated(interpolated_text(
+                    node,
+                    interpolated,
+                )))
+            }
+            _ => read(self, node).map(|value| {
+                Templated::Literal(Spanned {
+                    value,
+                    span: node.span,
+                })
+            }),
+        }
+    }
+
+    pub(crate) fn templated_text(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+        emptiness: Emptiness,
+    ) -> Option<Templated<String>> {
+        self.templated(node, expressions, |lowerer, node| {
+            lowerer.text(node, emptiness)
+        })
+    }
+
+    pub(crate) fn templated_boolean(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+    ) -> Option<Templated<bool>> {
+        self.templated(node, expressions, Self::boolean)
+    }
+
+    pub(crate) fn templated_number(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+    ) -> Option<Templated<f64>> {
+        self.templated(node, expressions, Self::number)
+    }
+
+    pub(crate) fn condition(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+    ) -> Option<Condition> {
+        match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
+                let text = literal_text(literal);
+                Some(if text.trim().is_empty() {
+                    Condition::Empty { span: node.span }
+                } else {
+                    Condition::Implicit(Box::new(implicit_expression(node, text)))
+                })
+            }
+            TemplateNodeKind::Scalar(
+                TemplateScalar::SingleExpression(_)
+                | TemplateScalar::Interpolated(_)
+                | TemplateScalar::ExpressionStringLiteral(_),
+            ) => self
+                .templated_text(node, expressions, Emptiness::Allowed)
+                .map(Condition::Templated),
+            _ => {
+                self.wrong_shape(node, &[ExpectedShape::String]);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn sequence<'tree, 'yaml, T>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        mut item: impl FnMut(&mut Self, &'tree TemplateNode<'yaml>) -> Option<T>,
+    ) -> Option<Vec<T>> {
+        let Some(sequence) = node.as_sequence() else {
+            self.wrong_shape(node, &[ExpectedShape::Sequence]);
+            return None;
+        };
+        Some(
+            sequence
+                .items
+                .iter()
+                .filter_map(|node| item(self, node))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn texts_or_text(
+        &mut self,
+        node: &TemplateNode<'_>,
+    ) -> Option<Vec<Spanned<String>>> {
+        if node.as_sequence().is_some() {
+            return self.sequence(node, |lowerer, item| {
+                lowerer.plain_text(item, Emptiness::Forbidden)
+            });
+        }
+        self.plain(node, |lowerer, node| {
+            lowerer.text_expecting(
+                node,
+                Emptiness::Forbidden,
+                &[ExpectedShape::String, ExpectedShape::Sequence],
+            )
+        })
+        .map(|text| vec![text])
+    }
+
+    pub(crate) fn raw_value(
+        &mut self,
+        node: &TemplateNode<'_>,
+        expressions: Expressions,
+    ) -> RawValue {
+        let kind = match &node.kind {
+            TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
+                RawValueKind::Scalar(literal_scalar_value(literal))
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
+                RawValueKind::Scalar(actionlint_workflow_model::ScalarValue::String(
+                    literal.value.clone(),
+                ))
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
+                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                RawValueKind::SingleExpression(Box::new(delimited_expression(node, expression)))
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => {
+                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                RawValueKind::Interpolated(interpolated_text(node, interpolated))
+            }
+            TemplateNodeKind::Sequence(sequence) => RawValueKind::Sequence(
+                sequence
+                    .items
+                    .iter()
+                    .map(|item| self.raw_value(item, expressions))
+                    .collect(),
+            ),
+            TemplateNodeKind::Mapping(mapping) => {
+                RawValueKind::Mapping(self.raw_mapping_entries(node.span, mapping, expressions))
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(_))
+            | TemplateNodeKind::Unavailable(_) => RawValueKind::Unavailable,
+        };
+        RawValue {
+            span: node.span,
+            kind,
+        }
+    }
+}

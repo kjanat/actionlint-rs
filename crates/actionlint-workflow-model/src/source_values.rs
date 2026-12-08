@@ -1,0 +1,147 @@
+use actionlint_expression_syntax::{Expression, SyntaxError};
+use actionlint_source_text::Span;
+
+use crate::text_source_map::TextSourceMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spanned<T> {
+    pub value: T,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Templated<T> {
+    Literal(Spanned<T>),
+    SingleExpression(Box<EmbeddedExpression>),
+    Interpolated(InterpolatedText),
+}
+
+impl<T> Templated<T> {
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Literal(literal) => literal.span,
+            Self::SingleExpression(expression) => expression.delimited_span,
+            Self::Interpolated(interpolated) => interpolated.span,
+        }
+    }
+
+    pub fn literal(&self) -> Option<&T> {
+        match self {
+            Self::Literal(literal) => Some(&literal.value),
+            Self::SingleExpression(_) | Self::Interpolated(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpressionDelimiters {
+    DollarDoubleBraces,
+    Implicit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EmbeddedExpression {
+    pub delimiters: ExpressionDelimiters,
+    pub delimited_span: Span,
+    pub inner_span: Span,
+    pub text: String,
+    pub expression: Expression,
+    pub syntax_errors: Vec<SyntaxError>,
+    pub source_map: TextSourceMap,
+}
+
+impl EmbeddedExpression {
+    pub fn source_span_of(&self, span_in_expression: Span) -> Option<Span> {
+        self.source_map.source_span_of(span_in_expression)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct InterpolatedText {
+    pub span: Span,
+    pub segments: Vec<InterpolatedSegment>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum InterpolatedSegment {
+    Text(Spanned<String>),
+    Expression(EmbeddedExpression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScalarValue {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ComputedKey {
+    SingleExpression(Box<EmbeddedExpression>),
+    Interpolated(InterpolatedText),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MappingKey {
+    Literal(Spanned<String>),
+    InsertDirective { delimited_span: Span },
+    Computed(ComputedKey),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawValue {
+    pub span: Span,
+    pub kind: RawValueKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RawValueKind {
+    Scalar(ScalarValue),
+    SingleExpression(Box<EmbeddedExpression>),
+    Interpolated(InterpolatedText),
+    Sequence(Vec<RawValue>),
+    Mapping(Vec<RawMappingEntry>),
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawMappingEntry {
+    pub key: MappingKey,
+    pub value: RawValue,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TemplatedMapping<V> {
+    pub span: Span,
+    pub entries: Vec<TemplatedMappingEntry<V>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TemplatedMappingEntry<V> {
+    Named {
+        name: Spanned<String>,
+        value: V,
+    },
+    ComputedName {
+        name: ComputedKey,
+        value: V,
+    },
+    Inserted {
+        directive_span: Span,
+        value: RawValue,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeclarationSection<T> {
+    pub span: Span,
+    pub declarations: Vec<T>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Condition {
+    Implicit(Box<EmbeddedExpression>),
+    Templated(Templated<String>),
+    Empty { span: Span },
+}

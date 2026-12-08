@@ -1,0 +1,77 @@
+use actionlint_source_text::Span;
+
+use crate::execution_settings::{
+    Concurrency, Container, Defaults, DeploymentEnvironment, EnvironmentVariables, Permissions,
+    RunsOn, Services, Snapshot, Strategy,
+};
+use crate::source_values::{Condition, ScalarValue, Spanned, Templated, TemplatedMapping};
+use crate::steps::StepSequenceItem;
+use crate::uses_reference::UsesSpecification;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Jobs {
+    pub span: Span,
+    pub jobs: Vec<Job>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Job {
+    pub span: Span,
+    pub id: Spanned<String>,
+    pub name: Option<Templated<String>>,
+    pub needs: Option<JobNeeds>,
+    pub condition: Option<Condition>,
+    pub permissions: Option<Permissions>,
+    pub concurrency: Option<Concurrency>,
+    pub strategy: Option<Templated<Strategy>>,
+    pub kind: JobKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobNeeds {
+    pub span: Span,
+    pub job_ids: Vec<Spanned<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum JobKind {
+    StepRunning(Box<StepRunningJob>),
+    ReusableWorkflowCall(Box<ReusableWorkflowCallJob>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepRunningJob {
+    pub runs_on: Option<Templated<RunsOn>>,
+    pub timeout_minutes: Option<Templated<f64>>,
+    pub cancel_timeout_minutes: Option<Templated<f64>>,
+    pub continue_on_error: Option<Templated<bool>>,
+    pub container: Option<Templated<Container>>,
+    pub services: Option<Templated<Services>>,
+    pub environment_variables: Option<Templated<EnvironmentVariables>>,
+    pub deployment_environment: Option<Templated<DeploymentEnvironment>>,
+    pub outputs: Option<JobOutputs>,
+    pub defaults: Option<Defaults>,
+    pub steps: Option<StepList>,
+    pub snapshot: Option<Snapshot>,
+}
+
+pub type JobOutputs = TemplatedMapping<Templated<String>>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepList {
+    pub span: Span,
+    pub items: Vec<StepSequenceItem>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReusableWorkflowCallJob {
+    pub uses: Option<UsesSpecification>,
+    pub inputs: Option<TemplatedMapping<Templated<ScalarValue>>>,
+    pub secrets: Option<CalledWorkflowSecrets>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CalledWorkflowSecrets {
+    Inherit { span: Span },
+    Passed(TemplatedMapping<Templated<ScalarValue>>),
+}

@@ -1,0 +1,311 @@
+use actionlint_workflow_lowering::{
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
+    container_image_source, recognised_keys,
+};
+use actionlint_workflow_model::{
+    ActionExecution, BrandingColor, Condition, ContainerImageSource, MappingPosition, NodeRuntime,
+    Templated,
+};
+
+use crate::common::{Fixture, manifest_without_problems, problem_texts, text};
+
+#[test]
+fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {
+    let (fixture, manifest) = manifest_without_problems(
+        "name: Greeter
+author: Octo
+description: Says hello
+inputs:
+  who:
+    description: Who to greet
+    required: true
+    default: ${{ github.actor }}
+outputs:
+  time:
+    description: When
+    value: ${{ steps.greet.outputs.time }}
+runs:
+  using: Node24
+  main: dist/index.js
+  pre: dist/setup.js
+  pre-if: runner.os == 'Linux'
+  post: dist/cleanup.js
+  post-if: always()
+branding:
+  icon: activity
+  color: gray-dark
+",
+    );
+    assert_eq!(manifest.name.as_ref().unwrap().value, "Greeter");
+    assert_eq!(manifest.author.as_ref().unwrap().value, "Octo");
+    assert_eq!(manifest.description.as_ref().unwrap().value, "Says hello");
+    let input = &manifest.inputs.as_ref().unwrap().declarations[0];
+    assert_eq!(input.id.value, "who");
+    assert!(input.required.as_ref().unwrap().value);
+    assert!(matches!(
+        input.default,
+        Some(Templated::SingleExpression(_))
+    ));
+    let output = &manifest.outputs.as_ref().unwrap().declarations[0];
+    assert_eq!(output.description.as_ref().unwrap().value, "When");
+    assert!(matches!(output.value, Some(Templated::SingleExpression(_))));
+    let runs = manifest.runs.as_ref().unwrap();
+    assert_eq!(runs.using.as_ref().unwrap().value, "Node24");
+    let ActionExecution::JavaScript(javascript) = &runs.execution else {
+        panic!()
+    };
+    assert_eq!(javascript.runtime.value, NodeRuntime::Node24);
+    assert_eq!(fixture.slice(javascript.runtime.span), "Node24");
+    assert_eq!(javascript.main.as_ref().unwrap().value, "dist/index.js");
+    assert_eq!(javascript.pre.as_ref().unwrap().value, "dist/setup.js");
+    assert!(matches!(
+        javascript.pre_condition,
+        Some(Condition::Implicit(_))
+    ));
+    assert_eq!(javascript.post.as_ref().unwrap().value, "dist/cleanup.js");
+    assert!(javascript.post_condition.is_some());
+    let branding = manifest.branding.as_ref().unwrap();
+    assert_eq!(branding.icon.as_ref().unwrap().value, "activity");
+    assert_eq!(
+        branding.color.as_ref().unwrap().value,
+        BrandingColor::GrayDark
+    );
+}
+
+#[test]
+fn every_node_runtime_is_recognised() {
+    for (using, runtime) in [
+        ("node12", NodeRuntime::Node12),
+        ("node16", NodeRuntime::Node16),
+        ("node20", NodeRuntime::Node20),
+        ("NODE24", NodeRuntime::Node24),
+    ] {
+        let (_, manifest) =
+            manifest_without_problems(&format!("runs:\n  using: {using}\n  main: index.js\n"));
+        let ActionExecution::JavaScript(javascript) = &manifest.runs.unwrap().execution else {
+            panic!()
+        };
+        assert_eq!(javascript.runtime.value, runtime);
+    }
+}
+
+#[test]
+fn a_container_action_classifies_its_image() {
+    let (_, manifest) = manifest_without_problems(
+        "runs:
+  using: docker
+  image: docker://alpine:3
+  entrypoint: /entry.sh
+  args: [--input, '${{ inputs.value }}']
+  env:
+    MODE: ${{ inputs.mode }}
+  pre-entrypoint: /pre.sh
+  pre-if: success()
+  post-entrypoint: /post.sh
+  post-if: failure()
+",
+    );
+    let ActionExecution::Container(container) = &manifest.runs.as_ref().unwrap().execution else {
+        panic!()
+    };
+    assert_eq!(
+        container.image.as_ref().unwrap().value,
+        ContainerImageSource::RegistryImage {
+            image: "alpine:3".to_owned()
+        }
+    );
+    assert_eq!(container.entrypoint.as_ref().unwrap().value, "/entry.sh");
+    let arguments = &container.arguments.as_ref().unwrap().value;
+    assert_eq!(text(&arguments[0]), "--input");
+    assert!(matches!(arguments[1], Templated::SingleExpression(_)));
+    assert!(container.environment_variables.is_some());
+    assert_eq!(container.pre_entrypoint.as_ref().unwrap().value, "/pre.sh");
+    assert!(container.pre_condition.is_some());
+    assert_eq!(
+        container.post_entrypoint.as_ref().unwrap().value,
+        "/post.sh"
+    );
+    assert!(container.post_condition.is_some());
+    let cases = [
+        (
+            "Dockerfile",
+            ContainerImageSource::DockerfileInActionDirectory {
+                path: "Dockerfile".to_owned(),
+            },
+        ),
+        (
+            "build/Dockerfile.release",
+            ContainerImageSource::DockerfileInActionDirectory {
+                path: "build/Dockerfile.release".to_owned(),
+            },
+        ),
+        (
+            "images/app.dockerfile",
+            ContainerImageSource::DockerfileInActionDirectory {
+                path: "images/app.dockerfile".to_owned(),
+            },
+        ),
+        (
+            "DOCKER://ghcr.io/o/i",
+            ContainerImageSource::RegistryImage {
+                image: "ghcr.io/o/i".to_owned(),
+            },
+        ),
+        (
+            "alpine:3",
+            ContainerImageSource::Unrecognized {
+                text: "alpine:3".to_owned(),
+            },
+        ),
+    ];
+    for (image, expected) in cases {
+        assert_eq!(container_image_source(image), expected, "{image}");
+    }
+}
+
+#[test]
+fn plugin_runs_and_unsupported_runtimes() {
+    let (_, manifest) = manifest_without_problems("runs:\n  plugin: checkout\n");
+    let ActionExecution::Plugin(plugin) = &manifest.runs.unwrap().execution else {
+        panic!()
+    };
+    assert_eq!(plugin.plugin.as_ref().unwrap().value, "checkout");
+    let fixture = Fixture::new(
+        "inputs:
+  bad: [x]
+outputs:
+  out: text
+runs:
+  using: node14
+  main: index.js
+branding:
+  color: pink
+",
+    );
+    let lowered = fixture.manifest();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "[x]",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Mapping],
+                    found: FoundShape::Sequence,
+                }
+            ),
+            (
+                "text",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Mapping],
+                    found: FoundShape::String,
+                }
+            ),
+            (
+                "node14",
+                LoweringProblemKind::DisallowedValue {
+                    domain: ValueDomain::ActionRuntime,
+                    found: "node14".to_owned(),
+                    allowed: &[
+                        "composite",
+                        "docker",
+                        "node12",
+                        "node16",
+                        "node20",
+                        "node24"
+                    ],
+                }
+            ),
+            (
+                "pink",
+                LoweringProblemKind::DisallowedValue {
+                    domain: ValueDomain::BrandingColor,
+                    found: "pink".to_owned(),
+                    allowed: &[
+                        "white",
+                        "black",
+                        "yellow",
+                        "blue",
+                        "green",
+                        "orange",
+                        "red",
+                        "purple",
+                        "gray-dark"
+                    ],
+                }
+            ),
+        ]
+    );
+    let manifest = lowered.value.unwrap();
+    assert_eq!(
+        manifest.runs.unwrap().execution,
+        ActionExecution::Undetermined
+    );
+}
+
+#[test]
+fn runs_problems_name_the_runtime_position() {
+    let fixture = Fixture::new(
+        "runs:
+  main: index.js
+---
+",
+    );
+    let lowered = fixture.manifest();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "main: index.js",
+            LoweringProblemKind::MissingRequiredKey {
+                key: "using",
+                position: MappingPosition::UndeterminedActionRuns,
+            }
+        )]
+    );
+    let fixture = Fixture::new(
+        "runs:
+  using: docker
+  main: index.js
+  pre-if: ${{ always() }}
+",
+    );
+    let lowered = fixture.manifest();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "using: docker\n  main: index.js\n  pre-if: ${{ always() }}",
+                LoweringProblemKind::MissingRequiredKey {
+                    key: "image",
+                    position: MappingPosition::ContainerActionRuns,
+                }
+            ),
+            (
+                "main",
+                LoweringProblemKind::UnknownKey {
+                    key: "main".to_owned(),
+                    position: MappingPosition::ContainerActionRuns,
+                    valid_keys: recognised_keys(MappingPosition::ContainerActionRuns),
+                    acceptance: GithubAcceptance::Rejected,
+                }
+            ),
+            (
+                "${{ always() }}",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: ExpressionUsage::Value
+                }
+            ),
+        ]
+    );
+    let fixture = Fixture::new("runs:\n  using: docker\n  image: alpine\n");
+    let lowered = fixture.manifest();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "alpine",
+            LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
+        )]
+    );
+    let fixture = Fixture::new("just text\n");
+    let lowered = fixture.manifest();
+    assert_eq!(lowered.value, None);
+}

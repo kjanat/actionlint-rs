@@ -1,0 +1,438 @@
+use actionlint_workflow_lowering::{LoweringProblemKind, lower_job_uses, lower_step_uses};
+use actionlint_workflow_model::{
+    ActionHost, HostScheme, RepositoryReference, UnknownUsesReason, UsesReference,
+};
+
+use crate::common::{Fixture, first_job, problem_texts, reusable_call, steps};
+
+fn repository(
+    host: ActionHost,
+    owner: &str,
+    repository: &str,
+    subpath: Option<&str>,
+    git_ref: Option<&str>,
+) -> UsesReference {
+    UsesReference::Repository(RepositoryReference {
+        host,
+        owner: owner.to_owned(),
+        repository: repository.to_owned(),
+        subpath: subpath.map(str::to_owned),
+        git_ref: git_ref.map(str::to_owned),
+    })
+}
+
+fn default_host(owner: &str, name: &str, subpath: Option<&str>, git_ref: &str) -> UsesReference {
+    repository(ActionHost::DefaultHost, owner, name, subpath, Some(git_ref))
+}
+
+fn unknown(reason: UnknownUsesReason) -> UsesReference {
+    UsesReference::Unknown(reason)
+}
+
+fn explicit(scheme: HostScheme, authority: &str) -> ActionHost {
+    ActionHost::ExplicitHost {
+        scheme,
+        authority: authority.to_owned(),
+    }
+}
+
+#[test]
+fn step_uses_forms_match_the_go_uses_reference_table() {
+    let cases = [
+        (
+            "actions/checkout@v7",
+            default_host("actions", "checkout", None, "v7"),
+        ),
+        (
+            "owner/repo/path@feature/name",
+            default_host("owner", "repo", Some("path"), "feature/name"),
+        ),
+        (
+            "https://codeberg.org/owner/repo/path@v1",
+            repository(
+                explicit(HostScheme::Https, "codeberg.org"),
+                "owner",
+                "repo",
+                Some("path"),
+                Some("v1"),
+            ),
+        ),
+        (
+            "https://forge.example:3000/owner/repo",
+            repository(
+                explicit(HostScheme::Https, "forge.example:3000"),
+                "owner",
+                "repo",
+                None,
+                None,
+            ),
+        ),
+        (
+            "self:owner/repo/.gitea/workflows/ci.yml@main",
+            repository(
+                ActionHost::SelfHost,
+                "owner",
+                "repo",
+                Some(".gitea/workflows/ci.yml"),
+                Some("main"),
+            ),
+        ),
+        (
+            "./",
+            UsesReference::Workspace {
+                path: String::new(),
+            },
+        ),
+        (
+            "./build",
+            UsesReference::Workspace {
+                path: "build".to_owned(),
+            },
+        ),
+        (
+            "$///",
+            UsesReference::SelfRepository {
+                path: String::new(),
+            },
+        ),
+        (
+            "$/build",
+            UsesReference::SelfRepository {
+                path: "build".to_owned(),
+            },
+        ),
+        (
+            "docker://ghcr.io/owner/image:tag@sha256:abcd",
+            UsesReference::ContainerImage {
+                image: "ghcr.io/owner/image:tag@sha256:abcd".to_owned(),
+            },
+        ),
+        (
+            "builtin:checkout",
+            UsesReference::Builtin {
+                name: "checkout".to_owned(),
+            },
+        ),
+        ("owner/repo", unknown(UnknownUsesReason::MissingRef)),
+        (
+            "owner/repo@",
+            unknown(UnknownUsesReason::EmptyOwnerRepositoryOrRef),
+        ),
+        (
+            "${{ matrix.action }}",
+            unknown(UnknownUsesReason::ContainsExpression),
+        ),
+        (
+            "https://user:password@host/owner/repo@v1",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        (
+            "$/@main",
+            unknown(UnknownUsesReason::SelfRepositoryPathWithRef),
+        ),
+        ("docker://", unknown(UnknownUsesReason::EmptyContainerImage)),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(lower_step_uses(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn job_uses_reads_a_dot_slash_path_as_the_declaring_repository() {
+    let workflow = ".github/workflows/deploy.yml";
+    let cases = [
+        (
+            "./.github/workflows/deploy.yml",
+            UsesReference::SelfRepository {
+                path: workflow.to_owned(),
+            },
+        ),
+        (
+            "$/.github/workflows/deploy.yml",
+            UsesReference::SelfRepository {
+                path: workflow.to_owned(),
+            },
+        ),
+        (
+            ".//.github/workflows/deploy.yml",
+            UsesReference::SelfRepository {
+                path: workflow.to_owned(),
+            },
+        ),
+        (
+            "./.github/workflows/deploy.yml@main",
+            unknown(UnknownUsesReason::SelfRepositoryPathWithRef),
+        ),
+        (
+            "owner/repo/.github/workflows/deploy.yml@v1",
+            default_host("owner", "repo", Some(workflow), "v1"),
+        ),
+        (
+            "${{ inputs.workflow }}",
+            unknown(UnknownUsesReason::ContainsExpression),
+        ),
+        ("", unknown(UnknownUsesReason::Empty)),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(lower_job_uses(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn default_host_forms_match_the_go_repository_uses_table() {
+    let cases = [
+        ("o/r@v", Some(("o", "r", None, "v"))),
+        ("o/r/p/q@v", Some(("o", "r", Some("p/q"), "v"))),
+        ("o/r@v/x", Some(("o", "r", None, "v/x"))),
+        ("$x/r@v", Some(("$x", "r", None, "v"))),
+        (".x/r@v", Some((".x", "r", None, "v"))),
+        ("o/r", None),
+        ("o/r@", None),
+        ("o/r@v ${{ x }}", None),
+        (" o/r@v", None),
+        ("o/../p@v", None),
+        ("o/r@v@w", None),
+    ];
+    for (text, expected) in cases {
+        let found = match lower_step_uses(text) {
+            UsesReference::Repository(reference) if reference.host == ActionHost::DefaultHost => {
+                Some(reference)
+            }
+            _ => None,
+        };
+        let expected = expected.map(|(owner, name, subpath, git_ref)| RepositoryReference {
+            host: ActionHost::DefaultHost,
+            owner: owner.to_owned(),
+            repository: name.to_owned(),
+            subpath: subpath.map(str::to_owned),
+            git_ref: Some(git_ref.to_owned()),
+        });
+        assert_eq!(found, expected, "{text}");
+    }
+    for text in [
+        "./a@v",
+        "$/a@v",
+        "docker://x@sha256:ab",
+        "builtin:o/r@v",
+        "self:o/r@v",
+    ] {
+        assert!(
+            !matches!(
+                lower_step_uses(text),
+                UsesReference::Repository(RepositoryReference {
+                    host: ActionHost::DefaultHost,
+                    ..
+                })
+            ),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn repository_action_syntax_follows_the_runner() {
+    let cases = [
+        ("o/r@v", default_host("o", "r", None, "v")),
+        ("o/r/p/q@v", default_host("o", "r", Some("p/q"), "v")),
+        ("o//r@v", default_host("o", "r", None, "v")),
+        ("/o/r@v", default_host("o", "r", None, "v")),
+        ("o/r/p/@v", default_host("o", "r", Some("p"), "v")),
+        (r"o\r\p@v", default_host("o", "r", Some("p"), "v")),
+        ("o/r@feature/x", default_host("o", "r", None, "feature/x")),
+        ("owner//path@v1", default_host("owner", "path", None, "v1")),
+        (
+            "./a",
+            UsesReference::Workspace {
+                path: "a".to_owned(),
+            },
+        ),
+        ("o/r", unknown(UnknownUsesReason::MissingRef)),
+        ("checkout@v2", unknown(UnknownUsesReason::MissingOwner)),
+        ("o/r@v@w", unknown(UnknownUsesReason::RepeatedAtSign)),
+        (
+            "o/r@",
+            unknown(UnknownUsesReason::EmptyOwnerRepositoryOrRef),
+        ),
+        (
+            "o/@v",
+            unknown(UnknownUsesReason::EmptyOwnerRepositoryOrRef),
+        ),
+        (
+            "/r@v",
+            unknown(UnknownUsesReason::EmptyOwnerRepositoryOrRef),
+        ),
+        (
+            "self:o/r/p@v",
+            repository(ActionHost::SelfHost, "o", "r", Some("p"), Some("v")),
+        ),
+        (
+            "o/r/../p@v",
+            unknown(UnknownUsesReason::PathDoesNotIdentifyRepository),
+        ),
+        (
+            "o/r:x@v",
+            unknown(UnknownUsesReason::PathDoesNotIdentifyRepository),
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(lower_step_uses(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn self_repository_paths_drop_leading_slashes() {
+    let cases = [
+        ("$/a", "a"),
+        ("$/path/to/action", "path/to/action"),
+        ("$//a", "a"),
+        ("$///a", "a"),
+        ("$/", ""),
+        ("$//", ""),
+        ("$///", ""),
+    ];
+    for (text, path) in cases {
+        assert_eq!(
+            lower_step_uses(text),
+            UsesReference::SelfRepository {
+                path: path.to_owned()
+            },
+            "{text}"
+        );
+    }
+    assert_eq!(lower_step_uses("$"), unknown(UnknownUsesReason::MissingRef));
+}
+
+#[test]
+fn explicit_host_urls_reject_what_a_reference_cannot_identify() {
+    let cases = [
+        (
+            "http://forge.example/o/r@v",
+            repository(
+                explicit(HostScheme::Http, "forge.example"),
+                "o",
+                "r",
+                None,
+                Some("v"),
+            ),
+        ),
+        (
+            "HTTPS://forge.example/o/r",
+            repository(
+                explicit(HostScheme::Https, "forge.example"),
+                "o",
+                "r",
+                None,
+                None,
+            ),
+        ),
+        (
+            "ftp://forge.example/o/r@v",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        (
+            "https://forge.example:abc/o/r",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        (
+            "https://forge.example/o/r?x=1",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        (
+            "https:///o/r@v",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        (
+            "https://forge.example/o/r@",
+            unknown(UnknownUsesReason::MissingRef),
+        ),
+        (
+            "https://forge.example/owner",
+            unknown(UnknownUsesReason::PathDoesNotIdentifyRepository),
+        ),
+        (
+            "self:https://forge.example/o/r@v",
+            unknown(UnknownUsesReason::UnusableHostUrl),
+        ),
+        ("builtin:", unknown(UnknownUsesReason::EmptyBuiltinName)),
+        ("o/r@v ", unknown(UnknownUsesReason::SurroundingWhitespace)),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(lower_step_uses(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn lowering_reports_invalid_and_expression_uses_values() {
+    let fixture = Fixture::new(
+        "on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout
+      - uses: ${{ matrix.action }}
+      - uses: [list]
+      - uses: ./local
+  call:
+    uses: ./.github/workflows/called.yml@main
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "actions/checkout",
+                LoweringProblemKind::InvalidUsesReference {
+                    reason: UnknownUsesReason::MissingRef
+                }
+            ),
+            (
+                "${{ matrix.action }}",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: actionlint_workflow_lowering::ExpressionUsage::Value
+                }
+            ),
+            (
+                "[list]",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[actionlint_workflow_lowering::ExpectedShape::String],
+                    found: actionlint_workflow_lowering::FoundShape::Sequence
+                }
+            ),
+            (
+                "./.github/workflows/called.yml@main",
+                LoweringProblemKind::InvalidUsesReference {
+                    reason: UnknownUsesReason::SelfRepositoryPathWithRef
+                }
+            ),
+        ]
+    );
+    let workflow = lowered.value.unwrap();
+    let references: Vec<_> = steps(&workflow)
+        .iter()
+        .map(|step| match &step.execution {
+            actionlint_workflow_model::StepExecution::UsesAction(uses) => {
+                uses.uses.as_ref().map(|uses| uses.reference.clone())
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        references,
+        [
+            Some(unknown(UnknownUsesReason::MissingRef)),
+            Some(unknown(UnknownUsesReason::ContainsExpression)),
+            None,
+            Some(UsesReference::Workspace {
+                path: "local".to_owned()
+            }),
+        ]
+    );
+    let call = reusable_call(&workflow.jobs.as_ref().unwrap().jobs[1]);
+    assert_eq!(
+        call.uses.as_ref().unwrap().text.value,
+        "./.github/workflows/called.yml@main"
+    );
+    assert!(first_job(&workflow).id.value == "build");
+}

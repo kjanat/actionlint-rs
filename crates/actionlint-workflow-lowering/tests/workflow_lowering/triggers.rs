@@ -1,0 +1,553 @@
+use actionlint_glob_matching::FilterPatternProblemKind;
+use actionlint_workflow_lowering::{
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind, ValueDomain,
+    recognised_keys,
+};
+use actionlint_workflow_model::{
+    ActivityType, MappingPosition, ParsedFilterPattern, ScalarValue, Templated, Trigger,
+    TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind, TriggerForm, Triggers,
+    WorkflowCallInputType, WorkflowDispatchInputType,
+};
+
+use crate::common::{
+    Fixture, literal, problem_texts, single_expression, workflow_without_problems,
+};
+
+fn triggers_of(text: &str) -> Triggers {
+    workflow_without_problems(&format!("{text}\njobs: {{}}\n"))
+        .1
+        .triggers
+        .unwrap()
+}
+
+fn events(triggers: &Triggers) -> Vec<TriggerEventName> {
+    triggers
+        .triggers
+        .iter()
+        .map(|trigger| trigger.event.value.clone())
+        .collect()
+}
+
+fn known(events: &[TriggerEvent]) -> Vec<TriggerEventName> {
+    events
+        .iter()
+        .copied()
+        .map(TriggerEventName::Known)
+        .collect()
+}
+
+fn webhook(trigger: &Trigger) -> &actionlint_workflow_model::WebhookTriggerConfiguration {
+    let TriggerConfiguration::Webhook(configuration) = &trigger.configuration else {
+        panic!("{trigger:?}")
+    };
+    configuration
+}
+
+#[test]
+fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
+    let single = triggers_of("on: push");
+    assert_eq!(single.form, TriggerForm::SingleEvent);
+    assert_eq!(events(&single), known(&[TriggerEvent::Push]));
+    let sequence = triggers_of("on: [push, pull_request_target, workflow_dispatch]");
+    assert_eq!(sequence.form, TriggerForm::EventSequence);
+    assert_eq!(
+        events(&sequence),
+        known(&[
+            TriggerEvent::Push,
+            TriggerEvent::PullRequestTarget,
+            TriggerEvent::WorkflowDispatch
+        ])
+    );
+    let mapping = triggers_of("on:\n  fork:\n  issues:\n  watch: {types: started}\n");
+    assert_eq!(mapping.form, TriggerForm::EventMapping);
+    assert_eq!(
+        events(&mapping),
+        known(&[
+            TriggerEvent::Fork,
+            TriggerEvent::Issues,
+            TriggerEvent::Watch
+        ])
+    );
+    assert_eq!(
+        mapping.triggers[0].configuration,
+        TriggerConfiguration::Unconfigured
+    );
+    assert_eq!(
+        mapping.triggers[1].configuration,
+        TriggerConfiguration::Unconfigured
+    );
+    assert_eq!(
+        webhook(&mapping.triggers[2])
+            .activity_types
+            .as_ref()
+            .unwrap()
+            .types[0]
+            .activity_type,
+        Some(ActivityType::Started)
+    );
+}
+
+#[test]
+fn unknown_events_are_kept_without_a_problem() {
+    let triggers = triggers_of("on: [push, pull, 42]");
+    assert_eq!(
+        events(&triggers),
+        [
+            TriggerEventName::Known(TriggerEvent::Push),
+            TriggerEventName::Unrecognized("pull".to_owned()),
+            TriggerEventName::Unrecognized("42".to_owned()),
+        ]
+    );
+    let triggers = triggers_of("on:\n  pushh:\n    branches: [main]");
+    assert_eq!(
+        events(&triggers),
+        [TriggerEventName::Unrecognized("pushh".to_owned())]
+    );
+    assert_eq!(webhook(&triggers.triggers[0]).filters.len(), 1);
+    let fixture = Fixture::new("on:\n  push:\n    typo: x\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "typo",
+            LoweringProblemKind::UnknownKey {
+                key: "typo".to_owned(),
+                position: MappingPosition::EventConfiguration,
+                valid_keys: recognised_keys(MappingPosition::EventConfiguration),
+                acceptance: GithubAcceptance::Rejected,
+            }
+        )]
+    );
+    let fixture = Fixture::new("on: [push, {a: b}]\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "{a: b}",
+            LoweringProblemKind::WrongValueShape {
+                expected: &[ExpectedShape::String],
+                found: FoundShape::Mapping,
+            }
+        )]
+    );
+}
+
+#[test]
+fn push_filters_parse_their_patterns() {
+    let triggers = triggers_of(
+        "on:
+  push:
+    branches: [main, 'release/**']
+    branches-ignore: wip
+    tags: ['v*']
+    tags-ignore: ['v0*']
+    paths: ['src/**']
+    paths-ignore: ['!docs/**']",
+    );
+    let configuration = webhook(&triggers.triggers[0]);
+    let kinds: Vec<_> = configuration
+        .filters
+        .iter()
+        .map(|filter| filter.kind.value)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            TriggerFilterKind::Branches,
+            TriggerFilterKind::BranchesIgnore,
+            TriggerFilterKind::Tags,
+            TriggerFilterKind::TagsIgnore,
+            TriggerFilterKind::Paths,
+            TriggerFilterKind::PathsIgnore,
+        ]
+    );
+    assert_eq!(
+        configuration.filters[0].patterns[1].text.value,
+        "release/**"
+    );
+    assert!(
+        configuration
+            .filters
+            .iter()
+            .flat_map(|filter| &filter.patterns)
+            .all(|pattern| matches!(pattern.pattern, ParsedFilterPattern::Parsed(_)))
+    );
+    assert_eq!(configuration.activity_types, None);
+}
+
+#[test]
+fn invalid_filter_patterns_point_into_the_source() {
+    let fixture = Fixture::new(
+        "on:
+  pull_request:
+    types: [opened, merged]
+    branches: [\"feature/[z-a]\", '${{ ''x[]'' }}', \"${{ github.ref }}\", {a: b}]
+    paths: \"\\x41..\\t\"
+jobs: {}
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "a",
+                LoweringProblemKind::InvalidFilterPattern {
+                    filter: TriggerFilterKind::Branches,
+                    problem: FilterPatternProblemKind::ReversedRange {
+                        first: 'z',
+                        last: 'a'
+                    },
+                }
+            ),
+            (
+                "'${{ ''x[]'' }}'",
+                LoweringProblemKind::InvalidFilterPattern {
+                    filter: TriggerFilterKind::Branches,
+                    problem: FilterPatternProblemKind::EmptyCharacterClass,
+                }
+            ),
+            (
+                "\"${{ github.ref }}\"",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: ExpressionUsage::Value
+                }
+            ),
+            (
+                "{a: b}",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::String, ExpectedShape::Sequence],
+                    found: FoundShape::Mapping,
+                }
+            ),
+            (
+                "\\x41..\\t",
+                LoweringProblemKind::InvalidFilterPattern {
+                    filter: TriggerFilterKind::Paths,
+                    problem: FilterPatternProblemKind::LeadingOrTrailingSpace,
+                }
+            ),
+        ]
+    );
+    let workflow = lowered.value.unwrap();
+    let configuration = webhook(&workflow.triggers.as_ref().unwrap().triggers[0]);
+    assert_eq!(
+        configuration.activity_types.as_ref().unwrap().types[0].activity_type,
+        Some(ActivityType::Opened)
+    );
+    let merged = &configuration.activity_types.as_ref().unwrap().types[1];
+    assert_eq!(merged.activity_type, None);
+    assert_eq!(fixture.slice(merged.text.span), "merged");
+    assert_eq!(
+        configuration.filters[0].patterns[0].pattern,
+        ParsedFilterPattern::Invalid
+    );
+    assert_eq!(
+        fixture.slice(configuration.filters[0].kind.span),
+        "branches"
+    );
+}
+
+#[test]
+fn image_version_and_workflow_run_filters() {
+    let triggers = triggers_of(
+        "on:
+  image_version:
+    types: [ready]
+    names: ['ubuntu-*']
+    versions: '24.*'
+  workflow_run:
+    workflows: [CI]
+    types: completed",
+    );
+    let image_version = webhook(&triggers.triggers[0]);
+    assert_eq!(
+        image_version.filters[0].kind.value,
+        TriggerFilterKind::Names
+    );
+    assert_eq!(
+        image_version.filters[1].patterns[0].pattern,
+        ParsedFilterPattern::NotParsed
+    );
+    let workflow_run = webhook(&triggers.triggers[1]);
+    assert_eq!(
+        workflow_run.filters[0].kind.value,
+        TriggerFilterKind::Workflows
+    );
+    assert!(matches!(
+        workflow_run.filters[0].patterns[0].pattern,
+        ParsedFilterPattern::Parsed(_)
+    ));
+    assert_eq!(
+        workflow_run.activity_types.as_ref().unwrap().types[0].activity_type,
+        Some(ActivityType::Completed)
+    );
+}
+
+#[test]
+fn every_event_keeps_the_configuration_it_was_given() {
+    let triggers = triggers_of("on:\n  create: {types: [x], tags: ['v*']}\n  delete:");
+    assert_eq!(
+        events(&triggers),
+        known(&[TriggerEvent::Create, TriggerEvent::Delete])
+    );
+    let create = webhook(&triggers.triggers[0]);
+    assert_eq!(
+        create.activity_types.as_ref().unwrap().types[0].text.value,
+        "x"
+    );
+    assert_eq!(create.filters[0].kind.value, TriggerFilterKind::Tags);
+    assert_eq!(
+        triggers.triggers[1].configuration,
+        TriggerConfiguration::Unconfigured
+    );
+    assert_eq!(
+        actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Create),
+        [] as [&str; 0]
+    );
+    assert_eq!(
+        actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Push),
+        [
+            "branches",
+            "branches-ignore",
+            "tags",
+            "tags-ignore",
+            "paths",
+            "paths-ignore"
+        ]
+    );
+    assert_eq!(
+        actionlint_workflow_lowering::activity_types_of(TriggerEvent::Watch),
+        ["started"]
+    );
+}
+
+#[test]
+fn schedule_entries_are_lowered() {
+    let triggers = triggers_of(
+        "on:\n  schedule:\n    - cron: '0 0 * * *'\n      timezone: Europe/Amsterdam\n    - cron: '*/5 * * * *'",
+    );
+    let TriggerConfiguration::Schedule(entries) = &triggers.triggers[0].configuration else {
+        panic!()
+    };
+    assert_eq!(entries[0].cron.as_ref().unwrap().value, "0 0 * * *");
+    assert_eq!(
+        entries[0].timezone.as_ref().unwrap().value,
+        "Europe/Amsterdam"
+    );
+    assert_eq!(entries[1].timezone, None);
+    let fixture = Fixture::new("on:\n  schedule:\n    cron: x\n  push:\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "cron: x",
+            LoweringProblemKind::WrongValueShape {
+                expected: &[ExpectedShape::Sequence],
+                found: FoundShape::Mapping,
+            }
+        )]
+    );
+    assert_eq!(
+        lowered.value.unwrap().triggers.unwrap().triggers[0].configuration,
+        TriggerConfiguration::Unconfigured
+    );
+}
+
+#[test]
+fn workflow_call_declares_inputs_secrets_and_outputs() {
+    let triggers = triggers_of(
+        "on:
+  workflow_call:
+    inputs:
+      name:
+        description: who
+        type: string
+        required: true
+        default: ${{ github.actor }}
+      count:
+        type: number
+        default: 3
+      verbose:
+        type: boolean
+        default: ~
+    secrets:
+      token:
+      key:
+        description: signing
+        required: false
+    outputs:
+      result:
+        description: the result
+        value: ${{ jobs.build.outputs.result }}",
+    );
+    let TriggerConfiguration::WorkflowCall(call) = &triggers.triggers[0].configuration else {
+        panic!()
+    };
+    let inputs = &call.inputs.as_ref().unwrap().declarations;
+    assert_eq!(inputs[0].name.value, "name");
+    assert_eq!(
+        inputs[0].input_type.as_ref().unwrap().value,
+        WorkflowCallInputType::String
+    );
+    assert!(inputs[0].required.as_ref().unwrap().value);
+    assert_eq!(
+        single_expression(inputs[0].default.as_ref().unwrap()).text,
+        " github.actor "
+    );
+    assert_eq!(
+        literal(inputs[1].default.as_ref().unwrap()),
+        &ScalarValue::Number(3.0)
+    );
+    assert_eq!(
+        inputs[1].input_type.as_ref().unwrap().value,
+        WorkflowCallInputType::Number
+    );
+    assert_eq!(
+        inputs[2].input_type.as_ref().unwrap().value,
+        WorkflowCallInputType::Boolean
+    );
+    assert_eq!(
+        literal(inputs[2].default.as_ref().unwrap()),
+        &ScalarValue::String(String::new())
+    );
+    let secrets = &call.secrets.as_ref().unwrap().declarations;
+    assert_eq!(secrets[0].name.value, "token");
+    assert_eq!(secrets[0].description, None);
+    assert!(!secrets[1].required.as_ref().unwrap().value);
+    let outputs = &call.outputs.as_ref().unwrap().declarations;
+    assert!(matches!(
+        outputs[0].value,
+        Some(Templated::SingleExpression(_))
+    ));
+}
+
+#[test]
+fn workflow_call_problems() {
+    let fixture = Fixture::new(
+        "on:
+  workflow_call:
+    inputs:
+      '': {type: string}
+      bad: {type: choice, default: [1]}
+      none: {}
+    outputs:
+      result: {description: x}
+jobs: {}
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            ("''", LoweringProblemKind::EmptyString),
+            (
+                "choice",
+                LoweringProblemKind::DisallowedValue {
+                    domain: ValueDomain::WorkflowCallInputType,
+                    found: "choice".to_owned(),
+                    allowed: &["string", "boolean", "number"],
+                }
+            ),
+            (
+                "[1]",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[
+                        ExpectedShape::String,
+                        ExpectedShape::Boolean,
+                        ExpectedShape::Number
+                    ],
+                    found: FoundShape::Sequence,
+                }
+            ),
+            (
+                "{}",
+                LoweringProblemKind::MissingRequiredKey {
+                    key: "type",
+                    position: MappingPosition::WorkflowCallInput,
+                }
+            ),
+            (
+                "{description: x}",
+                LoweringProblemKind::MissingRequiredKey {
+                    key: "value",
+                    position: MappingPosition::WorkflowCallOutput,
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn workflow_dispatch_and_repository_dispatch() {
+    let triggers = triggers_of(
+        "on:
+  workflow_dispatch:
+    inputs:
+      level:
+        type: choice
+        options: [debug, info, '']
+        default: info
+        required: true
+      target:
+        type: environment
+  repository_dispatch:
+    types: [deploy]
+  workflow_call:",
+    );
+    let TriggerConfiguration::WorkflowDispatch(dispatch) = &triggers.triggers[0].configuration
+    else {
+        panic!()
+    };
+    let inputs = &dispatch.inputs.as_ref().unwrap().declarations;
+    assert_eq!(
+        inputs[0].input_type.as_ref().unwrap().value,
+        WorkflowDispatchInputType::Choice
+    );
+    assert_eq!(inputs[0].options.as_ref().unwrap().value.len(), 3);
+    assert_eq!(
+        inputs[0].default.as_ref().unwrap().value,
+        ScalarValue::String("info".to_owned())
+    );
+    assert_eq!(
+        inputs[1].input_type.as_ref().unwrap().value,
+        WorkflowDispatchInputType::Environment
+    );
+    let TriggerConfiguration::RepositoryDispatch(repository_dispatch) =
+        &triggers.triggers[1].configuration
+    else {
+        panic!()
+    };
+    assert_eq!(
+        repository_dispatch.types.as_ref().unwrap().value[0].value,
+        "deploy"
+    );
+    assert_eq!(
+        triggers.triggers[2].configuration,
+        TriggerConfiguration::Unconfigured
+    );
+    let fixture = Fixture::new(
+        "on:\n  workflow_dispatch:\n    inputs:\n      x: {type: text}\n  repository_dispatch:\n    types: deploy\njobs: {}\n",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "text",
+                LoweringProblemKind::DisallowedValue {
+                    domain: ValueDomain::WorkflowDispatchInputType,
+                    found: "text".to_owned(),
+                    allowed: &["string", "boolean", "number", "environment", "choice"],
+                }
+            ),
+            (
+                "deploy",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Sequence],
+                    found: FoundShape::String,
+                }
+            ),
+        ]
+    );
+}

@@ -1,0 +1,126 @@
+use actionlint_source_text::{SourceId, SourceText, Span};
+use actionlint_template_tree::read_template_tree;
+use actionlint_workflow_lowering::{
+    Lowered, LoweringProblemKind, lower_action_manifest, lower_workflow,
+};
+use actionlint_workflow_model::{
+    ActionManifest, Condition, EmbeddedExpression, Job, JobKind, ReusableWorkflowCallJob, Step,
+    StepRunningJob, StepSequenceItem, Templated, Workflow,
+};
+use actionlint_yaml_syntax::{YamlStream, parse_yaml};
+
+pub struct Fixture {
+    pub source: SourceText,
+    pub stream: YamlStream,
+}
+
+impl Fixture {
+    pub fn new(text: &str) -> Self {
+        let source = SourceText::new(SourceId::new(3), "fixture.yml", text).unwrap();
+        let stream = parse_yaml(&source).value.unwrap();
+        Self { source, stream }
+    }
+
+    pub fn workflow(&self) -> Lowered<Workflow> {
+        let document = &self.stream.documents[0];
+        lower_workflow(document, &read_template_tree(document))
+    }
+
+    pub fn manifest(&self) -> Lowered<ActionManifest> {
+        let document = &self.stream.documents[0];
+        lower_action_manifest(document, &read_template_tree(document))
+    }
+
+    pub fn slice(&self, span: Span) -> &str {
+        self.source.slice(span).unwrap()
+    }
+}
+
+pub fn problem_texts<'fixture, T>(
+    fixture: &'fixture Fixture,
+    lowered: &Lowered<T>,
+) -> Vec<(&'fixture str, LoweringProblemKind)> {
+    lowered
+        .problems
+        .iter()
+        .map(|problem| (fixture.slice(problem.span), problem.kind.clone()))
+        .collect()
+}
+
+pub fn workflow_without_problems(text: &str) -> (Fixture, Workflow) {
+    let fixture = Fixture::new(text);
+    let lowered = fixture.workflow();
+    assert!(
+        lowered.problems.is_empty(),
+        "{:#?}",
+        problem_texts(&fixture, &lowered)
+    );
+    let workflow = lowered.value.unwrap();
+    (fixture, workflow)
+}
+
+pub fn manifest_without_problems(text: &str) -> (Fixture, ActionManifest) {
+    let fixture = Fixture::new(text);
+    let lowered = fixture.manifest();
+    assert!(
+        lowered.problems.is_empty(),
+        "{:#?}",
+        problem_texts(&fixture, &lowered)
+    );
+    let manifest = lowered.value.unwrap();
+    (fixture, manifest)
+}
+
+pub fn first_job(workflow: &Workflow) -> &Job {
+    &workflow.jobs.as_ref().unwrap().jobs[0]
+}
+
+pub fn step_running(job: &Job) -> &StepRunningJob {
+    let JobKind::StepRunning(job) = &job.kind else {
+        panic!("{job:?}")
+    };
+    job
+}
+
+pub fn reusable_call(job: &Job) -> &ReusableWorkflowCallJob {
+    let JobKind::ReusableWorkflowCall(job) = &job.kind else {
+        panic!("{job:?}")
+    };
+    job
+}
+
+pub fn steps(workflow: &Workflow) -> Vec<&Step> {
+    step_running(first_job(workflow))
+        .steps
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| match item {
+            StepSequenceItem::Step(step) => step.as_ref(),
+            StepSequenceItem::Parallel(parallel) => panic!("{parallel:?}"),
+        })
+        .collect()
+}
+
+pub fn literal<T: std::fmt::Debug>(value: &Templated<T>) -> &T {
+    value.literal().unwrap_or_else(|| panic!("{value:?}"))
+}
+
+pub fn single_expression<T: std::fmt::Debug>(value: &Templated<T>) -> &EmbeddedExpression {
+    let Templated::SingleExpression(expression) = value else {
+        panic!("{value:?}")
+    };
+    expression
+}
+
+pub fn implicit_condition(condition: &Condition) -> &EmbeddedExpression {
+    let Condition::Implicit(expression) = condition else {
+        panic!("{condition:?}")
+    };
+    expression
+}
+
+pub fn text(value: &Templated<String>) -> &str {
+    literal(value).as_str()
+}

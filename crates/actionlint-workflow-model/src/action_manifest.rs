@@ -1,0 +1,120 @@
+use actionlint_source_text::Span;
+
+use crate::execution_settings::EnvironmentVariables;
+use crate::positions::UnrecognizedContent;
+use crate::source_values::{Condition, DeclarationSection, Spanned, Templated};
+use crate::steps::Step;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionManifest {
+    pub span: Span,
+    pub name: Option<Spanned<String>>,
+    pub author: Option<Spanned<String>>,
+    pub description: Option<Spanned<String>>,
+    pub inputs: Option<DeclarationSection<ActionInput>>,
+    pub outputs: Option<DeclarationSection<ActionOutput>>,
+    pub runs: Option<ActionRuns>,
+    pub branding: Option<Branding>,
+    pub unrecognized: UnrecognizedContent,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionInput {
+    pub span: Span,
+    pub id: Spanned<String>,
+    pub description: Option<Spanned<String>>,
+    pub required: Option<Spanned<bool>>,
+    pub default: Option<Templated<String>>,
+    pub deprecation_message: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionOutput {
+    pub span: Span,
+    pub id: Spanned<String>,
+    pub description: Option<Spanned<String>>,
+    pub value: Option<Templated<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionRuns {
+    pub span: Span,
+    pub using: Option<Spanned<String>>,
+    pub execution: ActionExecution,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActionExecution {
+    Composite(CompositeExecution),
+    JavaScript(JavaScriptExecution),
+    Container(Box<ContainerExecution>),
+    Plugin(PluginExecution),
+    Undetermined,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompositeExecution {
+    pub steps: Option<Spanned<Vec<Step>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NodeRuntime {
+    Node12,
+    Node16,
+    Node20,
+    Node24,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JavaScriptExecution {
+    pub runtime: Spanned<NodeRuntime>,
+    pub main: Option<Spanned<String>>,
+    pub pre: Option<Spanned<String>>,
+    pub pre_condition: Option<Condition>,
+    pub post: Option<Spanned<String>>,
+    pub post_condition: Option<Condition>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContainerExecution {
+    pub image: Option<Spanned<ContainerImageSource>>,
+    pub entrypoint: Option<Spanned<String>>,
+    pub arguments: Option<Spanned<Vec<Templated<String>>>>,
+    pub environment_variables: Option<Templated<EnvironmentVariables>>,
+    pub pre_entrypoint: Option<Spanned<String>>,
+    pub pre_condition: Option<Condition>,
+    pub post_entrypoint: Option<Spanned<String>>,
+    pub post_condition: Option<Condition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContainerImageSource {
+    DockerfileInActionDirectory { path: String },
+    RegistryImage { image: String },
+    Unrecognized { text: String },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginExecution {
+    pub plugin: Option<Spanned<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Branding {
+    pub span: Span,
+    pub icon: Option<Spanned<String>>,
+    pub color: Option<Spanned<BrandingColor>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BrandingColor {
+    White,
+    Black,
+    Yellow,
+    Blue,
+    Green,
+    Orange,
+    Red,
+    Purple,
+    GrayDark,
+}

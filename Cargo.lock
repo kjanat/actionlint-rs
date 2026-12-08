@@ -163,10 +163,24 @@ dependencies = [
 [[package]]
 name = "actionlint-workflow-lowering"
 version = "0.0.1"
+dependencies = [
+ "actionlint-conformance-testing",
+ "actionlint-expression-syntax",
+ "actionlint-glob-matching",
+ "actionlint-source-text",
+ "actionlint-template-tree",
+ "actionlint-workflow-model",
+ "actionlint-yaml-syntax",
+]
 
 [[package]]
 name = "actionlint-workflow-model"
 version = "0.0.1"
+dependencies = [
+ "actionlint-expression-syntax",
+ "actionlint-glob-matching",
+ "actionlint-source-text",
+]
 
 [[package]]
 name = "actionlint-yaml-syntax"

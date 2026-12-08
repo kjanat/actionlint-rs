@@ -1,0 +1,363 @@
+use actionlint_source_text::Span;
+use actionlint_template_tree::{TemplateMapping, TemplateNode, TemplateNodeKind, TemplateScalar};
+use actionlint_workflow_model::{
+    ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry, Spanned,
+    TemplatedMapping, TemplatedMappingEntry, UnknownKey,
+};
+use actionlint_yaml_syntax::ScalarStyle;
+
+use crate::dialects::DialectViolation;
+use crate::embedded_values::{delimited_expression, interpolated_text, literal_text};
+use crate::key_table::{recognised_keys, required_keys};
+use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::problems::{ExpectedShape, ExpressionUsage, GithubAcceptance, LoweringProblemKind};
+
+pub(crate) struct LiteralEntry<'tree, 'yaml> {
+    order: usize,
+    pub(crate) key: Spanned<String>,
+    pub(crate) value: &'tree TemplateNode<'yaml>,
+}
+
+enum ComputedEntryKey {
+    InsertDirective { delimited_span: Span },
+    Expression(ComputedKey),
+}
+
+impl ComputedEntryKey {
+    fn into_mapping_key(self) -> MappingKey {
+        match self {
+            Self::InsertDirective { delimited_span } => {
+                MappingKey::InsertDirective { delimited_span }
+            }
+            Self::Expression(key) => MappingKey::Computed(key),
+        }
+    }
+}
+
+struct ComputedEntry<'tree, 'yaml> {
+    order: usize,
+    key: ComputedEntryKey,
+    value: &'tree TemplateNode<'yaml>,
+}
+
+pub(crate) struct ClassifiedMapping<'tree, 'yaml> {
+    pub(crate) span: Span,
+    pub(crate) literal_entries: Vec<LiteralEntry<'tree, 'yaml>>,
+    computed_entries: Vec<ComputedEntry<'tree, 'yaml>>,
+}
+
+pub(crate) enum OrderedEntry<'tree, 'yaml> {
+    Literal(Spanned<String>, &'tree TemplateNode<'yaml>),
+    InsertDirective(Span, &'tree TemplateNode<'yaml>),
+    Computed(ComputedKey, &'tree TemplateNode<'yaml>),
+}
+
+enum KeyClass {
+    MergeKey,
+    Literal(Spanned<String>),
+    Computed(ExpressionUsage, ComputedEntryKey),
+    NotScalar,
+}
+
+impl<'tree, 'yaml> ClassifiedMapping<'tree, 'yaml> {
+    pub(crate) fn literal_keys(&self) -> impl Iterator<Item = &str> {
+        self.literal_entries
+            .iter()
+            .map(|entry| entry.key.value.as_str())
+    }
+
+    pub(crate) fn literal_value(&self, key: &str) -> Option<&'tree TemplateNode<'yaml>> {
+        self.literal_entries
+            .iter()
+            .find(|entry| entry.key.value == key)
+            .map(|entry| entry.value)
+    }
+
+    pub(crate) fn into_ordered(self) -> Vec<OrderedEntry<'tree, 'yaml>> {
+        let mut ordered: Vec<(usize, OrderedEntry<'tree, 'yaml>)> = self
+            .literal_entries
+            .into_iter()
+            .map(|entry| (entry.order, OrderedEntry::Literal(entry.key, entry.value)))
+            .chain(self.computed_entries.into_iter().map(|entry| {
+                (
+                    entry.order,
+                    match entry.key {
+                        ComputedEntryKey::InsertDirective { delimited_span } => {
+                            OrderedEntry::InsertDirective(delimited_span, entry.value)
+                        }
+                        ComputedEntryKey::Expression(key) => {
+                            OrderedEntry::Computed(key, entry.value)
+                        }
+                    },
+                )
+            }))
+            .collect();
+        ordered.sort_by_key(|(order, _)| *order);
+        ordered.into_iter().map(|(_, entry)| entry).collect()
+    }
+}
+
+fn classify_key(node: &TemplateNode<'_>) -> KeyClass {
+    match &node.kind {
+        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
+            if literal.style == ScalarStyle::Plain && literal.value == "<<" =>
+        {
+            KeyClass::MergeKey
+        }
+        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => KeyClass::Literal(Spanned {
+            value: literal_text(literal),
+            span: node.span,
+        }),
+        TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
+            KeyClass::Literal(Spanned {
+                value: literal.value.clone(),
+                span: node.span,
+            })
+        }
+        TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(directive)) => KeyClass::Computed(
+            ExpressionUsage::InsertDirective,
+            ComputedEntryKey::InsertDirective {
+                delimited_span: directive.delimited_span,
+            },
+        ),
+        TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
+            KeyClass::Computed(
+                ExpressionUsage::MappingKey,
+                ComputedEntryKey::Expression(ComputedKey::SingleExpression(Box::new(
+                    delimited_expression(node, expression),
+                ))),
+            )
+        }
+        TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => KeyClass::Computed(
+            ExpressionUsage::MappingKey,
+            ComputedEntryKey::Expression(ComputedKey::Interpolated(interpolated_text(
+                node,
+                interpolated,
+            ))),
+        ),
+        TemplateNodeKind::Sequence(_)
+        | TemplateNodeKind::Mapping(_)
+        | TemplateNodeKind::Unavailable(_) => KeyClass::NotScalar,
+    }
+}
+
+impl Lowerer {
+    pub(crate) fn classified<'tree, 'yaml>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        expressions: Expressions,
+    ) -> Option<ClassifiedMapping<'tree, 'yaml>> {
+        let Some(mapping) = node.as_mapping() else {
+            self.wrong_shape(node, &[ExpectedShape::Mapping]);
+            return None;
+        };
+        Some(self.classify_mapping(node.span, mapping, expressions))
+    }
+
+    pub(crate) fn classify_mapping<'tree, 'yaml>(
+        &mut self,
+        span: Span,
+        mapping: &'tree TemplateMapping<'yaml>,
+        expressions: Expressions,
+    ) -> ClassifiedMapping<'tree, 'yaml> {
+        let comparison = self.dialect.key_case.value.duplicate_detection;
+        let mut classified = ClassifiedMapping {
+            span,
+            literal_entries: Vec::new(),
+            computed_entries: Vec::new(),
+        };
+        for (order, entry) in mapping.entries.iter().enumerate() {
+            match classify_key(&entry.key) {
+                KeyClass::MergeKey => self.report(
+                    entry.key.usage_span(),
+                    LoweringProblemKind::DialectViolation {
+                        violation: DialectViolation::MergeKeyNotSupported,
+                        document: self.dialect.document,
+                    },
+                ),
+                KeyClass::Literal(key) => {
+                    let first = classified
+                        .literal_entries
+                        .iter()
+                        .find(|first| comparison.matches(&first.key.value, &key.value))
+                        .map(|first| first.key.span);
+                    match first {
+                        Some(first_occurrence) => self.report(
+                            entry.key.usage_span(),
+                            LoweringProblemKind::DuplicateKey {
+                                key: key.value,
+                                first_occurrence,
+                            },
+                        ),
+                        None => classified.literal_entries.push(LiteralEntry {
+                            order,
+                            key,
+                            value: &entry.value,
+                        }),
+                    }
+                }
+                KeyClass::Computed(usage, key) => match expressions {
+                    Expressions::Allowed => classified.computed_entries.push(ComputedEntry {
+                        order,
+                        key,
+                        value: &entry.value,
+                    }),
+                    Expressions::Forbidden => self.report(
+                        entry.key.usage_span(),
+                        LoweringProblemKind::ExpressionNotAllowed { usage },
+                    ),
+                },
+                KeyClass::NotScalar => {}
+            }
+        }
+        classified
+    }
+
+    pub(crate) fn fields<'tree, 'yaml>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        position: MappingPosition,
+        expressions: Expressions,
+    ) -> Option<Fields<'tree, 'yaml>> {
+        let classified = self.classified(node, expressions)?;
+        Some(self.recognise(classified, position, expressions))
+    }
+
+    pub(crate) fn fields_of_mapping<'tree, 'yaml>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        mapping: &'tree TemplateMapping<'yaml>,
+        position: MappingPosition,
+        expressions: Expressions,
+    ) -> Fields<'tree, 'yaml> {
+        let classified = self.classify_mapping(node.span, mapping, expressions);
+        self.recognise(classified, position, expressions)
+    }
+
+    pub(crate) fn recognise<'tree, 'yaml>(
+        &mut self,
+        classified: ClassifiedMapping<'tree, 'yaml>,
+        position: MappingPosition,
+        expressions: Expressions,
+    ) -> Fields<'tree, 'yaml> {
+        let valid_keys = recognised_keys(position);
+        let comparison = match position {
+            MappingPosition::ActionInput => self.dialect.key_case.value.action_input_metadata,
+            _ => self.dialect.key_case.value.property_names,
+        };
+        let acceptance = match position {
+            MappingPosition::ActionManifestRoot | MappingPosition::ActionInput => {
+                GithubAcceptance::Ignored
+            }
+            _ => GithubAcceptance::Rejected,
+        };
+        let mut fields = Fields {
+            span: classified.span,
+            values: Vec::new(),
+        };
+        for entry in classified.literal_entries {
+            match valid_keys
+                .iter()
+                .find(|valid| comparison.matches(&entry.key.value, valid))
+            {
+                Some(valid) => fields.values.push((*valid, entry.key.span, entry.value)),
+                None => {
+                    self.report(
+                        entry.key.span,
+                        LoweringProblemKind::UnknownKey {
+                            key: entry.key.value.clone(),
+                            position,
+                            valid_keys,
+                            acceptance,
+                        },
+                    );
+                    self.unrecognized.unknown_keys.push(UnknownKey {
+                        position,
+                        key: entry.key,
+                        value_span: entry.value.span,
+                    });
+                }
+            }
+        }
+        let has_computed_keys = !classified.computed_entries.is_empty();
+        for entry in classified.computed_entries {
+            let value = self.raw_value(entry.value, expressions);
+            self.unrecognized.computed_keys.push(ComputedKeyEntry {
+                position,
+                key: entry.key.into_mapping_key(),
+                value,
+            });
+        }
+        let missing = required_keys(position)
+            .iter()
+            .filter(|required| !has_computed_keys && fields.value(required).is_none());
+        for required in missing {
+            self.report(
+                fields.span,
+                LoweringProblemKind::MissingRequiredKey {
+                    key: required,
+                    position,
+                },
+            );
+        }
+        fields
+    }
+
+    pub(crate) fn templated_mapping<'tree, 'yaml, V>(
+        &mut self,
+        node: &'tree TemplateNode<'yaml>,
+        expressions: Expressions,
+        key_emptiness: Emptiness,
+        mut value: impl FnMut(&mut Self, &'tree TemplateNode<'yaml>) -> Option<V>,
+    ) -> Option<TemplatedMapping<V>> {
+        let classified = self.classified(node, expressions)?;
+        let span = classified.span;
+        let mut entries = Vec::new();
+        for entry in classified.into_ordered() {
+            let lowered = match entry {
+                OrderedEntry::Literal(name, node) => {
+                    if key_emptiness == Emptiness::Forbidden && name.value.is_empty() {
+                        self.report(name.span, LoweringProblemKind::EmptyString);
+                    }
+                    value(self, node).map(|value| TemplatedMappingEntry::Named { name, value })
+                }
+                OrderedEntry::Computed(name, node) => value(self, node)
+                    .map(|value| TemplatedMappingEntry::ComputedName { name, value }),
+                OrderedEntry::InsertDirective(directive_span, node) => {
+                    Some(TemplatedMappingEntry::Inserted {
+                        directive_span,
+                        value: self.raw_value(node, expressions),
+                    })
+                }
+            };
+            entries.extend(lowered);
+        }
+        Some(TemplatedMapping { span, entries })
+    }
+
+    pub(crate) fn raw_mapping_entries(
+        &mut self,
+        span: Span,
+        mapping: &TemplateMapping<'_>,
+        expressions: Expressions,
+    ) -> Vec<RawMappingEntry> {
+        let classified = self.classify_mapping(span, mapping, expressions);
+        classified
+            .into_ordered()
+            .into_iter()
+            .map(|entry| {
+                let (key, node) = match entry {
+                    OrderedEntry::Literal(key, node) => (MappingKey::Literal(key), node),
+                    OrderedEntry::InsertDirective(delimited_span, node) => {
+                        (MappingKey::InsertDirective { delimited_span }, node)
+                    }
+                    OrderedEntry::Computed(key, node) => (MappingKey::Computed(key), node),
+                };
+                RawMappingEntry {
+                    key,
+                    value: self.raw_value(node, expressions),
+                }
+            })
+            .collect()
+    }
+}

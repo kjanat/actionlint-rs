@@ -1,0 +1,334 @@
+use actionlint_workflow_lowering::{
+    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind,
+};
+use actionlint_workflow_model::{
+    MappingPosition, StepExecution, StepSequenceItem, Templated, TemplatedMappingEntry,
+    WaitAllValue,
+};
+
+use crate::common::{
+    Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
+    step_running, steps, text, workflow_without_problems,
+};
+
+#[test]
+fn run_and_uses_steps_lower_every_key() {
+    let (_, workflow) = workflow_without_problems(
+        "on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compile
+        id: compile
+        if: success()
+        timeout-minutes: 10
+        run: make ${{ matrix.target }}
+        continue-on-error: ${{ matrix.experimental }}
+        env:
+          CC: clang
+        working-directory: src
+        shell: bash
+        background: true
+      - uses: actions/cache@v5
+        id: cache
+        if: ${{ github.ref == 'refs/heads/main' }}
+        timeout-minutes: 2
+        with:
+          path: ~/.cache
+          key: ${{ runner.os }}
+        env:
+          X: y
+        background: false
+",
+    );
+    let steps = steps(&workflow);
+    let run_step = steps[0];
+    assert_eq!(text(run_step.name.as_ref().unwrap()), "Compile");
+    assert_eq!(run_step.id.as_ref().unwrap().value, "compile");
+    assert!(matches!(
+        run_step.continue_on_error,
+        Some(Templated::SingleExpression(_))
+    ));
+    let StepExecution::RunScript(run) = &run_step.execution else {
+        panic!()
+    };
+    assert_eq!(
+        implicit_condition(run.condition.as_ref().unwrap()).text,
+        "success()"
+    );
+    assert_eq!(literal(run.timeout_minutes.as_ref().unwrap()), &10.0);
+    assert!(matches!(run.script, Some(Templated::Interpolated(_))));
+    assert_eq!(text(run.working_directory.as_ref().unwrap()), "src");
+    assert_eq!(text(run.shell.as_ref().unwrap()), "bash");
+    assert!(run.background.as_ref().unwrap().value);
+    assert!(run.environment_variables.is_some());
+    let StepExecution::UsesAction(uses) = &steps[1].execution else {
+        panic!()
+    };
+    assert_eq!(uses.uses.as_ref().unwrap().text.value, "actions/cache@v5");
+    let inputs = literal(uses.inputs.as_ref().unwrap());
+    let TemplatedMappingEntry::Named { name, value } = &inputs.entries[0] else {
+        panic!()
+    };
+    assert_eq!((name.value.as_str(), text(value)), ("path", "~/.cache"));
+    assert!(!uses.background.as_ref().unwrap().value);
+    assert!(uses.condition.is_some());
+    assert!(uses.timeout_minutes.is_some());
+    assert!(uses.environment_variables.is_some());
+}
+
+#[test]
+fn background_steps_wait_cancel_and_parallel_groups() {
+    let (_, workflow) = workflow_without_problems(
+        "on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - wait: server
+        name: Wait
+        id: waiting
+        continue-on-error: true
+      - wait: [server, worker]
+      - wait-all:
+      - wait-all: true
+      - cancel: server
+      - parallel:
+          - run: echo a
+          - parallel:
+              - run: echo b
+",
+    );
+    let items = &step_running(first_job(&workflow))
+        .steps
+        .as_ref()
+        .unwrap()
+        .items;
+    let executions: Vec<_> = items
+        .iter()
+        .filter_map(|item| match item {
+            StepSequenceItem::Step(step) => Some(&step.execution),
+            StepSequenceItem::Parallel(_) => None,
+        })
+        .collect();
+    let StepExecution::WaitForBackgroundSteps(wait) = executions[0] else {
+        panic!()
+    };
+    assert_eq!(wait.step_ids[0].value, "server");
+    let StepExecution::WaitForBackgroundSteps(wait) = executions[1] else {
+        panic!()
+    };
+    assert_eq!(wait.step_ids.len(), 2);
+    let StepExecution::WaitForAllBackgroundSteps(wait_all) = executions[2] else {
+        panic!()
+    };
+    assert_eq!(wait_all.value.as_ref().unwrap().value, WaitAllValue::Null);
+    let StepExecution::WaitForAllBackgroundSteps(wait_all) = executions[3] else {
+        panic!()
+    };
+    assert_eq!(
+        wait_all.value.as_ref().unwrap().value,
+        WaitAllValue::Boolean(true)
+    );
+    let StepExecution::CancelBackgroundStep(cancel) = executions[4] else {
+        panic!()
+    };
+    assert_eq!(cancel.step_id.as_ref().unwrap().value, "server");
+    let StepSequenceItem::Parallel(parallel) = &items[5] else {
+        panic!()
+    };
+    assert_eq!(parallel.steps.len(), 2);
+    assert!(matches!(parallel.steps[1], StepSequenceItem::Parallel(_)));
+}
+
+#[test]
+fn step_problems() {
+    let fixture = Fixture::new(
+        "on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: nothing to do
+      - run: echo a
+        uses: actions/checkout@v6
+        wait: x
+      - run: echo b
+        shell: ${{ env.SHELL }}
+      - wait-all: maybe
+      - parallel: {}
+      - plain text
+      - run: echo c
+        parallel: []
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "name: nothing to do",
+                LoweringProblemKind::MissingOneOfKeys {
+                    keys: &["run", "uses", "wait", "wait-all", "cancel", "parallel"],
+                    position: MappingPosition::UndeterminedStep,
+                }
+            ),
+            (
+                "run: echo a\n        uses: actions/checkout@v6\n        wait: x",
+                LoweringProblemKind::AmbiguousStepKind {
+                    keys: vec!["run", "uses", "wait"],
+                    position: MappingPosition::UndeterminedStep,
+                }
+            ),
+            (
+                "${{ env.SHELL }}",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: ExpressionUsage::Value
+                }
+            ),
+            (
+                "maybe",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Null, ExpectedShape::Boolean],
+                    found: FoundShape::String,
+                }
+            ),
+            (
+                "{}",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Sequence],
+                    found: FoundShape::Mapping,
+                }
+            ),
+            (
+                "plain text",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Mapping],
+                    found: FoundShape::String,
+                }
+            ),
+            (
+                "run: echo c\n        parallel: []",
+                LoweringProblemKind::AmbiguousStepKind {
+                    keys: vec!["run", "parallel"],
+                    position: MappingPosition::UndeterminedStep,
+                }
+            ),
+        ]
+    );
+    let workflow = lowered.value.unwrap();
+    let items = &step_running(first_job(&workflow))
+        .steps
+        .as_ref()
+        .unwrap()
+        .items;
+    let StepSequenceItem::Step(undetermined) = &items[0] else {
+        panic!()
+    };
+    assert_eq!(undetermined.execution, StepExecution::Undetermined);
+    let StepSequenceItem::Step(ambiguous) = &items[1] else {
+        panic!()
+    };
+    let StepExecution::Ambiguous(executions) = &ambiguous.execution else {
+        panic!("{ambiguous:?}")
+    };
+    assert!(matches!(
+        executions.as_slice(),
+        [
+            StepExecution::RunScript(_),
+            StepExecution::UsesAction(_),
+            StepExecution::WaitForBackgroundSteps(_)
+        ]
+    ));
+    let StepSequenceItem::Step(run_and_parallel) = &items[5] else {
+        panic!()
+    };
+    let StepExecution::Ambiguous(executions) = &run_and_parallel.execution else {
+        panic!()
+    };
+    assert!(matches!(
+        executions.as_slice(),
+        [StepExecution::RunScript(_)]
+    ));
+    let StepSequenceItem::Parallel(parallel) = &items[4] else {
+        panic!()
+    };
+    assert!(parallel.steps.is_empty());
+    let fixture = Fixture::new(
+        "on: push\njobs:\n  test:\n    runs-on: x\n    steps: ${{ fromJSON('[]') }}\n",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "${{ fromJSON('[]') }}",
+            LoweringProblemKind::ExpressionNotAllowed {
+                usage: ExpressionUsage::Value
+            }
+        )]
+    );
+}
+
+#[test]
+fn composite_steps_allow_shell_expressions_and_only_run_or_uses() {
+    let (_, manifest) = manifest_without_problems(
+        "name: composite
+runs:
+  using: composite
+  steps:
+    - run: echo hi
+      shell: ${{ inputs.shell }}
+      id: hi
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+",
+    );
+    let actionlint_workflow_model::ActionExecution::Composite(composite) =
+        &manifest.runs.as_ref().unwrap().execution
+    else {
+        panic!()
+    };
+    let steps = &composite.steps.as_ref().unwrap().value;
+    let StepExecution::RunScript(run) = &steps[0].execution else {
+        panic!()
+    };
+    assert!(matches!(run.shell, Some(Templated::SingleExpression(_))));
+    assert!(matches!(steps[1].execution, StepExecution::UsesAction(_)));
+    let fixture = Fixture::new(
+        "runs:
+  using: composite
+  steps:
+    - run: echo
+    - wait: x
+    - run: a
+      uses: b/c@d
+      shell: bash
+",
+    );
+    let lowered = fixture.manifest();
+    let texts = problem_texts(&fixture, &lowered);
+    assert!(texts.contains(&(
+        "run: echo",
+        LoweringProblemKind::MissingRequiredKey {
+            key: "shell",
+            position: MappingPosition::CompositeRunScriptStep,
+        }
+    )));
+    assert!(texts.contains(&(
+        "wait: x",
+        LoweringProblemKind::MissingOneOfKeys {
+            keys: &["run", "uses"],
+            position: MappingPosition::UndeterminedCompositeStep,
+        }
+    )));
+    assert!(texts.contains(&(
+        "run: a\n      uses: b/c@d\n      shell: bash",
+        LoweringProblemKind::AmbiguousStepKind {
+            keys: vec!["run", "uses"],
+            position: MappingPosition::UndeterminedCompositeStep,
+        }
+    )));
+    assert_eq!(texts.len(), 4);
+}

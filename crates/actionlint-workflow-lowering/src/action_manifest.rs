@@ -1,0 +1,329 @@
+use actionlint_template_tree::{TemplateDocument, TemplateNode};
+use actionlint_workflow_model::{
+    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding,
+    BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
+    JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution, Spanned,
+};
+use actionlint_yaml_syntax::YamlDocument;
+
+use crate::dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
+use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
+use crate::problems::{Lowered, LoweringProblemKind, ValueDomain};
+
+const CONTAINER_IMAGE_PREFIX: &str = "docker://";
+
+const ACTION_RUNTIMES: &[&str] = &[
+    "composite",
+    "docker",
+    "node12",
+    "node16",
+    "node20",
+    "node24",
+];
+
+const BRANDING_COLORS: [(&str, BrandingColor); 9] = [
+    ("white", BrandingColor::White),
+    ("black", BrandingColor::Black),
+    ("yellow", BrandingColor::Yellow),
+    ("blue", BrandingColor::Blue),
+    ("green", BrandingColor::Green),
+    ("orange", BrandingColor::Orange),
+    ("red", BrandingColor::Red),
+    ("purple", BrandingColor::Purple),
+    ("gray-dark", BrandingColor::GrayDark),
+];
+
+const BRANDING_COLOR_NAMES: &[&str] = &[
+    "white",
+    "black",
+    "yellow",
+    "blue",
+    "green",
+    "orange",
+    "red",
+    "purple",
+    "gray-dark",
+];
+
+pub fn lower_action_manifest(
+    yaml: &YamlDocument,
+    template: &TemplateDocument<'_>,
+) -> Lowered<ActionManifest> {
+    let mut lowerer = Lowerer::new(&ACTION_MANIFEST_DIALECT);
+    check_anchors_and_aliases(&ACTION_MANIFEST_DIALECT, yaml, &mut lowerer.problems);
+    let value = lowerer.action_manifest(&template.root);
+    lowerer
+        .problems
+        .sort_by_key(|problem| (problem.span.start(), problem.span.end()));
+    Lowered {
+        value,
+        problems: lowerer.problems,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RuntimeKind {
+    Composite,
+    Container,
+    JavaScript(NodeRuntime),
+    Plugin,
+    Undetermined,
+}
+
+fn runtime_kind(using: &str) -> Option<RuntimeKind> {
+    let runtimes = [
+        ("composite", RuntimeKind::Composite),
+        ("docker", RuntimeKind::Container),
+        ("node12", RuntimeKind::JavaScript(NodeRuntime::Node12)),
+        ("node16", RuntimeKind::JavaScript(NodeRuntime::Node16)),
+        ("node20", RuntimeKind::JavaScript(NodeRuntime::Node20)),
+        ("node24", RuntimeKind::JavaScript(NodeRuntime::Node24)),
+    ];
+    runtimes
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(using))
+        .map(|(_, kind)| *kind)
+}
+
+// actions/runner classifies an image this way in src/Runner.Worker/Container/DockerUtil.cs:69 and src/Runner.Worker/ActionManager.cs:1457.
+pub fn container_image_source(image: &str) -> ContainerImageSource {
+    let registry_image = image
+        .get(..CONTAINER_IMAGE_PREFIX.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(CONTAINER_IMAGE_PREFIX))
+        .and_then(|_| image.get(CONTAINER_IMAGE_PREFIX.len()..));
+    if let Some(registry_image) = registry_image {
+        return ContainerImageSource::RegistryImage {
+            image: registry_image.to_owned(),
+        };
+    }
+    let file_name = image
+        .rsplit('/')
+        .next()
+        .unwrap_or(image)
+        .to_ascii_lowercase();
+    if file_name.starts_with("dockerfile.") || file_name.ends_with("dockerfile") {
+        return ContainerImageSource::DockerfileInActionDirectory {
+            path: image.to_owned(),
+        };
+    }
+    ContainerImageSource::Unrecognized {
+        text: image.to_owned(),
+    }
+}
+
+impl Lowerer {
+    fn action_manifest(&mut self, node: &TemplateNode<'_>) -> Option<ActionManifest> {
+        let fields = self.fields(
+            node,
+            MappingPosition::ActionManifestRoot,
+            Expressions::Forbidden,
+        )?;
+        let manifest = ActionManifest {
+            span: fields.span,
+            name: fields
+                .value("name")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            author: fields
+                .value("author")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            description: fields
+                .value("description")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            inputs: fields
+                .value("inputs")
+                .and_then(|value| self.declaration_section(value, Self::action_input)),
+            outputs: fields
+                .value("outputs")
+                .and_then(|value| self.declaration_section(value, Self::action_output)),
+            runs: fields
+                .value("runs")
+                .and_then(|value| self.action_runs(value)),
+            branding: fields
+                .value("branding")
+                .and_then(|value| self.branding(value)),
+            unrecognized: std::mem::take(&mut self.unrecognized),
+        };
+        Some(manifest)
+    }
+
+    fn action_input(
+        &mut self,
+        id: Spanned<String>,
+        node: &TemplateNode<'_>,
+    ) -> Option<ActionInput> {
+        let fields = self.fields(node, MappingPosition::ActionInput, Expressions::Forbidden)?;
+        Some(ActionInput {
+            span: fields.span,
+            id,
+            description: fields
+                .value("description")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            required: fields
+                .value("required")
+                .and_then(|value| self.plain(value, Self::boolean)),
+            default: fields.value("default").and_then(|value| {
+                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
+            }),
+            deprecation_message: fields
+                .value("deprecationMessage")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+        })
+    }
+
+    fn action_output(
+        &mut self,
+        id: Spanned<String>,
+        node: &TemplateNode<'_>,
+    ) -> Option<ActionOutput> {
+        let fields = self.fields(node, MappingPosition::ActionOutput, Expressions::Forbidden)?;
+        Some(ActionOutput {
+            span: fields.span,
+            id,
+            description: fields
+                .value("description")
+                .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
+            value: fields.value("value").and_then(|value| {
+                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
+            }),
+        })
+    }
+
+    fn action_runs(&mut self, node: &TemplateNode<'_>) -> Option<ActionRuns> {
+        let classified = self.classified(node, Expressions::Forbidden)?;
+        let using_node = classified.literal_value("using");
+        let has_plugin = classified.literal_keys().any(|key| key == "plugin");
+        let using = using_node.and_then(|value| self.plain_text(value, Emptiness::Forbidden));
+        let kind = match &using {
+            Some(using) => runtime_kind(&using.value).unwrap_or_else(|| {
+                self.report(
+                    using.span,
+                    LoweringProblemKind::DisallowedValue {
+                        domain: ValueDomain::ActionRuntime,
+                        found: using.value.clone(),
+                        allowed: ACTION_RUNTIMES,
+                    },
+                );
+                RuntimeKind::Undetermined
+            }),
+            None if has_plugin => RuntimeKind::Plugin,
+            None => RuntimeKind::Undetermined,
+        };
+        let position = match kind {
+            RuntimeKind::Composite => MappingPosition::CompositeActionRuns,
+            RuntimeKind::Container => MappingPosition::ContainerActionRuns,
+            RuntimeKind::JavaScript(_) => MappingPosition::JavaScriptActionRuns,
+            RuntimeKind::Plugin => MappingPosition::PluginActionRuns,
+            RuntimeKind::Undetermined => MappingPosition::UndeterminedActionRuns,
+        };
+        if using_node.is_none() && kind == RuntimeKind::Undetermined {
+            self.report(
+                classified.span,
+                LoweringProblemKind::MissingRequiredKey {
+                    key: "using",
+                    position,
+                },
+            );
+        }
+        let fields = self.recognise(classified, position, Expressions::Forbidden);
+        let execution = match kind {
+            RuntimeKind::Composite => ActionExecution::Composite(CompositeExecution {
+                steps: fields.value("steps").and_then(|value| {
+                    self.plain(value, |lowerer, value| {
+                        lowerer.sequence(value, Self::composite_step)
+                    })
+                }),
+            }),
+            RuntimeKind::Container => {
+                ActionExecution::Container(Box::new(self.container_execution(&fields)))
+            }
+            RuntimeKind::JavaScript(runtime) => ActionExecution::JavaScript(JavaScriptExecution {
+                runtime: Spanned {
+                    value: runtime,
+                    span: using.as_ref().map_or(fields.span, |using| using.span),
+                },
+                main: self.optional_text(&fields, "main"),
+                pre: self.optional_text(&fields, "pre"),
+                pre_condition: self.lifecycle_condition(&fields, "pre-if"),
+                post: self.optional_text(&fields, "post"),
+                post_condition: self.lifecycle_condition(&fields, "post-if"),
+            }),
+            RuntimeKind::Plugin => ActionExecution::Plugin(PluginExecution {
+                plugin: self.optional_text(&fields, "plugin"),
+            }),
+            RuntimeKind::Undetermined => ActionExecution::Undetermined,
+        };
+        Some(ActionRuns {
+            span: fields.span,
+            using,
+            execution,
+        })
+    }
+
+    fn optional_text(&mut self, fields: &Fields<'_, '_>, key: &str) -> Option<Spanned<String>> {
+        fields
+            .value(key)
+            .and_then(|value| self.plain_text(value, Emptiness::Forbidden))
+    }
+
+    fn lifecycle_condition(
+        &mut self,
+        fields: &Fields<'_, '_>,
+        key: &str,
+    ) -> Option<actionlint_workflow_model::Condition> {
+        fields
+            .value(key)
+            .and_then(|value| self.condition(value, Expressions::Forbidden))
+    }
+
+    fn container_execution(&mut self, fields: &Fields<'_, '_>) -> ContainerExecution {
+        let image = self.optional_text(fields, "image").map(|image| {
+            let source = container_image_source(&image.value);
+            if let ContainerImageSource::Unrecognized { .. } = source {
+                self.report(
+                    image.span,
+                    LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
+                );
+            }
+            Spanned {
+                value: source,
+                span: image.span,
+            }
+        });
+        ContainerExecution {
+            image,
+            entrypoint: self.optional_text(fields, "entrypoint"),
+            arguments: fields.value("args").and_then(|value| {
+                self.plain(value, |lowerer, value| {
+                    lowerer.sequence(value, |lowerer, item| {
+                        lowerer.templated_text(item, Expressions::Allowed, Emptiness::Allowed)
+                    })
+                })
+            }),
+            environment_variables: fields
+                .value("env")
+                .and_then(|value| self.environment_variables(value, Expressions::Allowed)),
+            pre_entrypoint: self.optional_text(fields, "pre-entrypoint"),
+            pre_condition: self.lifecycle_condition(fields, "pre-if"),
+            post_entrypoint: self.optional_text(fields, "post-entrypoint"),
+            post_condition: self.lifecycle_condition(fields, "post-if"),
+        }
+    }
+
+    fn branding(&mut self, node: &TemplateNode<'_>) -> Option<Branding> {
+        let fields = self.fields(node, MappingPosition::Branding, Expressions::Forbidden)?;
+        Some(Branding {
+            span: fields.span,
+            icon: fields
+                .value("icon")
+                .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+            color: fields.value("color").and_then(|value| {
+                self.plain_choice(
+                    value,
+                    ValueDomain::BrandingColor,
+                    &BRANDING_COLORS,
+                    BRANDING_COLOR_NAMES,
+                )
+            }),
+        })
+    }
+}
