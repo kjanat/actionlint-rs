@@ -6,7 +6,9 @@
 	"customManagers": [
 		{
 			"customType": "regex",
-			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"managerFilePatterns": [
+				"/^mise\\.toml$/"
+			],
 			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/kjanat/actionlint\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
@@ -17,7 +19,9 @@
 		},
 		{
 			"customType": "regex",
-			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"managerFilePatterns": [
+				"/^mise\\.toml$/"
+			],
 			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/actions/languageservices\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
@@ -28,7 +32,9 @@
 		},
 		{
 			"customType": "regex",
-			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"managerFilePatterns": [
+				"/^mise\\.toml$/"
+			],
 			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/actions/runner\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
@@ -39,7 +45,9 @@
 		},
 		{
 			"customType": "regex",
-			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"managerFilePatterns": [
+				"/^mise\\.toml$/"
+			],
 			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/SchemaStore/schemastore\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
@@ -50,7 +58,9 @@
 		},
 		{
 			"customType": "regex",
-			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"managerFilePatterns": [
+				"/^mise\\.toml$/"
+			],
 			"matchStrings": [
 				"url\\s*=\\s*\"https://github\\.com/yaml/yaml-test-suite\\.git\",\\s*ref\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\""
 			],
@@ -58,6 +68,16 @@
 			"depNameTemplate": "yaml/yaml-test-suite",
 			"packageNameTemplate": "https://github.com/yaml/yaml-test-suite",
 			"datasourceTemplate": "git-refs"
+		}
+	],
+	"packageRules": [
+		{
+			"matchDepNames": [
+				"SchemaStore/schemastore"
+			],
+			"schedule": [
+				"before 6am on monday"
+			]
 		}
 	]
 }
