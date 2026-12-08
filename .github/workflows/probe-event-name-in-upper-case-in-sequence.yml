@@ -1,0 +1,9 @@
+name: probe event name in upper case in sequence
+on: [push, PULL_REQUEST]
+permissions: {}
+jobs:
+  probe:
+    if: startsWith(github.ref_name, 'probe/')
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran
