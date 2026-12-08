@@ -1,0 +1,50 @@
+# Repository instructions
+
+actionlint-rs is the Rust implementation of actionlint, a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule interface, the crate layers and the order of work. Read it before you change a crate boundary, a model type or the `Rule` trait.
+
+The tree currently holds a trial: `crates/core`, the root command line, `pkg/` and `scripts/compare.mjs`. README.md, PORTING.md and COMPATIBILITY.md describe that trial.
+
+## The Go implementation
+
+`../actionlint` is the Go implementation. Use it as a source of GitHub behaviour.
+
+- Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`, a cited `actions/runner` source line, a hosted probe, or an issue with measured output. Port the evidence with it as test data.
+- Design structure from PLAN.md: document kinds, parsing flow, model shapes, rule declaration, registration, applicability, suppression and the plugin protocol.
+- For a behaviour question, find what GitHub does. Read `../actionlint` for the answer before you rely on recall.
+
+## Model invariants
+
+- A document is a file: `WorkflowFile` or `ActionManifestFile`. An action is the target of a `uses:`.
+- Discovery and resolution assign a document's role. Lowering and rules receive it.
+- A rule names one subject type. The engine runs the rule on every occurrence of that subject. Applicability comes from the subject.
+- A rule reads extra data through `scope()`, `inherited()`, `preceding()` and `callee()`.
+- Every rule owns the code that produces its diagnostics.
+- Syntax differences between file kinds live in the `FileDialect` table.
+- File, Git and network access happens before analysis. Analysis reads an immutable `Project`.
+- Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
+
+## GitHub Actions facts
+
+- `action.yml` rejects YAML anchors and aliases. Workflow files accept them.
+- `uses: ./path` on a step resolves against the runner workspace. Inside an action from another repository, that is the caller's checkout.
+- `uses: $/path` resolves against the declaring repository at the same revision.
+- A job-level `uses: ./path.yml` resolves against the declaring repository.
+- A directory with a `Dockerfile` and without `action.yml` is an action. `action.yml` can also name a Dockerfile in `runs.image`.
+- `uses: docker://image` runs a registry image as an action.
+
+## Commands
+
+`mise install` provides Rust, Node.js, pnpm and the wasm-bindgen CLI. `pnpm install` provides kprint and tombi.
+
+| Command            | What it does                                                        |
+| ------------------ | ------------------------------------------------------------------- |
+| `mise run format`  | Formats the repository with kprint.                                 |
+| `mise run lint`    | Checks formatting and runs Clippy for the host and for WebAssembly. |
+| `mise run test`    | Runs the Rust tests.                                                |
+| `mise run wasm`    | Rebuilds `pkg/` and formats it.                                     |
+| `mise run test:js` | Builds the site and runs the Node.js tests.                         |
+| `mise run check`   | Runs `test:js`, `test` and `lint` in that order.                    |
+
+Run `mise run wasm` after a change to `crates/core`, and commit `pkg/`.
+
+Name crates, types and functions in full words that say what they hold or do: `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
