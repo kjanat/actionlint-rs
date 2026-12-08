@@ -90,7 +90,39 @@ fn matrix_reports_entries_the_runner_rejects() {
     );
     assert_eq!(
         findings[4].message,
-        "matrix exclude value 16 matches no value of vector \"node\", so it excludes nothing"
+        "matrix exclude value 16 matches no value of vector \"node\" and excludes nothing"
+    );
+}
+
+#[test]
+fn matrix_exclude_compares_each_filter_leaf_with_the_runner_equality() {
+    let findings = workflow_findings(
+        include_str!("testdata/jobs_and_filters/matrix-exclude-filter-leaves.yml"),
+        "matrix",
+    );
+    let code = "exclude-matches-no-combination";
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", code, "\"ubuntu-latest\""),
+            ("workflow.yml", code, "[\"ubuntu-latest\"]"),
+            ("workflow.yml", code, "{ runner: { name: ubuntu-latest } }"),
+            ("workflow.yml", code, "{ runner: windows-latest }"),
+            ("workflow.yml", code, "[[ubuntu-latest]]"),
+            ("workflow.yml", code, "[macos, latest]"),
+            ("workflow.yml", code, "[ubuntu, \"22.04\"]"),
+            ("workflow.yml", code, "[ubuntu, { version: \"22.04\" }]"),
+            ("workflow.yml", code, "{ first: ubuntu }"),
+            ("workflow.yml", code, "[windows]"),
+        ]
+    );
+    assert_eq!(
+        findings[2].message,
+        "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing"
+    );
+    assert_eq!(
+        findings[7].message,
+        "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"pair\" and excludes nothing"
     );
 }
 
@@ -222,6 +254,42 @@ fn credentials_reports_passwords_written_in_job_containers_and_services() {
 }
 
 #[test]
+fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_password() {
+    let findings = workflow_findings(
+        include_str!("testdata/jobs_and_filters/registry-credentials-halves.yml"),
+        "credentials",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            (
+                "workflow.yml",
+                "incomplete-registry-credentials",
+                "username: probe"
+            ),
+            (
+                "workflow.yml",
+                "incomplete-registry-credentials",
+                "password: ${{ secrets.REGISTRY_PASSWORD }}"
+            ),
+            (
+                "workflow.yml",
+                "incomplete-registry-credentials",
+                "username: ${{ vars.REGISTRY_USER }}\n          password: \"\""
+            ),
+        ]
+    );
+    assert_eq!(
+        findings[0].message,
+        "the registry credentials of the job container give only a username. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
+    );
+    assert_eq!(
+        findings[1].message,
+        "the registry credentials of service container \"password-only\" give only a password. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
+    );
+}
+
+#[test]
 fn container_runner_requires_linux_with_a_docker_daemon() {
     let on = |runs_on: &str| {
         workflow_findings(
@@ -313,7 +381,7 @@ fn runner_labels_of_different_images_conflict() {
     );
     assert_eq!(
         findings[0].message,
-        "runner label \"Windows-latest\" and runner label \"ubuntu-latest\" select different runner images, so no runner matches both; use a matrix to run the job on each"
+        "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on; use a matrix to run the job on each"
     );
     for accepted in [
         "[self-hosted, linux, x64]",
@@ -327,6 +395,31 @@ fn runner_labels_of_different_images_conflict() {
             "{accepted}"
         );
     }
+}
+
+#[test]
+fn runner_labels_from_matrix_values_conflict_with_fixed_labels() {
+    let findings = workflow_findings(
+        include_str!("testdata/jobs_and_filters/runner-labels-from-matrix.yml"),
+        "runner-label",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            (
+                "workflow.yml",
+                "conflicting-runner-labels",
+                "windows-latest"
+            ),
+            ("workflow.yml", "conflicting-runner-labels", "macos-latest"),
+            ("workflow.yml", "conflicting-runner-labels", "windows"),
+            ("workflow.yml", "conflicting-runner-labels", "macos-15"),
+        ]
+    );
+    assert_eq!(
+        findings[0].message,
+        "matrix value \"windows-latest\" reaches runs-on through ${{ matrix.os }} and selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+    );
 }
 
 #[test]
@@ -377,7 +470,7 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
     );
     assert_eq!(
         findings[0].message,
-        "runs-on lists no label, so no runner picks up the job and it waits until it is cancelled"
+        "runs-on lists no label, and the job waits for a runner until it is cancelled"
     );
     assert_eq!(
         workflow_findings(&job("[ubuntu-latest]"), "runner-label"),

@@ -181,7 +181,7 @@ impl Lowerer {
                         "max" => Some(ConcurrencyQueue::Maximum),
                         _ => {
                             lowerer.report(
-                                node.usage_span(),
+                                node.problem_span(),
                                 LoweringProblemKind::DisallowedValue {
                                     domain: ValueDomain::ConcurrencyQueue,
                                     found: text,

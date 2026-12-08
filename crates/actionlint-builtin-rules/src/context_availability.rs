@@ -77,6 +77,7 @@ impl Rule for ContextAvailability {
                 | ExpressionProblemKind::UnsupportedFormatSpecifier { .. }
                 | ExpressionProblemKind::InvalidJsonArgument { .. }
                 | ExpressionProblemKind::JsonMemberCollision { .. }
+                | ExpressionProblemKind::LenientJsonArgument
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }

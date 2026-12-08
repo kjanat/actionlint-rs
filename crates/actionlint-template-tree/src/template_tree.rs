@@ -115,6 +115,10 @@ impl<'yaml> TemplateNode<'yaml> {
             .map_or(self.span, |alias_use| alias_use.alias.span)
     }
 
+    pub fn problem_span(&self) -> Span {
+        problem_span(self.span, self.reached_through_alias)
+    }
+
     pub fn anchor(&self) -> Option<&'yaml Anchor> {
         self.yaml.properties.anchor.as_ref()
     }
@@ -257,5 +261,12 @@ impl<'tree, 'yaml> Iterator for SubtreeExpressions<'tree, 'yaml> {
                 TemplateNodeKind::Unavailable(_) => {}
             }
         }
+    }
+}
+
+pub(crate) fn problem_span(node_span: Span, alias_use: Option<AliasUse<'_>>) -> Span {
+    match alias_use {
+        Some(alias_use) if alias_use.anchor.node_span == node_span => alias_use.alias.span,
+        Some(_) | None => node_span,
     }
 }

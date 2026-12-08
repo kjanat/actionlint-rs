@@ -98,6 +98,7 @@ impl Rule for ExpressionReference {
                 | ExpressionProblemKind::UnsupportedFormatSpecifier { .. }
                 | ExpressionProblemKind::InvalidJsonArgument { .. }
                 | ExpressionProblemKind::JsonMemberCollision { .. }
+                | ExpressionProblemKind::LenientJsonArgument
                 | ExpressionProblemKind::ArgumentTypeMismatch { .. }
                 | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
                 | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }

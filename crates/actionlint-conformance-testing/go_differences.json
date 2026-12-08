@@ -129,29 +129,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "The step that the alias *Bad repeats gets its own diagnostic at the alias. PLAN.md gives a diagnostic one origin and a list of locations it was reported through, so the alias belongs in reported_through of the diagnostic at the anchored node, which both implementations already report.",
-					"evidence": [
-						"PLAN.md#diagnostics",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/alias_type_errors.out:5"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/alias_type_errors.yaml": {
-					"only_rust": [
-						{
-							"line": 17,
-							"column": 9,
-							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "reference-gap",
 					"rationale": "GitHub matches event names without case: it loaded on: [push, PULL_REQUEST] as pull_request in run 48079100282 and rejected push next to PUSH as a duplicate in run 48073717966. Go reports SCHEDULE as an unknown event. This implementation reads it as schedule and reports its null value, which GitHub rejected for schedule in run 48073725270.",
 					"evidence": [
@@ -184,7 +161,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "GitHub rejected push next to PUSH in run 48073717966 and a step key SHELL in run 48073727467. It matches known keys with ordinal case, rejects a second key that equals an earlier one without case, and skips its value. This implementation reports run after RUN, group after GROUP, name after NAME, image after IMAGE and username after USERNAME as duplicate keys, which Go misses, and reads the mapping without the skipped value, so the defaults block has no run settings and the container has no image. Go checks SHELL inside the skipped value.",
+					"rationale": "GitHub rejected push next to PUSH in run 48073717966 and a step key SHELL in run 48073727467. It matches known keys with ordinal case, rejects a second key that equals an earlier one without case, and skips its value. This implementation reports run after RUN, group after GROUP, name after NAME, image after IMAGE and username after USERNAME as duplicate keys, which Go misses, and reads the mapping without the skipped value, so the defaults block has no run settings, the container has no image and its credentials hold only a password. Go checks SHELL inside the skipped value.",
 					"evidence": [
 						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-event-name-twice-ignoring-case.yml",
 						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-step-key-in-upper-case.yml",
@@ -263,6 +240,11 @@
 							"rule": "syntax-check"
 						},
 						{
+							"line": 56,
+							"column": 9,
+							"rule": "credentials"
+						},
+						{
 							"line": 57,
 							"column": 9,
 							"rule": "syntax-check"
@@ -271,6 +253,11 @@
 							"line": 62,
 							"column": 9,
 							"rule": "syntax-check"
+						},
+						{
+							"line": 64,
+							"column": 11,
+							"rule": "credentials"
 						},
 						{
 							"line": 65,
@@ -1252,35 +1239,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go types a matrix value whose rows mix an object with scalars, or an array element that is an object in one row, as that object, and reports it rendered into text. This implementation types such a union as any, so its object-rendered-as-text rule stays quiet; the runner writes the word Object only for the rows that hold the object.",
-					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs#L136-L154",
-						"crates/actionlint-semantic-facts/src/context_typing.rs"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml": {
-					"only_go": [
-						{
-							"line": 18,
-							"column": 19,
-							"rule": "expression"
-						},
-						{
-							"line": 20,
-							"column": 19,
-							"rule": "expression"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report an event that has a filter and its -ignore counterpart. This implementation reports at the event key that holds both filters; Go reports at the first filter key of the pair.",
 					"evidence": [
@@ -1340,11 +1298,63 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go reports registry credentials with only a username or only a password. GitHub loaded a username without a password in run 48074542895, and the runner then skips the registry login, so the credentials have no effect; this implementation has no lint for it yet.",
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report registry credentials with only a username or only a password. GitHub loaded a job container with only a username in run 48074542895, and the runner logs in to a registry only when it has both, so the image is pulled without a login. This implementation warns in credentials at the credentials mapping; Go reports an error under syntax-check at the credentials key.",
 					"evidence": [
 						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-container-credentials-with-username-only.yml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:6"
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ContainerOperationProvider.cs#L455-L459",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:8"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 37,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 45,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 97,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 38,
+							"column": 9,
+							"rule": "credentials"
+						},
+						{
+							"line": 46,
+							"column": 9,
+							"rule": "credentials"
+						},
+						{
+							"line": 98,
+							"column": 11,
+							"rule": "credentials"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go reports a credentials value that is a string or null twice: as lacking a username and a password at the credentials key, and as the wrong node at the value. GitHub reads credentials through the container-registry-credentials mapping definition, which requires neither key. Both implementations report the wrong node at the value, and this implementation reports it once.",
+					"evidence": [
+						"upstream/actions-languageservices/workflow-parser/src/workflow-v1.0.json",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:6",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.out:1"
 					]
 				}
 			],
@@ -1371,23 +1381,8 @@
 							"rule": "syntax-check"
 						},
 						{
-							"line": 37,
-							"column": 7,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 45,
-							"column": 7,
-							"rule": "syntax-check"
-						},
-						{
 							"line": 55,
 							"column": 7,
-							"rule": "syntax-check"
-						},
-						{
-							"line": 97,
-							"column": 9,
 							"rule": "syntax-check"
 						}
 					]
@@ -1870,30 +1865,16 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go types the secrets context of a reusable workflow from on.workflow_call.secrets, and the inputs context of an input default from the inputs declared before it, and reports names outside them. This implementation types neither, so it reports no undeclared secret or input.",
+					"category": "reference-gap",
+					"rationale": "Go types the secrets context of a reusable workflow from on.workflow_call.secrets and reports names outside them. A caller with secrets: inherit passes every secret it has, declared or not, and the language service of GitHub marks the secrets context of a workflow with a workflow_call trigger as incomplete for that reason. This implementation reports no undeclared secret there.",
 					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:1",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.out:1"
+						"upstream/actions-languageservices/languageservice/src/context-providers/secrets.ts",
+						"upstream/actions-languageservices/workflow-parser/src/model/converter/job.ts",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.out:2"
 					]
 				}
 			],
 			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 22,
-							"rule": "expression-reference"
-						},
-						{
-							"line": 15,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.yaml": {
 					"only_go": [
 						{
@@ -1936,11 +1917,39 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "Go checks the type of an expression result against the value it fills: a string matrix value in timeout-minutes, a string input default for a boolean or number input, a string matrix value in env, and an object with an unknown key in runs-on. The runner validates the evaluated value against the schema definition and rejects these. This implementation does not check expression results against value definitions yet.",
+					"rationale": "Go types the inputs context of a workflow_call input default from the inputs declared before it and reports a later input or the input itself. The language service schema allows inputs in the default, and which values GitHub gives there is unmeasured; the probes in 2026-12-08-input-default-order print a default that reads a later input and one that reads itself.",
 					"evidence": [
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L435-L468",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:3",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/expand_object.yaml"
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-input-default-reads-a-later-input-callee.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-input-default-reads-itself-callee.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 22,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 15,
+							"column": 22,
+							"rule": "expression-reference"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go checks a workflow_call input default against the input type and reports a string default for a boolean or number input. GitHub evaluates these defaults when a caller omits the input, and how it converts or rejects such a value is unmeasured; the probe probe-boolean-input-default-from-a-string-input in 2026-12-08-input-default-order prints the value a boolean input gets from a string default.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-input-default-order/probe-boolean-input-default-from-a-string-input-callee.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:3"
 					]
 				}
 			],
@@ -1955,33 +1964,6 @@
 						{
 							"line": 23,
 							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/matrix_scalar_yaml_tags.yaml": {
-					"only_go": [
-						{
-							"line": 31,
-							"column": 22,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/err/object_at_runner_label.yaml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 14,
-							"rule": "expression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/examples/expand_object.yaml": {
-					"only_go": [
-						{
-							"line": 19,
-							"column": 14,
 							"rule": "expression"
 						}
 					]
@@ -2380,54 +2362,6 @@
 							"line": 22,
 							"column": 14,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Go reports an exclude entry whose value matches no combination of the matrix. GitHub rejects only an exclude key that names no matrix key and drops a non-matching value silently, so this is a lint this implementation lacks.",
-					"evidence": [
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L437-L447",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/matrix_exclude_mismatch.out:2"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/matrix_exclude_mismatch.yaml": {
-					"only_go": [
-						{
-							"line": 16,
-							"column": 17,
-							"rule": "matrix"
-						},
-						{
-							"line": 18,
-							"column": 17,
-							"rule": "matrix"
-						},
-						{
-							"line": 20,
-							"column": 17,
-							"rule": "matrix"
-						},
-						{
-							"line": 44,
-							"column": 17,
-							"rule": "matrix"
-						},
-						{
-							"line": 46,
-							"column": 17,
-							"rule": "matrix"
-						},
-						{
-							"line": 48,
-							"column": 17,
-							"rule": "matrix"
 						}
 					]
 				}
@@ -3312,39 +3246,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "Go expands the matrix values that a runs-on expression reads and reports labels that conflict with a fixed label. The runner-label rule of this implementation checks conflicts only between literal labels.",
-					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/runner_labels_conflict_matrix.out:1",
-						"crates/actionlint-builtin-rules/src/runner_label.rs"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/runner_labels_conflict_matrix.yaml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 14,
-							"rule": "runner-label"
-						},
-						{
-							"line": 6,
-							"column": 30,
-							"rule": "runner-label"
-						},
-						{
-							"line": 6,
-							"column": 44,
-							"rule": "runner-label"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "reference-gap",
 					"rationale": "Go rejects schedule named without cron entries. GitHub loaded on: [push, schedule] in run 48073734843, and this implementation accepts the sequence and string forms alike. GitHub rejected a schedule mapping value of null in run 48073725270 and an entry without cron in run 48073722991, and this implementation rejects both.",
 					"evidence": [
@@ -3646,37 +3547,6 @@
 							"line": 30,
 							"column": 21,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Go reports a fromJSON argument that relies on the lenient JSON reader of the runner, such as comments or mixed-case function names around it. This implementation has no such lint yet; GitHub accepts the input.",
-					"evidence": [
-						"upstream/actionlint/internal/checking/rules/correctness/expression-call-permissive-json.go"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
-					"only_go": [
-						{
-							"line": 39,
-							"column": 17,
-							"rule": "expression-call"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/repositories/kp2bw-windows-bw-cmd.yml": {
-					"only_go": [
-						{
-							"line": 24,
-							"column": 26,
-							"rule": "expression-call"
 						}
 					]
 				}

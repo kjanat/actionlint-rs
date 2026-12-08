@@ -173,7 +173,7 @@ impl Lowerer {
         for (order, entry) in mapping.entries.iter().enumerate() {
             match classify_key(entry) {
                 KeyClass::MergeKey => self.report(
-                    entry.key.usage_span(),
+                    entry.key.problem_span(),
                     LoweringProblemKind::DialectViolation {
                         violation: DialectViolation::MergeKeyNotSupported,
                         document: self.dialect.document,
@@ -187,7 +187,7 @@ impl Lowerer {
                         .map(|first| first.key.span);
                     match first {
                         Some(first_occurrence) => self.report(
-                            entry.key.usage_span(),
+                            entry.key.problem_span(),
                             LoweringProblemKind::DuplicateKey {
                                 key: key.value,
                                 first_occurrence,
@@ -207,7 +207,7 @@ impl Lowerer {
                         value: &entry.value,
                     }),
                     Expressions::Forbidden => self.report(
-                        entry.key.usage_span(),
+                        entry.key.problem_span(),
                         LoweringProblemKind::ExpressionNotAllowed { usage },
                     ),
                 },

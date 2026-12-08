@@ -117,3 +117,21 @@ fn a_workflow_value_behind_an_anchor_is_reported_through_its_alias() {
         [owned("unknown", &["*script"])]
     );
 }
+
+#[test]
+fn a_lowering_problem_behind_an_anchor_is_reported_once_through_its_alias() {
+    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - &bad { uses: example/action }\n      - *bad\n";
+    assert_eq!(
+        origins_and_uses(text, "syntax-check"),
+        [owned("example/action", &["*bad"])]
+    );
+}
+
+#[test]
+fn a_lowering_problem_that_only_the_alias_position_causes_stays_at_the_alias() {
+    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: &reference example/action\n        run: echo\n      - uses: *reference\n";
+    assert_eq!(
+        origins_and_uses(text, "syntax-check"),
+        [owned("*reference", &[])]
+    );
+}

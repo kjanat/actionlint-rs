@@ -103,7 +103,7 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
 
 #[test]
 fn expression_call_reports_on_job_steps_and_composite_steps() {
-    let expression = "contains('a') || format('{1}', 'a') || format('{0}', 'a', 'b') || fromJSON('{') || fromJSON('{\"a\": 1, \"A\": 2}') || success || case(true, 1, false, 2) || format('{', 1) || format('{0:x}', 1)";
+    let expression = "contains('a') || format('{1}', 'a') || format('{0}', 'a', 'b') || fromJSON('{') || fromJSON('{\"a\": 1, \"A\": 2}') || success || case(true, 1, false, 2) || format('{', 1) || format('{0:x}', 1) || fromJSON('[1,]')";
     let found = job_step_and_composite_step_findings(expression, expression, "expression-call");
     for document in ["action.yml", "workflow.yml"] {
         let actual: Vec<(&str, &str)> = texts(&found)
@@ -123,6 +123,7 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
                 ("argument-count", "case"),
                 ("format-placeholder", "format"),
                 ("format-placeholder", "format"),
+                ("permissive-json", "'[1,]'"),
             ],
             "{document}"
         );
@@ -144,6 +145,7 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
             "case() takes predicate and value pairs followed by a default, so its argument count is odd, but 4 arguments are given",
             "format string \"{\" has a brace that is neither a placeholder like {0} nor escaped as {{ or }}",
             "format string \"{0:x}\" uses format specifier \"x\", which the runner rejects",
+            "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it",
         ]
     );
 }

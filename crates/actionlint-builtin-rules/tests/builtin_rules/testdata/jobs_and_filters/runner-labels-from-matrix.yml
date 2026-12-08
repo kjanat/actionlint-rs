@@ -1,0 +1,41 @@
+on: push
+jobs:
+  go-fixture:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, windows, ubuntu-24.04, my-runner, 22]
+    runs-on: [ubuntu-latest, "${{matrix.os}}"]
+    steps:
+      - run: echo
+  include-and-exclude:
+    strategy:
+      matrix:
+        OS: [ubuntu-latest, windows-2022]
+        arch: [x64]
+        exclude:
+          - os: windows-2022
+          - os: ubuntu-latest
+            arch: x64
+        include:
+          - os: macos-15
+          - other: windows-latest
+    runs-on: [linux, "${{ matrix.os }}"]
+    steps:
+      - run: echo
+  matrix-labels-only:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ["${{ matrix.os }}", "${{ github.event.inputs.runner }}", "x-${{ matrix.os }}"]
+    steps:
+      - run: echo
+  computed-matrix:
+    strategy:
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    runs-on: [ubuntu-latest, "${{ matrix.os }}"]
+    steps:
+      - run: echo
+  without-strategy:
+    runs-on: [ubuntu-latest, "${{ matrix.os }}"]
+    steps:
+      - run: echo

@@ -4,6 +4,7 @@ mod context_names;
 mod expression_sites;
 mod format_strings;
 mod semantic_problems;
+mod strict_json;
 mod type_inference;
 mod value_types;
 

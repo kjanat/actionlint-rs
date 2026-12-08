@@ -139,3 +139,96 @@ fn expression_lints_report_every_expression_owner() {
     );
     assert_eq!(collect("join-literal"), [pair("workflow.yml", "'a'")]);
 }
+
+#[test]
+fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combinations() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("testdata/expression_lints/matrix-rows-rendered-as-text.yml"),
+    );
+    fixture.manifest(
+        "action.yml",
+        "name: composite\ndescription: composite\nruns:\n  using: composite\n  steps:\n    - run: echo ${{ matrix.foo }}\n      shell: bash\n",
+    );
+    let found = findings(&fixture.build(), "object-rendered-as-text");
+    assert_eq!(
+        texts(&found),
+        [
+            (
+                "workflow.yml",
+                "object-or-array-in-text",
+                "${{ matrix.foo }}"
+            ),
+            (
+                "workflow.yml",
+                "object-or-array-in-text",
+                "${{ matrix.foo }}"
+            ),
+            (
+                "workflow.yml",
+                "object-or-array-in-text",
+                "${{ matrix.bar[0] }}"
+            ),
+            (
+                "workflow.yml",
+                "object-or-array-in-text",
+                "${{ matrix.mixed }}"
+            ),
+            (
+                "workflow.yml",
+                "object-or-array-in-text",
+                "${{ (matrix['foo']) }}"
+            ),
+        ]
+    );
+    assert_eq!(
+        found[0].message,
+        "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them; read a property of it, or pass it through toJSON()"
+    );
+    assert_eq!(
+        found[3].message,
+        "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them; read a property of it, or pass it through toJSON()"
+    );
+}
+
+#[test]
+fn expression_type_reports_results_that_the_value_definition_rejects() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        include_str!("testdata/expression_lints/expression-results-that-their-value-rejects.yml"),
+    );
+    let found: Vec<_> = findings(&fixture.build(), "expression-type")
+        .into_iter()
+        .filter(|finding| finding.code == "result-type")
+        .collect();
+    assert_eq!(
+        found
+            .iter()
+            .map(|finding| (finding.text.as_str(), finding.message.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "${{ matrix.runner }}",
+                "runs-on reads the keys \"group\" and \"labels\" from an object, and this ${{ }} yields an object with the property \"foo\"; the runner rejects it when it evaluates runs-on"
+            ),
+            (
+                "${{ matrix.quoted }}",
+                "timeout-minutes needs a number, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+            ),
+            (
+                "${{ matrix.text_env }}",
+                "cancel-timeout-minutes needs a number, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+            ),
+            (
+                "${{ matrix.text_env }}",
+                "env needs a mapping, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+            ),
+            (
+                "${{ matrix.object_env }}",
+                "timeout-minutes needs a number, and this ${{ }} yields a value of type {FOO: string}; the runner rejects it when it evaluates the value"
+            ),
+        ]
+    );
+}

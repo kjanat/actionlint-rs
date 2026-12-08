@@ -109,7 +109,9 @@ pub use crate::container_action_runner::{
     CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON, CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
     ContainerActionRunner,
 };
-pub use crate::container_credentials::{ContainerCredentials, HARDCODED_CONTAINER_PASSWORD};
+pub use crate::container_credentials::{
+    ContainerCredentials, HARDCODED_CONTAINER_PASSWORD, INCOMPLETE_REGISTRY_CREDENTIALS,
+};
 pub use crate::container_image::{
     ContainerImage, EMPTY_IMAGE_AFTER_DOCKER_PREFIX, JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
     SERVICE_CONTAINER_WITHOUT_IMAGE,
@@ -142,7 +144,8 @@ pub use crate::events::{
 pub use crate::executable_bit::{ExecutableBit, SCRIPT_WITHOUT_EXECUTABLE_BIT};
 pub use crate::expression_call::{
     ExpressionCall, FORMAT_STRING_DEFECT, FUNCTION_NAME_WITHOUT_CALL, INVALID_JSON_ARGUMENT,
-    JSON_MEMBER_COLLISION, UNREFERENCED_FORMAT_ARGUMENT, WRONG_ARGUMENT_COUNT,
+    JSON_MEMBER_COLLISION, PERMISSIVE_JSON_ARGUMENT, UNREFERENCED_FORMAT_ARGUMENT,
+    WRONG_ARGUMENT_COUNT,
 };
 pub use crate::expression_reference::{
     ExpressionReference, INVALID_CONFIGURATION_VARIABLE_NAME, UNKNOWN_CONTEXT, UNKNOWN_FUNCTION,
@@ -153,6 +156,7 @@ pub use crate::expression_syntax::{
 };
 pub use crate::expression_type::{
     ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
+    RESULT_TYPE_MISMATCH,
 };
 pub use crate::glob::{Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN};
 pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};

@@ -236,7 +236,7 @@ impl Lowerer {
                                     span: source_map
                                         .as_ref()
                                         .and_then(|map| map.source_span_of(problem.span))
-                                        .unwrap_or(item.usage_span()),
+                                        .unwrap_or(item.problem_span()),
                                 })
                                 .collect(),
                         }

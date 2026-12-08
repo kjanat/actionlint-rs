@@ -3,7 +3,8 @@ use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{Container, Templated};
+use actionlint_source_text::Span;
+use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, Templated};
 
 pub struct ContainerCredentials;
 
@@ -12,13 +13,21 @@ pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode {
+    name: "incomplete-registry-credentials",
+    default_severity: Severity::Warning,
+};
+
 impl Rule for ContainerCredentials {
     type Subject = ContainerOrService;
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "credentials",
-        description: "Require container registry passwords to come from an expression such as the secrets context",
-        codes: &[&HARDCODED_CONTAINER_PASSWORD],
+        description: "Require container registry credentials to give both a username and a password, with the password from an expression such as the secrets context",
+        codes: &[
+            &HARDCODED_CONTAINER_PASSWORD,
+            &INCOMPLETE_REGISTRY_CREDENTIALS,
+        ],
     };
 
     fn check<'project>(
@@ -30,25 +39,22 @@ impl Rule for ContainerCredentials {
         let Some(Container::Configured(configuration)) = subject.container.literal() else {
             return;
         };
-        let Some(credentials) = configuration
-            .credentials
-            .as_ref()
-            .and_then(Templated::literal)
-        else {
+        let Some(Templated::Literal(credentials)) = &configuration.credentials else {
             return;
         };
-        let Some(Templated::Literal(password)) = &credentials.password else {
-            return;
-        };
-        if password.value.is_empty() {
-            return;
-        }
         let container = match subject.role {
             ContainerRole::JobContainer => "the job container".to_owned(),
             ContainerRole::ServiceContainer { name } => {
                 format!("service container \"{}\"", name.value)
             }
         };
+        report_incomplete_credentials(&credentials.value, credentials.span, &container, report);
+        let Some(Templated::Literal(password)) = &credentials.value.password else {
+            return;
+        };
+        if password.value.is_empty() {
+            return;
+        }
         report.report(
             &HARDCODED_CONTAINER_PASSWORD,
             password.span,
@@ -56,5 +62,37 @@ impl Rule for ContainerCredentials {
                 "the registry password of {container} is written in the workflow; pass it from a secret, such as ${{{{ secrets.REGISTRY_PASSWORD }}}}"
             ),
         );
+    }
+}
+
+// The runner logs in only with a username and a password at upstream/actions-runner src/Runner.Worker/ContainerOperationProvider.cs:455, and GitHub loaded a container with only a username in run 48074542895.
+fn report_incomplete_credentials(
+    credentials: &Credentials,
+    span: Span,
+    container: &str,
+    report: &mut Reporter,
+) {
+    let present = match (
+        supplies_value(credentials.username.as_ref()),
+        supplies_value(credentials.password.as_ref()),
+    ) {
+        (true, false) => "a username",
+        (false, true) => "a password",
+        (true, true) | (false, false) => return,
+    };
+    report.report(
+        &INCOMPLETE_REGISTRY_CREDENTIALS,
+        span,
+        format!(
+            "the registry credentials of {container} give only {present}. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
+        ),
+    );
+}
+
+fn supplies_value(value: Option<&Templated<String>>) -> bool {
+    match value {
+        None => false,
+        Some(Templated::Literal(text)) => !text.value.is_empty(),
+        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => true,
     }
 }

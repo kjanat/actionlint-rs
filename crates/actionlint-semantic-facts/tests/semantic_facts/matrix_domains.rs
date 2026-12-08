@@ -150,6 +150,27 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
 }
 
 #[test]
+fn a_value_that_every_exclusion_removes_leaves_the_domain() {
+    assert_eq!(
+        domains_of(
+            "    strategy:\n      matrix:\n        os: [linux, macos, windows]\n        arch: [x64, arm64]\n        exclude:\n          - os: windows\n          - os: macos\n            arch: x64\n"
+        ),
+        [
+            (
+                "arch".to_owned(),
+                texts(&["x64", "arm64"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+            (
+                "os".to_owned(),
+                texts(&["linux", "macos"]),
+                MatrixKeyPresence::InEveryCombination
+            ),
+        ]
+    );
+}
+
+#[test]
 fn computed_matrices_and_invalid_exclusions_are_undetermined() {
     let undetermined = vec![(
         "undetermined".to_owned(),

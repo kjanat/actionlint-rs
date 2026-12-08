@@ -40,6 +40,11 @@ pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode {
     default_severity: Severity::Warning,
 };
 
+pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode {
+    name: "permissive-json",
+    default_severity: Severity::Information,
+};
+
 impl Rule for ExpressionCall {
     type Subject = Expression;
 
@@ -53,6 +58,7 @@ impl Rule for ExpressionCall {
             &UNREFERENCED_FORMAT_ARGUMENT,
             &INVALID_JSON_ARGUMENT,
             &JSON_MEMBER_COLLISION,
+            &PERMISSIVE_JSON_ARGUMENT,
         ],
     };
 
@@ -141,6 +147,10 @@ impl Rule for ExpressionCall {
                     format!(
                         "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case; expressions read only one of them"
                     ),
+                ),
+                ExpressionProblemKind::LenientJsonArgument => (
+                    &PERMISSIVE_JSON_ARGUMENT,
+                    "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it".to_owned(),
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }

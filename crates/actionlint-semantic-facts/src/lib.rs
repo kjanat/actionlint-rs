@@ -12,7 +12,7 @@ mod taint;
 
 pub use crate::expression_occurrences::{
     ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
-    ExpressionPlacement,
+    ExpressionPlacement, FilledValueDefinition,
 };
 pub use crate::inherited_environment::InheritedEnvironment;
 pub use crate::job_graph::{

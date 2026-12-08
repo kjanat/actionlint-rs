@@ -1,7 +1,9 @@
 use actionlint_diagnostic::Severity;
-use actionlint_expression_semantics::{BuiltinFunction, ExpressionProblemKind, ParameterType};
+use actionlint_expression_semantics::{
+    BuiltinFunction, ExpressionProblemKind, ExpressionSite, ParameterType, ValueType,
+};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
 use crate::expression_rule_support::{analyzed_problems, source_span};
 
@@ -22,6 +24,11 @@ pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
+    name: "result-type",
+    default_severity: Severity::Error,
+};
+
 impl Rule for ExpressionType {
     type Subject = Expression;
 
@@ -32,6 +39,7 @@ impl Rule for ExpressionType {
             &ARGUMENT_TYPE_MISMATCH,
             &ARGUMENT_CONTENT_UNUSED,
             &OPERAND_TYPE_MISMATCH,
+            &RESULT_TYPE_MISMATCH,
         ],
     };
 
@@ -41,6 +49,7 @@ impl Rule for ExpressionType {
         _context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
+        check_result_type(subject, report);
         for problem in analyzed_problems(subject) {
             let (code, message) = match &problem.kind {
                 ExpressionProblemKind::ArgumentTypeMismatch {
@@ -110,7 +119,8 @@ impl Rule for ExpressionType {
                 | ExpressionProblemKind::FormatArgumentNotReferenced { .. }
                 | ExpressionProblemKind::UnsupportedFormatSpecifier { .. }
                 | ExpressionProblemKind::InvalidJsonArgument { .. }
-                | ExpressionProblemKind::JsonMemberCollision { .. } => continue,
+                | ExpressionProblemKind::JsonMemberCollision { .. }
+                | ExpressionProblemKind::LenientJsonArgument => continue,
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
@@ -149,4 +159,64 @@ fn parameter_description(expected: ParameterType) -> &'static str {
         ParameterType::ArrayOrPrimitiveValue => "an array, string, number, boolean or null",
         ParameterType::BooleanValue => "a boolean",
     }
+}
+
+const RUNS_ON_MAPPING_KEYS: [&str; 2] = ["group", "labels"];
+
+// The template evaluator validates an expression result against the definition it fills at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs:335, and it rejects an unknown mapping key at :223.
+fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
+    let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
+        return;
+    };
+    if !analysis.problems.is_empty() {
+        return;
+    }
+    let found = &analysis.value_type;
+    let message = match (subject.fills, found) {
+        (
+            FilledValueDefinition::Number,
+            ValueType::String
+            | ValueType::Boolean
+            | ValueType::Null
+            | ValueType::Array(_)
+            | ValueType::Object(_),
+        ) => format!(
+            "{} needs a number, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value",
+            if subject.site == ExpressionSite::JobCancelTimeoutMinutes {
+                "cancel-timeout-minutes"
+            } else {
+                "timeout-minutes"
+            }
+        ),
+        (
+            FilledValueDefinition::MappingOfStrings,
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
+        ) => format!(
+            "env needs a mapping, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
+        ),
+        (_, ValueType::Object(object)) if subject.site == ExpressionSite::JobRunsOn => {
+            let Some(property) = object.properties().find(|property| {
+                !RUNS_ON_MAPPING_KEYS
+                    .iter()
+                    .any(|key| key.eq_ignore_ascii_case(&property.spelling))
+            }) else {
+                return;
+            };
+            format!(
+                "runs-on reads the keys \"group\" and \"labels\" from an object, and this ${{{{ }}}} yields an object with the property \"{}\"; the runner rejects it when it evaluates runs-on",
+                property.spelling
+            )
+        }
+        (
+            FilledValueDefinition::UncheckedValue
+            | FilledValueDefinition::Number
+            | FilledValueDefinition::MappingOfStrings,
+            _,
+        ) => return,
+    };
+    report.report(
+        &RESULT_TYPE_MISMATCH,
+        subject.expression.delimited_span,
+        message,
+    );
 }

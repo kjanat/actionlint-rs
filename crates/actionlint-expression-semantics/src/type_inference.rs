@@ -1,16 +1,20 @@
 use std::collections::BTreeMap;
 
 use actionlint_expression_syntax::{Expression, ExpressionKind, Identifier};
-use actionlint_github_runner_compatibility::{LooseJsonReadFailure, read_loose_json};
+use actionlint_github_runner_compatibility::{
+    LooseJsonReadFailure, LooseJsonValue, read_loose_json,
+};
 use actionlint_source_text::Span;
 
 use crate::builtin_functions::{BuiltinFunction, FunctionPlacement};
+use crate::constant_evaluation::{ConstantValue, evaluate_constant};
 use crate::context_names::ContextName;
 use crate::expression_sites::SiteAvailability;
 use crate::format_strings::{FormatStringScan, scan_format_string};
 use crate::semantic_problems::{
     ConfigurationVariableNameDefect, ExpressionProblem, ExpressionProblemKind, JsonArgumentDefect,
 };
+use crate::strict_json::is_strict_json;
 use crate::value_types::{ArrayOrigin, ObjectType, OtherProperties, ValueType};
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -411,6 +415,10 @@ impl Inference<'_, '_> {
         let Some(first) = arguments.first() else {
             return;
         };
+        if builtin == BuiltinFunction::FromJson {
+            self.check_json_argument(first);
+            return;
+        }
         let ExpressionKind::StringLiteral(text) = &first.kind else {
             return;
         };
@@ -455,35 +463,8 @@ impl Inference<'_, '_> {
                 };
                 self.report(kind, function.span);
             }
-            BuiltinFunction::FromJson => match read_loose_json(text) {
-                Ok(reading) => {
-                    for collision in reading.member_collisions {
-                        self.report(
-                            ExpressionProblemKind::JsonMemberCollision {
-                                first_spelling: collision.first_spelling,
-                                second_spelling: collision.second_spelling,
-                            },
-                            first.span,
-                        );
-                    }
-                }
-                Err(failure) => {
-                    let defect = match failure {
-                        LooseJsonReadFailure::Syntax(error) => JsonArgumentDefect::Syntax {
-                            reason: error.reason,
-                            byte_offset: error.byte_offset,
-                        },
-                        LooseJsonReadFailure::UnsupportedConstructor { .. } => {
-                            JsonArgumentDefect::UnsupportedConstructor
-                        }
-                    };
-                    self.report(
-                        ExpressionProblemKind::InvalidJsonArgument { defect },
-                        first.span,
-                    );
-                }
-            },
-            BuiltinFunction::Case
+            BuiltinFunction::FromJson
+            | BuiltinFunction::Case
             | BuiltinFunction::Contains
             | BuiltinFunction::EndsWith
             | BuiltinFunction::Join
@@ -494,6 +475,43 @@ impl Inference<'_, '_> {
             | BuiltinFunction::Always
             | BuiltinFunction::Cancelled
             | BuiltinFunction::Failure => {}
+        }
+    }
+
+    fn check_json_argument(&mut self, argument: &Expression) {
+        let ConstantValue::Known(LooseJsonValue::String(text)) = evaluate_constant(argument) else {
+            return;
+        };
+        match read_loose_json(&text) {
+            Ok(reading) => {
+                for collision in reading.member_collisions {
+                    self.report(
+                        ExpressionProblemKind::JsonMemberCollision {
+                            first_spelling: collision.first_spelling,
+                            second_spelling: collision.second_spelling,
+                        },
+                        argument.span,
+                    );
+                }
+                if !is_strict_json(&text) {
+                    self.report(ExpressionProblemKind::LenientJsonArgument, argument.span);
+                }
+            }
+            Err(failure) => {
+                let defect = match failure {
+                    LooseJsonReadFailure::Syntax(error) => JsonArgumentDefect::Syntax {
+                        reason: error.reason,
+                        byte_offset: error.byte_offset,
+                    },
+                    LooseJsonReadFailure::UnsupportedConstructor { .. } => {
+                        JsonArgumentDefect::UnsupportedConstructor
+                    }
+                };
+                self.report(
+                    ExpressionProblemKind::InvalidJsonArgument { defect },
+                    argument.span,
+                );
+            }
         }
     }
 }

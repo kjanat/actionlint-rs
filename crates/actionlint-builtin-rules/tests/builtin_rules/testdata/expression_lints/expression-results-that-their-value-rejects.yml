@@ -1,0 +1,41 @@
+on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        quoted: ["5"]
+        number: [5]
+        text_env: ["FOO=BAR"]
+        object_env: [{ FOO: BAR }]
+        runner: [{ foo: a }]
+        group: [{ group: runners, labels: [linux] }]
+        label: [ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.quoted }}
+    cancel-timeout-minutes: ${{ matrix.text_env }}
+    env: ${{ matrix.text_env }}
+    steps:
+      - run: echo
+        timeout-minutes: ${{ matrix.number }}
+        env: ${{ matrix.object_env }}
+      - run: echo
+        timeout-minutes: ${{ fromJSON(matrix.quoted) }}
+        env: ${{ matrix.unknown_key.nested }}
+      - run: echo
+        timeout-minutes: ${{ matrix.object_env }}
+        env:
+          VALUE: ${{ matrix.text_env }}
+  grouped:
+    strategy:
+      matrix:
+        group: [{ group: runners, labels: [linux] }]
+    runs-on: ${{ matrix.group }}
+    steps:
+      - run: echo
+  labelled:
+    strategy:
+      matrix:
+        label: [ubuntu-latest]
+    runs-on: ${{ matrix.label }}
+    steps:
+      - run: echo

@@ -442,6 +442,57 @@ fn constant_arguments_are_checked() {
 }
 
 #[test]
+fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
+    let go_table = "upstream/actionlint/internal/checking/rules/correctness/expression-call-permissive-json_test.go";
+    for (json, lenient) in [
+        ("{\"value\":[1,true,null]}", false),
+        (" \r\n[1]\t", false),
+        (
+            "{\"url\":\"https://example.com/*ordinary string*/\"}",
+            false,
+        ),
+        ("{/* comment */ \"value\":1}", true),
+        ("{'value':1}", true),
+        ("{value:1}", true),
+        ("[1,] trailing text", true),
+        ("[017,0x10,NaN]", true),
+    ] {
+        let expression = format!("fromJSON('{}')", json.replace('\'', "''"));
+        let expected: &[ExpressionProblemKind] = if lenient {
+            &[ExpressionProblemKind::LenientJsonArgument]
+        } else {
+            &[]
+        };
+        assert_eq!(analyze(&expression).1, expected, "{go_table} {expression}");
+    }
+    for (expression, expected) in [
+        ("fromJSON(inputs.value)", Vec::new()),
+        (
+            "FrOmJsOn(format('[{0},]', 1))",
+            vec![ExpressionProblemKind::LenientJsonArgument],
+        ),
+        (
+            "fromJSON(format('[{0},', 1))",
+            vec![ExpressionProblemKind::InvalidJsonArgument {
+                defect: JsonArgumentDefect::Syntax {
+                    reason: LooseJsonSyntaxErrorReason::ExpectedValue,
+                    byte_offset: 3,
+                },
+            }],
+        ),
+        (
+            "fromJSON(format('{{\"key\": 1, \"KEY\": {0}}}', 2))",
+            vec![ExpressionProblemKind::JsonMemberCollision {
+                first_spelling: "key".to_owned(),
+                second_spelling: "KEY".to_owned(),
+            }],
+        ),
+    ] {
+        assert_eq!(analyze(expression).1, expected, "{go_table} {expression}");
+    }
+}
+
+#[test]
 fn operand_types_that_always_give_null_are_problems() {
     for (text, expected) in [
         (

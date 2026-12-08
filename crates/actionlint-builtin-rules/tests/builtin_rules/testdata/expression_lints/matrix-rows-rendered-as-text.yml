@@ -1,0 +1,37 @@
+on: push
+run-name: run ${{ github.event.anything }}
+jobs:
+  rows:
+    strategy:
+      matrix:
+        foo:
+          - string value
+          - 42
+          - { aaa: true, bbb: null }
+        bar:
+          - [42]
+          - [true]
+          - [{ aaa: true, bbb: null }]
+          - []
+        mixed: [text, [1]]
+        scalars: [text, 1]
+        keyed:
+          - { "0": { inner: x } }
+          - text
+    runs-on: ubuntu-latest
+    env:
+      AT_JOB: job ${{ matrix.foo }}
+    steps:
+      - run: echo ${{ matrix.foo }}
+      - run: echo ${{ matrix.bar[0] }}
+      - run: echo ${{ matrix.mixed }}
+      - run: echo ${{ (matrix['foo']) }}
+      - run: echo ${{ matrix.scalars }} ${{ matrix.foo.aaa }} ${{ matrix.foo.missing }}
+      - run: echo ${{ matrix.keyed[0] }} ${{ matrix.bar[-1] }} ${{ matrix.bar[matrix.scalars] }}
+      - run: echo ${{ format('{0}', matrix.foo) }} ${{ matrix.unknown }} ${{ matrix[0] }}
+  computed:
+    strategy:
+      matrix: ${{ fromJSON(github.event.inputs.matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ matrix.foo }}

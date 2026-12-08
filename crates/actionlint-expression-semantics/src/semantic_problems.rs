@@ -84,6 +84,7 @@ pub enum ExpressionProblemKind {
         first_spelling: String,
         second_spelling: String,
     },
+    LenientJsonArgument,
     UnknownProperty {
         property: String,
         receiver: ValueType,

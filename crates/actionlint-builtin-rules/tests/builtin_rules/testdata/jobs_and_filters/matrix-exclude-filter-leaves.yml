@@ -1,0 +1,77 @@
+on: push
+jobs:
+  object:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os:
+          - { runner: ubuntu-latest }
+        exclude:
+          - os: "ubuntu-latest"
+          - os: ["ubuntu-latest"]
+          - os: { runner: { name: ubuntu-latest } }
+          - os: { runner: windows-latest }
+          - os: [[ubuntu-latest]]
+          - os: { RUNNER: UBUNTU-LATEST }
+          - os: {}
+          - os: { runner: "${{ inputs.runner }}" }
+          - os: { "${{ inputs.key }}": windows-latest }
+    steps:
+      - run: echo
+  array:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        pair:
+          - [ubuntu, latest]
+        exclude:
+          - pair: [macos, latest]
+          - pair: [ubuntu, "22.04"]
+          - pair: [ubuntu, { version: "22.04" }]
+          - pair: { first: ubuntu }
+          - pair: [ubuntu]
+          - pair: []
+          - pair: { "1": latest }
+    steps:
+      - run: echo
+  keyed:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        keyed:
+          - { "0": linux }
+        exclude:
+          - keyed: [linux]
+          - keyed: [windows]
+    steps:
+      - run: echo
+  expression-row:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        row:
+          - ${{ fromJSON(inputs.row) }}
+        exclude:
+          - row: { name: windows }
+    steps:
+      - run: echo
+  computed-key:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        row:
+          - { "${{ inputs.key }}": linux }
+        exclude:
+          - row: { name: windows }
+    steps:
+      - run: echo
+  expression-leaf:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        row:
+          - { name: "${{ inputs.name }}" }
+        exclude:
+          - row: { name: windows }
+    steps:
+      - run: echo

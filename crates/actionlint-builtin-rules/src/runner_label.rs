@@ -1,8 +1,14 @@
 use actionlint_diagnostic::Severity;
+use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{
     Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
-use actionlint_workflow_model::{RunsOn as RunsOnDeclaration, Spanned, Templated};
+use actionlint_semantic_facts::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
+};
+use actionlint_workflow_model::{
+    Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
+};
 
 use crate::runner_label_patterns::RunnerLabelPattern;
 
@@ -161,7 +167,7 @@ impl Rule for RunnerLabel {
                 report.report(
                     &EMPTY_RUNNER_LABEL_LIST,
                     runs_on.span,
-                    "runs-on lists no label, so no runner picks up the job and it waits until it is cancelled",
+                    "runs-on lists no label, and the job waits for a runner until it is cancelled",
                 );
                 return;
             }
@@ -177,6 +183,7 @@ impl Rule for RunnerLabel {
             }
         };
         check_label_conflicts(labels, report);
+        check_matrix_label_conflicts(subject.job, labels, report);
         if let RepositoryRunnerLabels::Declared(patterns) = &self.repository_runner_labels {
             check_unknown_labels(labels, patterns, report);
         }
@@ -229,7 +236,7 @@ fn check_label_conflicts(labels: &[Templated<String>], report: &mut Reporter) {
                 &CONFLICTING_RUNNER_LABELS,
                 label.span,
                 format!(
-                    "runner label \"{}\" and runner label \"{}\" select different runner images, so no runner matches both; use a matrix to run the job on each",
+                    "runner label \"{}\" selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on; use a matrix to run the job on each",
                     label.value, earlier_label.value
                 ),
             );
@@ -237,6 +244,68 @@ fn check_label_conflicts(labels: &[Templated<String>], report: &mut Reporter) {
         }
         earlier.push((label, images));
     }
+}
+
+fn check_matrix_label_conflicts(job: &Job, labels: &[Templated<String>], report: &mut Reporter) {
+    let fixed: Vec<(&Spanned<String>, &'static [RunnerImage])> = labels
+        .iter()
+        .filter_map(|label| match label {
+            Templated::Literal(label) => {
+                images_of_label(&label.value.to_ascii_lowercase()).map(|images| (label, images))
+            }
+            Templated::SingleExpression(_) | Templated::Interpolated(_) => None,
+        })
+        .collect();
+    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+        return;
+    };
+    for label in labels {
+        let Templated::SingleExpression(expression) = label else {
+            continue;
+        };
+        let Some(key) = matrix_key_name(&expression.expression) else {
+            continue;
+        };
+        let Some(MatrixKeyDomain {
+            values: MatrixKeyValues::Enumerated(values),
+            ..
+        }) = keys.iter().find(|domain| domain.name == key)
+        else {
+            continue;
+        };
+        for value in values {
+            let RawValueKind::Scalar(ScalarValue::String(text)) = &value.kind else {
+                continue;
+            };
+            let Some(images) = images_of_label(&text.to_ascii_lowercase()) else {
+                continue;
+            };
+            let conflict = fixed
+                .iter()
+                .find(|(_, fixed_images)| !fixed_images.iter().any(|image| images.contains(image)));
+            if let Some((fixed_label, _)) = conflict {
+                report.report(
+                    &CONFLICTING_RUNNER_LABELS,
+                    value.span,
+                    format!(
+                        "matrix value \"{text}\" reaches runs-on through ${{{{ {} }}}} and selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on",
+                        expression.text.trim(),
+                        fixed_label.value
+                    ),
+                );
+            }
+        }
+    }
+}
+
+fn matrix_key_name(expression: &Expression) -> Option<String> {
+    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
+        return None;
+    };
+    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
+        return None;
+    };
+    (context.case_insensitive_name() == "matrix").then(|| property.case_insensitive_name())
 }
 
 // The prefixes follow convertRunsOn in upstream/actions-languageservices workflow-parser/src/model/converter/job/runs-on.ts:25.

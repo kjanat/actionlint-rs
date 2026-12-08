@@ -216,7 +216,7 @@ impl Lowerer {
             node.as_scalar()
         {
             self.report(
-                node.usage_span(),
+                node.problem_span(),
                 LoweringProblemKind::ExpressionNotAllowed {
                     usage: ExpressionUsage::Value,
                 },
@@ -236,7 +236,7 @@ impl Lowerer {
         };
         if let UsesReference::Unknown(reason) = reference {
             self.report(
-                node.usage_span(),
+                node.problem_span(),
                 LoweringProblemKind::InvalidUsesReference { reason },
             );
         }

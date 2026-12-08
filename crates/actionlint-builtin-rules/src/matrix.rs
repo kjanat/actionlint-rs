@@ -1,5 +1,8 @@
 use actionlint_diagnostic::Severity;
-use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
+use actionlint_github_runner_compatibility::{
+    ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
+    equals_ordinal_ignore_case, parse_runner_number,
+};
 use actionlint_rule_api::{
     MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -127,7 +130,7 @@ fn check_matrix(
         report.report(
             &MATRIX_WITHOUT_VECTOR,
             matrix_span,
-            "matrix defines no vector and no include entry, so it has no combination",
+            "matrix defines no vector and no include entry and has no combination",
         );
     }
     for entry in literal_entries(matrix.include.as_ref()) {
@@ -201,21 +204,18 @@ fn check_exclude_entry(
         let Some(values) = vector.values else {
             continue;
         };
-        if values.is_empty()
-            || !is_known(value)
-            || values.iter().any(|candidate| !is_known(candidate))
-        {
+        if values.is_empty() {
             continue;
         }
         if !values
             .iter()
-            .any(|candidate| matches_filter(candidate, value))
+            .any(|candidate| matches_filter(FilterTarget::Value(candidate), value))
         {
             report.report(
                 &EXCLUDE_MATCHES_NO_COMBINATION,
                 value.span,
                 format!(
-                    "matrix exclude value {} matches no value of vector \"{}\", so it excludes nothing",
+                    "matrix exclude value {} matches no value of vector \"{}\" and excludes nothing",
                     display(value),
                     vector.name.value
                 ),
@@ -240,7 +240,7 @@ fn report_duplicate_values(vector: &Vector<'_>, report: &mut Reporter) {
                 &DUPLICATE_MATRIX_VALUE,
                 value.span,
                 format!(
-                    "matrix vector \"{}\" lists the value {} more than once, so the same combination runs again",
+                    "matrix vector \"{}\" lists the value {} more than once, and the same combination runs again",
                     vector.name.value,
                     display(value)
                 ),
@@ -299,33 +299,116 @@ fn values_equal(left: &RawValue, right: &RawValue) -> bool {
     }
 }
 
-// MatrixFilter.Match compares each leaf of the filter with the expression == operator at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs:559.
-fn matches_filter(candidate: &RawValue, filter: &RawValue) -> bool {
-    match (&candidate.kind, &filter.kind) {
-        (RawValueKind::Mapping(candidate), RawValueKind::Mapping(filter)) => {
-            filter.iter().all(|entry| {
-                candidate.iter().any(|other| {
-                    literal_key(entry) == literal_key(other)
-                        && matches_filter(&other.value, &entry.value)
-                })
-            })
-        }
-        (RawValueKind::Scalar(candidate), RawValueKind::Scalar(filter)) => {
-            scalars_may_be_equal(candidate, filter)
-        }
-        _ => true,
+#[derive(Clone, Copy)]
+enum FilterTarget<'value> {
+    Value(&'value RawValue),
+    Missing,
+    Undecidable,
+}
+
+// MatrixFilter at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs:513 compares each leaf of the filter with `matrix[path] == literal`.
+fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {
+    match &filter.kind {
+        RawValueKind::Mapping(entries) => entries.iter().all(|entry| match literal_key(entry) {
+            Some(key) => matches_filter(member_by_key(target, key), &entry.value),
+            None => true,
+        }),
+        RawValueKind::Sequence(items) => items
+            .iter()
+            .enumerate()
+            .all(|(position, item)| matches_filter(member_by_position(target, position), item)),
+        RawValueKind::Scalar(literal) => leaf_equals(target, literal),
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => true,
     }
 }
 
-fn scalars_may_be_equal(left: &ScalarValue, right: &ScalarValue) -> bool {
-    match (left, right) {
-        (ScalarValue::String(left), ScalarValue::String(right)) => {
-            equals_ordinal_ignore_case(left, right)
+// The index operator at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs:148 looks a key up without case and converts an array index to a number.
+fn member_by_key<'value>(target: FilterTarget<'value>, key: &str) -> FilterTarget<'value> {
+    let FilterTarget::Value(container) = target else {
+        return target;
+    };
+    match &container.kind {
+        RawValueKind::Mapping(entries) => {
+            let found = entries.iter().find(|entry| {
+                literal_key(entry).is_some_and(|name| equals_ordinal_ignore_case(name, key))
+            });
+            match found {
+                Some(entry) => FilterTarget::Value(&entry.value),
+                None if entries.iter().all(|entry| literal_key(entry).is_some()) => {
+                    FilterTarget::Missing
+                }
+                None => FilterTarget::Undecidable,
+            }
         }
-        (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
-        (ScalarValue::Boolean(left), ScalarValue::Boolean(right)) => left == right,
-        (ScalarValue::Null, ScalarValue::Null) => true,
-        _ => true,
+        RawValueKind::Sequence(items) => {
+            let index = parse_runner_number(key).floor();
+            items
+                .iter()
+                .enumerate()
+                .find(|(position, _)| {
+                    u32::try_from(*position).is_ok_and(|position| f64::from(position) == index)
+                })
+                .map_or(FilterTarget::Missing, |(_, item)| FilterTarget::Value(item))
+        }
+        RawValueKind::Scalar(_) => FilterTarget::Missing,
+        RawValueKind::SingleExpression(_)
+        | RawValueKind::Interpolated(_)
+        | RawValueKind::Unavailable => FilterTarget::Undecidable,
+    }
+}
+
+fn member_by_position(target: FilterTarget<'_>, position: usize) -> FilterTarget<'_> {
+    match target {
+        FilterTarget::Value(RawValue {
+            kind: RawValueKind::Sequence(items),
+            ..
+        }) => items
+            .get(position)
+            .map_or(FilterTarget::Missing, FilterTarget::Value),
+        FilterTarget::Value(_) | FilterTarget::Missing | FilterTarget::Undecidable => {
+            member_by_key(target, &position.to_string())
+        }
+    }
+}
+
+fn leaf_equals(target: FilterTarget<'_>, literal: &ScalarValue) -> bool {
+    let candidate = match target {
+        FilterTarget::Missing => LooseJsonValue::Null,
+        FilterTarget::Value(RawValue {
+            kind: RawValueKind::Scalar(scalar),
+            ..
+        }) => loose_json_scalar(scalar),
+        FilterTarget::Value(RawValue {
+            kind: RawValueKind::Mapping(_) | RawValueKind::Sequence(_),
+            ..
+        }) => return false,
+        FilterTarget::Value(RawValue {
+            kind:
+                RawValueKind::SingleExpression(_)
+                | RawValueKind::Interpolated(_)
+                | RawValueKind::Unavailable,
+            ..
+        })
+        | FilterTarget::Undecidable => return true,
+    };
+    matches!(
+        compare_condition_values(
+            ComparisonOperator::Equal,
+            &candidate,
+            &loose_json_scalar(literal)
+        ),
+        ConditionComparison::Decided(true)
+    )
+}
+
+fn loose_json_scalar(scalar: &ScalarValue) -> LooseJsonValue {
+    match scalar {
+        ScalarValue::Null => LooseJsonValue::Null,
+        ScalarValue::Boolean(boolean) => LooseJsonValue::Boolean(*boolean),
+        ScalarValue::Number(number) => LooseJsonValue::Number(*number),
+        ScalarValue::String(text) => LooseJsonValue::String(text.clone()),
     }
 }
 
@@ -342,8 +425,22 @@ fn display(value: &RawValue) -> String {
         RawValueKind::Scalar(ScalarValue::Number(number)) => number.to_string(),
         RawValueKind::Scalar(ScalarValue::Boolean(boolean)) => boolean.to_string(),
         RawValueKind::Scalar(ScalarValue::Null) => "null".to_owned(),
-        RawValueKind::Sequence(_) => "sequence".to_owned(),
-        RawValueKind::Mapping(_) => "mapping".to_owned(),
+        RawValueKind::Sequence(items) => format!(
+            "[{}]",
+            items.iter().map(display).collect::<Vec<_>>().join(", ")
+        ),
+        RawValueKind::Mapping(entries) => format!(
+            "{{{}}}",
+            entries
+                .iter()
+                .map(|entry| format!(
+                    "\"{}\": {}",
+                    literal_key(entry).unwrap_or("expression"),
+                    display(&entry.value)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         RawValueKind::SingleExpression(_)
         | RawValueKind::Interpolated(_)
         | RawValueKind::Unavailable => "expression".to_owned(),

@@ -39,6 +39,13 @@ pub enum ExpressionPlacement {
     MappingKey,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FilledValueDefinition {
+    UncheckedValue,
+    Number,
+    MappingOfStrings,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionMeaning {
     Analyzed(ExpressionAnalysis),
@@ -51,6 +58,7 @@ pub struct ExpressionOccurrence<'project> {
     pub owner: ExpressionOwner<'project>,
     pub site: ExpressionSite,
     pub placement: ExpressionPlacement,
+    pub fills: FilledValueDefinition,
     pub expression: &'project EmbeddedExpression,
     pub enclosing_text: Option<&'project InterpolatedText>,
     pub meaning: ExpressionMeaning,
@@ -202,13 +210,20 @@ impl<'project> Collector<'project, '_> {
         placement: ExpressionPlacement,
         expression: &'project EmbeddedExpression,
     ) {
-        self.embedded_in(site, placement, expression, None);
+        self.embedded_in(
+            site,
+            placement,
+            FilledValueDefinition::UncheckedValue,
+            expression,
+            None,
+        );
     }
 
     fn embedded_in(
         &mut self,
         site: ExpressionSite,
         placement: ExpressionPlacement,
+        fills: FilledValueDefinition,
         expression: &'project EmbeddedExpression,
         enclosing_text: Option<&'project InterpolatedText>,
     ) {
@@ -226,6 +241,7 @@ impl<'project> Collector<'project, '_> {
             owner: self.owner,
             site,
             placement,
+            fills,
             expression,
             enclosing_text,
             meaning,
@@ -233,10 +249,25 @@ impl<'project> Collector<'project, '_> {
     }
 
     fn templated<T>(&mut self, site: ExpressionSite, value: &'project Templated<T>) {
+        self.templated_filling(site, FilledValueDefinition::UncheckedValue, value);
+    }
+
+    fn templated_filling<T>(
+        &mut self,
+        site: ExpressionSite,
+        fills: FilledValueDefinition,
+        value: &'project Templated<T>,
+    ) {
         match value {
             Templated::Literal(_) => {}
             Templated::SingleExpression(expression) => {
-                self.embedded(site, ExpressionPlacement::WholeValue, expression);
+                self.embedded_in(
+                    site,
+                    ExpressionPlacement::WholeValue,
+                    fills,
+                    expression,
+                    None,
+                );
             }
             Templated::Interpolated(text) => {
                 self.interpolated(site, ExpressionPlacement::PartOfInterpolatedText, text);
@@ -254,6 +285,12 @@ impl<'project> Collector<'project, '_> {
         }
     }
 
+    fn optional_number<T>(&mut self, site: ExpressionSite, value: Option<&'project Templated<T>>) {
+        if let Some(value) = value {
+            self.templated_filling(site, FilledValueDefinition::Number, value);
+        }
+    }
+
     fn interpolated(
         &mut self,
         site: ExpressionSite,
@@ -262,7 +299,13 @@ impl<'project> Collector<'project, '_> {
     ) {
         for segment in &text.segments {
             if let InterpolatedSegment::Expression(expression) = segment {
-                self.embedded_in(site, placement, expression, Some(text));
+                self.embedded_in(
+                    site,
+                    placement,
+                    FilledValueDefinition::UncheckedValue,
+                    expression,
+                    Some(text),
+                );
             }
         }
     }
@@ -348,7 +391,7 @@ impl<'project> Collector<'project, '_> {
         let Some(environment) = environment else {
             return;
         };
-        self.templated(site, environment);
+        self.templated_filling(site, FilledValueDefinition::MappingOfStrings, environment);
         if let Templated::Literal(mapping) = environment {
             self.string_mapping(site, &mapping.value);
         }
@@ -450,11 +493,11 @@ impl<'project> Collector<'project, '_> {
                 if let Some(runs_on) = &step_running.runs_on {
                     self.runs_on(runs_on);
                 }
-                self.optional_templated(
+                self.optional_number(
                     ExpressionSite::JobTimeoutMinutes,
                     step_running.timeout_minutes.as_ref(),
                 );
-                self.optional_templated(
+                self.optional_number(
                     ExpressionSite::JobCancelTimeoutMinutes,
                     step_running.cancel_timeout_minutes.as_ref(),
                 );
@@ -650,7 +693,7 @@ impl<'project> Collector<'project, '_> {
             StepExecution::RunScript(run) => {
                 self.condition(sites.condition, run.condition.as_ref());
                 if let Some(site) = sites.timeout_minutes {
-                    self.optional_templated(site, run.timeout_minutes.as_ref());
+                    self.optional_number(site, run.timeout_minutes.as_ref());
                 }
                 self.environment_variables(
                     sites.environment_variables,
@@ -665,7 +708,7 @@ impl<'project> Collector<'project, '_> {
             StepExecution::UsesAction(uses_step) => {
                 self.condition(sites.condition, uses_step.condition.as_ref());
                 if let Some(site) = sites.timeout_minutes {
-                    self.optional_templated(site, uses_step.timeout_minutes.as_ref());
+                    self.optional_number(site, uses_step.timeout_minutes.as_ref());
                 }
                 self.environment_variables(
                     sites.environment_variables,

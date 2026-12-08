@@ -116,3 +116,40 @@ fn a_repeated_alias_is_read_each_time() {
     assert!(items.iter().all(|item| item.is_single_expression()));
     assert_ne!(items[0].usage_span(), items[1].usage_span());
 }
+
+#[test]
+fn a_problem_in_a_node_below_an_alias_is_placed_at_the_anchored_node() {
+    let fixture = Fixture::new("base: &b {x: y}\nuse: *b\n");
+    let tree = fixture.tree();
+    let used = value(&tree.root, "use");
+    assert_eq!(fixture.slice(used.problem_span()), "*b");
+    assert_eq!(fixture.slice(value(used, "x").problem_span()), "y");
+    let base = value(&tree.root, "base");
+    assert_eq!(fixture.slice(base.problem_span()), "&b {x: y}");
+}
+
+#[test]
+fn a_template_problem_below_an_alias_is_reported_at_the_anchored_node() {
+    let fixture = Fixture::new("base: &b\n  - [k]: v\n  - ${{ insert }}\nuse: *b\n");
+    let tree = fixture.tree();
+    let spans: Vec<(&str, &TemplateProblemKind)> = tree
+        .problems
+        .iter()
+        .map(|problem| (fixture.slice(problem.span), &problem.kind))
+        .collect();
+    assert_eq!(
+        spans,
+        [
+            ("[k]", &TemplateProblemKind::NonScalarMappingKey),
+            (
+                "${{ insert }}",
+                &TemplateProblemKind::InsertDirectiveOutsideMappingKey
+            ),
+            ("[k]", &TemplateProblemKind::NonScalarMappingKey),
+            (
+                "${{ insert }}",
+                &TemplateProblemKind::InsertDirectiveOutsideMappingKey
+            ),
+        ]
+    );
+}

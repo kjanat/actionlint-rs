@@ -110,7 +110,7 @@ fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
     names.sort();
     let keys = names
         .into_iter()
-        .map(|name| key_domain(name, &axes, &include, &merges))
+        .map(|name| key_domain(name, &axes, originals.as_deref(), &include, &merges))
         .collect();
     Some(MatrixDomains::Keys(keys))
 }
@@ -118,6 +118,7 @@ fn literal_matrix_domains(matrix: &Matrix) -> Option<MatrixDomains<'_>> {
 fn key_domain<'project>(
     name: String,
     axes: &[Axis<'project>],
+    originals: Option<&[Combination<'project>]>,
     include: &[Combination<'project>],
     merges: &[IncludeMerge],
 ) -> MatrixKeyDomain<'project> {
@@ -126,6 +127,15 @@ fn key_domain<'project>(
         Some(axis) => axis.values.clone(),
         None => MatrixKeyValues::Enumerated(Vec::new()),
     };
+    if let (Some(originals), MatrixKeyValues::Enumerated(known)) = (originals, &mut values) {
+        known.retain(|value| {
+            originals
+                .iter()
+                .flatten()
+                .chain(include.iter().flatten())
+                .any(|(key, held)| *key == name && raw_values_equal(held, value))
+        });
+    }
     if let MatrixKeyValues::Enumerated(known) = &mut values {
         for (_, value) in include.iter().flatten().filter(|(key, _)| *key == name) {
             if !known

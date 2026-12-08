@@ -99,7 +99,7 @@ impl Lowerer {
     ) {
         if let Some(found) = found_shape(node) {
             self.report(
-                node.usage_span(),
+                node.problem_span(),
                 LoweringProblemKind::WrongValueShape { expected, found },
             );
         }
@@ -128,7 +128,7 @@ impl Lowerer {
             }
         };
         if emptiness == Emptiness::Forbidden && text.is_empty() {
-            self.report(node.usage_span(), LoweringProblemKind::EmptyString);
+            self.report(node.problem_span(), LoweringProblemKind::EmptyString);
         }
         Some(text)
     }
@@ -177,7 +177,7 @@ impl Lowerer {
             node.as_scalar()
         {
             self.check_expression(
-                node.usage_span(),
+                node.problem_span(),
                 Expressions::Forbidden,
                 ExpressionUsage::Value,
             );
@@ -205,13 +205,13 @@ impl Lowerer {
     ) -> Option<Templated<T>> {
         match node.as_scalar() {
             Some(TemplateScalar::SingleExpression(expression)) => {
-                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                self.check_expression(node.problem_span(), expressions, ExpressionUsage::Value);
                 Some(Templated::SingleExpression(Box::new(delimited_expression(
                     expression,
                 ))))
             }
             Some(TemplateScalar::Interpolated(interpolated)) => {
-                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                self.check_expression(node.problem_span(), expressions, ExpressionUsage::Value);
                 Some(Templated::Interpolated(interpolated_text(
                     node,
                     interpolated,
@@ -333,11 +333,11 @@ impl Lowerer {
                 ))
             }
             TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
-                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                self.check_expression(node.problem_span(), expressions, ExpressionUsage::Value);
                 RawValueKind::SingleExpression(Box::new(delimited_expression(expression)))
             }
             TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => {
-                self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
+                self.check_expression(node.problem_span(), expressions, ExpressionUsage::Value);
                 RawValueKind::Interpolated(interpolated_text(node, interpolated))
             }
             TemplateNodeKind::Sequence(sequence) => RawValueKind::Sequence(

@@ -90,6 +90,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
         go_rule: "expression",
         checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type",
+            },
             CorrespondingCheck::WholeRule {
                 rule: "object-rendered-as-text",
             },
@@ -139,6 +143,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "container-image",
                 code: "job-container-mapping-without-image-key",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "credentials",
+                code: "incomplete-registry-credentials",
             },
             CorrespondingCheck::OneCode {
                 rule: "events",

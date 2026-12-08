@@ -10,7 +10,7 @@ use crate::template_problems::{TemplateProblem, TemplateProblemKind};
 use crate::template_scalar::TemplateScalar;
 use crate::template_tree::{
     AliasUse, TemplateDocument, TemplateMapping, TemplateMappingEntry, TemplateNode,
-    TemplateNodeKind, TemplateSequence, UnavailableReason,
+    TemplateNodeKind, TemplateSequence, UnavailableReason, problem_span,
 };
 
 // https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425 counts every parsing event, including alias replays, and fails above 50000.
@@ -173,7 +173,7 @@ impl<'yaml> TreeReader<'yaml> {
         );
         if position == NodePosition::Value && matches!(scalar, TemplateScalar::InsertDirective(_)) {
             self.problems.push(TemplateProblem {
-                span: usage_span(node, alias_use),
+                span: problem_span(node.span, alias_use),
                 kind: TemplateProblemKind::InsertDirectiveOutsideMappingKey,
             });
         }
@@ -218,7 +218,7 @@ impl<'yaml> TreeReader<'yaml> {
                 TemplateNodeKind::Sequence(_) | TemplateNodeKind::Mapping(_)
             ) {
                 self.problems.push(TemplateProblem {
-                    span: key.usage_span(),
+                    span: key.problem_span(),
                     kind: TemplateProblemKind::NonScalarMappingKey,
                 });
             }
