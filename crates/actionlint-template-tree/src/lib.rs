@@ -14,4 +14,6 @@ pub use crate::template_tree::{
     TemplateDocument, TemplateMapping, TemplateMappingEntry, TemplateNode, TemplateNodeKind,
     TemplateSequence, UnavailableReason,
 };
-pub use crate::tree_reading::{RUNNER_YAML_EVENT_LIMIT, read_template_tree};
+pub use crate::tree_reading::{
+    RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT, RUNNER_YAML_EVENT_LIMIT, read_template_tree,
+};

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use actionlint_yaml_syntax::{
-    AliasNode, AnchorDefinitionId, MappingNode, Node, NodeKind, ParseLimits, ScalarNode,
-    SequenceNode, YamlDocument,
+    AliasNode, AnchorDefinitionId, MappingNode, Node, NodeKind, ScalarNode, SequenceNode,
+    YamlDocument,
 };
 
 use crate::scalar_reading::read_scalar;
@@ -15,6 +15,9 @@ use crate::template_tree::{
 
 // https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425 counts every parsing event, including alias replays, and fails above 50000.
 pub const RUNNER_YAML_EVENT_LIMIT: usize = 50_000;
+
+// https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L86-L127 enters one depth level per sequence and mapping, and TemplateMemory.cs#L354-L358 fails past the ParseOptions.cs#L29 MaxDepth of 50.
+pub const RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT: usize = 50;
 
 const STREAM_AND_DOCUMENT_FRAMING_EVENTS: usize = 4;
 
@@ -41,7 +44,6 @@ pub fn read_template_tree(document: &YamlDocument) -> TemplateDocument<'_> {
         event_limit: LimitState::WithinLimit,
         depth: 0,
         depth_limit: LimitState::WithinLimit,
-        maximum_depth: ParseLimits::default().maximum_nesting_depth,
         problems: Vec::new(),
     };
     let root = reader.read_node(&document.root, None, NodePosition::Value);
@@ -83,7 +85,6 @@ struct TreeReader<'yaml> {
     event_limit: LimitState,
     depth: usize,
     depth_limit: LimitState,
-    maximum_depth: usize,
     problems: Vec<TemplateProblem>,
 }
 
@@ -237,13 +238,13 @@ impl<'yaml> TreeReader<'yaml> {
         alias_use: Option<AliasUse<'yaml>>,
     ) -> Result<(), UnavailableReason> {
         self.admit_events(node, alias_use, 2)?;
-        if self.depth >= self.maximum_depth {
+        if self.depth >= RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT {
             if self.depth_limit == LimitState::WithinLimit {
                 self.depth_limit = LimitState::Exceeded;
                 self.problems.push(TemplateProblem {
                     span: usage_span(node, alias_use),
                     kind: TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
-                        limit: self.maximum_depth,
+                        limit: RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT,
                     },
                 });
             }
