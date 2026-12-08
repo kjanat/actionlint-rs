@@ -4,14 +4,15 @@ actionlint-rs becomes the Rust implementation of actionlint: a linter for GitHub
 
 ## Current state
 
-Every crate in the table below exists under `crates/<crate name>`. Four hold code:
+Every crate in the table below exists under `crates/<crate name>` and holds code. Steps 1 to 9 of the order of work have code on `master`.
 
-- `actionlint-expression-syntax`: an expression lexer and parser with name and argument count checks.
-- `actionlint-analysis-engine`: `lint_text` and an untyped YAML walker in `workflow.rs`. The typed model below replaces the walker.
-- `actionlint-command-line`: a JSON command line.
-- `actionlint-webassembly-bindings`: the `lintText` export that `pkg/` is built from.
-
-`scripts/compare.mjs` seeds `actionlint-conformance-testing`.
+- `actionlint check`, `fix`, `config`, `rules`, `plugin` and `lsp` run the pipeline below.
+- `pkg/` runs the same pipeline in the browser through the `actionlint` facade.
+- `crates/actionlint-conformance-testing` holds four oracles:
+  - 79 workflows that GitHub loaded or rejected, each with its run id.
+  - The verdict of YamlDotNet.Signed 5.3.0 on 844 YAML inputs.
+  - 713 fixtures of `actions/languageservices`, `actions/runner`, SchemaStore and the YAML Test Suite, with an assessment per difference.
+  - The findings of the Go implementation on 355 inputs, with an assessment per difference. 188 inputs report the same findings.
 
 ## What comes from the Go implementation
 
@@ -323,12 +324,18 @@ Each step ends when its exit condition holds in CI.
 - **Plugin registry:** the protocol and the index path are designed in step 8.
 - **Ruff:** runs as a WebAssembly component or an external command.
 - **YAML:** `actionlint-yaml-syntax` contains its own scanner and parser. Comments, exact spans and the file dialects depend on it.
-- **Oracles:** the Go implementation, GitHub's published expression and workflow test data vendored as fixtures, and probes on github.com.
+- **Oracles:** probes on github.com, then the `actions/runner` source, then GitHub's schemas and published test data from the `upstream/` checkouts, then the Go implementation. A test records each disagreement with an assessment.
+- **Probes:** a probe is one workflow file under `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that varies one thing and triggers on `push` to `probe/**`. GitHub's verdict and run id go into `tests/pipeline_against_github_probes.rs`.
+- **Browser build:** the facade and the host crates build for `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are native-only through `cfg(not(target_arch = "wasm32"))`.
+- **Plugin rule ids:** `<plugin name>:<rule id>`. A plugin failure makes the analysis incomplete and exits 2.
+- **Rule enablement:** policy over the rule set in `actionlint-suppression-policy`. The rule runs, and the policy decides what the report shows.
+- **Aliases:** a finding behind a YAML alias is reported once at the anchor, with each alias use as a reported-through location.
 - **Language server:** re-analyzes the changed documents against the immutable `Project`.
 
 ## Unresolved questions
 
-- fujo 0.3.0: with a default command, `--help` lists no subcommands. Flag groups, `--help=TOPIC` and repeated `-o FORMAT=FILE` are unchecked.
-- `rshellcheck-core` is GPL-3.0-or-later and this workspace is MIT. The `actionlint` binary links it. Keep it compiled in, or move ShellCheck to a WebAssembly component?
+- fujo 0.3.0: with a default command, `--help` lists no subcommands. It has no flag groups and no `--help=TOPIC`.
+- `rshellcheck-core` is GPL-3.0-or-later and this workspace is MIT. The `actionlint` binary links it through the cargo feature `shellcheck`, on by default and off in `pkg/`. Keep it compiled in, or move ShellCheck to a WebAssembly component?
+- wasmtime doubles the release binary to 15.1 MB and CI to about 7 minutes. Keep plugin hosting in the default build?
 - Publish crates on crates.io under `actionlint-*`?
 - Go repo after parity: archive or keep?

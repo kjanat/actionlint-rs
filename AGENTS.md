@@ -2,11 +2,11 @@
 
 actionlint-rs is the Rust implementation of actionlint, a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule interface, the crate layers and the order of work. Read it before you change a crate boundary, a model type or the `Rule` trait.
 
-Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today: `actionlint-expression-syntax`, `actionlint-analysis-engine`, `actionlint-command-line` and `actionlint-webassembly-bindings`. `actionlint` re-exports the public API.
+Every crate in PLAN.md exists under `crates/<crate name>` and holds code. `actionlint` is the facade: the command line, the language server and the browser package call its `check` pipeline.
 
 ## The Go implementation
 
-`upstream/` holds three pinned checkouts that `mise bootstrap --only tools,repos` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices` and `actions-runner`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
+`upstream/` holds five pinned checkouts that `mise bootstrap --only tools,repos` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices`, `actions-runner`, `schemastore` and `yaml-test-suite`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
 
 - Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`, a cited `actions/runner` source line, a hosted probe, or an issue with measured output. Port the evidence with it as test data.
 - Design structure from PLAN.md: document kinds, parsing flow, model shapes, rule declaration, registration, applicability, suppression and the plugin protocol.
@@ -18,6 +18,16 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
   4. The Go implementation.
 - `upstream/actionlint/.github/workflows` holds workflows that run on GitHub. They use `parallel` steps and `concurrency.queue`.
 - Record each disagreement between two sources as test data with its assessment.
+- The runner source and the schemas describe parts of GitHub. The service that loads a workflow file is stricter than the runner in some places and looser than the strict schema in others. When a source decides between an error and an accepted file, measure it with a probe.
+
+## Probes
+
+A probe is one workflow file that varies one thing. It lives under `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/`.
+
+- Give it `on: push` with `branches: ['probe/**']`, `permissions: {}` and `runs-on: ubuntu-slim`. With `push` as a trigger, a valid file starts a run and an invalid file gives a failed run named after its path.
+- Push the files as `.github/workflows/` of a commit on a `probe/<topic>` branch. Build that commit with `git read-tree`, `git update-index --cacheinfo`, `git write-tree` and `git commit-tree` on a temporary index, and leave the working tree alone.
+- Add the file, GitHub's verdict and the run id to `tests/pipeline_against_github_probes.rs`.
+- Keep the probe directories. A test includes each file.
 
 ## Model invariants
 
@@ -41,22 +51,35 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 - A job-level `uses: ./path.yml` resolves against the declaring repository.
 - A directory with a `Dockerfile` and without `action.yml` is an action. `action.yml` can also name a Dockerfile in `runs.image`.
 - `uses: docker://image` runs a registry image as an action.
+- The runner parses YAML with YamlDotNet.Signed 5.3.0. The workflow service accepts two things that parser rejects: `:` inside a plain scalar in a flow collection, and a bare `!` tag. Both fail in an action manifest.
+- An event name matches without case: `PULL_REQUEST` is `pull_request`, and `push` next to `PUSH` is a duplicate key. An unknown event name fails the file.
+- GitHub loads a file with an unknown key, filter or activity type under an event. It rejects an unknown key at the workflow root and on a step.
+- `schedule` needs at least one entry with `cron`, and a known time zone. `workflow_run` rejects `workflows: []`.
+- A job container mapping needs a non-empty `image`. `container: ''` runs the job without a container. A service needs an image.
+- `background` takes no expression. `wait` and `cancel` take one. `wait-all: false` fails the file.
+- `concurrency` rejects `queue: max` together with `cancel-in-progress: true`.
+- A reusable workflow lives directly in `.github/workflows`.
+- `cache-mode` is a key of the workflow root and of a job.
 
 ## Commands
 
 `mise bootstrap --only tools,repos` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap` also applies the machine setup of the global mise configuration. `pnpm install` provides kprint.
 
-| Command            | What it does                                                        |
-| ------------------ | ------------------------------------------------------------------- |
-| `mise run format`  | Formats the repository with kprint.                                 |
-| `mise run lint`    | Checks formatting and runs Clippy for the host and for WebAssembly. |
-| `mise run test`    | Runs the Rust tests.                                                |
-| `mise run wasm`    | Rebuilds `pkg/` and formats it.                                     |
-| `mise run test:js` | Builds the site and runs the Node.js tests.                         |
-| `mise run check`   | Runs `test:js`, `test` and `lint` in that order.                    |
+| Command                       | What it does                                                          |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `mise run format`             | Formats the repository with kprint.                                   |
+| `mise run lint`               | Checks formatting and runs Clippy for the host and for WebAssembly.   |
+| `mise run test`               | Runs the Rust tests.                                                  |
+| `mise run wasm`               | Rebuilds `pkg/` and formats it.                                       |
+| `mise run test:js`            | Builds the site and runs the Node.js tests.                           |
+| `mise run check`              | Runs `test:js`, `test` and `lint` in that order.                      |
+| `mise run plugins:examples`   | Builds the example plugins for `wasm32-wasip2`. `test` runs it first. |
+| `mise run record:go-findings` | Rebuilds `go_findings.json` from the Go checkout. It needs Go.        |
 
 Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`, and commit `pkg/`.
 
-A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one. A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint` fails on an upward dependency, and on a layer 1 or layer 2 crate that fails to build for WebAssembly.
+A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one. A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint` fails on an upward dependency, on a layer 1 or layer 2 crate that fails to build for WebAssembly, and on a native-only dependency in the facade or in a crate that `pkg/` links. Put native HTTP, Git, file system and plugin code behind `cfg(not(target_arch = "wasm32"))`.
+
+After a push to `master`, check both workflows: CI and Pages.
 
 Name crates, types and functions in full words that say what they hold or do: `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
