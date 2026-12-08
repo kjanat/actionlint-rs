@@ -9,3 +9,10 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 2
+
+[dependencies]
+actionlint-diagnostic.workspace     = true
+actionlint-project-model.workspace  = true
+actionlint-semantic-facts.workspace = true
+actionlint-source-text.workspace    = true
+actionlint-workflow-model.workspace = true

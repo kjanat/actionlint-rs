@@ -13,7 +13,11 @@ dependencies = [
 name = "actionlint-analysis-engine"
 version = "0.0.1"
 dependencies = [
+ "actionlint-diagnostic",
  "actionlint-expression-syntax",
+ "actionlint-project-model",
+ "actionlint-rule-api",
+ "actionlint-semantic-facts",
  "serde",
  "yaml-rust2",
 ]
@@ -21,6 +25,20 @@ dependencies = [
 [[package]]
 name = "actionlint-builtin-rules"
 version = "0.0.1"
+dependencies = [
+ "actionlint-analysis-engine",
+ "actionlint-diagnostic",
+ "actionlint-github-runner-compatibility",
+ "actionlint-glob-matching",
+ "actionlint-project-model",
+ "actionlint-rule-api",
+ "actionlint-semantic-facts",
+ "actionlint-source-text",
+ "actionlint-template-tree",
+ "actionlint-workflow-lowering",
+ "actionlint-workflow-model",
+ "actionlint-yaml-syntax",
+]
 
 [[package]]
 name = "actionlint-command-line"
@@ -44,7 +62,10 @@ version = "0.0.1"
 dependencies = [
  "actionlint-diagnostic",
  "actionlint-source-text",
+ "actionlint-template-tree",
+ "actionlint-workflow-lowering",
  "actionlint-yaml-syntax",
+ "serde",
  "serde_json",
  "yaml-rust2",
 ]
@@ -113,6 +134,14 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-project-model"
 version = "0.0.1"
+dependencies = [
+ "actionlint-diagnostic",
+ "actionlint-source-text",
+ "actionlint-template-tree",
+ "actionlint-workflow-lowering",
+ "actionlint-workflow-model",
+ "actionlint-yaml-syntax",
+]
 
 [[package]]
 name = "actionlint-reference-resolution"
@@ -125,6 +154,13 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-rule-api"
 version = "0.0.1"
+dependencies = [
+ "actionlint-diagnostic",
+ "actionlint-project-model",
+ "actionlint-semantic-facts",
+ "actionlint-source-text",
+ "actionlint-workflow-model",
+]
 
 [[package]]
 name = "actionlint-script-analysis"
@@ -133,6 +169,11 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-semantic-facts"
 version = "0.0.1"
+dependencies = [
+ "actionlint-expression-syntax",
+ "actionlint-project-model",
+ "actionlint-workflow-model",
+]
 
 [[package]]
 name = "actionlint-source-text"

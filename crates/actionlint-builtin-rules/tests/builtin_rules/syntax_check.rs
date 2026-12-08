@@ -1,0 +1,100 @@
+use crate::common::{manifest_findings, texts, workflow_findings};
+
+const RULE: &str = "syntax-check";
+
+#[test]
+fn lowering_problems_become_diagnostics_with_rule_messages() {
+    let findings = workflow_findings(
+        "on: push\nnmae: ci\njobs:\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: [1]\n    steps:\n      - run: echo\n        uses: actions/checkout@v4\n      - shell: bash\n",
+        RULE,
+    );
+    let found: Vec<(&str, &str)> = findings
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "unknown-key",
+                "key \"nmae\" is unknown in the workflow; valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\""
+            ),
+            (
+                "wrong-value-shape",
+                "value is a sequence; expected a number"
+            ),
+            (
+                "ambiguous-step-kind",
+                "step has the keys \"run\", \"uses\", and a step takes exactly one of them"
+            ),
+            (
+                "missing-one-of-keys",
+                "A step needs one of the keys \"run\", \"uses\", \"wait\", \"wait-all\", \"cancel\", \"parallel\""
+            ),
+        ]
+    );
+}
+
+#[test]
+fn template_problems_become_diagnostics() {
+    let findings = workflow_findings(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ github.sha\n",
+        RULE,
+    );
+    assert!(
+        texts(&findings)
+            .iter()
+            .any(|(_, code, _)| *code == "invalid-template"),
+        "{findings:#?}"
+    );
+    assert!(
+        findings.iter().any(
+            |finding| finding.message == "expression opened with \"${{\" has no closing \"}}\""
+        )
+    );
+}
+
+#[test]
+fn action_manifests_reject_anchors() {
+    let findings = manifest_findings(
+        "name: &name n\ndescription: *name\nruns:\n  using: node24\n  main: index.js\n",
+        RULE,
+    );
+    let found: Vec<(&str, &str)> = findings
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+        .collect();
+    assert!(
+        found.contains(&(
+            "file-dialect-violation",
+            "GitHub Actions rejects YAML anchors in an action manifest"
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        found.contains(&(
+            "file-dialect-violation",
+            "GitHub Actions rejects YAML aliases in an action manifest"
+        )),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn uses_and_filter_problems_become_diagnostics() {
+    let findings = workflow_findings(
+        "on:\n  push:\n    branches: ['']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout\n",
+        RULE,
+    );
+    let codes: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding.code.as_str())
+        .collect();
+    assert!(codes.contains(&"invalid-uses-reference"), "{findings:#?}");
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.message == "repository reference has no @ref"),
+        "{findings:#?}"
+    );
+}

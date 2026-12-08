@@ -11,6 +11,10 @@ publish.workspace    = true
 layer = 2
 
 [dependencies]
+actionlint-diagnostic.workspace        = true
 actionlint-expression-syntax.workspace = true
+actionlint-project-model.workspace     = true
+actionlint-rule-api.workspace          = true
+actionlint-semantic-facts.workspace    = true
 serde.workspace                        = true
 yaml-rust2.workspace                   = true

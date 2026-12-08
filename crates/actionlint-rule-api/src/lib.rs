@@ -1,1 +1,24 @@
+mod context;
+mod reporter;
+mod rule;
+mod rule_set;
+mod subject;
+mod subjects;
 
+pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
+pub use crate::reporter::{Reporter, RuleDefect};
+pub use crate::rule::{Rule, RuleCode, RuleMetadata};
+pub use crate::rule_set::{InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet};
+pub use crate::subject::{
+    Callee, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes, Occurrence,
+    Preceding, Subject, SubjectView,
+};
+pub use crate::subjects::document_file::DocumentFile;
+pub use crate::subjects::run_step::{RunStep, RunStepView};
+pub use crate::subjects::schedule_trigger::ScheduleTrigger;
+pub use crate::subjects::shell_selection::{
+    ShellSelection, ShellSelectionSite, ShellSelectionView,
+};
+pub use crate::subjects::step_context::{PrecedingSteps, StepSettings};
+pub use crate::subjects::step_with::{StepWith, StepWithView};
+pub use crate::subjects::uses_reference::{UsesReference, UsesReferenceSite, UsesReferenceView};

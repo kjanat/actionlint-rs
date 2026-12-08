@@ -1,0 +1,252 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+
+use actionlint_diagnostic::Completeness;
+use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge};
+use actionlint_template_tree::read_template_tree;
+use actionlint_workflow_lowering::{DocumentKind, lower_action_manifest, lower_workflow};
+use actionlint_workflow_model::Document;
+use actionlint_yaml_syntax::parse_yaml;
+
+use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
+use crate::documents::{DocumentId, DocumentProblems, DocumentRole, ProjectDocument};
+use crate::repository_files::RepositoryFileMode;
+use crate::uses_sites::{UsesLocation, UsesResolution, UsesSite, uses_sites_of};
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Project {
+    documents: Vec<ProjectDocument>,
+    other_sources: Vec<SourceText>,
+    actions: Vec<Action>,
+    uses_resolutions: BTreeMap<UsesLocation, UsesResolution>,
+    repository_files: BTreeMap<String, RepositoryFileMode>,
+}
+
+impl Project {
+    pub fn documents(&self) -> &[ProjectDocument] {
+        &self.documents
+    }
+
+    pub fn document(&self, id: DocumentId) -> Option<&ProjectDocument> {
+        self.documents.iter().find(|document| document.id() == id)
+    }
+
+    pub fn source(&self, id: SourceId) -> Option<&SourceText> {
+        self.documents
+            .iter()
+            .map(ProjectDocument::source)
+            .chain(self.other_sources.iter())
+            .find(|source| source.id() == id)
+    }
+
+    pub fn action(&self, id: ActionId) -> Option<&Action> {
+        self.actions.get(id.index())
+    }
+
+    pub fn uses_resolution(&self, location: UsesLocation) -> Option<UsesResolution> {
+        self.uses_resolutions.get(&location).copied()
+    }
+
+    pub fn uses_sites(&self) -> Vec<UsesSite<'_>> {
+        self.documents.iter().flat_map(uses_sites_of).collect()
+    }
+
+    pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
+        self.repository_files.get(path).copied()
+    }
+
+    pub fn action_contract(&self, action: &Action) -> ActionContract<'_> {
+        match &action.declaration {
+            ActionDeclaration::ManifestFile { manifest } => self
+                .document(*manifest)
+                .and_then(ProjectDocument::action_manifest)
+                .map_or(ActionContract::ManifestUnavailable, |manifest| {
+                    ActionContract::Declared { manifest }
+                }),
+            ActionDeclaration::DockerfileWithoutManifest { .. }
+            | ActionDeclaration::ContainerImageInUses { .. } => ActionContract::Undeclared,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectBuilderError {
+    SourceTextTooLarge(SourceTextTooLarge),
+    TooManySources,
+    UnknownDocument(DocumentId),
+    ManifestDeclarationIsNotAnActionManifest(DocumentId),
+    UnknownAction(ActionId),
+    UnknownUsesLocation(UsesLocation),
+}
+
+impl fmt::Display for ProjectBuilderError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SourceTextTooLarge(error) => error.fmt(formatter),
+            Self::TooManySources => {
+                formatter.write_str("the project has more sources than u32 ids")
+            }
+            Self::UnknownDocument(document) => write!(
+                formatter,
+                "source {} is not a document of the project",
+                document.source().index()
+            ),
+            Self::ManifestDeclarationIsNotAnActionManifest(document) => write!(
+                formatter,
+                "source {} is not an action manifest",
+                document.source().index()
+            ),
+            Self::UnknownAction(_) => formatter.write_str("the action is not part of the project"),
+            Self::UnknownUsesLocation(location) => write!(
+                formatter,
+                "source {} has no uses value at bytes {}..{}",
+                location.document.source().index(),
+                location.span.start().to_u32(),
+                location.span.end().to_u32()
+            ),
+        }
+    }
+}
+
+impl Error for ProjectBuilderError {}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ProjectBuilder {
+    project: Project,
+}
+
+impl ProjectBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_document(
+        &mut self,
+        name: impl Into<String>,
+        text: impl Into<String>,
+        kind: DocumentKind,
+        role: DocumentRole,
+    ) -> Result<DocumentId, ProjectBuilderError> {
+        let source = SourceText::new(self.next_source_id()?, name, text)
+            .map_err(ProjectBuilderError::SourceTextTooLarge)?;
+        let document = parse_and_lower(source, kind, role);
+        let id = document.id();
+        self.project.documents.push(document);
+        Ok(id)
+    }
+
+    pub fn add_source(
+        &mut self,
+        name: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Result<SourceId, ProjectBuilderError> {
+        let source = SourceText::new(self.next_source_id()?, name, text)
+            .map_err(ProjectBuilderError::SourceTextTooLarge)?;
+        let id = source.id();
+        self.project.other_sources.push(source);
+        Ok(id)
+    }
+
+    pub fn add_action(&mut self, action: Action) -> Result<ActionId, ProjectBuilderError> {
+        if let ActionDeclaration::ManifestFile { manifest } = &action.declaration {
+            let document = self
+                .project
+                .document(*manifest)
+                .ok_or(ProjectBuilderError::UnknownDocument(*manifest))?;
+            if document.kind() != DocumentKind::ActionManifest {
+                return Err(
+                    ProjectBuilderError::ManifestDeclarationIsNotAnActionManifest(*manifest),
+                );
+            }
+        }
+        self.project.actions.push(action);
+        Ok(ActionId::new(self.project.actions.len() - 1))
+    }
+
+    pub fn uses_sites(&self) -> Vec<UsesSite<'_>> {
+        self.project.uses_sites()
+    }
+
+    pub fn resolve_uses(
+        &mut self,
+        location: UsesLocation,
+        resolution: UsesResolution,
+    ) -> Result<(), ProjectBuilderError> {
+        let known_location = self
+            .project
+            .uses_sites()
+            .iter()
+            .any(|site| site.location == location);
+        if !known_location {
+            return Err(ProjectBuilderError::UnknownUsesLocation(location));
+        }
+        match resolution {
+            UsesResolution::Action(action) if self.project.action(action).is_none() => {
+                return Err(ProjectBuilderError::UnknownAction(action));
+            }
+            UsesResolution::ReusableWorkflow(document)
+                if self.project.document(document).is_none() =>
+            {
+                return Err(ProjectBuilderError::UnknownDocument(document));
+            }
+            UsesResolution::Action(_)
+            | UsesResolution::ReusableWorkflow(_)
+            | UsesResolution::DependsOnCallerCheckout => {}
+        }
+        self.project.uses_resolutions.insert(location, resolution);
+        Ok(())
+    }
+
+    pub fn add_repository_file(&mut self, path: impl Into<String>, mode: RepositoryFileMode) {
+        self.project.repository_files.insert(path.into(), mode);
+    }
+
+    pub fn build(self) -> Project {
+        self.project
+    }
+
+    fn next_source_id(&self) -> Result<SourceId, ProjectBuilderError> {
+        let count = self.project.documents.len() + self.project.other_sources.len();
+        u32::try_from(count)
+            .map(SourceId::new)
+            .map_err(|_| ProjectBuilderError::TooManySources)
+    }
+}
+
+fn parse_and_lower(source: SourceText, kind: DocumentKind, role: DocumentRole) -> ProjectDocument {
+    let parsed = parse_yaml(&source);
+    let mut problems = DocumentProblems {
+        syntax_diagnostics: parsed.diagnostics,
+        template_problems: Vec::new(),
+        lowering_problems: Vec::new(),
+        completeness: parsed.completeness,
+    };
+    let yaml_document = parsed
+        .value
+        .as_ref()
+        .and_then(|stream| stream.documents.first());
+    let Some(yaml_document) = yaml_document else {
+        problems.completeness = problems
+            .completeness
+            .combined_with(Completeness::incomplete(
+                "the source holds no YAML document",
+            ));
+        return ProjectDocument::new(source, kind, role, None, problems);
+    };
+    let template = read_template_tree(yaml_document);
+    problems.template_problems = template.problems.clone();
+    let model = match kind {
+        DocumentKind::Workflow => {
+            let lowered = lower_workflow(&template);
+            problems.lowering_problems = lowered.problems;
+            lowered.value.map(Document::WorkflowFile)
+        }
+        DocumentKind::ActionManifest => {
+            let lowered = lower_action_manifest(&template);
+            problems.lowering_problems = lowered.problems;
+            lowered.value.map(Document::ActionManifestFile)
+        }
+    };
+    ProjectDocument::new(source, kind, role, model, problems)
+}

@@ -1,0 +1,107 @@
+use actionlint_diagnostic::{Completeness, Diagnostic};
+use actionlint_source_text::{SourceId, SourceText, Span};
+use actionlint_template_tree::TemplateProblem;
+use actionlint_workflow_lowering::{DocumentKind, LoweringProblem};
+use actionlint_workflow_model::{ActionManifest, Document, Workflow};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DocumentId(SourceId);
+
+impl DocumentId {
+    pub(crate) fn new(source: SourceId) -> Self {
+        Self(source)
+    }
+
+    pub fn source(self) -> SourceId {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StepReference {
+    pub document: DocumentId,
+    pub step_span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DocumentRole {
+    WorkflowInWorkflowsDirectory,
+    ActionReferencedByUses { caller: StepReference },
+    ActionManifestByFileName,
+    DeclaredByCaller(DocumentKind),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentProblems {
+    pub syntax_diagnostics: Vec<Diagnostic>,
+    pub template_problems: Vec<TemplateProblem>,
+    pub lowering_problems: Vec<LoweringProblem>,
+    pub completeness: Completeness,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectDocument {
+    id: DocumentId,
+    source: SourceText,
+    kind: DocumentKind,
+    role: DocumentRole,
+    model: Option<Document>,
+    problems: DocumentProblems,
+}
+
+impl ProjectDocument {
+    pub(crate) fn new(
+        source: SourceText,
+        kind: DocumentKind,
+        role: DocumentRole,
+        model: Option<Document>,
+        problems: DocumentProblems,
+    ) -> Self {
+        Self {
+            id: DocumentId::new(source.id()),
+            source,
+            kind,
+            role,
+            model,
+            problems,
+        }
+    }
+
+    pub fn id(&self) -> DocumentId {
+        self.id
+    }
+
+    pub fn source(&self) -> &SourceText {
+        &self.source
+    }
+
+    pub fn kind(&self) -> DocumentKind {
+        self.kind
+    }
+
+    pub fn role(&self) -> DocumentRole {
+        self.role
+    }
+
+    pub fn model(&self) -> Option<&Document> {
+        self.model.as_ref()
+    }
+
+    pub fn workflow(&self) -> Option<&Workflow> {
+        match &self.model {
+            Some(Document::WorkflowFile(workflow)) => Some(workflow),
+            Some(Document::ActionManifestFile(_)) | None => None,
+        }
+    }
+
+    pub fn action_manifest(&self) -> Option<&ActionManifest> {
+        match &self.model {
+            Some(Document::ActionManifestFile(manifest)) => Some(manifest),
+            Some(Document::WorkflowFile(_)) | None => None,
+        }
+    }
+
+    pub fn problems(&self) -> &DocumentProblems {
+        &self.problems
+    }
+}

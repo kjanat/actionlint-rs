@@ -178,24 +178,38 @@ A syntax diagnostic and an incomplete analysis are separate facts.
 ## Rules
 
 ```rust
+pub trait Subject: 'static {
+    type View<'p>;
+    type Inherited<'p>;
+    type Preceding<'p>: Copy;
+    type Callee<'p>: Copy;
+    const NAME: &'static str;
+    fn occurrences<'p>(facts: &SemanticFacts<'p>) -> Vec<Occurrence<'p, Self>>;
+}
+
 pub trait Rule {
     type Subject: Subject;
-    fn check(
+    const METADATA: RuleMetadata;
+    fn check<'p>(
         &self,
-        subject: &Self::Subject,
-        context: &RuleContext<'_, Self::Subject>,
+        subject: &SubjectView<'p, Self::Subject>,
+        context: &RuleContext<'p, Self::Subject>,
         report: &mut Reporter,
     );
 }
 
 impl<'p, S: Subject> RuleContext<'p, S> {
+    pub fn project(&self) -> &'p Project;
     pub fn scope(&self) -> &Scope<'p>;
-    pub fn inherited(&self) -> &EffectiveSettings<'p>;
-    pub fn preceding(&self) -> Preceding<'p, S>;
-    pub fn callee(&self) -> Resolution<'p, S::Callee>;
+    pub fn inherited(&self) -> &S::Inherited<'p>;
+    pub fn preceding(&self) -> S::Preceding<'p>;
+    pub fn callee(&self) -> S::Callee<'p>;
 }
 ```
 
+- A subject names the view a rule receives and the types its four context views return. A subject outside a call site sets `Callee` to `NotACallSite`.
+- `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its default severity.
+- `Reporter` takes a declared `RuleCode`. A report with an undeclared code becomes a `RuleDefect` in the analysis report.
 - A rule names one subject. The engine runs the rule on every occurrence of that subject in the project.
 - The model defines each subject type and the places it occurs. `actionlint rules list` prints that.
 - `scope()` gives the owner, the available contexts, the typing of `inputs` and the shell requirement.
@@ -205,7 +219,7 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - A rule that behaves differently per owner matches on `scope().owner`.
 - Every rule owns the code that produces its diagnostics.
 
-Subjects: `WorkflowFile`, `Trigger`, `ScheduleTrigger`, `TriggerFilter`, `WorkflowCallInterface`, `WorkflowDispatchInput`, `PermissionsBlock`, `ConcurrencyBlock`, `EnvironmentBlock`, `DefaultsBlock`, `Job`, `JobNeeds`, `RunsOn`, `MatrixStrategy`, `ContainerOrService`, `ReusableWorkflowCall`, `Step`, `RunStep`, `UsesStep`, `UsesReference`, `StepWith`, `ShellSelection`, `Expression`, `Condition`, `RunScript`, `ActionManifestFile`, `ActionInputDeclaration`, `ActionOutputDeclaration`, `ActionExecution`, `ActionBranding`, `CacheModeDeclaration`.
+Subjects: `DocumentFile`, `WorkflowFile`, `Trigger`, `ScheduleTrigger`, `TriggerFilter`, `WorkflowCallInterface`, `WorkflowDispatchInput`, `PermissionsBlock`, `ConcurrencyBlock`, `EnvironmentBlock`, `DefaultsBlock`, `Job`, `JobNeeds`, `RunsOn`, `MatrixStrategy`, `ContainerOrService`, `ReusableWorkflowCall`, `Step`, `RunStep`, `UsesStep`, `UsesReference`, `StepWith`, `ShellSelection`, `Expression`, `Condition`, `RunScript`, `ActionManifestFile`, `ActionInputDeclaration`, `ActionOutputDeclaration`, `ActionExecution`, `ActionBranding`, `CacheModeDeclaration`.
 
 `actionlint-semantic-facts` computes the shared analyses once per project: expression types, context availability, taint, the job graph, matrix domains, effective permissions and the call graph. Rules read the resulting facts.
 

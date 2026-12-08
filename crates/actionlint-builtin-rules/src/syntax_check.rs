@@ -1,0 +1,463 @@
+use actionlint_diagnostic::Severity;
+use actionlint_glob_matching::{FilterPatternProblemKind, GitReferenceNameViolation};
+use actionlint_project_model::ProjectDocument;
+use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
+use actionlint_workflow_lowering::{
+    DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance,
+    LoweringProblem, LoweringProblemKind, ValueDomain,
+};
+use actionlint_workflow_model::{TriggerFilterKind, UnknownUsesReason};
+use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+
+use crate::mapping_position_names::mapping_position_name;
+
+pub struct SyntaxCheck;
+
+const fn error(name: &'static str) -> RuleCode {
+    RuleCode {
+        name,
+        default_severity: Severity::Error,
+    }
+}
+
+pub const UNKNOWN_KEY: RuleCode = error("unknown-key");
+pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode {
+    name: "ignored-unknown-key",
+    default_severity: Severity::Warning,
+};
+pub const MISSING_REQUIRED_KEY: RuleCode = error("missing-required-key");
+pub const MISSING_ONE_OF_KEYS: RuleCode = error("missing-one-of-keys");
+pub const AMBIGUOUS_STEP_KIND: RuleCode = error("ambiguous-step-kind");
+pub const WRONG_VALUE_SHAPE: RuleCode = error("wrong-value-shape");
+pub const EMPTY_STRING: RuleCode = error("empty-string");
+pub const EXPRESSION_NOT_ALLOWED: RuleCode = error("expression-not-allowed");
+pub const DUPLICATE_KEY: RuleCode = error("duplicate-key");
+pub const DISALLOWED_VALUE: RuleCode = error("disallowed-value");
+pub const INVALID_USES_REFERENCE: RuleCode = error("invalid-uses-reference");
+pub const INVALID_FILTER_PATTERN: RuleCode = error("invalid-filter-pattern");
+pub const INVALID_CONTAINER_IMAGE: RuleCode = error("invalid-container-image");
+pub const FILE_DIALECT_VIOLATION: RuleCode = error("file-dialect-violation");
+pub const INVALID_TEMPLATE: RuleCode = error("invalid-template");
+pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = error("template-limit-exceeded");
+pub const INVALID_SCALAR_TAG: RuleCode = error("invalid-scalar-tag");
+
+impl Rule for SyntaxCheck {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "syntax-check",
+        description: "Report template and structure problems that GitHub Actions rejects or ignores",
+        codes: &[
+            &UNKNOWN_KEY,
+            &IGNORED_UNKNOWN_KEY,
+            &MISSING_REQUIRED_KEY,
+            &MISSING_ONE_OF_KEYS,
+            &AMBIGUOUS_STEP_KIND,
+            &WRONG_VALUE_SHAPE,
+            &EMPTY_STRING,
+            &EXPRESSION_NOT_ALLOWED,
+            &DUPLICATE_KEY,
+            &DISALLOWED_VALUE,
+            &INVALID_USES_REFERENCE,
+            &INVALID_FILTER_PATTERN,
+            &INVALID_CONTAINER_IMAGE,
+            &FILE_DIALECT_VIOLATION,
+            &INVALID_TEMPLATE,
+            &TEMPLATE_LIMIT_EXCEEDED,
+            &INVALID_SCALAR_TAG,
+        ],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let problems = subject.problems();
+        for problem in &problems.template_problems {
+            let (code, message) = template_problem(problem);
+            report.report(code, problem.span, message);
+        }
+        for problem in &problems.lowering_problems {
+            let (code, message) = lowering_problem(problem);
+            report.report(code, problem.span, message);
+        }
+    }
+}
+
+pub(crate) fn template_problem(problem: &TemplateProblem) -> (&'static RuleCode, String) {
+    match &problem.kind {
+        TemplateProblemKind::UnterminatedExpression { .. } => (
+            &INVALID_TEMPLATE,
+            "expression opened with \"${{\" has no closing \"}}\"".to_owned(),
+        ),
+        TemplateProblemKind::InsertDirectiveWithParameters { parameter_count } => (
+            &INVALID_TEMPLATE,
+            format!("${{{{ insert }}}} takes no parameters, and this one has {parameter_count}"),
+        ),
+        TemplateProblemKind::InsertDirectiveWithSurroundingText => (
+            &INVALID_TEMPLATE,
+            "${{ insert }} must be the whole mapping key".to_owned(),
+        ),
+        TemplateProblemKind::InsertDirectiveOutsideMappingKey => (
+            &INVALID_TEMPLATE,
+            "${{ insert }} can only be a mapping key".to_owned(),
+        ),
+        TemplateProblemKind::NonScalarMappingKey => (
+            &INVALID_TEMPLATE,
+            "mapping key is a collection; GitHub Actions accepts only scalar keys".to_owned(),
+        ),
+        TemplateProblemKind::RecursiveAlias { .. } => (
+            &INVALID_TEMPLATE,
+            "alias refers to a node that contains the alias".to_owned(),
+        ),
+        TemplateProblemKind::RunnerYamlEventLimitExceeded { limit } => (
+            &TEMPLATE_LIMIT_EXCEEDED,
+            format!("document expands to more than {limit} YAML events, the runner's limit"),
+        ),
+        TemplateProblemKind::ExpandedNestingDepthLimitExceeded { limit } => (
+            &TEMPLATE_LIMIT_EXCEEDED,
+            format!("document nests deeper than {limit} levels after aliases expand"),
+        ),
+        TemplateProblemKind::TagNotAllowedOnScalarStyle { style } => (
+            &INVALID_SCALAR_TAG,
+            format!(
+                "a tag on a {} scalar is not allowed",
+                scalar_style_name(*style)
+            ),
+        ),
+        TemplateProblemKind::UnsupportedScalarTag { resolved_tag } => (
+            &INVALID_SCALAR_TAG,
+            match resolved_tag {
+                Some(tag) => format!("tag {tag} is not a YAML core schema scalar tag"),
+                None => "tag cannot be resolved".to_owned(),
+            },
+        ),
+        TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind } => (
+            &INVALID_SCALAR_TAG,
+            format!(
+                "scalar does not match its {} tag",
+                core_schema_kind_name(*tag_kind)
+            ),
+        ),
+    }
+}
+
+pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode, String) {
+    match &problem.kind {
+        LoweringProblemKind::UnknownKey {
+            key,
+            position,
+            valid_keys,
+            acceptance,
+        } => {
+            let code = match acceptance {
+                GithubAcceptance::Rejected => &UNKNOWN_KEY,
+                GithubAcceptance::Ignored => &IGNORED_UNKNOWN_KEY,
+            };
+            let valid = match valid_keys {
+                [] => String::new(),
+                keys => format!("; valid keys are {}", quoted_list(keys)),
+            };
+            let consequence = match acceptance {
+                GithubAcceptance::Rejected => "",
+                GithubAcceptance::Ignored => ", and GitHub Actions ignores it",
+            };
+            (
+                code,
+                format!(
+                    "key \"{key}\" is unknown in {}{consequence}{valid}",
+                    mapping_position_name(*position)
+                ),
+            )
+        }
+        LoweringProblemKind::MissingRequiredKey { key, position } => (
+            &MISSING_REQUIRED_KEY,
+            format!(
+                "{} needs key \"{key}\"",
+                capitalized(mapping_position_name(*position))
+            ),
+        ),
+        LoweringProblemKind::MissingOneOfKeys { keys, position } => (
+            &MISSING_ONE_OF_KEYS,
+            format!(
+                "{} needs one of the keys {}",
+                capitalized(mapping_position_name(*position)),
+                quoted_list(keys)
+            ),
+        ),
+        LoweringProblemKind::AmbiguousStepKind { keys, .. } => (
+            &AMBIGUOUS_STEP_KIND,
+            format!(
+                "step has the keys {}, and a step takes exactly one of them",
+                quoted_list(keys)
+            ),
+        ),
+        LoweringProblemKind::WrongValueShape { expected, found } => (
+            &WRONG_VALUE_SHAPE,
+            format!(
+                "value is {}; expected {}",
+                found_shape_name(*found),
+                expected
+                    .iter()
+                    .map(|shape| expected_shape_name(*shape))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
+        ),
+        LoweringProblemKind::EmptyString => (
+            &EMPTY_STRING,
+            "value is an empty string, and this key needs text".to_owned(),
+        ),
+        LoweringProblemKind::ExpressionNotAllowed { usage } => (
+            &EXPRESSION_NOT_ALLOWED,
+            match usage {
+                ExpressionUsage::Value => "this value cannot contain an expression".to_owned(),
+                ExpressionUsage::MappingKey => {
+                    "this mapping key cannot be an expression".to_owned()
+                }
+                ExpressionUsage::InsertDirective => "${{ insert }} is not allowed here".to_owned(),
+            },
+        ),
+        LoweringProblemKind::DuplicateKey { key, .. } => (
+            &DUPLICATE_KEY,
+            format!("key \"{key}\" appears earlier in this mapping"),
+        ),
+        LoweringProblemKind::DisallowedValue {
+            domain,
+            found,
+            allowed,
+        } => (
+            &DISALLOWED_VALUE,
+            format!(
+                "{} \"{found}\" is not one of {}",
+                value_domain_name(*domain),
+                quoted_list(allowed)
+            ),
+        ),
+        LoweringProblemKind::InvalidUsesReference { reason } => (
+            &INVALID_USES_REFERENCE,
+            uses_reason_message(*reason).to_owned(),
+        ),
+        LoweringProblemKind::InvalidFilterPattern { filter, problem } => (
+            &INVALID_FILTER_PATTERN,
+            format!(
+                "{} pattern {}",
+                filter_name(*filter),
+                filter_problem_description(*problem)
+            ),
+        ),
+        LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => (
+            &INVALID_CONTAINER_IMAGE,
+            "runs.image names neither \"Dockerfile\" nor a docker:// registry image".to_owned(),
+        ),
+        LoweringProblemKind::DialectViolation {
+            violation,
+            document,
+        } => {
+            let document = match document {
+                DocumentKind::Workflow => "a workflow file",
+                DocumentKind::ActionManifest => "an action manifest",
+            };
+            let feature = match violation {
+                DialectViolation::AnchorNotSupported => "YAML anchors",
+                DialectViolation::AliasNotSupported => "YAML aliases",
+                DialectViolation::MergeKeyNotSupported => "YAML merge keys",
+            };
+            (
+                &FILE_DIALECT_VIOLATION,
+                format!("GitHub Actions rejects {feature} in {document}"),
+            )
+        }
+    }
+}
+
+pub(crate) fn capitalized(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    }
+}
+
+fn quoted_list(items: &[&str]) -> String {
+    items
+        .iter()
+        .map(|item| format!("\"{item}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn expected_shape_name(shape: ExpectedShape) -> &'static str {
+    match shape {
+        ExpectedShape::Mapping => "a mapping",
+        ExpectedShape::Sequence => "a sequence",
+        ExpectedShape::String => "a string",
+        ExpectedShape::Boolean => "a boolean",
+        ExpectedShape::Number => "a number",
+        ExpectedShape::Null => "null",
+    }
+}
+
+fn found_shape_name(shape: FoundShape) -> &'static str {
+    match shape {
+        FoundShape::Null => "null",
+        FoundShape::Boolean => "a boolean",
+        FoundShape::Number => "a number",
+        FoundShape::String => "a string",
+        FoundShape::Sequence => "a sequence",
+        FoundShape::Mapping => "a mapping",
+    }
+}
+
+fn value_domain_name(domain: ValueDomain) -> &'static str {
+    match domain {
+        ValueDomain::PermissionsShorthand => "permissions value",
+        ValueDomain::PermissionLevel { .. } => "permission level",
+        ValueDomain::WorkflowCallInputType => "workflow_call input type",
+        ValueDomain::WorkflowDispatchInputType => "workflow_dispatch input type",
+        ValueDomain::ConcurrencyQueue => "concurrency queue",
+        ValueDomain::ActionRuntime => "runs.using value",
+        ValueDomain::BrandingColor => "branding color",
+        ValueDomain::CalledWorkflowSecrets => "secrets value",
+    }
+}
+
+fn uses_reason_message(reason: UnknownUsesReason) -> &'static str {
+    match reason {
+        UnknownUsesReason::Empty => "uses value is empty",
+        UnknownUsesReason::ContainsExpression => "uses value cannot contain an expression",
+        UnknownUsesReason::SurroundingWhitespace => "uses value starts or ends with whitespace",
+        UnknownUsesReason::SelfRepositoryPathWithRef => {
+            "a $/ reference names a path in the same revision and takes no @ref"
+        }
+        UnknownUsesReason::EmptyContainerImage => "docker:// reference names no image",
+        UnknownUsesReason::EmptyBuiltinName => "builtin: reference names no action",
+        UnknownUsesReason::MissingRef => "repository reference has no @ref",
+        UnknownUsesReason::RepeatedAtSign => "repository reference has more than one @",
+        UnknownUsesReason::MissingOwner => {
+            "repository reference has no owner/ before the repository name"
+        }
+        UnknownUsesReason::EmptyOwnerRepositoryOrRef => {
+            "repository reference has an empty owner, repository or ref"
+        }
+        UnknownUsesReason::UnusableHostUrl => "host URL of the reference is unusable",
+        UnknownUsesReason::PathDoesNotIdentifyRepository => {
+            "reference path does not identify an owner and a repository"
+        }
+    }
+}
+
+fn filter_name(filter: TriggerFilterKind) -> &'static str {
+    match filter {
+        TriggerFilterKind::Branches => "branches",
+        TriggerFilterKind::BranchesIgnore => "branches-ignore",
+        TriggerFilterKind::Tags => "tags",
+        TriggerFilterKind::TagsIgnore => "tags-ignore",
+        TriggerFilterKind::Paths => "paths",
+        TriggerFilterKind::PathsIgnore => "paths-ignore",
+        TriggerFilterKind::Names => "names",
+        TriggerFilterKind::Versions => "versions",
+        TriggerFilterKind::Workflows => "workflows",
+    }
+}
+
+fn code_point(character: char) -> String {
+    format!("U+{:04X}", u32::from(character))
+}
+
+fn filter_problem_description(problem: FilterPatternProblemKind) -> String {
+    match problem {
+        FilterPatternProblemKind::EmptyPattern => "is empty".to_owned(),
+        FilterPatternProblemKind::NothingAfterNegation => "has nothing after \"!\"".to_owned(),
+        FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter => {
+            "has \"?\" without a character before it".to_owned()
+        }
+        FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter => {
+            "has \"+\" without a character before it".to_owned()
+        }
+        FilterPatternProblemKind::LineBreakInPattern { character } => {
+            format!("contains the line break {}", code_point(character))
+        }
+        FilterPatternProblemKind::EmptyCharacterClass => "has an empty character class".to_owned(),
+        FilterPatternProblemKind::UnterminatedCharacterClass => {
+            "has a character class without \"]\"".to_owned()
+        }
+        FilterPatternProblemKind::InvalidCharacterClassMember { character } => {
+            format!("has {} in a character class", code_point(character))
+        }
+        FilterPatternProblemKind::MissingRangeEnd => {
+            "has a character range without an end".to_owned()
+        }
+        FilterPatternProblemKind::RangeEndsOfDifferentKinds { first, last } => format!(
+            "has the range {}-{} between characters of different kinds",
+            code_point(first),
+            code_point(last)
+        ),
+        FilterPatternProblemKind::ReversedRange { first, last } => format!(
+            "has the range {}-{} with its start after its end",
+            code_point(first),
+            code_point(last)
+        ),
+        FilterPatternProblemKind::SingleCharacterClass => {
+            "has a character class with one character".to_owned()
+        }
+        FilterPatternProblemKind::InvalidGitReferenceNameCharacter {
+            character,
+            violation,
+        } => format!(
+            "has {}, and Git reference names {}",
+            code_point(character),
+            git_reference_violation_description(violation)
+        ),
+        FilterPatternProblemKind::LeadingOrTrailingSpace => {
+            "starts or ends with a space".to_owned()
+        }
+        FilterPatternProblemKind::DotSegment => "has a \".\" or \"..\" path segment".to_owned(),
+        FilterPatternProblemKind::LeadingSlash => "starts with \"/\"".to_owned(),
+        FilterPatternProblemKind::ConsecutiveSlashes => "has consecutive \"/\"".to_owned(),
+        FilterPatternProblemKind::TrailingSlash => "ends with \"/\"".to_owned(),
+    }
+}
+
+fn git_reference_violation_description(violation: GitReferenceNameViolation) -> &'static str {
+    match violation {
+        GitReferenceNameViolation::UnescapableBackslash => "cannot contain a backslash",
+        GitReferenceNameViolation::ForbiddenCharacter => "cannot contain this character",
+        GitReferenceNameViolation::EscapedBackslash => "cannot contain an escaped backslash",
+        GitReferenceNameViolation::ControlCharacter => "cannot contain control characters",
+        GitReferenceNameViolation::ConsecutiveDots => "cannot contain \"..\"",
+        GitReferenceNameViolation::AtBrace => "cannot contain \"@{\"",
+        GitReferenceNameViolation::LeadingSlash => "cannot start with \"/\"",
+        GitReferenceNameViolation::ConsecutiveSlashes => "cannot contain consecutive \"/\"",
+        GitReferenceNameViolation::TrailingSlashOrDot => "cannot end with \"/\" or \".\"",
+        GitReferenceNameViolation::ComponentStartsWithDot => {
+            "cannot have a component that starts with \".\""
+        }
+        GitReferenceNameViolation::ComponentEndsWithLock => {
+            "cannot have a component that ends with \".lock\""
+        }
+    }
+}
+
+fn scalar_style_name(style: ScalarStyle) -> &'static str {
+    match style {
+        ScalarStyle::Plain => "plain",
+        ScalarStyle::SingleQuoted => "single-quoted",
+        ScalarStyle::DoubleQuoted => "double-quoted",
+        ScalarStyle::Literal(_) => "literal block",
+        ScalarStyle::Folded(_) => "folded block",
+    }
+}
+
+fn core_schema_kind_name(kind: CoreSchemaScalarKind) -> &'static str {
+    match kind {
+        CoreSchemaScalarKind::Null => "null",
+        CoreSchemaScalarKind::Boolean => "boolean",
+        CoreSchemaScalarKind::Integer => "integer",
+        CoreSchemaScalarKind::FloatingPoint => "floating-point",
+        CoreSchemaScalarKind::String => "string",
+    }
+}

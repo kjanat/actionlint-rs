@@ -9,3 +9,11 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 2
+
+[dependencies]
+actionlint-diagnostic.workspace        = true
+actionlint-source-text.workspace       = true
+actionlint-template-tree.workspace     = true
+actionlint-workflow-lowering.workspace = true
+actionlint-workflow-model.workspace    = true
+actionlint-yaml-syntax.workspace       = true

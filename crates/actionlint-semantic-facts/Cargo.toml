@@ -9,3 +9,8 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 2
+
+[dependencies]
+actionlint-expression-syntax.workspace = true
+actionlint-project-model.workspace     = true
+actionlint-workflow-model.workspace    = true

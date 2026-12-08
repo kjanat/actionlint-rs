@@ -1,0 +1,155 @@
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_project_model::{
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    ProjectBuilder, RepositoryFileMode, StepReference, UsesCaller, UsesResolution,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub document: String,
+    pub code: String,
+    pub text: String,
+    pub message: String,
+}
+
+pub struct ProjectFixture {
+    builder: ProjectBuilder,
+}
+
+impl ProjectFixture {
+    pub fn new() -> Self {
+        Self {
+            builder: ProjectBuilder::new(),
+        }
+    }
+
+    pub fn workflow(&mut self, name: &str, text: &str) -> DocumentId {
+        self.builder
+            .add_document(
+                name,
+                text,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap()
+    }
+
+    pub fn manifest(&mut self, name: &str, text: &str) -> DocumentId {
+        self.builder
+            .add_document(
+                name,
+                text,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap()
+    }
+
+    pub fn manifest_called_by(
+        &mut self,
+        name: &str,
+        text: &str,
+        caller: StepReference,
+    ) -> DocumentId {
+        self.builder
+            .add_document(
+                name,
+                text,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionReferencedByUses { caller },
+            )
+            .unwrap()
+    }
+
+    pub fn caller_steps(&self, document: DocumentId, uses: &str) -> Vec<StepReference> {
+        self.builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| {
+                site.location.document == document && site.specification.text.value == uses
+            })
+            .filter_map(|site| match site.caller {
+                UsesCaller::Step(step) => Some(step),
+                UsesCaller::Job { .. } => None,
+            })
+            .collect()
+    }
+
+    pub fn resolve_all_to_manifest(&mut self, uses: &str, manifest: DocumentId, path: &str) {
+        let action = self
+            .builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: path.to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let locations: Vec<_> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.specification.text.value == uses)
+            .map(|site| site.location)
+            .collect();
+        assert!(!locations.is_empty(), "no uses site {uses}");
+        for location in locations {
+            self.builder
+                .resolve_uses(location, UsesResolution::Action(action))
+                .unwrap();
+        }
+    }
+
+    pub fn repository_file(&mut self, path: &str, mode: RepositoryFileMode) {
+        self.builder.add_repository_file(path, mode);
+    }
+
+    pub fn build(self) -> Project {
+        self.builder.build()
+    }
+}
+
+pub fn findings(project: &Project, rule: &str) -> Vec<Finding> {
+    let report = analyze(project, &builtin_rule_set().unwrap());
+    assert_eq!(report.rule_defects, []);
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == rule)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            Finding {
+                document: source.name().to_owned(),
+                code: diagnostic.code().to_string(),
+                text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                message: diagnostic.message().to_owned(),
+            }
+        })
+        .collect()
+}
+
+pub fn texts(findings: &[Finding]) -> Vec<(&str, &str, &str)> {
+    findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+            )
+        })
+        .collect()
+}
+
+pub fn workflow_findings(text: &str, rule: &str) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    findings(&fixture.build(), rule)
+}
+
+pub fn manifest_findings(text: &str, rule: &str) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.manifest("action.yml", text);
+    findings(&fixture.build(), rule)
+}

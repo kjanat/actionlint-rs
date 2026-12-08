@@ -1,0 +1,34 @@
+use actionlint_project_model::ProjectDocument;
+use actionlint_semantic_facts::SemanticFacts;
+
+use crate::context::{Scope, ScopeOwner};
+use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
+
+pub struct DocumentFile;
+
+impl Subject for DocumentFile {
+    type View<'project> = &'project ProjectDocument;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "DocumentFile";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        facts
+            .project()
+            .documents()
+            .iter()
+            .map(|document| Occurrence {
+                view: document,
+                scope: Scope {
+                    document,
+                    owner: ScopeOwner::DocumentFile,
+                },
+                inherited: NothingInherited,
+                preceding: NothingPrecedes,
+                callee: NotACallSite,
+            })
+            .collect()
+    }
+}
