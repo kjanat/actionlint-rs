@@ -21,6 +21,7 @@ pub enum FilterPatternProblemKind {
     NothingAfterNegation,
     ZeroOrOnceWithoutPrecedingCharacter,
     OneOrMoreWithoutPrecedingCharacter,
+    PatternOfOnlyPlusMatchesNothing,
     LineBreakInPattern {
         character: char,
     },

@@ -109,6 +109,9 @@ pub(crate) fn filter_problem_description(problem: FilterPatternProblemKind) -> S
         FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter => {
             "has \"+\" without a character before it".to_owned()
         }
+        FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing => {
+            "is only \"+\" and matches nothing".to_owned()
+        }
         FilterPatternProblemKind::LineBreakInPattern { character } => {
             format!("contains the line break {}", code_point(character))
         }

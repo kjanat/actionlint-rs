@@ -40,11 +40,6 @@ impl ParsedElement {
     pub(crate) fn separates_segments(&self) -> bool {
         self.required_literal() == Some('/')
     }
-
-    fn ends_at_segment_boundary(&self) -> bool {
-        matches!(self.element, PatternElement::LeadingDirectoriesWildcard)
-            || self.separates_segments()
-    }
 }
 
 pub(crate) struct ParsedPattern {
@@ -107,6 +102,7 @@ fn locate_characters(text: &str) -> Vec<LocatedCharacter> {
 struct Parser {
     characters: Vec<LocatedCharacter>,
     position: usize,
+    pattern_body_start_position: usize,
     problems: Problems,
 }
 
@@ -123,6 +119,7 @@ pub(crate) fn parse_filter_pattern(
     let mut parser = Parser {
         characters: locate_characters(text),
         position: 0,
+        pattern_body_start_position: 0,
         problems: Problems::default(),
     };
     let parsed = parser.parse();
@@ -193,6 +190,7 @@ impl Parser {
         if self.peek() == Some('!') {
             polarity = FilterPatternPolarity::Exclusion;
             self.position = 1;
+            self.pattern_body_start_position = 1;
             if self.characters.len() == 1 {
                 self.report_unexpected(1, FilterPatternProblemKind::NothingAfterNegation);
                 return ParsedPattern { polarity, elements };
@@ -226,7 +224,7 @@ impl Parser {
                     column,
                 ),
                 '*' => {
-                    let wildcard = self.parse_wildcard(&elements);
+                    let wildcard = self.parse_wildcard();
                     elements.push(ParsedElement {
                         element: wildcard,
                         column,
@@ -262,16 +260,34 @@ impl Parser {
                 _ => elements.push(literal_element(character, false, column)),
             }
         }
+        if elements.is_empty() && self.problems.pending.is_empty() {
+            self.problems.report(
+                self.characters.len(),
+                FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing,
+            );
+        }
         ParsedPattern { polarity, elements }
     }
 
     fn apply_repetition(
         &mut self,
-        elements: &mut [ParsedElement],
+        elements: &mut Vec<ParsedElement>,
         repetition: Repetition,
         problem: FilterPatternProblemKind,
         column: usize,
     ) {
+        let at_pattern_body_start =
+            elements.is_empty() && column.checked_sub(1) == Some(self.pattern_body_start_position);
+        if at_pattern_body_start {
+            if repetition == Repetition::ZeroOrOnce {
+                elements.push(ParsedElement {
+                    element: PatternElement::AnyCharacterWildcard,
+                    column,
+                    single_character_class_closing_column: None,
+                });
+            }
+            return;
+        }
         if let Some(previous) = elements.last_mut() {
             match &mut previous.element {
                 PatternElement::Literal(literal)
@@ -290,17 +306,13 @@ impl Parser {
         self.report_unexpected(column, problem);
     }
 
-    fn parse_wildcard(&mut self, preceding: &[ParsedElement]) -> PatternElement {
+    fn parse_wildcard(&mut self) -> PatternElement {
         if self.peek() != Some('*') {
             return PatternElement::SingleSegmentWildcard;
         }
         self.position += 1;
-        let at_segment_start = preceding
-            .last()
-            .is_none_or(ParsedElement::ends_at_segment_boundary);
-        if at_segment_start && self.peek() == Some('/') {
+        if self.peek() == Some('/') {
             self.position += 1;
-            return PatternElement::LeadingDirectoriesWildcard;
         }
         PatternElement::AnyCharacterWildcard
     }

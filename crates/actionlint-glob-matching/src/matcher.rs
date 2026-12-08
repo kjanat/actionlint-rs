@@ -37,18 +37,6 @@ fn advance_over_run(
     next
 }
 
-fn advance_over_leading_directories(reachable: &[bool], characters: &[char]) -> Vec<bool> {
-    let mut next = reachable.to_vec();
-    let mut any_earlier_position_reachable = false;
-    for (index, character) in characters.iter().enumerate() {
-        any_earlier_position_reachable |= reachable[index];
-        if any_earlier_position_reachable && *character == '/' {
-            next[index + 1] = true;
-        }
-    }
-    next
-}
-
 impl PatternElement {
     fn advance(&self, reachable: &[bool], characters: &[char]) -> Vec<bool> {
         match self {
@@ -68,9 +56,6 @@ impl PatternElement {
                 advance_over_run(reachable, characters, |character| character != '/')
             }
             Self::AnyCharacterWildcard => advance_over_run(reachable, characters, |_| true),
-            Self::LeadingDirectoriesWildcard => {
-                advance_over_leading_directories(reachable, characters)
-            }
         }
     }
 }

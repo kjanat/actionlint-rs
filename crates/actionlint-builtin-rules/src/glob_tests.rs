@@ -44,6 +44,10 @@ fn filter_pattern_problems_name_characters_by_code_point() {
             "has \"+\" without a character before it".to_owned(),
         ),
         (
+            FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing,
+            "is only \"+\" and matches nothing".to_owned(),
+        ),
+        (
             FilterPatternProblemKind::LineBreakInPattern {
                 character: '\u{2028}',
             },

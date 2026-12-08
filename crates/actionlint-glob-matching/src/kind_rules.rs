@@ -52,10 +52,6 @@ fn segments_of(pattern: &ParsedPattern) -> Vec<PatternSegment<'_>> {
             ));
             continue;
         }
-        if matches!(element.element, PatternElement::LeadingDirectoriesWildcard) {
-            current = PatternSegment::opened_at(element.column + 2);
-            continue;
-        }
         current.elements.push(element);
     }
     segments.push(current);

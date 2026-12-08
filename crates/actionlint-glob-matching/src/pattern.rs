@@ -64,7 +64,6 @@ pub enum PatternElement {
     Class(RepeatedAtom<CharacterClass>),
     SingleSegmentWildcard,
     AnyCharacterWildcard,
-    LeadingDirectoriesWildcard,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

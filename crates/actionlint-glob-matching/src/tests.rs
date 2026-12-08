@@ -117,6 +117,21 @@ fn filterpattern_test_go_accepted_by_every_kind() {
         "a@?{",
         "**/**/x",
         "@",
+        "?",
+        "!?",
+        "?a",
+        "+a",
+        "!?a",
+        "!+a",
+        "?/a",
+        "?*",
+        "**/",
+        "!**/",
+        "**/**/",
+        "a/**/",
+        "x**/y",
+        "**//a",
+        "**/./a",
     ] {
         for (label, kind) in ALL_KINDS {
             let problems = problems_of(input, kind);
@@ -181,12 +196,23 @@ fn filterpattern_test_go_syntax_problems() {
     let cases: Vec<(&str, &str, Vec<K>)> = vec![
         ("empty", "", vec![K::EmptyPattern]),
         ("nothing after negate", "!", vec![K::NothingAfterNegation]),
-        ("? as first character", "?", vec![zero]),
-        ("? following special character", "*?", vec![zero]),
         ("? following ?", "a??", vec![zero]),
-        ("+ as first character", "+", vec![more]),
-        ("+ following special character", "*+", vec![more]),
-        ("+ following +", "a++", vec![more]),
+        // On github.com, a push `paths`, `branches` or `tags` entry of only `+`, and `!+` after `**`, matched no changed file, branch or tag, including the branch and the tag named `+`.
+        ("only +", "+", vec![K::PatternOfOnlyPlusMatchesNothing]),
+        (
+            "negated only +",
+            "!+",
+            vec![K::PatternOfOnlyPlusMatchesNothing],
+        ),
+        // On github.com, each push `paths` entry `*?w.txt`, `??w.txt`, `?+w.txt`, `+?w.txt`, `++w.txt`, `*+w.txt`, `w++.txt` and `!+?w.txt` failed every run with a workflow file issue.
+        ("? following special character", "*?w.txt", vec![zero]),
+        ("? following leading ?", "??w.txt", vec![zero]),
+        ("+ following leading ?", "?+w.txt", vec![more]),
+        ("? following leading +", "+?w.txt", vec![zero]),
+        ("+ following leading +", "++w.txt", vec![more]),
+        ("? following negated leading +", "!+?w.txt", vec![zero]),
+        ("+ following special character", "*+w.txt", vec![more]),
+        ("+ following +", "w++.txt", vec![more]),
         ("+ following **", "**+", vec![more]),
         (
             "newline in pattern",
@@ -278,7 +304,6 @@ fn filterpattern_test_go_syntax_problems() {
             "multiple errors",
             "+?[][a-]*+\n[b",
             vec![
-                more,
                 zero,
                 K::EmptyCharacterClass,
                 K::MissingRangeEnd,
@@ -287,8 +312,6 @@ fn filterpattern_test_go_syntax_problems() {
                 K::UnterminatedCharacterClass,
             ],
         ),
-        ("preceding character is negate for ?", "!?", vec![zero]),
-        ("preceding character is negate for +", "!+", vec![more]),
     ];
     for (label, kind) in ALL_KINDS {
         for (what, input, expected) in &cases {
@@ -327,8 +350,7 @@ fn filterpattern_test_go_git_reference_name_problems() {
         ("end with /", "foo/", vec![trailing_slash]),
         ("end with .", "foo.", vec![trailing_dot]),
         ("end with repeated .", "foo.+", vec![trailing_dot]),
-        ("end with ** and /", "foo/**/", vec![trailing_slash]),
-        ("only ** and /", "**/", vec![trailing_slash]),
+        ("start with / after leading +", "+/foo", vec![leading_slash]),
         (
             "consecutive slashes",
             "foo//bar",
@@ -455,7 +477,6 @@ fn filterpattern_test_go_repository_file_path_problems() {
         ("middle ..", "foo/../bar", vec![dot]),
         ("ends with .", "foo/.", vec![dot]),
         ("ends with ..", "foo/..", vec![dot]),
-        (". after **", "**/./foo", vec![dot]),
         ("starts with /", "/foo", vec![K::LeadingSlash]),
         (
             "starts with / and has subdirectory",
@@ -469,6 +490,11 @@ fn filterpattern_test_go_repository_file_path_problems() {
         ),
         ("starts with / and **", "/**/foo", vec![K::LeadingSlash]),
         (
+            "starts with / after leading +",
+            "+/foo",
+            vec![K::LeadingSlash],
+        ),
+        (
             "starts with / and ends with /",
             "/foo/",
             vec![K::LeadingSlash, K::TrailingSlash],
@@ -476,16 +502,11 @@ fn filterpattern_test_go_repository_file_path_problems() {
         ("single slash", "/", vec![K::LeadingSlash, K::TrailingSlash]),
         ("ends with /", "docs/", vec![K::TrailingSlash]),
         ("negated ends with /", "!docs/", vec![K::TrailingSlash]),
-        ("ends with **/", "docs/**/", vec![K::TrailingSlash]),
-        ("only **/", "**/", vec![K::TrailingSlash]),
-        ("negated only **/", "!**/", vec![K::TrailingSlash]),
-        ("only repeated **/", "**/**/", vec![K::TrailingSlash]),
         (
             "consecutive slashes",
             "foo//bar",
             vec![K::ConsecutiveSlashes],
         ),
-        ("slash after **/", "**//foo", vec![K::ConsecutiveSlashes]),
         (
             "syntax and path problems together",
             "/foo[",
@@ -507,8 +528,10 @@ fn filterpattern_test_go_problem_column_as_span() {
     for (input, kind, column) in [
         ("", GitReferenceName, 0),
         ("!", GitReferenceName, 1),
-        ("?", GitReferenceName, 1),
         ("+", GitReferenceName, 1),
+        ("!+", GitReferenceName, 2),
+        ("??", GitReferenceName, 2),
+        ("!++", GitReferenceName, 3),
         ("*?", GitReferenceName, 2),
         ("a++", GitReferenceName, 3),
         ("a\n", GitReferenceName, 0),
@@ -534,8 +557,7 @@ fn filterpattern_test_go_problem_column_as_span() {
         ("a/./b", RepositoryFilePath, 3),
         ("a//b", RepositoryFilePath, 3),
         ("a/", RepositoryFilePath, 2),
-        ("a/**/", RepositoryFilePath, 5),
-        ("**/", RepositoryFilePath, 3),
+        ("+/a", RepositoryFilePath, 2),
         (" a", RepositoryFilePath, 0),
     ] {
         let problems = problems_of(input, kind);
@@ -661,6 +683,12 @@ fn names_pattern_test_go_matching_from_missing_pattern_table() {
         ("Build [^x]", "Build y", true),
         ("Build [A-z]", "Build _", true),
         ("**/**/Build", "Build", true),
+        ("?Build", "Build", true),
+        ("?Build", "Pre Build", true),
+        ("?Build", "Build CI", false),
+        ("+Build", "Build", true),
+        ("+Build", "Pre Build", false),
+        ("Build/**/CI", "Build/xCI", true),
         ("Build", "Build CI", false),
         ("Build*", "Pre Build CI", false),
     ] {
@@ -682,7 +710,7 @@ fn names_pattern_test_go_invalid_workflow_name_patterns() {
         "Build [0-z]",
         "Build [a-Z]",
         "Build++",
-        "?Build",
+        "??Build",
         "",
         "Build\nCI",
         "Build\rCI",
@@ -701,7 +729,9 @@ fn names_pattern_test_go_invalid_workflow_name_patterns() {
 fn workflow_run_glob_test_go_workflow_name_patterns() {
     for (pattern, valid) in [
         ("Build [", false),
-        ("?Build", false),
+        ("??Build", false),
+        ("?Build", true),
+        ("+Build", true),
         ("Build [z-a]", false),
         ("Build [A-z]", true),
         ("Build [ab_]", false),
@@ -718,6 +748,118 @@ fn workflow_run_glob_test_go_workflow_name_patterns() {
             problems_of(pattern, FilterPatternKind::WorkflowName).is_empty(),
             valid,
             "pattern {pattern:?}"
+        );
+    }
+}
+
+// On github.com, a push that changed only the file `value`, a push that created only the branch or tag `value`, or a completed run of the workflow named `value` started the workflow filtered by `pattern` exactly when `matches` is true, and for a negated `pattern` listed after `**` skipped it exactly then.
+#[test]
+fn filterpattern_test_go_matching_observed_on_github() {
+    use FilterPatternKind::{GitReferenceName, RepositoryFilePath, WorkflowName};
+    for (kind, pattern, value, matches) in [
+        (RepositoryFilePath, "?w.txt", "w.txt", true),
+        (RepositoryFilePath, "?w.txt", "vw.txt", true),
+        (RepositoryFilePath, "?w.txt", "?w.txt", true),
+        (RepositoryFilePath, "?w.txt", "xyw.txt", true),
+        (RepositoryFilePath, "?w.txt", "d/w.txt", true),
+        (RepositoryFilePath, "?w.txt", "wx.txt", false),
+        (RepositoryFilePath, "?w.txt", "w.txtx", false),
+        (RepositoryFilePath, "!?w.txt", "w.txt", true),
+        (RepositoryFilePath, "!?w.txt", "xw.txt", true),
+        (RepositoryFilePath, "!?w.txt", "z.txt", false),
+        (RepositoryFilePath, "+w.txt", "w.txt", true),
+        (RepositoryFilePath, "+w.txt", "xw.txt", false),
+        (RepositoryFilePath, "!+w.txt", "w.txt", true),
+        (RepositoryFilePath, "!+w.txt", "xw.txt", false),
+        (RepositoryFilePath, "**/", "w.txt", true),
+        (RepositoryFilePath, "**/", "d/w.txt", true),
+        (RepositoryFilePath, "docs/**/", "docs/a.md", true),
+        (RepositoryFilePath, "docs/**/", "docs/sub/b.md", true),
+        (RepositoryFilePath, "docs/**/", "d/w.txt", false),
+        (RepositoryFilePath, "**/**/Build.txt", "Build.txt", true),
+        (RepositoryFilePath, "**/**/Build.txt", "d/Build.txt", true),
+        (RepositoryFilePath, "**/R.md", "R.md", true),
+        (RepositoryFilePath, "**/R.md", "xR.md", true),
+        (RepositoryFilePath, "**/R.md", "d/R.md", true),
+        (RepositoryFilePath, "**/R.md", "d/xR.md", true),
+        (RepositoryFilePath, "a/**/b.txt", "a/b.txt", true),
+        (RepositoryFilePath, "a/**/b.txt", "a/xb.txt", true),
+        (RepositoryFilePath, "a/**/b.txt", "a/c/b.txt", true),
+        (RepositoryFilePath, "a/**/b.txt", "ab.txt", false),
+        (RepositoryFilePath, "x**/y.txt", "xy.txt", true),
+        (RepositoryFilePath, "x**/y.txt", "xzy.txt", true),
+        (RepositoryFilePath, "x**/y.txt", "x/y.txt", true),
+        (RepositoryFilePath, "x**/y.txt", "xz/y.txt", true),
+        (RepositoryFilePath, "x**/y.txt", "xz/q/y.txt", true),
+        (RepositoryFilePath, "**//a.txt", "d/a.txt", true),
+        (RepositoryFilePath, "**//a.txt", "x./a.txt", true),
+        (RepositoryFilePath, "**//a.txt", "a.txt", false),
+        (RepositoryFilePath, "**//a.txt", "xa.txt", false),
+        (RepositoryFilePath, "**//a.txt", "d/xa.txt", false),
+        (RepositoryFilePath, "**/./a.txt", "x./a.txt", true),
+        (RepositoryFilePath, "**/./a.txt", "d/a.txt", false),
+        (RepositoryFilePath, "**/./a.txt", "a.txt", false),
+        (RepositoryFilePath, "?", "w.txt", true),
+        (RepositoryFilePath, "?", "d/xa.txt", true),
+        (RepositoryFilePath, "!?", "z.txt", true),
+        (RepositoryFilePath, "!?", "x./a.txt", true),
+        (RepositoryFilePath, "?*", "z.txt", true),
+        (RepositoryFilePath, "?*", "d/xa.txt", true),
+        (RepositoryFilePath, "?/a.txt", "d/a.txt", true),
+        (RepositoryFilePath, "?/a.txt", "x./a.txt", true),
+        (RepositoryFilePath, "?/a.txt", "a.txt", false),
+        (RepositoryFilePath, "?/a.txt", "xa.txt", false),
+        (RepositoryFilePath, "?/a.txt", "d/xa.txt", false),
+        (GitReferenceName, "?q-target", "q-target", true),
+        (GitReferenceName, "?q-target", "xx-q-target", true),
+        (GitReferenceName, "?q-target", "a/q-target", true),
+        (GitReferenceName, "+q-target", "q-target", true),
+        (GitReferenceName, "+q-target", "yy-q-target", false),
+        (GitReferenceName, "**/", "master", true),
+        (GitReferenceName, "**/", "@", true),
+        (GitReferenceName, "**/", "feature/x", true),
+        (GitReferenceName, "feature/**/", "feature/x", true),
+        (GitReferenceName, "?v1", "v1", true),
+        (GitReferenceName, "?v1", "xv1", true),
+        (GitReferenceName, "+v1", "v1", true),
+        (GitReferenceName, "+v1", "xv1", false),
+        (WorkflowName, "?Build", "Build", true),
+        (WorkflowName, "?Build", "Pre Build", true),
+        (WorkflowName, "+Build", "Build", true),
+        (WorkflowName, "+Build", "Pre Build", false),
+    ] {
+        assert_eq!(
+            parsed(pattern, kind).matches(value),
+            matches,
+            "pattern {pattern:?} of kind {kind:?} matching {value:?}"
+        );
+    }
+}
+
+#[test]
+fn workflow_testdata_ok_filters_with_leading_repetition_and_trailing_globstar_slash() {
+    use FilterPatternKind::{GitReferenceName, RepositoryFilePath, WorkflowName};
+    for (kind, pattern) in [
+        (GitReferenceName, "?q-target"),
+        (GitReferenceName, "+q-target"),
+        (GitReferenceName, "feature/**/"),
+        (GitReferenceName, "**/"),
+        (GitReferenceName, "?v1"),
+        (GitReferenceName, "?main"),
+        (RepositoryFilePath, "?w.txt"),
+        (RepositoryFilePath, "+w.txt"),
+        (RepositoryFilePath, "**/"),
+        (RepositoryFilePath, "docs/**/"),
+        (RepositoryFilePath, "x**/y.txt"),
+        (RepositoryFilePath, "!?w.txt"),
+        (RepositoryFilePath, "!+w.txt"),
+        (WorkflowName, "?Build"),
+        (WorkflowName, "+Build"),
+    ] {
+        let problems = problems_of(pattern, kind);
+        assert!(
+            problems.is_empty(),
+            "pattern {pattern:?} of kind {kind:?} caused problems: {problems:?}"
         );
     }
 }
@@ -868,7 +1010,7 @@ fn selection_ignores_exclusions_until_something_was_included() {
 
 #[test]
 fn parsed_patterns_expose_their_syntax_tree() {
-    let pattern = parsed("!a\\*[^b-c]+**/", FilterPatternKind::WorkflowName);
+    let pattern = parsed("!a\\*[^b-c]+**//", FilterPatternKind::WorkflowName);
     assert_eq!(pattern.polarity(), FilterPatternPolarity::Exclusion);
     assert_eq!(
         pattern.elements(),
@@ -909,7 +1051,21 @@ fn parsed_patterns_expose_their_syntax_tree() {
     );
     assert_eq!(
         parsed("**/x", FilterPatternKind::WorkflowName).elements()[0],
-        PatternElement::LeadingDirectoriesWildcard
+        PatternElement::AnyCharacterWildcard
+    );
+    assert_eq!(
+        parsed("?x", FilterPatternKind::WorkflowName).elements()[0],
+        PatternElement::AnyCharacterWildcard
+    );
+    assert_eq!(
+        parsed("+x", FilterPatternKind::WorkflowName).elements(),
+        [PatternElement::Literal(RepeatedAtom {
+            atom: LiteralCharacter {
+                character: 'x',
+                escaped: false
+            },
+            repetition: Repetition::ExactlyOnce,
+        })]
     );
     assert_eq!(
         parsed("*", FilterPatternKind::WorkflowName).elements(),
@@ -936,10 +1092,10 @@ fn trailing_backslash_is_a_literal_backslash() {
 
 #[test]
 fn problems_are_ordered_by_position() {
-    let problems = parse_filter_pattern("+?", FilterPatternKind::WorkflowName).unwrap_err();
-    assert_eq!(problems.first().span, span(0, 1));
+    let problems = parse_filter_pattern("*+?", FilterPatternKind::WorkflowName).unwrap_err();
+    assert_eq!(problems.first().span, span(1, 2));
     let spans: Vec<Span> = problems.iter().map(|problem| problem.span).collect();
-    assert_eq!(spans, [span(0, 1), span(1, 2)]);
+    assert_eq!(spans, [span(1, 2), span(2, 3)]);
     let by_reference: Vec<Span> = (&problems)
         .into_iter()
         .map(|problem| problem.span)
