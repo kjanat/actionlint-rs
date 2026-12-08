@@ -372,7 +372,7 @@ impl Walker<'_> {
                 path.pop();
             }
             NodeKind::Mapping(children) => {
-                for pair in children.chunks_exact(2) {
+                for pair in children.as_chunks::<2>().0 {
                     let key = self.scalar_key(pair[0]);
                     if key.as_deref() == Some("<<") {
                         self.diagnostics
