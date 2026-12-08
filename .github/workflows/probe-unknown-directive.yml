@@ -1,0 +1,12 @@
+%PROBE directive
+---
+name: probe unknown directive
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

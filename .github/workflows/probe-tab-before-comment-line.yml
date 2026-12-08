@@ -1,0 +1,11 @@
+name: probe tab before comment line
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+	# comment after a tab
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

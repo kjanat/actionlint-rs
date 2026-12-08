@@ -1,0 +1,12 @@
+name: probe colon at flow plain scalar start
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix: {value: [:a]}
+    steps:
+      - run: echo ran
