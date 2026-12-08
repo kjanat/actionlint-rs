@@ -1,0 +1,16 @@
+name: probe input default reads a later input callee
+on:
+  workflow_call:
+    inputs:
+      first:
+        type: string
+        default: ${{ format('[{0}]', inputs.second) }}
+      second:
+        type: string
+        default: second-default
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "first=${{ inputs.first }}"

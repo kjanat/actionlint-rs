@@ -1,0 +1,8 @@
+name: probe boolean input default from a string input
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-boolean-input-default-from-a-string-input-callee.yml

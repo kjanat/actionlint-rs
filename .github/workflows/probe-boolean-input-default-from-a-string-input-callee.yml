@@ -1,0 +1,16 @@
+name: probe boolean input default from a string input callee
+on:
+  workflow_call:
+    inputs:
+      text:
+        type: string
+        default: not-a-boolean
+      flag:
+        type: boolean
+        default: ${{ inputs.text }}
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "flag=${{ inputs.flag }}"

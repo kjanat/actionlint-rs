@@ -1,0 +1,13 @@
+name: probe input default reads itself callee
+on:
+  workflow_call:
+    inputs:
+      itself:
+        type: string
+        default: ${{ format('[{0}]', inputs.itself) }}
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "itself=${{ inputs.itself }}"
