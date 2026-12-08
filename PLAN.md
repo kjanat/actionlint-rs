@@ -55,8 +55,9 @@ pub enum Document {
 
 pub enum DocumentRole {
     WorkflowInWorkflowsDirectory,
-    ActionReferencedByUses { caller: StepReference },
     ActionManifestByFileName,
+    ActionReferencedByUses,
+    ReusableWorkflowReferencedByUses,
     DeclaredByCaller(DocumentKind),
 }
 
@@ -144,6 +145,10 @@ pub struct StepSequence<'p> {
 ```
 
 - `actionlint-project-discovery` and `actionlint-reference-resolution` are the only crates that create a `DocumentRole`.
+- A project file has the role its path gives, whether discovery or resolution loads it. `ActionReferencedByUses` and `ReusableWorkflowReferencedByUses` mark a remote file and a called workflow outside `.github/workflows`.
+- The project holds each file once. A resolution is keyed by `UsesSiteId`: the declaring document, the span of the `uses:` value and the invocation kind. A step and a job that read one anchored `uses:` resolve separately.
+- A job call resolves to a workflow document, to `LocalWorkflowFileMissing`, or to an unavailable reference.
+- Resolution resolves each remote `owner/repository@ref` to a full commit id once per analysis and reads every file of that revision at that commit. The cache keeps the commit of a named ref under the named-reference freshness and a found file at a commit forever. Offline mode reads the recorded commit.
 - `lower_workflow` and `lower_action_manifest` are separate functions with separate return types.
 - `lower_step_uses` reads `./path` as `Workspace`. `lower_job_uses` reads `./path` as `SelfRepository`. `$/path` is `SelfRepository` in both.
 - `Workspace` inside an action from another repository resolves to `DependsOnCallerCheckout`.
@@ -151,7 +156,7 @@ pub struct StepSequence<'p> {
 - Lowering reports an unknown key under an event as ignored by GitHub, and as rejected under `workflow_call`. GitHub runs 48015369372 and 48015369417 ran workflows with an unknown key under `push` and under `workflow_dispatch`.
 - `cache-mode` is a key of the workflow root and of a job. GitHub runs 48015369457 and 48015369576 ran workflows with it.
 - Resolution builds an `Action` from `action.yml`, then `action.yaml`, then `Dockerfile`.
-- A reusable workflow and an action both project to `CallableContract { inputs, outputs, secrets }` for call-site checks.
+- A reusable workflow with a `workflow_call` trigger projects to `CallableContract { inputs, secrets, outputs }` with typed inputs for call-site checks.
 
 ### File dialects
 
@@ -183,6 +188,8 @@ A syntax diagnostic and an incomplete analysis are separate facts.
 ## Diagnostics
 
 `actionlint-diagnostic` defines the one `Diagnostic` type. Its constructor requires a `RuleId` and a `Code`. A diagnostic has one origin location and a list of locations it was reported through. Suppression is evaluated at the origin.
+
+A diagnostic in a remote document lists the calls in project files that reach the document as reported-through locations. The policy reports it without blocking the check, except a `syntax-check` or `expression-syntax` finding. A remote document that fails to parse makes the analysis incomplete at each call that names it.
 
 ## Rules
 
@@ -231,6 +238,8 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 Subjects: `DocumentFile`, `WorkflowFile`, `Trigger`, `ScheduleTrigger`, `TriggerFilter`, `WorkflowCallInterface`, `WorkflowDispatchInput`, `PermissionsBlock`, `ConcurrencyBlock`, `EnvironmentBlock`, `DefaultsBlock`, `Job`, `JobNeeds`, `RunsOn`, `MatrixStrategy`, `ContainerOrService`, `ReusableWorkflowCall`, `Step`, `RunStep`, `UsesStep`, `UsesReference`, `StepWith`, `ShellSelection`, `Expression`, `Condition`, `RunScript`, `ActionManifestFile`, `ActionInputDeclaration`, `ActionOutputDeclaration`, `ActionExecution`, `ActionBranding`, `CacheModeDeclaration`.
 
 `actionlint-semantic-facts` computes the shared analyses once per project: expression types, context availability, taint, the job graph, matrix domains, effective permissions and the call graph. Rules read the resulting facts.
+
+The call graph holds every edge from a calling step to an action manifest and from a calling job to a reusable workflow. A step sequence of a composite action has one invocation per distinct set of facts its callers give it: runner, environment and workspace. A reusable workflow has one invocation per distinct granted permissions, and one with undetermined permissions when an event starts it. A cycle adds no invocation. The engine runs a rule once per invocation of its subject. A diagnostic of a rule that read `inherited()` or `preceding()` lists the calls of its invocation as reported-through locations, and the engine merges equal diagnostics at one origin.
 
 `actionlint-suppression-policy` runs after analysis. It reads `SuppressionDirective` and `ConfiguredIgnore`, and it reports invalid, unused and forbidden suppressions.
 

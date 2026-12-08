@@ -258,7 +258,7 @@ fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
             .into_iter()
             .find(|site| site.specification.text.value == uses)
             .unwrap()
-            .location;
+            .id;
         builder
             .resolve_uses(location, UsesResolution::Action(action))
             .unwrap();
@@ -271,7 +271,7 @@ fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
                 && site.specification.text.value == "./caller-checkout"
         })
         .unwrap()
-        .location;
+        .id;
     builder
         .resolve_uses(caller_checkout, UsesResolution::DependsOnCallerCheckout)
         .unwrap();
@@ -304,7 +304,7 @@ fn a_step_resolved_to_a_reusable_workflow_has_no_action_callee() {
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let location = builder.uses_sites()[0].location;
+    let location = builder.uses_sites()[0].id;
     builder
         .resolve_uses(location, UsesResolution::ReusableWorkflow(workflow))
         .unwrap();

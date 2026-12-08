@@ -1,7 +1,7 @@
 use actionlint_template_tree::KeyComparison;
 use actionlint_workflow_lowering::{
-    ACTION_MANIFEST_DIALECT, DialectViolation, DocumentKind, Evidence, FILE_DIALECTS,
-    GithubAcceptance, LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect,
+    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind, Evidence,
+    FILE_DIALECTS, GithubAcceptance, LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect,
     recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
@@ -32,6 +32,27 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
         ACTION_MANIFEST_DIALECT.anchors_and_aliases.evidence,
         Evidence::RunnerOutput
     );
+    assert_eq!(
+        WORKFLOW_DIALECT.additional_yaml_documents.value,
+        AdditionalYamlDocuments::IgnoredAfterTheFirst
+    );
+    assert_eq!(
+        WORKFLOW_DIALECT.additional_yaml_documents.evidence,
+        Evidence::GithubRun {
+            run_id: 48116403953
+        }
+    );
+    assert_eq!(
+        ACTION_MANIFEST_DIALECT.additional_yaml_documents.value,
+        AdditionalYamlDocuments::RejectTheFile
+    );
+    assert!(matches!(
+        ACTION_MANIFEST_DIALECT.additional_yaml_documents.evidence,
+        Evidence::RunnerSource {
+            file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
+            line: 176
+        }
+    ));
     for dialect in FILE_DIALECTS {
         assert_eq!(dialect.merge_keys.value, Support::Unsupported);
         assert_eq!(

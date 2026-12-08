@@ -5,12 +5,14 @@ mod outputs_of_unavailable_callees;
 mod taint;
 
 use actionlint_project_model::{
-    DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilder, StepReference, UsesCaller,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    ProjectBuilder, StepReference, UsesLocation, UsesResolution, UsesSiteId,
 };
 use actionlint_semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, RunnerHosting,
-    RunnerKnowledge, RunnerPlatform, SemanticFacts, SettingOrigin, StaticCondition, StepPosition,
-    StepSite, WorkspaceCheckout, runner_knowledge_of_job, static_condition,
+    RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, SemanticFacts, SettingOrigin,
+    StaticCondition, StepPosition, StepSequenceInvocation, StepSite, WorkspaceCheckout,
+    runner_knowledge_of_job, static_condition,
 };
 use actionlint_workflow_model::{JobKind, StepExecution, Templated};
 
@@ -148,11 +150,11 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
         );
     }
     assert_eq!(
-        facts.workspace_before(&sites[0]),
+        facts.workspace_before(&sites[0], &only_invocation(&facts, &sites[0])),
         WorkspaceCheckout::NothingCheckedOut
     );
     assert_eq!(
-        facts.workspace_before(&sites[1]),
+        facts.workspace_before(&sites[1], &only_invocation(&facts, &sites[1])),
         WorkspaceCheckout::Undetermined
     );
     assert!(facts.step_site(sites[0].reference()).is_some());
@@ -180,7 +182,7 @@ fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() 
     assert_eq!(positions, [false, true, true, false, false]);
     let workspaces: Vec<WorkspaceCheckout> = sites
         .iter()
-        .map(|site| facts.workspace_before(site))
+        .map(|site| facts.workspace_before(site, &only_invocation(&facts, site)))
         .collect();
     assert_eq!(
         workspaces,
@@ -198,41 +200,61 @@ fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() 
     ));
 }
 
-fn composite_project(role: impl FnOnce(DocumentId, &ProjectBuilder) -> DocumentRole) -> Project {
-    let mut builder = ProjectBuilder::new();
-    let workflow = builder
-        .add_document(
-            "workflow.yml",
-            "on: push\nenv:\n  TOP: x\njobs:\n  test:\n    runs-on: macos-15\n    env:\n      JOB: y\n    steps:\n      - uses: actions/checkout@v6\n      - run: echo\n      - uses: ./local\n        env:\n          CALLER: z\n",
-            DocumentKind::Workflow,
-            DocumentRole::WorkflowInWorkflowsDirectory,
-        )
+const COMPOSITE_MANIFEST: &str = "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      env:\n        STEP: w\n";
+
+fn resolve_local_action(builder: &mut ProjectBuilder, uses: &str, manifest: DocumentId) {
+    let action = builder
+        .add_action(Action {
+            identity: ActionIdentity::DirectoryInProject {
+                path: uses.trim_start_matches("./").to_owned(),
+            },
+            declaration: ActionDeclaration::ManifestFile { manifest },
+        })
         .unwrap();
-    let role = role(workflow, &builder);
-    builder
+    let sites: Vec<UsesSiteId> = builder
+        .uses_sites()
+        .into_iter()
+        .filter(|site| site.specification.text.value == uses)
+        .map(|site| site.id)
+        .collect();
+    for site in sites {
+        builder
+            .resolve_uses(site, UsesResolution::Action(action))
+            .unwrap();
+    }
+}
+
+fn composite_project(workflow: Option<&str>) -> Project {
+    let mut builder = ProjectBuilder::new();
+    if let Some(workflow) = workflow {
+        builder
+            .add_document(
+                "workflow.yml",
+                workflow,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+    }
+    let manifest = builder
         .add_document(
             "local/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      env:\n        STEP: w\n",
+            COMPOSITE_MANIFEST,
             DocumentKind::ActionManifest,
-            role,
+            DocumentRole::ActionManifestByFileName,
         )
         .unwrap();
+    resolve_local_action(&mut builder, "./local", manifest);
     builder.build()
 }
 
-fn caller_step(builder: &ProjectBuilder, document: DocumentId, uses: &str) -> StepReference {
-    builder
-        .uses_sites()
-        .into_iter()
-        .find_map(|site| match site.caller {
-            UsesCaller::Step(step)
-                if site.location.document == document && site.specification.text.value == uses =>
-            {
-                Some(step)
-            }
-            UsesCaller::Step(_) | UsesCaller::Job { .. } => None,
-        })
-        .unwrap()
+fn only_invocation<'project>(
+    facts: &SemanticFacts<'project>,
+    site: &StepSite<'project>,
+) -> StepSequenceInvocation<'project> {
+    let mut invocations = facts.step_sequence_invocations(site.document, site.owner);
+    assert_eq!(invocations.len(), 1, "{invocations:?}");
+    invocations.remove(0)
 }
 
 fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
@@ -260,19 +282,33 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
 
 #[test]
 fn composite_steps_inherit_runner_and_environment_from_their_caller() {
-    let project = composite_project(|workflow, builder| DocumentRole::ActionReferencedByUses {
-        caller: caller_step(builder, workflow, "./local"),
-    });
+    let project = composite_project(Some(
+        "on: push\nenv:\n  TOP: x\njobs:\n  test:\n    runs-on: macos-15\n    env:\n      JOB: y\n    steps:\n      - uses: actions/checkout@v6\n      - run: echo\n      - uses: ./local\n        env:\n          CALLER: z\n",
+    ));
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
+    let invocation = only_invocation(&facts, &composite);
     assert_eq!(
-        facts.runner_of_steps(composite.document, composite.owner),
+        invocation.runner,
         RunnerKnowledge {
             platform: RunnerPlatform::MacOsOrLinux,
             hosting: RunnerHosting::GitHubHosted,
         }
     );
-    let environment = facts.inherited_environment(&composite);
+    assert_eq!(invocation.operating_system, RunnerOperatingSystem::MacOs);
+    let caller = facts.composite_callers(composite.document);
+    assert_eq!(caller.len(), 1);
+    let StepExecution::UsesAction(caller_step) = &caller[0].step.execution else {
+        panic!("{:?}", caller[0].step.execution)
+    };
+    assert_eq!(
+        invocation.called_through,
+        [UsesLocation {
+            document: caller[0].document.id(),
+            span: caller_step.uses.as_ref().unwrap().text.span,
+        }]
+    );
+    let environment = facts.inherited_environment(&composite, &invocation);
     assert!(matches!(environment, InheritedEnvironment::Known { .. }));
     assert_eq!(
         environment_names(&environment),
@@ -289,111 +325,169 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
         }
     );
     assert_eq!(
-        facts.workspace_before(&composite),
+        facts.workspace_before(&composite, &invocation),
         WorkspaceCheckout::Undetermined
     );
 }
 
 #[test]
-fn composite_steps_without_a_known_caller_inherit_nothing_known() {
-    for role in [
-        DocumentRole::ActionManifestByFileName,
-        DocumentRole::DeclaredByCaller(DocumentKind::ActionManifest),
+fn composite_steps_start_in_the_workspace_their_caller_leaves() {
+    let project = composite_project(Some(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./local\n",
+    ));
+    let facts = SemanticFacts::new(&project);
+    let composite = sites(&facts).pop().unwrap();
+    let invocation = only_invocation(&facts, &composite);
+    assert_eq!(
+        invocation.workspace_at_start,
+        WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
+    );
+    assert_eq!(
+        facts.workspace_before(&composite, &invocation),
+        WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
+    );
+}
+
+#[test]
+fn a_skipped_or_background_caller_leaves_the_workspace_undetermined() {
+    for caller in [
+        "      - uses: ./local\n        if: false\n",
+        "      - uses: ./local\n        background: true\n",
     ] {
-        let project = composite_project(|_, _| role);
+        let project = composite_project(Some(&format!(
+            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n{caller}"
+        )));
         let facts = SemanticFacts::new(&project);
         let composite = sites(&facts).pop().unwrap();
-        assert!(facts.composite_caller(composite.document).is_none());
         assert_eq!(
-            facts.runner_of_steps(composite.document, composite.owner),
-            RunnerKnowledge::UNDETERMINED
-        );
-        let environment = facts.inherited_environment(&composite);
-        assert!(matches!(
-            environment,
-            InheritedEnvironment::IncludesUnknownCallerEnvironment { .. }
-        ));
-        assert_eq!(environment_names(&environment), ["STEP"]);
-        assert!(environment.may_alter_shell_startup());
-        assert!(environment.may_alter_git_checkout());
-        assert_eq!(
-            facts.workspace_before(&composite),
-            WorkspaceCheckout::Undetermined
+            only_invocation(&facts, &composite).workspace_at_start,
+            WorkspaceCheckout::Undetermined,
+            "{caller}"
         );
     }
 }
 
 #[test]
-fn a_caller_that_is_not_a_uses_step_leaves_the_workspace_undetermined() {
-    let probe = composite_project(|_, _| DocumentRole::ActionManifestByFileName);
-    let probe_facts = SemanticFacts::new(&probe);
-    let run_step = sites(&probe_facts)[1].reference();
-    assert!(matches!(
-        probe_facts.step_site(run_step).unwrap().step.execution,
-        StepExecution::RunScript(_)
+fn callers_with_different_runners_give_one_invocation_each_and_equal_callers_merge() {
+    let project = composite_project(Some(
+        "on: push\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: ./local\n  other-linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
     ));
-    let project =
-        composite_project(|_, _| DocumentRole::ActionReferencedByUses { caller: run_step });
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
+    let invocations = facts.step_sequence_invocations(composite.document, composite.owner);
+    let described: Vec<(RunnerOperatingSystem, usize)> = invocations
+        .iter()
+        .map(|invocation| (invocation.operating_system, invocation.called_through.len()))
+        .collect();
     assert_eq!(
-        facts
-            .composite_caller(composite.document)
-            .unwrap()
-            .reference(),
-        run_step
+        described,
+        [
+            (RunnerOperatingSystem::Linux, 2),
+            (RunnerOperatingSystem::Windows, 1),
+        ]
     );
     assert_eq!(
-        facts.workspace_before(&composite),
+        facts.step_sequence_invocations(composite.document, composite.owner),
+        invocations
+    );
+}
+
+#[test]
+fn composite_steps_without_a_known_caller_inherit_nothing_known() {
+    let project = composite_project(None);
+    let facts = SemanticFacts::new(&project);
+    let composite = sites(&facts).pop().unwrap();
+    assert!(facts.composite_callers(composite.document).is_empty());
+    let invocation = only_invocation(&facts, &composite);
+    assert_eq!(invocation.runner, RunnerKnowledge::UNDETERMINED);
+    assert_eq!(
+        invocation.operating_system,
+        RunnerOperatingSystem::Undetermined
+    );
+    assert!(invocation.called_through.is_empty());
+    let environment = facts.inherited_environment(&composite, &invocation);
+    assert!(matches!(
+        environment,
+        InheritedEnvironment::IncludesUnknownCallerEnvironment { .. }
+    ));
+    assert_eq!(environment_names(&environment), ["STEP"]);
+    assert!(environment.may_alter_shell_startup());
+    assert!(environment.may_alter_git_checkout());
+    assert_eq!(
+        facts.workspace_before(&composite, &invocation),
         WorkspaceCheckout::Undetermined
     );
 }
 
 #[test]
-fn composite_callers_that_call_themselves_stop_at_the_depth_limit() {
+fn composite_actions_that_call_each_other_take_facts_only_from_outside_the_cycle() {
     let mut builder = ProjectBuilder::new();
-    let manifest_text = "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./self\n    - run: echo\n      shell: bash\n";
-    let probe = builder
+    builder
         .add_document(
-            "probe.yml",
-            manifest_text,
+            "workflow.yml",
+            "on: push\njobs:\n  test:\n    runs-on: windows-latest\n    steps:\n      - uses: ./first\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let first = builder
+        .add_document(
+            "first/action.yml",
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./second\n",
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
         .unwrap();
-    let probe_step = caller_step(&builder, probe, "./self");
-    let mut cyclic = ProjectBuilder::new();
-    let manifest = cyclic
+    let second = builder
         .add_document(
-            "probe.yml",
-            manifest_text,
+            "second/action.yml",
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./first\n    - uses: ./second\n",
             DocumentKind::ActionManifest,
-            DocumentRole::ActionReferencedByUses { caller: probe_step },
+            DocumentRole::ActionManifestByFileName,
         )
         .unwrap();
-    assert_eq!(manifest, probe);
-    let project = cyclic.build();
+    resolve_local_action(&mut builder, "./first", first);
+    resolve_local_action(&mut builder, "./second", second);
+    let project = builder.build();
+    let facts = SemanticFacts::new(&project);
+    for site in sites(&facts)
+        .into_iter()
+        .filter(|site| site.document.id() != project.documents()[0].id())
+    {
+        let invocations = facts.step_sequence_invocations(site.document, site.owner);
+        assert!(!invocations.is_empty());
+        assert!(
+            invocations
+                .iter()
+                .all(|invocation| invocation.operating_system == RunnerOperatingSystem::Windows),
+            "{invocations:?}"
+        );
+    }
+}
+
+#[test]
+fn a_composite_action_that_only_calls_itself_has_an_unknown_caller() {
+    let mut builder = ProjectBuilder::new();
+    let manifest = builder
+        .add_document(
+            "self/action.yml",
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./self\n    - run: echo\n      shell: bash\n",
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    resolve_local_action(&mut builder, "./self", manifest);
+    let project = builder.build();
     let facts = SemanticFacts::new(&project);
     let run_step = sites(&facts).pop().unwrap();
-    assert_eq!(
-        facts
-            .composite_caller(run_step.document)
-            .unwrap()
-            .reference(),
-        probe_step
-    );
-    assert_eq!(
-        facts.runner_of_steps(run_step.document, run_step.owner),
-        RunnerKnowledge::UNDETERMINED
-    );
+    assert_eq!(facts.composite_callers(run_step.document).len(), 1);
+    let invocation = only_invocation(&facts, &run_step);
+    assert_eq!(invocation.runner, RunnerKnowledge::UNDETERMINED);
+    assert!(invocation.called_through.is_empty());
     assert!(matches!(
-        facts.inherited_environment(&run_step),
+        facts.inherited_environment(&run_step, &invocation),
         InheritedEnvironment::IncludesUnknownCallerEnvironment { .. }
     ));
-    assert_eq!(
-        facts.workspace_before(&run_step),
-        WorkspaceCheckout::Undetermined
-    );
 }
 
 #[test]

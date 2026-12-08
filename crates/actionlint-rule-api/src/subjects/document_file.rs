@@ -38,6 +38,7 @@ impl Subject for DocumentFile {
                 inherited: NothingInherited,
                 preceding: NothingPrecedes,
                 callee: NotACallSite,
+                called_through: Vec::new(),
             })
             .collect()
     }

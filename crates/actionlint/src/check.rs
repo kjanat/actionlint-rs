@@ -10,7 +10,7 @@ use actionlint_analysis_engine::{AnalysisReport, analyze};
 
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
-use actionlint_diagnostic::{Completeness, InvalidIdentifier, Severity};
+use actionlint_diagnostic::{Blocking, Completeness, InvalidIdentifier, Severity};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
@@ -28,7 +28,7 @@ use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, discover_requested_paths, inspect_action_execution_files,
 };
-use actionlint_project_model::Project;
+use actionlint_project_model::{Project, RepositoryFileScope};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
@@ -327,6 +327,7 @@ pub fn check_paths_with_plugins(
                     file_system,
                     git,
                     remote,
+                    repository_file_scope: RepositoryFileScope::WholeRepository,
                 },
                 AnalysisSettings {
                     rules: &rules,
@@ -352,6 +353,7 @@ pub(crate) struct ProjectHosts<'host> {
     pub(crate) file_system: &'host dyn FileSystem,
     pub(crate) git: &'host dyn GitRepository,
     pub(crate) remote: &'host dyn RemoteRepositoryFiles,
+    pub(crate) repository_file_scope: RepositoryFileScope,
 }
 
 pub(crate) fn analyze_discovered_project(
@@ -366,6 +368,10 @@ pub(crate) fn analyze_discovered_project(
         plugins,
         configuration_completeness,
     } = settings;
+    let mut project = project;
+    project
+        .builder_mut()
+        .record_repository_file_scope(hosts.repository_file_scope);
     let mut project =
         resolve_references_in_discovered_project(project, hosts.file_system, hosts.remote)
             .map_err(CheckError::Resolution)?;
@@ -422,7 +428,10 @@ pub fn check_verdict(projects: &[CheckedProject]) -> CheckVerdict {
         CheckVerdict::PluginFailures
     } else if analyses()
         .flat_map(|analysis| &analysis.diagnostics)
-        .any(|diagnostic| diagnostic.severity() == Severity::Error)
+        .any(|diagnostic| {
+            diagnostic.severity() == Severity::Error
+                && diagnostic.blocking() == Blocking::BlocksTheCheck
+        })
     {
         CheckVerdict::ErrorDiagnostics
     } else {

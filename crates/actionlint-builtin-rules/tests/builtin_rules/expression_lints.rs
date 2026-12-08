@@ -232,3 +232,117 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
         ]
     );
 }
+
+fn step_field_result_types(field: &str, value: &str) -> Vec<(String, String)> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        &format!(
+            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n        {field}: {value}\n"
+        ),
+    );
+    fixture.manifest(
+        "action.yml",
+        &format!(
+            "name: audit\ndescription: audit\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@v6\n      {field}: {value}\n"
+        ),
+    );
+    findings(&fixture.build(), "expression-type")
+        .into_iter()
+        .filter(|finding| finding.code == "result-type")
+        .map(|finding| (finding.document, finding.message))
+        .collect()
+}
+
+#[test]
+fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action_metadata_known_expressions()
+ {
+    let rejected = |field: &str, needed: &str, found: &str| {
+        let message = format!(
+            "{field} needs {needed}, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
+        );
+        vec![
+            ("workflow.yml".to_owned(), message.clone()),
+            ("action.yml".to_owned(), message),
+        ]
+    };
+    let cases = [
+        ("env", "${{ 1 }}", rejected("env", "a mapping", "number")),
+        ("env", "${{ true }}", rejected("env", "a mapping", "bool")),
+        ("env", "${{ null }}", rejected("env", "a mapping", "null")),
+        (
+            "env",
+            "${{ github.ref }}",
+            rejected("env", "a mapping", "string"),
+        ),
+        ("env", "${{ github.event }}", vec![]),
+        ("env", "${{ fromJSON('{}') }}", vec![]),
+        (
+            "with",
+            "${{ fromJSON('[]') }}",
+            rejected("with", "a mapping", "array<any>"),
+        ),
+        (
+            "with",
+            "${{ github.ref }}",
+            rejected("with", "a mapping", "string"),
+        ),
+        ("with", "${{ steps.build.outputs }}", vec![]),
+        ("with", "${{ fromJSON(github.ref) }}", vec![]),
+        ("continue-on-error", "${{ true }}", vec![]),
+        ("continue-on-error", "${{ fromJSON('false') }}", vec![]),
+        (
+            "continue-on-error",
+            "${{ github.event }}",
+            rejected("continue-on-error", "a boolean", "object"),
+        ),
+        (
+            "continue-on-error",
+            "${{ null }}",
+            rejected("continue-on-error", "a boolean", "null"),
+        ),
+        (
+            "continue-on-error",
+            "${{ 1 }}",
+            rejected("continue-on-error", "a boolean", "number"),
+        ),
+        (
+            "continue-on-error",
+            "${{ github.ref }}",
+            rejected("continue-on-error", "a boolean", "string"),
+        ),
+        (
+            "continue-on-error",
+            "${{ startsWith(github.ref, 'refs/tags/') }}",
+            vec![],
+        ),
+    ];
+    for (field, value, expected) in cases {
+        assert_eq!(
+            step_field_result_types(field, value),
+            expected,
+            "{field}: {value}"
+        );
+    }
+}
+
+#[test]
+fn expression_type_checks_job_continue_on_error_as_boolean() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    continue-on-error: ${{ github.ref }}\n    steps:\n      - run: echo\n  flag:\n    runs-on: ubuntu-latest\n    continue-on-error: ${{ github.ref == 'refs/heads/main' }}\n    steps:\n      - run: echo\n",
+    );
+    let found = findings(&fixture.build(), "expression-type")
+        .into_iter()
+        .filter(|finding| finding.code == "result-type")
+        .map(|finding| (finding.text, finding.message))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        [(
+            "${{ github.ref }}".to_owned(),
+            "continue-on-error needs a boolean, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value".to_owned()
+        )]
+    );
+}

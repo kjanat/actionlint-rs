@@ -38,8 +38,9 @@ pub use crate::configured_check::{
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze};
 pub use actionlint_host_interfaces::{
-    FileSystem, GitRepository, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem};
@@ -48,6 +49,7 @@ pub use actionlint_plugin_host::{
     PluginCallFailure, PluginContractViolation, PluginFailureCause, PluginLoadError,
 };
 pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
+pub use actionlint_project_model::RepositoryFileScope;
 pub use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy, default_cache_directory,

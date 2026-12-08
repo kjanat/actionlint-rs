@@ -2,7 +2,7 @@ use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
-    StepSequenceItem, WaitAllValue,
+    StepSequenceItem, Templated, WaitAllValue,
 };
 
 pub struct ParallelSteps;
@@ -145,12 +145,14 @@ fn execution_of(step: &Step) -> Execution {
 fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut Reporter) {
     match &step.execution {
         StepExecution::WaitForBackgroundSteps(wait) => {
-            for target in &wait.step_ids {
-                check_reference(ReferenceKind::Wait, target, step, earlier, report);
+            if let Some(Templated::Literal(targets)) = &wait.step_ids {
+                for target in &targets.value {
+                    check_reference(ReferenceKind::Wait, target, step, earlier, report);
+                }
             }
         }
         StepExecution::CancelBackgroundStep(cancel) => {
-            if let Some(target) = &cancel.step_id {
+            if let Some(Templated::Literal(target)) = &cancel.step_id {
                 check_reference(ReferenceKind::Cancel, target, step, earlier, report);
             }
         }

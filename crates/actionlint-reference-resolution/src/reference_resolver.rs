@@ -5,20 +5,22 @@ use std::io;
 use std::path::PathBuf;
 
 use actionlint_host_interfaces::{
-    FileSystem, FileSystemFailure, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+    CommittedFileLocation, FileSystem, FileSystemFailure, RemoteCommit, RemoteFileContent,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
-use actionlint_project_discovery::DiscoveredProject;
+use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionId, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
-    JobReference, Project, ProjectBuilderError, ReferenceUnavailability, StepReference,
-    UnavailableReference, UsesCaller, UsesLocation, UsesResolution,
+    Project, ProjectBuilderError, ReferenceUnavailability, RepositoryFileScope,
+    UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
 };
 use actionlint_workflow_model::{ActionHost, RepositoryReference, UsesReference};
 
 const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
 // The runner looks for these names in this order at upstream/actions-runner src/Runner.Worker/ActionManager.cs:1436.
 const DOCKERFILE_NAMES: [&str; 2] = ["Dockerfile", "dockerfile"];
+const WORKFLOW_FILE_EXTENSIONS: [&str; 2] = [".yml", ".yaml"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolutionError {
@@ -39,7 +41,7 @@ impl fmt::Display for ResolutionError {
 impl Error for ResolutionError {}
 
 struct PendingUsesSite {
-    location: UsesLocation,
+    id: UsesSiteId,
     text: String,
     reference: UsesReference,
     caller: UsesCaller,
@@ -64,8 +66,9 @@ struct ReferenceResolver<'host> {
     file_system: &'host dyn FileSystem,
     remote: &'host dyn RemoteRepositoryFiles,
     actions_by_directory: BTreeMap<String, RemoteOutcome<ActionId>>,
-    remote_actions: BTreeMap<RemoteActionDirectory, RemoteOutcome<ActionId>>,
-    remote_workflows: BTreeMap<RemoteFileLocation, RemoteOutcome<DocumentId>>,
+    commits: BTreeMap<RemoteRevision, RemoteOutcome<RemoteCommit>>,
+    remote_actions: BTreeMap<(RemoteCommit, String), RemoteOutcome<ActionId>>,
+    remote_workflows: BTreeMap<CommittedFileLocation, RemoteOutcome<DocumentId>>,
     container_actions: BTreeMap<String, ActionId>,
     remote_documents: BTreeMap<DocumentId, RemoteRevision>,
 }
@@ -89,6 +92,7 @@ pub fn resolve_references_in_discovered_project(
         file_system,
         remote,
         actions_by_directory: BTreeMap::new(),
+        commits: BTreeMap::new(),
         remote_actions: BTreeMap::new(),
         remote_workflows: BTreeMap::new(),
         container_actions: BTreeMap::new(),
@@ -101,9 +105,9 @@ pub fn resolve_references_in_discovered_project(
             .builder()
             .uses_sites()
             .into_iter()
-            .filter(|site| attempted.insert(site.location))
+            .filter(|site| attempted.insert(site.id))
             .map(|site| PendingUsesSite {
-                location: site.location,
+                id: site.id,
                 text: site.specification.text.value.clone(),
                 reference: site.specification.reference.clone(),
                 caller: site.caller,
@@ -120,73 +124,68 @@ pub fn resolve_references_in_discovered_project(
 
 impl ReferenceResolver<'_> {
     fn resolve(&mut self, site: &PendingUsesSite) -> Result<(), ResolutionError> {
-        let declaring_revision = self.remote_documents.get(&site.location.document).cloned();
+        let declaring_revision = self
+            .remote_documents
+            .get(&site.id.location.document)
+            .cloned();
         let outcome = match (&site.reference, site.caller, declaring_revision) {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))
             }
             (
                 UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
-                UsesCaller::Step(step),
+                UsesCaller::Step(_),
                 None,
             ) => match repository_path(path) {
                 Some(directory) => self
-                    .action_in(self.mapped_source(directory), step)?
+                    .action_in(self.mapped_source(directory))?
                     .map(|action| Some(UsesResolution::Action(action))),
                 None => Ok(None),
             },
-            (UsesReference::SelfRepository { path }, UsesCaller::Step(step), Some(revision)) => {
+            (UsesReference::SelfRepository { path }, UsesCaller::Step(_), Some(revision)) => {
                 match repository_path(path) {
                     Some(directory) => self
-                        .remote_action(
-                            RemoteActionDirectory {
-                                revision,
-                                directory,
-                            },
-                            step,
-                        )?
+                        .remote_action(RemoteActionDirectory {
+                            revision,
+                            directory,
+                        })?
                         .map(|action| Some(UsesResolution::Action(action))),
                     None => Ok(None),
                 }
             }
-            (UsesReference::SelfRepository { path }, UsesCaller::Job(job), None) => {
+            (UsesReference::SelfRepository { path }, UsesCaller::Job(_), None) => {
                 match repository_path(path) {
-                    Some(file) => self
-                        .local_workflow(&file, job)?
-                        .map(|workflow| workflow.map(UsesResolution::ReusableWorkflow)),
+                    Some(file) => self.local_workflow(&file)?,
                     None => Ok(None),
                 }
             }
-            (UsesReference::SelfRepository { path }, UsesCaller::Job(job), Some(revision)) => {
+            (UsesReference::SelfRepository { path }, UsesCaller::Job(_), Some(revision)) => {
                 match repository_path(path) {
                     Some(path) => self
-                        .remote_workflow(RemoteFileLocation { revision, path }, job)?
+                        .remote_workflow(RemoteFileLocation { revision, path })?
                         .map(|workflow| Some(UsesResolution::ReusableWorkflow(workflow))),
                     None => Ok(None),
                 }
             }
-            (UsesReference::Repository(reference), UsesCaller::Step(step), _) => {
+            (UsesReference::Repository(reference), UsesCaller::Step(_), _) => {
                 match remote_action_directory(reference) {
                     Ok(Some(directory)) => self
-                        .remote_action(directory, step)?
+                        .remote_action(directory)?
                         .map(|action| Some(UsesResolution::Action(action))),
                     Ok(None) => Ok(None),
                     Err(unavailability) => Err(unavailability),
                 }
             }
-            (UsesReference::Repository(reference), UsesCaller::Job(job), _) => {
+            (UsesReference::Repository(reference), UsesCaller::Job(_), _) => {
                 match remote_action_directory(reference) {
                     Ok(Some(RemoteActionDirectory {
                         revision,
                         directory,
                     })) => self
-                        .remote_workflow(
-                            RemoteFileLocation {
-                                revision,
-                                path: directory,
-                            },
-                            job,
-                        )?
+                        .remote_workflow(RemoteFileLocation {
+                            revision,
+                            path: directory,
+                        })?
                         .map(|workflow| Some(UsesResolution::ReusableWorkflow(workflow))),
                     Ok(None) => Ok(None),
                     Err(unavailability) => Err(unavailability),
@@ -214,18 +213,27 @@ impl ReferenceResolver<'_> {
             Ok(Some(resolution)) => self
                 .project
                 .builder_mut()
-                .resolve_uses(site.location, resolution)
+                .resolve_uses(site.id, resolution)
                 .map_err(project_error),
             Ok(None) => Ok(()),
             Err(reason) => self
                 .project
                 .builder_mut()
                 .record_unavailable_reference(UnavailableReference {
-                    location: site.location,
+                    site: site.id,
                     reference: site.text.clone(),
                     reason,
                 })
                 .map_err(project_error),
+        }
+    }
+
+    fn absent_local_file(&self) -> ReferenceUnavailability {
+        match self.project.builder().repository_file_scope() {
+            RepositoryFileScope::WholeRepository => {
+                ReferenceUnavailability::NothingFoundAtReference
+            }
+            RepositoryFileScope::SuppliedFilesOnly => ReferenceUnavailability::OutsideSuppliedFiles,
         }
     }
 
@@ -236,15 +244,11 @@ impl ReferenceResolver<'_> {
             .map_or(directory, str::to_owned)
     }
 
-    fn action_in(
-        &mut self,
-        directory: String,
-        caller: StepReference,
-    ) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
+    fn action_in(&mut self, directory: String) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
         if let Some(action) = self.actions_by_directory.get(&directory) {
             return Ok(action.clone());
         }
-        let action = match self.declaration_in(&directory, caller)? {
+        let action = match self.declaration_in(&directory)? {
             Ok(declaration) => Ok(self
                 .project
                 .builder_mut()
@@ -267,7 +271,6 @@ impl ReferenceResolver<'_> {
     fn declaration_in(
         &mut self,
         directory: &str,
-        caller: StepReference,
     ) -> Result<RemoteOutcome<ActionDeclaration>, ResolutionError> {
         for name in ACTION_MANIFEST_NAMES {
             let path = joined(directory, name);
@@ -291,7 +294,7 @@ impl ReferenceResolver<'_> {
                     &path,
                     text,
                     DocumentKind::ActionManifest,
-                    DocumentRole::ActionReferencedByUses { caller },
+                    DocumentRole::ActionManifestByFileName,
                 )
                 .map_err(|error| self.project_error(&path, error))?;
             return Ok(Ok(ActionDeclaration::ManifestFile { manifest }));
@@ -311,52 +314,88 @@ impl ReferenceResolver<'_> {
                 dockerfile,
             }));
         }
-        Ok(Err(ReferenceUnavailability::NothingFoundAtReference))
+        Ok(Err(self.absent_local_file()))
     }
 
     fn local_workflow(
         &mut self,
         path: &str,
-        caller: JobReference,
-    ) -> Result<RemoteOutcome<Option<DocumentId>>, ResolutionError> {
+    ) -> Result<RemoteOutcome<Option<UsesResolution>>, ResolutionError> {
         if let Some(document) = self.project.document_at(path) {
-            return Ok(Ok(
-                (document.kind == DocumentKind::Workflow).then_some(document.id)
-            ));
+            return Ok(Ok((document.kind == DocumentKind::Workflow)
+                .then_some(UsesResolution::ReusableWorkflow(document.id))));
+        }
+        if !WORKFLOW_FILE_EXTENSIONS
+            .iter()
+            .any(|extension| path.ends_with(extension))
+        {
+            return Ok(Ok(None));
         }
         let text = match self.read_if_present(path) {
             RepositoryFileRead::Text(text) => text,
-            RepositoryFileRead::NoFile => return Ok(Ok(None)),
+            RepositoryFileRead::NoFile => {
+                return Ok(match self.project.builder().repository_file_scope() {
+                    RepositoryFileScope::WholeRepository => {
+                        Ok(Some(UsesResolution::LocalWorkflowFileMissing))
+                    }
+                    RepositoryFileScope::SuppliedFilesOnly => {
+                        Err(ReferenceUnavailability::OutsideSuppliedFiles)
+                    }
+                });
+            }
             RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
         };
+        let role = match classify_discovered_file(path) {
+            Some((DocumentKind::Workflow, role)) => role,
+            Some((DocumentKind::ActionManifest, _)) | None => {
+                DocumentRole::ReusableWorkflowReferencedByUses
+            }
+        };
         self.project
-            .add_referenced_document(
-                path,
-                text,
-                DocumentKind::Workflow,
-                DocumentRole::ReusableWorkflowReferencedByUses { caller },
-            )
-            .map(|document| Ok(Some(document)))
+            .add_referenced_document(path, text, DocumentKind::Workflow, role)
+            .map(|document| Ok(Some(UsesResolution::ReusableWorkflow(document))))
             .map_err(|error| self.project_error(path, error))
+    }
+
+    fn commit_of(&mut self, revision: &RemoteRevision) -> RemoteOutcome<RemoteCommit> {
+        if let Some(outcome) = self.commits.get(revision) {
+            return outcome.clone();
+        }
+        let outcome = match self.remote.resolve_revision(revision) {
+            Ok(RevisionResolution::Commit(commit)) => Ok(RemoteCommit {
+                repository: revision.repository.clone(),
+                commit,
+            }),
+            Ok(RevisionResolution::RevisionNotFound) => {
+                Err(ReferenceUnavailability::NothingFoundAtReference)
+            }
+            Err(failure) => Err(unavailability_of(failure)),
+        };
+        self.commits.insert(revision.clone(), outcome.clone());
+        outcome
     }
 
     fn remote_action(
         &mut self,
         directory: RemoteActionDirectory,
-        caller: StepReference,
     ) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
-        if let Some(outcome) = self.remote_actions.get(&directory) {
+        let commit = match self.commit_of(&directory.revision) {
+            Ok(commit) => commit,
+            Err(unavailability) => return Ok(Err(unavailability)),
+        };
+        let key = (commit, directory.directory.clone());
+        if let Some(outcome) = self.remote_actions.get(&key) {
             return Ok(outcome.clone());
         }
-        let outcome = self.fetch_remote_action(&directory, caller)?;
-        self.remote_actions.insert(directory, outcome.clone());
+        let outcome = self.fetch_remote_action(&directory, &key.0)?;
+        self.remote_actions.insert(key, outcome.clone());
         Ok(outcome)
     }
 
     fn fetch_remote_action(
         &mut self,
         directory: &RemoteActionDirectory,
-        caller: StepReference,
+        commit: &RemoteCommit,
     ) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
         let mut declaration = None;
         for name in ACTION_MANIFEST_NAMES {
@@ -364,7 +403,11 @@ impl ReferenceResolver<'_> {
                 revision: directory.revision.clone(),
                 path: joined(&directory.directory, name),
             };
-            match self.remote.fetch_file(&location) {
+            let committed = CommittedFileLocation {
+                commit: commit.clone(),
+                path: location.path.clone(),
+            };
+            match self.remote.fetch_file(&committed) {
                 Ok(RemoteFileContent::Found(text)) => {
                     let manifest = self
                         .project
@@ -373,7 +416,7 @@ impl ReferenceResolver<'_> {
                             location.to_string(),
                             text,
                             DocumentKind::ActionManifest,
-                            DocumentRole::ActionReferencedByUses { caller },
+                            DocumentRole::ActionReferencedByUses,
                         )
                         .map_err(|error| self.remote_error(&location, error))?;
                     self.remote_documents
@@ -391,7 +434,11 @@ impl ReferenceResolver<'_> {
                     revision: directory.revision.clone(),
                     path: joined(&directory.directory, name),
                 };
-                match self.remote.fetch_file(&location) {
+                let committed = CommittedFileLocation {
+                    commit: commit.clone(),
+                    path: location.path.clone(),
+                };
+                match self.remote.fetch_file(&committed) {
                     Ok(RemoteFileContent::Found(text)) => {
                         let dockerfile = self
                             .project
@@ -434,12 +481,19 @@ impl ReferenceResolver<'_> {
     fn remote_workflow(
         &mut self,
         location: RemoteFileLocation,
-        caller: JobReference,
     ) -> Result<RemoteOutcome<DocumentId>, ResolutionError> {
-        if let Some(outcome) = self.remote_workflows.get(&location) {
+        let commit = match self.commit_of(&location.revision) {
+            Ok(commit) => commit,
+            Err(unavailability) => return Ok(Err(unavailability)),
+        };
+        let committed = CommittedFileLocation {
+            commit,
+            path: location.path.clone(),
+        };
+        if let Some(outcome) = self.remote_workflows.get(&committed) {
             return Ok(outcome.clone());
         }
-        let outcome = match self.remote.fetch_file(&location) {
+        let outcome = match self.remote.fetch_file(&committed) {
             Ok(RemoteFileContent::Found(text)) => {
                 let workflow = self
                     .project
@@ -448,7 +502,7 @@ impl ReferenceResolver<'_> {
                         location.to_string(),
                         text,
                         DocumentKind::Workflow,
-                        DocumentRole::ReusableWorkflowReferencedByUses { caller },
+                        DocumentRole::ReusableWorkflowReferencedByUses,
                     )
                     .map_err(|error| self.remote_error(&location, error))?;
                 self.remote_documents
@@ -460,7 +514,7 @@ impl ReferenceResolver<'_> {
             }
             Err(failure) => Err(unavailability_of(failure)),
         };
-        self.remote_workflows.insert(location, outcome.clone());
+        self.remote_workflows.insert(committed, outcome.clone());
         Ok(outcome)
     }
 

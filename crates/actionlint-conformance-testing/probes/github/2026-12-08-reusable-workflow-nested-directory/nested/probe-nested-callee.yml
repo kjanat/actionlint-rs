@@ -1,0 +1,9 @@
+name: probe inner nested directory
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  inner:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "inner=nested directory"

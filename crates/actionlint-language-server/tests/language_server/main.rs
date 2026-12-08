@@ -1,3 +1,4 @@
+use actionlint::RepositoryFileScope;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
@@ -366,6 +367,7 @@ impl LanguageServerHost for TestHost {
             plugins: PluginSupport::RunComponents {
                 limits: PluginLimits::default(),
             },
+            repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
 }

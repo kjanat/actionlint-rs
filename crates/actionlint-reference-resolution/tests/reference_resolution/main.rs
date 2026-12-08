@@ -46,6 +46,7 @@ enum Resolved {
         dockerfile: String,
     },
     ReusableWorkflow(String),
+    LocalWorkflowFileMissing,
     Unresolved,
 }
 
@@ -54,7 +55,7 @@ fn resolutions(project: &Project) -> Vec<(String, Resolved)> {
         .uses_sites()
         .into_iter()
         .map(|site| {
-            let resolved = match project.uses_resolution(site.location) {
+            let resolved = match project.uses_resolution(site.id) {
                 Some(UsesResolution::Action(action)) => {
                     let action = project.action(action).unwrap();
                     let ActionIdentity::DirectoryInProject { path } = &action.identity else {
@@ -89,6 +90,9 @@ fn resolutions(project: &Project) -> Vec<(String, Resolved)> {
                         .name()
                         .to_owned(),
                 ),
+                Some(UsesResolution::LocalWorkflowFileMissing) => {
+                    Resolved::LocalWorkflowFileMissing
+                }
                 Some(UsesResolution::DependsOnCallerCheckout) => {
                     panic!("local resolution never depends on a caller checkout")
                 }
@@ -219,7 +223,7 @@ fn a_discovered_repository_resolves_its_local_references() {
             ),
             (
                 "./.github/workflows/missing.yml".to_owned(),
-                Resolved::Unresolved
+                Resolved::LocalWorkflowFileMissing
             ),
             (
                 "octo/repo/.github/workflows/w.yml@v1".to_owned(),
@@ -273,14 +277,14 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    let loaded: Vec<(String, DocumentKind, bool)> = project
+    let loaded: Vec<(String, DocumentKind, DocumentRole)> = project
         .documents()
         .iter()
         .map(|document| {
             (
                 document.source().name().to_owned(),
                 document.kind(),
-                matches!(document.role(), DocumentRole::ActionReferencedByUses { .. }),
+                document.role(),
             )
         })
         .collect();
@@ -290,39 +294,30 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
             (
                 "repo/.github/workflows/ci.yml".to_owned(),
                 DocumentKind::Workflow,
-                false
+                DocumentRole::WorkflowInWorkflowsDirectory
             ),
             (
                 "repo/actions/setup/action.yml".to_owned(),
                 DocumentKind::ActionManifest,
-                true
+                DocumentRole::ActionManifestByFileName
             ),
             (
                 "repo/.github/workflows/action.yml".to_owned(),
                 DocumentKind::ActionManifest,
-                true
+                DocumentRole::ActionManifestByFileName
             ),
             (
                 "repo/.github/workflows/reusable.yml".to_owned(),
                 DocumentKind::Workflow,
-                false
+                DocumentRole::WorkflowInWorkflowsDirectory
             ),
             (
                 "repo/actions/inner/action.yaml".to_owned(),
                 DocumentKind::ActionManifest,
-                true
+                DocumentRole::ActionManifestByFileName
             ),
         ]
     );
-    let DocumentRole::ActionReferencedByUses { caller } = project.documents()[1].role() else {
-        panic!("the setup manifest is referenced by a step");
-    };
-    assert_eq!(caller.document, project.documents()[0].id());
-    let DocumentRole::ReusableWorkflowReferencedByUses { caller } = project.documents()[3].role()
-    else {
-        panic!("the reusable workflow is referenced by a job");
-    };
-    assert_eq!(caller.document, project.documents()[0].id());
     assert_eq!(
         resolutions(&project)
             .into_iter()
@@ -335,7 +330,7 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
             ),
             (
                 "./.github/workflows/missing.yml".to_owned(),
-                Resolved::Unresolved
+                Resolved::LocalWorkflowFileMissing
             ),
         ]
     );
@@ -523,5 +518,56 @@ fn resolution_errors_describe_their_cause() {
         }
         .to_string(),
         "repo: the project has more sources than u32 ids"
+    );
+}
+
+#[test]
+fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            &format!("repo/{NAMED_WORKFLOW}"),
+            "on: push\njobs:\n  inside:\n    uses: ./.github/workflows/called.yml\n  outside:\n    uses: ./workflows/elsewhere.yml\n  step:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./actions/setup\n",
+        )
+        .with_file(
+            "repo/.github/workflows/called.yml",
+            "on: workflow_call\njobs: {}\n",
+        )
+        .with_file("repo/workflows/elsewhere.yml", "on: workflow_call\njobs: {}\n")
+        .with_file(
+            "repo/actions/setup/action.yml",
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps: []\n",
+        );
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    let roles: Vec<(&str, DocumentRole)> = project
+        .documents()
+        .iter()
+        .map(|document| (document.source().name(), document.role()))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (
+                "repo/.github/workflows/ci.yml",
+                DocumentRole::WorkflowInWorkflowsDirectory
+            ),
+            (
+                "repo/actions/setup/action.yml",
+                DocumentRole::ActionManifestByFileName
+            ),
+            (
+                "repo/.github/workflows/called.yml",
+                DocumentRole::WorkflowInWorkflowsDirectory
+            ),
+            (
+                "repo/workflows/elsewhere.yml",
+                DocumentRole::ReusableWorkflowReferencedByUses
+            ),
+        ]
     );
 }

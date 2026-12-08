@@ -891,3 +891,74 @@ fn merging_documented_objects_keeps_the_more_permissive_other_properties() {
         );
     }
 }
+
+#[test]
+fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index_operator() {
+    let job = ObjectType::strict()
+        .with_property("result", ValueType::String)
+        .with_property(
+            "outputs",
+            ObjectType::map_of(ValueType::String).into_value_type(),
+        );
+    let types = ContextTypes::new()
+        .with_context(
+            ContextName::Needs,
+            ObjectType::map_of(job.into_value_type()).into_value_type(),
+        )
+        .with_context(
+            ContextName::Matrix,
+            ObjectType::strict()
+                .with_property(
+                    "rows",
+                    ValueType::array_of(ValueType::array_of(ValueType::Number)),
+                )
+                .with_property("texts", ValueType::array_of(ValueType::String))
+                .into_value_type(),
+        );
+    let analyzed = |text: &str| {
+        let parsed = parse_expression(text);
+        assert_eq!(parsed.errors, [], "{text}");
+        let analysis = analyze_expression(
+            &parsed.expression,
+            &ExpressionEnvironment {
+                availability: ExpressionSite::JobStepRunScript.availability(),
+                context_types: &types,
+            },
+        );
+        let problems: Vec<ExpressionProblemKind> = analysis
+            .problems
+            .into_iter()
+            .map(|problem| problem.kind)
+            .collect();
+        (analysis.value_type, problems)
+    };
+    let filtered_strings = (ValueType::filtered_array_of(ValueType::String), vec![]);
+    assert_eq!(analyzed("needs.*.result"), filtered_strings);
+    assert_eq!(analyzed("needs.*['result']"), filtered_strings);
+    assert_eq!(analyzed("needs.*['RESULT']"), filtered_strings);
+    assert_eq!(analyzed("needs.*.outputs['name']"), filtered_strings);
+    assert_eq!(
+        analyzed("join(needs.*['result'], ',')"),
+        analyzed("join(needs.*.result, ',')")
+    );
+    assert_eq!(analyzed("join(needs.*['result'], ',')").1, []);
+    assert_eq!(analyzed("needs.*['missing']"), analyzed("needs.*.missing"));
+    assert_ne!(analyzed("needs.*['missing']").1, []);
+    assert_eq!(
+        analyzed("needs.*[matrix.texts[0]]"),
+        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    );
+    assert_eq!(
+        analyzed("matrix.rows.*[0]"),
+        (ValueType::filtered_array_of(ValueType::Number), vec![])
+    );
+    assert_eq!(
+        analyzed("matrix.texts.*['length']"),
+        analyzed("matrix.texts.*.length")
+    );
+    assert_ne!(analyzed("matrix.texts.*['length']").1, []);
+    assert_eq!(
+        analyzed("matrix.texts.*[0]"),
+        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    );
+}

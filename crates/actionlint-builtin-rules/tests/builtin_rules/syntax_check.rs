@@ -164,3 +164,52 @@ fn anchor_problems_that_github_accepts_are_still_reported() {
     assert!(codes.contains(&"duplicate-anchor"), "{findings:#?}");
     assert!(codes.contains(&"unused-anchor"), "{findings:#?}");
 }
+
+#[test]
+fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_action_manifest() {
+    let body = "on: push\npermissions: {}\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+    let later_documents = |findings: Vec<Finding>| {
+        findings
+            .into_iter()
+            .filter(|finding| finding.code.ends_with("-yaml-document"))
+            .map(|finding| (finding.code, finding.text))
+            .collect::<Vec<_>>()
+    };
+    let ignored = |text: &str| ("ignored-yaml-document".to_owned(), text.to_owned());
+    for source in [
+        body.to_owned(),
+        format!("---\n{body}"),
+        format!("{body}...\n"),
+    ] {
+        assert_eq!(
+            later_documents(workflow_findings(&source, RULE)),
+            [],
+            "{source}"
+        );
+    }
+    let findings = workflow_findings(&format!("{body}---\nfoo: bar\n"), RULE);
+    assert_eq!(
+        findings[0].message,
+        "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file"
+    );
+    assert_eq!(later_documents(findings), [ignored("---")]);
+    assert_eq!(
+        later_documents(workflow_findings(
+            &format!("{body}---\nfoo: bar\n---\n...\nbaz: 1\n"),
+            RULE
+        )),
+        [ignored("---"), ignored("---"), ignored("")]
+    );
+    let findings = manifest_findings(
+        "name: n\ndescription: d\nruns:\n  using: composite\n  steps: []\n---\nname: other\n",
+        RULE,
+    );
+    assert_eq!(
+        texts(&findings),
+        [("action.yml", "additional-yaml-document", "---")]
+    );
+    assert_eq!(
+        findings[0].message,
+        "another YAML document starts here, and the runner rejects an action manifest with more than one document; remove this document or move it to its own file"
+    );
+}

@@ -265,6 +265,7 @@ fn analyze_snapshot(
             platform_cache_directory: environment.platform_cache_directory.clone(),
             remote_files: environment.remote_files,
             plugins: environment.plugins,
+            repository_file_scope: environment.repository_file_scope,
         };
         check_paths_with_configuration(&environment, &snapshot.paths, settings).map(|projects| {
             published_analysis(&projects, &|path| uri_of(&snapshot.open_documents, path))

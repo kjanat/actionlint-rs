@@ -5,6 +5,7 @@ use actionlint_expression_semantics::{
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
+use crate::context_availability::site_description;
 use crate::expression_rule_support::{analyzed_problems, source_span};
 
 pub struct ExpressionType;
@@ -181,20 +182,23 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             | ValueType::Null
             | ValueType::Array(_)
             | ValueType::Object(_),
-        ) => format!(
-            "{} needs a number, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value",
-            if subject.site == ExpressionSite::JobCancelTimeoutMinutes {
-                "cancel-timeout-minutes"
-            } else {
-                "timeout-minutes"
-            }
-        ),
+        ) => filled_field_message(subject.site, "a number", found),
+        (
+            FilledValueDefinition::Boolean,
+            ValueType::String
+            | ValueType::Number
+            | ValueType::Null
+            | ValueType::Array(_)
+            | ValueType::Object(_),
+        ) => filled_field_message(subject.site, "a boolean", found),
         (
             FilledValueDefinition::MappingOfStrings,
-            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
-        ) => format!(
-            "env needs a mapping, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
-        ),
+            ValueType::String
+            | ValueType::Boolean
+            | ValueType::Number
+            | ValueType::Null
+            | ValueType::Array(_),
+        ) => filled_field_message(subject.site, "a mapping", found),
         (
             FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault,
             ValueType::String,
@@ -215,6 +219,7 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         (
             FilledValueDefinition::UncheckedValue
             | FilledValueDefinition::Number
+            | FilledValueDefinition::Boolean
             | FilledValueDefinition::MappingOfStrings
             | FilledValueDefinition::BooleanInputDefault
             | FilledValueDefinition::NumberInputDefault,
@@ -226,6 +231,14 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
         subject.expression.delimited_span,
         message,
     );
+}
+
+fn filled_field_message(site: ExpressionSite, needed: &str, found: &ValueType) -> String {
+    let path = site_description(site);
+    let field = path.rsplit('.').next().unwrap_or(path);
+    format!(
+        "{field} needs {needed}, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
+    )
 }
 
 // GitHub failed the calling run for a boolean input whose default expression yields a string in run 48098935433.

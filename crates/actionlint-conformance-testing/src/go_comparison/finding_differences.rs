@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint_suppression_policy::go_rule_correspondence;
+use actionlint_suppression_policy::{CorrespondingCheck, go_rule_correspondence};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -11,6 +11,12 @@ pub struct FindingPosition {
     pub line: u32,
     pub column: u32,
     pub rule: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CodedFindingPosition {
+    pub position: FindingPosition,
+    pub code: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -67,21 +73,40 @@ pub fn positions_missing_from(
     missing
 }
 
-fn reports_the_go_rule(go: &FindingPosition, rust: &FindingPosition) -> bool {
-    go.file == rust.file
-        && go.line == rust.line
-        && go.column == rust.column
+fn reports_the_go_rule(go: &FindingPosition, rust: &CodedFindingPosition) -> bool {
+    let position = &rust.position;
+    go.file == position.file
+        && go.line == position.line
+        && go.column == position.column
         && go_rule_correspondence(&go.rule).is_some_and(|correspondence| {
-            correspondence
-                .checks
-                .iter()
-                .any(|check| check.rule() == rust.rule)
+            correspondence.checks.iter().any(|check| match check {
+                CorrespondingCheck::WholeRule { rule } => *rule == position.rule,
+                CorrespondingCheck::OneCode { rule, code } => {
+                    *rule == position.rule && *code == rust.code
+                }
+            })
         })
 }
 
-pub fn finding_differences(go: &[FindingPosition], rust: &[FindingPosition]) -> FindingDifferences {
-    let mut only_go = positions_missing_from(go, rust);
-    let mut only_rust = positions_missing_from(rust, go);
+pub fn finding_differences(
+    go: &[FindingPosition],
+    rust: &[CodedFindingPosition],
+) -> FindingDifferences {
+    let rust_positions: Vec<FindingPosition> =
+        rust.iter().map(|coded| coded.position.clone()).collect();
+    let mut only_go = positions_missing_from(go, &rust_positions);
+    let mut unmatched_go = counted(go);
+    let mut only_rust: Vec<&CodedFindingPosition> = rust
+        .iter()
+        .filter(|coded| match unmatched_go.get_mut(&coded.position) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => true,
+        })
+        .collect();
+    only_rust.sort();
     only_go.retain(|go_position| {
         match only_rust
             .iter()
@@ -94,5 +119,11 @@ pub fn finding_differences(go: &[FindingPosition], rust: &[FindingPosition]) -> 
             None => true,
         }
     });
-    FindingDifferences { only_go, only_rust }
+    FindingDifferences {
+        only_go,
+        only_rust: only_rust
+            .into_iter()
+            .map(|coded| coded.position.clone())
+            .collect(),
+    }
 }

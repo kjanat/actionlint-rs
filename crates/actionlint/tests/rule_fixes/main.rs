@@ -1,3 +1,4 @@
+use actionlint::RepositoryFileScope;
 use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::FixApplicability;
@@ -50,6 +51,7 @@ fn check(path: &str, text: &str) -> CheckedProject {
             plugins: PluginSupport::RunComponents {
                 limits: PluginLimits::default(),
             },
+            repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],
         &CommandLineSettings::default(),

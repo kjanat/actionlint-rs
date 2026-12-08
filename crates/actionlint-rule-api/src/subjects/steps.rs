@@ -4,9 +4,7 @@ use actionlint_workflow_model::{
 };
 
 use crate::subject::{NotACallSite, Occurrence, Subject};
-use crate::subjects::step_context::{
-    PrecedingSteps, StepSettings, preceding_steps, step_scope, step_settings,
-};
+use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 
 pub struct Step;
 
@@ -32,12 +30,17 @@ impl Subject for Step {
         facts
             .step_sites()
             .into_iter()
-            .map(|site| Occurrence {
-                view: site.step,
-                scope: step_scope(&site),
-                inherited: step_settings(facts, &site),
-                preceding: preceding_steps(facts, &site),
-                callee: NotACallSite,
+            .flat_map(|site| {
+                step_invocations(facts, &site)
+                    .into_iter()
+                    .map(move |invocation| Occurrence {
+                        view: site.step,
+                        scope: step_scope(&site),
+                        inherited: invocation.settings,
+                        preceding: invocation.preceding,
+                        callee: NotACallSite,
+                        called_through: invocation.called_through,
+                    })
             })
             .collect()
     }
@@ -54,26 +57,29 @@ impl Subject for RunScript {
         "the script of each run: step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
-            .step_sites()
-            .into_iter()
-            .filter_map(|site| {
-                let StepExecution::RunScript(run) = &site.step.execution else {
-                    return None;
-                };
-                let script = run.script_text.as_ref()?;
-                Some(Occurrence {
+        let mut occurrences = Vec::new();
+        for site in facts.step_sites() {
+            let StepExecution::RunScript(run) = &site.step.execution else {
+                continue;
+            };
+            let Some(script) = run.script_text.as_ref() else {
+                continue;
+            };
+            for invocation in step_invocations(facts, &site) {
+                occurrences.push(Occurrence {
                     view: RunScriptView {
                         step: site.step,
                         run,
                         script,
                     },
                     scope: step_scope(&site),
-                    inherited: step_settings(facts, &site),
-                    preceding: preceding_steps(facts, &site),
+                    inherited: invocation.settings,
+                    preceding: invocation.preceding,
                     callee: NotACallSite,
-                })
-            })
-            .collect()
+                    called_through: invocation.called_through,
+                });
+            }
+        }
+        occurrences
     }
 }

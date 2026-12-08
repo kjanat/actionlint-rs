@@ -191,7 +191,7 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
             .into_iter()
             .find(|site| site.specification.text.value == uses)
             .unwrap()
-            .location;
+            .id;
         builder
             .resolve_uses(location, UsesResolution::Action(action))
             .unwrap();
@@ -211,7 +211,7 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
         .into_iter()
         .find(|site| site.specification.text.value == "docker://alpine")
         .unwrap()
-        .location;
+        .id;
     builder
         .resolve_uses(docker_location, UsesResolution::Action(docker))
         .unwrap();
@@ -224,7 +224,7 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
                 && site.specification.text.value == "./.github/workflows/called.yml"
         })
         .unwrap()
-        .location;
+        .id;
     builder
         .resolve_uses(call_location, UsesResolution::ReusableWorkflow(called))
         .unwrap();

@@ -3,17 +3,25 @@ use std::path::{Path, PathBuf};
 use actionlint::{
     CheckEnvironment, CheckError, CheckedProject, CommandLineSettings, ConfigurationChoice,
     InMemoryFileSystem, JsonReport, NetworkAccess, ProjectAnalysis, RemoteFileCachePolicy,
-    check_paths_with_configuration, json_report,
+    RepositoryFileScope, check_paths_with_configuration, json_report,
 };
 use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileContent,
-    RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    CommittedFileLocation, GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+    RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
 };
 
 use super::finding_differences::FindingPosition;
-use super::recorded_go_findings::{ComparisonInputIdentifier, InputTexts};
+use super::recorded_go_findings::{
+    ComparisonInputIdentifier, InputTexts, RecordedGoFindingsError, RecordedGoInput,
+};
 
 pub const RUST_CONFIGURATION_FILE_NAME: &str = "actionlint.yaml";
+const GIT_ENTRY_NAME: &str = ".git";
+const PROJECT_FIXTURES_DIRECTORY: &str = "/testdata/projects/";
+const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
+    ["/testdata/ok", "/testdata/examples", "/testdata/err"];
+const GITHUB_DIRECTORY_NAME: &str = ".github";
 pub const RUST_CONFIGURATION_DISABLING_SHELLCHECK: &str =
     "lint:\n  rules:\n    disable: [shellcheck]\n";
 const CACHE_DIRECTORY: &str = "cache";
@@ -53,9 +61,16 @@ impl GitRepository for WorkingTreeOutsideGit {
 struct OfflineWithEmptyCache;
 
 impl RemoteRepositoryFiles for OfflineWithEmptyCache {
+    fn resolve_revision(
+        &self,
+        _revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    }
+
     fn fetch_file(
         &self,
-        _location: &RemoteFileLocation,
+        _location: &CommittedFileLocation,
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
         Err(RemoteRetrievalFailure::NotCachedWhileOffline)
     }
@@ -78,26 +93,131 @@ pub fn rust_configuration_text(input_configuration: Option<&str>) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RustFinding {
     pub position: FindingPosition,
+    pub code: String,
     pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoTestProjectFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoTestProject {
+    RepositoryDirectory {
+        directory: String,
+        files: Vec<GoTestProjectFile>,
+    },
+    InputAlone,
+}
+
+// The Go fixture tests load testdata/{ok,examples,err} and testdata/projects/<name> as project directories at upstream/actionlint/internal/development/tests/integration/workflow/fixtures_test.go:105, :210 and :320.
+fn go_test_project_directory(
+    input: &ComparisonInputIdentifier,
+) -> Option<(String, Option<&'static str>)> {
+    let id = input.as_str();
+    if let Some((before, after)) = id.split_once(PROJECT_FIXTURES_DIRECTORY) {
+        let (name, _) = after.split_once('/')?;
+        return Some((format!("{before}{PROJECT_FIXTURES_DIRECTORY}{name}"), None));
+    }
+    let (directory, _) = id.rsplit_once('/')?;
+    SINGLE_FILE_FIXTURE_DIRECTORIES
+        .iter()
+        .any(|fixtures| directory.ends_with(fixtures))
+        .then(|| (directory.to_owned(), Some(GITHUB_DIRECTORY_NAME)))
+}
+
+pub fn go_test_project(
+    repository_root: &Path,
+    input: &RecordedGoInput,
+) -> Result<GoTestProject, RecordedGoFindingsError> {
+    let Some((directory, subdirectory)) = go_test_project_directory(&input.id) else {
+        return Ok(GoTestProject::InputAlone);
+    };
+    let Some(checkout) = input.source.strip_suffix(input.id.as_str()) else {
+        return Ok(GoTestProject::InputAlone);
+    };
+    let project_directory = repository_root.join(checkout).join(&directory);
+    let mut files = Vec::new();
+    let mut pending = vec![match subdirectory {
+        Some(subdirectory) => project_directory.join(subdirectory),
+        None => project_directory.clone(),
+    }];
+    while let Some(next) = pending.pop() {
+        let entries = std::fs::read_dir(&next).and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.path()))
+                .collect::<Result<Vec<PathBuf>, _>>()
+        });
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(RecordedGoFindingsError::UnreadableFile {
+                    path: next,
+                    error_kind: error.kind(),
+                });
+            }
+        };
+        for path in entries {
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).map_err(|error| {
+                RecordedGoFindingsError::UnreadableFile {
+                    path: path.clone(),
+                    error_kind: error.kind(),
+                }
+            })?;
+            let relative = path
+                .strip_prefix(&project_directory)
+                .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            files.push(GoTestProjectFile {
+                path: relative,
+                text,
+            });
+        }
+    }
+    files.sort_by(|left, right| left.path.cmp(&right.path));
+    Ok(GoTestProject::RepositoryDirectory { directory, files })
 }
 
 pub fn observe_rust_findings(
     input: &ComparisonInputIdentifier,
     texts: &InputTexts,
+    project: &GoTestProject,
 ) -> Result<Vec<RustFinding>, RustFindingsError> {
     let input_file_name = input.input_file_name();
-    let file_system = InMemoryFileSystem::new()
+    let mut file_system = InMemoryFileSystem::new()
         .with_file(&input_file_name, texts.source.clone())
         .with_file(
             RUST_CONFIGURATION_FILE_NAME,
             rust_configuration_text(texts.configuration.as_deref()),
         );
+    let repository_file_scope = match project {
+        GoTestProject::RepositoryDirectory { directory, files } => {
+            let root = ComparisonInputIdentifier::new(directory.clone()).input_file_name();
+            file_system = file_system.with_file(&format!("{root}/{GIT_ENTRY_NAME}"), "");
+            for file in files {
+                let path = format!("{root}/{}", file.path);
+                if path != input_file_name {
+                    file_system = file_system.with_file(&path, file.text.clone());
+                }
+            }
+            RepositoryFileScope::WholeRepository
+        }
+        GoTestProject::InputAlone => RepositoryFileScope::SuppliedFilesOnly,
+    };
     let environment = CheckEnvironment {
         file_system: &file_system,
         git: &WorkingTreeOutsideGit,
         platform_cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         remote_files: &offline_with_empty_cache,
         plugins: actionlint::PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        repository_file_scope,
     };
     let command_line = CommandLineSettings {
         configuration: ConfigurationChoice::UseFile(PathBuf::from(RUST_CONFIGURATION_FILE_NAME)),
@@ -115,7 +235,22 @@ pub fn observe_rust_findings(
         error,
     })?;
     let analyses: Vec<ProjectAnalysis<'_>> = checked.iter().map(CheckedProject::view).collect();
-    rust_findings_of_report(input, json_report(&analyses))
+    let mut findings = rust_findings_of_report(input, json_report(&analyses))?;
+    // The Go findings come from the input alone on standard input, per go_arguments in go_findings.json.
+    if let GoTestProject::RepositoryDirectory { directory, .. } = project {
+        let other_project_files = format!(
+            "{}/",
+            ComparisonInputIdentifier::new(directory.clone()).input_file_name()
+        );
+        findings.retain(|finding| {
+            !finding
+                .position
+                .file
+                .as_ref()
+                .is_some_and(|file| file.starts_with(&other_project_files))
+        });
+    }
+    Ok(findings)
 }
 
 pub fn rust_findings_of_report(
@@ -149,6 +284,7 @@ pub fn rust_findings_of_report(
                     column: start.column,
                     rule: diagnostic.rule,
                 },
+                code: diagnostic.code,
                 message: diagnostic.message,
             })
         })

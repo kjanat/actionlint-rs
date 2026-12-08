@@ -13,7 +13,8 @@ use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
-    GithubAcceptance, LoweringProblem, LoweringProblemKind, lower_action_manifest, lower_workflow,
+    AdditionalYamlDocuments, GithubAcceptance, LoweringProblem, LoweringProblemKind,
+    lower_action_manifest, lower_workflow,
 };
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
@@ -427,6 +428,12 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
             rejecting("container-image-neither-dockerfile-nor-registry")
         }
         LoweringProblemKind::NoYamlDocument => rejecting("no-yaml-document"),
+        LoweringProblemKind::AdditionalYamlDocument {
+            handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
+        } => None,
+        LoweringProblemKind::AdditionalYamlDocument {
+            handling: AdditionalYamlDocuments::RejectTheFile,
+        } => rejecting("additional-yaml-document"),
         LoweringProblemKind::UnknownEvent { .. } => rejecting("unknown-event"),
         LoweringProblemKind::DialectViolation { .. } => rejecting("dialect-violation"),
     }
@@ -441,10 +448,17 @@ fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<Rejecti
             rejecting_yaml_syntax_problem(input_kind, &problem.kind, problem.span)
         })
         .collect();
-    let lower: fn(&TemplateDocument<'_>) -> Vec<LoweringProblem> = match input_kind {
+    let (document_kind, lower): (
+        DocumentKind,
+        fn(&TemplateDocument<'_>) -> Vec<LoweringProblem>,
+    ) = match input_kind {
         InputKind::YamlStream => return problems,
-        InputKind::Workflow => |template| lower_workflow(template).problems,
-        InputKind::ActionManifest => |template| lower_action_manifest(template).problems,
+        InputKind::Workflow => (DocumentKind::Workflow, |template| {
+            lower_workflow(template).problems
+        }),
+        InputKind::ActionManifest => (DocumentKind::ActionManifest, |template| {
+            lower_action_manifest(template).problems
+        }),
     };
     let Some(document) = stream.documents.first() else {
         let missing = LoweringProblem::source_without_yaml_document();
@@ -461,6 +475,10 @@ fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<Rejecti
     problems.extend(
         lower(&template)
             .iter()
+            .chain(&LoweringProblem::additional_yaml_documents(
+                &stream,
+                document_kind,
+            ))
             .filter_map(|problem| rejecting_lowering_problem(&problem.kind, problem.span)),
     );
     problems

@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, DocumentId, Project, UsesLocation, UsesResolution,
+    UsesSiteId,
 };
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
@@ -106,10 +107,10 @@ fn nested_pre_hook(
         return None;
     };
     let uses = uses_step.uses.as_ref()?;
-    let resolution = project.uses_resolution(UsesLocation {
+    let resolution = project.uses_resolution(UsesSiteId::step(UsesLocation {
         document,
         span: uses.text.span,
-    })?;
+    }))?;
     let UsesResolution::Action(nested) = resolution else {
         return None;
     };

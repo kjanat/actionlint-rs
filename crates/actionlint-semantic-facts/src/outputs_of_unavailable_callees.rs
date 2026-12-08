@@ -83,6 +83,6 @@ pub fn unavailable_references_behind_output_reads<'project>(
     project
         .unavailable_references()
         .iter()
-        .filter(|unavailable| locations.contains(&unavailable.location))
+        .filter(|unavailable| locations.contains(&unavailable.site.location))
         .collect()
 }

@@ -50,6 +50,7 @@ impl Subject for ShellSelection {
                     inherited: RunnerKnowledge::UNDETERMINED,
                     preceding: NothingPrecedes,
                     callee: NotACallSite,
+                    called_through: Vec::new(),
                 });
             }
             for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
@@ -70,6 +71,7 @@ impl Subject for ShellSelection {
                         inherited: runner_knowledge_of_job(job),
                         preceding: NothingPrecedes,
                         callee: NotACallSite,
+                        called_through: Vec::new(),
                     });
                 }
             }
@@ -81,16 +83,19 @@ impl Subject for ShellSelection {
             let Some(selection) = &run.shell else {
                 continue;
             };
-            occurrences.push(Occurrence {
-                view: ShellSelectionView {
-                    selection,
-                    site: ShellSelectionSite::RunStep { step: site.step },
-                },
-                scope: step_scope(&site),
-                inherited: facts.runner_of_steps(site.document, site.owner),
-                preceding: NothingPrecedes,
-                callee: NotACallSite,
-            });
+            for invocation in facts.step_sequence_invocations(site.document, site.owner) {
+                occurrences.push(Occurrence {
+                    view: ShellSelectionView {
+                        selection,
+                        site: ShellSelectionSite::RunStep { step: site.step },
+                    },
+                    scope: step_scope(&site),
+                    inherited: invocation.runner,
+                    preceding: NothingPrecedes,
+                    callee: NotACallSite,
+                    called_through: invocation.called_through,
+                });
+            }
         }
         occurrences.sort_by_key(|occurrence: &Occurrence<'project, Self>| {
             (

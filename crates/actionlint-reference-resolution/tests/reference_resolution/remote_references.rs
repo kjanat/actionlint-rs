@@ -73,8 +73,8 @@ fn outcomes(project: &Project) -> Vec<(String, Outcome)> {
             let unavailable = project
                 .unavailable_references()
                 .iter()
-                .find(|unavailable| unavailable.location == site.location);
-            let outcome = match (project.uses_resolution(site.location), unavailable) {
+                .find(|unavailable| unavailable.site == site.id);
+            let outcome = match (project.uses_resolution(site.id), unavailable) {
                 (Some(UsesResolution::Action(action)), _) => {
                     let action = project.action(action).unwrap();
                     match (&action.identity, &action.declaration) {
@@ -119,6 +119,9 @@ fn outcomes(project: &Project) -> Vec<(String, Outcome)> {
                 ),
                 (Some(UsesResolution::DependsOnCallerCheckout), _) => {
                     Outcome::DependsOnCallerCheckout
+                }
+                (Some(UsesResolution::LocalWorkflowFileMissing), _) => {
+                    panic!("a remote reference never names a local workflow file")
                 }
                 (None, Some(unavailable)) => {
                     assert_eq!(unavailable.reference, site.specification.text.value);
@@ -166,10 +169,7 @@ fn a_step_resolves_an_action_manifest_from_the_remote_repository() {
     assert_eq!(remote.fetches(), [action_yml]);
     let manifest = &project.documents()[1];
     assert_eq!(manifest.origin(), DocumentOrigin::RemoteRepositoryFile);
-    assert!(matches!(
-        manifest.role(),
-        DocumentRole::ActionReferencedByUses { .. }
-    ));
+    assert_eq!(manifest.role(), DocumentRole::ActionReferencedByUses);
     assert!(manifest.action_manifest().is_some());
     assert_eq!(project.documents()[0].origin(), DocumentOrigin::ProjectFile);
 }
@@ -255,7 +255,7 @@ fn a_local_directory_with_a_lowercase_dockerfile_is_an_action() {
     )
     .unwrap();
     let site = project.uses_sites()[0];
-    let Some(UsesResolution::Action(action)) = project.uses_resolution(site.location) else {
+    let Some(UsesResolution::Action(action)) = project.uses_resolution(site.id) else {
         panic!("./lower resolves to an action");
     };
     let ActionDeclaration::DockerfileWithoutManifest { dockerfile } =
@@ -289,10 +289,10 @@ fn a_job_resolves_a_reusable_workflow_from_the_remote_repository() {
     );
     assert_eq!(remote.fetches(), [workflow_file]);
     let workflow = &project.documents()[1];
-    assert!(matches!(
+    assert_eq!(
         workflow.role(),
-        DocumentRole::ReusableWorkflowReferencedByUses { .. }
-    ));
+        DocumentRole::ReusableWorkflowReferencedByUses
+    );
     assert_eq!(workflow.origin(), DocumentOrigin::RemoteRepositoryFile);
     assert!(workflow.workflow().is_some());
 }
@@ -318,18 +318,21 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
         ]
     );
     assert_eq!(
-        remote.fetches(),
+        remote.resolutions(),
         [
-            location("octo", "missing", "v1", "action.yml"),
-            location("octo", "missing", "v1", "action.yaml"),
-            location("octo", "missing", "v1", "Dockerfile"),
-            location("octo", "missing", "v1", "dockerfile"),
-            location("octo", "act", "v9", "action.yml"),
-            location("octo", "act", "v9", "action.yaml"),
-            location("octo", "act", "v9", "Dockerfile"),
-            location("octo", "act", "v9", "dockerfile"),
-            location("octo", "act", "v1", ".github/workflows/missing.yml"),
+            location("octo", "missing", "v1", "").revision,
+            location("octo", "act", "v9", "").revision,
+            location("octo", "act", "v1", "").revision,
         ]
+    );
+    assert_eq!(
+        remote.fetches(),
+        [location(
+            "octo",
+            "act",
+            "v1",
+            ".github/workflows/missing.yml"
+        )]
     );
 }
 
@@ -405,8 +408,8 @@ fn container_images_unresolvable_repositories_and_other_hosts_are_never_fetched(
         ]
     );
     assert_eq!(remote.fetches(), []);
-    let first = project.uses_sites()[0].location;
-    let second = project.uses_sites()[1].location;
+    let first = project.uses_sites()[0].id;
+    let second = project.uses_sites()[1].id;
     assert_eq!(
         project.uses_resolution(first),
         project.uses_resolution(second)
@@ -489,4 +492,14 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
         .filter(|fetched| *fetched == location("octo", "suite", "v3", "action.yml"))
         .count();
     assert_eq!(fetched_suite, 1);
+    let mut resolved_revisions = remote.resolutions();
+    resolved_revisions.sort();
+    assert_eq!(
+        resolved_revisions,
+        [
+            location("octo", "act", "v1", "").revision,
+            location("octo", "flows", "v1", "").revision,
+            location("octo", "suite", "v3", "").revision,
+        ]
+    );
 }

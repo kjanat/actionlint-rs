@@ -259,11 +259,58 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
         )]
     );
     assert_eq!(
-        call("./.github/workflows/nested/build.yml")[0].code,
-        "reusable-workflow-outside-workflows-directory"
+        call("owner/repo/workflows/build.yml@v1")[0].message,
+        "reusable workflow \"owner/repo/workflows/build.yml@v1\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
     );
     assert_eq!(call("owner/repo/.github/workflows/build.yaml@v1"), []);
-    assert_eq!(call("./.github/workflows/build.yml"), []);
+}
+
+#[test]
+fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
+    let call = |uses: &str| {
+        workflow_findings(
+            &format!("on: push\njobs:\n  call:\n    uses: {uses}\n"),
+            "reusable-workflow-path",
+        )
+        .into_iter()
+        .map(|finding| (finding.code, finding.message))
+        .collect::<Vec<_>>()
+    };
+    let outside = |uses: &str| {
+        vec![(
+            "reusable-workflow-outside-workflows-directory".to_owned(),
+            format!(
+                "reusable workflow \"{uses}\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows; GitHub reads any other path as a remote reference and rejects the file with \"invalid value workflow reference: no version specified\""
+            ),
+        )]
+    };
+    let nested = |uses: &str| {
+        vec![(
+            "reusable-workflow-outside-workflows-directory".to_owned(),
+            format!(
+                "reusable workflow \"{uses}\" lies in a subdirectory of .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows; move the file up to .github/workflows"
+            ),
+        )]
+    };
+    let outside_dot = "./crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml";
+    let outside_dollar = "$/crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml";
+    let cases = [
+        ("$/.github/workflows/probe-control-callee.yml", vec![]),
+        ("./.github/workflows/probe-inner.yml", vec![]),
+        (outside_dot, outside(outside_dot)),
+        (outside_dollar, outside(outside_dollar)),
+        (
+            "./.github/workflows/nested/probe-nested-callee.yml",
+            nested("./.github/workflows/nested/probe-nested-callee.yml"),
+        ),
+        (
+            "$/.github/workflows/nested/probe-nested-callee.yml",
+            nested("$/.github/workflows/nested/probe-nested-callee.yml"),
+        ),
+    ];
+    for (uses, expected) in cases {
+        assert_eq!(call(uses), expected, "{uses}");
+    }
 }
 
 #[test]

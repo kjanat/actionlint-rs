@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use actionlint_host_interfaces::{
-    InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRevision, SystemClock,
+    CommittedFileLocation, InMemoryRemoteRepositoryFiles, RemoteCommit, RemoteFileContent,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+    RemoteRevision, RevisionResolution, SystemClock,
 };
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
@@ -516,8 +517,18 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
             named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
         },
     );
+    let Ok(RevisionResolution::Commit(commit)) = warming.resolve_revision(&checkout.revision)
+    else {
+        panic!("actions/checkout@v4 resolves to a commit");
+    };
     assert!(matches!(
-        warming.fetch_file(&checkout),
+        warming.fetch_file(&CommittedFileLocation {
+            commit: RemoteCommit {
+                repository: checkout.revision.repository.clone(),
+                commit,
+            },
+            path: checkout.path.clone(),
+        }),
         Ok(RemoteFileContent::Found(_))
     ));
     let output = invoke(

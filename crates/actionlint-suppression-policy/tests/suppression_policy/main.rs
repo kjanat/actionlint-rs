@@ -741,12 +741,12 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_call
     let sites: Vec<_> = builder
         .uses_sites()
         .into_iter()
-        .map(|site| (site.location, site.specification.text.value.clone()))
+        .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
     for (location, reference) in sites.into_iter().take(2) {
         builder
             .record_unavailable_reference(UnavailableReference {
-                location,
+                site: location,
                 reference,
                 reason: ReferenceUnavailability::NotCachedWhileOffline,
             })

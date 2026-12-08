@@ -1,6 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use actionlint::diagnostic::Blocking;
 use actionlint::{
     AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, check_paths, check_verdict,
@@ -473,7 +474,30 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
                 "input-not-declared-by-action".to_owned(),
                 "input \"keys\" is not declared by action \"actions/cache@v6\"; it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned()
             ),
+            (
+                "unknown-script-value".to_owned(),
+                "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through an environment variable and read the variable as data. Quotes around ${{ }} do not help: the runner substitutes the value before the shell reads the quotes".to_owned()
+            ),
         ]
+    );
+    let in_dependency: Vec<(String, Blocking)> = from_cache[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            from_cache[0]
+                .project
+                .source(diagnostic.origin().source)
+                .is_some_and(|source| source.name().starts_with("github.com/"))
+        })
+        .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
+        .collect();
+    assert_eq!(
+        in_dependency,
+        [(
+            "unknown-script-value".to_owned(),
+            Blocking::ReportedWithoutBlocking
+        )]
     );
     std::fs::remove_dir_all(&cache_directory).unwrap();
 }

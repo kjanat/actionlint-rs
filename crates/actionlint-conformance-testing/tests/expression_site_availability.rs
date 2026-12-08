@@ -51,6 +51,8 @@ fn schema_location(site: ExpressionSite) -> (SchemaDocument, &'static str) {
         ExpressionSite::JobStepWorkingDirectory => (Workflow, "jobs.*.steps.*.working-directory"),
         ExpressionSite::JobStepEnvironmentVariables => (Workflow, "jobs.*.steps.*.env.*"),
         ExpressionSite::JobStepInputs => (Workflow, "jobs.*.steps.*.with.*"),
+        ExpressionSite::JobStepWaitTargets => (Workflow, "jobs.*.steps.*.wait"),
+        ExpressionSite::JobStepCancelTarget => (Workflow, "jobs.*.steps.*.cancel"),
         ExpressionSite::ActionInputDefault => (ActionManifest, "inputs.*.default"),
         ExpressionSite::ActionOutputValue => (ActionManifest, "outputs.*.value"),
         ExpressionSite::ContainerActionArgument => (ActionManifest, "runs.args.*"),
@@ -124,42 +126,77 @@ fn schema_names(contexts: &BTreeSet<AllowedContext>) -> BTreeSet<AvailableName> 
         .collect()
 }
 
+// The schema gives these positions no context, and GitHub loaded `wait: ${{ github.run_id }}` in run 48074542905 and `cancel: ${{ github.run_id }}` in run 48080443480.
+const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSite; 2] = [
+    ExpressionSite::JobStepWaitTargets,
+    ExpressionSite::JobStepCancelTarget,
+];
+
+fn schema_availability(
+    workflow: &GithubTemplateSchema,
+    action_manifest: &GithubTemplateSchema,
+    site: ExpressionSite,
+) -> BTreeSet<AvailableName> {
+    let (document, path) = schema_location(site);
+    let (schema, root) = match document {
+        SchemaDocument::Workflow => (workflow, WORKFLOW_ROOT_DEFINITION_NAME),
+        SchemaDocument::ActionManifest => (action_manifest, ACTION_MANIFEST_ROOT_DEFINITION_NAME),
+    };
+    let reached = schema
+        .reach_definitions(
+            &DefinitionName::new(root),
+            &SchemaPath::parse(path).unwrap(),
+        )
+        .unwrap();
+    let distinct: BTreeSet<BTreeSet<AvailableName>> = reached
+        .iter()
+        .map(|definition| schema_names(&definition.inherited_allowed_contexts))
+        .collect();
+    let distinct: Vec<BTreeSet<AvailableName>> = distinct.into_iter().collect();
+    let [schema_availability] = distinct.as_slice() else {
+        panic!("{site:?} at {path} reaches definitions that disagree or none: {reached:?}");
+    };
+    schema_availability.clone()
+}
+
 #[test]
 fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position() {
     let workflow = GithubTemplateSchema::workflow().unwrap();
     let action_manifest = GithubTemplateSchema::action_manifest().unwrap();
     let mut mismatches = Vec::new();
-    for site in ExpressionSite::ALL {
-        let (document, path) = schema_location(site);
-        let (schema, root) = match document {
-            SchemaDocument::Workflow => (&workflow, WORKFLOW_ROOT_DEFINITION_NAME),
-            SchemaDocument::ActionManifest => {
-                (&action_manifest, ACTION_MANIFEST_ROOT_DEFINITION_NAME)
-            }
-        };
-        let reached = schema
-            .reach_definitions(
-                &DefinitionName::new(root),
-                &SchemaPath::parse(path).unwrap(),
-            )
-            .unwrap();
-        let distinct: BTreeSet<BTreeSet<AvailableName>> = reached
-            .iter()
-            .map(|definition| schema_names(&definition.inherited_allowed_contexts))
-            .collect();
-        let distinct: Vec<BTreeSet<AvailableName>> = distinct.into_iter().collect();
-        let [schema_availability] = distinct.as_slice() else {
-            panic!("{site:?} at {path} reaches definitions that disagree or none: {reached:?}");
-        };
+    for site in ExpressionSite::ALL
+        .into_iter()
+        .filter(|site| !SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(site))
+    {
+        let schema_availability = schema_availability(&workflow, &action_manifest, site);
         let table_availability = table_names(site.availability());
-        if *schema_availability != table_availability {
-            mismatches.push((site, path, schema_availability.clone(), table_availability));
+        if schema_availability != table_availability {
+            mismatches.push((site, schema_availability, table_availability));
         }
     }
     assert!(
         mismatches.is_empty(),
         "sites whose availability differs from the schema:\n{mismatches:#?}"
     );
+}
+
+#[test]
+fn wait_and_cancel_targets_take_the_step_contexts_where_github_loaded_an_expression_the_schema_forbids()
+ {
+    let workflow = GithubTemplateSchema::workflow().unwrap();
+    let action_manifest = GithubTemplateSchema::action_manifest().unwrap();
+    for site in SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS {
+        assert_eq!(
+            schema_availability(&workflow, &action_manifest, site),
+            BTreeSet::new(),
+            "{site:?}"
+        );
+        assert_eq!(
+            site.availability(),
+            ExpressionSite::JobStepContinueOnError.availability(),
+            "{site:?}"
+        );
+    }
 }
 
 #[test]

@@ -3,8 +3,8 @@ use actionlint_project_model::ProjectDocument;
 use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
-    DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance,
-    LoweringProblem, LoweringProblemKind, ValueDomain,
+    AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
+    FoundShape, GithubAcceptance, LoweringProblem, LoweringProblemKind, ValueDomain,
 };
 use actionlint_workflow_model::UnknownUsesReason;
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
@@ -41,6 +41,11 @@ pub const DISALLOWED_VALUE: RuleCode = error("disallowed-value");
 pub const INVALID_USES_REFERENCE: RuleCode = error("invalid-uses-reference");
 pub const INVALID_CONTAINER_IMAGE: RuleCode = error("invalid-container-image");
 pub const NO_YAML_DOCUMENT: RuleCode = error("no-yaml-document");
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = error("additional-yaml-document");
+pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode {
+    name: "ignored-yaml-document",
+    default_severity: Severity::Warning,
+};
 pub const UNKNOWN_EVENT: RuleCode = error("unknown-event");
 pub const FILE_DIALECT_VIOLATION: RuleCode = error("file-dialect-violation");
 pub const INVALID_TEMPLATE: RuleCode = error("invalid-template");
@@ -67,6 +72,8 @@ impl Rule for SyntaxCheck {
             &INVALID_USES_REFERENCE,
             &INVALID_CONTAINER_IMAGE,
             &NO_YAML_DOCUMENT,
+            &ADDITIONAL_YAML_DOCUMENT,
+            &IGNORED_YAML_DOCUMENT,
             &UNKNOWN_EVENT,
             &FILE_DIALECT_VIOLATION,
             &INVALID_TEMPLATE,
@@ -318,6 +325,18 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
             &NO_YAML_DOCUMENT,
             "the file holds no YAML document, and GitHub Actions rejects a file without one"
                 .to_owned(),
+        ),
+        LoweringProblemKind::AdditionalYamlDocument {
+            handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
+        } => (
+            &IGNORED_YAML_DOCUMENT,
+            "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file".to_owned(),
+        ),
+        LoweringProblemKind::AdditionalYamlDocument {
+            handling: AdditionalYamlDocuments::RejectTheFile,
+        } => (
+            &ADDITIONAL_YAML_DOCUMENT,
+            "another YAML document starts here, and the runner rejects an action manifest with more than one document; remove this document or move it to its own file".to_owned(),
         ),
         LoweringProblemKind::DialectViolation {
             violation,

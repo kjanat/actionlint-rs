@@ -10,6 +10,13 @@ pub enum Severity {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Blocking {
+    #[default]
+    BlocksTheCheck,
+    ReportedWithoutBlocking,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidIdentifier {
     pub kind: &'static str,
@@ -229,6 +236,7 @@ pub struct Diagnostic {
     origin: Location,
     reported_through: Vec<Location>,
     fixes: Vec<Fix>,
+    blocking: Blocking,
 }
 
 impl Diagnostic {
@@ -247,6 +255,7 @@ impl Diagnostic {
             origin,
             reported_through: Vec::new(),
             fixes: Vec::new(),
+            blocking: Blocking::BlocksTheCheck,
         }
     }
 
@@ -263,6 +272,15 @@ impl Diagnostic {
     pub fn with_severity(mut self, severity: Severity) -> Self {
         self.severity = severity;
         self
+    }
+
+    pub fn with_blocking(mut self, blocking: Blocking) -> Self {
+        self.blocking = blocking;
+        self
+    }
+
+    pub fn blocking(&self) -> Blocking {
+        self.blocking
     }
 
     pub fn rule(&self) -> &RuleId {
@@ -466,9 +484,13 @@ mod tests {
         assert_eq!(diagnostic.origin(), location(2, 10, 14));
         assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
         assert_eq!(diagnostic.fixes(), [fix]);
+        assert_eq!(diagnostic.blocking(), Blocking::BlocksTheCheck);
         let lowered = diagnostic.with_severity(Severity::Information);
         assert_eq!(lowered.severity(), Severity::Information);
         assert_eq!(lowered.message(), "input id starts with a digit");
+        let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
+        assert_eq!(reported.blocking(), Blocking::ReportedWithoutBlocking);
+        assert_eq!(reported.severity(), Severity::Information);
     }
 
     #[test]

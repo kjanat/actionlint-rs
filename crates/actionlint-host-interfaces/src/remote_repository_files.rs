@@ -48,6 +48,58 @@ impl fmt::Display for RemoteFileLocation {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CommitId(String);
+
+impl CommitId {
+    pub fn parse(text: &str) -> Option<Self> {
+        let full =
+            matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        full.then(|| Self(text.to_ascii_lowercase()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn numbered(number: usize) -> Self {
+        Self(format!("{number:040x}"))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RemoteCommit {
+    pub repository: RemoteRepository,
+    pub commit: CommitId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CommittedFileLocation {
+    pub commit: RemoteCommit,
+    pub path: String,
+}
+
+impl fmt::Display for CommittedFileLocation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let repository = &self.commit.repository;
+        write!(
+            formatter,
+            "{}/{}/{}/{}@{}",
+            repository.host.name(),
+            repository.owner,
+            repository.name,
+            self.path,
+            self.commit.commit.as_str()
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RevisionResolution {
+    Commit(CommitId),
+    RevisionNotFound,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteFileContent {
     Found(String),
@@ -61,6 +113,7 @@ pub enum RemoteRetrievalFailure {
     UnexpectedMediaType { media_type: Option<String> },
     ResponseExceedsLimit,
     TextIsNotUtf8,
+    AnswerIsNotACommitId,
     NotCachedWhileOffline,
     Cache { detail: String },
 }
@@ -85,6 +138,9 @@ impl fmt::Display for RemoteRetrievalFailure {
                 formatter.write_str("the file is larger than the size limit")
             }
             Self::TextIsNotUtf8 => formatter.write_str("the file is not UTF-8 text"),
+            Self::AnswerIsNotACommitId => {
+                formatter.write_str("the server answered with an invalid commit id")
+            }
             Self::NotCachedWhileOffline => {
                 formatter.write_str("the file is not in the cache and the check runs offline")
             }
@@ -96,8 +152,13 @@ impl fmt::Display for RemoteRetrievalFailure {
 impl Error for RemoteRetrievalFailure {}
 
 pub trait RemoteRepositoryFiles {
+    fn resolve_revision(
+        &self,
+        revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure>;
+
     fn fetch_file(
         &self,
-        location: &RemoteFileLocation,
+        location: &CommittedFileLocation,
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure>;
 }

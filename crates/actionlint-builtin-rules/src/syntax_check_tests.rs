@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
-    DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance,
-    LoweringProblem, LoweringProblemKind, ValueDomain,
+    AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
+    FoundShape, GithubAcceptance, LoweringProblem, LoweringProblemKind, ValueDomain,
 };
 use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
 use actionlint_yaml_syntax::{
@@ -274,6 +274,24 @@ fn key_and_shape_problems_have_messages() {
             owned(
                 "no-yaml-document",
                 "the file holds no YAML document, and GitHub Actions rejects a file without one",
+            ),
+        ),
+        (
+            LoweringProblemKind::AdditionalYamlDocument {
+                handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
+            },
+            owned(
+                "ignored-yaml-document",
+                "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file",
+            ),
+        ),
+        (
+            LoweringProblemKind::AdditionalYamlDocument {
+                handling: AdditionalYamlDocuments::RejectTheFile,
+            },
+            owned(
+                "additional-yaml-document",
+                "another YAML document starts here, and the runner rejects an action manifest with more than one document; remove this document or move it to its own file",
             ),
         ),
     ];

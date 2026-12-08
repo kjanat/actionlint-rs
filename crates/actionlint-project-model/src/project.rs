@@ -15,18 +15,19 @@ use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
-use crate::repository_files::{RepositoryFileMode, RepositoryPathPresence};
+use crate::repository_files::{RepositoryFileMode, RepositoryFileScope, RepositoryPathPresence};
 use crate::unavailable_references::UnavailableReference;
-use crate::uses_sites::{UsesLocation, UsesResolution, UsesSite, uses_sites_of};
+use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Project {
     documents: Vec<ProjectDocument>,
     other_sources: Vec<SourceText>,
     actions: Vec<Action>,
-    uses_resolutions: BTreeMap<UsesLocation, UsesResolution>,
+    uses_resolutions: BTreeMap<UsesSiteId, UsesResolution>,
     unavailable_references: Vec<UnavailableReference>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
+    repository_file_scope: RepositoryFileScope,
     repository_path_presences: BTreeMap<String, RepositoryPathPresence>,
     document_repository_paths: BTreeMap<DocumentId, String>,
     local_action_sources: BTreeMap<String, String>,
@@ -53,8 +54,14 @@ impl Project {
         self.actions.get(id.index())
     }
 
-    pub fn uses_resolution(&self, location: UsesLocation) -> Option<UsesResolution> {
-        self.uses_resolutions.get(&location).copied()
+    pub fn uses_resolution(&self, site: UsesSiteId) -> Option<UsesResolution> {
+        self.uses_resolutions.get(&site).copied()
+    }
+
+    pub fn unavailable_reference(&self, site: UsesSiteId) -> Option<&UnavailableReference> {
+        self.unavailable_references
+            .iter()
+            .find(|unavailable| unavailable.site == site)
     }
 
     pub fn uses_sites(&self) -> Vec<UsesSite<'_>> {
@@ -67,6 +74,10 @@ impl Project {
 
     pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
         self.repository_files.get(path).copied()
+    }
+
+    pub fn repository_file_scope(&self) -> RepositoryFileScope {
+        self.repository_file_scope
     }
 
     pub fn repository_path_presence(&self, path: &str) -> RepositoryPathPresence {
@@ -109,7 +120,7 @@ pub enum ProjectBuilderError {
     UnknownDocument(DocumentId),
     ManifestDeclarationIsNotAnActionManifest(DocumentId),
     UnknownAction(ActionId),
-    UnknownUsesLocation(UsesLocation),
+    UnknownUsesSite(UsesSiteId),
 }
 
 impl fmt::Display for ProjectBuilderError {
@@ -130,12 +141,16 @@ impl fmt::Display for ProjectBuilderError {
                 document.source().index()
             ),
             Self::UnknownAction(_) => formatter.write_str("the action is not part of the project"),
-            Self::UnknownUsesLocation(location) => write!(
+            Self::UnknownUsesSite(site) => write!(
                 formatter,
-                "source {} has no uses value at bytes {}..{}",
-                location.document.source().index(),
-                location.span.start().to_u32(),
-                location.span.end().to_u32()
+                "source {} has no uses value of a {} at bytes {}..{}",
+                site.location.document.source().index(),
+                match site.invocation {
+                    InvocationKind::StepCallsAction => "step",
+                    InvocationKind::JobCallsReusableWorkflow => "job",
+                },
+                site.location.span.start().to_u32(),
+                site.location.span.end().to_u32()
             ),
         }
     }
@@ -223,10 +238,10 @@ impl ProjectBuilder {
 
     pub fn resolve_uses(
         &mut self,
-        location: UsesLocation,
+        site: UsesSiteId,
         resolution: UsesResolution,
     ) -> Result<(), ProjectBuilderError> {
-        self.require_uses_location(location)?;
+        self.require_uses_site(site)?;
         match resolution {
             UsesResolution::Action(action) if self.project.action(action).is_none() => {
                 return Err(ProjectBuilderError::UnknownAction(action));
@@ -238,9 +253,10 @@ impl ProjectBuilder {
             }
             UsesResolution::Action(_)
             | UsesResolution::ReusableWorkflow(_)
+            | UsesResolution::LocalWorkflowFileMissing
             | UsesResolution::DependsOnCallerCheckout => {}
         }
-        self.project.uses_resolutions.insert(location, resolution);
+        self.project.uses_resolutions.insert(site, resolution);
         Ok(())
     }
 
@@ -248,22 +264,30 @@ impl ProjectBuilder {
         &mut self,
         unavailable: UnavailableReference,
     ) -> Result<(), ProjectBuilderError> {
-        self.require_uses_location(unavailable.location)?;
+        self.require_uses_site(unavailable.site)?;
         self.project.unavailable_references.push(unavailable);
         Ok(())
     }
 
-    fn require_uses_location(&self, location: UsesLocation) -> Result<(), ProjectBuilderError> {
-        let known_location = self
+    fn require_uses_site(&self, site: UsesSiteId) -> Result<(), ProjectBuilderError> {
+        let known_site = self
             .project
             .uses_sites()
             .iter()
-            .any(|site| site.location == location);
-        if known_location {
+            .any(|known| known.id == site);
+        if known_site {
             Ok(())
         } else {
-            Err(ProjectBuilderError::UnknownUsesLocation(location))
+            Err(ProjectBuilderError::UnknownUsesSite(site))
         }
+    }
+
+    pub fn record_repository_file_scope(&mut self, scope: RepositoryFileScope) {
+        self.project.repository_file_scope = scope;
+    }
+
+    pub fn repository_file_scope(&self) -> RepositoryFileScope {
+        self.project.repository_file_scope
     }
 
     pub fn add_repository_file(&mut self, path: impl Into<String>, mode: RepositoryFileMode) {
@@ -380,6 +404,9 @@ fn parse_and_lower(
             lowered.value.map(Document::ActionManifestFile)
         }
     };
+    problems
+        .lowering_problems
+        .extend(LoweringProblem::additional_yaml_documents(&stream, kind));
     ProjectDocument::new(source, kind, role, origin, model, problems, layout)
 }
 

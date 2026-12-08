@@ -1,13 +1,19 @@
 use crate::http_client::{BearerToken, HttpClient, HttpGetRequest, HttpResponse, HttpResponseBody};
 use crate::remote_repository_files::{
-    RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure,
+    CommitId, CommittedFileLocation, RemoteFileContent, RemoteRepository, RemoteRepositoryFiles,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 
 const RAW_FILE_ORIGIN: &str = "https://raw.githubusercontent.com";
+const API_ORIGIN: &str = "https://api.github.com";
 const FILE_SIZE_LIMIT_IN_BYTES: u64 = 1 << 20;
+const COMMIT_ID_SIZE_LIMIT_IN_BYTES: u64 = 256;
 const RAW_FILE_MEDIA_TYPE: &str = "text/plain";
+// The commits endpoint answers with the bare commit id for this media type: https://docs.github.com/en/rest/commits/commits#get-a-commit
+const COMMIT_ID_MEDIA_TYPE: &str = "application/vnd.github.sha";
 const STATUS_OK: u16 = 200;
 const STATUS_NOT_FOUND: u16 = 404;
+const STATUS_UNPROCESSABLE_CONTENT: u16 = 422;
 const TOKEN_VARIABLES: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
 
 pub fn github_token_from_environment(
@@ -28,35 +34,69 @@ impl<Client: HttpClient> GitHubRawFiles<Client> {
         Self { client, token }
     }
 
-    fn request(
+    fn get(
         &self,
-        location: &RemoteFileLocation,
-        authorization: Option<BearerToken>,
+        url: String,
+        accepted_media_type: Option<&str>,
+        body_limit_in_bytes: u64,
     ) -> Result<HttpResponse, RemoteRetrievalFailure> {
-        self.client
-            .get(&HttpGetRequest {
-                url: raw_file_url(location),
-                authorization,
-                body_limit_in_bytes: FILE_SIZE_LIMIT_IN_BYTES,
-            })
-            .map_err(|failure| RemoteRetrievalFailure::Transport {
-                detail: failure.detail,
-            })
+        let request = |authorization| HttpGetRequest {
+            url: url.clone(),
+            accepted_media_type: accepted_media_type.map(str::to_owned),
+            authorization,
+            body_limit_in_bytes,
+        };
+        let send = |request: HttpGetRequest| {
+            self.client
+                .get(&request)
+                .map_err(|failure| RemoteRetrievalFailure::Transport {
+                    detail: failure.detail,
+                })
+        };
+        let response = send(request(self.token.clone()))?;
+        if response.status == STATUS_NOT_FOUND && self.token.is_some() {
+            send(request(None))
+        } else {
+            Ok(response)
+        }
     }
 }
 
 impl<Client: HttpClient> RemoteRepositoryFiles for GitHubRawFiles<Client> {
+    fn resolve_revision(
+        &self,
+        revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure> {
+        if let Some(commit) = CommitId::parse(&revision.git_ref) {
+            return Ok(RevisionResolution::Commit(commit));
+        }
+        let response = self.get(
+            commit_url(&revision.repository, &revision.git_ref),
+            Some(COMMIT_ID_MEDIA_TYPE),
+            COMMIT_ID_SIZE_LIMIT_IN_BYTES,
+        )?;
+        match response.status {
+            STATUS_NOT_FOUND | STATUS_UNPROCESSABLE_CONTENT => {
+                return Ok(RevisionResolution::RevisionNotFound);
+            }
+            STATUS_OK => {}
+            status => return Err(RemoteRetrievalFailure::UnexpectedStatus { status }),
+        }
+        let HttpResponseBody::Received(bytes) = response.body else {
+            return Err(RemoteRetrievalFailure::AnswerIsNotACommitId);
+        };
+        std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|text| CommitId::parse(text.trim()))
+            .map(RevisionResolution::Commit)
+            .ok_or(RemoteRetrievalFailure::AnswerIsNotACommitId)
+    }
+
     fn fetch_file(
         &self,
-        location: &RemoteFileLocation,
+        location: &CommittedFileLocation,
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
-        let response = self.request(location, self.token.clone())?;
-        let response = if response.status == STATUS_NOT_FOUND && self.token.is_some() {
-            self.request(location, None)?
-        } else {
-            response
-        };
-        content_of(response)
+        content_of(self.get(raw_file_url(location), None, FILE_SIZE_LIMIT_IN_BYTES)?)
     }
 }
 
@@ -79,13 +119,33 @@ fn content_of(response: HttpResponse) -> Result<RemoteFileContent, RemoteRetriev
         .map_err(|_| RemoteRetrievalFailure::TextIsNotUtf8)
 }
 
-fn raw_file_url(location: &RemoteFileLocation) -> String {
-    let repository = &location.revision.repository;
-    let mut url = String::from(RAW_FILE_ORIGIN);
-    let segments = [repository.owner.as_str(), repository.name.as_str()]
-        .into_iter()
-        .chain(location.revision.git_ref.split('/'))
-        .chain(location.path.split('/'));
+fn raw_file_url(location: &CommittedFileLocation) -> String {
+    let repository = &location.commit.repository;
+    let segments = [
+        repository.owner.as_str(),
+        repository.name.as_str(),
+        location.commit.commit.as_str(),
+    ]
+    .into_iter()
+    .chain(location.path.split('/'));
+    url_of(RAW_FILE_ORIGIN, segments)
+}
+
+fn commit_url(repository: &RemoteRepository, git_ref: &str) -> String {
+    url_of(
+        API_ORIGIN,
+        [
+            "repos",
+            repository.owner.as_str(),
+            repository.name.as_str(),
+            "commits",
+            git_ref,
+        ],
+    )
+}
+
+fn url_of<'segment>(origin: &str, segments: impl IntoIterator<Item = &'segment str>) -> String {
+    let mut url = String::from(origin);
     for segment in segments {
         url.push('/');
         url.push_str(&escaped_path_segment(segment));

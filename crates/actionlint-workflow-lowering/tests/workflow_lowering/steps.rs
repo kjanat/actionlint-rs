@@ -115,11 +115,17 @@ jobs:
     let StepExecution::WaitForBackgroundSteps(wait) = executions[0] else {
         panic!()
     };
-    assert_eq!(wait.step_ids[0].value, "server");
+    let Some(Templated::Literal(targets)) = &wait.step_ids else {
+        panic!()
+    };
+    assert_eq!(targets.value[0].value, "server");
     let StepExecution::WaitForBackgroundSteps(wait) = executions[1] else {
         panic!()
     };
-    assert_eq!(wait.step_ids.len(), 2);
+    let Some(Templated::Literal(targets)) = &wait.step_ids else {
+        panic!()
+    };
+    assert_eq!(targets.value.len(), 2);
     let StepExecution::WaitForAllBackgroundSteps(wait_all) = executions[2] else {
         panic!()
     };
@@ -134,7 +140,10 @@ jobs:
     let StepExecution::CancelBackgroundStep(cancel) = executions[4] else {
         panic!()
     };
-    assert_eq!(cancel.step_id.as_ref().unwrap().value, "server");
+    let Some(Templated::Literal(target)) = &cancel.step_id else {
+        panic!()
+    };
+    assert_eq!(target.value, "server");
     let StepSequenceItem::Parallel(parallel) = &items[5] else {
         panic!()
     };
@@ -143,7 +152,7 @@ jobs:
 }
 
 #[test]
-fn wait_and_cancel_accept_expressions_and_background_rejects_them() {
+fn wait_and_cancel_keep_their_expressions_and_background_rejects_them() {
     let fixture = Fixture::new(
         "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: sleep 1\n        background: ${{ github.event_name == 'push' }}\n      - wait: ${{ github.run_id }}\n      - cancel: ${{ github.run_id }}\n      - cancel: step-${{ github.run_id }}\n",
     );
@@ -172,13 +181,24 @@ fn wait_and_cancel_accept_expressions_and_background_rejects_them() {
     let StepExecution::WaitForBackgroundSteps(wait) = executions[1] else {
         panic!()
     };
-    assert_eq!(wait.step_ids, []);
-    for execution in &executions[2..] {
-        let StepExecution::CancelBackgroundStep(cancel) = execution else {
-            panic!()
-        };
-        assert_eq!(cancel.step_id, None);
-    }
+    let Some(Templated::SingleExpression(target)) = &wait.step_ids else {
+        panic!()
+    };
+    assert_eq!(fixture.slice(target.delimited_span), "${{ github.run_id }}");
+    let StepExecution::CancelBackgroundStep(cancel) = executions[2] else {
+        panic!()
+    };
+    let Some(Templated::SingleExpression(target)) = &cancel.step_id else {
+        panic!()
+    };
+    assert_eq!(fixture.slice(target.delimited_span), "${{ github.run_id }}");
+    let StepExecution::CancelBackgroundStep(cancel) = executions[3] else {
+        panic!()
+    };
+    let Some(Templated::Interpolated(target)) = &cancel.step_id else {
+        panic!()
+    };
+    assert_eq!(fixture.slice(target.span), "step-${{ github.run_id }}");
 }
 
 #[test]

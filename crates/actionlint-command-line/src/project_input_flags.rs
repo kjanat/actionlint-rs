@@ -1,3 +1,4 @@
+use actionlint::RepositoryFileScope;
 use std::env;
 use std::path::PathBuf;
 
@@ -114,6 +115,7 @@ impl NativeCheckHost {
             plugins: PluginSupport::RunComponents {
                 limits: PluginLimits::default(),
             },
+            repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
 }

@@ -1,3 +1,4 @@
+use actionlint::RepositoryFileScope;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -95,6 +96,7 @@ fn environment<'host>(
         plugins: PluginSupport::RunComponents {
             limits: PluginLimits::default(),
         },
+        repository_file_scope: RepositoryFileScope::WholeRepository,
     }
 }
 

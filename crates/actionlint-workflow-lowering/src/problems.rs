@@ -1,7 +1,8 @@
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
+use actionlint_yaml_syntax::YamlStream;
 
-use crate::dialects::{DialectViolation, DocumentKind};
+use crate::dialects::{AdditionalYamlDocuments, DialectViolation, DocumentKind, file_dialect};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered<T> {
@@ -22,6 +23,21 @@ impl LoweringProblem {
             span: Span::empty_at(ByteOffset::ZERO),
             kind: LoweringProblemKind::NoYamlDocument,
         }
+    }
+
+    pub fn additional_yaml_documents(stream: &YamlStream, document: DocumentKind) -> Vec<Self> {
+        let handling = file_dialect(document).additional_yaml_documents.value;
+        stream
+            .documents
+            .iter()
+            .skip(1)
+            .map(|document| Self {
+                span: document
+                    .start_marker
+                    .unwrap_or_else(|| Span::empty_at(document.span.start())),
+                kind: LoweringProblemKind::AdditionalYamlDocument { handling },
+            })
+            .collect()
     }
 }
 
@@ -67,6 +83,9 @@ pub enum LoweringProblemKind {
     },
     ContainerImageNeitherDockerfileNorRegistry,
     NoYamlDocument,
+    AdditionalYamlDocument {
+        handling: AdditionalYamlDocuments,
+    },
     UnknownEvent {
         name: String,
     },

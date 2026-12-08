@@ -1,10 +1,14 @@
-use actionlint_project_model::ProjectDocument;
-use actionlint_semantic_facts::SemanticFacts;
+use actionlint_project_model::{
+    Project, ProjectDocument, UnavailableReference, UsesResolution, UsesSiteId,
+};
+use actionlint_semantic_facts::{
+    PermissionGrant, SemanticFacts, WorkflowCallSite, WorkflowCallTrigger,
+    workflow_call_configuration,
+};
 use actionlint_workflow_model::{Job, JobKind, ReusableWorkflowCallJob, UsesSpecification};
 
-use crate::context::{Resolution, Scope, ScopeOwner};
-use crate::subject::{NothingInherited, NothingPrecedes, Occurrence, Subject};
-use crate::subjects::call_sites::workflow_callee;
+use crate::context::{Scope, ScopeOwner};
+use crate::subject::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
 
 pub struct ReusableWorkflowCall;
 
@@ -15,42 +19,122 @@ pub struct ReusableWorkflowCallView<'project> {
     pub uses: &'project UsesSpecification,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ReusableWorkflowCallee<'project> {
+    Callable {
+        document: &'project ProjectDocument,
+        trigger: WorkflowCallTrigger<'project>,
+        calls_back_into_caller: bool,
+    },
+    LacksWorkflowCallTrigger {
+        document: &'project ProjectDocument,
+    },
+    LocalWorkflowFileMissing,
+    Unavailable(&'project UnavailableReference),
+    Unresolved,
+}
+
+impl CalleeAvailability for ReusableWorkflowCallee<'_> {
+    fn unavailable_reference(&self) -> Option<&UnavailableReference> {
+        match self {
+            Self::Unavailable(unavailable) => Some(unavailable),
+            Self::Callable { .. }
+            | Self::LacksWorkflowCallTrigger { .. }
+            | Self::LocalWorkflowFileMissing
+            | Self::Unresolved => None,
+        }
+    }
+}
+
 impl Subject for ReusableWorkflowCall {
     type View<'project> = ReusableWorkflowCallView<'project>;
-    type Inherited<'project> = NothingInherited;
+    type Inherited<'project> = PermissionGrant<'project>;
     type Preceding<'project> = NothingPrecedes;
-    type Callee<'project> = Resolution<'project, ProjectDocument>;
+    type Callee<'project> = ReusableWorkflowCallee<'project>;
 
     const NAME: &'static str = "ReusableWorkflowCall";
     const OCCURS_IN: &'static str = "each job that calls a reusable workflow with uses:";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        let project = facts.project();
         let mut occurrences = Vec::new();
-        for document in project.documents() {
-            let Some(workflow) = document.workflow() else {
+        for call in facts.workflow_call_sites() {
+            let JobKind::ReusableWorkflowCall(job_call) = &call.job.kind else {
                 continue;
             };
-            for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
-                let JobKind::ReusableWorkflowCall(call) = &job.kind else {
-                    continue;
-                };
-                let Some(uses) = &call.uses else {
-                    continue;
-                };
+            let callee = workflow_callee(facts, &call);
+            let declared = call
+                .job
+                .permissions
+                .as_ref()
+                .or(call.workflow.permissions.as_ref());
+            let grants = match declared {
+                Some(permissions) => vec![(PermissionGrant::Declared(permissions), Vec::new())],
+                None => facts
+                    .workflow_invocations(call.document)
+                    .into_iter()
+                    .map(|invocation| (invocation.granted_permissions, invocation.called_through))
+                    .collect(),
+            };
+            for (grant, called_through) in grants {
                 occurrences.push(Occurrence {
-                    view: ReusableWorkflowCallView { job, call, uses },
-                    scope: Scope {
-                        document,
-                        owner: ScopeOwner::Job { workflow, job },
-                        alias_uses: &job.alias_uses,
+                    view: ReusableWorkflowCallView {
+                        job: call.job,
+                        call: job_call,
+                        uses: call.uses,
                     },
-                    inherited: NothingInherited,
+                    scope: Scope {
+                        document: call.document,
+                        owner: ScopeOwner::Job {
+                            workflow: call.workflow,
+                            job: call.job,
+                        },
+                        alias_uses: &call.job.alias_uses,
+                    },
+                    inherited: grant,
                     preceding: NothingPrecedes,
-                    callee: workflow_callee(project, document, uses),
+                    callee,
+                    called_through,
                 });
             }
         }
         occurrences
+    }
+}
+
+fn workflow_callee<'project>(
+    facts: &SemanticFacts<'project>,
+    call: &WorkflowCallSite<'project>,
+) -> ReusableWorkflowCallee<'project> {
+    let project: &'project Project = facts.project();
+    let site = UsesSiteId::job(call.location());
+    match project.uses_resolution(site) {
+        Some(UsesResolution::ReusableWorkflow(callee)) => {
+            let Some(document) = project.document(callee) else {
+                return ReusableWorkflowCallee::Unresolved;
+            };
+            let Some(workflow) = document.workflow() else {
+                return ReusableWorkflowCallee::Unresolved;
+            };
+            match workflow_call_configuration(workflow) {
+                Some(trigger) => ReusableWorkflowCallee::Callable {
+                    document,
+                    trigger,
+                    calls_back_into_caller: facts
+                        .workflow_call_returns_to_caller(call.document.id(), callee),
+                },
+                None => ReusableWorkflowCallee::LacksWorkflowCallTrigger { document },
+            }
+        }
+        Some(UsesResolution::LocalWorkflowFileMissing) => {
+            ReusableWorkflowCallee::LocalWorkflowFileMissing
+        }
+        Some(UsesResolution::Action(_) | UsesResolution::DependsOnCallerCheckout) => {
+            ReusableWorkflowCallee::Unresolved
+        }
+        None => project
+            .unavailable_reference(site)
+            .map_or(ReusableWorkflowCallee::Unresolved, |unavailable| {
+                ReusableWorkflowCallee::Unavailable(unavailable)
+            }),
     }
 }

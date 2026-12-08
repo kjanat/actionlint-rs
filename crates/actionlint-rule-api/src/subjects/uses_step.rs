@@ -7,9 +7,7 @@ use actionlint_workflow_model::{
 use crate::context::Resolution;
 use crate::subject::{Occurrence, Subject};
 use crate::subjects::call_sites::action_callee;
-use crate::subjects::step_context::{
-    PrecedingSteps, StepSettings, preceding_steps, step_scope, step_settings,
-};
+use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 
 pub struct UsesStep;
 
@@ -31,15 +29,17 @@ impl Subject for UsesStep {
     const OCCURS_IN: &'static str = "each uses: step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
-            .step_sites()
-            .into_iter()
-            .filter_map(|site| {
-                let StepExecution::UsesAction(uses_step) = &site.step.execution else {
-                    return None;
-                };
-                let uses = uses_step.uses.as_ref()?;
-                Some(Occurrence {
+        let mut occurrences = Vec::new();
+        for site in facts.step_sites() {
+            let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+                continue;
+            };
+            let Some(uses) = uses_step.uses.as_ref() else {
+                continue;
+            };
+            let callee = action_callee(facts.project(), site.document, uses);
+            for invocation in step_invocations(facts, &site) {
+                occurrences.push(Occurrence {
                     view: UsesStepView {
                         step: site.step,
                         uses_step,
@@ -47,11 +47,13 @@ impl Subject for UsesStep {
                         inputs: uses_step.inputs.as_ref(),
                     },
                     scope: step_scope(&site),
-                    inherited: step_settings(facts, &site),
-                    preceding: preceding_steps(facts, &site),
-                    callee: action_callee(facts.project(), site.document, uses),
-                })
-            })
-            .collect()
+                    inherited: invocation.settings,
+                    preceding: invocation.preceding,
+                    callee,
+                    called_through: invocation.called_through,
+                });
+            }
+        }
+        occurrences
     }
 }

@@ -122,3 +122,21 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
         "wait refers to \"missing\", and no earlier step of this step list has that ID; GitHub Actions rejects the workflow"
     );
 }
+
+#[test]
+fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
+    let workflow = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: sleep 1\n        background: true\n      - name: ${{ github. }}\n        run: echo\n      - wait: ${{ github. }}\n      - cancel: step-${{ github. }}\n      - wait: ${{ github.run_id }}\n      - cancel: ${{ secrets.STEP }}\n";
+    let syntax = workflow_findings(workflow, "expression-syntax");
+    assert_eq!(
+        texts(&syntax),
+        [
+            ("workflow.yml", "invalid-syntax", ""),
+            ("workflow.yml", "invalid-syntax", ""),
+            ("workflow.yml", "invalid-syntax", ""),
+        ]
+    );
+    assert_eq!(syntax[1].message, syntax[0].message);
+    assert_eq!(syntax[2].message, syntax[0].message);
+    assert_eq!(workflow_findings(workflow, "context-availability"), []);
+    assert_eq!(parallel_findings(workflow), []);
+}

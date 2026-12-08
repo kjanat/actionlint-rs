@@ -1,4 +1,4 @@
-use crate::common::{Finding, ProjectFixture, findings};
+use crate::common::{Finding, ProjectFixture, findings, texts};
 
 const RULE: &str = "workflow-call";
 
@@ -201,7 +201,12 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
             ),
             ("input-not-declared-by-workflow", "user"),
             ("secret-not-declared-by-workflow", "credentials"),
+            ("input-value-does-not-match-input-type", "true"),
         ]
+    );
+    assert_eq!(
+        findings[4].message,
+        "value of input \"id\" must be a number, the type reusable workflow \"./.github/workflows/reusable.yaml\" declares for it"
     );
     assert!(
         findings[0]
@@ -272,7 +277,7 @@ fn computed_names_skip_the_missing_checks_but_literal_names_are_still_checked() 
 }
 
 #[test]
-fn unresolved_calls_and_workflows_without_a_workflow_call_trigger_are_skipped() {
+fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call_is_skipped() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
@@ -283,5 +288,17 @@ fn unresolved_calls_and_workflows_without_a_workflow_call_trigger_are_skipped() 
         "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
     );
     fixture.resolve_jobs_to_workflow("./push.yml", push_only);
-    assert_eq!(findings(&fixture.build(), RULE), []);
+    let findings = findings(&fixture.build(), RULE);
+    assert_eq!(
+        texts(&findings),
+        [(
+            "caller.yml",
+            "called-workflow-lacks-workflow-call-trigger",
+            "./push.yml"
+        )]
+    );
+    assert_eq!(
+        findings[0].message,
+        "workflow \"./push.yml\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it"
+    );
 }

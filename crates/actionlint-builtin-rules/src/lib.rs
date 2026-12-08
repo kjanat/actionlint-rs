@@ -5,6 +5,7 @@ mod action_runtime;
 mod cache_call_unrestricted;
 mod cache_write_untrusted;
 mod collection_comparison;
+mod composite_action_output_value;
 mod concurrency_group;
 mod container_action_override_precedence;
 mod container_action_runner;
@@ -98,6 +99,9 @@ pub use crate::cache_call_unrestricted::{
 };
 pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
 pub use crate::collection_comparison::{COLLECTION_IDENTITY_COMPARISON, CollectionComparison};
+pub use crate::composite_action_output_value::{
+    COMPOSITE_OUTPUT_WITHOUT_VALUE, CompositeActionOutputValue,
+};
 pub use crate::concurrency_group::{
     CONCURRENCY_GROUP_TOO_LONG, ConcurrencyGroup, MISSING_CONCURRENCY_GROUP,
     QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
@@ -315,6 +319,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ActionInputDeprecation)?
         .with_rule(ActionInputId)?
         .with_rule(ActionOutputId)?
+        .with_rule(CompositeActionOutputValue)?
         .with_rule(ActionRuntime)?
         .with_rule(MisspelledActionMetadataKey)?
         .with_rule(ParallelSteps)?

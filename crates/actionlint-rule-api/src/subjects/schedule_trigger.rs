@@ -39,6 +39,7 @@ impl Subject for ScheduleTrigger {
                     inherited: NothingInherited,
                     preceding: NothingPrecedes,
                     callee: NotACallSite,
+                    called_through: Vec::new(),
                 }));
             }
         }

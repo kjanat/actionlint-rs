@@ -1,18 +1,20 @@
 use std::collections::BTreeMap;
 
 use actionlint::report_rendering::{
-    JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition, JsonReport,
-    JsonRuleDefect, JsonSeverity,
+    JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonLocation, JsonPosition,
+    JsonReport, JsonRuleDefect, JsonSeverity,
 };
 use actionlint_conformance_testing::go_comparison::{
-    ComparisonInputIdentifier, FindingDifferences, FindingPosition, GoAssessmentGroup, InputTexts,
-    RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, RustFindingsError, check_recorded_commit_against_pin,
+    CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
+    GoAssessmentGroup, GoTestProject, InputTexts, RecordedGoDifferences,
+    RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError,
+    RecordedGoInput, RustFindingsError, check_recorded_commit_against_pin,
     compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
     parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
     read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
     sha256_hexadecimal,
 };
+use actionlint_conformance_testing::go_comparison::{GoTestProjectFile, go_test_project};
 use actionlint_conformance_testing::reference_conformance::{
     AssessmentCategory, AssessmentFinding,
 };
@@ -24,6 +26,20 @@ fn position(line: u32, rule: &str) -> FindingPosition {
         column: 1,
         rule: rule.to_owned(),
     }
+}
+
+fn coded(position: FindingPosition, code: &str) -> CodedFindingPosition {
+    CodedFindingPosition {
+        position,
+        code: code.to_owned(),
+    }
+}
+
+fn uncoded(positions: &[FindingPosition]) -> Vec<CodedFindingPosition> {
+    positions
+        .iter()
+        .map(|position| coded(position.clone(), "code"))
+        .collect()
 }
 
 fn input(identifier: &str) -> ComparisonInputIdentifier {
@@ -42,11 +58,11 @@ fn assessed(category: AssessmentCategory) -> AssessmentFinding {
 fn differences_are_multisets_of_positions() {
     let go = [position(1, "a"), position(1, "a"), position(2, "b")];
     let rust = [position(1, "a"), position(3, "c")];
-    let differences = finding_differences(&go, &rust);
+    let differences = finding_differences(&go, &uncoded(&rust));
     assert_eq!(differences.only_go, [position(1, "a"), position(2, "b")]);
     assert_eq!(differences.only_rust, [position(3, "c")]);
     assert_eq!(differences.count(), 3);
-    assert!(finding_differences(&rust, &rust).is_empty());
+    assert!(finding_differences(&rust, &uncoded(&rust)).is_empty());
 }
 
 #[test]
@@ -64,7 +80,7 @@ fn a_go_rule_id_pairs_with_the_rule_that_reports_its_check_at_the_same_position(
         },
         position(3, "glob"),
     ];
-    let differences = finding_differences(&go, &rust);
+    let differences = finding_differences(&go, &uncoded(&rust));
     assert_eq!(
         differences.only_go,
         [position(2, "id"), position(3, "expression")]
@@ -87,9 +103,27 @@ fn a_finding_in_another_file_differs_from_one_in_the_input() {
         file: Some("other.yml".to_owned()),
         ..position(1, "a")
     };
-    let differences = finding_differences(std::slice::from_ref(&elsewhere), &[position(1, "a")]);
+    let differences = finding_differences(
+        std::slice::from_ref(&elsewhere),
+        &uncoded(&[position(1, "a")]),
+    );
     assert_eq!(differences.only_go, [elsewhere]);
     assert_eq!(differences.only_rust, [position(1, "a")]);
+}
+
+#[test]
+fn a_go_rule_mapped_to_one_code_pairs_only_with_a_rust_finding_of_that_code() {
+    let go = [position(1, "permissions"), position(2, "permissions")];
+    let rust = [
+        coded(position(1, "syntax-check"), "unknown-key"),
+        coded(position(2, "syntax-check"), "disallowed-value"),
+    ];
+    let differences = finding_differences(&go, &rust);
+    assert_eq!(differences.only_go, [position(1, "permissions")]);
+    assert_eq!(differences.only_rust, [position(1, "syntax-check")]);
+    let go = [position(1, "id")];
+    let rust = [coded(position(1, "step-id"), "any-code-of-the-rule")];
+    assert!(finding_differences(&go, &rust).is_empty());
 }
 
 fn recorded(groups: Vec<GoAssessmentGroup>) -> RecordedGoDifferences {
@@ -392,7 +426,12 @@ fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
         source: "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ unknown.value }}\n      - uses: owner/repository@v1\n".to_owned(),
         configuration: None,
     };
-    let findings = observe_rust_findings(&input("bounded/workflow.yml"), &texts).unwrap();
+    let findings = observe_rust_findings(
+        &input("bounded/workflow.yml"),
+        &texts,
+        &GoTestProject::InputAlone,
+    )
+    .unwrap();
     let rules: Vec<(&str, Option<&str>, u32)> = findings
         .iter()
         .map(|finding| {
@@ -439,6 +478,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnos
         },
         reported_through: Vec::new(),
         fixes: Vec::new(),
+        blocking: JsonBlocking::BlocksTheCheck,
     }
 }
 
@@ -490,5 +530,198 @@ fn a_report_becomes_findings_unless_it_has_rule_defects_or_unplaced_diagnostics(
             input: identifier,
             rule: "events".to_owned()
         })
+    );
+}
+
+struct ProjectFixture(std::path::PathBuf);
+
+impl ProjectFixture {
+    fn new(name: &str) -> Self {
+        let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        match std::fs::remove_dir_all(&directory) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+            _ => {}
+        }
+        Self(directory)
+    }
+
+    fn write(&self, relative: &str, bytes: &[u8]) {
+        let path = self.0.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+}
+
+impl Drop for ProjectFixture {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+const FIXTURES: &str = "internal/development/tests/integration/workflow/testdata";
+
+fn recorded_input(id: &str, source: &str) -> RecordedGoInput {
+    RecordedGoInput {
+        id: input(id),
+        source: source.to_owned(),
+        source_sha256: String::new(),
+        configuration: None,
+        configuration_sha256: None,
+        findings: Vec::new(),
+    }
+}
+
+fn project_paths(project: &GoTestProject) -> (Option<&str>, Vec<&str>) {
+    match project {
+        GoTestProject::RepositoryDirectory { directory, files } => (
+            Some(directory.as_str()),
+            files.iter().map(|file| file.path.as_str()).collect(),
+        ),
+        GoTestProject::InputAlone => (None, Vec::new()),
+    }
+}
+
+#[test]
+fn the_comparison_supplies_the_project_directory_the_go_fixture_test_loads() {
+    let fixture = ProjectFixture::new("go-test-projects");
+    fixture.write(
+        &format!("checkout/{FIXTURES}/projects/calls/workflows/test.yaml"),
+        b"on: push\n",
+    );
+    fixture.write(
+        &format!("checkout/{FIXTURES}/projects/calls/workflows/reusable.yaml"),
+        b"on: workflow_call\n",
+    );
+    fixture.write(
+        &format!("checkout/{FIXTURES}/ok/.github/actions/example/action.yml"),
+        b"name: n\n",
+    );
+    fixture.write(
+        &format!("checkout/{FIXTURES}/ok/single.yaml"),
+        b"on: push\n",
+    );
+    fixture.write(
+        &format!("checkout/{FIXTURES}/err/single.yaml"),
+        b"on: push\n",
+    );
+    let project_id = format!("{FIXTURES}/projects/calls/workflows/test.yaml");
+    let project = go_test_project(
+        &fixture.0,
+        &recorded_input(&project_id, &format!("checkout/{project_id}")),
+    )
+    .unwrap();
+    assert_eq!(
+        project_paths(&project),
+        (
+            Some(format!("{FIXTURES}/projects/calls").as_str()),
+            vec!["workflows/reusable.yaml", "workflows/test.yaml"]
+        )
+    );
+    let ok_id = format!("{FIXTURES}/ok/single.yaml");
+    let ok = go_test_project(
+        &fixture.0,
+        &recorded_input(&ok_id, &format!("checkout/{ok_id}")),
+    )
+    .unwrap();
+    assert_eq!(
+        project_paths(&ok),
+        (
+            Some(format!("{FIXTURES}/ok").as_str()),
+            vec![".github/actions/example/action.yml"]
+        )
+    );
+    let err_id = format!("{FIXTURES}/err/single.yaml");
+    let err = go_test_project(
+        &fixture.0,
+        &recorded_input(&err_id, &format!("checkout/{err_id}")),
+    )
+    .unwrap();
+    assert_eq!(
+        project_paths(&err),
+        (Some(format!("{FIXTURES}/err").as_str()), Vec::new())
+    );
+    for alone in [
+        recorded_input("bounded/workflow.yml", "checkout/bounded/workflow.yml"),
+        recorded_input(&ok_id, "elsewhere/single.yaml"),
+        recorded_input(&format!("{FIXTURES}/projects/calls"), "checkout/calls"),
+    ] {
+        assert_eq!(
+            go_test_project(&fixture.0, &alone).unwrap(),
+            GoTestProject::InputAlone
+        );
+    }
+    fixture.write(
+        &format!("checkout/{FIXTURES}/examples/.github"),
+        b"a file\n",
+    );
+    fixture.write(
+        &format!("checkout/{FIXTURES}/projects/latin1/workflows/test.yaml"),
+        &[0xff],
+    );
+    for id in [
+        format!("{FIXTURES}/examples/single.yaml"),
+        format!("{FIXTURES}/projects/latin1/workflows/test.yaml"),
+    ] {
+        assert!(matches!(
+            go_test_project(&fixture.0, &recorded_input(&id, &format!("checkout/{id}"))),
+            Err(RecordedGoFindingsError::UnreadableFile { .. })
+        ));
+    }
+}
+
+#[test]
+fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
+    let texts = InputTexts {
+        source: "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./workflows/reusable.yaml\n    with:\n      undeclared: x\n  missing:\n    uses: ./workflows/missing.yaml\n".to_owned(),
+        configuration: None,
+    };
+    let project = GoTestProject::RepositoryDirectory {
+        directory: "fixtures/project".to_owned(),
+        files: vec![GoTestProjectFile {
+            path: "workflows/reusable.yaml".to_owned(),
+            text: "on: workflow_call\njobs:\n  job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ unknown.value }}\n".to_owned(),
+        }],
+    };
+    let findings = observe_rust_findings(
+        &input("fixtures/project/workflows/test.yaml"),
+        &texts,
+        &project,
+    )
+    .unwrap();
+    let positions: Vec<(&str, Option<&str>, u32)> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.position.file.as_deref(),
+                finding.position.line,
+            )
+        })
+        .collect();
+    assert!(
+        positions.contains(&("input-not-declared-by-workflow", None, 7)),
+        "{positions:?}"
+    );
+    assert!(
+        positions.contains(&("reusable-workflow-file-not-found", None, 9)),
+        "{positions:?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding.position.file.is_none()),
+        "{positions:?}"
+    );
+    let alone = observe_rust_findings(
+        &input("fixtures/project/workflows/test.yaml"),
+        &texts,
+        &GoTestProject::InputAlone,
+    )
+    .unwrap();
+    assert!(
+        alone
+            .iter()
+            .all(|finding| finding.position.rule != "workflow-call"),
+        "{alone:?}"
     );
 }

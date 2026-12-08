@@ -251,6 +251,9 @@ impl Inference<'_, '_> {
         }
         match operand_type {
             ValueType::Any => ValueType::Any,
+            ValueType::Array(array) if array.origin() == ArrayOrigin::ObjectFilter => {
+                self.infer_index_of_filtered_elements(array.element(), index)
+            }
             ValueType::Array(array) => array.element().clone(),
             ValueType::Object(object) => {
                 let ExpressionKind::StringLiteral(key) = &index.kind else {
@@ -272,6 +275,36 @@ impl Inference<'_, '_> {
                 );
                 ValueType::Any
             }
+        }
+    }
+
+    // The runner applies an index to each element of a filtered array at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs:83.
+    fn infer_index_of_filtered_elements(
+        &mut self,
+        element: &ValueType,
+        index: &Expression,
+    ) -> ValueType {
+        match (element, &index.kind) {
+            (ValueType::Array(array), _) => ValueType::filtered_array_of(array.element().clone()),
+            (_, ExpressionKind::StringLiteral(key)) => self.infer_property(
+                ValueType::filtered_array_of(element.clone()),
+                key,
+                index.span,
+            ),
+            (ValueType::Object(object), _) => {
+                ValueType::filtered_array_of(match object.other_properties() {
+                    OtherProperties::Typed(value_type) => (**value_type).clone(),
+                    OtherProperties::Rejected | OtherProperties::Undocumented => ValueType::Any,
+                })
+            }
+            (
+                ValueType::Any
+                | ValueType::Null
+                | ValueType::Boolean
+                | ValueType::Number
+                | ValueType::String,
+                _,
+            ) => ValueType::filtered_array_of(ValueType::Any),
         }
     }
 

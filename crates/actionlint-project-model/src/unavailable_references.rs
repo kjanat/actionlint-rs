@@ -1,8 +1,9 @@
-use crate::uses_sites::UsesLocation;
+use crate::uses_sites::UsesSiteId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReferenceUnavailability {
     NothingFoundAtReference,
+    OutsideSuppliedFiles,
     NotCachedWhileOffline,
     RetrievalFailed { detail: String },
     HostNotSupported,
@@ -10,7 +11,7 @@ pub enum ReferenceUnavailability {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnavailableReference {
-    pub location: UsesLocation,
+    pub site: UsesSiteId,
     pub reference: String,
     pub reason: ReferenceUnavailability,
 }

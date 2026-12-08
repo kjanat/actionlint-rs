@@ -141,13 +141,28 @@ impl<R: Rule> RegisteredRule for R {
                     .push(IncompleteRuleAnalysis {
                         rule: rule.clone(),
                         location_lacking_facts: Location {
-                            source: unavailable.location.document.source(),
-                            span: unavailable.location.span,
+                            source: unavailable.site.location.document.source(),
+                            span: unavailable.site.location.span,
                         },
                     });
             }
+            let calls: Vec<Location> = context
+                .calls_behind_facts_that_were_read()
+                .iter()
+                .map(|call| Location {
+                    source: call.document.source(),
+                    span: call.span,
+                })
+                .collect();
             let (diagnostics, defects) = reporter.into_parts();
-            output.diagnostics.extend(diagnostics);
+            output
+                .diagnostics
+                .extend(diagnostics.into_iter().map(|diagnostic| {
+                    calls
+                        .iter()
+                        .copied()
+                        .fold(diagnostic, Diagnostic::with_reported_through)
+                }));
             output.defects.extend(defects);
         }
     }

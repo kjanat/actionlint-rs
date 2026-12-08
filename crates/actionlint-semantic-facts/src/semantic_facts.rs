@@ -1,11 +1,19 @@
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 
-use actionlint_project_model::{DocumentRole, Project, ProjectDocument, StepReference};
+use actionlint_project_model::{
+    DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation,
+};
 use actionlint_workflow_model::{
     ActionHost, Container, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step,
     StepExecution, StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
     Templated, TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep,
     UsesReference, Workflow,
+};
+
+use crate::call_graph::{
+    CallGraph, PermissionGrant, WorkflowCallSite, WorkflowInvocation, effective_permissions,
+    merge_invocation, starts_from_events, workflow_call_sites_of,
 };
 
 use crate::expression_occurrences::{
@@ -18,8 +26,6 @@ use crate::runner_knowledge::{
 };
 use crate::static_conditions::{StaticCondition, static_condition};
 use crate::step_sites::{StepPosition, StepSite, index_step_sites};
-
-const COMPOSITE_CALLER_DEPTH_LIMIT: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingOrigin {
@@ -72,17 +78,54 @@ enum DefaultValue<'project> {
     Undetermined,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepSequenceInvocation<'project> {
+    pub runner: RunnerKnowledge,
+    pub operating_system: RunnerOperatingSystem,
+    pub environment: InheritedEnvironment<'project>,
+    pub workspace_at_start: WorkspaceCheckout,
+    pub called_through: Vec<UsesLocation>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct StepSequenceFacts<'project> {
+    runner: RunnerKnowledge,
+    operating_system: RunnerOperatingSystem,
+    environment: InheritedEnvironment<'project>,
+    workspace_at_start: WorkspaceCheckout,
+}
+
+impl<'project> StepSequenceFacts<'project> {
+    fn called_through(self, called_through: Vec<UsesLocation>) -> StepSequenceInvocation<'project> {
+        StepSequenceInvocation {
+            runner: self.runner,
+            operating_system: self.operating_system,
+            environment: self.environment,
+            workspace_at_start: self.workspace_at_start,
+            called_through,
+        }
+    }
+}
+
 pub struct SemanticFacts<'project> {
     project: &'project Project,
     step_sites: Vec<StepSite<'project>>,
+    call_graph: CallGraph,
+    composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
+    workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
     expressions: OnceCell<CollectedExpressions<'project>>,
 }
 
 impl<'project> SemanticFacts<'project> {
     pub fn new(project: &'project Project) -> Self {
+        let step_sites = index_step_sites(project);
+        let call_graph = CallGraph::new(project, &step_sites);
         Self {
             project,
-            step_sites: index_step_sites(project),
+            step_sites,
+            call_graph,
+            composite_invocations: RefCell::new(BTreeMap::new()),
+            workflow_invocations: RefCell::new(BTreeMap::new()),
             expressions: OnceCell::new(),
         }
     }
@@ -117,76 +160,199 @@ impl<'project> SemanticFacts<'project> {
         sites
     }
 
-    pub fn composite_caller(&self, document: &ProjectDocument) -> Option<StepSite<'project>> {
-        match document.role() {
-            DocumentRole::ActionReferencedByUses { caller } => self.step_site(caller),
-            DocumentRole::WorkflowInWorkflowsDirectory
-            | DocumentRole::ReusableWorkflowReferencedByUses { .. }
-            | DocumentRole::ActionManifestByFileName
-            | DocumentRole::DeclaredByCaller(_) => None,
-        }
+    pub fn composite_callers(&self, document: &ProjectDocument) -> Vec<StepSite<'project>> {
+        self.call_graph
+            .action_caller_indices(document.id())
+            .iter()
+            .filter_map(|index| self.step_sites.get(*index).copied())
+            .collect()
     }
 
-    pub fn runner_of_steps(
+    pub fn step_sequence_invocations(
         &self,
         document: &ProjectDocument,
-        owner: StepSequenceOwner<'_>,
-    ) -> RunnerKnowledge {
-        self.runner_of_steps_within(document, owner, COMPOSITE_CALLER_DEPTH_LIMIT)
-    }
-
-    pub fn runner_operating_system_of_steps(
-        &self,
-        document: &ProjectDocument,
-        owner: StepSequenceOwner<'_>,
-    ) -> RunnerOperatingSystem {
-        self.runner_operating_system_within(document, owner, COMPOSITE_CALLER_DEPTH_LIMIT)
-    }
-
-    fn runner_operating_system_within(
-        &self,
-        document: &ProjectDocument,
-        owner: StepSequenceOwner<'_>,
-        remaining_depth: usize,
-    ) -> RunnerOperatingSystem {
+        owner: StepSequenceOwner<'project>,
+    ) -> Vec<StepSequenceInvocation<'project>> {
         match owner {
-            StepSequenceOwner::Job { job, .. } => runner_operating_system_of_job(job),
+            StepSequenceOwner::Job { workflow, job } => {
+                vec![job_invocation(workflow, job)]
+            }
             StepSequenceOwner::CompositeAction { .. } => {
-                match (
-                    self.composite_caller(document),
-                    remaining_depth.checked_sub(1),
-                ) {
-                    (Some(caller), Some(remaining_depth)) => self.runner_operating_system_within(
-                        caller.document,
-                        caller.owner,
-                        remaining_depth,
-                    ),
-                    _ => RunnerOperatingSystem::Undetermined,
+                if let Some(known) = self.composite_invocations.borrow().get(&document.id()) {
+                    return known.clone();
                 }
+                let mut invocations =
+                    self.composite_invocations_within(document, &mut BTreeSet::new());
+                if invocations.is_empty() {
+                    invocations.push(invocation_by_unknown_caller());
+                }
+                self.composite_invocations
+                    .borrow_mut()
+                    .insert(document.id(), invocations.clone());
+                invocations
             }
         }
     }
 
-    fn runner_of_steps_within(
+    fn composite_invocations_within(
         &self,
         document: &ProjectDocument,
-        owner: StepSequenceOwner<'_>,
-        remaining_depth: usize,
-    ) -> RunnerKnowledge {
-        match owner {
-            StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job),
-            StepSequenceOwner::CompositeAction { .. } => {
-                match (
-                    self.composite_caller(document),
-                    remaining_depth.checked_sub(1),
-                ) {
-                    (Some(caller), Some(remaining_depth)) => {
-                        self.runner_of_steps_within(caller.document, caller.owner, remaining_depth)
-                    }
-                    _ => RunnerKnowledge::UNDETERMINED,
+        visiting: &mut BTreeSet<DocumentId>,
+    ) -> Vec<StepSequenceInvocation<'project>> {
+        let callers = self.composite_callers(document);
+        if callers.is_empty() {
+            return vec![invocation_by_unknown_caller()];
+        }
+        if !visiting.insert(document.id()) {
+            return Vec::new();
+        }
+        let mut merged: Vec<(StepSequenceFacts<'project>, Vec<UsesLocation>)> = Vec::new();
+        for caller in callers {
+            let caller_invocations = match caller.owner {
+                StepSequenceOwner::Job { workflow, job } => {
+                    vec![job_invocation(workflow, job)]
+                }
+                StepSequenceOwner::CompositeAction { .. } => {
+                    self.composite_invocations_within(caller.document, visiting)
+                }
+            };
+            let Some(location) = uses_location_of_step(&caller) else {
+                continue;
+            };
+            for caller_invocation in caller_invocations {
+                let facts = StepSequenceFacts {
+                    runner: caller_invocation.runner,
+                    operating_system: caller_invocation.operating_system,
+                    environment: self.inherited_environment(&caller, &caller_invocation),
+                    workspace_at_start: self
+                        .workspace_when_caller_runs(&caller, &caller_invocation),
+                };
+                let mut called_through = caller_invocation.called_through;
+                called_through.push(location);
+                merge_invocation(&mut merged, facts, called_through);
+            }
+        }
+        visiting.remove(&document.id());
+        merged
+            .into_iter()
+            .map(|(facts, called_through)| facts.called_through(called_through))
+            .collect()
+    }
+
+    pub fn workflow_call_sites(&self) -> Vec<WorkflowCallSite<'project>> {
+        self.project
+            .documents()
+            .iter()
+            .flat_map(workflow_call_sites_of)
+            .collect()
+    }
+
+    pub fn workflow_invocations(
+        &self,
+        document: &ProjectDocument,
+    ) -> Vec<WorkflowInvocation<'project>> {
+        if let Some(known) = self.workflow_invocations.borrow().get(&document.id()) {
+            return known.clone();
+        }
+        let mut invocations = self.workflow_invocations_within(document, &mut BTreeSet::new());
+        if invocations.is_empty() {
+            invocations.push(WorkflowInvocation {
+                granted_permissions: PermissionGrant::Undetermined,
+                called_through: Vec::new(),
+            });
+        }
+        self.workflow_invocations
+            .borrow_mut()
+            .insert(document.id(), invocations.clone());
+        invocations
+    }
+
+    fn workflow_invocations_within(
+        &self,
+        document: &ProjectDocument,
+        visiting: &mut BTreeSet<DocumentId>,
+    ) -> Vec<WorkflowInvocation<'project>> {
+        let callers = self.call_graph.workflow_callers(document.id());
+        let mut merged: Vec<(PermissionGrant<'project>, Vec<UsesLocation>)> = Vec::new();
+        let starts_by_itself = document.workflow().is_none_or(starts_from_events);
+        if starts_by_itself || callers.is_empty() {
+            merged.push((PermissionGrant::Undetermined, Vec::new()));
+        }
+        if !callers.is_empty() && visiting.insert(document.id()) {
+            for (caller_document, index) in callers {
+                let Some(caller_document) = self.project.document(*caller_document) else {
+                    continue;
+                };
+                let Some(call) = workflow_call_sites_of(caller_document).get(*index).copied()
+                else {
+                    continue;
+                };
+                for caller_invocation in self.workflow_invocations_within(caller_document, visiting)
+                {
+                    let grant = effective_permissions(
+                        call.workflow,
+                        call.job,
+                        caller_invocation.granted_permissions,
+                    );
+                    let mut called_through = caller_invocation.called_through;
+                    called_through.push(call.location());
+                    merge_invocation(&mut merged, grant, called_through);
+                }
+            }
+            visiting.remove(&document.id());
+        }
+        merged
+            .into_iter()
+            .map(|(granted_permissions, called_through)| WorkflowInvocation {
+                granted_permissions,
+                called_through,
+            })
+            .collect()
+    }
+
+    pub fn calls_from_project_files_reaching(&self, document: DocumentId) -> Vec<UsesLocation> {
+        let mut calls = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut pending = vec![document];
+        while let Some(callee) = pending.pop() {
+            if !visited.insert(callee) {
+                continue;
+            }
+            let step_calls = self
+                .call_graph
+                .action_caller_indices(callee)
+                .iter()
+                .filter_map(|index| self.step_sites.get(*index))
+                .filter_map(uses_location_of_step);
+            let job_calls =
+                self.call_graph
+                    .workflow_callers(callee)
+                    .iter()
+                    .filter_map(|(caller, index)| {
+                        let caller = self.project.document(*caller)?;
+                        workflow_call_sites_of(caller)
+                            .get(*index)
+                            .map(WorkflowCallSite::location)
+                    });
+            for call in step_calls.chain(job_calls) {
+                let from_project_file = self
+                    .project
+                    .document(call.document)
+                    .is_some_and(|caller| caller.origin() == DocumentOrigin::ProjectFile);
+                if from_project_file {
+                    calls.push(call);
+                } else {
+                    pending.push(call.document);
                 }
             }
         }
+        calls.sort_unstable();
+        calls.dedup();
+        calls
+    }
+
+    pub fn workflow_call_returns_to_caller(&self, caller: DocumentId, callee: DocumentId) -> bool {
+        self.call_graph.reaches(callee, caller)
     }
 
     pub fn effective_shell(&self, site: &StepSite<'project>) -> EffectiveShell<'project> {
@@ -202,7 +368,7 @@ impl<'project> SemanticFacts<'project> {
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return EffectiveShell::Undetermined;
         };
-        let platform = self.runner_of_steps(site.document, site.owner).platform;
+        let platform = runner_knowledge_of_job(job).platform;
         let job_defaults = match &job.kind {
             JobKind::StepRunning(step_running) => step_running.defaults.as_ref(),
             JobKind::ReusableWorkflowCall(_) => None,
@@ -267,47 +433,10 @@ impl<'project> SemanticFacts<'project> {
     pub fn inherited_environment(
         &self,
         site: &StepSite<'project>,
+        invocation: &StepSequenceInvocation<'project>,
     ) -> InheritedEnvironment<'project> {
-        self.inherited_environment_within(site, COMPOSITE_CALLER_DEPTH_LIMIT)
-    }
-
-    fn inherited_environment_within(
-        &self,
-        site: &StepSite<'project>,
-        remaining_depth: usize,
-    ) -> InheritedEnvironment<'project> {
-        let step_environment = step_environment(site.step);
-        let mut environment = match site.owner {
-            StepSequenceOwner::Job { workflow, job } => {
-                let job_environment = match &job.kind {
-                    JobKind::StepRunning(step_running) => {
-                        step_running.environment_variables.as_ref()
-                    }
-                    JobKind::ReusableWorkflowCall(_) => None,
-                };
-                InheritedEnvironment::Known {
-                    blocks: workflow
-                        .environment_variables
-                        .iter()
-                        .chain(job_environment)
-                        .collect(),
-                }
-            }
-            StepSequenceOwner::CompositeAction { .. } => {
-                match (
-                    self.composite_caller(site.document),
-                    remaining_depth.checked_sub(1),
-                ) {
-                    (Some(caller), Some(remaining_depth)) => {
-                        self.inherited_environment_within(&caller, remaining_depth)
-                    }
-                    _ => InheritedEnvironment::IncludesUnknownCallerEnvironment {
-                        blocks: Vec::new(),
-                    },
-                }
-            }
-        };
-        if let Some(block) = step_environment {
+        let mut environment = invocation.environment.clone();
+        if let Some(block) = step_environment(site.step) {
             match &mut environment {
                 InheritedEnvironment::Known { blocks }
                 | InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks } => {
@@ -318,31 +447,13 @@ impl<'project> SemanticFacts<'project> {
         environment
     }
 
-    pub fn workspace_before(&self, site: &StepSite<'project>) -> WorkspaceCheckout {
-        self.workspace_before_within(site, COMPOSITE_CALLER_DEPTH_LIMIT)
-    }
-
-    fn workspace_before_within(
+    pub fn workspace_before(
         &self,
         site: &StepSite<'project>,
-        remaining_depth: usize,
+        invocation: &StepSequenceInvocation<'project>,
     ) -> WorkspaceCheckout {
         let StepPosition::Sequential { earlier } = site.position else {
             return WorkspaceCheckout::Undetermined;
-        };
-        let initial = match site.owner {
-            StepSequenceOwner::Job { workflow, job } => initial_workspace_of_job(workflow, job),
-            StepSequenceOwner::CompositeAction { .. } => {
-                match (
-                    self.composite_caller(site.document),
-                    remaining_depth.checked_sub(1),
-                ) {
-                    (Some(caller), Some(remaining_depth)) => {
-                        self.workspace_when_caller_runs(&caller, remaining_depth)
-                    }
-                    _ => WorkspaceCheckout::Undetermined,
-                }
-            }
         };
         let earlier_steps: Vec<&Step> = match earlier {
             StepSequenceItems::StepsOnly(steps) => steps.iter().collect(),
@@ -357,15 +468,17 @@ impl<'project> SemanticFacts<'project> {
                 steps
             }
         };
-        earlier_steps.into_iter().fold(initial, |workspace, step| {
-            self.workspace_after(site, step, workspace)
-        })
+        earlier_steps
+            .into_iter()
+            .fold(invocation.workspace_at_start, |workspace, step| {
+                self.workspace_after(site, step, workspace, invocation)
+            })
     }
 
     fn workspace_when_caller_runs(
         &self,
         caller: &StepSite<'project>,
-        remaining_depth: usize,
+        caller_invocation: &StepSequenceInvocation<'project>,
     ) -> WorkspaceCheckout {
         let StepExecution::UsesAction(uses_step) = &caller.step.execution else {
             return WorkspaceCheckout::Undetermined;
@@ -379,7 +492,7 @@ impl<'project> SemanticFacts<'project> {
         if skipped || in_background {
             return WorkspaceCheckout::Undetermined;
         }
-        self.workspace_before_within(caller, remaining_depth)
+        self.workspace_before(caller, caller_invocation)
     }
 
     fn workspace_after(
@@ -387,6 +500,7 @@ impl<'project> SemanticFacts<'project> {
         site: &StepSite<'project>,
         step: &'project Step,
         workspace: WorkspaceCheckout,
+        invocation: &StepSequenceInvocation<'project>,
     ) -> WorkspaceCheckout {
         let (condition, background) = match &step.execution {
             StepExecution::RunScript(run) => (run.condition.as_ref(), run.background.as_ref()),
@@ -419,7 +533,7 @@ impl<'project> SemanticFacts<'project> {
             && completes
             && checks_out_project_repository_unmodified(uses_step)
             && !self
-                .inherited_environment(&checkout_site)
+                .inherited_environment(&checkout_site, invocation)
                 .may_alter_git_checkout();
         if unmodified_checkout {
             WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
@@ -427,6 +541,49 @@ impl<'project> SemanticFacts<'project> {
             WorkspaceCheckout::Undetermined
         }
     }
+}
+
+fn job_invocation<'project>(
+    workflow: &'project Workflow,
+    job: &'project Job,
+) -> StepSequenceInvocation<'project> {
+    let job_environment = match &job.kind {
+        JobKind::StepRunning(step_running) => step_running.environment_variables.as_ref(),
+        JobKind::ReusableWorkflowCall(_) => None,
+    };
+    StepSequenceInvocation {
+        runner: runner_knowledge_of_job(job),
+        operating_system: runner_operating_system_of_job(job),
+        environment: InheritedEnvironment::Known {
+            blocks: workflow
+                .environment_variables
+                .iter()
+                .chain(job_environment)
+                .collect(),
+        },
+        workspace_at_start: initial_workspace_of_job(workflow, job),
+        called_through: Vec::new(),
+    }
+}
+
+fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> {
+    StepSequenceInvocation {
+        runner: RunnerKnowledge::UNDETERMINED,
+        operating_system: RunnerOperatingSystem::Undetermined,
+        environment: InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks: Vec::new() },
+        workspace_at_start: WorkspaceCheckout::Undetermined,
+        called_through: Vec::new(),
+    }
+}
+
+fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
+    let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+        return None;
+    };
+    uses_step.uses.as_ref().map(|uses| UsesLocation {
+        document: site.document.id(),
+        span: uses.text.span,
+    })
 }
 
 fn run_default<'project>(

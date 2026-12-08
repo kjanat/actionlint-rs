@@ -279,6 +279,72 @@ fn action_manifest_rules_report_manifest_parts() {
 }
 
 #[test]
+fn composite_action_output_value_ports_go_composite_output_requires_value() {
+    let cases: [(&str, &str, Option<&str>); 9] = [
+        (
+            "{probe: {description: test}}",
+            "{using: composite, steps: []}",
+            Some("probe"),
+        ),
+        (
+            "\n  probe: {}\n",
+            "{using: composite, steps: []}",
+            Some("probe"),
+        ),
+        (
+            "{probe: {description: test, value: ok}}",
+            "{using: composite, steps: []}",
+            None,
+        ),
+        // Go accepts "VALUE", and the runner looks up properties by ordinal comparison at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs:72.
+        (
+            "{probe: {VALUE: ok}}",
+            "{using: composite, steps: []}",
+            Some("probe"),
+        ),
+        (
+            "{probe: {value: {a: b}}}",
+            "{using: composite, steps: []}",
+            None,
+        ),
+        ("{probe: test}", "{using: composite, steps: []}", None),
+        ("{}", "{using: composite, steps: []}", None),
+        (
+            "{probe: {description: test}}",
+            "{using: node24, main: main.js}",
+            None,
+        ),
+        (
+            "{probe: {description: test}}",
+            "{using: docker, image: docker://alpine}",
+            None,
+        ),
+    ];
+    for (outputs, runs, expected) in cases {
+        let manifest =
+            format!("name: Probe\ndescription: Audit\noutputs: {outputs}\nruns: {runs}\n");
+        let findings = manifest_findings(&manifest, "composite-action-output-value");
+        let found = findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>();
+        let wanted = expected
+            .map(|text| ("composite-output-without-value", text))
+            .into_iter()
+            .collect::<Vec<_>>();
+        assert_eq!(found, wanted, "{outputs} {runs}");
+    }
+    let findings = manifest_findings(
+        "name: Probe\ndescription: Audit\noutputs: {probe: {description: test}}\nruns: {using: composite, steps: []}\n",
+        "composite-action-output-value",
+    );
+    assert_eq!(
+        findings[0].message,
+        "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty; add a \"value\" key with the expression that produces it"
+    );
+}
+
+#[test]
 fn action_manifest_rules_accept_current_manifests() {
     let manifest = "name: n\ndescription: d\nauthor: a\nextension-key: x\nruns:\n  using: node24\n  main: index.js\ninputs:\n  token:\n    description: t\n    deprecationMessage: use the app token\noutputs:\n  result:\n    description: r\nbranding:\n  icon: Git-Branch\n  color: blue\n";
     for rule in [

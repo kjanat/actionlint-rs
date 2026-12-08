@@ -16,8 +16,8 @@ mod workflow;
 
 pub use crate::action_manifest::{container_image_source, lower_action_manifest};
 pub use crate::dialects::{
-    ACTION_MANIFEST_DIALECT, DialectViolation, DocumentKind, Evidence, FILE_DIALECTS, FileDialect,
-    KeyCaseRule, Observed, Support, WORKFLOW_DIALECT, file_dialect,
+    ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind, Evidence,
+    FILE_DIALECTS, FileDialect, KeyCaseRule, Observed, Support, WORKFLOW_DIALECT, file_dialect,
 };
 pub use crate::execution_settings::{
     PERMISSION_SCOPES, permission_levels_of, permission_scope_name,

@@ -2,9 +2,7 @@ use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{RunScriptStep, Step, StepExecution};
 
 use crate::subject::{NotACallSite, Occurrence, Subject};
-use crate::subjects::step_context::{
-    PrecedingSteps, StepSettings, preceding_steps, step_scope, step_settings,
-};
+use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 
 pub struct RunStep;
 
@@ -24,24 +22,25 @@ impl Subject for RunStep {
     const OCCURS_IN: &'static str = "each run: step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
-            .step_sites()
-            .into_iter()
-            .filter_map(|site| {
-                let StepExecution::RunScript(run) = &site.step.execution else {
-                    return None;
-                };
-                Some(Occurrence {
+        let mut occurrences = Vec::new();
+        for site in facts.step_sites() {
+            let StepExecution::RunScript(run) = &site.step.execution else {
+                continue;
+            };
+            for invocation in step_invocations(facts, &site) {
+                occurrences.push(Occurrence {
                     view: RunStepView {
                         step: site.step,
                         run,
                     },
                     scope: step_scope(&site),
-                    inherited: step_settings(facts, &site),
-                    preceding: preceding_steps(facts, &site),
+                    inherited: invocation.settings,
+                    preceding: invocation.preceding,
                     callee: NotACallSite,
-                })
-            })
-            .collect()
+                    called_through: invocation.called_through,
+                });
+            }
+        }
+        occurrences
     }
 }

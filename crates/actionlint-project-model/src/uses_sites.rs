@@ -11,10 +11,39 @@ pub struct UsesLocation {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum InvocationKind {
+    StepCallsAction,
+    JobCallsReusableWorkflow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UsesSiteId {
+    pub location: UsesLocation,
+    pub invocation: InvocationKind,
+}
+
+impl UsesSiteId {
+    pub fn step(location: UsesLocation) -> Self {
+        Self {
+            location,
+            invocation: InvocationKind::StepCallsAction,
+        }
+    }
+
+    pub fn job(location: UsesLocation) -> Self {
+        Self {
+            location,
+            invocation: InvocationKind::JobCallsReusableWorkflow,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UsesResolution {
     Action(ActionId),
     ReusableWorkflow(DocumentId),
+    LocalWorkflowFileMissing,
     DependsOnCallerCheckout,
 }
 
@@ -26,6 +55,7 @@ pub enum UsesCaller {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct UsesSite<'project> {
+    pub id: UsesSiteId,
     pub location: UsesLocation,
     pub specification: &'project UsesSpecification,
     pub caller: UsesCaller,
@@ -43,11 +73,13 @@ pub(crate) fn uses_sites_of(document: &ProjectDocument) -> Vec<UsesSite<'_>> {
                 continue;
             };
             if let Some(specification) = &uses_step.uses {
+                let location = UsesLocation {
+                    document: id,
+                    span: specification.text.span,
+                };
                 sites.push(UsesSite {
-                    location: UsesLocation {
-                        document: id,
-                        span: specification.text.span,
-                    },
+                    id: UsesSiteId::step(location),
+                    location,
                     specification,
                     caller: UsesCaller::Step(StepReference {
                         document: id,
@@ -63,11 +95,13 @@ pub(crate) fn uses_sites_of(document: &ProjectDocument) -> Vec<UsesSite<'_>> {
                 continue;
             };
             if let Some(specification) = &call.uses {
+                let location = UsesLocation {
+                    document: id,
+                    span: specification.text.span,
+                };
                 sites.push(UsesSite {
-                    location: UsesLocation {
-                        document: id,
-                        span: specification.text.span,
-                    },
+                    id: UsesSiteId::job(location),
+                    location,
                     specification,
                     caller: UsesCaller::Job(JobReference {
                         document: id,

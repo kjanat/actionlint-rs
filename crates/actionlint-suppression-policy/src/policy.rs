@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability, IncompleteRuleAnalysis,
-    InvalidIdentifier, Location, RuleId, Severity, TextEdit,
+    Blocking, Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability,
+    IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
@@ -285,7 +285,9 @@ pub fn apply_policy(
             &mut directives,
             &mut configured_matches,
         ) {
-            Decision::Keep => outcome.diagnostics.push(diagnostic),
+            Decision::Keep => outcome
+                .diagnostics
+                .push(with_dependency_blocking(project, diagnostic)),
             Decision::Suppress(suppression) => outcome.suppressed.push(SuppressedDiagnostic {
                 diagnostic,
                 suppression,
@@ -721,6 +723,22 @@ impl PolicyIdentifiers {
             unused_configured_ignore: DiagnosticCode::new(UNUSED_CONFIGURED_IGNORE)?,
             forbidden_suppression_code: DiagnosticCode::new(FORBIDDEN_SUPPRESSION)?,
         })
+    }
+}
+
+// The Go implementation keeps dependency findings visible and lets only errors that guarantee an execution failure fail the check: upstream/actionlint docs/config.md:285.
+const RULES_THAT_BLOCK_IN_DEPENDENCIES: [&str; 2] = ["syntax-check", "expression-syntax"];
+
+fn with_dependency_blocking(project: &Project, diagnostic: Diagnostic) -> Diagnostic {
+    let in_dependency = project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == diagnostic.origin().source)
+        .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
+    if in_dependency && !RULES_THAT_BLOCK_IN_DEPENDENCIES.contains(&diagnostic.rule().as_str()) {
+        diagnostic.with_blocking(Blocking::ReportedWithoutBlocking)
+    } else {
+        diagnostic
     }
 }
 

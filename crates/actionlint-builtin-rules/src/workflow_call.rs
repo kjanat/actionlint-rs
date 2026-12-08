@@ -3,15 +3,17 @@ use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
 use actionlint_rule_api::{
-    Reporter, Resolution, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
-    RuleContext, RuleMetadata, ScopeOwner,
+    Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee, Rule,
+    RuleCode, RuleContext, RuleMetadata,
 };
+use actionlint_semantic_facts::{CallableContract, PermissionGrant};
 use actionlint_workflow_model::{
-    CalledWorkflowSecrets, Permissions, Spanned, TemplatedMapping, TemplatedMappingEntry,
-    TriggerConfiguration, TriggerEvent, TriggerEventName, Workflow, WorkflowCallConfiguration,
+    CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated, TemplatedMapping,
+    TemplatedMappingEntry, Workflow,
 };
 
 use crate::permission_levels::{access_of, all_permission_scopes};
+use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
 
 pub struct WorkflowCall;
 
@@ -22,6 +24,11 @@ pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
     name: "input-not-declared-by-workflow",
+    default_severity: Severity::Error,
+};
+
+pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
+    name: "input-value-does-not-match-input-type",
     default_severity: Severity::Error,
 };
 
@@ -37,6 +44,21 @@ pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
     name: "called-workflow-requests-more-permissions",
+    default_severity: Severity::Error,
+};
+
+pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode {
+    name: "reusable-workflow-file-not-found",
+    default_severity: Severity::Error,
+};
+
+pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode {
+    name: "called-workflow-lacks-workflow-call-trigger",
+    default_severity: Severity::Error,
+};
+
+pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode {
+    name: "reusable-workflow-call-cycle",
     default_severity: Severity::Error,
 };
 
@@ -91,13 +113,17 @@ impl Rule for WorkflowCall {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "workflow-call",
-        description: "Check the inputs and secrets a job passes to the reusable workflow it calls",
+        description: "Check the reusable workflow a job calls and the inputs, secrets and permissions the job passes to it",
         codes: &[
             &REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED,
             &INPUT_NOT_DECLARED_BY_WORKFLOW,
+            &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
             &REQUIRED_SECRET_NOT_SUPPLIED,
             &SECRET_NOT_DECLARED_BY_WORKFLOW,
             &CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS,
+            &REUSABLE_WORKFLOW_FILE_NOT_FOUND,
+            &CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER,
+            &REUSABLE_WORKFLOW_CALL_CYCLE,
         ],
     };
 
@@ -107,42 +133,68 @@ impl Rule for WorkflowCall {
         context: &RuleContext<'project, ReusableWorkflowCall>,
         report: &mut Reporter,
     ) {
-        let Resolution::Resolved(document) = context.callee() else {
-            return;
+        let uses = &subject.uses.text;
+        let (called, trigger, calls_back_into_caller) = match context.callee() {
+            ReusableWorkflowCallee::Callable {
+                document,
+                trigger,
+                calls_back_into_caller,
+            } => match document.workflow() {
+                Some(called) => (called, trigger, calls_back_into_caller),
+                None => return,
+            },
+            ReusableWorkflowCallee::LocalWorkflowFileMissing => {
+                report.report(
+                    &REUSABLE_WORKFLOW_FILE_NOT_FOUND,
+                    uses.span,
+                    format!(
+                        "reusable workflow \"{}\" names a file absent from this repository, and GitHub fails the run that calls it",
+                        uses.value
+                    ),
+                );
+                return;
+            }
+            ReusableWorkflowCallee::LacksWorkflowCallTrigger { .. } => {
+                // GitHub calls a workflow only through its workflow_call trigger: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#creating-a-reusable-workflow
+                report.report(
+                    &CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER,
+                    uses.span,
+                    format!(
+                        "workflow \"{}\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it",
+                        uses.value
+                    ),
+                );
+                return;
+            }
+            ReusableWorkflowCallee::Unavailable(_) | ReusableWorkflowCallee::Unresolved => return,
         };
-        let Some(called) = document.workflow() else {
-            return;
-        };
-        if let ScopeOwner::Job { workflow, job } = context.scope().owner
-            && let Some(allowed) = job.permissions.as_ref().or(workflow.permissions.as_ref())
-        {
-            check_permissions(report, &subject.uses.text, allowed, called);
+        if calls_back_into_caller {
+            // "Loops in the workflow tree are not permitted": https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#nesting-reusable-workflows
+            report.report(
+                &REUSABLE_WORKFLOW_CALL_CYCLE,
+                uses.span,
+                format!(
+                    "reusable workflow \"{}\" leads back to this workflow, and GitHub rejects a loop of workflow calls",
+                    uses.value
+                ),
+            );
         }
-        let Some(interface) = workflow_call_interface(called) else {
-            return;
-        };
-        let configuration = interface.configuration;
-        let inputs: Vec<DeclaredParameter<'_>> = configuration
-            .and_then(|configuration| configuration.inputs.as_ref())
-            .map(|inputs| {
-                inputs
-                    .declarations
-                    .iter()
-                    .map(|input| DeclaredParameter {
-                        name: &input.name.value,
-                        // actions/languageservices workflow-parser/src/model/converter/job/inputs.ts:27 requires a value for an input marked required, whatever its default, and skips an input without a type.
-                        required: input.input_type.is_some()
-                            && input
-                                .required
-                                .as_ref()
-                                .is_some_and(|required| required.value),
-                    })
-                    .collect()
+        if let PermissionGrant::Declared(allowed) = context.inherited() {
+            check_permissions(report, uses, allowed, called);
+        }
+        let contract = trigger.contract();
+        check_input_types(report, uses, &contract, subject.call.inputs.as_ref());
+        let inputs: Vec<DeclaredParameter<'_>> = contract
+            .inputs
+            .iter()
+            .map(|input| DeclaredParameter {
+                name: &input.name.value,
+                required: input.required,
             })
-            .unwrap_or_default();
+            .collect();
         check_parameters(
             report,
-            &subject.uses.text,
+            uses,
             ParameterKind::Input,
             &inputs,
             &supplied_parameters(subject.call.inputs.as_ref()),
@@ -155,54 +207,54 @@ impl Rule for WorkflowCall {
                 every_name_is_literal: true,
             },
         };
-        let secrets: Vec<DeclaredParameter<'_>> = configuration
-            .and_then(|configuration| configuration.secrets.as_ref())
-            .map(|secrets| {
-                secrets
-                    .declarations
-                    .iter()
-                    .map(|secret| DeclaredParameter {
-                        name: &secret.name.value,
-                        required: secret
-                            .required
-                            .as_ref()
-                            .is_some_and(|required| required.value),
-                    })
-                    .collect()
+        let secrets: Vec<DeclaredParameter<'_>> = contract
+            .secrets
+            .iter()
+            .map(|secret| DeclaredParameter {
+                name: &secret.name.value,
+                required: secret.required,
             })
-            .unwrap_or_default();
-        check_parameters(
-            report,
-            &subject.uses.text,
-            ParameterKind::Secret,
-            &secrets,
-            &passed,
-        );
+            .collect();
+        check_parameters(report, uses, ParameterKind::Secret, &secrets, &passed);
     }
 }
 
-struct WorkflowCallInterface<'project> {
-    configuration: Option<&'project WorkflowCallConfiguration>,
-}
-
-fn workflow_call_interface(workflow: &Workflow) -> Option<WorkflowCallInterface<'_>> {
-    let trigger = workflow
-        .triggers
-        .iter()
-        .flat_map(|triggers| &triggers.triggers)
-        .find(|trigger| {
-            trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowCall)
-        })?;
-    Some(WorkflowCallInterface {
-        configuration: match &trigger.configuration {
-            TriggerConfiguration::WorkflowCall(configuration) => Some(configuration),
-            TriggerConfiguration::Unconfigured
-            | TriggerConfiguration::Webhook(_)
-            | TriggerConfiguration::Schedule(_)
-            | TriggerConfiguration::WorkflowDispatch(_)
-            | TriggerConfiguration::RepositoryDispatch(_) => None,
-        },
-    })
+// "For inputs, the data type of the input value must match the type specified in the called workflow": https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow
+fn check_input_types(
+    report: &mut Reporter,
+    uses: &Spanned<String>,
+    contract: &CallableContract<'_>,
+    supplied: Option<&TemplatedMapping<Templated<ScalarValue>>>,
+) {
+    for entry in supplied.iter().flat_map(|mapping| &mapping.entries) {
+        let TemplatedMappingEntry::Named {
+            name,
+            value: Templated::Literal(value),
+        } = entry
+        else {
+            continue;
+        };
+        let Some(input_type) = contract
+            .inputs
+            .iter()
+            .find(|input| equals_ordinal_ignore_case(&input.name.value, &name.value))
+            .and_then(|input| input.input_type)
+        else {
+            continue;
+        };
+        if !literal_matches_input_type(input_type, &value.value) {
+            report.report(
+                &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
+                value.span,
+                format!(
+                    "value of input \"{}\" must be {}, the type reusable workflow \"{}\" declares for it",
+                    name.value,
+                    expected_value_of_input_type(input_type),
+                    uses.value
+                ),
+            );
+        }
+    }
 }
 
 fn supplied_parameters<Value>(mapping: Option<&TemplatedMapping<Value>>) -> SuppliedParameters<'_> {

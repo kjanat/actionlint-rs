@@ -5,7 +5,8 @@ mod recorded_go_findings;
 mod rust_findings;
 
 pub use finding_differences::{
-    FindingDifferences, FindingPosition, finding_differences, positions_missing_from,
+    CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
+    positions_missing_from,
 };
 pub use observed_go_comparison::{
     GoComparisonError, ObservedInput, RECORDED_GO_DIFFERENCES_FILE, RECORDED_GO_FINDINGS_FILE,
@@ -23,6 +24,7 @@ pub use recorded_go_findings::{
     sha256_hexadecimal,
 };
 pub use rust_findings::{
-    RUST_CONFIGURATION_DISABLING_SHELLCHECK, RUST_CONFIGURATION_FILE_NAME, RustFinding,
-    RustFindingsError, observe_rust_findings, rust_configuration_text, rust_findings_of_report,
+    GoTestProject, GoTestProjectFile, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
+    RUST_CONFIGURATION_FILE_NAME, RustFinding, RustFindingsError, go_test_project,
+    observe_rust_findings, rust_configuration_text, rust_findings_of_report,
 };

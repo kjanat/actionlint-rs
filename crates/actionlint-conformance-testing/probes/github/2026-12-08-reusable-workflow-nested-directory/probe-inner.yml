@@ -1,0 +1,9 @@
+name: probe inner caller repository
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  inner:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "inner=caller repository"

@@ -3,8 +3,8 @@ use actionlint_workflow_lowering::{
     container_image_source, recognised_keys,
 };
 use actionlint_workflow_model::{
-    ActionExecution, BrandingColor, Condition, ContainerImageSource, MappingPosition, NodeRuntime,
-    Templated,
+    ActionExecution, ActionOutputValue, BrandingColor, Condition, ContainerImageSource,
+    MappingPosition, NodeRuntime, Templated,
 };
 
 use crate::common::{Fixture, manifest_without_problems, problem_texts, text};
@@ -48,7 +48,10 @@ branding:
     ));
     let output = &manifest.outputs.as_ref().unwrap().declarations[0];
     assert_eq!(output.description.as_ref().unwrap().value, "When");
-    assert!(matches!(output.value, Some(Templated::SingleExpression(_))));
+    assert!(matches!(
+        output.value,
+        ActionOutputValue::Given(Templated::SingleExpression(_))
+    ));
     let runs = manifest.runs.as_ref().unwrap();
     assert_eq!(runs.using.as_ref().unwrap().value, "Node24");
     let ActionExecution::JavaScript(javascript) = &runs.execution else {

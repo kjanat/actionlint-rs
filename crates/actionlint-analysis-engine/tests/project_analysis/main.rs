@@ -2,7 +2,7 @@ use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{
     DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
-    UnavailableReference, UsesLocation,
+    UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
     DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata, RuleSet,
@@ -107,8 +107,7 @@ fn the_report_orders_rule_diagnostics_by_source_and_message() {
 }
 
 #[test]
-fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make_the_report_incomplete()
- {
+fn remote_documents_report_their_findings_and_unavailable_references_make_the_report_incomplete() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -134,10 +133,10 @@ fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make
         },
         ReferenceUnavailability::HostNotSupported,
     ];
-    let sites: Vec<(UsesLocation, String)> = builder
+    let sites: Vec<(UsesSiteId, String)> = builder
         .uses_sites()
         .into_iter()
-        .map(|site| (site.location, site.specification.text.value.clone()))
+        .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
     let repeated = (
         sites[0].0,
@@ -147,7 +146,7 @@ fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make
     for ((location, reference), reason) in sites.into_iter().zip(reasons) {
         builder
             .record_unavailable_reference(UnavailableReference {
-                location,
+                site: location,
                 reference,
                 reason,
             })
@@ -155,7 +154,7 @@ fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make
     }
     builder
         .record_unavailable_reference(UnavailableReference {
-            location: repeated.0,
+            site: repeated.0,
             reference: repeated.1,
             reason: repeated.2,
         })
@@ -164,13 +163,26 @@ fn remote_documents_feed_rules_without_reporting_and_unavailable_references_make
     assert_eq!(project.unavailable_references().len(), 5);
     let rules = RuleSet::new().with_rule(ReportsFilesBackwards).unwrap();
     let report = analyze(&project, &rules);
-    assert!(
-        report
-            .diagnostics
-            .iter()
-            .all(|diagnostic| diagnostic.origin().source.index() == 0)
+    let sources: Vec<(u32, &str, usize)> = report
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.origin().source.index(),
+                diagnostic.message(),
+                diagnostic.reported_through().len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            (0, "first", 0),
+            (0, "second", 0),
+            (1, "first", 0),
+            (1, "second", 0)
+        ]
     );
-    assert_eq!(report.diagnostics.len(), 2);
     assert_eq!(
         report.completeness.reasons_for_incompleteness(),
         [

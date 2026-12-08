@@ -129,6 +129,8 @@ pub(crate) fn site_description(site: ExpressionSite) -> &'static str {
         ExpressionSite::JobStepWorkingDirectory => "jobs.<job_id>.steps.working-directory",
         ExpressionSite::JobStepEnvironmentVariables => "jobs.<job_id>.steps.env",
         ExpressionSite::JobStepInputs => "jobs.<job_id>.steps.with",
+        ExpressionSite::JobStepWaitTargets => "jobs.<job_id>.steps.wait",
+        ExpressionSite::JobStepCancelTarget => "jobs.<job_id>.steps.cancel",
         ExpressionSite::ActionInputDefault => "inputs.<input_id>.default",
         ExpressionSite::ActionOutputValue => "outputs.<output_id>.value",
         ExpressionSite::ContainerActionArgument => "runs.args",

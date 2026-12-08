@@ -35,12 +35,12 @@ fn a_read_of_outputs_names_the_unavailable_callee_behind_them() {
     let sites: Vec<_> = builder
         .uses_sites()
         .into_iter()
-        .map(|site| (site.location, site.specification.text.value.clone()))
+        .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
     for (location, reference) in sites {
         builder
             .record_unavailable_reference(UnavailableReference {
-                location,
+                site: location,
                 reference,
                 reason: ReferenceUnavailability::NotCachedWhileOffline,
             })

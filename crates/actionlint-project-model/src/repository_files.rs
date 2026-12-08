@@ -9,6 +9,13 @@ pub enum RepositoryFileMode {
     Submodule,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RepositoryFileScope {
+    #[default]
+    WholeRepository,
+    SuppliedFilesOnly,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RepositoryPathPresence {
     Present,

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use actionlint_expression_semantics::{
     ContextTypes, ExpressionAnalysis, ExpressionEnvironment, ExpressionSite, analyze_expression,
 };
@@ -12,7 +14,8 @@ use actionlint_workflow_model::{
 };
 
 use crate::context_typing::{
-    job_context_types, manifest_context_types, step_context_types, workflow_context_types,
+    StepSequenceContextTypes, job_context_types, job_context_types_without_steps,
+    manifest_context_types, manifest_context_types_without_steps, workflow_context_types,
 };
 use crate::step_sites::StepSite;
 
@@ -43,6 +46,7 @@ pub enum ExpressionPlacement {
 pub enum FilledValueDefinition {
     UncheckedValue,
     Number,
+    Boolean,
     MappingOfStrings,
     BooleanInputDefault,
     NumberInputDefault,
@@ -91,6 +95,8 @@ struct StepFieldSites {
     shell: Option<ExpressionSite>,
     environment_variables: ExpressionSite,
     inputs: ExpressionSite,
+    wait_targets: Option<ExpressionSite>,
+    cancel_target: Option<ExpressionSite>,
 }
 
 const JOB_STEP_SITES: StepFieldSites = StepFieldSites {
@@ -103,6 +109,8 @@ const JOB_STEP_SITES: StepFieldSites = StepFieldSites {
     shell: None,
     environment_variables: ExpressionSite::JobStepEnvironmentVariables,
     inputs: ExpressionSite::JobStepInputs,
+    wait_targets: Some(ExpressionSite::JobStepWaitTargets),
+    cancel_target: Some(ExpressionSite::JobStepCancelTarget),
 };
 
 const COMPOSITE_STEP_SITES: StepFieldSites = StepFieldSites {
@@ -115,6 +123,8 @@ const COMPOSITE_STEP_SITES: StepFieldSites = StepFieldSites {
     shell: Some(ExpressionSite::CompositeStepShell),
     environment_variables: ExpressionSite::CompositeStepEnvironmentVariables,
     inputs: ExpressionSite::CompositeStepInputs,
+    wait_targets: None,
+    cancel_target: None,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -141,10 +151,13 @@ pub(crate) fn collect_expressions<'project>(
     step_sites: &[StepSite<'project>],
 ) -> CollectedExpressions<'project> {
     let mut collected = CollectedExpressions::default();
+    let mut workflow_contexts = BTreeMap::new();
     for document in project.documents() {
         match document.model() {
             Some(Document::WorkflowFile(workflow)) => {
-                collect_workflow(project, document, workflow, &mut collected);
+                let contexts = workflow_context_types(project, document, workflow);
+                collect_workflow(project, document, workflow, &contexts, &mut collected);
+                workflow_contexts.insert(document.id(), contexts);
             }
             Some(Document::ActionManifestFile(manifest)) => {
                 let mut collector = Collector {
@@ -158,7 +171,38 @@ pub(crate) fn collect_expressions<'project>(
             None => {}
         }
     }
+    let mut sequence: Option<StepSequenceContextTypes<'project>> = None;
     for site in step_sites {
+        if !sequence
+            .as_ref()
+            .is_some_and(|sequence| sequence.types_the_sequence_of(site))
+        {
+            let owner_contexts = match site.owner {
+                StepSequenceOwner::Job { workflow, job } => {
+                    let computed;
+                    let contexts = match workflow_contexts.get(&site.document.id()) {
+                        Some(contexts) => contexts,
+                        None => {
+                            computed = workflow_context_types(project, site.document, workflow);
+                            &computed
+                        }
+                    };
+                    job_context_types_without_steps(project, site.document, contexts, workflow, job)
+                }
+                StepSequenceOwner::CompositeAction { manifest } => {
+                    manifest_context_types_without_steps(manifest)
+                }
+            };
+            sequence = Some(StepSequenceContextTypes::new(
+                project,
+                site.document,
+                site.owner,
+                owner_contexts,
+            ));
+        }
+        let Some(sequence) = sequence.as_mut() else {
+            continue;
+        };
         let sites = match site.owner {
             StepSequenceOwner::Job { .. } => JOB_STEP_SITES,
             StepSequenceOwner::CompositeAction { .. } => COMPOSITE_STEP_SITES,
@@ -166,7 +210,7 @@ pub(crate) fn collect_expressions<'project>(
         let mut collector = Collector {
             document: site.document,
             owner: ExpressionOwner::Step(*site),
-            context_types: step_context_types(project, site),
+            context_types: sequence.context_types_of(site),
             collected: &mut collected,
         };
         collector.step(sites, site.step);
@@ -178,12 +222,13 @@ fn collect_workflow<'project>(
     project: &'project Project,
     document: &'project ProjectDocument,
     workflow: &'project Workflow,
+    workflow_contexts: &ContextTypes,
     collected: &mut CollectedExpressions<'project>,
 ) {
     let mut collector = Collector {
         document,
         owner: ExpressionOwner::Workflow { workflow },
-        context_types: workflow_context_types(project, document, workflow),
+        context_types: workflow_contexts.clone(),
         collected,
     };
     collector.workflow(workflow);
@@ -191,7 +236,7 @@ fn collect_workflow<'project>(
         let mut collector = Collector {
             document,
             owner: ExpressionOwner::Job { workflow, job },
-            context_types: job_context_types(project, document, workflow, job),
+            context_types: job_context_types(project, document, workflow_contexts, workflow, job),
             collected,
         };
         collector.job(job);
@@ -290,6 +335,12 @@ impl<'project> Collector<'project, '_> {
     fn optional_number<T>(&mut self, site: ExpressionSite, value: Option<&'project Templated<T>>) {
         if let Some(value) = value {
             self.templated_filling(site, FilledValueDefinition::Number, value);
+        }
+    }
+
+    fn optional_boolean<T>(&mut self, site: ExpressionSite, value: Option<&'project Templated<T>>) {
+        if let Some(value) = value {
+            self.templated_filling(site, FilledValueDefinition::Boolean, value);
         }
     }
 
@@ -514,7 +565,7 @@ impl<'project> Collector<'project, '_> {
                     ExpressionSite::JobCancelTimeoutMinutes,
                     step_running.cancel_timeout_minutes.as_ref(),
                 );
-                self.optional_templated(
+                self.optional_boolean(
                     ExpressionSite::JobContinueOnError,
                     step_running.continue_on_error.as_ref(),
                 );
@@ -701,7 +752,7 @@ impl<'project> Collector<'project, '_> {
 
     fn step(&mut self, sites: StepFieldSites, step: &'project Step) {
         self.optional_templated(sites.name, step.name.as_ref());
-        self.optional_templated(sites.continue_on_error, step.continue_on_error.as_ref());
+        self.optional_boolean(sites.continue_on_error, step.continue_on_error.as_ref());
         match &step.execution {
             StepExecution::RunScript(run) => {
                 self.condition(sites.condition, run.condition.as_ref());
@@ -728,15 +779,27 @@ impl<'project> Collector<'project, '_> {
                     uses_step.environment_variables.as_ref(),
                 );
                 if let Some(inputs) = &uses_step.inputs {
-                    self.templated(sites.inputs, inputs);
+                    self.templated_filling(
+                        sites.inputs,
+                        FilledValueDefinition::MappingOfStrings,
+                        inputs,
+                    );
                     if let Templated::Literal(inputs) = inputs {
                         self.string_mapping(sites.inputs, &inputs.value);
                     }
                 }
             }
-            StepExecution::WaitForBackgroundSteps(_)
-            | StepExecution::WaitForAllBackgroundSteps(_)
-            | StepExecution::CancelBackgroundStep(_)
+            StepExecution::WaitForBackgroundSteps(wait) => {
+                if let Some(site) = sites.wait_targets {
+                    self.optional_templated(site, wait.step_ids.as_ref());
+                }
+            }
+            StepExecution::CancelBackgroundStep(cancel) => {
+                if let Some(site) = sites.cancel_target {
+                    self.optional_templated(site, cancel.step_id.as_ref());
+                }
+            }
+            StepExecution::WaitForAllBackgroundSteps(_)
             | StepExecution::Ambiguous(_)
             | StepExecution::Undetermined => {}
         }
@@ -755,7 +818,7 @@ impl<'project> Collector<'project, '_> {
             .iter()
             .flat_map(|section| &section.declarations)
         {
-            self.optional_templated(ExpressionSite::ActionOutputValue, output.value.as_ref());
+            self.optional_templated(ExpressionSite::ActionOutputValue, output.value.given());
         }
         let Some(runs) = &manifest.runs else {
             return;

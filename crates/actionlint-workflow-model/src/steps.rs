@@ -90,7 +90,7 @@ pub struct UsesActionStep {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaitForBackgroundSteps {
-    pub step_ids: Vec<Spanned<String>>,
+    pub step_ids: Option<Templated<Vec<Spanned<String>>>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -106,5 +106,5 @@ pub enum WaitAllValue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CancelBackgroundStep {
-    pub step_id: Option<Spanned<String>>,
+    pub step_id: Option<Templated<String>>,
 }

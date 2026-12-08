@@ -11,9 +11,9 @@ use actionlint_analysis_engine::AnalysisReport;
 use actionlint_project_model::Project;
 
 pub use crate::json_report::{
-    JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonFix, JsonFixApplicability, JsonLocation,
-    JsonPosition, JsonReport, JsonRuleDefect, JsonSeverity, JsonTextEdit, json_report,
-    render_json_report,
+    JsonBlocking, JsonByteSpan, JsonColumnUnit, JsonDiagnostic, JsonFix, JsonFixApplicability,
+    JsonLocation, JsonPosition, JsonReport, JsonRuleDefect, JsonSeverity, JsonTextEdit,
+    json_report, render_json_report,
 };
 pub use crate::located_text::REPORT_COLUMN_UNIT;
 pub use crate::pretty_report::{TerminalColors, render_pretty_report};

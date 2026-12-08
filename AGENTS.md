@@ -48,7 +48,6 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A mapping can repeat the key `${{ insert }}`. YAML calls that a duplicate key, and GitHub Actions accepts it.
 - `uses: ./path` on a step resolves against the runner workspace. Inside an action from another repository, that is the caller's checkout.
 - `uses: $/path` resolves against the declaring repository at the same revision.
-- A job-level `uses: ./path.yml` resolves against the declaring repository.
 - A directory with a `Dockerfile` and without `action.yml` is an action. `action.yml` can also name a Dockerfile in `runs.image`.
 - `uses: docker://image` runs a registry image as an action.
 - The runner parses YAML with YamlDotNet.Signed 5.3.0. The workflow service accepts two things that parser rejects: `:` inside a plain scalar in a flow collection, and a bare `!` tag. Both fail in an action manifest.
@@ -58,7 +57,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A job container mapping needs a non-empty `image`. `container: ''` runs the job without a container. A service needs an image.
 - `background` takes no expression. `wait` and `cancel` take one. `wait-all: false` fails the file.
 - `concurrency` rejects `queue: max` together with `cancel-in-progress: true`.
-- A reusable workflow lives directly in `.github/workflows`.
+- A job calls a local reusable workflow as `./.github/workflows/<file>` or `$/.github/workflows/<file>`. Both prefixes resolve to the repository that declares the job, at the revision it was called with. The file must lie directly in `.github/workflows`. GitHub rejects a local path in a subdirectory or outside it, and the outside case fails with "invalid value workflow reference: no version specified".
 - `cache-mode` is a key of the workflow root and of a job.
 - A `workflow_call` input default reads every `inputs` value as empty. A literal default of another type than the input fails the run at startup.
 

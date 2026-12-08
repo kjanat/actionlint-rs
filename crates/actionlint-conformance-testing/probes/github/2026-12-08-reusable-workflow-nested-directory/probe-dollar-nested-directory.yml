@@ -1,0 +1,8 @@
+name: probe dollar nested directory
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: $/.github/workflows/nested/probe-nested-callee.yml

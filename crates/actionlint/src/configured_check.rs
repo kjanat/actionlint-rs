@@ -21,6 +21,7 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, lexically_normalized_path,
     locate_project_root,
 };
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
@@ -432,6 +433,7 @@ pub struct CheckEnvironment<'host> {
     pub platform_cache_directory: Option<PathBuf>,
     pub remote_files: &'host dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
     pub plugins: PluginSupport,
+    pub repository_file_scope: RepositoryFileScope,
 }
 
 const CONFIGURATION_RULE: &str = "configuration";
@@ -644,6 +646,7 @@ pub fn check_paths_with_configuration(
                 file_system: environment.file_system,
                 git: environment.git,
                 remote: remote.as_ref(),
+                repository_file_scope: environment.repository_file_scope,
             },
             AnalysisSettings {
                 rules: &rules,

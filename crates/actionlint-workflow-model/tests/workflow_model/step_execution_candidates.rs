@@ -30,9 +30,7 @@ fn uses_action_step() -> UsesActionStep {
 
 #[test]
 fn every_step_kind_candidate_becomes_the_matching_step_execution() {
-    let wait = WaitForBackgroundSteps {
-        step_ids: Vec::new(),
-    };
+    let wait = WaitForBackgroundSteps { step_ids: None };
     let wait_all = WaitForAllBackgroundSteps { value: None };
     let cancel = CancelBackgroundStep { step_id: None };
     assert_eq!(

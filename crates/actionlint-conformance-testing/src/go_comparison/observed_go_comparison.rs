@@ -1,12 +1,16 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::finding_differences::{FindingDifferences, FindingPosition, finding_differences};
+use super::finding_differences::{
+    CodedFindingPosition, FindingDifferences, FindingPosition, finding_differences,
+};
 use super::recorded_go_findings::{
     ComparisonInputIdentifier, RecordedGoFinding, RecordedGoFindingsError,
     check_recorded_commit_against_pin, read_input_texts, read_recorded_go_findings,
 };
-use super::rust_findings::{RustFinding, RustFindingsError, observe_rust_findings};
+use super::rust_findings::{
+    RustFinding, RustFindingsError, go_test_project, observe_rust_findings,
+};
 
 pub const RECORDED_GO_FINDINGS_FILE: &str = "go_findings.json";
 pub const RECORDED_GO_DIFFERENCES_FILE: &str = "go_differences.json";
@@ -53,16 +57,21 @@ pub fn observe_go_comparison(
         .map(|input| {
             let texts = read_input_texts(repository_root, &input)
                 .map_err(GoComparisonError::RecordedFindings)?;
-            let rust_findings = observe_rust_findings(&input.id, &texts)
+            let project = go_test_project(repository_root, &input)
+                .map_err(GoComparisonError::RecordedFindings)?;
+            let rust_findings = observe_rust_findings(&input.id, &texts, &project)
                 .map_err(GoComparisonError::RustFindings)?;
             let go_positions: Vec<FindingPosition> = input
                 .findings
                 .iter()
                 .map(RecordedGoFinding::position)
                 .collect();
-            let rust_positions: Vec<FindingPosition> = rust_findings
+            let rust_positions: Vec<CodedFindingPosition> = rust_findings
                 .iter()
-                .map(|finding| finding.position.clone())
+                .map(|finding| CodedFindingPosition {
+                    position: finding.position.clone(),
+                    code: finding.code.clone(),
+                })
                 .collect();
             let differences = finding_differences(&go_positions, &rust_positions);
             Ok((

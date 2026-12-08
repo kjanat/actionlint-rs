@@ -10,8 +10,8 @@ mod triggers;
 mod uses_reference;
 
 pub use crate::action_manifest::{
-    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding,
-    BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
+    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
+    Branding, BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
     JavaScriptExecution, NodeRuntime, PluginExecution,
 };
 pub use crate::document::{Document, StepSequence, StepSequenceItems, StepSequenceOwner, Workflow};

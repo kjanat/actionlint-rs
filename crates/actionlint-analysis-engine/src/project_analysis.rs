@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
 use actionlint_project_model::{
-    DocumentOrigin, Project, ReferenceUnavailability, UnavailableReference,
+    ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
+    ReferenceUnavailability, UnavailableReference, UsesResolution,
 };
 use actionlint_rule_api::{Condition, Expression, RuleDefect, RuleSet, Subject};
 use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
@@ -20,7 +21,7 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     let mut diagnostics: Vec<Diagnostic> = run
         .diagnostics
         .into_iter()
-        .filter(|diagnostic| originates_in_project_file(project, diagnostic))
+        .map(|diagnostic| with_calls_into_dependency(&facts, diagnostic))
         .collect();
     sort_diagnostics(&mut diagnostics);
     let mut unavailability_reasons: Vec<String> = Vec::new();
@@ -28,6 +29,7 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
         .unavailable_references()
         .iter()
         .map(unavailability_reason)
+        .chain(unparsed_dependency_reasons(project))
     {
         if !unavailability_reasons.contains(&reason) {
             unavailability_reasons.push(reason);
@@ -92,12 +94,71 @@ pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     });
 }
 
-fn originates_in_project_file(project: &Project, diagnostic: &Diagnostic) -> bool {
-    project
+fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic) -> Diagnostic {
+    let project = facts.project();
+    let Some(dependency) = project
         .documents()
         .iter()
         .find(|document| document.source().id() == diagnostic.origin().source)
-        .is_none_or(|document| document.origin() == DocumentOrigin::ProjectFile)
+        .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+    else {
+        return diagnostic;
+    };
+    let calls: Vec<Location> = facts
+        .calls_from_project_files_reaching(dependency.id())
+        .into_iter()
+        .map(|call| Location {
+            source: call.document.source(),
+            span: call.span,
+        })
+        .filter(|call| !diagnostic.reported_through().contains(call))
+        .collect();
+    calls
+        .into_iter()
+        .fold(diagnostic, Diagnostic::with_reported_through)
+}
+
+fn unparsed_dependency_reasons(project: &Project) -> Vec<String> {
+    let unparsed: Vec<DocumentId> = project
+        .documents()
+        .iter()
+        .filter(|document| {
+            document.origin() == DocumentOrigin::RemoteRepositoryFile
+                && (document.model().is_none() || !document.problems().completeness.is_complete())
+        })
+        .map(ProjectDocument::id)
+        .collect();
+    project
+        .uses_sites()
+        .into_iter()
+        .filter(|site| {
+            let callee = match project.uses_resolution(site.id) {
+                Some(UsesResolution::ReusableWorkflow(workflow)) => Some(workflow),
+                Some(UsesResolution::Action(action)) => {
+                    match project.action(action).map(|action| &action.declaration) {
+                        Some(ActionDeclaration::ManifestFile { manifest }) => Some(*manifest),
+                        Some(
+                            ActionDeclaration::DockerfileWithoutManifest { .. }
+                            | ActionDeclaration::ContainerImageInUses { .. },
+                        )
+                        | None => None,
+                    }
+                }
+                Some(
+                    UsesResolution::LocalWorkflowFileMissing
+                    | UsesResolution::DependsOnCallerCheckout,
+                )
+                | None => None,
+            };
+            callee.is_some_and(|callee| unparsed.contains(&callee))
+        })
+        .map(|site| {
+            format!(
+                "\"{}\" names a file that fails to parse, and its contract is unknown",
+                site.specification.text.value
+            )
+        })
+        .collect()
 }
 
 fn unavailability_reason(unavailable: &UnavailableReference) -> String {
@@ -105,6 +166,9 @@ fn unavailability_reason(unavailable: &UnavailableReference) -> String {
     match &unavailable.reason {
         ReferenceUnavailability::NothingFoundAtReference => format!(
             "\"{reference}\" names no action or workflow file at its ref, so its contract is unknown"
+        ),
+        ReferenceUnavailability::OutsideSuppliedFiles => format!(
+            "\"{reference}\" names a file outside the supplied files, and its contract is unknown"
         ),
         ReferenceUnavailability::NotCachedWhileOffline => format!(
             "\"{reference}\" is not in the cache and the check runs offline, so its contract is unknown"

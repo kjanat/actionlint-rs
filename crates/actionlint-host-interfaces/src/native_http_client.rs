@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use ureq::Agent;
-use ureq::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use ureq::http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName};
 
 use crate::http_client::{HttpClient, HttpFailure, HttpGetRequest, HttpResponse, HttpResponseBody};
 
@@ -35,8 +35,8 @@ impl Default for NativeHttpClient {
 impl HttpClient for NativeHttpClient {
     fn get(&self, request: &HttpGetRequest) -> Result<HttpResponse, HttpFailure> {
         let mut builder = self.agent.get(&request.url);
-        if let Some(token) = &request.authorization {
-            builder = builder.header(AUTHORIZATION, format!("Bearer {}", token.reveal()));
+        for (name, value) in request_headers(request) {
+            builder = builder.header(name, value);
         }
         let response = builder.call().map_err(|error| HttpFailure {
             detail: error.to_string(),
@@ -69,6 +69,18 @@ impl HttpClient for NativeHttpClient {
     }
 }
 
+fn request_headers(request: &HttpGetRequest) -> Vec<(HeaderName, String)> {
+    let accept = request
+        .accepted_media_type
+        .iter()
+        .map(|media_type| (ACCEPT, media_type.clone()));
+    let authorization = request
+        .authorization
+        .iter()
+        .map(|token| (AUTHORIZATION, format!("Bearer {}", token.reveal())));
+    accept.chain(authorization).collect()
+}
+
 fn media_type_of(content_type: &str) -> String {
     content_type
         .split(';')
@@ -81,6 +93,29 @@ fn media_type_of(content_type: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_send_the_accepted_media_type_and_the_token_when_present() {
+        let bare = HttpGetRequest {
+            url: "https://example.com".to_owned(),
+            accepted_media_type: None,
+            authorization: None,
+            body_limit_in_bytes: 1,
+        };
+        assert_eq!(request_headers(&bare), []);
+        let full = HttpGetRequest {
+            accepted_media_type: Some("application/vnd.github.sha".to_owned()),
+            authorization: crate::http_client::BearerToken::new("token"),
+            ..bare
+        };
+        assert_eq!(
+            request_headers(&full),
+            [
+                (ACCEPT, "application/vnd.github.sha".to_owned()),
+                (AUTHORIZATION, "Bearer token".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn media_types_drop_their_parameters_and_case() {

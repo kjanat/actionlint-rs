@@ -3,13 +3,13 @@ use actionlint_diagnostic::{
     Severity,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
-    UnavailableReference,
+    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
+    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
     DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
     NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, UsesStep,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, Step, UsesStep,
     UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
@@ -353,10 +353,10 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let location = builder.uses_sites()[0].location;
+    let location = builder.uses_sites()[0].id;
     builder
         .record_unavailable_reference(UnavailableReference {
-            location,
+            site: location,
             reference: "actions/checkout@v4".to_owned(),
             reason: ReferenceUnavailability::NotCachedWhileOffline,
         })
@@ -374,10 +374,134 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
             rule: RuleId::new("reads-the-callee").unwrap(),
             location_lacking_facts: Location {
                 source: workflow.source(),
-                span: location.span,
+                span: location.location.span,
             },
         }]
     );
     let source = project.source(workflow.source()).unwrap();
-    assert_eq!(source.slice(location.span), Some("actions/checkout@v4"));
+    assert_eq!(
+        source.slice(location.location.span),
+        Some("actions/checkout@v4")
+    );
+}
+
+const AT_EVERY_STEP: RuleCode = RuleCode {
+    name: "at-every-step",
+    default_severity: Severity::Warning,
+};
+
+struct ReportsEveryStepAfterReadingItsRunner;
+
+impl Rule for ReportsEveryStepAfterReadingItsRunner {
+    type Subject = Step;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reads-the-runner",
+        description: "test rule",
+        codes: &[&AT_EVERY_STEP],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project actionlint_workflow_model::Step,
+        context: &RuleContext<'project, Step>,
+        report: &mut Reporter,
+    ) {
+        let _ = context.inherited().runner;
+        report.report(&AT_EVERY_STEP, subject.span, "step");
+    }
+}
+
+struct ReportsEveryStepWithoutReadingInheritedFacts;
+
+impl Rule for ReportsEveryStepWithoutReadingInheritedFacts {
+    type Subject = Step;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reads-nothing-inherited",
+        description: "test rule",
+        codes: &[&AT_EVERY_STEP],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project actionlint_workflow_model::Step,
+        _context: &RuleContext<'project, Step>,
+        report: &mut Reporter,
+    ) {
+        report.report(&AT_EVERY_STEP, subject.span, "step");
+    }
+}
+
+#[test]
+fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_read_caller_facts() {
+    let mut builder = ProjectBuilder::new();
+    let workflow = builder
+        .add_document(
+            "workflow.yml",
+            "on: push\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: ./local\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let manifest = builder
+        .add_document(
+            "local/action.yml",
+            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let action = builder
+        .add_action(Action {
+            identity: ActionIdentity::DirectoryInProject {
+                path: "local".to_owned(),
+            },
+            declaration: ActionDeclaration::ManifestFile { manifest },
+        })
+        .unwrap();
+    let calls: Vec<UsesSiteId> = builder.uses_sites().iter().map(|site| site.id).collect();
+    for call in &calls {
+        builder
+            .resolve_uses(*call, UsesResolution::Action(action))
+            .unwrap();
+    }
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReportsEveryStepAfterReadingItsRunner)
+        .unwrap()
+        .with_rule(ReportsEveryStepWithoutReadingInheritedFacts)
+        .unwrap();
+    let run = rules.run(&SemanticFacts::new(&project));
+    let in_manifest: Vec<(&str, Vec<Location>)> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.origin().source == manifest.source())
+        .map(|diagnostic| {
+            (
+                diagnostic.rule().as_str(),
+                diagnostic.reported_through().to_vec(),
+            )
+        })
+        .collect();
+    let call_locations: Vec<Location> = calls
+        .iter()
+        .map(|call| Location {
+            source: workflow.source(),
+            span: call.location.span,
+        })
+        .collect();
+    assert_eq!(
+        in_manifest,
+        [
+            ("reads-the-runner", call_locations),
+            ("reads-nothing-inherited", Vec::new()),
+        ]
+    );
+    let in_workflow = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.origin().source == workflow.source())
+        .all(|diagnostic| diagnostic.reported_through().is_empty());
+    assert!(in_workflow);
 }

@@ -1,3 +1,4 @@
+mod call_graph;
 mod context_property_tables;
 mod context_typing;
 mod event_payload_shapes;
@@ -14,6 +15,10 @@ mod static_conditions;
 mod step_sites;
 mod taint;
 
+pub use crate::call_graph::{
+    CallableContract, CallableInput, CallableSecret, PermissionGrant, WorkflowCallSite,
+    WorkflowCallTrigger, WorkflowInvocation, workflow_call_configuration, workflow_call_sites_of,
+};
 pub use crate::event_payload_typing::declared_event_names;
 pub use crate::expression_occurrences::{
     ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
@@ -32,7 +37,8 @@ pub use crate::runner_knowledge::{
     runner_operating_system_of_job,
 };
 pub use crate::semantic_facts::{
-    EffectiveShell, EffectiveWorkingDirectory, SemanticFacts, SettingOrigin, WorkspaceCheckout,
+    EffectiveShell, EffectiveWorkingDirectory, SemanticFacts, SettingOrigin,
+    StepSequenceInvocation, WorkspaceCheckout,
 };
 pub use crate::static_conditions::{StaticCondition, static_condition};
 pub use crate::step_sites::{StepPosition, StepSite, steps_of_sequence_owner};

@@ -550,11 +550,45 @@ fn lint_settings_resolve_presets_levels_disables_ignores_and_permission() {
     );
     assert_eq!(
         resolved.enablement.state_of(&rule("job-id")),
-        RuleState::Enabled
+        RuleState::Disabled
     );
     assert_eq!(
         resolved.enablement.state_of(&rule("job-timeout")),
         RuleState::Disabled
+    );
+    assert_eq!(
+        resolved.rule_state_origins[&rule("job-id")],
+        none.configuration.rule_settings[0].level.span
+    );
+
+    let missing_permissions = parse(
+        "lint: { rules: { preset: none, security: { missing-permissions: default } } }",
+        ConfigurationFormat::Yaml,
+    );
+    let resolved = resolve_lint_settings(
+        &missing_permissions.configuration,
+        SourceId::new(1),
+        &declarations,
+        &defaults,
+    );
+    assert_eq!(
+        resolved.enablement.state_of(&rule("missing-permissions")),
+        RuleState::Disabled
+    );
+
+    let every_rule = parse(
+        "lint: { rules: { preset: all, conventions: { job-timeout: default } } }",
+        ConfigurationFormat::Yaml,
+    );
+    let resolved = resolve_lint_settings(
+        &every_rule.configuration,
+        SourceId::new(1),
+        &declarations,
+        &defaults,
+    );
+    assert_eq!(
+        resolved.enablement.state_of(&rule("job-timeout")),
+        RuleState::Enabled
     );
 
     let recommended = parse(

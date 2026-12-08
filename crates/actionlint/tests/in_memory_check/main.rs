@@ -195,3 +195,23 @@ fn paths_must_be_relative_repository_paths_given_once() {
         Ok(Vec::new())
     );
 }
+
+#[test]
+fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
+    let files = [file(
+        ".github/workflows/ci.yml",
+        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/elsewhere\n  call:\n    uses: ./.github/workflows/elsewhere.yml\n",
+    )];
+    assert_eq!(findings(&files, None), Vec::<String>::new());
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"./actions/elsewhere\" names a file outside the supplied files, and its contract is unknown",
+            "\"./.github/workflows/elsewhere.yml\" names a file outside the supplied files, and its contract is unknown",
+        ]
+    );
+}

@@ -117,9 +117,9 @@ impl KnownRules<'_> {
     }
 }
 
-fn state_of_level(level: RuleLevel, rule: &RuleId, defaults: &RuleEnablement) -> RuleState {
+fn state_of_level(level: RuleLevel, rule: &RuleId, baseline: &RuleEnablement) -> RuleState {
     match level {
-        RuleLevel::Default => defaults.state_of(rule),
+        RuleLevel::Default => baseline.state_of(rule),
         RuleLevel::Off => RuleState::Disabled,
         RuleLevel::On => RuleState::Enabled,
         RuleLevel::Information => RuleState::EnabledWithSeverity(Severity::Information),
@@ -142,7 +142,7 @@ fn reporting_of(report: ForbiddenSuppressionReport) -> ForbiddenSuppressionRepor
     }
 }
 
-// Presets apply first, then rule settings, then the disable list, following upstream/actionlint docs/config.md:276.
+// Presets apply first, then rule settings, then the disable list, and `default` resets a rule to its preset baseline, following upstream/actionlint docs/config.md:265 and :276.
 pub fn resolve_lint_settings(
     configuration: &ConfigurationFile,
     configuration_source: SourceId,
@@ -172,6 +172,7 @@ pub fn resolve_lint_settings(
             }
         }
     }
+    let baseline = enablement.clone();
     let mut permission = SuppressionPermission::Allowed;
     for setting in &configuration.rule_settings {
         let Some(rule) = known.resolve(&setting.rule, &setting.path, &mut problems) else {
@@ -207,7 +208,7 @@ pub fn resolve_lint_settings(
                 }
             };
         }
-        let state = state_of_level(setting.level.value, &rule, defaults);
+        let state = state_of_level(setting.level.value, &rule, &baseline);
         origins.insert(rule.clone(), setting.level.span);
         enablement = enablement.with_state(rule, state);
     }

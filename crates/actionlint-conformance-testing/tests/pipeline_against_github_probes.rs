@@ -27,7 +27,7 @@ macro_rules! github_probe {
     };
 }
 
-const PROBES_FROM_2026_12_08: [GithubProbe; 84] = [
+const PROBES_FROM_2026_12_08: [GithubProbe; 92] = [
     github_probe!(
         "2026-12-08-yaml-expression-syntax",
         "probe-flow-sequence-unquoted-expression.yml",
@@ -530,6 +530,54 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 84] = [
         "2026-12-08-input-default-order",
         "probe-number-input-default-is-a-string-literal-callee.yml",
         48099231498,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-yaml-second-document",
+        "probe-second-document-after-workflow.yml",
+        48116403953,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-reference-prefix",
+        "probe-dollar-inside.yml",
+        48115337569,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-reference-prefix",
+        "probe-dot-outside.yml",
+        48115334632,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-reference-prefix",
+        "probe-dollar-outside.yml",
+        48115331376,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-reference-prefix",
+        "probe-job-uses-dollar-slash-workflow-outside-workflows-directory.yml",
+        48115394330,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-nested-directory",
+        "probe-control-inside-workflows-directory.yml",
+        48116202845,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-nested-directory",
+        "probe-dot-nested-directory.yml",
+        48116197570,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-08-reusable-workflow-nested-directory",
+        "probe-dollar-nested-directory.yml",
+        48116199801,
         RejectedTheWorkflowFile
     ),
 ];

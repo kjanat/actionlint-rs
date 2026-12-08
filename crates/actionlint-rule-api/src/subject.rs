@@ -1,4 +1,4 @@
-use actionlint_project_model::UnavailableReference;
+use actionlint_project_model::{UnavailableReference, UsesLocation};
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::Scope;
@@ -29,6 +29,7 @@ pub struct Occurrence<'project, S: Subject + ?Sized> {
     pub inherited: S::Inherited<'project>,
     pub preceding: S::Preceding<'project>,
     pub callee: S::Callee<'project>,
+    pub called_through: Vec<UsesLocation>,
 }
 
 pub trait CalleeAvailability {

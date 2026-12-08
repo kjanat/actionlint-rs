@@ -78,6 +78,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           w: ${{ github.s44 }}
+      - wait: ${{ github.s48 }}
+      - cancel: step-${{ github.s49 }}
   call:
     uses: ./.github/workflows/called.yml
     with:
@@ -213,7 +215,7 @@ fn project() -> Project {
     builder.build()
 }
 
-const EXPECTED_OCCURRENCES: [(ExpressionSite, &str); 82] = [
+const EXPECTED_OCCURRENCES: [(ExpressionSite, &str); 84] = [
     (ExpressionSite::WorkflowRunName, "github.s01"),
     (ExpressionSite::WorkflowEnvironmentVariables, "github.s04"),
     (ExpressionSite::WorkflowEnvironmentVariables, "github.s05"),
@@ -294,6 +296,8 @@ const EXPECTED_OCCURRENCES: [(ExpressionSite, &str); 82] = [
     (ExpressionSite::JobStepWorkingDirectory, "github.s42"),
     (ExpressionSite::JobStepInputs, "github.s44"),
     (ExpressionSite::JobStepInputs, "github.t08"),
+    (ExpressionSite::JobStepWaitTargets, "github.s48"),
+    (ExpressionSite::JobStepCancelTarget, "github.s49"),
     (ExpressionSite::CompositeStepName, "github.a03"),
     (ExpressionSite::CompositeStepContinueOnError, "github.a05"),
     (ExpressionSite::CompositeStepCondition, "github.a04"),

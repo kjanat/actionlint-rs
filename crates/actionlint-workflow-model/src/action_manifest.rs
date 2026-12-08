@@ -34,7 +34,23 @@ pub struct ActionOutput {
     pub span: Span,
     pub id: Spanned<String>,
     pub description: Option<Spanned<String>>,
-    pub value: Option<Templated<String>>,
+    pub value: ActionOutputValue,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActionOutputValue {
+    Absent,
+    Unreadable { key: Span },
+    Given(Templated<String>),
+}
+
+impl ActionOutputValue {
+    pub fn given(&self) -> Option<&Templated<String>> {
+        match self {
+            Self::Given(value) => Some(value),
+            Self::Absent | Self::Unreadable { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

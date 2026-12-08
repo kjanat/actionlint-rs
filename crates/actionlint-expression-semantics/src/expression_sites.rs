@@ -39,6 +39,8 @@ pub enum ExpressionSite {
     JobStepWorkingDirectory,
     JobStepEnvironmentVariables,
     JobStepInputs,
+    JobStepWaitTargets,
+    JobStepCancelTarget,
     ActionInputDefault,
     ActionOutputValue,
     ContainerActionArgument,
@@ -212,7 +214,7 @@ const ACTION_STEP_CONDITION: SiteAvailability = SiteAvailability {
 };
 
 impl ExpressionSite {
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 51] = [
         Self::WorkflowRunName,
         Self::WorkflowEnvironmentVariables,
         Self::WorkflowConcurrency,
@@ -249,6 +251,8 @@ impl ExpressionSite {
         Self::JobStepWorkingDirectory,
         Self::JobStepEnvironmentVariables,
         Self::JobStepInputs,
+        Self::JobStepWaitTargets,
+        Self::JobStepCancelTarget,
         Self::ActionInputDefault,
         Self::ActionOutputValue,
         Self::ContainerActionArgument,
@@ -300,7 +304,9 @@ impl ExpressionSite {
             | Self::JobStepRunScript
             | Self::JobStepWorkingDirectory
             | Self::JobStepEnvironmentVariables
-            | Self::JobStepInputs => STEPS_CONTEXT,
+            | Self::JobStepInputs
+            | Self::JobStepWaitTargets
+            | Self::JobStepCancelTarget => STEPS_CONTEXT,
             Self::JobStepCondition => STEP_CONDITION,
             Self::ActionInputDefault => ACTION_INPUT_DEFAULT,
             Self::ActionOutputValue => ACTION_OUTPUT_VALUE,

@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Fix, FixApplicability, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::LineColumn;
@@ -11,6 +11,19 @@ use crate::located_text::locate;
 #[serde(rename_all = "kebab-case")]
 pub enum JsonColumnUnit {
     UnicodeScalarValues,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JsonBlocking {
+    BlocksTheCheck,
+    ReportedWithoutBlocking,
+}
+
+impl JsonBlocking {
+    fn blocks_the_check(&self) -> bool {
+        *self == Self::BlocksTheCheck
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,6 +83,8 @@ pub struct JsonDiagnostic {
     pub location: JsonLocation,
     pub reported_through: Vec<JsonLocation>,
     pub fixes: Vec<JsonFix>,
+    #[serde(skip_serializing_if = "JsonBlocking::blocks_the_check")]
+    pub blocking: JsonBlocking,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,6 +166,10 @@ pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> Jso
             .iter()
             .map(|fix| json_fix(project, fix))
             .collect(),
+        blocking: match diagnostic.blocking() {
+            Blocking::BlocksTheCheck => JsonBlocking::BlocksTheCheck,
+            Blocking::ReportedWithoutBlocking => JsonBlocking::ReportedWithoutBlocking,
+        },
     }
 }
 

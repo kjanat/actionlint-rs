@@ -177,6 +177,7 @@ impl Subject for ContainerOrService {
                     inherited: runner,
                     preceding: NothingPrecedes,
                     callee: NotACallSite,
+                    called_through: Vec::new(),
                 });
             };
             if let Some(container) = &step_running.container {

@@ -27,7 +27,9 @@ pub use crate::subjects::jobs::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, Job, JobNeeds, JobNeedsView,
     MatrixStrategy, MatrixStrategyView, RunsOn, RunsOnView,
 };
-pub use crate::subjects::reusable_workflow_call::{ReusableWorkflowCall, ReusableWorkflowCallView};
+pub use crate::subjects::reusable_workflow_call::{
+    ReusableWorkflowCall, ReusableWorkflowCallView, ReusableWorkflowCallee,
+};
 pub use crate::subjects::run_step::{RunStep, RunStepView};
 pub use crate::subjects::schedule_trigger::ScheduleTrigger;
 pub use crate::subjects::shell_selection::{

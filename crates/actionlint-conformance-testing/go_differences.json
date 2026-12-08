@@ -2703,7 +2703,7 @@
 			"findings": [
 				{
 					"category": "adapter-limit",
-					"rationale": "The comparison reads each corpus file alone. Go reads it from standard input, resolves no local action and runs no missing-local-action check, so it also reports the inline suppression of that check as unused. This implementation checks the local action against the single-file project and finds none. The Go fixtures expect these findings where the action is missing.",
+					"rationale": "Go reads each corpus file from standard input, resolves no local action and runs no missing-local-action check, so it also reports the inline suppression of that check as unused. The comparison supplies the project directory that the Go fixture test loads. This implementation reports a local action that the project lacks, and a local action that a job runs from the empty runner workspace before any checkout step. The Go fixtures expect the findings where the action is missing.",
 					"evidence": [
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/no_local_action_found.out:1",
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out:1",
@@ -2778,25 +2778,6 @@
 							"line": 6,
 							"column": 47,
 							"rule": "unused-suppression"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/ok/self_repository_uses.yaml": {
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "missing-local-action"
 						}
 					]
 				},
@@ -2929,11 +2910,6 @@
 							"line": 7,
 							"column": 15,
 							"rule": "missing-local-action"
-						},
-						{
-							"line": 10,
-							"column": 15,
-							"rule": "missing-local-action"
 						}
 					]
 				},
@@ -2991,95 +2967,10 @@
 						}
 					]
 				},
-				"internal/development/tests/integration/workflow/testdata/projects/require_commit_hash/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 24,
-							"column": 15,
-							"rule": "missing-local-action"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/self_repository_uses_root_action/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 13,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 16,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 17,
-							"column": 15,
-							"rule": "missing-local-action"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/invoke.yaml": {
-					"only_rust": [
-						{
-							"line": 9,
-							"column": 15,
-							"rule": "missing-local-action"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/workflows/test.yaml": {
 					"only_rust": [
 						{
 							"line": 7,
-							"column": 15,
-							"rule": "missing-local-action"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/repositories/runner-release.yml": {
-					"only_rust": [
-						{
-							"line": 50,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 57,
-							"column": 15,
-							"rule": "missing-local-action"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/repositories/svg-release.yml": {
-					"only_rust": [
-						{
-							"line": 61,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 78,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 139,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 147,
-							"column": 15,
-							"rule": "missing-local-action"
-						},
-						{
-							"line": 172,
 							"column": 15,
 							"rule": "missing-local-action"
 						}
@@ -3499,9 +3390,10 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "Go rejects these expressions as type errors and so skips script-interpolation: an object indexed with a boolean or a number, and a filtered array indexed with a string. The runner reads a boolean or number index as text and looks the member up at Index.cs:266, and it looks a string index up in each filtered element, so GitHub evaluates them, and the script-interpolation finding of this implementation stands.",
+					"rationale": "Go rejects these expressions as type errors and so skips the finding of this implementation: an object indexed with a boolean or a number, and a filtered array indexed with a string. The runner reads a boolean or number index as text and looks the member up at Index.cs:266, so GitHub evaluates those, and the script-interpolation finding of this implementation stands. The runner applies a string index to each element of a filtered array at Index.cs:83 and yields a filtered array, which it writes into the script as the word \"Array\", and this implementation reports object-rendered-as-text there.",
 					"evidence": [
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L238-L283",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L83-L144",
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml"
 					]
 				}
@@ -3516,33 +3408,33 @@
 						},
 						{
 							"line": 30,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 31,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 32,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 33,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 34,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 35,
-							"column": 24,
-							"rule": "script-interpolation"
+							"column": 20,
+							"rule": "object-rendered-as-text"
 						},
 						{
 							"line": 37,
@@ -3571,6 +3463,529 @@
 							"line": 37,
 							"column": 24,
 							"rule": "script-interpolation"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "adapter-limit",
+					"rationale": "Go findings come from the input alone on standard input. The comparison supplies the project directory that the Go fixture test loads, so this implementation reads the called workflow or local action and reports the call-site findings that the Go project fixture expects. Where the callee declares the outputs, it reports the undeclared output as an expression-reference finding, and Go on standard input reports the same expression as script interpolation.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/go_findings.json",
+						"upstream/actionlint/internal/development/tests/integration/workflow/fixtures_test.go:320",
+						"upstream/actionlint/internal/development/tests/integration/workflow/fixtures_test.go:210",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/workflow_call_undefined.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/deprecated_inputs.out:2",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/workflow_call_jobs.out:4"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_inputs.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "unknown-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_jobs.yaml": {
+					"only_rust": [
+						{
+							"line": 19,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/deprecated_inputs/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 10,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 12,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 14,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 15,
+							"column": 11,
+							"rule": "deprecated-input"
+						},
+						{
+							"line": 16,
+							"column": 11,
+							"rule": "deprecated-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/docker_specific_inputs/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 11,
+							"rule": "unknown-input"
+						},
+						{
+							"line": 21,
+							"column": 11,
+							"rule": "unknown-input"
+						},
+						{
+							"line": 25,
+							"column": 11,
+							"rule": "unknown-input"
+						},
+						{
+							"line": 26,
+							"column": 11,
+							"rule": "unknown-input"
+						},
+						{
+							"line": 28,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 28,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 30,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 32,
+							"column": 15,
+							"rule": "required-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/example_inputs_secrets_in_workflow_call/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 6,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 9,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 13,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 22,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/example_workflow_call_outputs_downstream_jobs/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 13,
+							"column": 53,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue173/workflows/workflow1.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "unknown-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue173/workflows/workflow2.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "required-input"
+						},
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "unknown-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_docker_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "local-action-pre-hook"
+						},
+						{
+							"line": 12,
+							"column": 15,
+							"rule": "local-action-pre-hook"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "local-action-pre-hook"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "local-action-pre-hook"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/self_repository_uses_root_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 11,
+							"rule": "unknown-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/call.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 23,
+							"rule": "numeric-values"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/probes.yaml": {
+					"only_rust": [
+						{
+							"line": 47,
+							"column": 23,
+							"rule": "numeric-values"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 18,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 15,
+							"column": 18,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 20,
+							"column": 17,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_missing_required/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_undefined/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 17,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 10,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 17,
+							"column": 45,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 21,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 23,
+							"column": 7,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/missing.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/output.yaml": {
+					"only_go": [
+						{
+							"line": 32,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 33,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 34,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 35,
+							"column": 30,
+							"rule": "script-interpolation"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 32,
+							"column": 50,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 33,
+							"column": 50,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 34,
+							"column": 50,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 35,
+							"column": 50,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/undefined.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 13,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 19,
+							"column": 7,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 23,
+							"column": 7,
+							"rule": "workflow-call"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "The workflow calls itself. GitHub rejects a loop of reusable workflow calls, and the Go project fixture expects no finding at the call.",
+					"evidence": [
+						"https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#nesting-reusable-workflows",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call/workflows/recursive.yaml": {
+					"only_rust": [
+						{
+							"line": 19,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "This implementation rejects the string 'foo!' for a boolean input of the called workflow. The Go fixture comments that any value converts to a boolean and expects no finding. A probe on GitHub has to decide.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml:7"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 19,
+							"rule": "workflow-call"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The call names a workflow file absent from the project. The Go project fixture for workflow_call_not_found reports such a call, and the one for trailing_zero_floats omits it.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/call.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The called workflow declares input empty_input with a null value and no type. Lowering keeps no declaration for it, so this implementation reports the supplied input as undeclared. Go reports the missing type of the callee at the call.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow.out:4"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 13,
+							"column": 7,
+							"rule": "workflow-call"
 						}
 					]
 				}

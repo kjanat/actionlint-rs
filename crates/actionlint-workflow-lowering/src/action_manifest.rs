@@ -1,7 +1,7 @@
 use actionlint_template_tree::{TemplateDocument, TemplateNode};
 use actionlint_workflow_model::{
-    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionRuns, Branding,
-    BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
+    ActionExecution, ActionInput, ActionManifest, ActionOutput, ActionOutputValue, ActionRuns,
+    Branding, BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
     JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution, Spanned,
 };
 
@@ -184,9 +184,15 @@ impl Lowerer {
             description: fields
                 .value("description")
                 .and_then(|value| self.plain_text(value, Emptiness::Allowed)),
-            value: fields.value("value").and_then(|value| {
-                self.templated_text(value, Expressions::Allowed, Emptiness::Allowed)
-            }),
+            value: match fields.entry("value") {
+                None => ActionOutputValue::Absent,
+                Some((key, value)) => self
+                    .templated_text(value, Expressions::Allowed, Emptiness::Allowed)
+                    .map_or(
+                        ActionOutputValue::Unreadable { key },
+                        ActionOutputValue::Given,
+                    ),
+            },
         })
     }
 

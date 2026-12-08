@@ -24,6 +24,7 @@ where
         inherited: NothingInherited,
         preceding: NothingPrecedes,
         callee: NotACallSite,
+        called_through: Vec::new(),
     }
 }
 

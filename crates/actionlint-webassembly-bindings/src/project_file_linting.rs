@@ -5,9 +5,9 @@ use std::path::Path;
 use actionlint::builtin_rules::{ExecutableBit, SHELLCHECK_RULE_ID};
 use actionlint::rule_api::{InvalidRuleDeclaration, Rule};
 use actionlint::{
-    CheckedProject, InMemoryCheckError, InMemoryFile, RemoteFileCachePolicy, RemoteFileContent,
-    RemoteFileLocation, RemoteRepositoryFiles, RemoteRetrievalFailure, builtin_rule_set,
-    check_in_memory_files,
+    CheckedProject, CommittedFileLocation, InMemoryCheckError, InMemoryFile, RemoteFileCachePolicy,
+    RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution, builtin_rule_set, check_in_memory_files,
 };
 
 use crate::lint_result::{
@@ -39,9 +39,18 @@ impl Error for ProjectFileLintError {}
 struct NoNetworkAccess;
 
 impl RemoteRepositoryFiles for NoNetworkAccess {
+    fn resolve_revision(
+        &self,
+        _revision: &RemoteRevision,
+    ) -> Result<RevisionResolution, RemoteRetrievalFailure> {
+        Err(RemoteRetrievalFailure::Transport {
+            detail: NO_NETWORK_ACCESS.to_owned(),
+        })
+    }
+
     fn fetch_file(
         &self,
-        _location: &RemoteFileLocation,
+        _location: &CommittedFileLocation,
     ) -> Result<RemoteFileContent, RemoteRetrievalFailure> {
         Err(RemoteRetrievalFailure::Transport {
             detail: NO_NETWORK_ACCESS.to_owned(),

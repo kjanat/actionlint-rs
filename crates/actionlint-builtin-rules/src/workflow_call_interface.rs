@@ -70,25 +70,9 @@ impl Rule for WorkflowCallInterfaceCheck {
             let (Some(input_type), Templated::Literal(value)) = (&input.input_type, default) else {
                 continue;
             };
-            let matches = match (input_type.value, &value.value) {
-                (WorkflowCallInputType::Number, ScalarValue::Number(_))
-                | (WorkflowCallInputType::Boolean, ScalarValue::Boolean(_))
-                | (WorkflowCallInputType::String, _) => true,
-                (WorkflowCallInputType::Number, ScalarValue::String(text)) => {
-                    text.trim().parse::<f64>().is_ok()
-                }
-                (WorkflowCallInputType::Boolean, ScalarValue::String(text)) => {
-                    text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("false")
-                }
-                (WorkflowCallInputType::Number | WorkflowCallInputType::Boolean, _) => false,
-            };
             // GitHub failed the calling run for a string literal default on a boolean input in run 48099231572 and on a number input in run 48099231498.
-            if !matches {
-                let expected = match input_type.value {
-                    WorkflowCallInputType::Number => "a number",
-                    WorkflowCallInputType::Boolean => "true or false",
-                    WorkflowCallInputType::String => "a string",
-                };
+            if !literal_matches_input_type(input_type.value, &value.value) {
+                let expected = expected_value_of_input_type(input_type.value);
                 report.report(
                     &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
                     value.span,
@@ -98,6 +82,32 @@ impl Rule for WorkflowCallInterfaceCheck {
                 );
             }
         }
+    }
+}
+
+pub(crate) fn literal_matches_input_type(
+    input_type: WorkflowCallInputType,
+    value: &ScalarValue,
+) -> bool {
+    match (input_type, value) {
+        (WorkflowCallInputType::Number, ScalarValue::Number(_))
+        | (WorkflowCallInputType::Boolean, ScalarValue::Boolean(_))
+        | (WorkflowCallInputType::String, _) => true,
+        (WorkflowCallInputType::Number, ScalarValue::String(text)) => {
+            text.trim().parse::<f64>().is_ok()
+        }
+        (WorkflowCallInputType::Boolean, ScalarValue::String(text)) => {
+            text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("false")
+        }
+        (WorkflowCallInputType::Number | WorkflowCallInputType::Boolean, _) => false,
+    }
+}
+
+pub(crate) fn expected_value_of_input_type(input_type: WorkflowCallInputType) -> &'static str {
+    match input_type {
+        WorkflowCallInputType::Number => "a number",
+        WorkflowCallInputType::Boolean => "true or false",
+        WorkflowCallInputType::String => "a string",
     }
 }
 

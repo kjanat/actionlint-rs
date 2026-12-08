@@ -86,6 +86,7 @@ impl Rule for Permissions {
                 | LoweringProblemKind::InvalidUsesReference { .. }
                 | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
                 | LoweringProblemKind::NoYamlDocument
+                | LoweringProblemKind::AdditionalYamlDocument { .. }
                 | LoweringProblemKind::UnknownEvent { .. }
                 | LoweringProblemKind::DialectViolation { .. } => {}
             }

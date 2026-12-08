@@ -154,6 +154,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         go_rule: "syntax-check",
         checks: &[
             CorrespondingCheck::OneCode {
+                rule: "composite-action-output-value",
+                code: "composite-output-without-value",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "container-image",
                 code: "job-container-mapping-without-image-key",
             },

@@ -1,0 +1,273 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use actionlint_project_model::{
+    ActionDeclaration, DocumentId, Project, ProjectDocument, UsesLocation, UsesResolution,
+    UsesSiteId,
+};
+use actionlint_workflow_model::{
+    Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration, TriggerEvent,
+    TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
+    WorkflowCallInputType,
+};
+
+use crate::step_sites::StepSite;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WorkflowCallSite<'project> {
+    pub document: &'project ProjectDocument,
+    pub workflow: &'project Workflow,
+    pub job: &'project Job,
+    pub uses: &'project UsesSpecification,
+}
+
+impl WorkflowCallSite<'_> {
+    pub fn location(&self) -> UsesLocation {
+        UsesLocation {
+            document: self.document.id(),
+            span: self.uses.text.span,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PermissionGrant<'project> {
+    Declared(&'project Permissions),
+    Undetermined,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkflowInvocation<'project> {
+    pub granted_permissions: PermissionGrant<'project>,
+    pub called_through: Vec<UsesLocation>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CallableInput<'project> {
+    pub name: &'project Spanned<String>,
+    pub required: bool,
+    pub input_type: Option<WorkflowCallInputType>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CallableSecret<'project> {
+    pub name: &'project Spanned<String>,
+    pub required: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CallableContract<'project> {
+    pub inputs: Vec<CallableInput<'project>>,
+    pub secrets: Vec<CallableSecret<'project>>,
+    pub outputs: Vec<&'project Spanned<String>>,
+}
+
+pub(crate) struct CallGraph {
+    action_callers: BTreeMap<DocumentId, Vec<usize>>,
+    workflow_callers: BTreeMap<DocumentId, Vec<(DocumentId, usize)>>,
+    workflow_callees: BTreeMap<DocumentId, BTreeSet<DocumentId>>,
+}
+
+impl CallGraph {
+    pub(crate) fn new(project: &Project, step_sites: &[StepSite<'_>]) -> Self {
+        let mut action_callers: BTreeMap<DocumentId, Vec<usize>> = BTreeMap::new();
+        for (index, site) in step_sites.iter().enumerate() {
+            let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+                continue;
+            };
+            let Some(uses) = &uses_step.uses else {
+                continue;
+            };
+            let id = UsesSiteId::step(UsesLocation {
+                document: site.document.id(),
+                span: uses.text.span,
+            });
+            let Some(UsesResolution::Action(action)) = project.uses_resolution(id) else {
+                continue;
+            };
+            if let Some(ActionDeclaration::ManifestFile { manifest }) =
+                project.action(action).map(|action| &action.declaration)
+            {
+                action_callers.entry(*manifest).or_default().push(index);
+            }
+        }
+        let mut workflow_callers: BTreeMap<DocumentId, Vec<(DocumentId, usize)>> = BTreeMap::new();
+        let mut workflow_callees: BTreeMap<DocumentId, BTreeSet<DocumentId>> = BTreeMap::new();
+        for document in project.documents() {
+            for (index, call) in workflow_call_sites_of(document).into_iter().enumerate() {
+                let Some(UsesResolution::ReusableWorkflow(callee)) =
+                    project.uses_resolution(UsesSiteId::job(call.location()))
+                else {
+                    continue;
+                };
+                workflow_callers
+                    .entry(callee)
+                    .or_default()
+                    .push((document.id(), index));
+                workflow_callees
+                    .entry(document.id())
+                    .or_default()
+                    .insert(callee);
+            }
+        }
+        Self {
+            action_callers,
+            workflow_callers,
+            workflow_callees,
+        }
+    }
+
+    pub(crate) fn action_caller_indices(&self, manifest: DocumentId) -> &[usize] {
+        self.action_callers
+            .get(&manifest)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn workflow_callers(&self, callee: DocumentId) -> &[(DocumentId, usize)] {
+        self.workflow_callers
+            .get(&callee)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn reaches(&self, from: DocumentId, target: DocumentId) -> bool {
+        let mut visited = BTreeSet::new();
+        let mut pending = vec![from];
+        while let Some(document) = pending.pop() {
+            if document == target {
+                return true;
+            }
+            if !visited.insert(document) {
+                continue;
+            }
+            if let Some(callees) = self.workflow_callees.get(&document) {
+                pending.extend(callees.iter().copied());
+            }
+        }
+        false
+    }
+}
+
+pub fn workflow_call_sites_of(document: &ProjectDocument) -> Vec<WorkflowCallSite<'_>> {
+    let Some(workflow) = document.workflow() else {
+        return Vec::new();
+    };
+    workflow
+        .jobs
+        .iter()
+        .flat_map(|jobs| &jobs.jobs)
+        .filter_map(|job| match &job.kind {
+            JobKind::ReusableWorkflowCall(call) => {
+                call.uses.as_ref().map(|uses| WorkflowCallSite {
+                    document,
+                    workflow,
+                    job,
+                    uses,
+                })
+            }
+            JobKind::StepRunning(_) => None,
+        })
+        .collect()
+}
+
+pub fn workflow_call_configuration(workflow: &Workflow) -> Option<WorkflowCallTrigger<'_>> {
+    workflow
+        .triggers
+        .iter()
+        .flat_map(|triggers| &triggers.triggers)
+        .find(|trigger| trigger.event.value == TriggerEventName::Known(TriggerEvent::WorkflowCall))
+        .map(|trigger| WorkflowCallTrigger {
+            configuration: match &trigger.configuration {
+                TriggerConfiguration::WorkflowCall(configuration) => Some(configuration),
+                TriggerConfiguration::Unconfigured
+                | TriggerConfiguration::Webhook(_)
+                | TriggerConfiguration::Schedule(_)
+                | TriggerConfiguration::WorkflowDispatch(_)
+                | TriggerConfiguration::RepositoryDispatch(_) => None,
+            },
+        })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WorkflowCallTrigger<'project> {
+    pub configuration: Option<&'project WorkflowCallConfiguration>,
+}
+
+impl<'project> WorkflowCallTrigger<'project> {
+    pub fn contract(&self) -> CallableContract<'project> {
+        let Some(configuration) = self.configuration else {
+            return CallableContract {
+                inputs: Vec::new(),
+                secrets: Vec::new(),
+                outputs: Vec::new(),
+            };
+        };
+        CallableContract {
+            inputs: configuration
+                .inputs
+                .iter()
+                .flat_map(|section| &section.declarations)
+                .map(|input| CallableInput {
+                    name: &input.name,
+                    // actions/languageservices workflow-parser/src/model/converter/job/inputs.ts:27 requires a value for an input marked required, whatever its default, and skips an input without a type.
+                    required: input.input_type.is_some()
+                        && input
+                            .required
+                            .as_ref()
+                            .is_some_and(|required| required.value),
+                    input_type: input.input_type.as_ref().map(|input_type| input_type.value),
+                })
+                .collect(),
+            secrets: configuration
+                .secrets
+                .iter()
+                .flat_map(|section| &section.declarations)
+                .map(|secret| CallableSecret {
+                    name: &secret.name,
+                    required: secret
+                        .required
+                        .as_ref()
+                        .is_some_and(|required| required.value),
+                })
+                .collect(),
+            outputs: configuration
+                .outputs
+                .iter()
+                .flat_map(|section| &section.declarations)
+                .map(|output| &output.name)
+                .collect(),
+        }
+    }
+}
+
+pub(crate) fn starts_from_events(workflow: &Workflow) -> bool {
+    workflow
+        .triggers
+        .iter()
+        .flat_map(|triggers| &triggers.triggers)
+        .any(|trigger| trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall))
+}
+
+pub(crate) fn effective_permissions<'project>(
+    workflow: &'project Workflow,
+    job: &'project Job,
+    invocation: PermissionGrant<'project>,
+) -> PermissionGrant<'project> {
+    job.permissions
+        .as_ref()
+        .or(workflow.permissions.as_ref())
+        .map_or(invocation, PermissionGrant::Declared)
+}
+
+pub(crate) fn merge_invocation<Facts: PartialEq>(
+    invocations: &mut Vec<(Facts, Vec<UsesLocation>)>,
+    facts: Facts,
+    called_through: Vec<UsesLocation>,
+) {
+    match invocations.iter_mut().find(|(known, _)| *known == facts) {
+        Some((_, known_through)) => {
+            known_through.extend(called_through);
+            known_through.sort_unstable();
+            known_through.dedup();
+        }
+        None => invocations.push((facts, called_through)),
+    }
+}

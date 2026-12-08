@@ -304,13 +304,14 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
+            // GitHub loaded an expression in wait in run 48074542905 and in cancel in run 48080443480.
             StepKindKey::Wait => {
                 StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
-                    step_ids: fields
-                        .value("wait")
-                        .filter(|value| !holds_an_expression(value))
-                        .and_then(|value| self.texts_or_text(value))
-                        .unwrap_or_default(),
+                    step_ids: fields.value("wait").and_then(|value| {
+                        self.templated(value, allowed, |lowerer, value| {
+                            lowerer.texts_or_text(value)
+                        })
+                    }),
                 })
             }
             StepKindKey::WaitAll => {
@@ -322,23 +323,14 @@ impl Lowerer {
             }
             StepKindKey::Cancel => {
                 StepExecutionCandidate::CancelBackgroundStep(CancelBackgroundStep {
-                    step_id: fields
-                        .value("cancel")
-                        .filter(|value| !holds_an_expression(value))
-                        .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+                    step_id: fields.value("cancel").and_then(|value| {
+                        self.templated_text(value, allowed, Emptiness::Forbidden)
+                    }),
                 })
             }
             StepKindKey::Parallel => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
         }
     }
-}
-
-// GitHub loaded an expression in wait in run 48074542905 and in cancel in run 48080443480.
-fn holds_an_expression(node: &TemplateNode<'_>) -> bool {
-    matches!(
-        node.as_scalar(),
-        Some(TemplateScalar::SingleExpression(_) | TemplateScalar::Interpolated(_))
-    )
 }
 
 #[cfg(test)]

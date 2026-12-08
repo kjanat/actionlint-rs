@@ -4,7 +4,7 @@ use actionlint_expression_semantics::{
 };
 use actionlint_expression_syntax::Expression;
 use actionlint_project_model::{
-    ActionContract, Project, ProjectDocument, UsesLocation, UsesResolution,
+    ActionContract, Project, ProjectDocument, UsesLocation, UsesResolution, UsesSiteId,
 };
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
@@ -53,6 +53,7 @@ pub(crate) fn workflow_context_types(
 pub(crate) fn job_context_types(
     project: &Project,
     document: &ProjectDocument,
+    workflow_contexts: &ContextTypes,
     workflow: &Workflow,
     job: &Job,
 ) -> ContextTypes {
@@ -63,17 +64,7 @@ pub(crate) fn job_context_types(
             .map_or(&[][..], |steps| steps.items.as_slice()),
         JobKind::ReusableWorkflowCall(_) => &[],
     };
-    let strategy_contexts = workflow_context_types(project, document, workflow).with_context(
-        ContextName::Needs,
-        needs_context_type(project, document, workflow, job),
-    );
-    let matrix = MatrixValueTyping {
-        strategy_contexts: &strategy_contexts,
-    }
-    .matrix_context_type(job.strategy.as_ref());
-    strategy_contexts
-        .clone()
-        .with_context(ContextName::Matrix, matrix)
+    job_context_types_without_steps(project, document, workflow_contexts, workflow, job)
         .with_context(
             ContextName::Steps,
             steps_context_type(
@@ -82,6 +73,24 @@ pub(crate) fn job_context_types(
                 StepSequenceItems::WithParallelGroups(all_steps),
             ),
         )
+}
+
+pub(crate) fn job_context_types_without_steps(
+    project: &Project,
+    document: &ProjectDocument,
+    workflow_contexts: &ContextTypes,
+    workflow: &Workflow,
+    job: &Job,
+) -> ContextTypes {
+    let strategy_contexts = workflow_contexts.clone().with_context(
+        ContextName::Needs,
+        needs_context_type(project, document, workflow, job),
+    );
+    let matrix = MatrixValueTyping {
+        strategy_contexts: &strategy_contexts,
+    }
+    .matrix_context_type(job.strategy.as_ref());
+    strategy_contexts.with_context(ContextName::Matrix, matrix)
 }
 
 pub(crate) fn manifest_context_types(
@@ -102,6 +111,17 @@ pub(crate) fn manifest_context_types(
         )
         | None => &[],
     };
+    manifest_context_types_without_steps(manifest).with_context(
+        ContextName::Steps,
+        steps_context_type(
+            project,
+            document,
+            StepSequenceItems::StepsOnly(composite_steps),
+        ),
+    )
+}
+
+pub(crate) fn manifest_context_types_without_steps(manifest: &ActionManifest) -> ContextTypes {
     let inputs = manifest
         .inputs
         .iter()
@@ -112,33 +132,97 @@ pub(crate) fn manifest_context_types(
     base_context_types()
         .with_context(ContextName::Inputs, inputs.into_value_type())
         .with_context(ContextName::Matrix, ObjectType::loose().into_value_type())
-        .with_context(
-            ContextName::Steps,
-            steps_context_type(
-                project,
-                document,
-                StepSequenceItems::StepsOnly(composite_steps),
-            ),
-        )
 }
 
-pub(crate) fn step_context_types(project: &Project, site: &StepSite<'_>) -> ContextTypes {
-    let base = match site.owner {
-        StepSequenceOwner::Job { workflow, job } => {
-            job_context_types(project, site.document, workflow, job)
+pub(crate) struct StepSequenceContextTypes<'project> {
+    project: &'project Project,
+    document: &'project ProjectDocument,
+    owner: StepSequenceOwner<'project>,
+    owner_contexts: ContextTypes,
+    earlier_steps: ObjectType,
+    typed_items: usize,
+}
+
+impl<'project> StepSequenceContextTypes<'project> {
+    pub(crate) fn new(
+        project: &'project Project,
+        document: &'project ProjectDocument,
+        owner: StepSequenceOwner<'project>,
+        owner_contexts: ContextTypes,
+    ) -> Self {
+        Self {
+            project,
+            document,
+            owner,
+            owner_contexts,
+            earlier_steps: ObjectType::strict(),
+            typed_items: 0,
         }
-        StepSequenceOwner::CompositeAction { manifest } => {
-            manifest_context_types(project, site.document, manifest)
+    }
+
+    pub(crate) fn types_the_sequence_of(&self, site: &StepSite<'_>) -> bool {
+        match (self.owner, site.owner) {
+            (
+                StepSequenceOwner::Job { job: typed, .. },
+                StepSequenceOwner::Job { job: requested, .. },
+            ) => std::ptr::eq(typed, requested),
+            (
+                StepSequenceOwner::CompositeAction { manifest: typed },
+                StepSequenceOwner::CompositeAction {
+                    manifest: requested,
+                },
+            ) => std::ptr::eq(typed, requested),
+            (StepSequenceOwner::Job { .. }, StepSequenceOwner::CompositeAction { .. })
+            | (StepSequenceOwner::CompositeAction { .. }, StepSequenceOwner::Job { .. }) => false,
         }
-    };
-    let earlier = match site.position {
-        StepPosition::Sequential { earlier } => earlier,
-        StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
-    };
-    base.with_context(
-        ContextName::Steps,
-        steps_context_type(project, site.document, earlier),
-    )
+    }
+
+    pub(crate) fn context_types_of(&mut self, site: &StepSite<'_>) -> ContextTypes {
+        let earlier = match site.position {
+            StepPosition::Sequential { earlier } => earlier,
+            StepPosition::InsideParallelGroup { earlier_than_group } => earlier_than_group,
+        };
+        self.type_earlier_steps(earlier);
+        self.owner_contexts.clone().with_context(
+            ContextName::Steps,
+            self.earlier_steps.clone().into_value_type(),
+        )
+    }
+
+    pub(crate) fn type_earlier_steps(&mut self, earlier: StepSequenceItems<'_>) -> usize {
+        let item_count = match earlier {
+            StepSequenceItems::StepsOnly(items) => items.len(),
+            StepSequenceItems::WithParallelGroups(items) => items.len(),
+        };
+        if item_count < self.typed_items {
+            self.earlier_steps = ObjectType::strict();
+            self.typed_items = 0;
+        }
+        let mut steps = Vec::new();
+        match earlier {
+            StepSequenceItems::StepsOnly(items) => {
+                steps.extend(items.get(self.typed_items..).unwrap_or_default());
+            }
+            StepSequenceItems::WithParallelGroups(items) => {
+                collect_steps(
+                    items.get(self.typed_items..).unwrap_or_default(),
+                    &mut steps,
+                );
+            }
+        }
+        self.typed_items = item_count;
+        for step in &steps {
+            if let Some(id) = &step.id {
+                let earlier_steps =
+                    std::mem::replace(&mut self.earlier_steps, ObjectType::strict());
+                self.earlier_steps = earlier_steps.with_property(
+                    &id.value,
+                    step_entry_type(self.project, self.document, step),
+                );
+            }
+        }
+        steps.len()
+    }
 }
 
 // The runner sets github.event.inputs of a workflow_dispatch run to the declared inputs as strings, and Go types it so at upstream/actionlint internal/model/contexts/type_bindings.go:46.
@@ -262,7 +346,8 @@ fn job_outputs_type(project: &Project, document: &ProjectDocument, job: &Job) ->
                 document: document.id(),
                 span: uses.text.span,
             };
-            let Some(UsesResolution::ReusableWorkflow(callee)) = project.uses_resolution(location)
+            let Some(UsesResolution::ReusableWorkflow(callee)) =
+                project.uses_resolution(UsesSiteId::job(location))
             else {
                 return string_map_type();
             };
@@ -476,15 +561,16 @@ fn steps_context_type(
         .into_iter()
         .filter_map(|step| step.id.as_ref().map(|id| (id, step)))
         .fold(ObjectType::strict(), |object, (id, step)| {
-            object.with_property(
-                &id.value,
-                ObjectType::strict()
-                    .with_property("outputs", step_outputs_type(project, document, step))
-                    .with_property("outcome", ValueType::String)
-                    .with_property("conclusion", ValueType::String)
-                    .into_value_type(),
-            )
+            object.with_property(&id.value, step_entry_type(project, document, step))
         })
+        .into_value_type()
+}
+
+fn step_entry_type(project: &Project, document: &ProjectDocument, step: &Step) -> ValueType {
+    ObjectType::strict()
+        .with_property("outputs", step_outputs_type(project, document, step))
+        .with_property("outcome", ValueType::String)
+        .with_property("conclusion", ValueType::String)
         .into_value_type()
 }
 
@@ -508,7 +594,8 @@ fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step)
         document: document.id(),
         span: uses.text.span,
     };
-    let Some(UsesResolution::Action(action)) = project.uses_resolution(location) else {
+    let Some(UsesResolution::Action(action)) = project.uses_resolution(UsesSiteId::step(location))
+    else {
         return string_map_type();
     };
     let Some(action) = project.action(action) else {
@@ -537,5 +624,89 @@ fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
         ObjectType::strict()
     } else {
         ObjectType::map_of(ValueType::String)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint_expression_semantics::{ContextName, ValueType};
+    use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+    use actionlint_workflow_model::StepSequenceOwner;
+
+    use super::{
+        StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
+    };
+    use crate::step_sites::{StepPosition, index_step_sites};
+
+    #[test]
+    fn a_step_sequence_types_each_step_once_and_extends_the_steps_context_in_order() {
+        const STEP_COUNT: usize = 256;
+        let steps: String = (0..STEP_COUNT)
+            .map(|index| format!("      - id: step{index}\n        run: echo ok\n"))
+            .collect();
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "workflow.yml",
+                format!(
+                    "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{steps}"
+                ),
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        let sites = index_step_sites(&project);
+        assert_eq!(sites.len(), STEP_COUNT);
+        let StepSequenceOwner::Job { workflow, job } = sites[0].owner else {
+            panic!()
+        };
+        let workflow_contexts = workflow_context_types(&project, sites[0].document, workflow);
+        let owner_contexts = job_context_types_without_steps(
+            &project,
+            sites[0].document,
+            &workflow_contexts,
+            workflow,
+            job,
+        );
+        let mut sequence = StepSequenceContextTypes::new(
+            &project,
+            sites[0].document,
+            sites[0].owner,
+            owner_contexts,
+        );
+        let mut typed_steps = 0;
+        for site in &sites {
+            assert!(sequence.types_the_sequence_of(site));
+            let StepPosition::Sequential { earlier } = site.position else {
+                panic!()
+            };
+            typed_steps += sequence.type_earlier_steps(earlier);
+        }
+        assert_eq!(typed_steps, STEP_COUNT - 1);
+        let last = sequence.context_types_of(&sites[STEP_COUNT - 1]);
+        let ValueType::Object(steps_context) = last.type_of(ContextName::Steps) else {
+            panic!()
+        };
+        assert_eq!(steps_context.properties().count(), STEP_COUNT - 1);
+        assert!(steps_context.property("step254").is_some());
+        assert!(steps_context.property("step255").is_none());
+        let StepPosition::Sequential { earlier } = sites[2].position else {
+            panic!()
+        };
+        assert_eq!(sequence.type_earlier_steps(earlier), 2);
+        let ValueType::Object(steps_context) = sequence
+            .context_types_of(&sites[2])
+            .type_of(ContextName::Steps)
+        else {
+            panic!()
+        };
+        assert_eq!(
+            steps_context
+                .properties()
+                .map(|property| property.spelling.as_str())
+                .collect::<Vec<_>>(),
+            ["step0", "step1"]
+        );
     }
 }

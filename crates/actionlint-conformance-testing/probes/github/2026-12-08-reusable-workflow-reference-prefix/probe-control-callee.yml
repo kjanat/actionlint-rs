@@ -1,0 +1,9 @@
+name: probe called workflow outside workflows directory
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  called:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

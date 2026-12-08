@@ -33,8 +33,8 @@ pub struct JobReference {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentRole {
     WorkflowInWorkflowsDirectory,
-    ActionReferencedByUses { caller: StepReference },
-    ReusableWorkflowReferencedByUses { caller: JobReference },
+    ActionReferencedByUses,
+    ReusableWorkflowReferencedByUses,
     ActionManifestByFileName,
     DeclaredByCaller(DocumentKind),
 }

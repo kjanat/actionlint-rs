@@ -47,6 +47,7 @@ impl Subject for UsesReference {
                 inherited: NothingInherited,
                 preceding: NothingPrecedes,
                 callee: NotACallSite,
+                called_through: Vec::new(),
             });
         }
         for document in facts.project().documents() {
@@ -73,6 +74,7 @@ impl Subject for UsesReference {
                     inherited: NothingInherited,
                     preceding: NothingPrecedes,
                     callee: NotACallSite,
+                    called_through: Vec::new(),
                 });
             }
         }

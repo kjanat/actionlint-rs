@@ -19,6 +19,14 @@ pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
 
 const WORKFLOWS_DIRECTORY: &str = ".github/workflows";
 
+const WORKFLOWS_SUBDIRECTORY_PREFIX: &str = ".github/workflows/";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReferenceForm {
+    Local,
+    OtherRepository,
+}
+
 impl Rule for ReusableWorkflowPath {
     type Subject = ReusableWorkflowCall;
 
@@ -37,12 +45,12 @@ impl Rule for ReusableWorkflowPath {
         _context: &RuleContext<'project, ReusableWorkflowCall>,
         report: &mut Reporter,
     ) {
-        let path = match &subject.uses.reference {
+        let (path, form) = match &subject.uses.reference {
             UsesReference::Repository(reference) => match &reference.subpath {
-                Some(subpath) => subpath.as_str(),
-                None => "",
+                Some(subpath) => (subpath.as_str(), ReferenceForm::OtherRepository),
+                None => ("", ReferenceForm::OtherRepository),
             },
-            UsesReference::SelfRepository { path } => path.as_str(),
+            UsesReference::SelfRepository { path } => (path.as_str(), ReferenceForm::Local),
             UsesReference::UnresolvableRepository(_)
             | UsesReference::Workspace { .. }
             | UsesReference::ContainerImage { .. }
@@ -51,7 +59,7 @@ impl Rule for ReusableWorkflowPath {
         };
         let uses = &subject.uses.text;
         let (directory, file) = path.rsplit_once('/').unwrap_or(("", path));
-        // Reusable workflow files live directly in .github/workflows and end in .yml or .yaml: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#creating-a-reusable-workflow
+        // GitHub ran `$/.github/workflows/<file>` in run 48115337569, and rejected local references outside .github/workflows in runs 48115334632 and 48115331376 and below it in runs 48116197570 and 48116199801.
         if !(file.ends_with(".yml") || file.ends_with(".yaml")) {
             report.report(
                 &REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
@@ -61,15 +69,32 @@ impl Rule for ReusableWorkflowPath {
                     uses.value
                 ),
             );
-        } else if directory != WORKFLOWS_DIRECTORY {
-            report.report(
-                &REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
-                uses.span,
-                format!(
-                    "reusable workflow \"{}\" is not directly in {WORKFLOWS_DIRECTORY}, the only directory GitHub Actions calls workflows from",
+            return;
+        }
+        if directory == WORKFLOWS_DIRECTORY {
+            return;
+        }
+        let message = if directory.starts_with(WORKFLOWS_SUBDIRECTORY_PREFIX) {
+            format!(
+                "reusable workflow \"{}\" lies in a subdirectory of {WORKFLOWS_DIRECTORY}, and GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}; move the file up to {WORKFLOWS_DIRECTORY}",
+                uses.value
+            )
+        } else {
+            match form {
+                ReferenceForm::Local => format!(
+                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, and GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}; GitHub reads any other path as a remote reference and rejects the file with \"invalid value workflow reference: no version specified\"",
                     uses.value
                 ),
-            );
-        }
+                ReferenceForm::OtherRepository => format!(
+                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, and GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}",
+                    uses.value
+                ),
+            }
+        };
+        report.report(
+            &REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
+            uses.span,
+            message,
+        );
     }
 }

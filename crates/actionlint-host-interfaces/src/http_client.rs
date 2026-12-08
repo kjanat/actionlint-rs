@@ -24,6 +24,7 @@ impl fmt::Debug for BearerToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpGetRequest {
     pub url: String,
+    pub accepted_media_type: Option<String>,
     pub authorization: Option<BearerToken>,
     pub body_limit_in_bytes: u64,
 }

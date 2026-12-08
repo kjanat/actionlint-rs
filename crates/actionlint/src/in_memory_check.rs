@@ -7,6 +7,7 @@ use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
     RemoteRepositoryFiles,
 };
+use actionlint_project_model::RepositoryFileScope;
 use actionlint_reference_resolution::RemoteFileCachePolicy;
 
 use crate::check::{CheckError, CheckedProject, PluginSupport};
@@ -128,6 +129,7 @@ pub fn check_in_memory_files(
         platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
         remote_files,
         plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+        repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
     };
     let command_line = CommandLineSettings {
         configuration: match configuration {

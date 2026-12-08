@@ -53,14 +53,36 @@ impl ProjectFixture {
         text: &str,
         caller: StepReference,
     ) -> DocumentId {
-        self.builder
+        let manifest = self
+            .builder
             .add_document(
                 name,
                 text,
                 DocumentKind::ActionManifest,
-                DocumentRole::ActionReferencedByUses { caller },
+                DocumentRole::ActionManifestByFileName,
             )
-            .unwrap()
+            .unwrap();
+        let action = self
+            .builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: name.trim_end_matches("/action.yml").to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let sites: Vec<_> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| site.caller == UsesCaller::Step(caller))
+            .map(|site| site.id)
+            .collect();
+        assert_eq!(sites.len(), 1, "no uses site of {caller:?}");
+        self.builder
+            .resolve_uses(sites[0], UsesResolution::Action(action))
+            .unwrap();
+        manifest
     }
 
     pub fn caller_steps(&self, document: DocumentId, uses: &str) -> Vec<StepReference> {
@@ -92,7 +114,7 @@ impl ProjectFixture {
             .uses_sites()
             .into_iter()
             .filter(|site| site.specification.text.value == uses)
-            .map(|site| site.location)
+            .map(|site| site.id)
             .collect();
         assert!(!locations.is_empty(), "no uses site {uses}");
         for location in locations {
@@ -110,7 +132,7 @@ impl ProjectFixture {
             .filter(|site| {
                 site.specification.text.value == uses && matches!(site.caller, UsesCaller::Job(_))
             })
-            .map(|site| site.location)
+            .map(|site| site.id)
             .collect();
         assert!(!locations.is_empty(), "no job uses site {uses}");
         for location in locations {
@@ -126,13 +148,13 @@ impl ProjectFixture {
             .uses_sites()
             .into_iter()
             .filter(|site| site.specification.text.value == uses)
-            .map(|site| site.location)
+            .map(|site| site.id)
             .collect();
         assert!(!locations.is_empty(), "no uses site {uses}");
         for location in locations {
             self.builder
                 .record_unavailable_reference(UnavailableReference {
-                    location,
+                    site: location,
                     reference: uses.to_owned(),
                     reason: ReferenceUnavailability::NothingFoundAtReference,
                 })

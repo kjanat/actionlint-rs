@@ -1,9 +1,9 @@
 use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
-    DocumentKind, DocumentOrigin, DocumentRole, JobReference, ProjectBuilder, ProjectBuilderError,
-    ReferenceUnavailability, RepositoryFileMode, RepositoryPathPresence, StepReference,
-    UnavailableReference, UsesCaller, UsesLocation, UsesResolution, action_execution_files,
-    repository_path_in_action_directory,
+    DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, ProjectBuilder,
+    ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
+    RepositoryPathPresence, UnavailableReference, UsesCaller, UsesLocation, UsesResolution,
+    UsesSiteId, action_execution_files, repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
@@ -28,23 +28,28 @@ fn documents_are_parsed_lowered_and_keep_their_role() {
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let caller = StepReference {
-        document: workflow,
-        step_span: span(0, 1),
-    };
     let manifest = builder
         .add_document(
             "local/action.yml",
             MANIFEST,
             DocumentKind::ActionManifest,
-            DocumentRole::ActionReferencedByUses { caller },
+            DocumentRole::ActionReferencedByUses,
         )
         .unwrap();
     let dockerfile = builder
         .add_source("docker/Dockerfile", "FROM alpine\n")
         .unwrap();
     builder.add_repository_file("run.sh", RepositoryFileMode::ExecutableFile);
+    assert_eq!(
+        builder.repository_file_scope(),
+        RepositoryFileScope::WholeRepository
+    );
+    builder.record_repository_file_scope(RepositoryFileScope::SuppliedFilesOnly);
     let project = builder.build();
+    assert_eq!(
+        project.repository_file_scope(),
+        RepositoryFileScope::SuppliedFilesOnly
+    );
 
     assert_eq!(workflow.source(), SourceId::new(0));
     assert_eq!(manifest.source(), SourceId::new(1));
@@ -69,7 +74,7 @@ fn documents_are_parsed_lowered_and_keep_their_role() {
     assert!(manifest_document.workflow().is_none());
     assert_eq!(
         manifest_document.role(),
-        DocumentRole::ActionReferencedByUses { caller }
+        DocumentRole::ActionReferencedByUses
     );
     assert_eq!(
         project.source(dockerfile).unwrap().name(),
@@ -205,10 +210,10 @@ fn actions_resolutions_and_contracts() {
             },
         })
         .unwrap();
-    let sites: Vec<UsesLocation> = builder
+    let sites: Vec<UsesSiteId> = builder
         .uses_sites()
         .into_iter()
-        .map(|site| site.location)
+        .map(|site| site.id)
         .collect();
     builder
         .resolve_uses(sites[0], UsesResolution::Action(declared))
@@ -327,7 +332,7 @@ fn the_builder_rejects_unknown_references() {
         workflow_as_manifest.unwrap_err().to_string(),
         "source 0 is not an action manifest"
     );
-    let location = builder.uses_sites()[0].location;
+    let location = builder.uses_sites()[0].id;
     let mut far_builder = ProjectBuilder::new();
     far_builder.add_source("a", "").unwrap();
     let far_action = far_builder
@@ -353,27 +358,46 @@ fn the_builder_rejects_unknown_references() {
         builder.resolve_uses(location, UsesResolution::ReusableWorkflow(foreign_manifest)),
         Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
     );
-    let nowhere = UsesLocation {
+    let nowhere = UsesSiteId::step(UsesLocation {
         document: workflow,
         span: span(0, 2),
-    };
+    });
     let unknown_location = builder.resolve_uses(nowhere, UsesResolution::DependsOnCallerCheckout);
     assert_eq!(
         unknown_location,
-        Err(ProjectBuilderError::UnknownUsesLocation(nowhere))
+        Err(ProjectBuilderError::UnknownUsesSite(nowhere))
     );
     assert_eq!(
         unknown_location.unwrap_err().to_string(),
-        "source 0 has no uses value at bytes 0..2"
+        "source 0 has no uses value of a step at bytes 0..2"
     );
-    let unavailable = |location| UnavailableReference {
-        location,
+    let job_site_at_a_step = UsesSiteId::job(location.location);
+    let wrong_invocation =
+        builder.resolve_uses(job_site_at_a_step, UsesResolution::LocalWorkflowFileMissing);
+    assert_eq!(
+        wrong_invocation,
+        Err(ProjectBuilderError::UnknownUsesSite(job_site_at_a_step))
+    );
+    assert_eq!(
+        wrong_invocation.unwrap_err().to_string(),
+        format!(
+            "source 0 has no uses value of a job at bytes {}..{}",
+            location.location.span.start().to_u32(),
+            location.location.span.end().to_u32()
+        )
+    );
+    assert_eq!(
+        job_site_at_a_step.invocation,
+        InvocationKind::JobCallsReusableWorkflow
+    );
+    let unavailable = |site| UnavailableReference {
+        site,
         reference: "octo/act@v1".to_owned(),
         reason: ReferenceUnavailability::NotCachedWhileOffline,
     };
     assert_eq!(
         builder.record_unavailable_reference(unavailable(nowhere)),
-        Err(ProjectBuilderError::UnknownUsesLocation(nowhere))
+        Err(ProjectBuilderError::UnknownUsesSite(nowhere))
     );
     builder
         .record_unavailable_reference(unavailable(location))
@@ -388,6 +412,11 @@ fn the_builder_rejects_unknown_references() {
         .unwrap();
     let project = builder.build();
     assert_eq!(project.unavailable_references(), [unavailable(location)]);
+    assert_eq!(
+        project.unavailable_reference(location),
+        Some(&unavailable(location))
+    );
+    assert_eq!(project.unavailable_reference(job_site_at_a_step), None);
     assert_eq!(
         project.document(remote).unwrap().origin(),
         DocumentOrigin::RemoteRepositoryFile

@@ -24,7 +24,14 @@ pub struct KeyCaseRule {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdditionalYamlDocuments {
+    IgnoredAfterTheFirst,
+    RejectTheFile,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Evidence {
+    GithubRun { run_id: u64 },
     RunnerOutput,
     RunnerSource { file: &'static str, line: u32 },
     GoImplementation { file: &'static str, line: u32 },
@@ -44,6 +51,7 @@ pub struct FileDialect {
     pub merge_keys: Observed<Support>,
     pub key_case: Observed<KeyCaseRule>,
     pub expression_in_keys: Observed<Support>,
+    pub additional_yaml_documents: Observed<AdditionalYamlDocuments>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -54,6 +62,8 @@ pub enum DialectViolation {
 }
 
 const RUNNER_SOURCE_VERSION: &str = "2.337.0";
+
+const GITHUB_PROBE_DATE: &str = "github.com on 2026-12-08";
 
 const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
     property_names: KeyComparison::Exact,
@@ -102,6 +112,13 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
         runner_version: RUNNER_SOURCE_VERSION,
         evidence: EXPRESSION_KEY_EVIDENCE,
     },
+    additional_yaml_documents: Observed {
+        value: AdditionalYamlDocuments::IgnoredAfterTheFirst,
+        runner_version: GITHUB_PROBE_DATE,
+        evidence: Evidence::GithubRun {
+            run_id: 48116403953,
+        },
+    },
 };
 
 pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
@@ -125,6 +142,14 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
         value: Support::WhereExpressionsAreAllowed,
         runner_version: RUNNER_SOURCE_VERSION,
         evidence: EXPRESSION_KEY_EVIDENCE,
+    },
+    additional_yaml_documents: Observed {
+        value: AdditionalYamlDocuments::RejectTheFile,
+        runner_version: RUNNER_SOURCE_VERSION,
+        evidence: Evidence::RunnerSource {
+            file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
+            line: 176,
+        },
     },
 };
 
