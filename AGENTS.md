@@ -2,7 +2,7 @@
 
 actionlint-rs is the Rust implementation of actionlint, a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule interface, the crate layers and the order of work. Read it before you change a crate boundary, a model type or the `Rule` trait.
 
-The tree currently holds a trial: `crates/core`, the root command line, `pkg/` and `scripts/compare.mjs`. README.md, PORTING.md and COMPATIBILITY.md describe that trial.
+The tree currently holds the first slice: `crates/core`, the root command line, `pkg/` and `scripts/compare.mjs`.
 
 ## The Go implementation
 

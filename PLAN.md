@@ -4,7 +4,7 @@ actionlint-rs becomes the Rust implementation of actionlint: a linter for GitHub
 
 ## Current state
 
-The tree holds a trial: `crates/core` (an expression parser and an untyped YAML walker), a JSON command line in `src/main.rs`, a wasm-bindgen package in `pkg/`, and a comparison harness in `scripts/compare.mjs`.
+The tree holds the first slice: `crates/core` (an expression parser and an untyped YAML walker), a JSON command line in `src/main.rs`, a wasm-bindgen package in `pkg/`, and a comparison harness in `scripts/compare.mjs`.
 
 - `crates/core/src/expression.rs` seeds `actionlint-expression-syntax`.
 - `scripts/compare.mjs` seeds `actionlint-conformance-testing`.

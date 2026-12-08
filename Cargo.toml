@@ -2,7 +2,7 @@
 name        = "actionlint-rs"
 version     = "0.0.1"
 edition     = "2024"
-description = "Bounded Rust/WASM compatibility experiment for actionlint"
+description = "Linter for GitHub Actions workflows and actions"
 license     = "MIT"
 publish     = false
 

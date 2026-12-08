@@ -1,45 +1,29 @@
-# actionlint-rs experiment
+# actionlint-rs
 
-A bounded Go → Rust porting trial with one in-memory Rust core, a JSON CLI, and a
-browser-ready wasm-bindgen `lintText()` API. The sibling Go implementation remains
-the release source. **This is not a complete actionlint replacement.**
+actionlint in Rust: a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the architecture and the order of work.
 
-Every result includes `coverage.complete: false`, the implemented checks, and the
-missing functionality. An empty diagnostic list only means the implemented slice
-found nothing. No NAPI-RS or PyO3 packages are implemented yet.
+Today the code checks `${{ }}` expressions in one workflow file: syntax, context names, function names and argument counts. Every result lists the checks that ran in `coverage`.
 
-The Cargo workspace keeps the CLI in the root package and the reusable core in
-`crates/core`. Its native and WASM builds use the same implementation.
-
-## Build and run
-
-Requires Rust with the `wasm32-unknown-unknown` target, Node.js, and wasm-bindgen
-CLI 0.2.130 (pinned to the library version). Comparing requires Go and the sibling
-`../actionlint` checkout. This repository retains the upstream MIT license.
+## Build and test
 
 ```sh
-cargo build --locked
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
-npm run build:wasm
-npm run test:wasm
-npm run test:harness
+mise install
+pnpm install
+mise run check
 ```
 
-The CLI reads one file or stdin and returns JSON:
+`mise run check` builds the WebAssembly package and the site, runs the Node.js and Rust tests, checks formatting and runs Clippy.
+
+## Command line
 
 ```sh
 cargo run -- --format json workflow.yaml
 cargo run -- --format json --stdin-filename workflow.yaml -
 ```
 
-Exit codes are 0 for no findings in this slice, 1 for findings, and 2 for usage or
-I/O failure. Unsupported flags fail explicitly. Configuration files, project
-discovery, external linters, and Go output templates are not supported.
+The command reads one file or stdin and prints JSON. It exits 0 without findings, 1 with findings and 2 on a usage or I/O failure.
 
-## JavaScript / browser API
+## Browser
 
 ```js
 import init, { lintText } from './pkg/actionlint_rs.js';
@@ -49,66 +33,27 @@ const result = lintText(workflowSource, 'workflow.yaml');
 console.log(result.diagnostics, result.coverage);
 ```
 
-`lintText(source, filepath?)` is synchronous after WASM initialization; the
-default filename is `workflow.yaml`. `pkg/` includes generated TypeScript
-definitions. No subprocess or Go runtime is involved. The core reads no files
-and makes no network requests. Native JavaScript and Python bindings can reuse
-the Rust API later.
+`lintText(source, filepath?)` is synchronous after initialization. `pkg/` includes TypeScript definitions. `mise run wasm` rebuilds `pkg/`.
 
-Run `npm run playground` and open <http://127.0.0.1:4173> for the browser example.
-The server binds only to loopback and serves the example and generated assets.
-The displayed coverage is part of the result, including known position limits.
+`pnpm run playground` serves the example at <http://127.0.0.1:4173>.
 
 ## GitHub Pages
 
-`pnpm run site` builds WASM and Rust API documentation, then creates `_site/`
-with the playground at its root and rustdoc under `api/`. Relative asset URLs
-support both a custom domain and a project path such as `/actionlint-rs/`.
+`pnpm run site` creates `_site/` with the playground at its root and the Rust API documentation under `api/`. The Pages workflow builds, tests and deploys it on pushes to `master`.
+
+## Compare with the Go implementation
+
+The comparison needs Go and a checkout of [kjanat/actionlint](https://github.com/kjanat/actionlint) at `../actionlint`.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run site
-pnpm run test:site
-```
-
-The Pages workflow builds and checks this artifact on relevant pushes to
-`master` or manual dispatch. Enable **Settings → Pages → Build and deployment →
-Source: GitHub Actions** before its first deployment.
-
-## Compatibility
-
-See [PORTING.md](PORTING.md) for the trial's rules and expansion gate. The
-comparison harness preserves the Go output and compares every finding's message,
-kind, path, line, and column plus process exit status. It does not discard missing
-rules. Native and WASM results are checked against each other for all local trial
-fixtures. Node executes the generated web-target WASM for this check.
-
-```sh
-# Build both native implementations and compare the bounded cases.
 node scripts/compare.mjs --strict
-# Include every discovered reference workflow input.
 node scripts/compare.mjs --corpus --strict
 ```
 
-These commands write `reports/latest/report.md`, `report.json`, and per-input
-raw results. `--reference PATH` selects a different Go checkout; `--no-build`
-uses existing binaries. Strict comparisons currently fail: missing checks stay
-visible. Configuration rejection produces exit 2; otherwise mismatches produce
-exit 1 in strict mode. An ordinary non-strict report may exit 0 despite semantic
-mismatches; it still exits 2 for process or output protocol failures.
+The first command compares the fixtures in `tests/fixtures`. `--corpus` adds every workflow under the Go checkout's `testdata`. Both write `reports/latest/report.md`, `report.json` and the raw result of each input. `--reference PATH` selects another Go checkout. `--no-build` uses existing binaries.
 
-The measured snapshot matches **8/12 bounded cases** and **178/348 corpus
-inputs**. See [COMPATIBILITY.md](COMPATIBILITY.md) for interpretation and
-[the full report](reports/latest/report.md) for every result. Older `bounded/`
-and `preliminary-corpus/` reports are development snapshots; `latest/` is the
-final comparison from this experiment.
+A match needs the same message, kind, path, line and column for every finding, and the same exit status.
 
-The full Go schema/rule set, expression type and context-availability checks,
-configuration behavior, cross-file checks, external linters, and output formats
-remain outside this slice. YAML parser diagnostics may differ. Source positions
-follow the Go reference's existing behavior, including known multiline and
-Unicode prefix quirks; they are not guaranteed UTF-16 editor coordinates.
+## License
 
-Performance, memory, and size comparisons are not claims of improvement: the
-prototype implements much less functionality. Replacement needs equivalent
-coverage before useful speed or size comparisons can be made.
+[MIT](LICENSE)

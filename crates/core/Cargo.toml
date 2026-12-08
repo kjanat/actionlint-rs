@@ -2,7 +2,7 @@
 name        = "actionlint-core"
 version     = "0.0.1"
 edition     = "2024"
-description = "In-memory Rust/WASM actionlint expression checking experiment"
+description = "In-memory expression checks for GitHub Actions workflows"
 license     = "MIT"
 publish     = false
 
