@@ -1,0 +1,14 @@
+name: probe expression in background
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: maybe
+        run: sleep 1
+        background: ${{ github.event_name == 'push' }}
+      - wait-all:
+      - run: echo ran
