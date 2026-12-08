@@ -7,7 +7,7 @@ Today the code checks `${{ }}` expressions in one workflow file: syntax, context
 ## Build and test
 
 ```sh
-mise bootstrap
+mise bootstrap --only tools,repos
 pnpm install
 mise run check
 ```

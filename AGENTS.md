@@ -6,7 +6,7 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 
 ## The Go implementation
 
-`upstream/` holds three pinned checkouts that `mise bootstrap` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices` and `actions-runner`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
+`upstream/` holds three pinned checkouts that `mise bootstrap --only tools,repos` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices` and `actions-runner`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
 
 - Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`, a cited `actions/runner` source line, a hosted probe, or an issue with measured output. Port the evidence with it as test data.
 - Design structure from PLAN.md: document kinds, parsing flow, model shapes, rule declaration, registration, applicability, suppression and the plugin protocol.
@@ -37,7 +37,7 @@ Every crate in PLAN.md exists under `crates/<crate name>`. Four hold code today:
 
 ## Commands
 
-`mise bootstrap` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. `pnpm install` provides kprint.
+`mise bootstrap --only tools,repos` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap` also applies the machine setup of the global mise configuration. `pnpm install` provides kprint.
 
 | Command            | What it does                                                        |
 | ------------------ | ------------------------------------------------------------------- |
