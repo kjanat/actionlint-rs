@@ -11,6 +11,10 @@ publish.workspace    = true
 layer = 2
 
 [dependencies]
-actionlint-expression-syntax.workspace = true
-actionlint-project-model.workspace     = true
-actionlint-workflow-model.workspace    = true
+actionlint-expression-semantics.workspace = true
+actionlint-expression-syntax.workspace    = true
+actionlint-project-model.workspace        = true
+actionlint-workflow-model.workspace       = true
+
+[dev-dependencies]
+actionlint-expression-semantics.workspace = true

@@ -1,0 +1,634 @@
+use actionlint_expression_semantics::{
+    ArgumentCountRange, ArrayOrigin, BuiltinFunction, ConfigurationVariableNameDefect,
+    ConstantValue, ContextName, ContextTypes, ExpressionEnvironment, ExpressionProblemKind,
+    ExpressionSite, FormatStringScan, JsonArgumentDefect, ObjectType, ParameterType, ValueType,
+    analyze_expression, evaluate_constant, scan_format_string,
+};
+use actionlint_expression_syntax::parse_expression;
+use actionlint_github_runner_compatibility::{LooseJsonSyntaxErrorReason, LooseJsonValue};
+
+fn context_types() -> ContextTypes {
+    ContextTypes::new()
+        .with_context(
+            ContextName::Github,
+            ObjectType::strict()
+                .with_property("ref", ValueType::String)
+                .with_property("event", ObjectType::loose().into_value_type())
+                .into_value_type(),
+        )
+        .with_context(
+            ContextName::Matrix,
+            ObjectType::strict()
+                .with_property(
+                    "shapes",
+                    ValueType::array_of(
+                        ObjectType::strict()
+                            .with_property("Size", ValueType::Number)
+                            .into_value_type(),
+                    ),
+                )
+                .with_property("names", ValueType::array_of(ValueType::String))
+                .into_value_type(),
+        )
+        .with_context(
+            ContextName::Env,
+            ObjectType::map_of(ValueType::String).into_value_type(),
+        )
+        .with_context(
+            ContextName::Vars,
+            ObjectType::map_of(ValueType::String).into_value_type(),
+        )
+}
+
+fn analyze_at(text: &str, site: ExpressionSite) -> (ValueType, Vec<ExpressionProblemKind>) {
+    let parsed = parse_expression(text);
+    assert_eq!(parsed.errors, [], "{text}");
+    let types = context_types();
+    let analysis = analyze_expression(
+        &parsed.expression,
+        &ExpressionEnvironment {
+            availability: site.availability(),
+            context_types: &types,
+        },
+    );
+    (
+        analysis.value_type,
+        analysis
+            .problems
+            .into_iter()
+            .map(|problem| problem.kind)
+            .collect(),
+    )
+}
+
+fn analyze(text: &str) -> (ValueType, Vec<ExpressionProblemKind>) {
+    analyze_at(text, ExpressionSite::JobStepRunScript)
+}
+
+fn value_type(text: &str) -> ValueType {
+    let (value_type, problems) = analyze(text);
+    assert_eq!(problems, [], "{text}");
+    value_type
+}
+
+#[test]
+fn literals_operators_and_functions_have_their_runner_types() {
+    for (text, expected) in [
+        ("null", "null"),
+        ("true", "bool"),
+        ("1", "number"),
+        ("1.5", "number"),
+        ("NaN", "number"),
+        ("'text'", "string"),
+        ("!github.ref", "bool"),
+        ("github.ref == 'x'", "bool"),
+        ("github.ref || 'x'", "string"),
+        ("github.ref && 1", "any"),
+        ("(github.ref)", "string"),
+        ("contains('a', 'b')", "bool"),
+        ("format('{0}', 1)", "string"),
+        ("join(matrix.names)", "string"),
+        ("toJSON(github)", "string"),
+        ("fromJSON(github.ref)", "any"),
+        (
+            "fromJSON('{\"a\": [1, 2], \"b\": null}')",
+            "{a: array<number>; b: null}",
+        ),
+        ("fromJSON('[]')", "array<any>"),
+        ("case(true, 'a', false, 'b', 'c')", "string"),
+        ("case(true, 'a', 1)", "any"),
+        ("hashFiles('a')", "string"),
+        ("github.event", "object"),
+        ("env", "{string => string}"),
+        ("matrix.shapes", "array<{Size: number}>"),
+        ("matrix.shapes.*.size", "array<number>"),
+        ("matrix.shapes[0].SIZE", "number"),
+        ("matrix.names.*", "array<string>"),
+        ("github.*", "array<any>"),
+        ("env.*", "array<string>"),
+        ("github.event.*.x", "array<any>"),
+        ("github.event.anything", "any"),
+        ("github['REF']", "string"),
+        ("github[github.ref]", "any"),
+        ("env[github.ref]", "string"),
+        ("inputs.anything", "any"),
+    ] {
+        assert_eq!(value_type(text).to_string(), expected, "{text}");
+    }
+    assert_eq!(
+        analyze_at("success() && always()", ExpressionSite::JobStepCondition).0,
+        ValueType::Boolean
+    );
+}
+
+#[test]
+fn contexts_and_functions_resolve_without_case() {
+    assert_eq!(value_type("GITHUB.Ref"), ValueType::String);
+    assert_eq!(value_type("Contains('a', 'b')"), ValueType::Boolean);
+    assert_eq!(
+        ContextName::from_spelling("STEPS"),
+        Some(ContextName::Steps)
+    );
+    assert_eq!(
+        BuiltinFunction::from_spelling("TOjson"),
+        Some(BuiltinFunction::ToJson)
+    );
+    assert_eq!(BuiltinFunction::from_spelling("nope"), None);
+}
+
+#[test]
+fn names_that_do_not_resolve_are_problems() {
+    let (_, problems) = analyze("unknown.x || success || nope(1) || github.nope");
+    assert_eq!(
+        problems,
+        [
+            ExpressionProblemKind::UnknownContext {
+                spelling: "unknown".to_owned()
+            },
+            ExpressionProblemKind::FunctionNameWithoutCall {
+                function: BuiltinFunction::Success,
+                spelling: "success".to_owned()
+            },
+            ExpressionProblemKind::UnknownFunction {
+                spelling: "nope".to_owned()
+            },
+            ExpressionProblemKind::UnknownProperty {
+                property: "nope".to_owned(),
+                receiver: context_types().type_of(ContextName::Github),
+            },
+        ]
+    );
+}
+
+#[test]
+fn availability_comes_from_the_site() {
+    let (_, problems) = analyze_at(
+        "env.X || hashFiles('a') || success()",
+        ExpressionSite::JobCondition,
+    );
+    assert_eq!(
+        problems,
+        [
+            ExpressionProblemKind::ContextNotAvailable {
+                context: ContextName::Env,
+                spelling: "env".to_owned(),
+                available: ExpressionSite::JobCondition.availability().contexts,
+            },
+            ExpressionProblemKind::SpecialFunctionNotAvailable {
+                function: BuiltinFunction::HashFiles,
+                spelling: "hashFiles".to_owned()
+            },
+        ]
+    );
+    let (_, problems) = analyze_at("success('build', 'test')", ExpressionSite::JobCondition);
+    assert_eq!(problems, []);
+    let (_, problems) = analyze_at("success('build')", ExpressionSite::JobStepCondition);
+    assert_eq!(
+        problems,
+        [ExpressionProblemKind::WrongArgumentCount {
+            function: BuiltinFunction::Success,
+            given: 1,
+            accepted: ArgumentCountRange::between(0, 0)
+        }]
+    );
+    let (_, problems) = analyze_at("always(1)", ExpressionSite::WorkflowRunName);
+    assert_eq!(
+        problems,
+        [
+            ExpressionProblemKind::SpecialFunctionNotAvailable {
+                function: BuiltinFunction::Always,
+                spelling: "always".to_owned()
+            },
+            ExpressionProblemKind::WrongArgumentCount {
+                function: BuiltinFunction::Always,
+                given: 1,
+                accepted: ArgumentCountRange::between(0, 0)
+            },
+        ]
+    );
+}
+
+#[test]
+fn argument_counts_follow_the_runner_function_table() {
+    for (text, function, given, accepted) in [
+        (
+            "join()",
+            BuiltinFunction::Join,
+            0,
+            ArgumentCountRange::between(1, 2),
+        ),
+        (
+            "format()",
+            BuiltinFunction::Format,
+            0,
+            ArgumentCountRange::between(1, 255),
+        ),
+        (
+            "toJSON(1, 2)",
+            BuiltinFunction::ToJson,
+            2,
+            ArgumentCountRange::between(1, 1),
+        ),
+        (
+            "case(true, 1)",
+            BuiltinFunction::Case,
+            2,
+            ArgumentCountRange::between(3, 255),
+        ),
+    ] {
+        assert_eq!(
+            analyze(text).1,
+            [ExpressionProblemKind::WrongArgumentCount {
+                function,
+                given,
+                accepted
+            }],
+            "{text}"
+        );
+    }
+    assert_eq!(analyze("format('x')").1, []);
+    assert_eq!(
+        analyze("case(true, 1, false, 2)").1,
+        [ExpressionProblemKind::EvenArgumentCountForCase { given: 4 }]
+    );
+    assert!(ArgumentCountRange::at_least(1).accepts(1000));
+    assert!(!ArgumentCountRange::at_least(1).accepts(0));
+}
+
+#[test]
+fn argument_types_reject_values_the_runner_cannot_use() {
+    for (text, function, argument_position, expected, found) in [
+        (
+            "startsWith(github, 'a')",
+            BuiltinFunction::StartsWith,
+            1,
+            ParameterType::PrimitiveValue,
+            "{event: object; ref: string}",
+        ),
+        (
+            "contains(github, 'a')",
+            BuiltinFunction::Contains,
+            1,
+            ParameterType::ArrayOrPrimitiveValue,
+            "{event: object; ref: string}",
+        ),
+        (
+            "join(matrix.names, matrix.names)",
+            BuiltinFunction::Join,
+            2,
+            ParameterType::PrimitiveValue,
+            "array<string>",
+        ),
+        (
+            "case('yes', 1, 2)",
+            BuiltinFunction::Case,
+            1,
+            ParameterType::BooleanValue,
+            "string",
+        ),
+    ] {
+        let (_, problems) = analyze(text);
+        let [
+            ExpressionProblemKind::ArgumentTypeMismatch {
+                function: found_function,
+                argument_position: found_position,
+                expected: found_expected,
+                found: found_type,
+            },
+        ] = problems.as_slice()
+        else {
+            panic!("{text}: {problems:?}");
+        };
+        assert_eq!(
+            (
+                *found_function,
+                *found_position,
+                *found_expected,
+                found_type.to_string()
+            ),
+            (function, argument_position, expected, found.to_owned()),
+            "{text}"
+        );
+    }
+    for text in [
+        "contains(matrix.names, github)",
+        "startsWith(null, true)",
+        "join('a')",
+        "toJSON(github)",
+        "case(github.event.x, 1, 2)",
+        "hashFiles(github.ref, 1)",
+        "fromJSON(1)",
+    ] {
+        assert_eq!(analyze(text).1, [], "{text}");
+    }
+    assert!(ParameterType::AnyValue.accepts(&ValueType::array_of(ValueType::Any)));
+}
+
+#[test]
+fn format_strings_follow_the_runner_scanner() {
+    for (format, count, expected) in [
+        (
+            "{0}{1}",
+            2,
+            FormatStringScan::Valid {
+                referenced_arguments: vec![0, 1],
+            },
+        ),
+        (
+            "{{0}} }}{{",
+            0,
+            FormatStringScan::Valid {
+                referenced_arguments: vec![],
+            },
+        ),
+        (
+            "{0:}",
+            1,
+            FormatStringScan::Valid {
+                referenced_arguments: vec![0],
+            },
+        ),
+        (
+            "plain",
+            0,
+            FormatStringScan::Valid {
+                referenced_arguments: vec![],
+            },
+        ),
+        (
+            "{2}",
+            2,
+            FormatStringScan::PlaceholderWithoutArgument { placeholder: 2 },
+        ),
+        ("{", 1, FormatStringScan::InvalidSyntax),
+        ("}", 1, FormatStringScan::InvalidSyntax),
+        ("{x}", 1, FormatStringScan::InvalidSyntax),
+        ("{256}", 1, FormatStringScan::InvalidSyntax),
+        ("{0", 1, FormatStringScan::InvalidSyntax),
+        ("{0:x", 1, FormatStringScan::InvalidSyntax),
+        ("{0 }", 1, FormatStringScan::InvalidSyntax),
+        (
+            "{0:a}}b}",
+            1,
+            FormatStringScan::UnsupportedFormatSpecifier {
+                specifier: "a}b".to_owned(),
+            },
+        ),
+        (
+            "{1} {",
+            1,
+            FormatStringScan::PlaceholderWithoutArgument { placeholder: 1 },
+        ),
+        ("{ {1}", 1, FormatStringScan::InvalidSyntax),
+    ] {
+        assert_eq!(scan_format_string(format, count), expected, "{format}");
+    }
+}
+
+#[test]
+fn constant_arguments_are_checked() {
+    assert_eq!(
+        analyze("format('{0}', 1, 2)").1,
+        [ExpressionProblemKind::FormatArgumentNotReferenced {
+            format: "{0}".to_owned(),
+            argument_index: 1
+        }]
+    );
+    assert_eq!(
+        analyze("format('{1}', 1)").1,
+        [ExpressionProblemKind::FormatPlaceholderWithoutArgument {
+            format: "{1}".to_owned(),
+            placeholder: 1,
+            supplied_argument_count: 1
+        }]
+    );
+    assert_eq!(
+        analyze("format('{', 1)").1,
+        [ExpressionProblemKind::InvalidFormatString {
+            format: "{".to_owned()
+        }]
+    );
+    assert_eq!(
+        analyze("format('{0:D}', 1)").1,
+        [ExpressionProblemKind::UnsupportedFormatSpecifier {
+            format: "{0:D}".to_owned(),
+            specifier: "D".to_owned()
+        }]
+    );
+    assert_eq!(
+        analyze("fromJSON('[1,')").1,
+        [ExpressionProblemKind::InvalidJsonArgument {
+            defect: JsonArgumentDefect::Syntax {
+                reason: LooseJsonSyntaxErrorReason::ExpectedValue,
+                byte_offset: 3
+            }
+        }]
+    );
+    assert_eq!(
+        analyze("fromJSON('new Date(1)')").1,
+        [ExpressionProblemKind::InvalidJsonArgument {
+            defect: JsonArgumentDefect::UnsupportedConstructor
+        }]
+    );
+    assert_eq!(
+        analyze("fromJSON('{\"key\": 1, \"KEY\": 2}')").1,
+        [ExpressionProblemKind::JsonMemberCollision {
+            first_spelling: "key".to_owned(),
+            second_spelling: "KEY".to_owned()
+        }]
+    );
+    assert_eq!(analyze("format(github.ref, 1)").1, []);
+    assert_eq!(analyze("format(github, 1)").1.len(), 1);
+}
+
+#[test]
+fn operand_types_that_always_give_null_are_problems() {
+    for (text, expected) in [
+        (
+            "github.ref.length",
+            ExpressionProblemKind::PropertyAccessOnNonObject {
+                property: "length".to_owned(),
+                found: ValueType::String,
+            },
+        ),
+        (
+            "matrix.names.length",
+            ExpressionProblemKind::PropertyAccessOnNonObject {
+                property: "length".to_owned(),
+                found: ValueType::array_of(ValueType::String),
+            },
+        ),
+        (
+            "matrix.names.*.length",
+            ExpressionProblemKind::PropertyFilterOnNonObjectElements {
+                property: "length".to_owned(),
+                element: ValueType::String,
+            },
+        ),
+        (
+            "matrix.shapes.*.depth",
+            ExpressionProblemKind::UnknownProperty {
+                property: "depth".to_owned(),
+                receiver: ObjectType::strict()
+                    .with_property("Size", ValueType::Number)
+                    .into_value_type(),
+            },
+        ),
+        (
+            "github.ref[0]",
+            ExpressionProblemKind::IndexAccessOnNonCollection {
+                found: ValueType::String,
+            },
+        ),
+        (
+            "env[matrix.names]",
+            ExpressionProblemKind::CompositeIndex {
+                found: ValueType::array_of(ValueType::String),
+            },
+        ),
+        (
+            "github.ref.*",
+            ExpressionProblemKind::ObjectFilterOnPrimitive {
+                found: ValueType::String,
+            },
+        ),
+        (
+            "github['nope']",
+            ExpressionProblemKind::UnknownProperty {
+                property: "nope".to_owned(),
+                receiver: context_types().type_of(ContextName::Github),
+            },
+        ),
+    ] {
+        assert_eq!(analyze(text).1, [expected], "{text}");
+    }
+    assert_eq!(analyze("matrix.names['0']").1, []);
+}
+
+#[test]
+fn configuration_variable_names_follow_the_naming_rules() {
+    assert_eq!(analyze("vars.Release_2").1, []);
+    assert_eq!(
+        analyze("vars.github_token").1,
+        [ExpressionProblemKind::InvalidConfigurationVariableName {
+            name: "github_token".to_owned(),
+            defect: ConfigurationVariableNameDefect::ReservedGithubPrefix
+        }]
+    );
+    assert_eq!(
+        analyze("VARS['a-b']").1,
+        [ExpressionProblemKind::InvalidConfigurationVariableName {
+            name: "a-b".to_owned(),
+            defect: ConfigurationVariableNameDefect::CharacterOutsideLettersDigitsAndUnderscore {
+                character: '-'
+            }
+        }]
+    );
+    assert_eq!(analyze("env['a-b']").1, []);
+}
+
+#[test]
+fn types_merge_display_and_derive_from_json() {
+    let strict = ObjectType::strict()
+        .with_property("a", ValueType::Number)
+        .into_value_type();
+    let loose = ObjectType::loose()
+        .with_property("a", ValueType::String)
+        .with_property("b", ValueType::Boolean)
+        .into_value_type();
+    assert_eq!(
+        strict.merged_with(&loose).to_string(),
+        "{a: any; b: bool; string => any}"
+    );
+    assert_eq!(
+        ValueType::array_of(ValueType::Number)
+            .merged_with(&ValueType::filtered_array_of(ValueType::Number))
+            .to_string(),
+        "array<number>"
+    );
+    let ValueType::Array(filtered) = ValueType::filtered_array_of(ValueType::Null)
+        .merged_with(&ValueType::filtered_array_of(ValueType::Null))
+    else {
+        panic!("not an array");
+    };
+    assert_eq!(filtered.origin(), ArrayOrigin::ObjectFilter);
+    assert_eq!(
+        ObjectType::map_of(ValueType::Number)
+            .into_value_type()
+            .merged_with(&ObjectType::map_of(ValueType::Number).into_value_type())
+            .to_string(),
+        "{string => number}"
+    );
+    assert_eq!(
+        ValueType::Null.merged_with(&ValueType::Null),
+        ValueType::Null
+    );
+    assert_eq!(
+        ValueType::Null.merged_with(&ValueType::String),
+        ValueType::Any
+    );
+    assert_eq!(
+        ValueType::of_json_value(&LooseJsonValue::Array(vec![
+            LooseJsonValue::Boolean(true),
+            LooseJsonValue::Boolean(false)
+        ]))
+        .to_string(),
+        "array<bool>"
+    );
+}
+
+#[test]
+fn constants_fold_with_runner_coercions() {
+    for (text, expected) in [
+        ("true", LooseJsonValue::Boolean(true)),
+        ("!null", LooseJsonValue::Boolean(true)),
+        ("'0x10' == 16", LooseJsonValue::Boolean(true)),
+        ("'abc' == 'ABC'", LooseJsonValue::Boolean(true)),
+        ("1 < 2 && 'last'", LooseJsonValue::String("last".to_owned())),
+        ("0 && 'never'", LooseJsonValue::Number(0.0)),
+        ("'' || null", LooseJsonValue::Null),
+        (
+            "'' || 'first' || 'second'",
+            LooseJsonValue::String("first".to_owned()),
+        ),
+        ("(1.5)", LooseJsonValue::Number(1.5)),
+        ("Infinity > 1", LooseJsonValue::Boolean(true)),
+    ] {
+        assert_eq!(
+            evaluate_constant(&parse_expression(text).expression),
+            ConstantValue::Known(expected),
+            "{text}"
+        );
+    }
+    for text in [
+        "github.ref == 'x'",
+        "success()",
+        "!github",
+        "1 == github",
+        "github[0]",
+        "github.*",
+        "github.ref",
+    ] {
+        assert_eq!(
+            evaluate_constant(&parse_expression(text).expression),
+            ConstantValue::DependsOnRuntime,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn every_site_has_an_availability_and_every_function_a_name() {
+    for site in ExpressionSite::ALL {
+        assert!(!site.availability().contexts.is_empty(), "{site:?}");
+    }
+    for function in BuiltinFunction::ALL {
+        assert_eq!(
+            BuiltinFunction::from_spelling(function.canonical_name()),
+            Some(function)
+        );
+    }
+    for context in ContextName::ALL {
+        assert_eq!(ContextName::from_spelling(context.name()), Some(context));
+    }
+}

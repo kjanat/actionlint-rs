@@ -14,6 +14,7 @@ pub use crate::subject::{
     Preceding, Subject, SubjectView,
 };
 pub use crate::subjects::document_file::DocumentFile;
+pub use crate::subjects::expressions::{Condition, Expression};
 pub use crate::subjects::reusable_workflow_call::{ReusableWorkflowCall, ReusableWorkflowCallView};
 pub use crate::subjects::run_step::{RunStep, RunStepView};
 pub use crate::subjects::schedule_trigger::ScheduleTrigger;

@@ -21,7 +21,8 @@ pub use language_services_adapter::{
     language_service_test_cases, reader_fixture_case, split_reader_fixture_documents,
 };
 pub use pipeline_verdict::{
-    MalformedObservedProblem, ObservedProblem, PipelineStage, RustVerdict, observe_rust_verdict,
+    MalformedObservedProblem, ObservedProblem, PipelineStage, RustVerdict, RustVerdictError,
+    observe_rust_verdict,
 };
 pub use recorded_differences::{
     AssessmentCategory, AssessmentFinding, AssessmentGroup, RecordedDifferences,

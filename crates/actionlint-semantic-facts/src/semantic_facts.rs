@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use actionlint_project_model::{DocumentRole, Project, ProjectDocument, StepReference};
@@ -7,6 +8,9 @@ use actionlint_workflow_model::{
     TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, Workflow,
 };
 
+use crate::expression_occurrences::{
+    CollectedExpressions, ConditionOccurrence, ExpressionOccurrence, collect_expressions,
+};
 use crate::inherited_environment::InheritedEnvironment;
 use crate::runner_knowledge::{
     RunnerHosting, RunnerKnowledge, RunnerPlatform, runner_knowledge_of_job,
@@ -62,6 +66,7 @@ enum DefaultValue<'project> {
 pub struct SemanticFacts<'project> {
     project: &'project Project,
     step_sites: HashMap<StepReference, StepSite<'project>>,
+    expressions: OnceCell<CollectedExpressions<'project>>,
 }
 
 impl<'project> SemanticFacts<'project> {
@@ -69,7 +74,21 @@ impl<'project> SemanticFacts<'project> {
         Self {
             project,
             step_sites: index_step_sites(project),
+            expressions: OnceCell::new(),
         }
+    }
+
+    pub fn expression_occurrences(&self) -> &[ExpressionOccurrence<'project>] {
+        &self.collected_expressions().expressions
+    }
+
+    pub fn condition_occurrences(&self) -> &[ConditionOccurrence<'project>] {
+        &self.collected_expressions().conditions
+    }
+
+    fn collected_expressions(&self) -> &CollectedExpressions<'project> {
+        self.expressions
+            .get_or_init(|| collect_expressions(self.project, &self.step_sites()))
     }
 
     pub fn project(&self) -> &'project Project {

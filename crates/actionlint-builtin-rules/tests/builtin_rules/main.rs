@@ -2,6 +2,8 @@ mod common;
 mod cron_schedule;
 mod degenerate_documents;
 mod executable_bit;
+mod expressions;
+mod go_expression_fixtures;
 mod required_input;
 mod shell_name;
 mod shellcheck_scripts;

@@ -1,6 +1,12 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::{
+    ContextAvailability, ExpressionCall, ExpressionReference, ExpressionSyntax,
+};
+use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
@@ -18,18 +24,90 @@ pub enum PipelineStage {
     YamlSyntax,
     TemplateReading,
     Lowering,
+    ExpressionRules,
 }
 
 impl PipelineStage {
-    const ALL: [Self; 3] = [Self::YamlSyntax, Self::TemplateReading, Self::Lowering];
+    const ALL: [Self; 4] = [
+        Self::YamlSyntax,
+        Self::TemplateReading,
+        Self::Lowering,
+        Self::ExpressionRules,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::YamlSyntax => "yaml-syntax",
             Self::TemplateReading => "template-reading",
             Self::Lowering => "lowering",
+            Self::ExpressionRules => "expression-rules",
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RustVerdictError {
+    SourceTextTooLarge(SourceTextTooLarge),
+    InvalidRuleDeclaration(InvalidRuleDeclaration),
+}
+
+// The runner expression parser rejects these when the template is read, at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146.
+const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 7] = [
+    ("expression-syntax", "invalid-syntax"),
+    ("expression-reference", "unknown-variable"),
+    ("expression-reference", "unknown-function"),
+    ("expression-call", "missing-call"),
+    ("expression-call", "argument-count"),
+    ("context-availability", "unavailable-context"),
+    ("context-availability", "unavailable-function"),
+];
+
+fn expression_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
+    RuleSet::new()
+        .with_rule(ExpressionSyntax)?
+        .with_rule(ExpressionReference)?
+        .with_rule(ExpressionCall)?
+        .with_rule(ContextAvailability)
+}
+
+fn rejecting_expression_rule_problems(
+    input_kind: InputKind,
+    source: &SourceText,
+    rules: &RuleSet,
+) -> Vec<RejectingProblem> {
+    let (kind, role) = match input_kind {
+        InputKind::YamlStream => return Vec::new(),
+        InputKind::Workflow => (
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        ),
+        InputKind::ActionManifest => (
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        ),
+    };
+    let mut builder = ProjectBuilder::new();
+    if builder
+        .add_document(source.name(), source.text(), kind, role)
+        .is_err()
+    {
+        return Vec::new();
+    }
+    analyze(&builder.build(), rules)
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            EXPRESSION_PROBLEMS_REJECTED_ON_LOAD
+                .contains(&(diagnostic.rule().as_str(), diagnostic.code().as_str()))
+        })
+        .map(|diagnostic| {
+            RejectingProblem::new(
+                PipelineStage::ExpressionRules,
+                &format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                diagnostic.origin().span,
+            )
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -326,15 +404,22 @@ fn counts_under_contract(
     }
 }
 
-pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, SourceTextTooLarge> {
+pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, RustVerdictError> {
     let source = SourceText::new(
         SourceId::new(0),
         case.identifier.as_str(),
         case.input.as_str(),
-    )?;
+    )
+    .map_err(RustVerdictError::SourceTextTooLarge)?;
+    let rules = expression_rule_set().map_err(RustVerdictError::InvalidRuleDeclaration)?;
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let mut counted: Vec<ObservedProblem> = rejecting_problems(case.input_kind, &source)
             .into_iter()
+            .chain(rejecting_expression_rule_problems(
+                case.input_kind,
+                &source,
+                &rules,
+            ))
             .filter(|problem| counts_under_contract(problem, &case.contract, &source))
             .map(|problem| problem.observed)
             .collect();

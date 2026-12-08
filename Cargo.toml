@@ -14,6 +14,7 @@ actionlint                             = { path = "crates/actionlint" }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
 actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules" }
 actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
+actionlint-expression-semantics        = { path = "crates/actionlint-expression-semantics" }
 actionlint-expression-syntax           = { path = "crates/actionlint-expression-syntax" }
 actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }

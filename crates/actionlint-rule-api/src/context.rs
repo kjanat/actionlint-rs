@@ -1,5 +1,5 @@
 use actionlint_project_model::{Project, ProjectDocument};
-use actionlint_workflow_model::{Job, StepSequenceOwner, Workflow};
+use actionlint_workflow_model::{ActionManifest, Job, StepSequenceOwner, Workflow};
 
 use crate::subject::{Callee, EffectiveSettings, Occurrence, Preceding, Subject};
 
@@ -14,6 +14,9 @@ pub enum ScopeOwner<'project> {
         job: &'project Job,
     },
     Steps(StepSequenceOwner<'project>),
+    ActionManifest {
+        manifest: &'project ActionManifest,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

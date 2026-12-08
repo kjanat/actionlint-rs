@@ -9,3 +9,8 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 1
+
+[dependencies]
+actionlint-expression-syntax.workspace           = true
+actionlint-github-runner-compatibility.workspace = true
+actionlint-source-text.workspace                 = true

@@ -1,0 +1,240 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
+use actionlint_github_runner_compatibility::{LooseJsonValue, ordinal_ignore_case_key};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ValueType {
+    Any,
+    Null,
+    Boolean,
+    Number,
+    String,
+    Array(ArrayType),
+    Object(ObjectType),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArrayOrigin {
+    ArrayValue,
+    ObjectFilter,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArrayType {
+    element: Box<ValueType>,
+    origin: ArrayOrigin,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OtherProperties {
+    Rejected,
+    Typed(Box<ValueType>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObjectProperty {
+    pub spelling: String,
+    pub value_type: ValueType,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObjectType {
+    properties: BTreeMap<String, ObjectProperty>,
+    other_properties: OtherProperties,
+}
+
+impl ArrayType {
+    pub fn new(element: ValueType, origin: ArrayOrigin) -> Self {
+        Self {
+            element: Box::new(element),
+            origin,
+        }
+    }
+
+    pub fn element(&self) -> &ValueType {
+        &self.element
+    }
+
+    pub fn origin(&self) -> ArrayOrigin {
+        self.origin
+    }
+}
+
+impl ObjectType {
+    pub fn strict() -> Self {
+        Self {
+            properties: BTreeMap::new(),
+            other_properties: OtherProperties::Rejected,
+        }
+    }
+
+    pub fn loose() -> Self {
+        Self::map_of(ValueType::Any)
+    }
+
+    pub fn map_of(value_type: ValueType) -> Self {
+        Self {
+            properties: BTreeMap::new(),
+            other_properties: OtherProperties::Typed(Box::new(value_type)),
+        }
+    }
+
+    pub fn with_property(mut self, spelling: &str, value_type: ValueType) -> Self {
+        self.properties.insert(
+            ordinal_ignore_case_key(spelling),
+            ObjectProperty {
+                spelling: spelling.to_owned(),
+                value_type,
+            },
+        );
+        self
+    }
+
+    pub fn with_properties<'spelling>(
+        self,
+        properties: impl IntoIterator<Item = (&'spelling str, ValueType)>,
+    ) -> Self {
+        properties
+            .into_iter()
+            .fold(self, |object, (spelling, value_type)| {
+                object.with_property(spelling, value_type)
+            })
+    }
+
+    pub fn property(&self, spelling: &str) -> Option<&ObjectProperty> {
+        self.properties.get(&ordinal_ignore_case_key(spelling))
+    }
+
+    pub fn properties(&self) -> impl Iterator<Item = &ObjectProperty> {
+        self.properties.values()
+    }
+
+    pub fn other_properties(&self) -> &OtherProperties {
+        &self.other_properties
+    }
+
+    pub fn into_value_type(self) -> ValueType {
+        ValueType::Object(self)
+    }
+
+    fn merged_with(&self, other: &Self) -> Self {
+        let other_properties = match (&self.other_properties, &other.other_properties) {
+            (OtherProperties::Rejected, OtherProperties::Rejected) => OtherProperties::Rejected,
+            (OtherProperties::Typed(left), OtherProperties::Typed(right)) => {
+                OtherProperties::Typed(Box::new(left.merged_with(right)))
+            }
+            (OtherProperties::Typed(typed), OtherProperties::Rejected)
+            | (OtherProperties::Rejected, OtherProperties::Typed(typed)) => {
+                OtherProperties::Typed(typed.clone())
+            }
+        };
+        let mut properties = self.properties.clone();
+        for (key, property) in &other.properties {
+            properties
+                .entry(key.clone())
+                .and_modify(|existing| {
+                    existing.value_type = existing.value_type.merged_with(&property.value_type);
+                })
+                .or_insert_with(|| property.clone());
+        }
+        Self {
+            properties,
+            other_properties,
+        }
+    }
+}
+
+impl ValueType {
+    pub fn array_of(element: Self) -> Self {
+        Self::Array(ArrayType::new(element, ArrayOrigin::ArrayValue))
+    }
+
+    pub fn filtered_array_of(element: Self) -> Self {
+        Self::Array(ArrayType::new(element, ArrayOrigin::ObjectFilter))
+    }
+
+    pub fn merged_with(&self, other: &Self) -> Self {
+        match (self, other) {
+            (Self::Null, Self::Null) => Self::Null,
+            (Self::Boolean, Self::Boolean) => Self::Boolean,
+            (Self::Number, Self::Number) => Self::Number,
+            (Self::String, Self::String) => Self::String,
+            (Self::Array(left), Self::Array(right)) => Self::Array(ArrayType::new(
+                left.element.merged_with(&right.element),
+                if left.origin == right.origin {
+                    left.origin
+                } else {
+                    ArrayOrigin::ArrayValue
+                },
+            )),
+            (Self::Object(left), Self::Object(right)) => Self::Object(left.merged_with(right)),
+            _ => Self::Any,
+        }
+    }
+
+    pub fn of_json_value(value: &LooseJsonValue) -> Self {
+        match value {
+            LooseJsonValue::Null => Self::Null,
+            LooseJsonValue::Boolean(_) => Self::Boolean,
+            LooseJsonValue::Number(_) => Self::Number,
+            LooseJsonValue::String(_) => Self::String,
+            LooseJsonValue::Array(items) => {
+                let element = items
+                    .iter()
+                    .map(Self::of_json_value)
+                    .reduce(|merged, item| merged.merged_with(&item))
+                    .unwrap_or(Self::Any);
+                Self::array_of(element)
+            }
+            LooseJsonValue::Object(members) => Self::Object(
+                members
+                    .iter()
+                    .fold(ObjectType::strict(), |object, (name, member)| {
+                        object.with_property(name, Self::of_json_value(member))
+                    }),
+            ),
+        }
+    }
+}
+
+impl fmt::Display for ValueType {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Any => formatter.write_str("any"),
+            Self::Null => formatter.write_str("null"),
+            Self::Boolean => formatter.write_str("bool"),
+            Self::Number => formatter.write_str("number"),
+            Self::String => formatter.write_str("string"),
+            Self::Array(array) => write!(formatter, "array<{}>", array.element),
+            Self::Object(object) => object.fmt(formatter),
+        }
+    }
+}
+
+impl fmt::Display for ObjectType {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.other_properties {
+            OtherProperties::Typed(value_type) if self.properties.is_empty() => {
+                if **value_type == ValueType::Any {
+                    formatter.write_str("object")
+                } else {
+                    write!(formatter, "{{string => {value_type}}}")
+                }
+            }
+            OtherProperties::Typed(_) | OtherProperties::Rejected => {
+                formatter.write_str("{")?;
+                for (index, property) in self.properties.values().enumerate() {
+                    if index > 0 {
+                        formatter.write_str("; ")?;
+                    }
+                    write!(formatter, "{}: {}", property.spelling, property.value_type)?;
+                }
+                if let OtherProperties::Typed(value_type) = &self.other_properties {
+                    write!(formatter, "; string => {value_type}")?;
+                }
+                formatter.write_str("}")
+            }
+        }
+    }
+}

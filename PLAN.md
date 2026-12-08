@@ -328,7 +328,7 @@ Each step ends when its exit condition holds in CI.
 
 ## Unresolved questions
 
-- fujo: flag groups, `--help=TOPIC`, repeated `-o FORMAT=FILE` there? Check in step 5.
-- `shellcheck-rs` library crate usable from here? Check in step 6.
+- fujo 0.3.0: with a default command, `--help` lists no subcommands. Flag groups, `--help=TOPIC` and repeated `-o FORMAT=FILE` are unchecked.
+- `rshellcheck-core` is GPL-3.0-or-later and this workspace is MIT. The `actionlint` binary links it. Keep it compiled in, or move ShellCheck to a WebAssembly component?
 - Publish crates on crates.io under `actionlint-*`?
 - Go repo after parity: archive or keep?

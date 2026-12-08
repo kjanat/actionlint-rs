@@ -1,0 +1,70 @@
+use actionlint_project_model::ProjectDocument;
+use actionlint_semantic_facts::{
+    ConditionOccurrence, ExpressionOccurrence, ExpressionOwner, SemanticFacts,
+};
+
+use crate::context::{Scope, ScopeOwner};
+use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
+
+pub struct Expression;
+
+pub struct Condition;
+
+fn expression_scope<'project>(
+    document: &'project ProjectDocument,
+    owner: ExpressionOwner<'project>,
+) -> Scope<'project> {
+    let owner = match owner {
+        ExpressionOwner::Workflow { workflow } => ScopeOwner::Workflow { workflow },
+        ExpressionOwner::Job { workflow, job } => ScopeOwner::Job { workflow, job },
+        ExpressionOwner::Step(site) => ScopeOwner::Steps(site.owner),
+        ExpressionOwner::ActionManifest { manifest } => ScopeOwner::ActionManifest { manifest },
+    };
+    Scope { document, owner }
+}
+
+impl Subject for Expression {
+    type View<'project> = ExpressionOccurrence<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "Expression";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        facts
+            .expression_occurrences()
+            .iter()
+            .map(|occurrence| Occurrence {
+                scope: expression_scope(occurrence.document, occurrence.owner),
+                view: occurrence.clone(),
+                inherited: NothingInherited,
+                preceding: NothingPrecedes,
+                callee: NotACallSite,
+            })
+            .collect()
+    }
+}
+
+impl Subject for Condition {
+    type View<'project> = ConditionOccurrence<'project>;
+    type Inherited<'project> = NothingInherited;
+    type Preceding<'project> = NothingPrecedes;
+    type Callee<'project> = NotACallSite;
+
+    const NAME: &'static str = "Condition";
+
+    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+        facts
+            .condition_occurrences()
+            .iter()
+            .map(|occurrence| Occurrence {
+                scope: expression_scope(occurrence.document, occurrence.owner),
+                view: *occurrence,
+                inherited: NothingInherited,
+                preceding: NothingPrecedes,
+                callee: NotACallSite,
+            })
+            .collect()
+    }
+}

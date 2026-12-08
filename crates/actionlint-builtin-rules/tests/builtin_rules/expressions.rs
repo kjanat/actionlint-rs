@@ -1,0 +1,283 @@
+use crate::common::{Finding, ProjectFixture, findings, texts, workflow_findings};
+
+fn workflow_with_run_step(expression: &str) -> String {
+    format!(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo ${{{{ {expression} }}}}\n"
+    )
+}
+
+fn composite_with_run_step(expression: &str) -> String {
+    format!(
+        "name: composite\ndescription: test\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: |\n        echo ${{{{ {expression} }}}}\n"
+    )
+}
+
+fn job_step_and_composite_step_findings(
+    job_step_expression: &str,
+    composite_step_expression: &str,
+    rule: &str,
+) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", &workflow_with_run_step(job_step_expression));
+    fixture.manifest(
+        "action.yml",
+        &composite_with_run_step(composite_step_expression),
+    );
+    findings(&fixture.build(), rule)
+}
+
+#[test]
+fn expression_syntax_reports_on_job_steps_and_composite_steps() {
+    let found = job_step_and_composite_step_findings(
+        "1 == == 2",
+        "github.ref == 'a' 'b'",
+        "expression-syntax",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "invalid-syntax", "=="),
+            ("action.yml", "invalid-syntax", "'b'"),
+        ]
+    );
+    assert_eq!(found[0].message, "a value is missing here, found \"==\"");
+}
+
+#[test]
+fn expression_reference_reports_on_job_steps_and_composite_steps() {
+    let expression =
+        "unknown_context.x || github.nope || nope() || vars.GITHUB_TOKEN || vars['bad-name']";
+    let found =
+        job_step_and_composite_step_findings(expression, expression, "expression-reference");
+    let expected_per_document = [
+        ("unknown-variable", "unknown_context"),
+        ("unknown-property", "nope"),
+        ("unknown-function", "nope"),
+        ("invalid-variable-name", "GITHUB_TOKEN"),
+        ("invalid-variable-name", "'bad-name'"),
+    ];
+    for document in ["action.yml", "workflow.yml"] {
+        let mut actual: Vec<(&str, &str)> = texts(&found)
+            .into_iter()
+            .filter(|(name, _, _)| *name == document)
+            .map(|(_, code, text)| (code, text))
+            .collect();
+        actual.sort_unstable();
+        let mut expected = expected_per_document.to_vec();
+        expected.sort_unstable();
+        assert_eq!(actual, expected, "{document}");
+    }
+    let unknown_property = found
+        .iter()
+        .find(|finding| finding.code == "unknown-property")
+        .unwrap();
+    assert!(
+        unknown_property
+            .message
+            .starts_with("property \"nope\" does not exist; the properties are \"action\""),
+        "{}",
+        unknown_property.message
+    );
+}
+
+#[test]
+fn context_availability_reports_on_job_steps_and_composite_steps() {
+    let found = job_step_and_composite_step_findings(
+        "jobs.build.result || success()",
+        "vars.NAME || always()",
+        "context-availability",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "unavailable-context", "jobs"),
+            ("workflow.yml", "unavailable-function", "success"),
+            ("action.yml", "unavailable-context", "vars"),
+            ("action.yml", "unavailable-function", "always"),
+        ]
+    );
+    assert!(found[2].message.starts_with(
+        "context \"vars\" is not available in runs.steps.run; the available contexts are \"github\", \"inputs\""
+    ));
+}
+
+#[test]
+fn expression_call_reports_on_job_steps_and_composite_steps() {
+    let expression = "contains('a') || format('{1}', 'a') || format('{0}', 'a', 'b') || fromJSON('{') || fromJSON('{\"a\": 1, \"A\": 2}') || success || case(true, 1, false, 2) || format('{', 1) || format('{0:x}', 1)";
+    let found = job_step_and_composite_step_findings(expression, expression, "expression-call");
+    for document in ["action.yml", "workflow.yml"] {
+        let actual: Vec<(&str, &str)> = texts(&found)
+            .into_iter()
+            .filter(|(name, _, _)| *name == document)
+            .map(|(_, code, text)| (code, text))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("argument-count", "contains"),
+                ("format-placeholder", "format"),
+                ("unused-format-argument", "'b'"),
+                ("invalid-json", "'{'"),
+                ("json-member-collision", "'{\"a\": 1, \"A\": 2}'"),
+                ("missing-call", "success"),
+                ("argument-count", "case"),
+                ("format-placeholder", "format"),
+                ("format-placeholder", "format"),
+            ],
+            "{document}"
+        );
+    }
+    let messages: Vec<&str> = found
+        .iter()
+        .filter(|finding| finding.document == "workflow.yml")
+        .map(|finding| finding.message.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "contains() takes 2 arguments but 1 argument is given",
+            "format string \"{1}\" uses placeholder {1} but only 1 argument follows it",
+            "format string \"{0}\" has no placeholder {1}, so this argument is never used",
+            "fromJSON() fails on this string because an object member name is missing at byte 1",
+            "fromJSON() object members \"a\" and \"A\" have the same name without case; expressions read only one of them",
+            "\"success\" names the function success, which needs parentheses to be called",
+            "case() takes predicate and value pairs followed by a default, so its argument count is odd, but 4 arguments are given",
+            "format string \"{\" has a brace that is neither a placeholder like {0} nor escaped as {{ or }}",
+            "format string \"{0:x}\" uses format specifier \"x\", which the runner rejects",
+        ]
+    );
+}
+
+#[test]
+fn expression_type_reports_on_job_steps_and_composite_steps() {
+    let expression = "startsWith(github.event, 'x') || github.ref.foo || case(1, 'a', 'b') || github.ref[0] || github[github.event] || github.ref.* || fromJSON('[1, 2]').*.size";
+    let found = job_step_and_composite_step_findings(expression, expression, "expression-type");
+    for document in ["action.yml", "workflow.yml"] {
+        let actual: Vec<(&str, &str)> = texts(&found)
+            .into_iter()
+            .filter(|(name, _, _)| *name == document)
+            .map(|(_, code, text)| (code, text))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("argument-type", "github.event"),
+                ("operand-type", "foo"),
+                ("argument-type", "1"),
+                ("operand-type", "github.ref[0]"),
+                ("operand-type", "github.event"),
+                ("operand-type", "github.ref.*"),
+                ("operand-type", "size"),
+            ],
+            "{document}"
+        );
+    }
+    assert_eq!(
+        found[0].message,
+        "argument 1 of startsWith() must be a string, number, boolean or null but has type object"
+    );
+}
+
+#[test]
+fn if_cond_reports_on_job_steps_and_composite_steps() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        if: ${{ github.ref }} == 'x'\n      - run: echo\n        if: ${{ false }}\n",
+    );
+    fixture.manifest(
+        "action.yml",
+        "name: composite\ndescription: test\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      if: true && 1\n    - run: echo\n      shell: bash\n      if: ${{ 'text' }}\n",
+    );
+    let found = findings(&fixture.build(), "if-cond");
+    assert_eq!(
+        texts(&found),
+        [
+            (
+                "workflow.yml",
+                "text-around-expression",
+                "${{ github.ref }} == 'x'"
+            ),
+            ("workflow.yml", "constant-condition", "${{ false }}"),
+            ("action.yml", "constant-condition", "true && 1"),
+            ("action.yml", "constant-condition", "${{ 'text' }}"),
+        ]
+    );
+    assert_eq!(found[2].message, "the condition is always true; remove it");
+    assert_eq!(
+        found[1].message,
+        "the condition is always false, so what it guards never runs"
+    );
+}
+
+#[test]
+fn spans_point_into_literal_block_scalars() {
+    let found = workflow_findings(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo first\n          echo ${{ unknown_context }} and ${{ github.nope }}\n",
+        "expression-reference",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "unknown-variable", "unknown_context"),
+            ("workflow.yml", "unknown-property", "nope"),
+        ]
+    );
+}
+
+#[test]
+fn spans_point_into_double_quoted_scalars_with_escapes() {
+    let found = workflow_findings(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - name: \"\\t\\u00e9 ${{ unknown\\u005fcontext }} ${{ github.n\\x6fpe }}\"\n        run: echo\n",
+        "expression-reference",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "unknown-variable", "unknown\\u005fcontext"),
+            ("workflow.yml", "unknown-property", "n\\x6fpe"),
+        ]
+    );
+}
+
+#[test]
+fn context_typing_follows_needs_steps_matrix_and_inputs() {
+    let found = workflow_findings(
+        "on:\n  workflow_dispatch:\n    inputs:\n      level:\n        type: number\njobs:\n  first:\n    runs-on: ubuntu-latest\n    outputs:\n      version: ${{ steps.read.outputs.version }}\n    steps:\n      - id: read\n        run: echo\n  second:\n    needs: first\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n        include:\n          - extra: 1\n    steps:\n      - run: echo ${{ needs.first.outputs.version }} ${{ needs.first.outputs.missing }} ${{ needs.other.result }}\n      - run: echo ${{ steps.later.outputs.x }} ${{ matrix.extra }} ${{ matrix.missing }} ${{ inputs.level }} ${{ inputs.missing }}\n      - id: later\n        run: echo\n",
+        "expression-reference",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "unknown-property", "missing"),
+            ("workflow.yml", "unknown-property", "other"),
+            ("workflow.yml", "unknown-property", "later"),
+            ("workflow.yml", "unknown-property", "missing"),
+            ("workflow.yml", "unknown-property", "missing"),
+        ]
+    );
+}
+
+#[test]
+fn composite_steps_read_declared_inputs_and_outputs_of_preceding_composite_steps() {
+    let mut fixture = ProjectFixture::new();
+    let workflow = fixture.workflow(
+        "workflow.yml",
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: local\n        uses: ./inner\n      - run: echo ${{ steps.local.outputs.declared }} ${{ steps.local.outputs.undeclared }}\n",
+    );
+    let caller = fixture.caller_steps(workflow, "./inner")[0];
+    let inner = fixture.manifest_called_by(
+        "inner/action.yml",
+        "name: inner\ndescription: test\ninputs:\n  Token:\n    description: t\noutputs:\n  declared:\n    description: d\n    value: ${{ steps.make.outputs.value }}\nruns:\n  using: composite\n  steps:\n    - id: make\n      run: echo ${{ inputs.token }} ${{ inputs.other }}\n      shell: bash\n",
+        caller,
+    );
+    fixture.resolve_all_to_manifest("./inner", inner, "inner");
+    let found = findings(&fixture.build(), "expression-reference");
+    assert_eq!(
+        texts(&found),
+        [
+            ("workflow.yml", "unknown-property", "undeclared"),
+            ("inner/action.yml", "unknown-property", "other"),
+        ]
+    );
+}

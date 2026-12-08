@@ -1,3 +1,6 @@
+mod context_typing;
+mod expression_occurrences;
+
 use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilder, StepReference, UsesCaller,
 };

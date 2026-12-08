@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use actionlint_rule_api::InvalidRuleDeclaration;
 use actionlint_source_text::SourceTextTooLarge;
 
 use super::adapter_errors::AdapterError;
-use super::pipeline_verdict::observe_rust_verdict;
+use super::pipeline_verdict::{RustVerdictError, observe_rust_verdict};
 use super::recorded_differences::{AssessmentCategory, RecordedDifferences, RecordedObservation};
 use super::reference_cases::{CaseIdentifier, ReferenceCase};
 use super::reference_projects::ReferenceProject;
@@ -23,17 +24,22 @@ pub enum ObservationError {
         case: CaseIdentifier,
         error: SourceTextTooLarge,
     },
+    InvalidRuleDeclaration(InvalidRuleDeclaration),
 }
 
 pub fn observe_case(
     reference: ReferenceProject,
     case: &ReferenceCase,
 ) -> Result<CaseObservation, ObservationError> {
-    let rust_verdict =
-        observe_rust_verdict(case).map_err(|error| ObservationError::InputTooLarge {
+    let rust_verdict = observe_rust_verdict(case).map_err(|error| match error {
+        RustVerdictError::SourceTextTooLarge(error) => ObservationError::InputTooLarge {
             case: case.identifier.clone(),
             error,
-        })?;
+        },
+        RustVerdictError::InvalidRuleDeclaration(error) => {
+            ObservationError::InvalidRuleDeclaration(error)
+        }
+    })?;
     Ok(CaseObservation {
         reference,
         identifier: case.identifier.clone(),

@@ -11,6 +11,10 @@ publish.workspace    = true
 layer = 5
 
 [dependencies]
+actionlint-analysis-engine.workspace   = true
+actionlint-builtin-rules.workspace     = true
+actionlint-project-model.workspace     = true
+actionlint-rule-api.workspace          = true
 actionlint-source-text.workspace       = true
 actionlint-template-tree.workspace     = true
 actionlint-workflow-lowering.workspace = true
@@ -18,3 +22,8 @@ actionlint-yaml-syntax.workspace       = true
 serde.workspace                        = true
 serde_json.workspace                   = true
 yaml-rust2.workspace                   = true
+
+[dev-dependencies]
+actionlint-expression-semantics.workspace        = true
+actionlint-expression-syntax.workspace           = true
+actionlint-github-runner-compatibility.workspace = true

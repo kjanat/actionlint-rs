@@ -1,0 +1,232 @@
+use actionlint_diagnostic::Severity;
+use actionlint_expression_semantics::{
+    ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
+};
+use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_semantic_facts::ExpressionOccurrence;
+
+use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
+
+pub struct ExpressionCall;
+
+pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode {
+    name: "missing-call",
+    default_severity: Severity::Error,
+};
+
+pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode {
+    name: "argument-count",
+    default_severity: Severity::Error,
+};
+
+pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode {
+    name: "format-placeholder",
+    default_severity: Severity::Error,
+};
+
+pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode {
+    name: "unused-format-argument",
+    default_severity: Severity::Warning,
+};
+
+pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode {
+    name: "invalid-json",
+    default_severity: Severity::Error,
+};
+
+pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode {
+    name: "json-member-collision",
+    default_severity: Severity::Warning,
+};
+
+impl Rule for ExpressionCall {
+    type Subject = Expression;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "expression-call",
+        description: "Report function calls that the runner rejects or that fail when they run",
+        codes: &[
+            &FUNCTION_NAME_WITHOUT_CALL,
+            &WRONG_ARGUMENT_COUNT,
+            &FORMAT_STRING_DEFECT,
+            &UNREFERENCED_FORMAT_ARGUMENT,
+            &INVALID_JSON_ARGUMENT,
+            &JSON_MEMBER_COLLISION,
+        ],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &ExpressionOccurrence<'project>,
+        _context: &RuleContext<'project, Expression>,
+        report: &mut Reporter,
+    ) {
+        for problem in analyzed_problems(subject) {
+            let (code, message) = match &problem.kind {
+                ExpressionProblemKind::FunctionNameWithoutCall { function, spelling } => (
+                    &FUNCTION_NAME_WITHOUT_CALL,
+                    format!(
+                        "\"{spelling}\" names the function {}, which needs parentheses to be called",
+                        function.canonical_name()
+                    ),
+                ),
+                ExpressionProblemKind::WrongArgumentCount {
+                    function,
+                    given,
+                    accepted,
+                } => (
+                    &WRONG_ARGUMENT_COUNT,
+                    format!(
+                        "{}() takes {} but {given} {} given",
+                        function.canonical_name(),
+                        accepted_counts(*accepted),
+                        if *given == 1 {
+                            "argument is"
+                        } else {
+                            "arguments are"
+                        }
+                    ),
+                ),
+                ExpressionProblemKind::EvenArgumentCountForCase { given } => (
+                    &WRONG_ARGUMENT_COUNT,
+                    format!(
+                        "case() takes predicate and value pairs followed by a default, so its argument count is odd, but {given} arguments are given"
+                    ),
+                ),
+                ExpressionProblemKind::FormatPlaceholderWithoutArgument {
+                    format,
+                    placeholder,
+                    supplied_argument_count,
+                } => (
+                    &FORMAT_STRING_DEFECT,
+                    format!(
+                        "format string \"{format}\" uses placeholder {{{placeholder}}} but only {supplied_argument_count} {} it",
+                        if *supplied_argument_count == 1 {
+                            "argument follows"
+                        } else {
+                            "arguments follow"
+                        }
+                    ),
+                ),
+                ExpressionProblemKind::InvalidFormatString { format } => (
+                    &FORMAT_STRING_DEFECT,
+                    format!(
+                        "format string \"{format}\" has a brace that is neither a placeholder like {{0}} nor escaped as {{{{ or }}}}"
+                    ),
+                ),
+                ExpressionProblemKind::UnsupportedFormatSpecifier { format, specifier } => (
+                    &FORMAT_STRING_DEFECT,
+                    format!(
+                        "format string \"{format}\" uses format specifier \"{specifier}\", which the runner rejects"
+                    ),
+                ),
+                ExpressionProblemKind::FormatArgumentNotReferenced {
+                    format,
+                    argument_index,
+                } => (
+                    &UNREFERENCED_FORMAT_ARGUMENT,
+                    format!(
+                        "format string \"{format}\" has no placeholder {{{argument_index}}}, so this argument is never used"
+                    ),
+                ),
+                ExpressionProblemKind::InvalidJsonArgument { defect } => {
+                    (&INVALID_JSON_ARGUMENT, json_defect_message(defect))
+                }
+                ExpressionProblemKind::JsonMemberCollision {
+                    first_spelling,
+                    second_spelling,
+                } => (
+                    &JSON_MEMBER_COLLISION,
+                    format!(
+                        "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case; expressions read only one of them"
+                    ),
+                ),
+                ExpressionProblemKind::UnknownContext { .. }
+                | ExpressionProblemKind::UnknownProperty { .. }
+                | ExpressionProblemKind::UnknownFunction { .. }
+                | ExpressionProblemKind::InvalidConfigurationVariableName { .. }
+                | ExpressionProblemKind::ContextNotAvailable { .. }
+                | ExpressionProblemKind::SpecialFunctionNotAvailable { .. }
+                | ExpressionProblemKind::ArgumentTypeMismatch { .. }
+                | ExpressionProblemKind::PropertyAccessOnNonObject { .. }
+                | ExpressionProblemKind::PropertyFilterOnNonObjectElements { .. }
+                | ExpressionProblemKind::IndexAccessOnNonCollection { .. }
+                | ExpressionProblemKind::CompositeIndex { .. }
+                | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
+            };
+            report.report(code, source_span(subject.expression, problem.span), message);
+        }
+    }
+}
+
+fn accepted_counts(accepted: ArgumentCountRange) -> String {
+    let plural = |count: usize| if count == 1 { "argument" } else { "arguments" };
+    match accepted.maximum {
+        MaximumArgumentCount::Bounded(maximum) if maximum == accepted.minimum => {
+            format!("{maximum} {}", plural(maximum))
+        }
+        MaximumArgumentCount::Bounded(maximum) => {
+            format!("{} to {maximum} arguments", accepted.minimum)
+        }
+        MaximumArgumentCount::Unbounded => {
+            format!("at least {} {}", accepted.minimum, plural(accepted.minimum))
+        }
+    }
+}
+
+fn json_defect_message(defect: &JsonArgumentDefect) -> String {
+    let (reason, byte_offset) = match defect {
+        JsonArgumentDefect::UnsupportedConstructor => {
+            return "fromJSON() fails on this string because the runner does not read JSON constructors like new Date()".to_owned();
+        }
+        JsonArgumentDefect::Syntax {
+            reason,
+            byte_offset,
+        } => (reason, byte_offset),
+    };
+    let reason = match reason {
+        LooseJsonSyntaxErrorReason::InvalidComment => "a comment is malformed".to_owned(),
+        LooseJsonSyntaxErrorReason::UnterminatedComment => "a comment is not closed".to_owned(),
+        LooseJsonSyntaxErrorReason::NestingTooDeep => {
+            "the value nests deeper than 64 levels".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::ExpectedValue => "a value is missing".to_owned(),
+        LooseJsonSyntaxErrorReason::InvalidLiteral => "a literal is misspelled".to_owned(),
+        LooseJsonSyntaxErrorReason::InvalidCharacterAfterLiteral { found } => {
+            format!("a literal is followed by {}", character_name(*found))
+        }
+        LooseJsonSyntaxErrorReason::InvalidNumberCharacter { found } => {
+            format!("a number contains {}", character_name(*found))
+        }
+        LooseJsonSyntaxErrorReason::InvalidNonDecimalInteger => {
+            "a hexadecimal or octal integer is malformed".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::InvalidNumber => "a number is malformed".to_owned(),
+        LooseJsonSyntaxErrorReason::IntegerTooLong => "an integer has too many digits".to_owned(),
+        LooseJsonSyntaxErrorReason::InvalidStringEscape => {
+            "a string has an invalid escape".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::UnterminatedString => "a string is not closed".to_owned(),
+        LooseJsonSyntaxErrorReason::IncompleteUnicodeEscape => {
+            "a \\u escape has fewer than four hexadecimal digits".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::InvalidUnicodeEscape => "a \\u escape is invalid".to_owned(),
+        LooseJsonSyntaxErrorReason::ExpectedMemberName => {
+            "an object member name is missing".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::ExpectedColonAfterMemberName => {
+            "\":\" is missing after an object member name".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::ExpectedCommaOrObjectEnd => {
+            "\",\" or \"}\" is missing in an object".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::ExpectedConstructorOpeningParenthesis => {
+            "\"(\" is missing after a constructor name".to_owned()
+        }
+        LooseJsonSyntaxErrorReason::ExpectedCommaOrArrayEnd => {
+            "\",\" or \"]\" is missing in an array".to_owned()
+        }
+    };
+    format!("fromJSON() fails on this string because {reason} at byte {byte_offset}")
+}

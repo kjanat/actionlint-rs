@@ -34,7 +34,7 @@
 			"findings": [
 				{
 					"category": "actionlint-gap",
-					"rationale": "The runner expression parser rejects an expression longer than 21000 characters, and a run script with an interpolation becomes one expression. The fixture sets no limit option. It needs an expression length limit in actionlint-expression-syntax and a rule that reports expression syntax errors.",
+					"rationale": "The runner expression parser rejects an expression longer than 21000 characters, and a run script with an interpolation becomes one format() expression. The fixture sets no limit option. actionlint-expression-syntax has no expression length limit, and lowering does not build the format() expression the runner measures.",
 					"evidence": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-run-exceeds-length.yml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionParser.cs#L443-L445",
@@ -147,44 +147,6 @@
 			],
 			"cases": {
 				"languageservices/workflow-parser/testdata/reader/errors-job-runs-on-group-invalid-prefix.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The verdict counts YAML syntax, template reading and lowering problems. The template reader stores expression syntax errors on each expression, and the rules that report them and check context availability do not exist yet. These fixtures need an empty expression, an unclosed call, an unterminated string in a condition, the secrets context in job concurrency, or the github context in a container action env to be rejected.",
-					"evidence": [
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-empty-expression.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-unclosed-tokens.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-step-if.yml",
-						"fixture:languageservices/workflow-parser/testdata/reader/errors-job-concurrency.yml",
-						"fixture:runner/src/Test/TestData/dockerfileaction_env_invalid_context.yml",
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Test/L0/Worker/ActionManifestManagerL0.cs#L1000-L1014"
-					]
-				}
-			],
-			"cases": {
-				"languageservices/workflow-parser/testdata/reader/errors-empty-expression.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-job-concurrency.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-step-if.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"languageservices/workflow-parser/testdata/reader/errors-unclosed-tokens.yml": {
-					"reference_expectation": "rejected",
-					"rust_verdict": "accepted"
-				},
-				"runner/src/Test/TestData/dockerfileaction_env_invalid_context.yml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
 				}
@@ -1289,6 +1251,29 @@
 				"yaml-test-suite/U99R/in.yaml": {
 					"reference_expectation": "rejected",
 					"rust_verdict": "accepted"
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "SchemaStore checks the shape of the manifest, and the runner reads pre-if and post-if without parsing them when it loads the manifest. The runner runs pre-if and post-if as the condition of the action step, and the expression parser then rejects the named value linux in runner.os == linux. The expression-reference rule reports linux as an unknown context.",
+					"evidence": [
+						"upstream/actions-runner src/Runner.Worker/ActionManifestManager.cs:480",
+						"upstream/actions-runner src/Runner.Worker/ActionManager.cs:387",
+						"upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146"
+					]
+				}
+			],
+			"cases": {
+				"schemastore/src/test/github-action/javascript.json": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"expression-rules/expression-reference/unknown-variable"
+						]
+					}
 				}
 			}
 		}

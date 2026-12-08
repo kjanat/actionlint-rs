@@ -1,0 +1,310 @@
+use actionlint_project_model::{
+    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
+    UsesCaller, UsesResolution,
+};
+use actionlint_semantic_facts::{ExpressionMeaning, SemanticFacts};
+
+const CALLER: &str = "on:
+  workflow_call:
+    inputs:
+      flag: {type: boolean}
+      count: {type: number}
+      name: {type: string}
+      untyped: {description: d}
+    outputs:
+      result:
+        value: ${{ jobs.produce.outputs.value }} ${{ jobs.call.outputs.from_callee }} ${{ jobs.unresolved.outputs.anything }}
+  workflow_dispatch:
+    inputs:
+      choice: {type: choice, options: [a]}
+      target: {type: environment}
+      bare:
+      flag: {type: string}
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    outputs:
+      value: x
+    steps:
+      - run: echo
+  computed:
+    runs-on: ubuntu-latest
+    outputs:
+      ${{ github.ref }}: y
+    steps:
+      - run: echo
+  call:
+    uses: ./.github/workflows/called.yml
+  unresolved:
+    uses: ./.github/workflows/missing.yml
+  consume:
+    needs: [produce, computed, call, unresolved, ghost]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu, 1]
+        flag: [true, false]
+        version: ${{ fromJSON('[1]') }}
+        mixed: [null, 'text ${{ github.ref }}', '${{ github.ref }}', [1], {key: 1, '${{ github.ref }}': 2}, {key: 1}]
+        include:
+          - extra: 1.5
+    steps:
+      - id: run_step
+        run: echo
+      - parallel:
+          - id: inside
+            run: echo
+      - id: javascript
+        uses: ./javascript
+      - id: composite
+        uses: ./composite
+      - id: docker
+        uses: docker://alpine
+      - run: echo ${{ inputs.flag }} ${{ inputs.count }} ${{ inputs.name }} ${{ inputs.untyped }} ${{ inputs.choice }} ${{ inputs.target }} ${{ inputs.bare }} ${{ needs.produce.outputs }} ${{ needs.computed.outputs }} ${{ needs.call.outputs }} ${{ needs.unresolved.outputs }} ${{ needs.ghost.outputs }} ${{ needs.produce.result }} ${{ matrix.os }} ${{ matrix.flag }} ${{ matrix.version }} ${{ matrix.mixed }} ${{ matrix.extra }} ${{ steps.run_step.outputs }} ${{ steps.inside.outcome }} ${{ steps.javascript.outputs }} ${{ steps.composite.outputs }} ${{ steps.docker.outputs }} ${{ strategy.job-index }} ${{ runner.os }} ${{ job.services }} ${{ secrets.GITHUB_TOKEN }} ${{ github.event }}
+  dynamic:
+    runs-on: ubuntu-latest
+    strategy: ${{ fromJSON('{}') }}
+    steps:
+      - run: echo ${{ matrix.anything }}
+  dynamic-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON('{}') }}
+    steps:
+      - run: echo ${{ matrix.anything }}
+  no-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    steps:
+      - run: echo ${{ matrix }}
+  computed-axis:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ${{ github.ref }}: [1]
+    steps:
+      - run: echo ${{ matrix.anything }}
+  include-expression:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [a]
+        include: ${{ fromJSON('[]') }}
+    steps:
+      - run: echo ${{ matrix.anything }}
+  include-entry-expression:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [a]
+        include: ['${{ fromJSON(''{}'') }}']
+    steps:
+      - run: echo ${{ matrix.anything }}
+  include-computed-key:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [a]
+        include:
+          - ${{ github.ref }}: 1
+    steps:
+      - run: echo ${{ matrix.anything }}
+";
+
+const CALLED: &str = "on:
+  workflow_call:
+    outputs:
+      from_callee:
+        value: x
+jobs:
+  inner:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+";
+
+const JAVASCRIPT_ACTION: &str = "name: j
+description: d
+outputs:
+  declared:
+    description: d
+runs:
+  using: node20
+  main: index.js
+";
+
+const COMPOSITE_ACTION: &str = "name: c
+description: d
+outputs:
+  declared:
+    description: d
+    value: x
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash
+";
+
+#[test]
+fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
+    let mut builder = ProjectBuilder::new();
+    let caller = builder
+        .add_document(
+            "caller.yml",
+            CALLER,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let called = builder
+        .add_document(
+            "called.yml",
+            CALLED,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    for (uses, text, path) in [
+        ("./javascript", JAVASCRIPT_ACTION, "javascript"),
+        ("./composite", COMPOSITE_ACTION, "composite"),
+    ] {
+        let manifest = builder
+            .add_document(
+                format!("{path}/action.yml"),
+                text,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        let action = builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: path.to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let location = builder
+            .uses_sites()
+            .into_iter()
+            .find(|site| site.specification.text.value == uses)
+            .unwrap()
+            .location;
+        builder
+            .resolve_uses(location, UsesResolution::Action(action))
+            .unwrap();
+    }
+    let docker = builder
+        .add_action(Action {
+            identity: ActionIdentity::ContainerImage {
+                image: "alpine".to_owned(),
+            },
+            declaration: ActionDeclaration::ContainerImageInUses {
+                image: "alpine".to_owned(),
+            },
+        })
+        .unwrap();
+    let docker_location = builder
+        .uses_sites()
+        .into_iter()
+        .find(|site| site.specification.text.value == "docker://alpine")
+        .unwrap()
+        .location;
+    builder
+        .resolve_uses(docker_location, UsesResolution::Action(docker))
+        .unwrap();
+    let call_location = builder
+        .uses_sites()
+        .into_iter()
+        .find(|site| {
+            site.location.document == caller
+                && matches!(site.caller, UsesCaller::Job(_))
+                && site.specification.text.value == "./.github/workflows/called.yml"
+        })
+        .unwrap()
+        .location;
+    builder
+        .resolve_uses(call_location, UsesResolution::ReusableWorkflow(called))
+        .unwrap();
+    let project = builder.build();
+    let facts = SemanticFacts::new(&project);
+    let typed: Vec<(String, String, usize)> = facts
+        .expression_occurrences()
+        .iter()
+        .filter(|occurrence| occurrence.document.id() == caller)
+        .map(|occurrence| {
+            let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
+                panic!("{}", occurrence.expression.text);
+            };
+            (
+                occurrence.expression.text.trim().to_owned(),
+                analysis.value_type.to_string(),
+                analysis.problems.len(),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, String, usize)> = [
+        ("jobs.produce.outputs.value", "string", 0),
+        ("jobs.call.outputs.from_callee", "string", 0),
+        ("jobs.unresolved.outputs.anything", "string", 0),
+        ("fromJSON('[1]')", "array<number>", 0),
+        ("github.ref", "string", 0),
+        ("github.ref", "string", 0),
+        ("github.ref", "string", 0),
+        ("fromJSON('{}')", "{}", 0),
+        ("fromJSON('{}')", "{}", 0),
+        ("github.ref", "string", 0),
+        ("fromJSON('[]')", "array<any>", 0),
+        ("fromJSON('{}')", "{}", 0),
+        ("github.ref", "string", 0),
+        ("inputs.flag", "any", 0),
+        ("inputs.count", "number", 0),
+        ("inputs.name", "string", 0),
+        ("inputs.untyped", "any", 0),
+        ("inputs.choice", "string", 0),
+        ("inputs.target", "string", 0),
+        ("inputs.bare", "string", 0),
+        ("needs.produce.outputs", "{value: string}", 0),
+        ("needs.computed.outputs", "{}", 0),
+        ("needs.call.outputs", "{from_callee: string}", 0),
+        ("needs.unresolved.outputs", "{string => string}", 0),
+        ("needs.ghost.outputs", "{string => string}", 0),
+        ("needs.produce.result", "string", 0),
+        ("matrix.os", "any", 0),
+        ("matrix.flag", "bool", 0),
+        ("matrix.version", "any", 0),
+        ("matrix.mixed", "any", 0),
+        ("matrix.extra", "number", 0),
+        ("steps.run_step.outputs", "{string => string}", 0),
+        ("steps.inside.outcome", "string", 0),
+        (
+            "steps.javascript.outputs",
+            "{declared: string; string => string}",
+            0,
+        ),
+        ("steps.composite.outputs", "{declared: string}", 0),
+        ("steps.docker.outputs", "{string => string}", 0),
+        ("strategy.job-index", "number", 0),
+        ("runner.os", "string", 0),
+        (
+            "job.services",
+            "{string => {id: string; network: string; ports: {string => string}}}",
+            0,
+        ),
+        ("secrets.GITHUB_TOKEN", "string", 0),
+        ("github.event", "object", 0),
+        ("matrix.anything", "any", 0),
+        ("matrix.anything", "any", 0),
+        ("matrix", "{}", 0),
+        ("matrix.anything", "any", 0),
+        ("matrix.anything", "any", 0),
+        ("matrix.anything", "any", 0),
+        ("matrix.anything", "any", 0),
+    ]
+    .into_iter()
+    .map(|(text, value_type, problems)| (text.to_owned(), value_type.to_owned(), problems))
+    .collect();
+    assert_eq!(typed, expected);
+}

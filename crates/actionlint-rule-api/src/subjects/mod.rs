@@ -1,5 +1,6 @@
 pub(crate) mod call_sites;
 pub(crate) mod document_file;
+pub(crate) mod expressions;
 pub(crate) mod reusable_workflow_call;
 pub(crate) mod run_step;
 pub(crate) mod schedule_trigger;
