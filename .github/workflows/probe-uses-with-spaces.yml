@@ -1,0 +1,10 @@
+name: probe uses with spaces
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: org with space/repo with space@v2

@@ -1,0 +1,12 @@
+name: probe unknown key under workflow dispatch
+on:
+  push:
+    branches: ['probe/**']
+  workflow_dispatch:
+    unknown-probe-key: 1
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran
