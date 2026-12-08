@@ -19,17 +19,17 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 [bootstrap.repos]
 "upstream/actionlint"               = {
   url    = "https://github.com/kjanat/actionlint.git",
-  ref    = "49769405999e5ee94e275e0a9659bec14ff0119a",
+  ref    = "603c16478d8ab8e98119a4743af5b6a55dbcae88",
   filter = "blob:none"
 }
 "upstream/actions-languageservices" = {
   url    = "https://github.com/actions/languageservices.git",
-  ref    = "4043eda158e16579cc5fb1b0b07a4bce2a76f0b5",
+  ref    = "8e5973b4c9a14ebd526a44799823ac168dbcd291",
   filter = "blob:none"
 }
 "upstream/actions-runner"           = {
   url    = "https://github.com/actions/runner.git",
-  ref    = "759385a3510197a58b5c08dc1f373b74b9f4643b",
+  ref    = "34c96b712197f3952e87e3c45135824c8d3b96ab",
   filter = "blob:none"
 }
 
