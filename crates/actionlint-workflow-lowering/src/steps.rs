@@ -18,25 +18,70 @@ pub(crate) enum StepOwner {
     CompositeAction,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StepKindKey {
+    Run,
+    Uses,
+    Wait,
+    WaitAll,
+    Cancel,
+    Parallel,
+}
+
+const JOB_STEP_KIND_KEYS: &[StepKindKey] = &[
+    StepKindKey::Run,
+    StepKindKey::Uses,
+    StepKindKey::Wait,
+    StepKindKey::WaitAll,
+    StepKindKey::Cancel,
+    StepKindKey::Parallel,
+];
+
+const COMPOSITE_ACTION_STEP_KIND_KEYS: &[StepKindKey] = &[StepKindKey::Run, StepKindKey::Uses];
+
+impl StepKindKey {
+    fn key_text(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::Uses => "uses",
+            Self::Wait => "wait",
+            Self::WaitAll => "wait-all",
+            Self::Cancel => "cancel",
+            Self::Parallel => "parallel",
+        }
+    }
+}
+
 impl StepOwner {
-    fn kind_keys(self) -> &'static [&'static str] {
+    fn kind_key_texts(self) -> &'static [&'static str] {
         match self {
             Self::Job => STEP_KIND_KEYS,
             Self::CompositeAction => COMPOSITE_STEP_KIND_KEYS,
         }
     }
 
-    fn position(self, kind: Option<&str>) -> MappingPosition {
+    fn kind_keys(self) -> &'static [StepKindKey] {
+        match self {
+            Self::Job => JOB_STEP_KIND_KEYS,
+            Self::CompositeAction => COMPOSITE_ACTION_STEP_KIND_KEYS,
+        }
+    }
+
+    fn position(self, kind: Option<StepKindKey>) -> MappingPosition {
         match (self, kind) {
-            (Self::Job, Some("run")) => MappingPosition::RunScriptStep,
-            (Self::Job, Some("uses")) => MappingPosition::UsesActionStep,
-            (Self::Job, Some("wait")) => MappingPosition::WaitStep,
-            (Self::Job, Some("wait-all")) => MappingPosition::WaitAllStep,
-            (Self::Job, Some("cancel")) => MappingPosition::CancelStep,
-            (Self::Job, Some("parallel")) => MappingPosition::ParallelSteps,
-            (Self::Job, _) => MappingPosition::UndeterminedStep,
-            (Self::CompositeAction, Some("run")) => MappingPosition::CompositeRunScriptStep,
-            (Self::CompositeAction, Some("uses")) => MappingPosition::CompositeUsesActionStep,
+            (Self::Job, Some(StepKindKey::Run)) => MappingPosition::RunScriptStep,
+            (Self::Job, Some(StepKindKey::Uses)) => MappingPosition::UsesActionStep,
+            (Self::Job, Some(StepKindKey::Wait)) => MappingPosition::WaitStep,
+            (Self::Job, Some(StepKindKey::WaitAll)) => MappingPosition::WaitAllStep,
+            (Self::Job, Some(StepKindKey::Cancel)) => MappingPosition::CancelStep,
+            (Self::Job, Some(StepKindKey::Parallel)) => MappingPosition::ParallelSteps,
+            (Self::Job, None) => MappingPosition::UndeterminedStep,
+            (Self::CompositeAction, Some(StepKindKey::Run)) => {
+                MappingPosition::CompositeRunScriptStep
+            }
+            (Self::CompositeAction, Some(StepKindKey::Uses)) => {
+                MappingPosition::CompositeUsesActionStep
+            }
             (Self::CompositeAction, _) => MappingPosition::UndeterminedCompositeStep,
         }
     }
@@ -115,22 +160,22 @@ impl Lowerer {
         &mut self,
         classified: ClassifiedMapping<'tree, 'yaml>,
         owner: StepOwner,
-    ) -> (Vec<&'static str>, Fields<'tree, 'yaml>) {
-        let present: Vec<&'static str> = owner
+    ) -> (Vec<StepKindKey>, Fields<'tree, 'yaml>) {
+        let present: Vec<StepKindKey> = owner
             .kind_keys()
             .iter()
             .copied()
-            .filter(|kind| classified.literal_keys().any(|key| key == *kind))
+            .filter(|kind| classified.literal_keys().any(|key| key == kind.key_text()))
             .collect();
         let position = match present.as_slice() {
-            [kind] => owner.position(Some(kind)),
+            [kind] => owner.position(Some(*kind)),
             _ => owner.position(None),
         };
         match present.as_slice() {
             [] => self.report(
                 classified.span,
                 LoweringProblemKind::MissingOneOfKeys {
-                    keys: owner.kind_keys(),
+                    keys: owner.kind_key_texts(),
                     position,
                 },
             ),
@@ -138,7 +183,7 @@ impl Lowerer {
             several => self.report(
                 classified.span,
                 LoweringProblemKind::AmbiguousStepKind {
-                    keys: several.to_vec(),
+                    keys: several.iter().map(|kind| kind.key_text()).collect(),
                     position,
                 },
             ),
@@ -150,20 +195,18 @@ impl Lowerer {
     fn step_execution(
         &mut self,
         fields: &Fields<'_, '_>,
-        kinds: &[&str],
+        kinds: &[StepKindKey],
         owner: StepOwner,
     ) -> Result<StepExecution, ParallelSteps> {
         match kinds {
             [] => Ok(StepExecution::Undetermined),
             [kind] => self
-                .step_execution_candidate(fields, kind, owner)
-                .map_or(Ok(StepExecution::Undetermined), |candidate| {
-                    candidate.into_step_execution()
-                }),
+                .step_execution_candidate(fields, *kind, owner)
+                .into_step_execution(),
             several => Ok(StepExecution::Ambiguous(
                 several
                     .iter()
-                    .filter_map(|kind| self.step_execution_candidate(fields, kind, owner))
+                    .map(|kind| self.step_execution_candidate(fields, *kind, owner))
                     .collect(),
             )),
         }
@@ -189,9 +232,9 @@ impl Lowerer {
     fn step_execution_candidate(
         &mut self,
         fields: &Fields<'_, '_>,
-        kind: &str,
+        kind: StepKindKey,
         owner: StepOwner,
-    ) -> Option<StepExecutionCandidate> {
+    ) -> StepExecutionCandidate {
         let allowed = Expressions::Allowed;
         let condition = |lowerer: &mut Self| {
             fields
@@ -213,8 +256,8 @@ impl Lowerer {
                 .value("background")
                 .and_then(|value| lowerer.plain(value, Self::boolean))
         };
-        Some(match kind {
-            "run" => StepExecutionCandidate::RunScript(RunScriptStep {
+        match kind {
+            StepKindKey::Run => StepExecutionCandidate::RunScript(RunScriptStep {
                 condition: condition(self),
                 timeout_minutes: timeout_minutes(self),
                 environment_variables: environment_variables(self),
@@ -229,7 +272,7 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
-            "uses" => StepExecutionCandidate::UsesAction(UsesActionStep {
+            StepKindKey::Uses => StepExecutionCandidate::UsesAction(UsesActionStep {
                 condition: condition(self),
                 timeout_minutes: timeout_minutes(self),
                 environment_variables: environment_variables(self),
@@ -250,26 +293,46 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
-            "wait" => StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
-                step_ids: fields
-                    .value("wait")
-                    .and_then(|value| self.texts_or_text(value))
-                    .unwrap_or_default(),
-            }),
-            "wait-all" => {
+            StepKindKey::Wait => {
+                StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
+                    step_ids: fields
+                        .value("wait")
+                        .and_then(|value| self.texts_or_text(value))
+                        .unwrap_or_default(),
+                })
+            }
+            StepKindKey::WaitAll => {
                 StepExecutionCandidate::WaitForAllBackgroundSteps(WaitForAllBackgroundSteps {
                     value: fields
                         .value("wait-all")
                         .and_then(|value| self.plain(value, wait_all_value)),
                 })
             }
-            "cancel" => StepExecutionCandidate::CancelBackgroundStep(CancelBackgroundStep {
-                step_id: fields
-                    .value("cancel")
-                    .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
-            }),
-            "parallel" => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
-            _ => return None,
-        })
+            StepKindKey::Cancel => {
+                StepExecutionCandidate::CancelBackgroundStep(CancelBackgroundStep {
+                    step_id: fields
+                        .value("cancel")
+                        .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+                })
+            }
+            StepKindKey::Parallel => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StepOwner;
+
+    #[test]
+    fn step_kind_keys_spell_the_key_table_entries_in_order() {
+        for owner in [StepOwner::Job, StepOwner::CompositeAction] {
+            let spelled: Vec<&str> = owner
+                .kind_keys()
+                .iter()
+                .map(|kind| kind.key_text())
+                .collect();
+            assert_eq!(spelled, owner.kind_key_texts());
+        }
     }
 }
