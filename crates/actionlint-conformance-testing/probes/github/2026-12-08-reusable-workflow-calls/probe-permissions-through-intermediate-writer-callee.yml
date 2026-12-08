@@ -1,0 +1,10 @@
+name: probe permissions through intermediate writer callee
+on:
+  workflow_call:
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+    steps:
+      - run: echo "contents=write"

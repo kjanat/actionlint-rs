@@ -12,6 +12,10 @@ use actionlint_reference_resolution::{
     RemoteFileCachePolicy,
 };
 
+mod binary_under_test;
+
+use binary_under_test::actionlint_command;
+
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -65,7 +69,7 @@ fn repository_root() -> PathBuf {
 }
 
 fn invoke_in(directory: &Path, args: &[&str], source: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_actionlint"))
+    let mut child = actionlint_command()
         .current_dir(directory)
         .args(args)
         .env_remove("NO_COLOR")
@@ -386,7 +390,7 @@ fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
     })
     .to_string();
     let workflow_uri = format!("file://{}", workflow.display());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_actionlint"))
+    let mut child = actionlint_command()
         .current_dir(&fixtures.directory)
         .arg("lsp")
         .env("ACTIONLINT_CONFIG", &configuration)
@@ -715,6 +719,127 @@ fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code()
     assert_eq!(reported_rules(&output), ["example:step-name-required"]);
     assert_eq!(output.status.code(), Some(0));
     std::fs::remove_dir_all(&repository).unwrap();
+}
+
+fn compiled_code_files(directory: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
+    files_below(directory)
+        .into_iter()
+        .filter(|path| path.extension().is_none())
+        .map(|path| {
+            let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+            (path, modified)
+        })
+        .collect()
+}
+
+#[test]
+fn compiled_plugin_code_lands_in_the_user_cache_directory_and_the_next_run_reads_it() {
+    let fixtures = FixtureRepositories::for_test(
+        "compiled-plugin-code-lands-in-the-user-cache-directory-and-the-next-run-reads-it",
+    );
+    let user_cache = fixtures.directory.join("user-cache");
+    let compiled_components = user_cache.join("actionlint/compiled-plugin-components");
+    let remote_cache = fixtures
+        .directory
+        .join("plugin-cache")
+        .to_string_lossy()
+        .into_owned();
+    let plugin = example_plugin_component(STEP_NAME_REQUIRED_PLUGIN);
+    let check = || {
+        let output = actionlint_command()
+            .current_dir(&fixtures.directory)
+            .args([
+                "check",
+                "--offline",
+                "--cache-directory",
+                &remote_cache,
+                "--plugin",
+                &plugin,
+                "--format",
+                "json",
+                "plugin-repository",
+            ])
+            .env("HOME", fixtures.directory.join("home"))
+            .env("XDG_CACHE_HOME", &user_cache)
+            .output()
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report["diagnostics"][0]["rule"],
+            "example:step-name-required"
+        );
+        assert_eq!(output.status.code(), Some(0));
+    };
+    check();
+    let written = compiled_code_files(&compiled_components);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert!(
+        written[0]
+            .0
+            .starts_with(compiled_components.join("modules"))
+    );
+    check();
+    assert_eq!(compiled_code_files(&compiled_components), written);
+}
+
+fn rust_sources_below(directory: &Path) -> Vec<PathBuf> {
+    files_below(directory)
+        .into_iter()
+        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
+        .collect()
+}
+
+#[test]
+fn every_run_of_the_binary_under_test_gets_a_user_cache_home_in_the_target_directory() {
+    let command = actionlint_command();
+    let environment: Vec<(String, Option<PathBuf>)> = command
+        .get_envs()
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.map(PathBuf::from),
+            )
+        })
+        .collect();
+    let target_directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for variable in ["HOME", "XDG_CACHE_HOME"] {
+        let value = environment
+            .iter()
+            .find(|(name, _)| name == variable)
+            .and_then(|(_, value)| value.clone());
+        assert!(
+            value
+                .as_deref()
+                .is_some_and(|path| path.starts_with(target_directory)),
+            "{variable} = {value:?}"
+        );
+    }
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let helper = tests.join("binary_under_test/mod.rs");
+    let binary_variable = concat!("CARGO_BIN_EXE", "_actionlint");
+    let cache_home_removals = [
+        concat!("env_remove(\"", "HOME\")"),
+        concat!("env_remove(\"", "XDG_CACHE_HOME\")"),
+        concat!("env_", "clear()"),
+    ];
+    for source in rust_sources_below(&tests) {
+        if source == helper {
+            continue;
+        }
+        let text = std::fs::read_to_string(&source).unwrap();
+        assert!(
+            !text.contains(binary_variable),
+            "{} starts the binary without actionlint_command()",
+            source.display()
+        );
+        for removal in cache_home_removals {
+            assert!(
+                !text.contains(removal),
+                "{} calls {removal} on the binary under test",
+                source.display()
+            );
+        }
+    }
 }
 
 #[test]

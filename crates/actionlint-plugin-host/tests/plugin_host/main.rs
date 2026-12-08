@@ -1,11 +1,12 @@
 use std::fs;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use actionlint_diagnostic::Severity;
 use actionlint_plugin_host::{
-    LoadedPlugin, PluginCallFailure, PluginComponent, PluginContractViolation, PluginFailureCause,
-    PluginHost, PluginLimits, PluginLoadError, PluginRun, run_plugins,
+    CompiledComponentStorage, LoadedPlugin, PluginCallFailure, PluginComponent,
+    PluginContractViolation, PluginFailureCause, PluginHost, PluginLimits, PluginLoadError,
+    PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 
@@ -25,7 +26,44 @@ fn component_bytes(file_name: &str) -> Vec<u8> {
 }
 
 fn host_with(limits: PluginLimits) -> PluginHost {
-    PluginHost::new(limits).unwrap()
+    PluginHost::new(limits, CompiledComponentStorage::ProcessMemory).unwrap()
+}
+
+fn host_with_cache_directory(directory: &Path) -> PluginHost {
+    PluginHost::new(
+        PluginLimits::default(),
+        CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+            directory: directory.to_path_buf(),
+        },
+    )
+    .unwrap()
+}
+
+fn fresh_directory(name: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    match fs::remove_dir_all(&directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+    directory
+}
+
+fn compiled_code_files(directory: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(compiled_code_files(&path));
+        } else if path.extension().is_none() {
+            let modified = fs::metadata(&path).unwrap().modified().unwrap();
+            files.push((path, modified));
+        }
+    }
+    files.sort();
+    files
 }
 
 fn load(host: &PluginHost, file_name: &str) -> Result<LoadedPlugin, PluginLoadError> {
@@ -100,6 +138,67 @@ fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
         source.slice(diagnostic.origin().span),
         Some("run: echo unnamed")
     );
+}
+
+#[test]
+fn a_host_compiles_each_distinct_component_once() {
+    let host = host_with(PluginLimits::default());
+    assert_eq!(host.compilation_count(), 0);
+    let first = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    let second = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    assert_eq!(host.compilation_count(), 1);
+    let misbehaving = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    assert_eq!(host.compilation_count(), 2);
+    assert_eq!(misbehaving.name().as_str(), "misbehaving");
+    assert!(matches!(
+        host.load(PluginComponent {
+            display_name: "not-a-component.wasm",
+            bytes: b"not a component",
+        }),
+        Err(PluginLoadError::Compilation { .. })
+    ));
+    assert_eq!(host.compilation_count(), 3);
+    let run = run_plugins(&host, &[second], &workflow_project(UNNAMED_STEP_WORKFLOW));
+    assert_eq!(run.failures, []);
+    assert_eq!(run.diagnostics.len(), 1);
+    assert_eq!(first.name().as_str(), "example");
+}
+
+#[test]
+fn a_cache_directory_receives_compiled_code_and_a_later_host_reads_it_back() {
+    let directory = fresh_directory("plugin-host-compiled-code-directory");
+    let first_host = host_with_cache_directory(&directory);
+    load(&first_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    let written = compiled_code_files(&directory);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert!(written[0].0.starts_with(directory.join("modules")));
+    let second_host = host_with_cache_directory(&directory);
+    let plugin = load(&second_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    assert_eq!(second_host.compilation_count(), 1);
+    assert_eq!(compiled_code_files(&directory), written);
+    let run = run_plugins(
+        &second_host,
+        &[plugin],
+        &workflow_project(UNNAMED_STEP_WORKFLOW),
+    );
+    assert_eq!(run.diagnostics.len(), 1);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn an_unusable_cache_directory_leaves_compilation_working() {
+    let parent = fresh_directory("plugin-host-unusable-compiled-code-directory");
+    fs::create_dir_all(&parent).unwrap();
+    let file_in_the_way = parent.join("regular-file");
+    fs::write(&file_in_the_way, b"").unwrap();
+    let host = host_with_cache_directory(&file_in_the_way);
+    let plugin = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    assert_eq!(plugin.name().as_str(), "example");
+    assert_eq!(fs::read(&file_in_the_way).unwrap(), b"");
+    let relative = host_with_cache_directory(Path::new("relative-compiled-code-directory"));
+    load(&relative, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    assert!(!Path::new("relative-compiled-code-directory").exists());
+    fs::remove_dir_all(&parent).unwrap();
 }
 
 #[test]

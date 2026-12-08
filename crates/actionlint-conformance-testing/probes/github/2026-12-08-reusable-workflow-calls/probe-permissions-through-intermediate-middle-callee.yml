@@ -1,0 +1,6 @@
+name: probe permissions through intermediate middle callee
+on:
+  workflow_call:
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-permissions-through-intermediate-writer-callee.yml

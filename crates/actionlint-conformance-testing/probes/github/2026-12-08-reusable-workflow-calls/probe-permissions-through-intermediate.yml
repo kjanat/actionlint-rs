@@ -1,0 +1,9 @@
+name: probe permissions through intermediate
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-permissions-through-intermediate-middle-callee.yml

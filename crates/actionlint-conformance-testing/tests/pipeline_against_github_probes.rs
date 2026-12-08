@@ -1,7 +1,14 @@
+use actionlint::diagnostic::Severity;
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::WorkflowCall;
 use actionlint_conformance_testing::reference_conformance::{
     CaseIdentifier, ComparisonContract, InputKind, ReferenceCase, ReferenceExpectation,
     RustVerdict, observe_rust_verdict,
 };
+use actionlint_project_model::{
+    DocumentId, DocumentKind, DocumentRole, ProjectBuilder, UsesCaller, UsesResolution, UsesSiteId,
+};
+use actionlint_rule_api::RuleSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GithubLoadVerdict {
@@ -609,6 +616,165 @@ fn the_pipeline_loads_and_rejects_the_workflows_github_did() {
             format!(
                 "{} (GitHub run {}: {:?})",
                 probe.file_name, probe.github_run_id, probe.verdict
+            )
+        })
+        .collect();
+    assert_eq!(disagreements, Vec::<String>::new());
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GithubCallVerdict {
+    RanTheCall,
+    FailedToStartTheCall,
+    RejectedTheCallerFile,
+}
+
+struct GithubCallProbe {
+    caller: &'static str,
+    github_run_id: u64,
+    verdict: GithubCallVerdict,
+}
+
+const REUSABLE_WORKFLOW_CALL_PROBES_DIRECTORY: &str = "2026-12-08-reusable-workflow-calls";
+
+const REUSABLE_WORKFLOW_CALL_PROBES: [GithubCallProbe; 10] = [
+    GithubCallProbe {
+        caller: "probe-call-cycle.yml",
+        github_run_id: 48126720990,
+        verdict: GithubCallVerdict::RejectedTheCallerFile,
+    },
+    GithubCallProbe {
+        caller: "probe-number-input-given-a-word.yml",
+        github_run_id: 48126721576,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-boolean-input-given-a-quoted-word.yml",
+        github_run_id: 48126721506,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-null-value-for-number-input.yml",
+        github_run_id: 48126721104,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-null-value-for-boolean-input.yml",
+        github_run_id: 48126721605,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-permissions-through-intermediate.yml",
+        github_run_id: 48126721520,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-null-value-for-string-input.yml",
+        github_run_id: 48126721106,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-null-literal-for-string-input.yml",
+        github_run_id: 48126721239,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-tilde-for-string-input.yml",
+        github_run_id: 48126721445,
+        verdict: GithubCallVerdict::RanTheCall,
+    },
+    GithubCallProbe {
+        caller: "probe-boolean-input-given-yes.yml",
+        github_run_id: 48126721185,
+        verdict: GithubCallVerdict::FailedToStartTheCall,
+    },
+];
+
+fn probe_directory_files(directory: &str) -> Vec<(String, String)> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("probes/github")
+        .join(directory);
+    let mut files: Vec<(String, String)> = std::fs::read_dir(&path)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (
+                entry.file_name().into_string().unwrap(),
+                std::fs::read_to_string(entry.path()).unwrap(),
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn call_fails_in_the_pipeline(files: &[(String, String)], caller: &str) -> bool {
+    let mut builder = ProjectBuilder::new();
+    let documents: Vec<(String, DocumentId)> = files
+        .iter()
+        .map(|(name, text)| {
+            let path = format!(".github/workflows/{name}");
+            let document = builder
+                .add_document(
+                    path.as_str(),
+                    text.as_str(),
+                    DocumentKind::Workflow,
+                    DocumentRole::WorkflowInWorkflowsDirectory,
+                )
+                .unwrap();
+            (format!("./{path}"), document)
+        })
+        .collect();
+    let calls: Vec<(UsesSiteId, DocumentId)> = builder
+        .uses_sites()
+        .iter()
+        .filter(|site| matches!(site.caller, UsesCaller::Job(_)))
+        .filter_map(|site| {
+            documents
+                .iter()
+                .find(|(path, _)| *path == site.specification.text.value)
+                .map(|(_, document)| (site.id, *document))
+        })
+        .collect();
+    for (site, callee) in calls {
+        builder
+            .resolve_uses(site, UsesResolution::ReusableWorkflow(callee))
+            .unwrap();
+    }
+    let project = builder.build();
+    let caller_source = documents
+        .iter()
+        .find(|(path, _)| *path == format!("./.github/workflows/{caller}"))
+        .map(|(_, document)| document.source())
+        .unwrap();
+    let rules = RuleSet::new().with_rule(WorkflowCall).unwrap();
+    analyze(&project, &rules)
+        .diagnostics
+        .iter()
+        .any(|diagnostic| {
+            diagnostic.severity() == Severity::Error
+                && (diagnostic.origin().source == caller_source
+                    || diagnostic
+                        .reported_through()
+                        .iter()
+                        .any(|location| location.source == caller_source))
+        })
+}
+
+#[test]
+fn the_pipeline_fails_the_reusable_workflow_calls_github_did_with_every_probe_file_in_one_project()
+{
+    let files = probe_directory_files(REUSABLE_WORKFLOW_CALL_PROBES_DIRECTORY);
+    let disagreements: Vec<String> = REUSABLE_WORKFLOW_CALL_PROBES
+        .iter()
+        .filter(|probe| {
+            call_fails_in_the_pipeline(&files, probe.caller)
+                != (probe.verdict != GithubCallVerdict::RanTheCall)
+        })
+        .map(|probe| {
+            format!(
+                "{} (GitHub run {}: {:?})",
+                probe.caller, probe.github_run_id, probe.verdict
             )
         })
         .collect();

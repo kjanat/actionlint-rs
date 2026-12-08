@@ -1,14 +1,18 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::error::Error;
 use std::fmt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, Subject};
+use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker};
-use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
+use wasmtime::{Cache, CacheConfig, Config, Engine, ResourceLimiter, Store, Trap};
 
 use crate::bindings::actionlint::plugin::types::{
     self, Document, Occurrence, PluginDescription, Report, SubjectKind,
@@ -58,9 +62,19 @@ pub struct PluginComponent<'bytes> {
     pub bytes: &'bytes [u8],
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompiledComponentStorage {
+    ProcessMemory,
+    ProcessMemoryAndUserCacheDirectory { directory: PathBuf },
+}
+
+type ComponentDigest = [u8; 32];
+
 pub struct PluginHost {
     engine: Engine,
     limits: PluginLimits,
+    compiled_components: Mutex<HashMap<ComponentDigest, Component>>,
+    compilation_count: AtomicUsize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,29 +141,59 @@ pub(crate) struct CallState {
 }
 
 impl PluginHost {
-    pub fn new(limits: PluginLimits) -> Result<Self, PluginHostError> {
+    pub fn new(
+        limits: PluginLimits,
+        storage: CompiledComponentStorage,
+    ) -> Result<Self, PluginHostError> {
         let mut config = Config::new();
         config.epoch_interruption(true);
         config.wasm_backtrace_max_frames(None);
+        if let CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory { directory } = storage
+        {
+            config.cache(compilation_cache_in(directory));
+        }
         let engine = Engine::new(&config).map_err(|error| PluginHostError {
             detail: error.to_string(),
         })?;
-        Ok(Self { engine, limits })
+        Ok(Self {
+            engine,
+            limits,
+            compiled_components: Mutex::new(HashMap::new()),
+            compilation_count: AtomicUsize::new(0),
+        })
     }
 
     pub fn limits(&self) -> PluginLimits {
         self.limits
     }
 
+    pub fn compilation_count(&self) -> usize {
+        self.compilation_count.load(Ordering::Relaxed)
+    }
+
+    fn compiled_component(&self, bytes: &[u8]) -> wasmtime::Result<Component> {
+        let digest: ComponentDigest = Sha256::digest(bytes).into();
+        let mut compiled_components = self
+            .compiled_components
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(component) = compiled_components.get(&digest) {
+            return Ok(component.clone());
+        }
+        self.compilation_count.fetch_add(1, Ordering::Relaxed);
+        let component = Component::new(&self.engine, bytes)?;
+        compiled_components.insert(digest, component.clone());
+        Ok(component)
+    }
+
     pub fn load(&self, component: PluginComponent<'_>) -> Result<LoadedPlugin, PluginLoadError> {
         let display_name = component.display_name.to_owned();
-        let compiled_component =
-            Component::new(&self.engine, component.bytes).map_err(|error| {
-                PluginLoadError::Compilation {
-                    component: display_name.clone(),
-                    detail: error.to_string(),
-                }
-            })?;
+        let compiled_component = self.compiled_component(component.bytes).map_err(|error| {
+            PluginLoadError::Compilation {
+                component: display_name.clone(),
+                detail: error.to_string(),
+            }
+        })?;
         let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
             component: display_name.clone(),
             detail: error.to_string(),
@@ -236,6 +280,12 @@ impl PluginHost {
             }
         })
     }
+}
+
+fn compilation_cache_in(directory: PathBuf) -> Option<Cache> {
+    let mut cache_config = CacheConfig::new();
+    cache_config.with_directory(directory);
+    Cache::new(cache_config).ok()
 }
 
 fn with_deadline<T>(engine: &Engine, deadline: Duration, call: impl FnOnce() -> T) -> T {

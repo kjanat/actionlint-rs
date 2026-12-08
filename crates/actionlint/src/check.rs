@@ -3,6 +3,8 @@ use std::fmt;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Arc, OnceLock};
 
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_analysis_engine::sort_diagnostics;
@@ -10,18 +12,18 @@ use actionlint_analysis_engine::{AnalysisReport, analyze};
 
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
-use actionlint_diagnostic::{Blocking, Completeness, InvalidIdentifier, Severity};
+use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
     GitHubRawFiles, NativeHttpClient, SystemClock, github_token_from_environment,
 };
 #[cfg(not(target_arch = "wasm32"))]
+pub use actionlint_plugin_host::{CompiledComponentStorage, PluginFailure, PluginLimits};
+#[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_host::{
     LoadedPlugin, PluginComponent, PluginHost, PluginHostError, PluginLoadError, run_plugins,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use actionlint_plugin_host::{PluginFailure, PluginLimits};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_registry::resolve_plugin;
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
@@ -32,7 +34,7 @@ use actionlint_project_model::{Project, RepositoryFileScope};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy,
+    RemoteFileCachePolicy, default_cache_directory,
 };
 use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
@@ -49,13 +51,74 @@ pub struct CheckedProject {
     pub unavailable_plugins: Vec<PluginReference>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum PluginSupport {
     #[cfg(not(target_arch = "wasm32"))]
-    RunComponents {
-        limits: PluginLimits,
-    },
+    RunComponents(PluginRuntime),
     ReportConfiguredPluginsAsUnavailable,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const COMPILED_PLUGIN_COMPONENT_DIRECTORY: &str = "compiled-plugin-components";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn compiled_component_storage(user_cache_directory: Option<PathBuf>) -> CompiledComponentStorage {
+    match user_cache_directory {
+        Some(directory) => CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+            directory: directory.join(COMPILED_PLUGIN_COMPONENT_DIRECTORY),
+        },
+        None => CompiledComponentStorage::ProcessMemory,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct PluginRuntime {
+    shared: Arc<PluginRuntimeState>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct PluginRuntimeState {
+    limits: PluginLimits,
+    storage: CompiledComponentStorage,
+    host: OnceLock<Result<Arc<PluginHost>, PluginHostError>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PluginRuntime {
+    pub fn new(limits: PluginLimits, storage: CompiledComponentStorage) -> Self {
+        Self {
+            shared: Arc::new(PluginRuntimeState {
+                limits,
+                storage,
+                host: OnceLock::new(),
+            }),
+        }
+    }
+
+    pub fn in_user_cache_directory(limits: PluginLimits) -> Self {
+        Self::new(
+            limits,
+            compiled_component_storage(default_cache_directory()),
+        )
+    }
+
+    pub fn compilation_count(&self) -> usize {
+        self.shared
+            .host
+            .get()
+            .and_then(|host| host.as_ref().ok())
+            .map_or(0, |host| host.compilation_count())
+    }
+
+    fn host(&self) -> Result<Arc<PluginHost>, CheckError> {
+        let state = &*self.shared;
+        state
+            .host
+            .get_or_init(|| PluginHost::new(state.limits, state.storage.clone()).map(Arc::new))
+            .clone()
+            .map_err(CheckError::PluginRuntime)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -151,7 +214,7 @@ pub fn github_remote_files_with_policy(
 
 #[cfg(not(target_arch = "wasm32"))]
 pub struct CheckPlugins {
-    host: Option<PluginHost>,
+    host: Option<Arc<PluginHost>>,
     loaded: Vec<LoadedPlugin>,
     unavailable: Vec<PluginReference>,
 }
@@ -256,12 +319,12 @@ impl CheckPlugins {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_plugins(
     references: &[PluginReference],
-    limits: PluginLimits,
+    runtime: &PluginRuntime,
 ) -> Result<CheckPlugins, CheckError> {
     if references.is_empty() {
         return Ok(CheckPlugins::none());
     }
-    let host = PluginHost::new(limits).map_err(CheckError::PluginRuntime)?;
+    let host = runtime.host()?;
     let mut loaded: Vec<LoadedPlugin> = Vec::with_capacity(references.len());
     for reference in references {
         let resolved = resolve_plugin(reference).map_err(CheckError::PluginResolution)?;
@@ -428,13 +491,50 @@ pub fn check_verdict(projects: &[CheckedProject]) -> CheckVerdict {
         CheckVerdict::PluginFailures
     } else if analyses()
         .flat_map(|analysis| &analysis.diagnostics)
-        .any(|diagnostic| {
-            diagnostic.severity() == Severity::Error
-                && diagnostic.blocking() == Blocking::BlocksTheCheck
-        })
+        .any(Diagnostic::fails_the_check)
     {
         CheckVerdict::ErrorDiagnostics
     } else {
         CheckVerdict::NoErrorDiagnostics
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiled_components_go_below_the_user_cache_directory_when_the_platform_has_one() {
+        assert_eq!(
+            compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
+            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+                directory: PathBuf::from("/home/user/.cache/actionlint/compiled-plugin-components"),
+            }
+        );
+        assert_eq!(
+            compiled_component_storage(None),
+            CompiledComponentStorage::ProcessMemory
+        );
+    }
+
+    #[test]
+    fn a_runtime_starts_its_host_for_the_first_plugin() {
+        let runtime = PluginRuntime::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemory,
+        );
+        let plugins = load_plugins(&[], &runtime).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(plugins.names(), Vec::<String>::new());
+        assert!(runtime.shared.host.get().is_none());
+        assert_eq!(runtime.compilation_count(), 0);
+        let missing = PluginReference::LocalComponentFile {
+            path: PathBuf::from("missing-plugin.wasm"),
+        };
+        assert!(matches!(
+            load_plugins(&[missing], &runtime),
+            Err(CheckError::PluginResolution(_))
+        ));
+        assert!(matches!(runtime.shared.host.get(), Some(Ok(_))));
+        assert_eq!(runtime.compilation_count(), 0);
     }
 }

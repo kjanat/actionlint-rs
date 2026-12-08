@@ -6,10 +6,11 @@ use std::time::Duration;
 use actionlint::diagnostic::Severity;
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
-    ConfigurationChoice, ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginSupport, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, SettingOrigin, check_paths_with_configuration,
-    configuration_choice_with_variable, effective_settings, load_configuration,
+    CompiledComponentStorage, ConfigurationChoice, ConfigurationLoadError, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NamedReferenceFreshness, NetworkAccess, PluginLimits,
+    PluginRuntime, PluginSupport, RemoteFileCachePolicy, RemoteRepositoryFiles, SettingOrigin,
+    check_paths_with_configuration, configuration_choice_with_variable, effective_settings,
+    load_configuration,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -93,9 +94,10 @@ fn environment<'host>(
         git: &OutsideGit,
         platform_cache_directory,
         remote_files,
-        plugins: PluginSupport::RunComponents {
-            limits: PluginLimits::default(),
-        },
+        plugins: PluginSupport::RunComponents(PluginRuntime::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemory,
+        )),
         repository_file_scope: RepositoryFileScope::WholeRepository,
     }
 }

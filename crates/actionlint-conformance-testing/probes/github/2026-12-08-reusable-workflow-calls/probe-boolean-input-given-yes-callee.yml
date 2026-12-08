@@ -1,0 +1,12 @@
+name: probe boolean input given yes callee
+on:
+  workflow_call:
+    inputs:
+      verbose:
+        type: boolean
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "verbose=${{ inputs.verbose }}"

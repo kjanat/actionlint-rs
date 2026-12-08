@@ -1,5 +1,7 @@
 use actionlint_source_text::Span;
-use actionlint_workflow_model::{Document, JobKind, StepExecution, UsesSpecification};
+use actionlint_workflow_model::{
+    Document, JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification,
+};
 
 use crate::actions::ActionId;
 use crate::documents::{DocumentId, JobReference, ProjectDocument, StepReference};
@@ -19,21 +21,24 @@ pub enum InvocationKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UsesSiteId {
-    pub location: UsesLocation,
+    pub document: DocumentId,
+    pub occurrence: UsesOccurrenceIndex,
     pub invocation: InvocationKind,
 }
 
 impl UsesSiteId {
-    pub fn step(location: UsesLocation) -> Self {
+    pub fn step(document: DocumentId, uses: &UsesSpecification) -> Self {
         Self {
-            location,
+            document,
+            occurrence: uses.occurrence,
             invocation: InvocationKind::StepCallsAction,
         }
     }
 
-    pub fn job(location: UsesLocation) -> Self {
+    pub fn job(document: DocumentId, uses: &UsesSpecification) -> Self {
         Self {
-            location,
+            document,
+            occurrence: uses.occurrence,
             invocation: InvocationKind::JobCallsReusableWorkflow,
         }
     }
@@ -78,7 +83,7 @@ pub(crate) fn uses_sites_of(document: &ProjectDocument) -> Vec<UsesSite<'_>> {
                     span: specification.text.span,
                 };
                 sites.push(UsesSite {
-                    id: UsesSiteId::step(location),
+                    id: UsesSiteId::step(id, specification),
                     location,
                     specification,
                     caller: UsesCaller::Step(StepReference {
@@ -100,7 +105,7 @@ pub(crate) fn uses_sites_of(document: &ProjectDocument) -> Vec<UsesSite<'_>> {
                     span: specification.text.span,
                 };
                 sites.push(UsesSite {
-                    id: UsesSiteId::job(location),
+                    id: UsesSiteId::job(id, specification),
                     location,
                     specification,
                     caller: UsesCaller::Job(JobReference {

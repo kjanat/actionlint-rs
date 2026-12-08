@@ -2,12 +2,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+mod binary_under_test;
+
+use binary_under_test::actionlint_command;
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
 fn invoke_in(directory: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_actionlint"))
+    actionlint_command()
         .current_dir(directory)
         .args(args)
         .env_remove("NO_COLOR")
@@ -21,7 +25,7 @@ fn offline_check_with_configuration_variable(
     configuration: &Path,
     extra: &[&str],
 ) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_actionlint"))
+    actionlint_command()
         .current_dir(directory)
         .args(["check"])
         .args(OFFLINE)

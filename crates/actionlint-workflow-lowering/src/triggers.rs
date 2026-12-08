@@ -286,12 +286,20 @@ impl Lowerer {
     }
 
     pub(crate) fn scalar_value(&mut self, node: &TemplateNode<'_>) -> Option<ScalarValue> {
+        self.scalar_value_keeping_null(node)
+            .map(|value| match value {
+                ScalarValue::Null => ScalarValue::String(String::new()),
+                value => value,
+            })
+    }
+
+    pub(crate) fn scalar_value_keeping_null(
+        &mut self,
+        node: &TemplateNode<'_>,
+    ) -> Option<ScalarValue> {
         match &node.kind {
             TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => {
-                Some(match literal_scalar_value(literal) {
-                    ScalarValue::Null => ScalarValue::String(String::new()),
-                    value => value,
-                })
+                Some(literal_scalar_value(literal))
             }
             TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
                 Some(ScalarValue::String(literal.value.clone()))
@@ -317,6 +325,17 @@ impl Lowerer {
             span: fields.span,
             inputs: fields.value("inputs").and_then(|value| {
                 self.declaration_section(value, |lowerer, name, node| {
+                    if is_null(node) {
+                        lowerer.wrong_shape(node, &[ExpectedShape::Mapping]);
+                        return Some(WorkflowCallInput {
+                            span: node.span,
+                            name,
+                            description: None,
+                            input_type: None,
+                            required: None,
+                            default: None,
+                        });
+                    }
                     let fields =
                         lowerer.fields(node, MappingPosition::WorkflowCallInput, forbidden)?;
                     Some(WorkflowCallInput {

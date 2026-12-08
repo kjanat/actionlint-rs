@@ -469,3 +469,263 @@ mod report_formats {
         );
     }
 }
+
+mod findings_reported_without_blocking {
+    use actionlint_analysis_engine::AnalysisReport;
+    use actionlint_diagnostic::{
+        Blocking, Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity,
+    };
+    use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+    use actionlint_report_rendering::{
+        ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_report,
+        render_summary_line,
+    };
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
+
+    fn location(source: SourceId, start: u32, end: u32) -> Location {
+        Location {
+            source,
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn finding(severity: Severity, code: &str, at: Location, blocking: Blocking) -> Diagnostic {
+        Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new(code).unwrap(),
+            severity,
+            at,
+            code,
+        )
+        .with_blocking(blocking)
+    }
+
+    fn fixture() -> (Project, AnalysisReport) {
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_document(
+                "ci.yml",
+                "on: push\n",
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap()
+            .source();
+        let project = builder.build();
+        let report = AnalysisReport {
+            diagnostics: vec![
+                finding(
+                    Severity::Error,
+                    "blocking-error",
+                    location(source, 0, 2),
+                    Blocking::BlocksTheCheck,
+                ),
+                finding(
+                    Severity::Error,
+                    "dependency-error",
+                    location(source, 4, 8),
+                    Blocking::ReportedWithoutBlocking,
+                ),
+                finding(
+                    Severity::Warning,
+                    "dependency-warning",
+                    location(source, 4, 8),
+                    Blocking::ReportedWithoutBlocking,
+                ),
+                finding(
+                    Severity::Information,
+                    "dependency-information",
+                    location(source, 4, 8),
+                    Blocking::ReportedWithoutBlocking,
+                ),
+            ],
+            completeness: Completeness::complete(),
+            rule_defects: Vec::new(),
+        };
+        (project, report)
+    }
+
+    fn rendered(format: ReportFormat, colors: TerminalColors) -> String {
+        let (project, report) = fixture();
+        render_report(
+            format,
+            &[ProjectAnalysis {
+                project: &project,
+                analysis: &report,
+            }],
+            ReportOptions {
+                colors,
+                tool_version: "9.8.7",
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_pretty_report_marks_each_finding_reported_without_blocking() {
+        assert_eq!(
+            rendered(ReportFormat::Pretty, TerminalColors::Disabled),
+            concat!(
+                "ci.yml:1:1: error: blocking-error [sample-rule/blocking-error]\n",
+                "  |\n",
+                "1 | on: push\n",
+                "  | ^^\n",
+                "\n",
+                "ci.yml:1:5: error (non-blocking): dependency-error [sample-rule/dependency-error]\n",
+                "  |\n",
+                "1 | on: push\n",
+                "  |     ^^^^\n",
+                "\n",
+                "ci.yml:1:5: warning (non-blocking): dependency-warning [sample-rule/dependency-warning]\n",
+                "  |\n",
+                "1 | on: push\n",
+                "  |     ^^^^\n",
+                "\n",
+                "ci.yml:1:5: information (non-blocking): dependency-information [sample-rule/dependency-information]\n",
+                "  |\n",
+                "1 | on: push\n",
+                "  |     ^^^^\n",
+                "\n",
+            )
+        );
+        let colored = rendered(ReportFormat::Pretty, TerminalColors::Enabled);
+        assert!(
+            colored.starts_with(
+                "\x1b[1mci.yml:1:1\x1b[0m: \x1b[1;31merror\x1b[0m: blocking-error \x1b[2m[sample-rule/blocking-error]\x1b[0m\n"
+            ),
+            "{colored}"
+        );
+        assert!(
+            colored.contains(
+                "\x1b[1mci.yml:1:5\x1b[0m: \x1b[1;31merror\x1b[0m \x1b[2m(non-blocking)\x1b[0m: dependency-error \x1b[2m[sample-rule/dependency-error]\x1b[0m\n"
+            ),
+            "{colored}"
+        );
+    }
+
+    #[test]
+    fn text_and_oneline_reports_mark_each_finding_reported_without_blocking() {
+        let expected = concat!(
+            "ci.yml:1:1: error: blocking-error [sample-rule/blocking-error]\n",
+            "ci.yml:1:5: error (non-blocking): dependency-error [sample-rule/dependency-error]\n",
+            "ci.yml:1:5: warning (non-blocking): dependency-warning [sample-rule/dependency-warning]\n",
+            "ci.yml:1:5: information (non-blocking): dependency-information [sample-rule/dependency-information]\n",
+        );
+        assert_eq!(
+            rendered(ReportFormat::Text, TerminalColors::Disabled),
+            expected
+        );
+        assert_eq!(
+            rendered(ReportFormat::OneLine, TerminalColors::Disabled),
+            expected
+        );
+    }
+
+    #[test]
+    fn the_gcc_report_writes_an_error_reported_without_blocking_as_a_warning() {
+        assert_eq!(
+            rendered(ReportFormat::Gcc, TerminalColors::Disabled),
+            concat!(
+                "ci.yml:1:1: error: blocking-error [sample-rule/blocking-error]\n",
+                "ci.yml:1:5: warning: dependency-error [sample-rule/dependency-error, non-blocking]\n",
+                "ci.yml:1:5: warning: dependency-warning [sample-rule/dependency-warning, non-blocking]\n",
+                "ci.yml:1:5: note: dependency-information [sample-rule/dependency-information, non-blocking]\n",
+            )
+        );
+    }
+
+    #[test]
+    fn github_annotations_write_an_error_reported_without_blocking_as_a_warning() {
+        assert_eq!(
+            rendered(ReportFormat::GitHubAnnotations, TerminalColors::Disabled),
+            concat!(
+                "::error file=ci.yml,line=1,col=1,endLine=1,endColumn=3,title=sample-rule/blocking-error::blocking-error\n",
+                "::warning file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-error (non-blocking)::dependency-error\n",
+                "::warning file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-warning (non-blocking)::dependency-warning\n",
+                "::notice file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-information (non-blocking)::dependency-information\n",
+            )
+        );
+    }
+
+    #[test]
+    fn sarif_keeps_the_level_and_marks_blocking_in_the_property_bag() {
+        let report: serde_json::Value =
+            serde_json::from_str(&rendered(ReportFormat::Sarif, TerminalColors::Disabled)).unwrap();
+        let results: Vec<(String, String)> = report["runs"][0]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|result| {
+                (
+                    result["level"].as_str().unwrap().to_owned(),
+                    result["properties"].to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            results,
+            [
+                ("error", r#"{"code":"blocking-error"}"#),
+                (
+                    "error",
+                    r#"{"blocking":"reported-without-blocking","code":"dependency-error"}"#
+                ),
+                (
+                    "warning",
+                    r#"{"blocking":"reported-without-blocking","code":"dependency-warning"}"#
+                ),
+                (
+                    "note",
+                    r#"{"blocking":"reported-without-blocking","code":"dependency-information"}"#
+                ),
+            ]
+            .map(|(level, properties)| (level.to_owned(), properties.to_owned()))
+        );
+    }
+
+    #[test]
+    fn json_and_json_lines_reports_mark_each_finding_reported_without_blocking() {
+        for format in [ReportFormat::Json, ReportFormat::JsonLines] {
+            let text = rendered(format, TerminalColors::Disabled);
+            let diagnostics: Vec<serde_json::Value> = match format {
+                ReportFormat::Json => {
+                    serde_json::from_str::<serde_json::Value>(&text).unwrap()["diagnostics"]
+                        .as_array()
+                        .unwrap()
+                        .clone()
+                }
+                _ => text
+                    .lines()
+                    .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                    .filter(|record| record["type"] == "diagnostic")
+                    .collect(),
+            };
+            let blocking: Vec<Option<&str>> = diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic["blocking"].as_str())
+                .collect();
+            assert_eq!(
+                blocking,
+                [
+                    None,
+                    Some("reported-without-blocking"),
+                    Some("reported-without-blocking"),
+                    Some("reported-without-blocking"),
+                ],
+                "{format}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_summary_line_counts_findings_reported_without_blocking_separately() {
+        let (project, report) = fixture();
+        assert_eq!(
+            render_summary_line(&[ProjectAnalysis {
+                project: &project,
+                analysis: &report,
+            }]),
+            "Checked 1 file: 1 error, 0 warnings, 0 information; non-blocking: 1 error, 1 warning, 1 information\n"
+        );
+    }
+}

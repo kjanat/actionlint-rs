@@ -1,10 +1,11 @@
-use actionlint_diagnostic::{Diagnostic, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::{SourceText, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::ProjectAnalysis;
+use crate::line_report::NON_BLOCKING_MARK;
 use crate::located_text::locate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,8 +113,15 @@ fn diagnostic_lines(
 ) -> Vec<String> {
     let severity_style = Style::of_severity(diagnostic.severity());
     let origin = diagnostic.origin();
+    let blocking_mark = match diagnostic.blocking() {
+        Blocking::BlocksTheCheck => String::new(),
+        Blocking::ReportedWithoutBlocking => format!(
+            " {}",
+            colors.paint(Style::Dimmed, &format!("({NON_BLOCKING_MARK})"))
+        ),
+    };
     let mut lines = vec![format!(
-        "{}: {}: {} {}",
+        "{}: {}{blocking_mark}: {} {}",
         colors.paint(Style::Bold, &location_label(project, origin)),
         colors.paint(severity_style, severity_name(diagnostic.severity())),
         diagnostic.message(),

@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use actionlint::diagnostic::FixApplicability;
 use actionlint::fix_application::{FixSelection, SourceEditability, apply_text_edits, plan_fixes};
 use actionlint::{
-    CheckEnvironment, CheckedProject, CommandLineSettings, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginLimits, PluginSupport, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, check_paths_with_configuration,
+    CheckEnvironment, CheckedProject, CommandLineSettings, CompiledComponentStorage,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginLimits, PluginRuntime, PluginSupport,
+    RemoteFileCachePolicy, RemoteRepositoryFiles, check_paths_with_configuration,
 };
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
@@ -48,9 +48,10 @@ fn check(path: &str, text: &str) -> CheckedProject {
             git: &OutsideGit,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
-            plugins: PluginSupport::RunComponents {
-                limits: PluginLimits::default(),
-            },
+            plugins: PluginSupport::RunComponents(PluginRuntime::new(
+                PluginLimits::default(),
+                CompiledComponentStorage::ProcessMemory,
+            )),
             repository_file_scope: RepositoryFileScope::WholeRepository,
         },
         &[PathBuf::from("repo")],

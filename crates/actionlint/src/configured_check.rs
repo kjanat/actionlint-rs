@@ -601,9 +601,9 @@ pub fn check_paths_with_configuration(
             .value
             .clone()
             .ok_or(CheckError::NoCacheDirectory)?;
-        let plugins = match environment.plugins {
+        let plugins = match &environment.plugins {
             #[cfg(not(target_arch = "wasm32"))]
-            PluginSupport::RunComponents { limits } => load_plugins(&plugin_references, limits)?,
+            PluginSupport::RunComponents(runtime) => load_plugins(&plugin_references, runtime)?,
             PluginSupport::ReportConfiguredPluginsAsUnavailable => {
                 CheckPlugins::unavailable(&plugin_references)
             }

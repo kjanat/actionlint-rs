@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
-    GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginSupport,
+    GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteRepositoryFiles, configuration_choice_with_variable,
     default_cache_directory, github_remote_files_with_policy,
 };
@@ -96,6 +96,7 @@ fn native_remote_files(
 pub struct NativeCheckHost {
     file_system: NativeFileSystem,
     git: GitCommandLine,
+    plugin_runtime: PluginRuntime,
 }
 
 impl NativeCheckHost {
@@ -103,6 +104,7 @@ impl NativeCheckHost {
         Self {
             file_system: NativeFileSystem,
             git: GitCommandLine::new(GIT_PROGRAM),
+            plugin_runtime: PluginRuntime::in_user_cache_directory(PluginLimits::default()),
         }
     }
 
@@ -112,9 +114,7 @@ impl NativeCheckHost {
             git: &self.git,
             platform_cache_directory: default_cache_directory(),
             remote_files: &native_remote_files,
-            plugins: PluginSupport::RunComponents {
-                limits: PluginLimits::default(),
-            },
+            plugins: PluginSupport::RunComponents(self.plugin_runtime.clone()),
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }

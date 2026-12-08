@@ -127,7 +127,7 @@ impl Lowerer {
                     value,
                     Expressions::Forbidden,
                     Emptiness::Forbidden,
-                    Self::templated_scalar,
+                    Self::templated_scalar_keeping_null,
                 )
             }),
             secrets: fields
@@ -138,6 +138,13 @@ impl Lowerer {
 
     fn templated_scalar(&mut self, node: &TemplateNode<'_>) -> Option<Templated<ScalarValue>> {
         self.templated(node, Expressions::Allowed, Self::scalar_value)
+    }
+
+    fn templated_scalar_keeping_null(
+        &mut self,
+        node: &TemplateNode<'_>,
+    ) -> Option<Templated<ScalarValue>> {
+        self.templated(node, Expressions::Allowed, Self::scalar_value_keeping_null)
     }
 
     fn called_workflow_secrets(

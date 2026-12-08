@@ -17,7 +17,8 @@ pub use crate::failures::{
     PluginCallFailure, PluginContractViolation, PluginFailure, PluginFailureCause, PluginLoadError,
 };
 pub use crate::host::{
-    LoadedPlugin, LoadedPluginRule, PluginComponent, PluginHost, PluginHostError, PluginLimits,
+    CompiledComponentStorage, LoadedPlugin, LoadedPluginRule, PluginComponent, PluginHost,
+    PluginHostError, PluginLimits,
 };
 pub use crate::report_conversion::diagnostics_from_reports;
 pub use crate::running::{PluginRun, run_plugins};

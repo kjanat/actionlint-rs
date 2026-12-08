@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use actionlint_diagnostic::{Diagnostic, Fix, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Location, Severity};
 use actionlint_project_model::Project;
 use serde_json::{Value, json};
 
@@ -71,6 +71,16 @@ fn sarif_fix(project: &Project, fix: &Fix) -> Value {
     })
 }
 
+fn properties(diagnostic: &Diagnostic) -> Value {
+    match diagnostic.blocking() {
+        Blocking::BlocksTheCheck => json!({ "code": diagnostic.code().as_str() }),
+        Blocking::ReportedWithoutBlocking => json!({
+            "code": diagnostic.code().as_str(),
+            "blocking": "reported-without-blocking",
+        }),
+    }
+}
+
 fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Value {
     let mut result = json!({
         "ruleId": diagnostic.rule().as_str(),
@@ -78,7 +88,7 @@ fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Valu
         "level": level(diagnostic.severity()),
         "message": { "text": diagnostic.message() },
         "locations": physical_location(project, diagnostic.origin()).into_iter().collect::<Vec<_>>(),
-        "properties": { "code": diagnostic.code().as_str() },
+        "properties": properties(diagnostic),
     });
     if let Some(object) = result.as_object_mut() {
         if !diagnostic.reported_through().is_empty() {

@@ -6,9 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use actionlint::{
-    CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginLimits, PluginSupport, RemoteFileCachePolicy,
-    RemoteRepositoryFiles,
+    CheckEnvironment, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginLimits, PluginRuntime, PluginSupport,
+    RemoteFileCachePolicy, RemoteRepositoryFiles,
 };
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, GitError,
@@ -355,6 +355,7 @@ fn workspace_parameters() -> Value {
 struct TestHost {
     file_system: Arc<ReplaceableFileSystem>,
     git: Arc<dyn GitRepository + Send + Sync>,
+    plugin_runtime: PluginRuntime,
 }
 
 impl LanguageServerHost for TestHost {
@@ -364,9 +365,7 @@ impl LanguageServerHost for TestHost {
             git: &*self.git,
             platform_cache_directory: Some(PathBuf::from("/cache")),
             remote_files: &no_remote_files,
-            plugins: PluginSupport::RunComponents {
-                limits: PluginLimits::default(),
-            },
+            plugins: PluginSupport::RunComponents(self.plugin_runtime.clone()),
             repository_file_scope: RepositoryFileScope::WholeRepository,
         }
     }
@@ -387,9 +386,32 @@ fn run_server_with_settings(
     run_server_with_git_repository(file_system, Arc::new(NoGitRepository), settings, script)
 }
 
+fn process_memory_plugin_runtime() -> PluginRuntime {
+    PluginRuntime::new(
+        PluginLimits::default(),
+        CompiledComponentStorage::ProcessMemory,
+    )
+}
+
 fn run_server_with_git_repository(
     file_system: &Arc<ReplaceableFileSystem>,
     git: Arc<dyn GitRepository + Send + Sync>,
+    settings: &CommandLineSettings,
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
+    run_server_with_plugin_runtime(
+        file_system,
+        git,
+        process_memory_plugin_runtime(),
+        settings,
+        script,
+    )
+}
+
+fn run_server_with_plugin_runtime(
+    file_system: &Arc<ReplaceableFileSystem>,
+    git: Arc<dyn GitRepository + Send + Sync>,
+    plugin_runtime: PluginRuntime,
     settings: &CommandLineSettings,
     script: impl FnOnce(&mut Client),
 ) -> Result<ServerExit, LanguageServerError> {
@@ -397,6 +419,7 @@ fn run_server_with_git_repository(
     let host = TestHost {
         file_system: Arc::clone(file_system),
         git,
+        plugin_runtime,
     };
     thread::scope(|scope| {
         let server = scope.spawn(move || serve(&server_connection, host, settings));
@@ -882,6 +905,105 @@ fn exit_without_shutdown_and_a_closed_connection_are_reported() {
         not_initialize,
         Err(LanguageServerError::Protocol(_))
     ));
+}
+
+const UNNAMED_STEP_WORKFLOW: &str = "on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo unnamed
+";
+
+fn example_plugin_component(file_name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release")
+        .join(file_name);
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins:examples` builds the example plugin components",
+        path.display()
+    );
+    path
+}
+
+impl Client {
+    fn published_codes(&self, uri: &str, version: i32) -> Vec<String> {
+        let notification = self.receive();
+        assert_eq!(notification["method"], "textDocument/publishDiagnostics");
+        assert_eq!(notification["params"]["uri"], uri);
+        assert_eq!(notification["params"]["version"], version);
+        notification["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|diagnostic| diagnostic["code"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+#[test]
+fn a_plugin_compiles_once_per_server_and_again_after_its_component_file_changes() {
+    let component = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "language-server-plugin-{}.wasm",
+        std::process::id()
+    ));
+    let step_name_required =
+        example_plugin_component("actionlint_example_step_name_required_plugin.wasm");
+    let misbehaving = example_plugin_component("actionlint_example_misbehaving_plugin.wasm");
+    std::fs::copy(&step_name_required, &component).unwrap();
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new()
+            .with_file(GIT_DIRECTORY_ENTRY, "")
+            .with_file(WORKFLOW_PATH, UNNAMED_STEP_WORKFLOW),
+    );
+    let settings = CommandLineSettings {
+        plugin_components: vec![component.clone()],
+        ..CommandLineSettings::default()
+    };
+    let plugin_runtime = process_memory_plugin_runtime();
+    let observed_runtime = plugin_runtime.clone();
+    let exit = run_server_with_plugin_runtime(
+        &file_system,
+        Arc::new(NoGitRepository),
+        plugin_runtime,
+        &settings,
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, UNNAMED_STEP_WORKFLOW);
+            assert_eq!(
+                client.published_codes(WORKFLOW_URI, 1),
+                ["missing-step-name"]
+            );
+            for version in 2..=3 {
+                client.replace_text(
+                    WORKFLOW_URI,
+                    version,
+                    &format!("{UNNAMED_STEP_WORKFLOW}# edit {version}\n"),
+                );
+                assert_eq!(
+                    client.published_codes(WORKFLOW_URI, version),
+                    ["missing-step-name"]
+                );
+            }
+            assert_eq!(observed_runtime.compilation_count(), 1);
+            std::fs::copy(&misbehaving, &component).unwrap();
+            client.replace_text(WORKFLOW_URI, 4, UNNAMED_STEP_WORKFLOW);
+            assert_eq!(client.published_codes(WORKFLOW_URI, 4), ["declared-code"]);
+            assert_eq!(observed_runtime.compilation_count(), 2);
+            std::fs::copy(&step_name_required, &component).unwrap();
+            client.replace_text(WORKFLOW_URI, 5, UNNAMED_STEP_WORKFLOW);
+            assert_eq!(
+                client.published_codes(WORKFLOW_URI, 5),
+                ["missing-step-name"]
+            );
+            assert_eq!(observed_runtime.compilation_count(), 2);
+            client.shut_down();
+        },
+    );
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+    std::fs::remove_file(&component).unwrap();
 }
 
 #[test]

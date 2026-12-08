@@ -1,10 +1,12 @@
 use actionlint_workflow_lowering::{LoweringProblemKind, lower_job_uses, lower_step_uses};
 use actionlint_workflow_model::{
-    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
-    UnresolvableRepositoryReference, UsesReference,
+    ActionHost, HostScheme, JobKind, RepositoryReference, RepositoryReferenceDefect, StepExecution,
+    UnknownUsesReason, UnresolvableRepositoryReference, UsesReference,
 };
 
-use crate::common::{Fixture, first_job, problem_texts, reusable_call, steps};
+use crate::common::{
+    Fixture, first_job, problem_texts, reusable_call, steps, workflow_without_problems,
+};
 
 fn repository(
     host: ActionHost,
@@ -523,7 +525,7 @@ jobs:
     let references: Vec<_> = steps(&workflow)
         .iter()
         .map(|step| match &step.execution {
-            actionlint_workflow_model::StepExecution::UsesAction(uses) => {
+            StepExecution::UsesAction(uses) => {
                 uses.uses.as_ref().map(|uses| uses.reference.clone())
             }
             other => panic!("{other:?}"),
@@ -546,4 +548,49 @@ jobs:
         "./.github/workflows/called.yml@main"
     );
     assert!(first_job(&workflow).id.value == "build");
+}
+
+#[test]
+fn each_uses_occurrence_gets_its_own_index_and_an_alias_keeps_its_own_span() {
+    let (fixture, workflow) = workflow_without_problems(
+        "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &shared ./action\n      - uses: *shared\n  call:\n    uses: ./.github/workflows/called.yml\n",
+    );
+    let step_uses: Vec<_> = steps(&workflow)
+        .into_iter()
+        .filter_map(|step| match &step.execution {
+            StepExecution::UsesAction(uses_step) => uses_step.uses.as_ref(),
+            _ => None,
+        })
+        .collect();
+    let job_uses = workflow
+        .jobs
+        .iter()
+        .flat_map(|jobs| &jobs.jobs)
+        .filter_map(|job| match &job.kind {
+            JobKind::ReusableWorkflowCall(call) => call.uses.as_ref(),
+            JobKind::StepRunning(_) => None,
+        });
+    let occurrences: Vec<(u32, &str, &str)> = step_uses
+        .into_iter()
+        .chain(job_uses)
+        .map(|uses| {
+            (
+                uses.occurrence.value(),
+                fixture.slice(uses.text.span),
+                fixture.slice(uses.occurrence_span()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        occurrences,
+        [
+            (0, "&shared ./action", "&shared ./action"),
+            (1, "&shared ./action", "*shared"),
+            (
+                2,
+                "./.github/workflows/called.yml",
+                "./.github/workflows/called.yml"
+            ),
+        ]
+    );
 }

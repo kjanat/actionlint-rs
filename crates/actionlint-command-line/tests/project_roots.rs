@@ -2,6 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+mod binary_under_test;
+
+use binary_under_test::actionlint_command;
+
 const WINDOWS_DOCKER_WORKFLOW: &str = "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/setup\n      - uses: docker://alpine:3\n";
 
 const SETUP_ACTION: &str = "name: Setup\ndescription: Set up the build\nruns:\n  using: composite\n  steps:\n    - run: echo setup\n      shell: bash\n";
@@ -82,7 +86,7 @@ impl Drop for ScratchTree {
 }
 
 fn offline_check_in(directory: &Path, cache: &Path, paths: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_actionlint"))
+    actionlint_command()
         .current_dir(directory)
         .args(["check", "--offline", "--cache-directory"])
         .arg(cache)
@@ -295,7 +299,7 @@ fn a_missing_path_and_a_file_name_outside_utf8_are_operational_failures() {
             WINDOWS_DOCKER_WORKFLOW,
         )
         .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_actionlint"))
+        let output = actionlint_command()
             .current_dir(&repository)
             .args(["check", "--offline", "--cache-directory"])
             .arg(&cache)

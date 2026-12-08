@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
 use actionlint::configuration_editing::{PluginEntry, add_plugin, remove_plugin};
 use actionlint::{
-    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, load_configuration,
-    load_plugins,
+    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, PluginRuntime,
+    load_configuration, load_plugins,
 };
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
@@ -77,7 +77,7 @@ fn install_command() -> Command {
                 &[PluginReference::LocalComponentFile {
                     path: component.clone(),
                 }],
-                PluginLimits::default(),
+                &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
             let Some(name) = plugins.names().into_iter().next() else {

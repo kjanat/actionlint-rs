@@ -1,0 +1,10 @@
+name: probe boolean input given yes
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-boolean-input-given-yes-callee.yml
+    with:
+      verbose: yes

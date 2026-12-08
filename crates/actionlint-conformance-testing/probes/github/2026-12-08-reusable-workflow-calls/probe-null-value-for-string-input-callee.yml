@@ -1,0 +1,12 @@
+name: probe null value for string input callee
+on:
+  workflow_call:
+    inputs:
+      label:
+        type: string
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "label=${{ inputs.label }}"

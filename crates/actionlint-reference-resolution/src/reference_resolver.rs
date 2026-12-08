@@ -124,10 +124,7 @@ pub fn resolve_references_in_discovered_project(
 
 impl ReferenceResolver<'_> {
     fn resolve(&mut self, site: &PendingUsesSite) -> Result<(), ResolutionError> {
-        let declaring_revision = self
-            .remote_documents
-            .get(&site.id.location.document)
-            .cloned();
+        let declaring_revision = self.remote_documents.get(&site.id.document).cloned();
         let outcome = match (&site.reference, site.caller, declaring_revision) {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
                 Ok(Some(UsesResolution::DependsOnCallerCheckout))

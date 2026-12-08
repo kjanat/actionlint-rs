@@ -24,8 +24,12 @@ impl WorkflowCallSite<'_> {
     pub fn location(&self) -> UsesLocation {
         UsesLocation {
             document: self.document.id(),
-            span: self.uses.text.span,
+            span: self.uses.occurrence_span(),
         }
+    }
+
+    pub fn site_id(&self) -> UsesSiteId {
+        UsesSiteId::job(self.document.id(), self.uses)
     }
 }
 
@@ -77,10 +81,7 @@ impl CallGraph {
             let Some(uses) = &uses_step.uses else {
                 continue;
             };
-            let id = UsesSiteId::step(UsesLocation {
-                document: site.document.id(),
-                span: uses.text.span,
-            });
+            let id = UsesSiteId::step(site.document.id(), uses);
             let Some(UsesResolution::Action(action)) = project.uses_resolution(id) else {
                 continue;
             };
@@ -95,7 +96,7 @@ impl CallGraph {
         for document in project.documents() {
             for (index, call) in workflow_call_sites_of(document).into_iter().enumerate() {
                 let Some(UsesResolution::ReusableWorkflow(callee)) =
-                    project.uses_resolution(UsesSiteId::job(call.location()))
+                    project.uses_resolution(call.site_id())
                 else {
                     continue;
                 };

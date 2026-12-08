@@ -1,0 +1,9 @@
+name: probe call cycle
+on:
+  push:
+    branches: ['probe/**']
+  workflow_call:
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-call-cycle-callee.yml

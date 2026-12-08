@@ -4,7 +4,7 @@ use actionlint_expression_semantics::{
 };
 use actionlint_expression_syntax::Expression;
 use actionlint_project_model::{
-    ActionContract, Project, ProjectDocument, UsesLocation, UsesResolution, UsesSiteId,
+    ActionContract, Project, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
@@ -342,12 +342,8 @@ fn job_outputs_type(project: &Project, document: &ProjectDocument, job: &Job) ->
             let Some(uses) = &call.uses else {
                 return string_map_type();
             };
-            let location = UsesLocation {
-                document: document.id(),
-                span: uses.text.span,
-            };
             let Some(UsesResolution::ReusableWorkflow(callee)) =
-                project.uses_resolution(UsesSiteId::job(location))
+                project.uses_resolution(UsesSiteId::job(document.id(), uses))
             else {
                 return string_map_type();
             };
@@ -590,11 +586,8 @@ fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step)
     let Some(uses) = &uses_step.uses else {
         return string_map_type();
     };
-    let location = UsesLocation {
-        document: document.id(),
-        span: uses.text.span,
-    };
-    let Some(UsesResolution::Action(action)) = project.uses_resolution(UsesSiteId::step(location))
+    let Some(UsesResolution::Action(action)) =
+        project.uses_resolution(UsesSiteId::step(document.id(), uses))
     else {
         return string_map_type();
     };

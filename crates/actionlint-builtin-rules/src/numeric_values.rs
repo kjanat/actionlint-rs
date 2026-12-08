@@ -1,5 +1,5 @@
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::{ProjectDocument, UsesLocation, UsesResolution, UsesSiteId};
+use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{DocumentFile, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -245,13 +245,9 @@ impl NumberWalk<'_, '_> {
         let (Some(uses), Some(inputs)) = (&call.uses, &call.inputs) else {
             return;
         };
-        let location = UsesLocation {
-            document: self.document.id(),
-            span: uses.text.span,
-        };
         let project = self.context.project();
         let Some(UsesResolution::ReusableWorkflow(callee)) =
-            project.uses_resolution(UsesSiteId::job(location))
+            project.uses_resolution(UsesSiteId::job(self.document.id(), uses))
         else {
             return;
         };

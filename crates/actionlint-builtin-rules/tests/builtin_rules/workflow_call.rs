@@ -302,3 +302,50 @@ fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call
         "workflow \"./push.yml\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it"
     );
 }
+
+#[test]
+fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boolean_input() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "caller.yml",
+        "on: push\njobs:\n  call:\n    uses: ./reusable.yml\n    with:\n      empty:\n      word: null\n      tilde: ~\n      count: null\n      verbose:\n",
+    );
+    let reusable = fixture.workflow(
+        "reusable.yml",
+        "on:\n  workflow_call:\n    inputs:\n      empty:\n        type: string\n      word:\n        type: string\n      tilde:\n        type: string\n      count:\n        type: number\n      verbose:\n        type: boolean\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+    );
+    fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
+    let findings = findings(&fixture.build(), RULE);
+    assert_eq!(
+        found(&findings),
+        [
+            (
+                "caller.yml",
+                "input-value-does-not-match-input-type",
+                "null",
+                "value of input \"count\" must be a number, the type reusable workflow \"./reusable.yml\" declares for it"
+            ),
+            (
+                "caller.yml",
+                "input-value-does-not-match-input-type",
+                "",
+                "value of input \"verbose\" must be true or false, the type reusable workflow \"./reusable.yml\" declares for it"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_input_declared_with_a_null_value_stays_declared() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "caller.yml",
+        "on: push\njobs:\n  call:\n    uses: ./reusable.yml\n    with:\n      empty_input:\n",
+    );
+    let reusable = fixture.workflow(
+        "reusable.yml",
+        "on:\n  workflow_call:\n    inputs:\n      empty_input:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+    );
+    fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
+    assert_eq!(found(&findings(&fixture.build(), RULE)), []);
+}

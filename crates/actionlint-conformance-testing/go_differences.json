@@ -3927,10 +3927,11 @@
 		{
 			"findings": [
 				{
-					"category": "unassessed",
-					"rationale": "This implementation rejects the string 'foo!' for a boolean input of the called workflow. The Go fixture comments that any value converts to a boolean and expects no finding. A probe on GitHub has to decide.",
+					"category": "reference-gap",
+					"rationale": "This implementation rejects the quoted string foo! for a boolean input of the called workflow, and Go accepts it. GitHub failed to start a call that passed foo! to a boolean input in run 48126721506.",
 					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml:7"
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml:7",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-reusable-workflow-calls/probe-boolean-input-given-a-quoted-word.yml"
 					]
 				}
 			],
@@ -3963,28 +3964,6 @@
 						{
 							"line": 14,
 							"column": 11,
-							"rule": "workflow-call"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "The called workflow declares input empty_input with a null value and no type. Lowering keeps no declaration for it, so this implementation reports the supplied input as undeclared. Go reports the missing type of the callee at the call.",
-					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow.out:4"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/workflows/test.yaml": {
-					"only_rust": [
-						{
-							"line": 13,
-							"column": 7,
 							"rule": "workflow-call"
 						}
 					]

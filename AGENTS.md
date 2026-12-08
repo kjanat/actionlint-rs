@@ -60,6 +60,8 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A job calls a local reusable workflow as `./.github/workflows/<file>` or `$/.github/workflows/<file>`. Both prefixes resolve to the repository that declares the job, at the revision it was called with. The file must lie directly in `.github/workflows`. GitHub rejects a local path in a subdirectory or outside it, and the outside case fails with "invalid value workflow reference: no version specified".
 - `cache-mode` is a key of the workflow root and of a job.
 - A `workflow_call` input default reads every `inputs` value as empty. A literal default of another type than the input fails the run at startup.
+- A call fails at startup on a `with` value of the wrong type for a `number` or `boolean` input, `null` included. A `null`, `~` or empty value for a `string` input reads as an empty string.
+- GitHub rejects a workflow file in a loop of workflow calls. A call chain whose callee job requests more permissions than the caller grants fails at startup.
 
 ## Commands
 

@@ -4,7 +4,8 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
-    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
+    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesLocation, UsesResolution,
+    UsesSiteId,
 };
 use actionlint_rule_api::{
     DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
@@ -353,10 +354,11 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let location = builder.uses_sites()[0].id;
+    let call = builder.uses_sites()[0];
+    let (site, location) = (call.id, call.location);
     builder
         .record_unavailable_reference(UnavailableReference {
-            site: location,
+            site,
             reference: "actions/checkout@v4".to_owned(),
             reason: ReferenceUnavailability::NotCachedWhileOffline,
         })
@@ -374,15 +376,12 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
             rule: RuleId::new("reads-the-callee").unwrap(),
             location_lacking_facts: Location {
                 source: workflow.source(),
-                span: location.location.span,
+                span: location.span,
             },
         }]
     );
     let source = project.source(workflow.source()).unwrap();
-    assert_eq!(
-        source.slice(location.location.span),
-        Some("actions/checkout@v4")
-    );
+    assert_eq!(source.slice(location.span), Some("actions/checkout@v4"));
 }
 
 const AT_EVERY_STEP: RuleCode = RuleCode {
@@ -460,8 +459,12 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
             declaration: ActionDeclaration::ManifestFile { manifest },
         })
         .unwrap();
-    let calls: Vec<UsesSiteId> = builder.uses_sites().iter().map(|site| site.id).collect();
-    for call in &calls {
+    let calls: Vec<(UsesSiteId, UsesLocation)> = builder
+        .uses_sites()
+        .iter()
+        .map(|site| (site.id, site.location))
+        .collect();
+    for (call, _) in &calls {
         builder
             .resolve_uses(*call, UsesResolution::Action(action))
             .unwrap();
@@ -486,9 +489,9 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
         .collect();
     let call_locations: Vec<Location> = calls
         .iter()
-        .map(|call| Location {
+        .map(|(_, location)| Location {
             source: workflow.source(),
-            span: call.location.span,
+            span: location.span,
         })
         .collect();
     assert_eq!(

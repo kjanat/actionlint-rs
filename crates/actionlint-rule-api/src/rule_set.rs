@@ -135,14 +135,17 @@ impl<R: Rule> RegisteredRule for R {
             let (view, context) = RuleContext::new(facts.project(), occurrence);
             let mut reporter = Reporter::new(rule.clone(), R::METADATA.codes, source, alias_uses);
             self.check(&view, &context, &mut reporter);
-            if let Some(unavailable) = context.unavailable_callee_that_was_read() {
+            if let Some(site) = context
+                .unavailable_callee_that_was_read()
+                .and_then(|unavailable| facts.project().uses_site(unavailable.site))
+            {
                 output
                     .incomplete_rule_analyses
                     .push(IncompleteRuleAnalysis {
                         rule: rule.clone(),
                         location_lacking_facts: Location {
-                            source: unavailable.site.location.document.source(),
-                            span: unavailable.site.location.span,
+                            source: site.location.document.source(),
+                            span: site.location.span,
                         },
                     });
             }

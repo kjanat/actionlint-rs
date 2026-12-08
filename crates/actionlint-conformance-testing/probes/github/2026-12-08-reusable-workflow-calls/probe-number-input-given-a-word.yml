@@ -1,0 +1,10 @@
+name: probe number input given a word
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-number-input-given-a-word-callee.yml
+    with:
+      timeout: bananas

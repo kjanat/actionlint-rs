@@ -1,0 +1,10 @@
+name: probe tilde for string input
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-null-value-for-string-input-callee.yml
+    with:
+      label: ~

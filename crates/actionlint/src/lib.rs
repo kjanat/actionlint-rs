@@ -9,8 +9,8 @@ pub use crate::check::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::check::{
-    GitHubRemoteFiles, PluginLimits, github_remote_files, github_remote_files_with_policy,
-    load_plugins,
+    CompiledComponentStorage, GitHubRemoteFiles, PluginLimits, PluginRuntime, github_remote_files,
+    github_remote_files_with_policy, load_plugins,
 };
 pub use crate::in_memory_check::{
     InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem, check_in_memory_files,

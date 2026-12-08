@@ -1,8 +1,8 @@
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_project_model::{
-    Project, UnavailableReference, UsesLocation, step_sequences_of, steps_in_sequence,
+    Project, UnavailableReference, step_sequences_of, steps_in_sequence,
 };
-use actionlint_workflow_model::{JobKind, StepExecution, UsesSpecification};
+use actionlint_workflow_model::{JobKind, StepExecution, UsesOccurrenceIndex, UsesSpecification};
 
 use crate::expression_occurrences::ExpressionOccurrence;
 
@@ -73,16 +73,16 @@ pub fn unavailable_references_behind_output_reads<'project>(
             });
             reads.then_some(call.uses.as_ref()?)
         });
-    let locations: Vec<UsesLocation> = step_uses
+    let occurrences: Vec<UsesOccurrenceIndex> = step_uses
         .chain(job_uses)
-        .map(|uses: &UsesSpecification| UsesLocation {
-            document: occurrence.document.id(),
-            span: uses.text.span,
-        })
+        .map(|uses: &UsesSpecification| uses.occurrence)
         .collect();
     project
         .unavailable_references()
         .iter()
-        .filter(|unavailable| locations.contains(&unavailable.site.location))
+        .filter(|unavailable| {
+            unavailable.site.document == occurrence.document.id()
+                && occurrences.contains(&unavailable.site.occurrence)
+        })
         .collect()
 }

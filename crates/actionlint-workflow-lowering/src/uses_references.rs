@@ -1,3 +1,4 @@
+use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateScalar};
 use actionlint_workflow_model::{
     ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, Spanned,
@@ -221,11 +222,14 @@ impl Lowerer {
                     usage: ExpressionUsage::Value,
                 },
             );
+            let occurrence = self.next_uses_occurrence();
             return node.yaml.as_scalar().map(|scalar| UsesSpecification {
+                occurrence,
                 text: Spanned {
                     value: scalar.value.clone(),
                     span: node.span,
                 },
+                alias_use_span: alias_use_span(node),
                 verbatim_text_span: scalar.source_map.verbatim_source_span(),
                 reference: UsesReference::Unknown(UnknownUsesReason::ContainsExpression),
             });
@@ -247,12 +251,19 @@ impl Lowerer {
             .filter(|scalar| scalar.value == text)
             .and_then(|scalar| scalar.source_map.verbatim_source_span());
         Some(UsesSpecification {
+            occurrence: self.next_uses_occurrence(),
             text: Spanned {
                 value: text,
                 span: node.span,
             },
+            alias_use_span: alias_use_span(node),
             verbatim_text_span,
             reference,
         })
     }
+}
+
+fn alias_use_span(node: &TemplateNode<'_>) -> Option<Span> {
+    node.reached_through_alias
+        .map(|alias_use| alias_use.alias.span)
 }

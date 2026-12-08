@@ -18,4 +18,5 @@ actionlint-rule-api.workspace         = true
 actionlint-semantic-facts.workspace   = true
 actionlint-source-text.workspace      = true
 actionlint-workflow-model.workspace   = true
-wasmtime.workspace                    = true
+sha2.workspace                        = true
+wasmtime                              = { workspace = true, features = ["cache"] }

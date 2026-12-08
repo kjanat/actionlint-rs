@@ -1,7 +1,8 @@
-use actionlint_diagnostic::{Diagnostic, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Severity};
 use actionlint_project_model::Project;
 
 use crate::ProjectAnalysis;
+use crate::line_report::NON_BLOCKING_MARK;
 use crate::located_text::locate;
 
 // The escapes follow escapeData and escapeProperty in https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts.
@@ -15,11 +16,22 @@ fn escape_property(text: &str) -> String {
     escape_data(text).replace(':', "%3A").replace(',', "%2C")
 }
 
-fn command_name(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-        Severity::Information => "notice",
+fn command_name(diagnostic: &Diagnostic) -> &'static str {
+    match (diagnostic.severity(), diagnostic.blocking()) {
+        (Severity::Error, Blocking::BlocksTheCheck) => "error",
+        (Severity::Error, Blocking::ReportedWithoutBlocking) | (Severity::Warning, _) => "warning",
+        (Severity::Information, _) => "notice",
+    }
+}
+
+fn title(diagnostic: &Diagnostic) -> String {
+    match diagnostic.blocking() {
+        Blocking::BlocksTheCheck => format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+        Blocking::ReportedWithoutBlocking => format!(
+            "{}/{} ({NON_BLOCKING_MARK})",
+            diagnostic.rule(),
+            diagnostic.code()
+        ),
     }
 }
 
@@ -37,13 +49,10 @@ fn annotation(project: &Project, diagnostic: &Diagnostic) -> String {
         properties.push(format!("endLine={}", end.one_based_line));
         properties.push(format!("endColumn={}", end.one_based_column));
     }
-    properties.push(format!(
-        "title={}",
-        escape_property(&format!("{}/{}", diagnostic.rule(), diagnostic.code()))
-    ));
+    properties.push(format!("title={}", escape_property(&title(diagnostic))));
     format!(
         "::{} {}::{}\n",
-        command_name(diagnostic.severity()),
+        command_name(diagnostic),
         properties.join(","),
         escape_data(diagnostic.message())
     )

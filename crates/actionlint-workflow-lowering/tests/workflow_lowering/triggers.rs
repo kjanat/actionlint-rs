@@ -754,3 +754,32 @@ fn workflow_dispatch_and_repository_dispatch() {
         ]
     );
 }
+
+#[test]
+fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared() {
+    let fixture =
+        Fixture::new("on:\n  workflow_call:\n    inputs:\n      empty_input:\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "",
+            LoweringProblemKind::WrongValueShape {
+                expected: &[ExpectedShape::Mapping],
+                found: FoundShape::Null,
+            }
+        )]
+    );
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    let TriggerConfiguration::WorkflowCall(configuration) = &triggers.triggers[0].configuration
+    else {
+        panic!("{triggers:?}");
+    };
+    let inputs: Vec<(&str, bool)> = configuration
+        .inputs
+        .iter()
+        .flat_map(|section| &section.declarations)
+        .map(|input| (input.name.value.as_str(), input.input_type.is_none()))
+        .collect();
+    assert_eq!(inputs, [("empty_input", true)]);
+}

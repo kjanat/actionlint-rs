@@ -582,7 +582,7 @@ fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
     };
     uses_step.uses.as_ref().map(|uses| UsesLocation {
         document: site.document.id(),
-        span: uses.text.span,
+        span: uses.occurrence_span(),
     })
 }
 

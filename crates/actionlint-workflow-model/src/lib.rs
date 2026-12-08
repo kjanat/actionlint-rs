@@ -54,5 +54,5 @@ pub use crate::triggers::{
 };
 pub use crate::uses_reference::{
     ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
-    UnresolvableRepositoryReference, UsesReference, UsesSpecification,
+    UnresolvableRepositoryReference, UsesOccurrenceIndex, UsesReference, UsesSpecification,
 };

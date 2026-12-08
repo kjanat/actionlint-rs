@@ -12,6 +12,10 @@ use actionlint_reference_resolution::{
 };
 use serde_json::Value;
 
+mod binary_under_test;
+
+use binary_under_test::actionlint_command;
+
 const DOCKER_STEP_ACTION: &str = "name: Docker step\ndescription: Run a container\nruns:\n  using: composite\n  steps:\n    - uses: docker://alpine:3\n";
 
 const OUTER_ACTION: &str = "name: Outer\ndescription: Call the docker step\nruns:\n  using: composite\n  steps:\n    - uses: ./actions/docker-step\n";
@@ -92,11 +96,15 @@ impl ScratchTree {
     }
 
     fn check(&self, paths: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_actionlint"))
+        self.check_with_report_format("json", paths)
+    }
+
+    fn check_with_report_format(&self, format: &str, paths: &[&str]) -> Output {
+        actionlint_command()
             .current_dir(&self.directory)
             .args(["check", "--offline", "--no-config", "--cache-directory"])
             .arg(self.directory.join("cache"))
-            .args(["-o", "json"])
+            .args(["-o", format])
             .args(paths)
             .env_remove("NO_COLOR")
             .env_remove("ACTIONLINT_CONFIG")
@@ -224,6 +232,32 @@ fn a_nested_composite_action_reports_every_call_of_the_windows_chain() {
                 "actions/docker-step/action.yml:6:13 {DOCKER_ON_WINDOWS} through .github/workflows/ci.yml:8:15, actions/outer/action.yml:6:13"
             )],
             "{paths:?}"
+        );
+    }
+}
+
+#[test]
+fn steps_that_share_an_anchored_uses_are_separate_calls_of_the_composite_action() {
+    for (workflow, windows_call) in [
+        (
+            "on: push\npermissions: {}\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: &docker-step ./actions/docker-step\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: *docker-step\n",
+            ".github/workflows/ci.yml:13:15",
+        ),
+        (
+            "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: &docker-step ./actions/docker-step\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: *docker-step\n",
+            ".github/workflows/ci.yml:8:15",
+        ),
+    ] {
+        let tree = ScratchTree::new("cli-call-graph-anchored-composite-uses");
+        tree.write(".github/workflows/ci.yml", workflow);
+        tree.write("actions/docker-step/action.yml", DOCKER_STEP_ACTION);
+        let report = report_of(&tree.check(&[]));
+        assert_eq!(
+            report.findings,
+            [format!(
+                "actions/docker-step/action.yml:6:13 {DOCKER_ON_WINDOWS} through {windows_call}"
+            )],
+            "{workflow}"
         );
     }
 }
@@ -425,6 +459,31 @@ fn a_finding_in_a_remote_composite_action_stays_visible_with_its_call_and_report
     );
     assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
     assert_eq!(report.status, Some(0));
+}
+
+#[test]
+fn the_pretty_report_and_the_summary_mark_a_remote_finding_as_non_blocking() {
+    let tree = ScratchTree::new("cli-call-graph-remote-finding-pretty");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &format!(
+            "on: push\npermissions: {{}}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        ),
+    );
+    tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+    let output = tree.check_with_report_format("pretty", &[]);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.starts_with(&format!(
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13: error (non-blocking): "
+        )),
+        "{stdout}"
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "Checked 2 files: 0 errors, 0 warnings, 0 information; non-blocking: 1 error, 0 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
 }
 
 #[test]

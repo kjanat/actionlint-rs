@@ -1,6 +1,4 @@
-use actionlint_project_model::{
-    Project, ProjectDocument, UnavailableReference, UsesResolution, UsesSiteId,
-};
+use actionlint_project_model::{Project, ProjectDocument, UnavailableReference, UsesResolution};
 use actionlint_semantic_facts::{
     PermissionGrant, SemanticFacts, WorkflowCallSite, WorkflowCallTrigger,
     workflow_call_configuration,
@@ -106,7 +104,7 @@ fn workflow_callee<'project>(
     call: &WorkflowCallSite<'project>,
 ) -> ReusableWorkflowCallee<'project> {
     let project: &'project Project = facts.project();
-    let site = UsesSiteId::job(call.location());
+    let site = call.site_id();
     match project.uses_resolution(site) {
         Some(UsesResolution::ReusableWorkflow(callee)) => {
             let Some(document) = project.document(callee) else {

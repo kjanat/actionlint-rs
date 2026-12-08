@@ -1,7 +1,7 @@
 use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
-    Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent,
+    Condition, RawValue, RawValueKind, Spanned, Templated, UnrecognizedContent, UsesOccurrenceIndex,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -51,6 +51,7 @@ pub(crate) struct Lowerer {
     pub(crate) dialect: &'static FileDialect,
     pub(crate) problems: Vec<LoweringProblem>,
     pub(crate) unrecognized: UnrecognizedContent,
+    uses_occurrences: u32,
 }
 
 fn found_shape(node: &TemplateNode<'_>) -> Option<FoundShape> {
@@ -85,7 +86,14 @@ impl Lowerer {
             dialect,
             problems: Vec::new(),
             unrecognized: UnrecognizedContent::default(),
+            uses_occurrences: 0,
         }
+    }
+
+    pub(crate) fn next_uses_occurrence(&mut self) -> UsesOccurrenceIndex {
+        let occurrence = UsesOccurrenceIndex::new(self.uses_occurrences);
+        self.uses_occurrences += 1;
+        occurrence
     }
 
     pub(crate) fn report(&mut self, span: Span, kind: LoweringProblemKind) {

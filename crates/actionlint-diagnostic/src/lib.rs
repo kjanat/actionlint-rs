@@ -283,6 +283,10 @@ impl Diagnostic {
         self.blocking
     }
 
+    pub fn fails_the_check(&self) -> bool {
+        self.severity == Severity::Error && self.blocking == Blocking::BlocksTheCheck
+    }
+
     pub fn rule(&self) -> &RuleId {
         &self.rule
     }
@@ -491,6 +495,31 @@ mod tests {
         let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
         assert_eq!(reported.blocking(), Blocking::ReportedWithoutBlocking);
         assert_eq!(reported.severity(), Severity::Information);
+    }
+
+    #[test]
+    fn only_an_error_that_blocks_the_check_fails_it() {
+        let error = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Error,
+            location(1, 0, 1),
+            "sample",
+        );
+        assert!(error.fails_the_check());
+        assert!(
+            !error
+                .clone()
+                .with_blocking(Blocking::ReportedWithoutBlocking)
+                .fails_the_check()
+        );
+        assert!(
+            !error
+                .clone()
+                .with_severity(Severity::Warning)
+                .fails_the_check()
+        );
+        assert!(!error.with_severity(Severity::Information).fails_the_check());
     }
 
     #[test]

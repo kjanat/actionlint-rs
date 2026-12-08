@@ -169,7 +169,7 @@ impl Rule for WorkflowCall {
             ReusableWorkflowCallee::Unavailable(_) | ReusableWorkflowCallee::Unresolved => return,
         };
         if calls_back_into_caller {
-            // "Loops in the workflow tree are not permitted": https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#nesting-reusable-workflows
+            // GitHub rejected a push-triggered workflow that calls a workflow calling it back in run 48126720990.
             report.report(
                 &REUSABLE_WORKFLOW_CALL_CYCLE,
                 uses.span,
@@ -219,7 +219,7 @@ impl Rule for WorkflowCall {
     }
 }
 
-// "For inputs, the data type of the input value must match the type specified in the called workflow": https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow
+// GitHub failed to start calls that passed bananas or null to a number input and yes, 'foo!' or null to a boolean input in runs 48126721576, 48126721104, 48126721185, 48126721506 and 48126721605, and ran calls that passed null, ~ or nothing to a string input as an empty string in runs 48126721239, 48126721445 and 48126721106.
 fn check_input_types(
     report: &mut Reporter,
     uses: &Spanned<String>,
@@ -331,7 +331,7 @@ fn check_parameters(
     }
 }
 
-// ValidateEmbeddedPermissions rejects a called workflow whose root or job permissions exceed the caller's at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/PermissionsHelper.cs:21.
+// GitHub failed to start a call whose callee job asked for more than the permissions granted through an intermediate workflow in run 48126721520.
 fn check_permissions(
     report: &mut Reporter,
     uses: &Spanned<String>,

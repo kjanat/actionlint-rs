@@ -68,6 +68,13 @@ impl Project {
         self.documents.iter().flat_map(uses_sites_of).collect()
     }
 
+    pub fn uses_site(&self, id: UsesSiteId) -> Option<UsesSite<'_>> {
+        self.document(id.document)
+            .into_iter()
+            .flat_map(uses_sites_of)
+            .find(|site| site.id == id)
+    }
+
     pub fn unavailable_references(&self) -> &[UnavailableReference] {
         &self.unavailable_references
     }
@@ -143,14 +150,13 @@ impl fmt::Display for ProjectBuilderError {
             Self::UnknownAction(_) => formatter.write_str("the action is not part of the project"),
             Self::UnknownUsesSite(site) => write!(
                 formatter,
-                "source {} has no uses value of a {} at bytes {}..{}",
-                site.location.document.source().index(),
+                "source {} has no uses value of a {} with occurrence index {}",
+                site.document.source().index(),
                 match site.invocation {
                     InvocationKind::StepCallsAction => "step",
                     InvocationKind::JobCallsReusableWorkflow => "job",
                 },
-                site.location.span.start().to_u32(),
-                site.location.span.end().to_u32()
+                site.occurrence.value()
             ),
         }
     }

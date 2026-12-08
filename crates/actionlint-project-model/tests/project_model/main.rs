@@ -2,20 +2,16 @@ use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
     DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, ProjectBuilder,
     ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
-    RepositoryPathPresence, UnavailableReference, UsesCaller, UsesLocation, UsesResolution,
-    UsesSiteId, action_execution_files, repository_path_in_action_directory,
+    RepositoryPathPresence, UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
+    action_execution_files, repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
-use actionlint_workflow_model::Document;
+use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
 
 const WORKFLOW: &str = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n      - parallel:\n          - uses: ./nested\n  call:\n    uses: ./.github/workflows/reusable.yml\n";
 
 const MANIFEST: &str = "name: n\ndescription: d\ninputs:\n  who: {}\nruns:\n  using: composite\n  steps:\n    - uses: ./inner\n";
-
-fn span(start: u32, end: u32) -> Span {
-    Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()
-}
 
 #[test]
 fn documents_are_parsed_lowered_and_keep_their_role() {
@@ -238,6 +234,18 @@ fn actions_resolutions_and_contracts() {
         project.uses_resolution(sites[2]),
         Some(UsesResolution::ReusableWorkflow(workflow))
     );
+    for site in &sites {
+        assert_eq!(project.uses_site(*site).map(|found| found.id), Some(*site));
+    }
+    assert_eq!(
+        project
+            .uses_site(UsesSiteId {
+                occurrence: UsesOccurrenceIndex::new(99),
+                ..sites[0]
+            })
+            .map(|found| found.id),
+        None
+    );
     assert_eq!(project.uses_resolution(sites[3]), None);
     assert_eq!(project.uses_sites().len(), 4);
     let contract = |action| project.action_contract(project.action(action).unwrap());
@@ -358,10 +366,11 @@ fn the_builder_rejects_unknown_references() {
         builder.resolve_uses(location, UsesResolution::ReusableWorkflow(foreign_manifest)),
         Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
     );
-    let nowhere = UsesSiteId::step(UsesLocation {
+    let nowhere = UsesSiteId {
         document: workflow,
-        span: span(0, 2),
-    });
+        occurrence: UsesOccurrenceIndex::new(99),
+        invocation: InvocationKind::StepCallsAction,
+    };
     let unknown_location = builder.resolve_uses(nowhere, UsesResolution::DependsOnCallerCheckout);
     assert_eq!(
         unknown_location,
@@ -369,9 +378,12 @@ fn the_builder_rejects_unknown_references() {
     );
     assert_eq!(
         unknown_location.unwrap_err().to_string(),
-        "source 0 has no uses value of a step at bytes 0..2"
+        "source 0 has no uses value of a step with occurrence index 99"
     );
-    let job_site_at_a_step = UsesSiteId::job(location.location);
+    let job_site_at_a_step = UsesSiteId {
+        invocation: InvocationKind::JobCallsReusableWorkflow,
+        ..location
+    };
     let wrong_invocation =
         builder.resolve_uses(job_site_at_a_step, UsesResolution::LocalWorkflowFileMissing);
     assert_eq!(
@@ -380,11 +392,7 @@ fn the_builder_rejects_unknown_references() {
     );
     assert_eq!(
         wrong_invocation.unwrap_err().to_string(),
-        format!(
-            "source 0 has no uses value of a job at bytes {}..{}",
-            location.location.span.start().to_u32(),
-            location.location.span.end().to_u32()
-        )
+        "source 0 has no uses value of a job with occurrence index 0"
     );
     assert_eq!(
         job_site_at_a_step.invocation,
