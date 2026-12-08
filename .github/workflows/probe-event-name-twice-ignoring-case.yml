@@ -1,0 +1,11 @@
+name: probe event name twice ignoring case
+on:
+  push:
+    branches: ['probe/**']
+  PUSH:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

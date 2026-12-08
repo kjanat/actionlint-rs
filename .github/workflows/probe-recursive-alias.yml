@@ -1,0 +1,12 @@
+name: probe recursive alias
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - &step
+        run: echo ran
+        env: *step

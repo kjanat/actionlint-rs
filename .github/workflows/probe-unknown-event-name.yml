@@ -1,0 +1,11 @@
+name: probe unknown event name
+on:
+  push:
+    branches: ['probe/**']
+  pullreq:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

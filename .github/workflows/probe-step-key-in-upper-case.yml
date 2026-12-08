@@ -1,0 +1,11 @@
+name: probe step key in upper case
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran
+        SHELL: bash
