@@ -1,0 +1,12 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - uses: ./actions/setup
+        with:
+          version: 1
+      - if: startsWith('refs/tags/', github.ref)
+        run: echo "${{ missing.value }} café 🦀 ${{ github.event.issue.title }}"

@@ -20,7 +20,7 @@ pub fn parse_expression(text: &str) -> ParsedExpression {
     Parser::new(text, ExpressionTermination::EndOfText).parse()
 }
 
-pub(crate) fn parse_expression_terminated_by_closing_braces(text: &str) -> ParsedExpression {
+pub fn parse_expression_terminated_by_closing_braces(text: &str) -> ParsedExpression {
     Parser::new(text, ExpressionTermination::ClosingBraces).parse()
 }
 

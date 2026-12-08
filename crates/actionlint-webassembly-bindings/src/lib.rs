@@ -1,30 +1,27 @@
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen(js_name = lintText, unchecked_return_type = "LintResult")]
-pub fn lint_text_js(
-    source: &str,
-    filepath: Option<String>,
-) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue> {
-    serde_wasm_bindgen::to_value(&actionlint_analysis_engine::lint_text(
-        source,
-        filepath.as_deref().unwrap_or("workflow.yaml"),
-    ))
-    .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
-}
+mod lint_result;
+mod project_file_linting;
 
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
-const TYPESCRIPT_TYPES: &str = r#"
-export interface Diagnostic {
-  message: string;
-  filepath: string;
-  /** One-based line. */
-  line: number;
-  /** One-based reference-style column; see coverage for position limitations. */
-  column: number;
-  kind: string;
+use tsify::{Ts, Tsify};
+use wasm_bindgen::JsError;
+use wasm_bindgen::prelude::wasm_bindgen;
+
+pub use crate::lint_result::{
+    ByteSpan, ColumnUnitName, DiagnosticSeverity, FixSafety, IncompletenessNote, LintDiagnostic,
+    LintFix, LintResult, ProjectFile, RuleDefectReport, RuleUnavailabilityReason, SourceLocation,
+    SourcePosition, TextReplacement,
+};
+pub use crate::project_file_linting::{ProjectFileLintError, lint_project_files};
+
+#[wasm_bindgen(js_name = lintFiles)]
+pub fn lint_files(
+    files: Vec<Ts<ProjectFile>>,
+    configuration: Option<Ts<ProjectFile>>,
+) -> Result<Ts<LintResult>, JsError> {
+    let files = files
+        .iter()
+        .map(Ts::to_rust)
+        .collect::<Result<Vec<ProjectFile>, _>>()?;
+    let configuration = configuration.as_ref().map(Ts::to_rust).transpose()?;
+    let result = lint_project_files(&files, configuration.as_ref())?;
+    Ok(result.into_ts()?)
 }
-export interface LintResult {
-  diagnostics: Diagnostic[];
-  coverage: { complete: false; supported: string[]; unsupported: string[] };
-}
-"#;

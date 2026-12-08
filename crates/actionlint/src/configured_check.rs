@@ -3,17 +3,18 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, builtin_rule_enablement, builtin_rule_set_with_inputs,
+};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
-    ConfigurationProblemSeverity, FileSelection, ParsedConfigurationFile, ResolvedLintSettings,
-    parse_configuration_file, resolve_lint_settings,
+    ConfigurationProblemSeverity, FileSelection, LocalActionSource, ParsedConfigurationFile,
+    ResolvedLintSettings, parse_configuration_file, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_host_interfaces::{
     FileSystem, FileSystemEntryKind, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
-use actionlint_plugin_host::PluginLimits;
 use actionlint_plugin_registry::PluginReference;
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, discover_directory_selecting, discover_files,
@@ -26,8 +27,11 @@ use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{RepositoryRootInSourceNames, SuppressionPolicy};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::check::load_plugins;
 use crate::check::{
-    AnalysisSettings, CheckError, CheckedProject, analyze_discovered_project, load_plugins,
+    AnalysisSettings, CheckError, CheckPlugins, CheckedProject, PluginSupport, ProjectHosts,
+    analyze_discovered_project,
 };
 use crate::configuration_messages::configuration_problem_message;
 
@@ -130,6 +134,22 @@ impl EffectiveSettings {
         }
     }
 
+    pub fn builtin_rule_inputs(&self) -> BuiltinRuleInputs {
+        BuiltinRuleInputs {
+            repository_runner_labels: self
+                .configuration
+                .as_ref()
+                .map(|loaded| loaded.parsed.configuration.repository.runner_labels.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn local_action_sources(&self) -> &[LocalActionSource] {
+        self.configuration
+            .as_ref()
+            .map_or(&[], |loaded| &loaded.parsed.configuration.local_actions)
+    }
+
     pub fn remote_file_cache_policy(&self) -> RemoteFileCachePolicy {
         RemoteFileCachePolicy {
             network_access: self.network_access.value,
@@ -229,8 +249,11 @@ pub fn load_configuration(
             .map(Some)
         }
         ConfigurationChoice::DiscoverInProjectRoot => {
+            let Some(repository_root) = repository_root_of(file_system, project_root)? else {
+                return Ok(None);
+            };
             for (candidate, format) in CONFIGURATION_FILE_CANDIDATES {
-                let path = project_root.join(candidate);
+                let path = repository_root.join(candidate);
                 match file_system
                     .entry_kind(&path)
                     .map_err(ConfigurationLoadError::Unreadable)?
@@ -240,7 +263,7 @@ pub fn load_configuration(
                         return read_configuration(
                             file_system,
                             &path,
-                            display_name(project_root, candidate),
+                            display_name(&repository_root, candidate),
                             format,
                         )
                         .map(Some);
@@ -252,6 +275,57 @@ pub fn load_configuration(
             }
             Ok(None)
         }
+    }
+}
+
+const GIT_ENTRY_NAME: &str = ".git";
+
+// The repository root is the nearest directory with a .git directory or file, following upstream/actionlint docs/config.md:26.
+fn repository_root_of(
+    file_system: &dyn FileSystem,
+    start: &Path,
+) -> Result<Option<PathBuf>, ConfigurationLoadError> {
+    let absolute_ancestors = if start.is_absolute() {
+        Vec::new()
+    } else {
+        std::env::current_dir()
+            .map(|directory| {
+                directory
+                    .ancestors()
+                    .skip(1)
+                    .map(Path::to_path_buf)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let candidates = start
+        .ancestors()
+        .map(Path::to_path_buf)
+        .chain(absolute_ancestors);
+    for directory in candidates {
+        if file_system
+            .entry_kind(&directory.join(GIT_ENTRY_NAME))
+            .map_err(ConfigurationLoadError::Unreadable)?
+            .is_some()
+        {
+            return Ok(Some(directory));
+        }
+    }
+    Ok(None)
+}
+
+pub const CONFIGURATION_VARIABLE: &str = "ACTIONLINT_CONFIG";
+
+// A flag wins over ACTIONLINT_CONFIG, following upstream/actionlint docs/config.md:19.
+pub fn configuration_choice_with_variable(
+    flag_choice: ConfigurationChoice,
+    configuration_variable: Option<&str>,
+) -> ConfigurationChoice {
+    match (flag_choice, configuration_variable) {
+        (ConfigurationChoice::DiscoverInProjectRoot, Some(path)) if !path.is_empty() => {
+            ConfigurationChoice::UseFile(PathBuf::from(path))
+        }
+        (choice, _) => choice,
     }
 }
 
@@ -380,7 +454,7 @@ pub struct CheckEnvironment<'host> {
     pub git: &'host dyn GitRepository,
     pub platform_cache_directory: Option<PathBuf>,
     pub remote_files: &'host dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
-    pub plugin_limits: PluginLimits,
+    pub plugins: PluginSupport,
 }
 
 const CONFIGURATION_RULE: &str = "configuration";
@@ -467,7 +541,6 @@ pub fn check_paths_with_configuration(
     paths: &[PathBuf],
     command_line: &CommandLineSettings,
 ) -> Result<Vec<CheckedProject>, CheckError> {
-    let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
     let mut checked = Vec::new();
     for input in project_inputs(environment.file_system, paths)? {
         let settings = effective_settings(
@@ -477,6 +550,8 @@ pub fn check_paths_with_configuration(
             environment.platform_cache_directory.clone(),
         )
         .map_err(CheckError::Configuration)?;
+        let rules = builtin_rule_set_with_inputs(settings.builtin_rule_inputs())
+            .map_err(CheckError::InvalidBuiltinRules)?;
         let selection = settings.file_selection();
         let mut project: DiscoveredProject = match &input.discovery {
             ProjectDiscovery::Directory => discover_directory_selecting(
@@ -490,6 +565,12 @@ pub fn check_paths_with_configuration(
             }
         }
         .map_err(CheckError::Discovery)?;
+        for source in settings.local_action_sources() {
+            project.builder_mut().record_local_action_source(
+                source.action_directory.value.clone(),
+                source.source_directory.value.clone(),
+            );
+        }
         let configuration_source = match &settings.configuration {
             Some(loaded) => Some(
                 project
@@ -516,11 +597,15 @@ pub fn check_paths_with_configuration(
             .value
             .clone()
             .ok_or(CheckError::NoCacheDirectory)?;
-        let plugins = load_plugins(
-            &plugin_references,
-            &cache_directory,
-            environment.plugin_limits,
-        )?;
+        let plugins = match environment.plugins {
+            #[cfg(not(target_arch = "wasm32"))]
+            PluginSupport::RunComponents { limits } => {
+                load_plugins(&plugin_references, &cache_directory, limits)?
+            }
+            PluginSupport::ReportConfiguredPluginsAsUnavailable => {
+                CheckPlugins::unavailable(&plugin_references)
+            }
+        };
         let mut declarations = rules.declarations();
         declarations.extend(plugins.declarations());
         let source = configuration_source.unwrap_or(SourceId::new(0));
@@ -555,8 +640,11 @@ pub fn check_paths_with_configuration(
             (environment.remote_files)(settings.remote_file_cache_policy(), &cache_directory);
         let mut project_result = analyze_discovered_project(
             project,
-            environment.file_system,
-            remote.as_ref(),
+            ProjectHosts {
+                file_system: environment.file_system,
+                git: environment.git,
+                remote: remote.as_ref(),
+            },
             AnalysisSettings {
                 rules: &rules,
                 declarations: &declarations,

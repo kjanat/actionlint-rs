@@ -16,9 +16,11 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint.workspace = true
-fujo.workspace       = true
-serde.workspace      = true
+actionlint                           = { workspace = true, features = ["shellcheck"] }
+actionlint-language-server.workspace = true
+fujo.workspace                       = true
+lsp-server.workspace                 = true
+serde.workspace                      = true
 
 [dev-dependencies]
 actionlint-host-interfaces.workspace      = true

@@ -16,55 +16,230 @@
 		textarea {
 			box-sizing: border-box;
 			width: 100%;
-			min-height: 260px;
+			min-height: 220px;
 			padding: 1rem;
 			font: 14px/1.5 monospace;
 		}
-		pre {
+		input[type="text"] {
+			box-sizing: border-box;
+			width: 100%;
+			padding: 0.3rem 0.5rem;
+			font: 14px/1.5 monospace;
+		}
+		fieldset {
+			margin: 0 0 1rem;
+			border: 1px solid #888;
+		}
+		pre, ul {
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 			padding: 1rem;
 			border: 1px solid #888;
 		}
+		ul {
+			list-style: none;
+		}
+		li + li {
+			margin-top: 0.5rem;
+		}
 		.notice {
 			padding: 0.7rem 1rem;
 			border-left: 4px solid #d89d30;
+		}
+		.location {
+			font-family: monospace;
 		}
 	</style>
 	<h1>actionlint-rs playground</h1>
 	<!-- site-navigation -->
 	<p class="notice">
-		Partial expression checker. An empty result does not mean this workflow
-		passes actionlint.
+		Each file is linted together with the others, so a workflow can call a local
+		action. A file at <code>.github/actionlint.yaml</code> configures the check.
+		ShellCheck, Git file modes, plugins and remote actions are not available in
+		the browser; the notes below name what this result leaves out.
 	</p>
-	<label for="source">Workflow YAML</label>
-	<textarea id="source" spellcheck="false">on: push
+	<div id="files"></div>
+	<p><button type="button" id="add-file">Add file</button></p>
+	<p id="status" role="status">Loading WASM…</p>
+	<ul id="notes" aria-label="What this result leaves out"></ul>
+	<ul id="diagnostics" aria-label="Diagnostics"></ul>
+	<pre id="result" aria-label="Lint result"></pre>
+	<template id="file-template">
+		<fieldset>
+			<legend>File</legend>
+			<label>Path <input type="text" class="path" spellcheck="false"></label>
+			<label>Text <textarea class="text" spellcheck="false"></textarea></label>
+			<button type="button" class="remove">Remove file</button>
+		</fieldset>
+	</template>
+	<script type="module">
+		import init, { lintFiles } from './pkg/actionlint_rs.js';
+		import {
+			editedText,
+			filesAndConfiguration,
+			locationText,
+			noteText,
+			offsetOf,
+			placedEdits,
+		} from './playground-text-edits.mjs';
+
+		const initialFiles = [
+			{
+				path: '.github/workflows/ci.yml',
+				text: `on: push
+permissions: {}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - run: echo ${{ missing.value }}
-</textarea>
-	<p id="status" role="status">Loading WASM…</p>
-	<pre id="result" aria-label="Lint result"></pre>
-	<script type="module">
-		import init, { lintText } from './pkg/actionlint_rs.js';
-		const source = document.getElementById('source');
+      - uses: https://github.com/actions/checkout@v4
+      - uses: ./actions/setup
+        with:
+          version: 1
+      - if: startsWith('refs/tags/', github.ref)
+        run: echo \${{ missing.value }}
+`,
+			},
+			{
+				path: 'actions/setup/action.yml',
+				text: `name: Setup
+description: Set up the tools
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash
+`,
+			},
+		];
+
+		const filesElement = document.getElementById('files');
+		const template = document.getElementById('file-template');
 		const status = document.getElementById('status');
+		const notesElement = document.getElementById('notes');
+		const diagnosticsElement = document.getElementById('diagnostics');
 		const output = document.getElementById('result');
+
+		function addFile(file) {
+			const fragment = template.content.cloneNode(true);
+			const fieldset = fragment.querySelector('fieldset');
+			const path = fragment.querySelector('.path');
+			const text = fragment.querySelector('.text');
+			path.value = file.path;
+			text.value = file.text;
+			path.addEventListener('input', render);
+			text.addEventListener('input', render);
+			fragment.querySelector('.remove').addEventListener('click', () => {
+				fieldset.remove();
+				render();
+			});
+			filesElement.append(fragment);
+		}
+
+		function editors() {
+			return [...filesElement.querySelectorAll('fieldset')].map(fieldset => ({
+				path: fieldset.querySelector('.path'),
+				text: fieldset.querySelector('.text'),
+			}));
+		}
+
+		function editorOf(file) {
+			return editors().find(editor => editor.path.value === file);
+		}
+
+		function select(location) {
+			const editor = location.file === null
+				? undefined
+				: editorOf(location.file);
+			if (
+				editor === undefined || location.start === null || location.end === null
+			) return;
+			const text = editor.text.value;
+			editor.text.focus();
+			editor.text.setSelectionRange(
+				offsetOf(text, location.start),
+				offsetOf(text, location.end),
+			);
+		}
+
+		function applyFix(fix) {
+			const editsByFile = placedEdits(fix);
+			if (editsByFile === null) return;
+			const targets = [];
+			for (const [file, edits] of editsByFile) {
+				const editor = editorOf(file);
+				if (editor === undefined) return;
+				targets.push({ editor, edits });
+			}
+			for (const { editor, edits } of targets) {
+				editor.text.value = editedText(editor.text.value, edits);
+			}
+			render();
+		}
+
+		function diagnosticItem(diagnostic) {
+			const item = document.createElement('li');
+			const link = document.createElement('a');
+			link.href = '#';
+			link.className = 'location';
+			link.textContent = locationText(diagnostic.location);
+			link.addEventListener('click', event => {
+				event.preventDefault();
+				select(diagnostic.location);
+			});
+			item.append(
+				link,
+				` ${diagnostic.severity}: ${diagnostic.message} [${diagnostic.rule}/${diagnostic.code}]`,
+			);
+			for (const fix of diagnostic.fixes) {
+				const button = document.createElement('button');
+				button.type = 'button';
+				button.textContent = fix.applicability === 'safe'
+					? fix.title
+					: `${fix.title} (review)`;
+				button.addEventListener('click', () => applyFix(fix));
+				item.append(' ', button);
+			}
+			return item;
+		}
+
 		function render() {
+			const files = editors().map(editor => ({
+				path: editor.path.value,
+				text: editor.text.value,
+			}));
 			try {
-				const result = lintText(source.value, 'workflow.yaml');
-				status.textContent =
-					`${result.diagnostics.length} finding(s) in the implemented slice`;
+				const { files: projectFiles, configuration } = filesAndConfiguration(
+					files,
+				);
+				const result = lintFiles(projectFiles, configuration);
+				status.textContent = `${result.diagnostics.length} finding(s)${
+					result.complete ? '' : '; the analysis is incomplete'
+				}`;
+				notesElement.replaceChildren(...result.incompleteness.map(note => {
+					const item = document.createElement('li');
+					item.textContent = noteText(note);
+					return item;
+				}));
+				diagnosticsElement.replaceChildren(
+					...result.diagnostics.map(diagnosticItem),
+				);
 				output.textContent = JSON.stringify(result, null, 2);
 			} catch (error) {
 				status.textContent = `Error: ${error}`;
 			}
 		}
+
 		try {
 			await init();
-			source.addEventListener('input', render);
+			for (const file of initialFiles) addFile(file);
+			document.getElementById('add-file').addEventListener('click', () => {
+				addFile({
+					path: `.github/workflows/workflow-${editors().length + 1}.yml`,
+					text: 'on: push\n',
+				});
+				render();
+			});
 			render();
 		} catch (error) {
 			status.textContent = `WASM loading failed: ${error}`;

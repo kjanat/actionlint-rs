@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
-    GitCommandLine, GitError, GitFileMode, GitRecordedMode, GitRepository, GitWorkingTreeListing,
-    InMemoryFileSystem, NativeFileSystem,
+    GitCommandLine, GitError, GitFileMode, GitIgnoreFileMatches, GitRecordedMode, GitRepository,
+    GitWorkingTreeListing, InMemoryFileSystem, NativeFileSystem,
 };
+use std::collections::BTreeSet;
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -254,5 +255,110 @@ fn a_listed_path_that_is_not_utf8_is_an_error() {
         GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
         Err(GitError::OutputIsNotUtf8)
+    );
+}
+
+fn paths(names: &[&str]) -> Vec<String> {
+    names.iter().map(|&name| name.to_owned()).collect()
+}
+
+#[test]
+fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
+    let repository = Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-ignore-repository");
+    if repository.exists() {
+        std::fs::remove_dir_all(&repository).unwrap();
+    }
+    std::fs::create_dir_all(repository.join("action")).unwrap();
+    let initialized = std::process::Command::new("git")
+        .arg("init")
+        .arg("--quiet")
+        .arg(&repository)
+        .status()
+        .unwrap();
+    assert!(initialized.success());
+    std::fs::write(
+        repository.join(".gitignore"),
+        "/action.mjs\ndist/\n!dist/kept.js\n*.gen.js\n!kept.gen.js\n",
+    )
+    .unwrap();
+    std::fs::write(repository.join(".git/info/exclude"), "local.js\n").unwrap();
+    let git = GitCommandLine::new("git");
+    assert_eq!(
+        git.paths_matched_by_ignore_files(
+            &repository,
+            &paths(&[
+                "action.mjs",
+                "dist/index.js",
+                "dist/kept.js",
+                "other.gen.js",
+                "kept.gen.js",
+                "local.js",
+                "main.js"
+            ])
+        ),
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
+            "action.mjs".to_owned(),
+            "dist/index.js".to_owned(),
+            "dist/kept.js".to_owned(),
+            "other.gen.js".to_owned()
+        ])))
+    );
+    assert_eq!(
+        git.paths_matched_by_ignore_files(&repository, &paths(&["main.js"])),
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    );
+    assert_eq!(
+        git.paths_matched_by_ignore_files(&repository, &[]),
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    );
+    std::fs::remove_dir_all(&repository).unwrap();
+}
+
+#[test]
+fn ignore_matching_outside_a_working_tree_or_without_git_matches_nothing() {
+    assert_eq!(
+        GitCommandLine::new("git")
+            .paths_matched_by_ignore_files(&std::env::temp_dir(), &paths(&["a.js"])),
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    );
+    assert_eq!(
+        GitCommandLine::new("actionlint-test-program-that-does-not-exist")
+            .paths_matched_by_ignore_files(
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+                &paths(&["a.js"])
+            ),
+        Ok(GitIgnoreFileMatches::GitUnavailable)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_ignore_check_is_an_error_with_the_git_output() {
+    assert_eq!(
+        GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
+            .paths_matched_by_ignore_files(
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+                &paths(&["a.js"])
+            ),
+        Err(GitError::CommandFailed {
+            arguments: paths(&["check-ignore", "--verbose", "-z", "--stdin"]),
+            exit_status: Some(3),
+            standard_error: "listing failed\n".to_owned(),
+        })
+    );
+    assert_eq!(
+        GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
+            .paths_matched_by_ignore_files(
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+                &paths(&["a.js"])
+            ),
+        Err(GitError::OutputIsNotUtf8)
+    );
+    assert_eq!(
+        GitCommandLine::new(env!("CARGO_MANIFEST_DIR")).paths_matched_by_ignore_files(
+            Path::new(env!("CARGO_MANIFEST_DIR")),
+            &paths(&["a.js"])
+        ),
+        Err(GitError::CouldNotStart(io::ErrorKind::PermissionDenied))
     );
 }

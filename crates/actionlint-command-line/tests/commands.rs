@@ -16,6 +16,23 @@ fn invoke_in(directory: &Path, args: &[&str]) -> Output {
         .expect("start native CLI")
 }
 
+fn offline_check_with_configuration_variable(
+    directory: &Path,
+    configuration: &Path,
+    extra: &[&str],
+) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_actionlint"))
+        .current_dir(directory)
+        .args(["check"])
+        .args(OFFLINE)
+        .args(extra)
+        .env_remove("NO_COLOR")
+        .env("ACTIONLINT_CONFIG", configuration)
+        .stdin(Stdio::null())
+        .output()
+        .expect("start native CLI")
+}
+
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }
@@ -27,13 +44,17 @@ fn scratch_directory(name: &str) -> PathBuf {
         _ => {}
     }
     fs::create_dir_all(&directory).unwrap();
+    git_init(&directory);
+    directory
+}
+
+fn git_init(directory: &Path) {
     let initialized = Command::new("git")
         .args(["init", "--quiet"])
-        .current_dir(&directory)
+        .current_dir(directory)
         .status()
         .unwrap();
     assert!(initialized.success());
-    directory
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -46,6 +67,34 @@ fn copy_tree(from: &Path, to: &Path) {
         } else {
             fs::copy(entry.path(), target).unwrap();
         }
+    }
+}
+
+struct ConfiguredRepositoryCopy {
+    parent: PathBuf,
+}
+
+impl ConfiguredRepositoryCopy {
+    fn new(name: &str) -> Self {
+        let parent = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        match fs::remove_dir_all(&parent) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+            _ => {}
+        }
+        let repository = parent.join("configured-repository");
+        copy_tree(&fixtures().join("configured-repository"), &repository);
+        git_init(&repository);
+        Self { parent }
+    }
+
+    fn repository(&self) -> PathBuf {
+        self.parent.join("configured-repository")
+    }
+}
+
+impl Drop for ConfiguredRepositoryCopy {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.parent).unwrap();
     }
 }
 
@@ -68,7 +117,12 @@ const CONFIGURATION_WARNING_ONELINE: &str = "configured-repository/.github/actio
 
 #[test]
 fn check_reads_the_configuration_file_of_the_project_root() {
-    let output = offline_check_in(&fixtures(), &["-o", "oneline", "configured-repository"]);
+    let configured =
+        ConfiguredRepositoryCopy::new("cli-check-reads-the-configuration-file-of-the-project-root");
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", "oneline", "configured-repository"],
+    );
     assert_eq!(
         text(&output.stdout),
         format!("{WORKFLOW_FINDINGS_ONELINE}{CONFIGURATION_WARNING_ONELINE}")
@@ -82,8 +136,11 @@ fn check_reads_the_configuration_file_of_the_project_root() {
 
 #[test]
 fn no_config_and_config_flags_choose_the_configuration_file() {
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-no-config-and-config-flags-choose-the-configuration-file",
+    );
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &["--no-config", "-o", "oneline", "configured-repository"],
     );
     assert_eq!(
@@ -102,7 +159,7 @@ fn no_config_and_config_flags_choose_the_configuration_file() {
     )
     .unwrap();
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &[
             "--config",
             configuration.to_str().unwrap(),
@@ -116,8 +173,27 @@ fn no_config_and_config_flags_choose_the_configuration_file() {
         "configured-repository/.github/workflows/ci.yml:8:15: warning: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\" [vendor-lock-in/repository-url-in-uses]\n"
     );
     assert_eq!(output.status.code(), Some(0));
+    let from_variable = offline_check_with_configuration_variable(
+        &configured.parent,
+        &configuration,
+        &["-o", "oneline", "configured-repository"],
+    );
+    assert_eq!(text(&from_variable.stdout), text(&output.stdout));
+    let flag_wins = offline_check_with_configuration_variable(
+        &configured.parent,
+        &configuration,
+        &["--no-config", "-o", "oneline", "configured-repository"],
+    );
+    assert_eq!(
+        text(&flag_wins.stdout),
+        WORKFLOW_FINDINGS_ONELINE.replacen(
+            ": warning: workflow command",
+            ": error: workflow command",
+            1
+        )
+    );
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &["--config", "x.toml", "--no-config", "configured-repository"],
     );
     assert_eq!(output.status.code(), Some(2));
@@ -126,20 +202,23 @@ fn no_config_and_config_flags_choose_the_configuration_file() {
         "{}",
         text(&output.stderr)
     );
-    let output = offline_check_in(&fixtures(), &["--online", "configured-repository"]);
+    let output = offline_check_in(&configured.parent, &["--online", "configured-repository"]);
     assert_eq!(output.status.code(), Some(2));
     fs::remove_dir_all(scratch).unwrap();
 }
 
 #[test]
 fn repeated_output_flags_write_each_report_to_its_destination() {
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-repeated-output-flags-write-each-report-to-its-destination",
+    );
     let scratch = scratch_directory("cli-report-targets");
     let sarif = scratch.join("report.sarif");
     let json = scratch.join("report.json");
     let sarif_target = format!("sarif={}", sarif.display());
     let json_target = format!("json={}", json.display());
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &[
             "-o",
             "oneline",
@@ -176,7 +255,10 @@ fn repeated_output_flags_write_each_report_to_its_destination() {
         json_report["diagnostics"][2]["fixes"][0]["applicability"],
         "needs-review"
     );
-    let output = offline_check_in(&fixtures(), &["-o", &sarif_target, "configured-repository"]);
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", &sarif_target, "configured-repository"],
+    );
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
@@ -186,12 +268,15 @@ fn repeated_output_flags_write_each_report_to_its_destination() {
         )
     );
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &["--force", "-o", &sarif_target, "configured-repository"],
     );
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(text(&output.stdout), "");
-    let output = offline_check_in(&fixtures(), &["-o", "pretty,json", "configured-repository"]);
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", "pretty,json", "configured-repository"],
+    );
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
@@ -202,12 +287,15 @@ fn repeated_output_flags_write_each_report_to_its_destination() {
 
 #[test]
 fn the_json_flag_selects_the_json_report_and_conflicts_with_output_flags() {
-    let output = offline_check_in(&fixtures(), &["--json", "configured-repository"]);
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-the-json-flag-selects-the-json-report-and-conflicts-with-output-flags",
+    );
+    let output = offline_check_in(&configured.parent, &["--json", "configured-repository"]);
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["diagnostics"].as_array().unwrap().len(), 4);
     assert_eq!(output.status.code(), Some(1));
     let output = offline_check_in(
-        &fixtures(),
+        &configured.parent,
         &["--json", "-o", "pretty", "configured-repository"],
     );
     assert_eq!(output.status.code(), Some(2));
@@ -323,7 +411,9 @@ fn config_init_writes_a_starter_file_once() {
 
 #[test]
 fn config_show_names_the_origin_of_each_value() {
-    let directory = fixtures().join("configured-repository");
+    let configured =
+        ConfiguredRepositoryCopy::new("cli-config-show-names-the-origin-of-each-value");
+    let directory = configured.repository();
     let output = invoke_in(&directory, &["config", "show", "--offline"]);
     let shown = text(&output.stdout);
     assert!(shown.starts_with(
@@ -349,10 +439,10 @@ fn config_show_names_the_origin_of_each_value() {
 
 #[test]
 fn config_validate_prints_each_problem_and_fails_on_errors() {
-    let output = invoke_in(
-        &fixtures().join("configured-repository"),
-        &["config", "validate"],
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-config-validate-prints-each-problem-and-fails-on-errors",
     );
+    let output = invoke_in(&configured.repository(), &["config", "validate"]);
     assert_eq!(
         text(&output.stdout),
         ".github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n"
@@ -362,7 +452,7 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
     fs::create_dir_all(scratch.join(".github")).unwrap();
     fs::write(
         scratch.join(".github/actionlint.yaml"),
-        "lint:\n  rules:\n    preset: most\nrepository:\n  runners: [x]\n",
+        "lint:\n  rules:\n    preset: most\nrepository:\n  runners: [x]\n  secrets: [TOKEN]\n",
     )
     .unwrap();
     let output = invoke_in(&scratch, &["config", "validate"]);
@@ -370,7 +460,7 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
         text(&output.stdout),
         concat!(
             ".github/actionlint.yaml:3:13: error: setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\" [configuration/invalid-configuration-value]\n",
-            ".github/actionlint.yaml:4:1: note: setting \"repository\" belongs to the Go configuration format and has no implementation here, so the check ignores it [configuration/unsupported-configuration-setting]\n",
+            ".github/actionlint.yaml:6:3: note: setting \"repository.secrets\" belongs to the Go configuration format and has no implementation here, so the check ignores it [configuration/unsupported-configuration-setting]\n",
         )
     );
     assert_eq!(output.status.code(), Some(1));
@@ -402,7 +492,18 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
     let output = invoke_in(&fixtures(), &["rules", "list", "--json"]);
     let listing: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let rules = listing["rules"].as_array().unwrap();
-    assert_eq!(rules.len(), 60);
+    let mut builtin: Vec<String> = actionlint::builtin_rule_set()
+        .unwrap()
+        .declarations()
+        .iter()
+        .map(|declaration| declaration.id().to_string())
+        .collect();
+    builtin.sort();
+    let listed: Vec<&str> = rules
+        .iter()
+        .map(|rule| rule["rule"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, builtin);
     assert_eq!(rules[0]["rule"], "action-branding");
     let join = rules
         .iter()
@@ -628,9 +729,15 @@ fn the_default_check_command_and_fix_print_their_help() {
 
 #[test]
 fn a_report_that_cannot_be_written_is_an_operational_failure() {
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-a-report-that-cannot-be-written-is-an-operational-failure",
+    );
     let scratch = scratch_directory("cli-report-unwritable");
     let target = format!("json={}", scratch.join("missing/report.json").display());
-    let output = offline_check_in(&fixtures(), &["-o", &target, "configured-repository"]);
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", &target, "configured-repository"],
+    );
     assert_eq!(output.status.code(), Some(2));
     assert!(
         text(&output.stderr).starts_with(&format!(
@@ -640,7 +747,10 @@ fn a_report_that_cannot_be_written_is_an_operational_failure() {
         "{}",
         text(&output.stderr)
     );
-    let output = offline_check_in(&fixtures(), &["-o", "json=", "configured-repository"]);
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", "json=", "configured-repository"],
+    );
     assert_eq!(output.status.code(), Some(2));
     fs::remove_dir_all(scratch).unwrap();
 }

@@ -7,8 +7,8 @@ use actionlint::{
 };
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitRepository, GitWorkingTreeListing, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRevision, SystemClock,
+    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryHost, RemoteRevision, SystemClock,
 };
 use actionlint_project_discovery::DiscoveryError;
 use actionlint_reference_resolution::{
@@ -22,6 +22,14 @@ struct OutsideGit;
 impl GitRepository for OutsideGit {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     }
 }
 
@@ -207,7 +215,7 @@ fn permission_denied(path: &str) -> FileSystemError {
 }
 
 #[test]
-fn file_system_failures_stop_the_check() {
+fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomplete() {
     let failing = |failing_path| FailingFileSystem {
         inner: repository(),
         failing_path,
@@ -223,16 +231,22 @@ fn file_system_failures_stop_the_check() {
             permission_denied("repo")
         )))
     );
+    let unreadable_manifest = check_paths(
+        &failing("./actions/setup/action.yml"),
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("loose.yml")],
+    )
+    .unwrap();
     assert_eq!(
-        check_paths(
-            &failing("./actions/setup/action.yml"),
-            &OutsideGit,
-            &InMemoryRemoteRepositoryFiles::new(),
-            &[PathBuf::from("loose.yml")]
-        ),
-        Err(CheckError::Resolution(ResolutionError::FileSystem(
-            permission_denied("./actions/setup/action.yml")
-        )))
+        unreadable_manifest[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown",
+            "\"./actions/setup\" could not be retrieved, so its contract is unknown: ./actions/setup/action.yml: permission denied"
+        ]
     );
 }
 
@@ -250,8 +264,12 @@ fn check_errors_describe_their_cause() {
         "a: no such file or directory"
     );
     assert_eq!(
-        CheckError::Resolution(ResolutionError::FileSystem(permission_denied("b"))).to_string(),
-        "b: permission denied"
+        CheckError::Resolution(ResolutionError::Project {
+            path: PathBuf::from("b"),
+            error: actionlint_project_model::ProjectBuilderError::TooManySources,
+        })
+        .to_string(),
+        "b: the project has more sources than u32 ids"
     );
 }
 
@@ -458,4 +476,74 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         ]
     );
     std::fs::remove_dir_all(&cache_directory).unwrap();
+}
+
+struct GitIgnoringBuildOutput;
+
+impl GitRepository for GitIgnoringBuildOutput {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::Matched(
+            paths
+                .iter()
+                .filter(|path| path.ends_with(".mjs"))
+                .cloned()
+                .collect(),
+        ))
+    }
+}
+
+const BUILD_OUTPUT_MANIFEST: &str = "name: n
+description: d
+runs: { using: node24, main: action.mjs }
+";
+
+// The suppressed form is upstream/actionlint action.yml:143.
+const SUPPRESSED_BUILD_OUTPUT_MANIFEST: &str = "name: n
+description: d
+runs: { using: node24, main: action.mjs } # actionlint:ignore missing-file -- action.mjs is generated when building the release bundle.
+";
+
+fn checked_manifest(manifest: &str, git: &dyn GitRepository) -> Vec<(String, String, String)> {
+    let file_system = InMemoryFileSystem::new().with_file("repo/action.yml", manifest);
+    findings(
+        &check_paths(
+            &file_system,
+            git,
+            &InMemoryRemoteRepositoryFiles::new(),
+            &[PathBuf::from("repo")],
+        )
+        .unwrap(),
+    )
+}
+
+#[test]
+fn missing_execution_files_are_inspected_after_resolution() {
+    assert_eq!(
+        checked_manifest(BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
+        [finding(
+            "repo/action.yml",
+            "missing-file",
+            "execution-file-is-unbuilt-output"
+        )]
+    );
+    assert_eq!(
+        checked_manifest(BUILD_OUTPUT_MANIFEST, &OutsideGit),
+        [finding(
+            "repo/action.yml",
+            "missing-file",
+            "execution-file-missing"
+        )]
+    );
+    assert_eq!(
+        checked_manifest(SUPPRESSED_BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
+        []
+    );
 }

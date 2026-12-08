@@ -9,3 +9,14 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 4
+
+[dependencies]
+actionlint                           = { workspace = true, features = ["shellcheck"] }
+actionlint-host-interfaces.workspace = true
+lsp-server.workspace                 = true
+lsp-types.workspace                  = true
+serde.workspace                      = true
+serde_json.workspace                 = true
+
+[dev-dependencies]
+serde_json.workspace = true

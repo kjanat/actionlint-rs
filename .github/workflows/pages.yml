@@ -6,10 +6,12 @@ on:
     paths:
       - crates/**
       - examples/playground.html
+      - examples/playground-text-edits.mjs
       - scripts/build-site.mjs
       - scripts/build-wasm.mjs
       - tests/site.test.mjs
       - tests/wasm.test.mjs
+      - tests/playground.test.mjs
       - tests/fixtures/**
       - Cargo.*
       - .cargo/**
@@ -59,6 +61,7 @@ jobs:
         run: |
           cargo build --bin actionlint --target-dir target
           pnpm run test:wasm
+          pnpm run test:playground
           pnpm run test:site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with: { path: _site }

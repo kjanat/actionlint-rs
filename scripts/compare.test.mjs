@@ -1,84 +1,139 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
 	buildCommands,
+	checkFailures,
 	compareResults,
+	CORPUS_DIRECTORY,
 	discoverCorpus,
+	inputCommands,
+	kindTally,
 	parseOptions,
 	parseOutput,
 	reportExitCode,
 	runProcess,
+	rustConfiguration,
 } from './compare.mjs';
 
-const diagnostic = { message: 'bad expression', filepath: 'test.yml', line: 3, column: 4, kind: 'expression' };
-const coverage = { complete: false, supported: ['expression'], unsupported: ['runner-label'] };
-function output(implementation, diagnostics = [diagnostic], changes = {}) {
+const goDiagnostic = { message: 'Go wording', filepath: 'test.yml', line: 3, column: 4, kind: 'expression' };
+const rustDiagnostic = {
+	rule: 'expression',
+	code: 'unknown-context',
+	severity: 'error',
+	message: 'Rust wording',
+	location: {
+		file: 'test.yml',
+		byte_span: { start: 20, end: 30 },
+		start: { line: 3, column: 4 },
+		end: { line: 3, column: 14 },
+	},
+	reported_through: [],
+	fixes: [],
+};
+function output(implementation, diagnostics, changes = {}) {
+	const document = implementation === 'go'
+		? diagnostics ?? [goDiagnostic]
+		: {
+			column_unit: 'unicode-scalar-values',
+			complete: true,
+			reasons_for_incompleteness: [],
+			diagnostics: diagnostics ?? [rustDiagnostic],
+			rule_defects: [],
+		};
 	return parseOutput({
-		exitCode: diagnostics.length ? 1 : 0,
+		exitCode: 1,
 		signal: null,
 		processError: null,
 		stderr: '',
-		stdout: JSON.stringify(implementation === 'go' ? diagnostics : { diagnostics, coverage }),
+		stdout: JSON.stringify(document),
 		...changes,
 	}, implementation);
 }
 
-test('shared diagnostics match while raw API envelope remains incompatible', () => {
-	const result = compareResults(output('go'), output('rust'));
+test('file, line, column and kind match while messages differ', () => {
+	const go = output('go');
+	const rust = output('rust');
+	assert.deepEqual(go.diagnostics, [{ filepath: 'test.yml', line: 3, column: 4, kind: 'expression' }]);
+	assert.deepEqual(rust.diagnostics, go.diagnostics);
+	assert.equal(rust.complete, true);
+	const result = compareResults(go, rust);
 	assert.equal(result.compatible, true);
-	assert.equal(result.rawOutputCompatible, false);
+	assert.deepEqual(result.reasons, []);
+});
+
+test('Go omits an empty filepath and diagnostic order does not matter', () => {
+	const { filepath: _, ...withoutFile } = goDiagnostic;
+	const later = { ...goDiagnostic, line: 9 };
+	assert.equal(output('go', [withoutFile]).diagnostics[0].filepath, '');
+	const go = output('go', [later, goDiagnostic]);
+	const rust = output('rust', [rustDiagnostic, {
+		...rustDiagnostic,
+		location: { file: 'test.yml', start: { line: 9, column: 4 } },
+	}]);
+	assert.equal(compareResults(go, rust).compatible, true);
 });
 
 for (
-	const [field, value] of [
-		['message', 'different'],
-		['filepath', 'other.yml'],
-		['line', 9],
-		['column', 8],
-		['kind', 'other'],
+	const [field, goChange, rustChange] of [
+		['filepath', { filepath: 'other.yml' }, { location: { ...rustDiagnostic.location, file: 'other.yml' } }],
+		['line', { line: 9 }, { location: { ...rustDiagnostic.location, start: { line: 9, column: 4 } } }],
+		['column', { column: 8 }, { location: { ...rustDiagnostic.location, start: { line: 3, column: 8 } } }],
+		['kind', { kind: 'other' }, { rule: 'other' }],
 	]
 ) {
-	test(`a changed diagnostic ${field} is a mismatch`, () => {
-		assert.equal(compareResults(output('go'), output('rust', [{ ...diagnostic, [field]: value }])).compatible, false);
+	test(`a changed ${field} leaves one diagnostic unmatched on each side`, () => {
+		const result = compareResults(output('go', [{ ...goDiagnostic, ...goChange }]), output('rust'));
+		assert.equal(result.compatible, false);
+		assert.equal(result.onlyGo.length, 1);
+		assert.equal(result.onlyRust.length, 1);
+		assert.deepEqual(result.reasons, ['1 diagnostics only from Go', '1 diagnostics only from Rust']);
+		const mirrored = compareResults(output('go'), output('rust', [{ ...rustDiagnostic, ...rustChange }]));
+		assert.equal(mirrored.compatible, false);
 	});
 }
 
-test('missing unimplemented rule findings and diagnostic ordering remain mismatches', () => {
-	const runner = { ...diagnostic, kind: 'runner-label', message: 'unknown runner' };
-	assert.equal(compareResults(output('go', [diagnostic, runner]), output('rust')).compatible, false);
-	assert.equal(
-		compareResults(output('go', [diagnostic, runner]), output('rust', [runner, diagnostic])).compatible,
-		false,
-	);
+test('a repeated diagnostic counts once per occurrence', () => {
+	const result = compareResults(output('go', [goDiagnostic, goDiagnostic]), output('rust'));
+	assert.equal(result.compatible, false);
+	assert.deepEqual(result.onlyGo, [{ filepath: 'test.yml', line: 3, column: 4, kind: 'expression' }]);
+	assert.deepEqual(result.onlyRust, []);
 });
 
-test('exit codes and stderr must match independently of diagnostics', () => {
-	assert.equal(compareResults(output('go'), output('rust', [diagnostic], { exitCode: 0 })).compatible, false);
-	assert.equal(compareResults(output('go'), output('rust', [diagnostic], { stderr: 'warning' })).compatible, false);
-});
-
-test('invalid JSON, absent coverage and process failures cannot count as matches', () => {
+test('invalid JSON, a missing report envelope and process failures cannot count as matches', () => {
 	for (
 		const changes of [
 			{ stdout: '' },
 			{ stdout: '{}' },
-			{ stdout: JSON.stringify({ diagnostics: [diagnostic] }) },
+			{ stdout: JSON.stringify({ diagnostics: [rustDiagnostic] }) },
+			{ stdout: JSON.stringify({ complete: true, diagnostics: [{ rule: 'x', location: {} }] }) },
 			{ processError: 'spawn failed', exitCode: null },
 			{ signal: 'SIGTERM', exitCode: null },
 		]
 	) {
-		const result = output('rust', [diagnostic], changes);
+		const result = output('rust', undefined, changes);
 		assert.ok(result.outputError);
 		assert.equal(compareResults(output('go'), result).compatible, false);
 	}
+	assert.equal(output('go', undefined, { stdout: '{}' }).outputError, 'Expected a diagnostics array');
+	assert.deepEqual(compareResults(output('go', undefined, { stdout: '' }), output('rust')).reasons, [
+		'Go output error: Unexpected end of JSON input',
+	]);
 	const missing = runProcess(join(tmpdir(), 'actionlint-nonexistent-binary-for-test'), []);
 	assert.ok(missing.processError);
 	assert.equal(missing.exitCode, null);
-	const { filepath: _, ...incomplete } = diagnostic;
-	assert.ok(output('rust', [incomplete]).outputError);
+});
+
+test('unmatched kinds are tallied per side, most frequent first', () => {
+	const results = [
+		{ comparison: { onlyGo: [{ kind: 'a' }, { kind: 'b' }], onlyRust: [] } },
+		{ comparison: { onlyGo: [{ kind: 'b' }], onlyRust: [{ kind: 'c' }] } },
+	];
+	assert.deepEqual(kindTally(results, 'onlyGo'), [['b', 2], ['a', 1]]);
+	assert.deepEqual(kindTally(results, 'onlyRust'), [['c', 1]]);
 });
 
 test('corpus counts separate all files, YAML and workflow inputs including malformed/hidden files', () => {
@@ -93,13 +148,13 @@ test('corpus counts separate all files, YAML and workflow inputs including malfo
 			'config/ok.yml',
 			'projects/example/workflows/test.yml',
 			'projects/example/reusable/broken.yaml',
-			'find_project/.github/workflows/test.yaml',
+			'repositories/release.yml',
 			'realworld/dataset.zip',
 			'config/projects/ok/.github/workflows/test.yaml',
 			'err/.github/workflows/called-workflow.yml',
 		];
 		for (const file of files) {
-			const path = join(directory, 'testdata', file);
+			const path = join(directory, CORPUS_DIRECTORY, file);
 			mkdirSync(join(path, '..'), { recursive: true });
 			writeFileSync(path, 'not valid YAML: [');
 		}
@@ -109,6 +164,7 @@ test('corpus counts separate all files, YAML and workflow inputs including malfo
 		assert.equal(corpus.workflowFileCount, 8);
 		assert.equal(corpus.excludedYaml.length, 2);
 		assert.equal(corpus.archivesNotExpanded.length, 1);
+		assert.equal(discoverCorpus(join(directory, 'missing')).testdataFileCount, 0);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -125,11 +181,17 @@ test('strict mode fails all mismatches and output failures fail even without str
 
 test('custom Rust binaries cannot be falsely reported as rebuilt', () => {
 	assert.throws(() => parseOptions(['--rust-bin', 'stale-binary']), /requires --no-build/);
+	assert.throws(() => parseOptions(['--report']), /Missing value for --report/);
+	assert.throws(() => parseOptions(['--surprise']), /Unknown argument: --surprise/);
+	assert.deepEqual(parseOptions(['--help']), { help: true });
 	for (const args of [['--rust-bin', 'custom-binary', '--no-build'], ['--no-build', '--rust-bin', 'custom-binary']]) {
 		const options = parseOptions(args);
 		assert.equal(options.build, false);
 		assert.ok(options.rustBin.endsWith('custom-binary'));
 	}
+	const options = parseOptions(['--corpus', '--strict']);
+	assert.equal(options.corpus, true);
+	assert.equal(options.strict, true);
 });
 
 test('Cargo target directory is explicit even with inherited CARGO_TARGET_DIR', () => {
@@ -145,5 +207,87 @@ test('Cargo target directory is explicit even with inherited CARGO_TARGET_DIR', 
 	} finally {
 		if (before === undefined) delete process.env.CARGO_TARGET_DIR;
 		else process.env.CARGO_TARGET_DIR = before;
+	}
+});
+
+test('the Go build runs in the reference checkout through go -C', () => {
+	const options = parseOptions(['--reference', 'checkout']);
+	const [, args] = buildCommands(options).find(([command]) => command === 'go');
+	assert.deepEqual(args.slice(0, 3), ['build', '-C', options.reference]);
+});
+
+test('both implementations read the same input name, and check runs offline with the shellcheck rule disabled', () => {
+	const options = parseOptions(['--no-build', '--go-bin', 'go-actionlint', '--rust-bin', 'rust-actionlint']);
+	const plain = inputCommands(options, { configPath: null }, 'inputs/0/a.yml', 'inputs/0/actionlint.yaml');
+	assert.deepEqual(plain.go[1], [
+		'-format',
+		'{{json .}}',
+		'-shellcheck=',
+		'-pyflakes=',
+		'-stdin-filename',
+		'inputs/0/a.yml',
+		'-',
+	]);
+	assert.deepEqual(plain.rust[1], [
+		'check',
+		'--format',
+		'json',
+		'--offline',
+		'--cache-directory',
+		'cache',
+		'--config',
+		'inputs/0/actionlint.yaml',
+		'inputs/0/a.yml',
+	]);
+	const configured = inputCommands(options, { configPath: '/c.yml' }, 'inputs/1/a.yml', 'inputs/1/actionlint.yaml');
+	assert.deepEqual(configured.go[1].slice(-3), ['-config-file', '/c.yml', '-']);
+	assert.equal(rustConfiguration(null), 'lint:\n  rules:\n    disable: [shellcheck]\n');
+	assert.equal(
+		rustConfiguration('self-hosted-runner:\n  labels: [x]\n'),
+		'self-hosted-runner:\n  labels: [x]\nlint:\n  rules:\n    disable: [shellcheck]\n',
+	);
+});
+
+test('every input where actionlint check exits with neither 0 nor 1 is listed as a failure', () => {
+	const result = (id, exitCode, signal, stderr) => ({ id, rust: { exitCode, signal, stderr } });
+	assert.deepEqual(
+		checkFailures([
+			result('clean', 0, null, ''),
+			result('findings', 1, null, ''),
+			result('operational', 2, null, './: is a directory\n'),
+			result('panic', 101, null, "thread 'main' panicked\n"),
+			result('killed', null, 'SIGKILL', ''),
+		]),
+		[
+			{ id: 'operational', exitCode: 2, signal: null, stderr: './: is a directory' },
+			{ id: 'panic', exitCode: 101, signal: null, stderr: "thread 'main' panicked" },
+			{ id: 'killed', exitCode: null, signal: 'SIGKILL', stderr: '' },
+		],
+	);
+});
+
+test('actionlint check neither fails nor panics on any upstream corpus workflow', () => {
+	const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+	const options = parseOptions(['--no-build']);
+	const corpus = discoverCorpus(options.reference);
+	assert.ok(corpus.workflowFileCount > 300, `${corpus.workflowFileCount} corpus workflows found`);
+	const directory = mkdtempSync(join(tmpdir(), 'actionlint-corpus-check-'));
+	try {
+		const results = corpus.workflowFiles.map((path) => ({
+			id: path.slice(root.length + 1),
+			rust: runProcess(options.rustBin, [
+				'check',
+				'--offline',
+				'--no-config',
+				'--cache-directory',
+				join(directory, 'cache'),
+				'--format',
+				'json',
+				path,
+			], { cwd: directory }),
+		}));
+		assert.deepEqual(checkFailures(results), []);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
 	}
 });

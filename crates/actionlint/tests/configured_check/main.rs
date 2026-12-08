@@ -4,18 +4,29 @@ use std::time::Duration;
 
 use actionlint::diagnostic::Severity;
 use actionlint::{
-    CheckEnvironment, CheckError, CheckedProject, CommandLineSettings, ConfigurationChoice,
-    ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    NamedReferenceFreshness, NetworkAccess, PluginLimits, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, SettingOrigin, check_paths_with_configuration, effective_settings,
+    CONFIGURATION_VARIABLE, CheckEnvironment, CheckError, CheckedProject, CommandLineSettings,
+    ConfigurationChoice, ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginSupport, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, SettingOrigin, check_paths_with_configuration,
+    configuration_choice_with_variable, effective_settings, load_configuration,
 };
-use actionlint_host_interfaces::{GitError, GitRepository, GitWorkingTreeListing};
+use actionlint_host_interfaces::{
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+};
 
 struct OutsideGit;
 
 impl GitRepository for OutsideGit {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     }
 }
 
@@ -58,6 +69,7 @@ ignores:
 
 fn repository(configuration: &str) -> InMemoryFileSystem {
     InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
         .with_file("repo/.github/workflows/skipped.yml", SKIPPED_WORKFLOW)
         .with_file("repo/.github/actionlint.yaml", configuration)
@@ -80,7 +92,9 @@ fn environment<'host>(
         git: &OutsideGit,
         platform_cache_directory,
         remote_files,
-        plugin_limits: PluginLimits::default(),
+        plugins: PluginSupport::RunComponents {
+            limits: PluginLimits::default(),
+        },
     }
 }
 
@@ -183,7 +197,7 @@ fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
 
 #[test]
 fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores() {
-    let configuration = format!("{CONFIGURATION}local-actions:\n  ./a: ./b\n");
+    let configuration = format!("{CONFIGURATION}extends:\n  - base.yml\n");
     let checked = check(&repository(&configuration), &CommandLineSettings::default()).unwrap();
     assert!(
         !findings(&checked)
@@ -196,7 +210,7 @@ fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores
             .completeness
             .reasons_for_incompleteness(),
         [
-            "setting \"local-actions\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
+            "setting \"extends\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
         ]
     );
 }
@@ -258,6 +272,7 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
 #[test]
 fn configuration_files_that_cannot_be_loaded_stop_the_check() {
     let directory = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
         .with_file("repo/.github/actionlint.yaml/inside", "");
     assert!(matches!(
@@ -302,7 +317,9 @@ const NETWORK: &str = "network:\n  offline: true\n  cache-directory: .cache/acti
 
 #[test]
 fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
-    let file_system = InMemoryFileSystem::new().with_file("repo/.github/actionlint.yaml", NETWORK);
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/actionlint.yaml", NETWORK);
     let root = Path::new("repo");
     let from_file = effective_settings(
         &file_system,
@@ -387,7 +404,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         ]
     );
     let defaults = effective_settings(
-        &InMemoryFileSystem::new(),
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
         root,
         &CommandLineSettings::default(),
         Some(PathBuf::from("platform-cache")),
@@ -412,10 +429,12 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         Duration::from_secs(86_400)
     );
     assert!(defaults.file_selection().selects_every_file());
-    let online_file = InMemoryFileSystem::new().with_file(
-        "repo/.github/actionlint.yaml",
-        "network:\n  offline: false\n",
-    );
+    let online_file = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            "network:\n  offline: false\n",
+        );
     let online =
         effective_settings(&online_file, root, &CommandLineSettings::default(), None).unwrap();
     assert_eq!(online.network_access.value, NetworkAccess::Online);
@@ -480,7 +499,7 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
 
 #[test]
 fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_when_excluded() {
-    let file_system = InMemoryFileSystem::new()
+    let file_system = InMemoryFileSystem::new().with_file(".git/HEAD", "")
         .with_file(".github/actionlint.yaml", "files:\n  excludes: [\"**\"]\nlint:\n  rules:\n    correctness:\n      shell-name: warn\n")
         .with_file("skipped.yml", SKIPPED_WORKFLOW);
     let checked = check_paths_with_configuration(
@@ -497,5 +516,286 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
             "unknown-shell-name",
             Severity::Warning
         )]
+    );
+}
+
+fn runner_findings(configuration: &str, runs_on: &str) -> Vec<Finding> {
+    let workflow = format!(
+        "on: push\npermissions: {{}}\njobs:\n  build:\n    runs-on: {runs_on}\n    steps:\n      - run: echo\n"
+    );
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", &workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    findings(&check(&file_system, &CommandLineSettings::default()).unwrap())
+}
+
+// Ported from TestUnavailableRunnerLabelsDoNotBecomeAnEmptyAllowlist in upstream/actionlint internal/checking/repository_facts_test.go:139.
+#[test]
+fn repository_runners_declare_the_labels_beyond_the_hosted_ones() {
+    let unknown = finding(CI, "runner-label", "unknown-runner-label", Severity::Error);
+    for (configuration, runs_on, expected) in [
+        ("{}", "private-pool", vec![]),
+        ("repository: {runners: null}", "private-pool", vec![]),
+        (
+            "repository: {runners: []}",
+            "private-pool",
+            vec![unknown.clone()],
+        ),
+        (
+            "repository: {runners: [private-pool]}",
+            "private-pool",
+            vec![],
+        ),
+        (
+            "repository: {runners: []}",
+            "[self-hosted, Linux, ARM64, ubuntu-latest]",
+            vec![],
+        ),
+        (
+            "repository: {runners: ['gpu-*']}",
+            "[self-hosted, gpu-a100]",
+            vec![],
+        ),
+        (
+            "repository: {runners: ['gpu-*']}",
+            "[self-hosted, cpu-a100]",
+            vec![unknown.clone()],
+        ),
+        ("repository: {runners: []}", "${{ vars.RUNNER }}", vec![]),
+        (
+            "repository: {runners: []}",
+            "{group: runners, labels: [private-pool]}",
+            vec![unknown.clone()],
+        ),
+    ] {
+        assert_eq!(
+            runner_findings(configuration, runs_on),
+            expected,
+            "{configuration} {runs_on}"
+        );
+    }
+    let file_system = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: private-pool\n    steps:\n      - run: echo\n",
+        )
+        .with_file("repo/.github/actionlint.yaml", "repository: {runners: []}\n");
+    assert_eq!(
+        messages(&check(&file_system, &CommandLineSettings::default()).unwrap()),
+        [
+            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it; fix the label, or add it to repository.runners"
+        ]
+    );
+}
+
+#[test]
+fn invalid_repository_settings_are_configuration_errors() {
+    let file_system = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: gpu-1\n    steps:\n      - run: echo\n",
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            "repository:\n  runners: ['gpu-[', 'gpu-?']\n  mystery: 1\n  secrets: [TOKEN]\n",
+        );
+    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    assert_eq!(
+        findings(&checked),
+        [
+            finding(
+                CONFIGURATION_FILE,
+                "configuration",
+                "invalid-configuration-value",
+                Severity::Error
+            ),
+            finding(
+                CONFIGURATION_FILE,
+                "configuration",
+                "unknown-configuration-key",
+                Severity::Error
+            ),
+        ]
+    );
+    assert_eq!(
+        messages(&checked),
+        [
+            "setting \"repository.runners[0]\" holds the invalid runner label pattern \"gpu-[\": a character class opened with [ has no closing ]",
+            "setting \"repository.mystery\" is not a configuration setting",
+        ]
+    );
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "setting \"repository.secrets\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
+        ]
+    );
+}
+
+const MAPPED_WORKFLOW: &str = "on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./unmapped-missing
+      - uses: ./mapped-missing
+      - uses: ./generated
+        with:
+          undeclared: value
+";
+
+// The mapping form follows upstream/actionlint docs/config.md:559.
+#[test]
+fn local_actions_map_generated_action_directories_to_their_source() {
+    let file_system = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", MAPPED_WORKFLOW)
+        .with_file(
+            "repo/actions/source/action.yml",
+            "name: source\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            "local-actions:\n  ./generated/: $/actions/./source\n  ./mapped-missing: ./nowhere\n",
+        );
+    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    let ci_findings: Vec<Finding> = findings(&checked)
+        .into_iter()
+        .filter(|(file, _, _, _)| file == CI)
+        .collect();
+    assert_eq!(
+        ci_findings,
+        [
+            finding(
+                CI,
+                "missing-local-action",
+                "local-action-not-found",
+                Severity::Error
+            ),
+            finding(
+                CI,
+                "missing-local-action",
+                "local-action-not-found",
+                Severity::Error
+            ),
+            finding(
+                CI,
+                "unknown-input",
+                "input-not-declared-by-action",
+                Severity::Warning
+            ),
+        ]
+    );
+    let messages = messages(&checked);
+    assert!(
+        messages.contains(&"local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository; map it to the checked-in directory that holds the action.yml".to_owned()),
+        "{messages:?}"
+    );
+    assert_eq!(
+        checked[0].project.local_action_source("generated"),
+        Some("actions/source")
+    );
+}
+
+#[test]
+fn invalid_local_action_directories_are_configuration_errors() {
+    let file_system = InMemoryFileSystem::new().with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            "local-actions:\n  generated: ./source\n  ./up: ./a/../../b\n  ./x: './${{ inputs.dir }}'\n  ./same: ./a\n  $/same: ./b\n  ./number: 1\n",
+        );
+    let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
+    let configuration_messages: Vec<String> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "configuration")
+        .map(|diagnostic| diagnostic.message().to_owned())
+        .collect();
+    assert_eq!(
+        configuration_messages,
+        [
+            "setting \"local-actions.generated\" names the action directory \"generated\", and it must start with ./ or $/",
+            "setting \"local-actions../up\" names the action directory \"./a/../../b\", and it leads outside the repository",
+            "setting \"local-actions../x\" names the action directory \"./${{ inputs.dir }}\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
+            "setting \"local-actions.$/same\" maps the action directory \"./same\" a second time; keep one mapping",
+            "setting \"local-actions../number\" is a number, and it must be a string",
+        ]
+    );
+}
+
+// The repository root rule follows upstream/actionlint docs/config.md:26.
+#[test]
+fn the_configuration_file_comes_from_the_nearest_directory_with_a_git_entry() {
+    let configuration_name = |file_system: &InMemoryFileSystem, start: &str| {
+        load_configuration(
+            file_system,
+            Path::new(start),
+            &ConfigurationChoice::DiscoverInProjectRoot,
+        )
+        .unwrap()
+        .map(|loaded| loaded.source.name().to_owned())
+    };
+    let nested = InMemoryFileSystem::new()
+        .with_file("outer/.git/HEAD", "")
+        .with_file("outer/.github/actionlint.yaml", "{}\n")
+        .with_file("outer/inner/.git", "gitdir: ../.git/worktrees/inner\n")
+        .with_file("outer/inner/.github/actionlint.toml", "")
+        .with_file("outer/inner/deep/.github/actionlint.yaml", "{}\n")
+        .with_file("outer/plain/.github/actionlint.yaml", "{}\n");
+    assert_eq!(
+        configuration_name(&nested, "outer/inner/deep"),
+        Some("outer/inner/.github/actionlint.toml".to_owned())
+    );
+    assert_eq!(
+        configuration_name(&nested, "outer/plain"),
+        Some("outer/.github/actionlint.yaml".to_owned())
+    );
+    assert_eq!(
+        configuration_name(&nested, "outer"),
+        Some("outer/.github/actionlint.yaml".to_owned())
+    );
+    let outside = InMemoryFileSystem::new().with_file("loose/.github/actionlint.yaml", "{}\n");
+    assert_eq!(configuration_name(&outside, "loose"), None);
+}
+
+// ACTIONLINT_CONFIG acts like --config only without a flag, following upstream/actionlint docs/config.md:19.
+#[test]
+fn the_configuration_variable_replaces_discovery_only() {
+    assert_eq!(CONFIGURATION_VARIABLE, "ACTIONLINT_CONFIG");
+    assert_eq!(
+        configuration_choice_with_variable(
+            ConfigurationChoice::DiscoverInProjectRoot,
+            Some("ci/actionlint.toml")
+        ),
+        ConfigurationChoice::UseFile(PathBuf::from("ci/actionlint.toml"))
+    );
+    assert_eq!(
+        configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, Some("")),
+        ConfigurationChoice::DiscoverInProjectRoot
+    );
+    assert_eq!(
+        configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, None),
+        ConfigurationChoice::DiscoverInProjectRoot
+    );
+    assert_eq!(
+        configuration_choice_with_variable(
+            ConfigurationChoice::UseFile(PathBuf::from("flag.toml")),
+            Some("ci/actionlint.toml")
+        ),
+        ConfigurationChoice::UseFile(PathBuf::from("flag.toml"))
+    );
+    assert_eq!(
+        configuration_choice_with_variable(
+            ConfigurationChoice::NoConfiguration,
+            Some("ci/actionlint.toml")
+        ),
+        ConfigurationChoice::NoConfiguration
     );
 }

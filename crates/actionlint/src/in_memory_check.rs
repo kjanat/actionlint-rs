@@ -1,0 +1,141 @@
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use actionlint_host_interfaces::{
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
+    RemoteRepositoryFiles,
+};
+use actionlint_reference_resolution::RemoteFileCachePolicy;
+
+use crate::check::{CheckError, CheckedProject, PluginSupport};
+use crate::configured_check::{
+    CheckEnvironment, CommandLineSettings, ConfigurationChoice, check_paths_with_configuration,
+};
+
+const IN_MEMORY_CACHE_DIRECTORY: &str = "in-memory-cache";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InMemoryFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InMemoryFilePathProblem {
+    Empty,
+    StartsAtTheFileSystemRoot,
+    HasAnEmptySegment,
+    HasADotSegment,
+    HasABackslash,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InMemoryCheckError {
+    InvalidFilePath {
+        path: String,
+        problem: InMemoryFilePathProblem,
+    },
+    DuplicateFilePath(String),
+    Check(CheckError),
+}
+
+impl fmt::Display for InMemoryCheckError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidFilePath { path, problem } => {
+                let problem = match problem {
+                    InMemoryFilePathProblem::Empty => "the path is empty",
+                    InMemoryFilePathProblem::StartsAtTheFileSystemRoot => {
+                        "the path starts with \"/\"; give a path relative to the repository root"
+                    }
+                    InMemoryFilePathProblem::HasAnEmptySegment => "the path holds an empty segment",
+                    InMemoryFilePathProblem::HasADotSegment => {
+                        "the path holds a \".\" or \"..\" segment"
+                    }
+                    InMemoryFilePathProblem::HasABackslash => {
+                        "the path holds \"\\\"; separate segments with \"/\""
+                    }
+                };
+                write!(formatter, "file path {path:?} is invalid: {problem}")
+            }
+            Self::DuplicateFilePath(path) => write!(formatter, "file path {path:?} is given twice"),
+            Self::Check(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl Error for InMemoryCheckError {}
+
+struct NoGitRepository;
+
+impl GitRepository for NoGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+fn path_problem(path: &str) -> Option<InMemoryFilePathProblem> {
+    if path.is_empty() {
+        Some(InMemoryFilePathProblem::Empty)
+    } else if path.starts_with('/') {
+        Some(InMemoryFilePathProblem::StartsAtTheFileSystemRoot)
+    } else if path.contains('\\') {
+        Some(InMemoryFilePathProblem::HasABackslash)
+    } else if path.split('/').any(str::is_empty) {
+        Some(InMemoryFilePathProblem::HasAnEmptySegment)
+    } else {
+        path.split('/')
+            .any(|segment| segment == "." || segment == "..")
+            .then_some(InMemoryFilePathProblem::HasADotSegment)
+    }
+}
+
+pub fn check_in_memory_files(
+    files: &[InMemoryFile],
+    configuration: Option<&InMemoryFile>,
+    remote_files: &dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles>,
+) -> Result<Vec<CheckedProject>, InMemoryCheckError> {
+    let mut seen = BTreeSet::new();
+    let mut file_system = InMemoryFileSystem::new();
+    for file in files.iter().chain(configuration) {
+        if let Some(problem) = path_problem(&file.path) {
+            return Err(InMemoryCheckError::InvalidFilePath {
+                path: file.path.clone(),
+                problem,
+            });
+        }
+        if !seen.insert(file.path.as_str()) {
+            return Err(InMemoryCheckError::DuplicateFilePath(file.path.clone()));
+        }
+        file_system = file_system.with_file(&file.path, file.text.clone());
+    }
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let environment = CheckEnvironment {
+        file_system: &file_system,
+        git: &NoGitRepository,
+        platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
+        remote_files,
+        plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+    };
+    let command_line = CommandLineSettings {
+        configuration: match configuration {
+            Some(file) => ConfigurationChoice::UseFile(PathBuf::from(&file.path)),
+            None => ConfigurationChoice::NoConfiguration,
+        },
+        ..CommandLineSettings::default()
+    };
+    check_paths_with_configuration(&environment, &[], &command_line)
+        .map_err(InMemoryCheckError::Check)
+}

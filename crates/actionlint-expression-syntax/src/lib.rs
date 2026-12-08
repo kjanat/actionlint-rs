@@ -1,4 +1,3 @@
-mod first_slice_compatibility;
 mod lexer;
 mod parser;
 mod syntax_errors;
@@ -6,8 +5,6 @@ mod syntax_tree;
 mod template_scanner;
 mod tokens;
 
-#[cfg(test)]
-mod first_slice_compatibility_tests;
 #[cfg(test)]
 mod lexer_tests;
 #[cfg(test)]
@@ -17,11 +14,10 @@ mod syntax_tree_tests;
 #[cfg(test)]
 mod template_scanner_tests;
 
-pub use first_slice_compatibility::{
-    COVERAGE, ExprDiagnostic, UNSUPPORTED, check_expression, expression_end,
-};
 pub use lexer::{LexedExpression, lex_expression};
-pub use parser::{ParsedExpression, parse_expression};
+pub use parser::{
+    ParsedExpression, parse_expression, parse_expression_terminated_by_closing_braces,
+};
 pub use syntax_errors::{
     ExpectedCharacters, PARSER_NESTING_DEPTH_LIMIT, RUNNER_EXPRESSION_DEPTH_LIMIT, SyntaxError,
     SyntaxErrorKind, UnexpectedInput,

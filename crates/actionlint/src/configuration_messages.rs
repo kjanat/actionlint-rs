@@ -1,5 +1,34 @@
-use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_message};
-use actionlint_configuration::{ConfigurationProblemKind, ExpectedValue, UnsupportedSettingReason};
+use actionlint_builtin_rules::{
+    RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_message,
+};
+use actionlint_configuration::{
+    ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
+};
+
+fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
+    match problem {
+        RunnerLabelPatternProblem::TrailingBackslash => {
+            "it ends in a backslash that escapes nothing"
+        }
+        RunnerLabelPatternProblem::UnterminatedCharacterClass => {
+            "a character class opened with [ has no closing ]"
+        }
+        RunnerLabelPatternProblem::EmptyCharacterClass => "a character class lists no character",
+        RunnerLabelPatternProblem::MalformedCharacterRange => {
+            "a character class holds an unescaped - or ] outside a range of two characters"
+        }
+    }
+}
+
+fn local_action_directory_defect(defect: LocalActionDirectoryDefect) -> &'static str {
+    match defect {
+        LocalActionDirectoryDefect::MissingPrefix => "it must start with ./ or $/",
+        LocalActionDirectoryDefect::NotLiteral => {
+            "it must be a literal repository path without a backslash, a colon, a control character or ${{"
+        }
+        LocalActionDirectoryDefect::EscapesRepository => "it leads outside the repository",
+    }
+}
 
 fn expected_description(expected: ExpectedValue) -> &'static str {
     match expected {
@@ -114,6 +143,25 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
             ),
             None => format!("setting \"{path}\" names the unknown rule \"{name}\""),
         },
+        ConfigurationProblemKind::InvalidRunnerLabelPattern {
+            path,
+            pattern,
+            problem,
+        } => format!(
+            "setting \"{path}\" holds the invalid runner label pattern \"{pattern}\": {}",
+            runner_label_pattern_problem(*problem)
+        ),
+        ConfigurationProblemKind::InvalidLocalActionDirectory {
+            path,
+            directory,
+            defect,
+        } => format!(
+            "setting \"{path}\" names the action directory \"{directory}\", and {}",
+            local_action_directory_defect(*defect)
+        ),
+        ConfigurationProblemKind::DuplicateLocalActionDirectory { path, directory } => format!(
+            "setting \"{path}\" maps the action directory \"./{directory}\" a second time; keep one mapping"
+        ),
         ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"

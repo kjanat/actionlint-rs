@@ -1,9 +1,10 @@
 use actionlint::configuration::{
-    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, SettingPath,
-    UnsupportedSettingReason, parse_configuration_file,
+    ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
+    SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
 use actionlint::configuration_problem_message;
 use actionlint::source_text::{SourceId, SourceText};
+use actionlint_builtin_rules::RunnerLabelPatternProblem;
 
 fn path(text: &str) -> SettingPath {
     text.split('.')
@@ -203,6 +204,69 @@ fn every_configuration_problem_has_a_message() {
                 code: "nope".to_owned(),
             },
             "setting \"ignores\" names code \"nope\", which rule \"job-id\" does not declare",
+        ),
+        (
+            ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                path: path("repository.runners"),
+                pattern: "a\\".to_owned(),
+                problem: RunnerLabelPatternProblem::TrailingBackslash,
+            },
+            "setting \"repository.runners\" holds the invalid runner label pattern \"a\\\": it ends in a backslash that escapes nothing",
+        ),
+        (
+            ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                path: path("repository.runners"),
+                pattern: "[a".to_owned(),
+                problem: RunnerLabelPatternProblem::UnterminatedCharacterClass,
+            },
+            "setting \"repository.runners\" holds the invalid runner label pattern \"[a\": a character class opened with [ has no closing ]",
+        ),
+        (
+            ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                path: path("repository.runners"),
+                pattern: "[]".to_owned(),
+                problem: RunnerLabelPatternProblem::EmptyCharacterClass,
+            },
+            "setting \"repository.runners\" holds the invalid runner label pattern \"[]\": a character class lists no character",
+        ),
+        (
+            ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                path: path("repository.runners"),
+                pattern: "[a-]".to_owned(),
+                problem: RunnerLabelPatternProblem::MalformedCharacterRange,
+            },
+            "setting \"repository.runners\" holds the invalid runner label pattern \"[a-]\": a character class holds an unescaped - or ] outside a range of two characters",
+        ),
+        (
+            ConfigurationProblemKind::InvalidLocalActionDirectory {
+                path: path("local-actions"),
+                directory: "a".to_owned(),
+                defect: LocalActionDirectoryDefect::MissingPrefix,
+            },
+            "setting \"local-actions\" names the action directory \"a\", and it must start with ./ or $/",
+        ),
+        (
+            ConfigurationProblemKind::InvalidLocalActionDirectory {
+                path: path("local-actions"),
+                directory: "./a:b".to_owned(),
+                defect: LocalActionDirectoryDefect::NotLiteral,
+            },
+            "setting \"local-actions\" names the action directory \"./a:b\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
+        ),
+        (
+            ConfigurationProblemKind::InvalidLocalActionDirectory {
+                path: path("local-actions"),
+                directory: "./..".to_owned(),
+                defect: LocalActionDirectoryDefect::EscapesRepository,
+            },
+            "setting \"local-actions\" names the action directory \"./..\", and it leads outside the repository",
+        ),
+        (
+            ConfigurationProblemKind::DuplicateLocalActionDirectory {
+                path: path("local-actions"),
+                directory: "a".to_owned(),
+            },
+            "setting \"local-actions\" maps the action directory \"./a\" a second time; keep one mapping",
         ),
     ];
     for (kind, message) in cases {

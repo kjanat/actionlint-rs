@@ -1,0 +1,7 @@
+name: Setup
+description: Set up the tools
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash

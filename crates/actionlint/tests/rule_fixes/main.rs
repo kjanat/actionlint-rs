@@ -4,16 +4,26 @@ use actionlint::diagnostic::FixApplicability;
 use actionlint::fix_application::{FixSelection, SourceEditability, apply_text_edits, plan_fixes};
 use actionlint::{
     CheckEnvironment, CheckedProject, CommandLineSettings, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, PluginLimits, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    check_paths_with_configuration,
+    InMemoryRemoteRepositoryFiles, PluginLimits, PluginSupport, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, check_paths_with_configuration,
 };
-use actionlint_host_interfaces::{GitError, GitRepository, GitWorkingTreeListing};
+use actionlint_host_interfaces::{
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+};
 
 struct OutsideGit;
 
 impl GitRepository for OutsideGit {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     }
 }
 
@@ -29,6 +39,7 @@ const CONFIGURATION: &str = "lint:\n  rules:\n    suspicious:\n      join-litera
 fn check(path: &str, text: &str) -> CheckedProject {
     let file_system = InMemoryFileSystem::new()
         .with_file(&format!("repo/{path}"), text)
+        .with_file("repo/.git/HEAD", "")
         .with_file("repo/.github/actionlint.yaml", CONFIGURATION);
     let mut checked = check_paths_with_configuration(
         &CheckEnvironment {
@@ -36,7 +47,9 @@ fn check(path: &str, text: &str) -> CheckedProject {
             git: &OutsideGit,
             platform_cache_directory: Some(PathBuf::from("cache")),
             remote_files: &no_remote_files,
-            plugin_limits: PluginLimits::default(),
+            plugins: PluginSupport::RunComponents {
+                limits: PluginLimits::default(),
+            },
         },
         &[PathBuf::from("repo")],
         &CommandLineSettings::default(),

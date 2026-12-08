@@ -78,9 +78,17 @@ impl FileSystem for InMemoryFileSystem {
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        self.files
-            .get(&normalized(path))
-            .cloned()
-            .ok_or_else(|| not_found(path))
+        let normalized_path = normalized(path);
+        if let Some(text) = self.files.get(&normalized_path) {
+            return Ok(text.clone());
+        }
+        if self.children_of(&normalized_path).is_empty() {
+            Err(not_found(path))
+        } else {
+            Err(FileSystemError::new(
+                path,
+                FileSystemFailure::Io(io::ErrorKind::IsADirectory),
+            ))
+        }
     }
 }

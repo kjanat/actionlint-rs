@@ -10,8 +10,12 @@ publish.workspace    = true
 [package.metadata.actionlint]
 layer = 2
 
+[features]
+default    = ["shellcheck"]
+shellcheck = ["dep:rshellcheck-core"]
+
 [dependencies]
 actionlint-expression-semantics.workspace        = true
 actionlint-expression-syntax.workspace           = true
 actionlint-github-runner-compatibility.workspace = true
-rshellcheck-core.workspace                       = true
+rshellcheck-core                                 = { workspace = true, optional = true }

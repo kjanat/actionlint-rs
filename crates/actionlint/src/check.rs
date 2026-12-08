@@ -2,28 +2,40 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use actionlint_analysis_engine::{AnalysisReport, analyze, sort_diagnostics};
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_analysis_engine::sort_diagnostics;
+use actionlint_analysis_engine::{AnalysisReport, analyze};
 
 use crate::configured_check::ConfigurationLoadError;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{Completeness, InvalidIdentifier, Severity};
 use actionlint_host_interfaces::{
-    FileSystem, FileSystemEntryKind, GitHubRawFiles, GitRepository, NativeHttpClient,
-    RemoteRepositoryFiles, SystemClock, github_token_from_environment,
+    FileSystem, FileSystemEntryKind, GitRepository, RemoteRepositoryFiles,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_host_interfaces::{
+    GitHubRawFiles, NativeHttpClient, SystemClock, github_token_from_environment,
+};
+#[cfg(not(target_arch = "wasm32"))]
 use actionlint_plugin_host::{
-    LoadedPlugin, PluginComponent, PluginFailure, PluginHost, PluginHostError, PluginLimits,
-    PluginLoadError, run_plugins,
+    LoadedPlugin, PluginComponent, PluginHost, PluginHostError, PluginLoadError, run_plugins,
 };
-use actionlint_plugin_registry::{PluginReference, PluginResolutionError, resolve_plugin};
+#[cfg(not(target_arch = "wasm32"))]
+pub use actionlint_plugin_host::{PluginFailure, PluginLimits};
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_plugin_registry::resolve_plugin;
+use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, discover_directory, discover_files,
+    inspect_action_execution_files,
 };
 use actionlint_project_model::Project;
+#[cfg(not(target_arch = "wasm32"))]
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
-    RemoteFileCachePolicy, ResolutionError, resolve_references,
+    RemoteFileCachePolicy,
 };
+use actionlint_reference_resolution::{ResolutionError, resolve_references_in_discovered_project};
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
 use actionlint_suppression_policy::{
@@ -35,7 +47,21 @@ pub struct CheckedProject {
     pub project: Project,
     pub analysis: AnalysisReport,
     pub plugin_failures: Vec<PluginFailure>,
+    pub unavailable_plugins: Vec<PluginReference>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginSupport {
+    #[cfg(not(target_arch = "wasm32"))]
+    RunComponents {
+        limits: PluginLimits,
+    },
+    ReportConfiguredPluginsAsUnavailable,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginFailure {}
 
 impl CheckedProject {
     pub fn view(&self) -> ProjectAnalysis<'_> {
@@ -52,8 +78,10 @@ pub enum CheckError {
     InvalidPolicyIdentifier(InvalidIdentifier),
     Discovery(DiscoveryError),
     Resolution(ResolutionError),
+    #[cfg(not(target_arch = "wasm32"))]
     PluginRuntime(PluginHostError),
     PluginResolution(PluginResolutionError),
+    #[cfg(not(target_arch = "wasm32"))]
     PluginLoad(PluginLoadError),
     Configuration(ConfigurationLoadError),
     NoCacheDirectory,
@@ -70,8 +98,10 @@ impl fmt::Display for CheckError {
             }
             Self::Discovery(error) => error.fmt(formatter),
             Self::Resolution(error) => error.fmt(formatter),
+            #[cfg(not(target_arch = "wasm32"))]
             Self::PluginRuntime(error) => error.fmt(formatter),
             Self::PluginResolution(error) => error.fmt(formatter),
+            #[cfg(not(target_arch = "wasm32"))]
             Self::PluginLoad(error) => error.fmt(formatter),
             Self::Configuration(error) => error.fmt(formatter),
             Self::NoCacheDirectory => formatter.write_str(
@@ -85,9 +115,11 @@ impl Error for CheckError {}
 
 const CURRENT_DIRECTORY: &str = ".";
 
+#[cfg(not(target_arch = "wasm32"))]
 pub type GitHubRemoteFiles =
     CachedRemoteRepositoryFiles<GitHubRawFiles<NativeHttpClient>, SystemClock>;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn github_remote_files(
     network_access: NetworkAccess,
     cache_directory: &Path,
@@ -103,6 +135,7 @@ pub fn github_remote_files(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn github_remote_files_with_policy(
     policy: RemoteFileCachePolicy,
     cache_directory: &Path,
@@ -119,16 +152,88 @@ pub fn github_remote_files_with_policy(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct CheckPlugins {
     host: Option<PluginHost>,
     loaded: Vec<LoadedPlugin>,
+    unavailable: Vec<PluginReference>,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub struct CheckPlugins {
+    unavailable: Vec<PluginReference>,
+}
+
+#[cfg(target_arch = "wasm32")]
 impl CheckPlugins {
     pub fn none() -> Self {
         Self {
+            unavailable: Vec::new(),
+        }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn declarations(&self) -> Vec<RuleDeclaration> {
+        Vec::new()
+    }
+
+    pub fn unavailable(references: &[PluginReference]) -> Self {
+        Self {
+            unavailable: references.to_vec(),
+        }
+    }
+
+    pub fn unavailable_references(&self) -> &[PluginReference] {
+        &self.unavailable
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn run_check_plugins(
+    _plugins: &CheckPlugins,
+    _project: &Project,
+    _analysis: &mut AnalysisReport,
+) -> Vec<PluginFailure> {
+    Vec::new()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_check_plugins(
+    plugins: &CheckPlugins,
+    project: &Project,
+    analysis: &mut AnalysisReport,
+) -> Vec<PluginFailure> {
+    let Some(host) = &plugins.host else {
+        return Vec::new();
+    };
+    let plugin_run = run_plugins(host, &plugins.loaded, project);
+    analysis.diagnostics.extend(plugin_run.diagnostics);
+    sort_diagnostics(&mut analysis.diagnostics);
+    analysis.completeness = plugin_run
+        .failures
+        .iter()
+        .map(|failure| Completeness::incomplete(failure.to_string()))
+        .fold(
+            std::mem::take(&mut analysis.completeness),
+            Completeness::combined_with,
+        );
+    plugin_run.failures
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl CheckPlugins {
+    pub fn none() -> Self {
+        Self::unavailable(&[])
+    }
+
+    pub fn unavailable(references: &[PluginReference]) -> Self {
+        Self {
             host: None,
             loaded: Vec::new(),
+            unavailable: references.to_vec(),
         }
     }
 
@@ -145,8 +250,13 @@ impl CheckPlugins {
             .flat_map(LoadedPlugin::declarations)
             .collect()
     }
+
+    pub fn unavailable_references(&self) -> &[PluginReference] {
+        &self.unavailable
+    }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_plugins(
     references: &[PluginReference],
     cache_directory: &Path,
@@ -178,6 +288,7 @@ pub fn load_plugins(
     Ok(CheckPlugins {
         host: Some(host),
         loaded,
+        unavailable: Vec::new(),
     })
 }
 
@@ -234,8 +345,11 @@ pub fn check_paths_with_plugins(
         .map(|project| {
             analyze_discovered_project(
                 project,
-                file_system,
-                remote,
+                ProjectHosts {
+                    file_system,
+                    git,
+                    remote,
+                },
                 AnalysisSettings {
                     rules: &rules,
                     declarations: &declarations,
@@ -256,10 +370,15 @@ pub(crate) struct AnalysisSettings<'settings> {
     pub(crate) configuration_completeness: Completeness,
 }
 
+pub(crate) struct ProjectHosts<'host> {
+    pub(crate) file_system: &'host dyn FileSystem,
+    pub(crate) git: &'host dyn GitRepository,
+    pub(crate) remote: &'host dyn RemoteRepositoryFiles,
+}
+
 pub(crate) fn analyze_discovered_project(
     project: DiscoveredProject,
-    file_system: &dyn FileSystem,
-    remote: &dyn RemoteRepositoryFiles,
+    hosts: ProjectHosts<'_>,
     settings: AnalysisSettings<'_>,
 ) -> Result<CheckedProject, CheckError> {
     let AnalysisSettings {
@@ -269,28 +388,20 @@ pub(crate) fn analyze_discovered_project(
         plugins,
         configuration_completeness,
     } = settings;
-    let project =
-        resolve_references(project, file_system, remote).map_err(CheckError::Resolution)?;
+    let mut project =
+        resolve_references_in_discovered_project(project, hosts.file_system, hosts.remote)
+            .map_err(CheckError::Resolution)?;
+    inspect_action_execution_files(&mut project, hosts.file_system, hosts.git);
+    let project = project.into_builder().build();
     let mut analysis = analyze(&project, rules);
-    let mut plugin_failures = Vec::new();
-    if let Some(host) = &plugins.host {
-        let plugin_run = run_plugins(host, &plugins.loaded, &project);
-        analysis.diagnostics.extend(plugin_run.diagnostics);
-        sort_diagnostics(&mut analysis.diagnostics);
-        analysis.completeness = plugin_run
-            .failures
-            .iter()
-            .map(|failure| Completeness::incomplete(failure.to_string()))
-            .fold(
-                std::mem::take(&mut analysis.completeness),
-                Completeness::combined_with,
-            );
-        plugin_failures = plugin_run.failures;
-    }
+    let plugin_failures = run_check_plugins(plugins, &project, &mut analysis);
+    let unavailable_plugins = plugins.unavailable_references().to_vec();
     analysis.completeness =
         std::mem::take(&mut analysis.completeness).combined_with(configuration_completeness);
     let policy = SuppressionPolicy {
-        unused_configured_ignores: if analysis.completeness.is_complete() {
+        unused_configured_ignores: if analysis.completeness.is_complete()
+            && unavailable_plugins.is_empty()
+        {
             UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores
         } else {
             UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete
@@ -309,6 +420,7 @@ pub(crate) fn analyze_discovered_project(
         project,
         analysis,
         plugin_failures,
+        unavailable_plugins,
     })
 }
 

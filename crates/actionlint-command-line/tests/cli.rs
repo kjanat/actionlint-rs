@@ -111,7 +111,7 @@ fn check_lints_this_repository_offline_through_discovery_resolution_and_analysis
     }
     assert_eq!(
         text(&output.stderr),
-        "Checked 4 files: 0 errors, 0 warnings, 0 information\n"
+        "Checked 5 files: 0 errors, 0 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(0));
     let output = offline_check_in(&repository_root(), &["--format", "json"]);
@@ -228,83 +228,7 @@ fn version_prints_the_package_version() {
 }
 
 #[test]
-fn first_slice_stdin_preserves_filename_and_returns_findings_with_partial_coverage() {
-    let output = invoke(
-        &[
-            "first-slice-lint-text",
-            "--format",
-            "json",
-            "--stdin-filename",
-            "工作 flow.yaml",
-            "-",
-        ],
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ imaginary.ref }}\n",
-    );
-    assert_eq!(output.status.code(), Some(1));
-    assert!(output.stderr.is_empty());
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(value["coverage"]["complete"], false);
-    assert_eq!(value["diagnostics"][0]["filepath"], "工作 flow.yaml");
-    assert_eq!(value["diagnostics"][0]["kind"], "expression");
-}
-
-#[test]
-fn first_slice_unknown_configuration_option_is_an_operational_error() {
-    let output = invoke(
-        &["first-slice-lint-text", "--config-file", "config.yaml", "-"],
-        "",
-    );
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    assert!(
-        text(&output.stderr).contains("config-file"),
-        "{}",
-        text(&output.stderr)
-    );
-}
-
-#[test]
-fn first_slice_clean_file_and_malformed_stdin_have_distinct_exit_statuses() {
-    let clean = repository_root().join("tests/fixtures/clean.yml");
-    let output = invoke(&["first-slice-lint-text", clean.to_str().unwrap()], "");
-    assert_eq!(output.status.code(), Some(0));
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(value["diagnostics"], serde_json::json!([]));
-    let output = invoke(&["first-slice-lint-text", "-"], "jobs: [");
-    assert_eq!(output.status.code(), Some(1));
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(!value["diagnostics"].as_array().unwrap().is_empty());
-    assert_eq!(value["diagnostics"][0]["filepath"], "workflow.yaml");
-}
-
-#[test]
-fn first_slice_input_failures_are_operational_errors() {
-    let output = invoke(
-        &[
-            "first-slice-lint-text",
-            "--stdin-filename",
-            "name.yml",
-            "clean-repository/.github/workflows/ci.yml",
-        ],
-        "",
-    );
-    assert_eq!(output.status.code(), Some(2));
-    assert_eq!(
-        text(&output.stderr),
-        "--stdin-filename only applies to standard input (-)\n"
-    );
-    let output = invoke(&["first-slice-lint-text", "missing.yml"], "");
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    assert!(
-        text(&output.stderr).starts_with("missing.yml: "),
-        "{}",
-        text(&output.stderr)
-    );
-}
-
-#[test]
-fn the_first_slice_command_is_hidden_from_help() {
+fn help_prints_the_usage_of_the_default_command() {
     let output = invoke(&["--help"], "");
     assert_eq!(output.status.code(), Some(0));
     assert!(
@@ -312,7 +236,129 @@ fn the_first_slice_command_is_hidden_from_help() {
         "{}",
         text(&output.stdout)
     );
-    assert!(!text(&output.stdout).contains("first-slice-lint-text"));
+}
+
+fn framed(messages: &[&str]) -> String {
+    messages
+        .iter()
+        .map(|message| format!("Content-Length: {}\r\n\r\n{message}", message.len()))
+        .collect()
+}
+
+const INITIALIZE_REQUEST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"capabilities":{}}}"#;
+const INITIALIZED_NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
+const EXIT_NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"exit"}"#;
+
+fn initialize_response() -> String {
+    format!(
+        r#"{{"jsonrpc":"2.0","id":1,"result":{{"capabilities":{{"codeActionProvider":{{"codeActionKinds":["quickfix","quickfix.needs-review"]}},"hoverProvider":true,"positionEncoding":"utf-16","textDocumentSync":{{"change":2,"openClose":true}}}},"serverInfo":{{"name":"actionlint","version":"{}"}}}}}}"#,
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+#[test]
+fn lsp_serves_the_protocol_on_standard_input_and_output() {
+    let output = invoke(
+        &["lsp"],
+        &framed(&[
+            INITIALIZE_REQUEST,
+            INITIALIZED_NOTIFICATION,
+            r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#,
+            EXIT_NOTIFICATION,
+        ]),
+    );
+    assert_eq!(
+        text(&output.stdout),
+        framed(&[
+            &initialize_response(),
+            r#"{"jsonrpc":"2.0","id":2,"result":null}"#
+        ])
+    );
+    assert_eq!(text(&output.stderr), "");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
+    let repository = fixtures().join("findings-repository");
+    let workflow = repository.join(".github/workflows/ci.yml");
+    let configuration = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lsp-actionlint-config.yaml");
+    std::fs::write(
+        &configuration,
+        "network:\n  offline: true\nlint:\n  rules:\n    disable: [shell-name]\n",
+    )
+    .unwrap();
+    let initialize = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"processId":null,"capabilities":{{}},"workspaceFolders":[{{"uri":"file://{}","name":"findings"}}]}}}}"#,
+        repository.display()
+    );
+    let open = serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": "textDocument/didOpen",
+        "params": { "textDocument": {
+            "uri": format!("file://{}", workflow.display()),
+            "languageId": "yaml",
+            "version": 1,
+            "text": std::fs::read_to_string(&workflow).unwrap()
+        } }
+    })
+    .to_string();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_actionlint"))
+        .current_dir(fixtures())
+        .arg("lsp")
+        .env("ACTIONLINT_CONFIG", &configuration)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            framed(&[
+                &initialize,
+                INITIALIZED_NOTIFICATION,
+                &open,
+                r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#,
+                EXIT_NOTIFICATION,
+            ])
+            .as_bytes(),
+        )
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    std::fs::remove_file(&configuration).unwrap();
+    let stdout = text(&output.stdout);
+    assert!(
+        stdout.contains(r#""code":"input-not-declared-by-action""#),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains(r#""code":"unknown-shell-name""#),
+        "{stdout}"
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn lsp_exits_with_status_1_without_a_shutdown_request_and_2_on_a_protocol_failure() {
+    let output = invoke(
+        &["lsp"],
+        &framed(&[
+            INITIALIZE_REQUEST,
+            INITIALIZED_NOTIFICATION,
+            EXIT_NOTIFICATION,
+        ]),
+    );
+    assert_eq!(text(&output.stdout), framed(&[&initialize_response()]));
+    assert_eq!(output.status.code(), Some(1));
+    let output = invoke(&["lsp"], &framed(&[INITIALIZED_NOTIFICATION]));
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "the protocol failed: disconnected channel\n"
+    );
 }
 
 #[test]

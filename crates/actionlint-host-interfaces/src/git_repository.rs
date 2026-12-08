@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 use std::io;
@@ -31,6 +32,13 @@ pub enum GitWorkingTreeListing {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GitIgnoreFileMatches {
+    Matched(BTreeSet<String>),
+    NotInsideWorkingTree,
+    GitUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitError {
     CouldNotStart(io::ErrorKind),
     CommandFailed {
@@ -40,6 +48,7 @@ pub enum GitError {
     },
     OutputIsNotUtf8,
     UnrecognizedIndexEntry(String),
+    UnrecognizedIgnoreMatch(String),
 }
 
 impl fmt::Display for GitError {
@@ -68,6 +77,12 @@ impl fmt::Display for GitError {
                     "git printed an unrecognized index entry {entry:?}"
                 )
             }
+            Self::UnrecognizedIgnoreMatch(output) => {
+                write!(
+                    formatter,
+                    "git check-ignore printed an unrecognized match {output:?}"
+                )
+            }
         }
     }
 }
@@ -76,8 +91,44 @@ impl Error for GitError {}
 
 pub trait GitRepository {
     fn list_files(&self, directory: &Path) -> Result<GitWorkingTreeListing, GitError>;
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        directory: &Path,
+        paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError>;
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+const GIT_IGNORE_FILE_NAME: &str = ".gitignore";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pattern_source_is_ignore_file_in_working_tree(source: &str) -> bool {
+    !source.starts_with('/')
+        && source.split('/').all(|segment| segment != "..")
+        && source.rsplit('/').next() == Some(GIT_IGNORE_FILE_NAME)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn parse_ignore_matches(output: &str) -> Result<BTreeSet<String>, GitError> {
+    let fields: Vec<&str> = output.split('\0').collect();
+    let fields = match fields.split_last() {
+        Some((&"", fields)) => fields,
+        Some(_) | None => fields.as_slice(),
+    };
+    let mut matched = BTreeSet::new();
+    for record in fields.chunks(4) {
+        let [source, _line, pattern, path] = record else {
+            return Err(GitError::UnrecognizedIgnoreMatch(record.join("\0")));
+        };
+        if !pattern.starts_with('!') && pattern_source_is_ignore_file_in_working_tree(source) {
+            matched.insert((*path).to_owned());
+        }
+    }
+    Ok(matched)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn parse_staged_files(output: &str) -> Result<Vec<GitListedFile>, GitError> {
     let mut files: Vec<GitListedFile> = Vec::new();
     for entry in output.split('\0').filter(|entry| !entry.is_empty()) {
@@ -101,6 +152,7 @@ pub(crate) fn parse_staged_files(output: &str) -> Result<Vec<GitListedFile>, Git
     Ok(files)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn parse_untracked_files(output: &str) -> Vec<GitListedFile> {
     output
         .split('\0')
@@ -185,6 +237,25 @@ mod tests {
     }
 
     #[test]
+    fn ignore_matches_keep_paths_ignored_by_a_git_ignore_file_in_the_working_tree() {
+        let output = ".gitignore\x0010\x00/action.mjs\x00action.mjs\x00dist/.gitignore\x001\x00*\x00dist/a.js\x00.gitignore\x003\x00!keep.js\x00keep.js\x00.git/info/exclude\x001\x00local.js\x00local.js\x00/home/user/.gitignore\x002\x00global.js\x00global.js\x00../.gitignore\x001\x00up.js\x00up.js\x00";
+        assert_eq!(
+            parse_ignore_matches(output),
+            Ok(BTreeSet::from([
+                "action.mjs".to_owned(),
+                "dist/a.js".to_owned()
+            ]))
+        );
+        assert_eq!(parse_ignore_matches(""), Ok(BTreeSet::new()));
+        assert_eq!(
+            parse_ignore_matches(".gitignore\x001\x00x\x00"),
+            Err(GitError::UnrecognizedIgnoreMatch(
+                ".gitignore\x001\x00x".to_owned()
+            ))
+        );
+    }
+
+    #[test]
     fn git_errors_describe_their_cause() {
         assert_eq!(
             GitError::CouldNotStart(io::ErrorKind::PermissionDenied).to_string(),
@@ -215,6 +286,10 @@ mod tests {
         assert_eq!(
             GitError::UnrecognizedIndexEntry("x".to_owned()).to_string(),
             "git printed an unrecognized index entry \"x\""
+        );
+        assert_eq!(
+            GitError::UnrecognizedIgnoreMatch("x".to_owned()).to_string(),
+            "git check-ignore printed an unrecognized match \"x\""
         );
     }
 }

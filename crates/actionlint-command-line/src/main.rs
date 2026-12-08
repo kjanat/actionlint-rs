@@ -1,7 +1,7 @@
 mod check_command;
 mod config_command;
-mod first_slice_command;
 mod fix_command;
+mod language_server_command;
 mod operational_failure;
 mod plugin_command;
 mod project_input_flags;
@@ -28,7 +28,7 @@ fn application() -> Cli {
         .command(config_command::config_command())
         .command(rules_command::rules_command())
         .command(plugin_command::plugin_command())
-        .command(first_slice_command::first_slice_command())
+        .command(language_server_command::language_server_command())
 }
 
 fn main() -> ExitCode {

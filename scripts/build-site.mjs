@@ -38,5 +38,6 @@ for (const name of ['actionlint_rs.js', 'actionlint_rs.d.ts', 'actionlint_rs_bg.
 	await cp(resolve(root, 'pkg', name), resolve(output, 'pkg', name));
 }
 await writeFile(resolve(output, 'index.html'), html);
+await cp(resolve(root, 'examples/playground-text-edits.mjs'), resolve(output, 'playground-text-edits.mjs'));
 await writeFile(resolve(output, '.nojekyll'), '');
 console.log(`Pages artifact ready: ${output}`);

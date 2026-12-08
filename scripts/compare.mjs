@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executableSuffix = process.platform === 'win32' ? '.exe' : '';
 const slash = (path) => path.split(sep).join('/');
-const diagnosticFields = ['message', 'filepath', 'line', 'column', 'kind'];
+export const CORPUS_DIRECTORY = 'internal/development/tests/integration/workflow/testdata';
+export const RUST_CONFIGURATION = 'lint:\n  rules:\n    disable: [shellcheck]\n';
 
 export function runProcess(command, args, options = {}) {
 	const started = performance.now();
@@ -29,65 +30,80 @@ export function runProcess(command, args, options = {}) {
 	};
 }
 
+function sharedDiagnostic(filepath, line, column, kind) {
+	if (
+		typeof filepath !== 'string' || typeof kind !== 'string' || !Number.isInteger(line) || !Number.isInteger(column)
+	) {
+		throw new Error('Invalid diagnostic field types');
+	}
+	return { filepath, line, column, kind };
+}
+
+function byPosition(left, right) {
+	return left.filepath.localeCompare(right.filepath) || left.line - right.line || left.column - right.column
+		|| left.kind.localeCompare(right.kind);
+}
+
 export function parseOutput(result, implementation) {
-	const parsed = { ...result, diagnostics: null, coverage: null, outputError: null };
+	const parsed = { ...result, diagnostics: null, complete: null, outputError: null };
 	try {
 		if (result.processError || result.signal || result.exitCode === null) {
 			throw new Error('Process did not complete normally');
 		}
 		const document = JSON.parse(result.stdout);
-		const diagnostics = implementation === 'go' ? document : document?.diagnostics;
-		if (!Array.isArray(diagnostics)) throw new Error('Expected a diagnostics array');
-		parsed.diagnostics = diagnostics.map((diagnostic) => {
-			if (
-				typeof diagnostic?.message !== 'string' || typeof diagnostic?.kind !== 'string'
-				|| !Number.isInteger(diagnostic?.line) || !Number.isInteger(diagnostic?.column)
-				|| (implementation === 'rust' && typeof diagnostic.filepath !== 'string')
-				|| (diagnostic.filepath !== undefined && typeof diagnostic.filepath !== 'string')
-			) {
-				throw new Error('Invalid diagnostic field types');
+		if (implementation === 'go') {
+			if (!Array.isArray(document)) throw new Error('Expected a diagnostics array');
+			parsed.diagnostics = document.map((diagnostic) =>
+				sharedDiagnostic(diagnostic?.filepath ?? '', diagnostic?.line, diagnostic?.column, diagnostic?.kind)
+			);
+		} else {
+			if (!Array.isArray(document?.diagnostics) || typeof document.complete !== 'boolean') {
+				throw new Error('Expected the check report with diagnostics and complete');
 			}
-			// Go omits an empty filepath. Snippet/end_column remain in the preserved raw stdout.
-			return Object.fromEntries(diagnosticFields.map((field) => [field, diagnostic[field] ?? '']));
-		});
-		if (implementation === 'rust') {
-			if (
-				typeof document.coverage?.complete !== 'boolean'
-				|| !Array.isArray(document.coverage?.supported)
-				|| !Array.isArray(document.coverage?.unsupported)
-				|| [...document.coverage.supported, ...document.coverage.unsupported].some((value) => typeof value !== 'string')
-			) {
-				throw new Error('Expected coverage.complete, coverage.supported and coverage.unsupported');
-			}
-			parsed.coverage = document.coverage;
+			parsed.complete = document.complete;
+			parsed.diagnostics = document.diagnostics.map((diagnostic) =>
+				sharedDiagnostic(
+					diagnostic?.location?.file,
+					diagnostic?.location?.start?.line,
+					diagnostic?.location?.start?.column,
+					diagnostic?.rule,
+				)
+			);
 		}
+		parsed.diagnostics.sort(byPosition);
 	} catch (error) {
 		parsed.outputError = error.message;
 	}
 	return parsed;
 }
 
+const keyOf = (diagnostic) =>
+	JSON.stringify([diagnostic.filepath, diagnostic.line, diagnostic.column, diagnostic.kind]);
+
+function withoutMatches(diagnostics, others) {
+	const remaining = new Map();
+	for (const diagnostic of others) remaining.set(keyOf(diagnostic), (remaining.get(keyOf(diagnostic)) ?? 0) + 1);
+	return diagnostics.filter((diagnostic) => {
+		const count = remaining.get(keyOf(diagnostic)) ?? 0;
+		if (count === 0) return true;
+		remaining.set(keyOf(diagnostic), count - 1);
+		return false;
+	});
+}
+
 export function compareResults(go, rust) {
 	const validOutputs = !go.outputError && !rust.outputError;
-	const diagnosticsEqual = validOutputs && JSON.stringify(go.diagnostics) === JSON.stringify(rust.diagnostics);
-	const exitCodesEqual = go.exitCode !== null && go.exitCode === rust.exitCode;
-	const stderrEqual = go.stderr === rust.stderr;
-	const rawStdoutEqual = go.stdout === rust.stdout;
+	const onlyGo = validOutputs ? withoutMatches(go.diagnostics, rust.diagnostics) : [];
+	const onlyRust = validOutputs ? withoutMatches(rust.diagnostics, go.diagnostics) : [];
 	const reasons = [];
 	if (go.outputError) reasons.push(`Go output error: ${go.outputError}`);
 	if (rust.outputError) reasons.push(`Rust output error: ${rust.outputError}`);
-	if (validOutputs && !diagnosticsEqual) {
-		reasons.push('Diagnostics differ (including order and all five shared fields)');
-	}
-	if (!exitCodesEqual) reasons.push(`Exit codes differ: Go ${go.exitCode}, Rust ${rust.exitCode}`);
-	if (!stderrEqual) reasons.push('Stderr differs');
+	if (onlyGo.length > 0) reasons.push(`${onlyGo.length} diagnostics only from Go`);
+	if (onlyRust.length > 0) reasons.push(`${onlyRust.length} diagnostics only from Rust`);
 	return {
-		compatible: validOutputs && diagnosticsEqual && exitCodesEqual && stderrEqual,
-		diagnosticsEqual,
-		exitCodesEqual,
-		stderrEqual,
-		rawStdoutEqual,
-		rawOutputCompatible: validOutputs && exitCodesEqual && stderrEqual && rawStdoutEqual,
+		compatible: validOutputs && onlyGo.length === 0 && onlyRust.length === 0,
+		onlyGo,
+		onlyRust,
 		reasons,
 	};
 }
@@ -104,22 +120,20 @@ function walk(directory) {
 }
 
 export function discoverCorpus(referenceRoot) {
-	const testdata = join(referenceRoot, 'testdata');
+	const testdata = join(referenceRoot, CORPUS_DIRECTORY);
 	const allFiles = walk(testdata);
 	const workflowFiles = [];
 	const excludedYaml = [];
 	for (const path of allFiles) {
 		if (!['.yaml', '.yml'].includes(extname(path).toLowerCase())) continue;
 		const name = slash(relative(testdata, path));
-		// Deliberate directory-based discovery includes malformed YAML. Content sniffing
-		// would incorrectly discard precisely the parser errors a port must preserve.
-		const directWorkflow = /^(?:ok|err|examples|bench|format|reusable_workflow_metadata)\/[^/]+\.ya?ml$/i.test(name);
-		const projectWorkflow = /^(?:projects|find_project)\/.*\/(?:workflows|reusable)\/.*\.ya?ml$/i.test(name);
+		const directWorkflow = /^(?:ok|err|examples|bench|repositories)\/[^/]+\.ya?ml$/i.test(name);
+		const projectWorkflow = /^projects\/.*\/(?:workflows|reusable)\/.*\.ya?ml$/i.test(name);
 		const githubWorkflow = /(?:^|\/)\.github\/(?:workflows|reusable)\/.*\.ya?ml$/i.test(name);
 		if (directWorkflow || projectWorkflow || githubWorkflow) workflowFiles.push(path);
 		else {
 			excludedYaml.push({
-				path: `testdata/${name}`,
+				path: `${CORPUS_DIRECTORY}/${name}`,
 				reason: 'Outside known workflow input directories (includes action metadata/configuration)',
 			});
 		}
@@ -134,7 +148,7 @@ export function discoverCorpus(referenceRoot) {
 			slash(relative(referenceRoot, path))
 		),
 		method:
-			'Direct YAML children of ok, err, examples, bench, format and reusable_workflow_metadata; workflows/reusable descendants of projects and find_project; .github/workflows and .github/reusable anywhere in testdata. Hidden directories included. Archives are not expanded.',
+			`Direct YAML children of ok, err, examples, bench and repositories; workflows/reusable descendants of projects; .github/workflows and .github/reusable anywhere in ${CORPUS_DIRECTORY}. Hidden directories included. Archives are not expanded.`,
 	};
 }
 
@@ -152,35 +166,65 @@ function sha256(path) {
 	return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
+export function checkFailures(results) {
+	return results
+		.filter((result) => result.rust.exitCode !== 0 && result.rust.exitCode !== 1)
+		.map((result) => ({
+			id: result.id,
+			exitCode: result.rust.exitCode,
+			signal: result.rust.signal,
+			stderr: result.rust.stderr.trim(),
+		}));
+}
+
 export function reportExitCode(report, strict) {
 	if (report.summary.outputFailures > 0) return 2;
 	return strict && report.summary.mismatches > 0 ? 1 : 0;
 }
 
+export function kindTally(results, side) {
+	const tally = new Map();
+	for (const result of results) {
+		for (const diagnostic of result.comparison[side]) tally.set(diagnostic.kind, (tally.get(diagnostic.kind) ?? 0) + 1);
+	}
+	return [...tally].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]));
+}
+
 function markdownReport(report) {
 	const { summary, corpus } = report;
-	return `# Rust/Go compatibility experiment\n\n`
+	const tallyTable = (tally) =>
+		tally.length === 0
+			? 'none\n'
+			: `| Kind | Diagnostics |\n| --- | ---: |\n${
+				tally.map(([kind, count]) => `| ${kind} | ${count} |`).join('\n')
+			}\n`;
+	return `# actionlint check compared with the Go implementation\n\n`
 		+ `Generated ${report.generatedAt}. Reference commit: ${
 			report.reference.revision ?? 'unknown'
 		}; dirty checkout: ${report.reference.dirty}.\n\n`
-		+ `${summary.compatible}/${summary.total} inputs match all shared diagnostic fields, diagnostic order, exit code and stderr. ${summary.mismatches} mismatches; ${summary.outputFailures} inputs have process/JSON failures.\n\n`
-		+ `Bounded cases: ${summary.boundedCompatible}/${summary.boundedTotal} match. Reference corpus: ${summary.corpusCompatible}/${summary.corpusTotal} match.\n\n`
-		+ `Raw CLI output matches: ${summary.rawOutputCompatible}/${summary.total}. Rust emits a diagnostic/coverage envelope; Go emits an array with snippet/end_column. Matching normalized results do not imply interchangeable CLI output.\n\n`
-		+ `Discovered ${corpus.testdataFileCount} files in testdata, including ${corpus.yamlFileCount} YAML files and ${corpus.workflowFileCount} workflow candidates. ${corpus.executedWorkflowCount} corpus workflows executed. ${corpus.archivesNotExpanded.length} archives not expanded.\n\n`
+		+ `${summary.compatible}/${summary.total} inputs report the same diagnostics at the same file, line, column and kind. ${summary.mismatches} mismatches; ${summary.outputFailures} inputs have process/JSON failures.\n\n`
+		+ `Bounded cases: ${summary.boundedCompatible}/${summary.boundedTotal} match. Reference corpus: ${summary.corpusCompatible}/${summary.corpusTotal} match. Rust reported a complete analysis for ${summary.rustComplete}/${summary.total} inputs.\n\n`
+		+ `Discovered ${corpus.testdataFileCount} files in ${CORPUS_DIRECTORY}, including ${corpus.yamlFileCount} YAML files and ${corpus.workflowFileCount} workflow candidates. ${corpus.executedWorkflowCount} corpus workflows executed. ${corpus.archivesNotExpanded.length} archives not expanded.\n\n`
 		+ `Discovery: ${corpus.method}\n\n`
 		+ `## Scope\n\n${report.scope.map((line) => `- ${line}`).join('\n')}\n\n`
-		+ `## Explicit Rust coverage\n\nSupported declarations: ${
-			summary.supported.join('; ') || 'none reported'
-		}.\n\nUnsupported declarations: ${
-			summary.unsupported.join('; ') || 'none reported'
-		}. Complete: ${summary.complete}.\n\n`
-		+ `## Results\n\n| Input | Result | Go diagnostics | Rust diagnostics | Exit Go/Rust |\n| --- | --- | ---: | ---: | --- |\n`
+		+ `## Inputs where actionlint check fails\n\n${
+			summary.checkFailures.length === 0
+				? 'none\n'
+				: summary.checkFailures.map((failure) =>
+					`- ${failure.id}: exit ${failure.exitCode ?? failure.signal}: ${failure.stderr}`
+				).join('\n') + '\n'
+		}\n`
+		+ `## Kinds only Go reports\n\n${tallyTable(summary.onlyGoKinds)}\n`
+		+ `## Kinds only Rust reports\n\n${tallyTable(summary.onlyRustKinds)}\n`
+		+ `## Results\n\n| Input | Result | Go diagnostics | Rust diagnostics | Only Go | Only Rust |\n| --- | --- | ---: | ---: | ---: | ---: |\n`
 		+ report.results.map((result) =>
 			`| ${result.id.replaceAll('|', '\\|')} | ${result.comparison.compatible ? 'match' : 'MISMATCH'} | ${
 				result.go.diagnostics?.length ?? 'invalid'
-			} | ${result.rust.diagnostics?.length ?? 'invalid'} | ${result.go.exitCode}/${result.rust.exitCode} |`
+			} | ${
+				result.rust.diagnostics?.length ?? 'invalid'
+			} | ${result.comparison.onlyGo.length} | ${result.comparison.onlyRust.length} |`
 		).join('\n')
-		+ `\n\nFull diagnostics, stdout, stderr, coverage, timing, input hashes and mismatch reasons are preserved in report.json and per-fixture JSON files. Timing includes process startup and is not a performance benchmark.\n`;
+		+ `\n\nFull diagnostics, stdout, stderr, timing, input hashes and the unmatched diagnostics of each side are preserved in report.json and per-fixture JSON files. Timing includes process startup and is not a performance benchmark.\n`;
 }
 
 export function parseOptions(argv) {
@@ -217,9 +261,31 @@ export function parseOptions(argv) {
 
 export function buildCommands(options) {
 	return [
-		['go', ['build', '-mod=readonly', '-o', options.goBin, './cmd/actionlint'], options.reference],
+		['go', ['build', '-C', options.reference, '-mod=readonly', '-o', options.goBin, './cmd/actionlint'], root],
 		['cargo', ['build', '--target-dir', join(root, 'target'), '--bin', 'actionlint'], root],
 	];
+}
+
+export function inputCommands(options, fixture, inputName, rustConfigurationName) {
+	const goArgs = ['-format', '{{json .}}', '-shellcheck=', '-pyflakes=', '-stdin-filename', inputName];
+	if (fixture.configPath) goArgs.push('-config-file', fixture.configPath);
+	goArgs.push('-');
+	const rustArgs = [
+		'check',
+		'--format',
+		'json',
+		'--offline',
+		'--cache-directory',
+		'cache',
+		'--config',
+		rustConfigurationName,
+		inputName,
+	];
+	return { go: [options.goBin, goArgs], rust: [options.rustBin, rustArgs] };
+}
+
+export function rustConfiguration(fixtureConfigurationText) {
+	return `${fixtureConfigurationText ?? ''}${RUST_CONFIGURATION}`;
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -236,7 +302,7 @@ export function main(argv = process.argv.slice(2)) {
 	mkdirSync(runDirectory, { recursive: true });
 	if (options.build) {
 		for (const [command, args, cwd] of buildCommands(options)) {
-			const result = runProcess(command, args, { cwd, timeout: 180_000 });
+			const result = runProcess(command, args, { cwd, timeout: 600_000 });
 			if (result.exitCode !== 0 || result.processError) {
 				throw new Error(`${command} build failed:\n${result.stderr}\n${result.processError ?? ''}`);
 			}
@@ -264,18 +330,19 @@ export function main(argv = process.argv.slice(2)) {
 	}
 	const started = performance.now();
 	const results = [];
-	for (const fixture of fixtures) {
+	for (const [index, fixture] of fixtures.entries()) {
 		const source = readFileSync(fixture.path, 'utf8');
-		const goArgs = ['-format', '{{json .}}', '-shellcheck=', '-pyflakes=', '-stdin-filename', fixture.id];
-		const rustArgs = ['first-slice-lint-text', '--format', 'json', '--stdin-filename', fixture.id];
-		if (fixture.configPath) {
-			goArgs.push('-config-file', fixture.configPath);
-			rustArgs.push('--config-file', fixture.configPath);
-		}
-		goArgs.push('-');
-		rustArgs.push('-');
-		const go = parseOutput(runProcess(options.goBin, goArgs, { cwd: runDirectory, input: source }), 'go');
-		const rust = parseOutput(runProcess(options.rustBin, rustArgs, { cwd: runDirectory, input: source }), 'rust');
+		const inputName = `inputs/${index}/${fixture.id}`;
+		mkdirSync(dirname(join(runDirectory, inputName)), { recursive: true });
+		writeFileSync(join(runDirectory, inputName), source);
+		const rustConfigurationName = `inputs/${index}/actionlint.yaml`;
+		writeFileSync(
+			join(runDirectory, rustConfigurationName),
+			rustConfiguration(fixture.configPath ? readFileSync(fixture.configPath, 'utf8') : null),
+		);
+		const commands = inputCommands(options, fixture, inputName, rustConfigurationName);
+		const go = parseOutput(runProcess(...commands.go, { cwd: runDirectory, input: source }), 'go');
+		const rust = parseOutput(runProcess(...commands.rust, { cwd: runDirectory }), 'rust');
 		const result = {
 			id: fixture.id,
 			focus: fixture.focus,
@@ -283,7 +350,7 @@ export function main(argv = process.argv.slice(2)) {
 			sourceSha256: sha256(fixture.path),
 			configPath: fixture.configPath,
 			configSha256: fixture.configPath ? sha256(fixture.configPath) : null,
-			commands: { go: [options.goBin, ...goArgs], rust: [options.rustBin, ...rustArgs] },
+			commands: { go: [commands.go[0], ...commands.go[1]], rust: [commands.rust[0], ...commands.rust[1]] },
 			go,
 			rust,
 			comparison: compareResults(go, rust),
@@ -294,9 +361,8 @@ export function main(argv = process.argv.slice(2)) {
 		writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
 		if (results.length % 50 === 0) console.log(`Compared ${results.length}/${fixtures.length} inputs`);
 	}
-	const coverages = results.map((result) => result.rust.coverage).filter(Boolean);
 	const report = {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		generatedAt: new Date().toISOString(),
 		binariesBuiltByThisRun: options.build,
 		reference: { path: options.reference, ...gitInfo(options.reference), binarySha256: sha256(options.goBin) },
@@ -308,14 +374,13 @@ export function main(argv = process.argv.slice(2)) {
 			executedWorkflowCount: options.corpus ? discovered.workflowFileCount : 0,
 		},
 		scope: [
-			'Identical UTF-8 text and logical filename are sent through stdin in the same working directory.',
-			'Every diagnostic is compared without filtering by rule, suppressing findings, or expected-mismatch exemptions.',
-			'Only message, filepath, line, column and kind are shared API fields. Full Go snippet/end_column and both raw outputs are preserved separately.',
-			'Shellcheck and Pyflakes are disabled in the reference. External linters and their Windows subprocess behavior remain untested.',
-			'One custom-runner configuration probe compares Go -config-file with Rust --config-file. Unsupported configuration produces a visible mismatch.',
-			'Corpus inputs are isolated text comparisons. Automatic project/config discovery, local actions/reusable workflow resolution, file traversal and Go library consumers are not validated.',
-			'Existing Go tests, source inputs and expected .out files are not modified. This report does not execute Go unit tests or reproduce their project-aware setup.',
-			'Cold process elapsed times are observations including startup, not performance, memory or package-size claims.',
+			'Go reads each input from standard input under its logical name; actionlint check reads the same text from a file of that name in the same working directory.',
+			'File, line, column and kind are compared as multisets; kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
+			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
+			'Shellcheck and Pyflakes are disabled in the reference; the shellcheck rule is disabled in actionlint check through its --config file.',
+			'actionlint check runs offline with an empty cache, so remote actions and reusable workflows stay unresolved.',
+			'One custom-runner configuration probe passes the same Go configuration to both; actionlint check reads it with its legacy keys.',
+			'Corpus inputs are isolated files: project discovery, local actions and reusable workflows of the Go project fixtures are not reproduced.',
 		],
 		summary: {
 			total: results.length,
@@ -323,15 +388,15 @@ export function main(argv = process.argv.slice(2)) {
 			boundedTotal: results.filter((result) => result.id.startsWith('bounded/')).length,
 			boundedCompatible:
 				results.filter((result) => result.id.startsWith('bounded/') && result.comparison.compatible).length,
-			corpusTotal: results.filter((result) => result.id.startsWith('testdata/')).length,
+			corpusTotal: results.filter((result) => result.id.startsWith(CORPUS_DIRECTORY)).length,
 			corpusCompatible:
-				results.filter((result) => result.id.startsWith('testdata/') && result.comparison.compatible).length,
+				results.filter((result) => result.id.startsWith(CORPUS_DIRECTORY) && result.comparison.compatible).length,
 			mismatches: results.filter((result) => !result.comparison.compatible).length,
 			outputFailures: results.filter((result) => result.go.outputError || result.rust.outputError).length,
-			rawOutputCompatible: results.filter((result) => result.comparison.rawOutputCompatible).length,
-			complete: coverages.length === results.length && coverages.every((coverage) => coverage.complete),
-			supported: [...new Set(coverages.flatMap((coverage) => coverage.supported))].sort(),
-			unsupported: [...new Set(coverages.flatMap((coverage) => coverage.unsupported))].sort(),
+			rustComplete: results.filter((result) => result.rust.complete === true).length,
+			checkFailures: checkFailures(results),
+			onlyGoKinds: kindTally(results, 'onlyGo'),
+			onlyRustKinds: kindTally(results, 'onlyRust'),
 			elapsedMs: Number((performance.now() - started).toFixed(3)),
 			goElapsedMs: Number(results.reduce((sum, result) => sum + result.go.elapsedMs, 0).toFixed(3)),
 			rustElapsedMs: Number(results.reduce((sum, result) => sum + result.rust.elapsedMs, 0).toFixed(3)),
@@ -341,9 +406,13 @@ export function main(argv = process.argv.slice(2)) {
 	writeFileSync(join(options.report, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
 	writeFileSync(join(options.report, 'report.md'), markdownReport(report));
 	console.log(
-		`${report.summary.compatible}/${report.summary.total} shared-result matches; ${report.summary.mismatches} mismatches; ${report.summary.outputFailures} process/JSON failures`,
+		`${report.summary.compatible}/${report.summary.total} inputs match; ${report.summary.mismatches} mismatches; ${report.summary.outputFailures} process/JSON failures`,
 	);
-	console.log(`Raw CLI output matches: ${report.summary.rawOutputCompatible}/${report.summary.total}`);
+	for (const failure of report.summary.checkFailures) {
+		console.log(
+			`actionlint check failed on ${failure.id}: exit ${failure.exitCode ?? failure.signal}: ${failure.stderr}`,
+		);
+	}
 	console.log(`Report: ${join(options.report, 'report.md')}`);
 	return reportExitCode(report, options.strict);
 }

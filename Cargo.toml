@@ -10,9 +10,9 @@ license    = "MIT"
 publish    = false
 
 [workspace.dependencies]
-actionlint                             = { path = "crates/actionlint" }
+actionlint                             = { path = "crates/actionlint", default-features = false }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
-actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules" }
+actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules", default-features = false }
 actionlint-configuration               = { path = "crates/actionlint-configuration" }
 actionlint-configuration-editing       = { path = "crates/actionlint-configuration-editing" }
 actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
@@ -22,6 +22,7 @@ actionlint-fix-application             = { path = "crates/actionlint-fix-applica
 actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
+actionlint-language-server             = { path = "crates/actionlint-language-server" }
 actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
 actionlint-plugin-interface            = { path = "crates/actionlint-plugin-interface" }
 actionlint-plugin-registry             = { path = "crates/actionlint-plugin-registry" }
@@ -31,7 +32,7 @@ actionlint-project-model               = { path = "crates/actionlint-project-mod
 actionlint-reference-resolution        = { path = "crates/actionlint-reference-resolution" }
 actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
-actionlint-script-analysis             = { path = "crates/actionlint-script-analysis" }
+actionlint-script-analysis             = { path = "crates/actionlint-script-analysis", default-features = false }
 actionlint-semantic-facts              = { path = "crates/actionlint-semantic-facts" }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
@@ -42,12 +43,14 @@ actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax
 dirs                                   = "7.0.0"
 fujo                                   = { version = "0.3.0", default-features = false }
 jsonc-parser                           = "0.34.2"
+lsp-server                             = "0.10.0"
+lsp-types                              = "0.97.0"
 rshellcheck-core                       = "1.2.0"
 serde                                  = { version = "1", features = ["derive"] }
 serde_json                             = "1"
-serde-wasm-bindgen                     = "0.6"
 sha2                                   = "0.11.3"
 toml_edit                              = "0.25.21"
+tsify                                  = { version = "0.5.8", default-features = false, features = ["js"] }
 unicode-width                          = "0.2"
 ureq                                   = { version = "3.6.0", default-features = false, features = ["rustls"] }
 wasm-bindgen                           = "=0.2.130"

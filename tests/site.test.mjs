@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { initSync, lintText } from '../_site/pkg/actionlint_rs.js';
+import { initSync, lintFiles } from '../_site/pkg/actionlint_rs.js';
 
 const site = new URL('../_site/', import.meta.url);
 
@@ -9,14 +9,17 @@ test('Pages artifact contains linked rustdoc and a runnable WASM package', async
 	const html = await readFile(new URL('index.html', site), 'utf8');
 	assert.ok(html.includes('href="./api/actionlint/index.html"'));
 	const docs = await readFile(new URL('api/actionlint/index.html', site), 'utf8');
-	assert.ok(docs.includes('lint_text'), 'core API must be included in rustdoc');
+	assert.ok(docs.includes('check_paths_with_configuration'), 'core API must be included in rustdoc');
 	const module = await readFile(new URL('pkg/actionlint_rs_bg.wasm', site));
 	initSync({ module });
-	const result = lintText(
-		'on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ missing.value }}\n',
-	);
-	assert.equal(result.diagnostics[0].kind, 'expression');
-	assert.equal(result.coverage.complete, false);
+	const result = lintFiles([{
+		path: '.github/workflows/ci.yml',
+		text:
+			'on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ missing.value }}\n',
+	}]);
+	assert.deepEqual(result.diagnostics.map(diagnostic => diagnostic.rule), ['expression-reference']);
+	assert.equal(result.complete, false);
+	await readFile(new URL('playground-text-edits.mjs', site));
 });
 
 test('all playground links resolve inside root and project Pages deployments', async () => {

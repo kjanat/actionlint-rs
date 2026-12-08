@@ -1,31 +1,89 @@
 /* tslint:disable */
 /* eslint-disable */
+export interface ByteSpan {
+	start: number;
+	end: number;
+}
 
-export interface Diagnostic {
+export interface LintDiagnostic {
+	rule: string;
+	code: string;
+	severity: DiagnosticSeverity;
 	message: string;
-	filepath: string;
-	/** One-based line. */
-	line: number;
-	/** One-based reference-style column; see coverage for position limitations. */
-	column: number;
-	kind: string;
-}
-export interface LintResult {
-	diagnostics: Diagnostic[];
-	coverage: { complete: false; supported: string[]; unsupported: string[] };
+	location: SourceLocation;
+	reportedThrough: SourceLocation[];
+	fixes: LintFix[];
 }
 
-export function lintText(source: string, filepath?: string | null): LintResult;
+export interface LintFix {
+	title: string;
+	applicability: FixSafety;
+	edits: TextReplacement[];
+}
+
+export interface LintResult {
+	columnUnit: ColumnUnitName;
+	complete: boolean;
+	incompleteness: IncompletenessNote[];
+	diagnostics: LintDiagnostic[];
+	ruleDefects: RuleDefectReport[];
+}
+
+export interface ProjectFile {
+	path: string;
+	text: string;
+}
+
+export interface SourceLocation {
+	file: string | null;
+	byteSpan: ByteSpan;
+	start: SourcePosition | null;
+	end: SourcePosition | null;
+}
+
+export interface SourcePosition {
+	line: number;
+	column: number;
+}
+
+export interface TextReplacement {
+	location: SourceLocation;
+	replacement: string;
+}
+
+export type ColumnUnitName = 'utf-16-code-units';
+
+export type DiagnosticSeverity = 'information' | 'warning' | 'error';
+
+export type FixSafety = 'safe' | 'needs-review';
+
+export type IncompletenessNote =
+	| { kind: 'analysis-incomplete'; reason: string }
+	| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }
+	| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }
+	| { kind: 'plugin-not-available-here'; plugin: string };
+
+export type RuleDefectReport = { kind: 'undeclared-code'; rule: string; code: string } | {
+	kind: 'invalid-fix';
+	rule: string;
+	defect: string;
+};
+
+export type RuleUnavailabilityReason = 'links-gpl-licensed-shell-check' | 'needs-git-file-modes';
+
+export function lintFiles(files: ProjectFile[], configuration?: ProjectFile | null): LintResult;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
 	readonly memory: WebAssembly.Memory;
-	readonly lintText: (a: number, b: number, c: number, d: number) => [number, number, number];
+	readonly lintFiles: (a: number, b: number, c: number) => [number, number, number];
 	readonly __wbindgen_malloc: (a: number, b: number) => number;
 	readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 	readonly __wbindgen_free: (a: number, b: number, c: number) => void;
 	readonly __wbindgen_externrefs: WebAssembly.Table;
+	readonly __externref_table_alloc: () => number;
+	readonly __externref_drop_slice: (a: number, b: number) => void;
 	readonly __externref_table_dealloc: (a: number) => void;
 	readonly __wbindgen_start: () => void;
 }

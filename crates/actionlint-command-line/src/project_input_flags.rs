@@ -2,8 +2,9 @@ use std::env;
 use std::path::PathBuf;
 
 use actionlint::{
-    CheckEnvironment, CommandLineSettings, ConfigurationChoice, GitCommandLine, NativeFileSystem,
-    NetworkAccess, PluginLimits, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
+    GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginSupport,
+    RemoteFileCachePolicy, RemoteRepositoryFiles, configuration_choice_with_variable,
     default_cache_directory, github_remote_files_with_policy,
 };
 use fujo::{Flag, Required, flag, value};
@@ -51,12 +52,22 @@ pub fn project_input_flags() -> ProjectInputFlags {
     }
 }
 
+pub fn configuration_choice_from_environment(
+    flag_choice: ConfigurationChoice,
+) -> ConfigurationChoice {
+    configuration_choice_with_variable(
+        flag_choice,
+        env::var(CONFIGURATION_VARIABLE).ok().as_deref(),
+    )
+}
+
 pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSettings {
-    let configuration = match (values.config, *values.no_config) {
+    let flag_choice = match (values.config, *values.no_config) {
         (_, true) => ConfigurationChoice::NoConfiguration,
         (Some(path), false) => ConfigurationChoice::UseFile(path.clone()),
         (None, false) => ConfigurationChoice::DiscoverInProjectRoot,
     };
+    let configuration = configuration_choice_from_environment(flag_choice);
     let network_access = match (*values.offline, *values.online) {
         (true, _) => Some(NetworkAccess::Offline),
         (false, true) => Some(NetworkAccess::Online),
@@ -100,7 +111,9 @@ impl NativeCheckHost {
             git: &self.git,
             platform_cache_directory: default_cache_directory(),
             remote_files: &native_remote_files,
-            plugin_limits: PluginLimits::default(),
+            plugins: PluginSupport::RunComponents {
+                limits: PluginLimits::default(),
+            },
         }
     }
 }

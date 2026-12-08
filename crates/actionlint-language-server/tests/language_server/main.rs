@@ -1,0 +1,764 @@
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+
+use actionlint::{
+    CheckEnvironment, CommandLineSettings, ConfigurationChoice, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, PluginLimits, PluginSupport, RemoteFileCachePolicy,
+    RemoteRepositoryFiles,
+};
+use actionlint_host_interfaces::{
+    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, GitError,
+    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+};
+use actionlint_language_server::{LanguageServerError, ServerExit, serve};
+use lsp_server::{Connection, Message, Notification, Request, RequestId};
+use serde_json::{Value, json};
+
+const RECEIVE_DEADLINE: Duration = Duration::from_secs(20);
+const ROOT_URI: &str = "file:///repository";
+const WORKFLOW_PATH: &str = "/repository/.github/workflows/ci.yml";
+const WORKFLOW_URI: &str = "file:///repository/.github/workflows/ci.yml";
+const ACTION_URI: &str = "file:///repository/actions/setup/action.yml";
+const CONFIGURATION_PATH: &str = "/repository/.github/actionlint.yaml";
+const CONFIGURATION_URI: &str = "file:///repository/.github/actionlint.yaml";
+const GIT_DIRECTORY_ENTRY: &str = "/repository/.git/HEAD";
+
+const FIXABLE_WORKFLOW: &str = "on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - if: startsWith('refs/tags/', github.ref)
+        run: echo tag
+";
+
+const LOCAL_ACTION_WORKFLOW: &str = "on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./actions/setup
+        with:
+          version: 1
+";
+
+const ACTION_WITHOUT_INPUTS: &str = "name: Setup
+description: Set up
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash
+";
+
+const VENDOR_LOCK_IN_EXPLANATION: &str = "vendor-lock-in (enabled by default)
+  Report uses references that name a repository by URL
+  subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
+  code: repository-url-in-uses (error)
+";
+
+struct ReplaceableFileSystem {
+    current: Mutex<InMemoryFileSystem>,
+}
+
+impl ReplaceableFileSystem {
+    fn new(files: InMemoryFileSystem) -> Self {
+        Self {
+            current: Mutex::new(files),
+        }
+    }
+
+    fn replace(&self, files: InMemoryFileSystem) {
+        *self.current.lock().unwrap() = files;
+    }
+}
+
+impl FileSystem for ReplaceableFileSystem {
+    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+        self.current.lock().unwrap().entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        self.current.lock().unwrap().read_directory(path)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        self.current.lock().unwrap().read_text_file(path)
+    }
+}
+
+struct NoGitRepository;
+
+impl GitRepository for NoGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+fn no_remote_files(
+    _policy: RemoteFileCachePolicy,
+    _directory: &Path,
+) -> Box<dyn RemoteRepositoryFiles> {
+    Box::new(InMemoryRemoteRepositoryFiles::new())
+}
+
+struct Client {
+    connection: Connection,
+    next_request: i32,
+}
+
+impl Client {
+    fn request(&mut self, method: &str, params: Value) -> RequestId {
+        self.next_request += 1;
+        let id = RequestId::from(self.next_request);
+        self.connection
+            .sender
+            .send(Message::Request(Request {
+                id: id.clone(),
+                method: method.to_owned(),
+                params,
+            }))
+            .unwrap();
+        id
+    }
+
+    fn notify(&self, method: &str, params: Value) {
+        self.connection
+            .sender
+            .send(Message::Notification(Notification {
+                method: method.to_owned(),
+                params,
+            }))
+            .unwrap();
+    }
+
+    fn receive(&self) -> Value {
+        let message = self
+            .connection
+            .receiver
+            .recv_timeout(RECEIVE_DEADLINE)
+            .unwrap();
+        serde_json::to_value(message).unwrap()
+    }
+
+    fn expect_response(&self, id: &RequestId, result: Value) {
+        assert_eq!(
+            self.receive(),
+            json!({ "id": serde_json::to_value(id).unwrap(), "result": result })
+        );
+    }
+
+    fn expect_error(&self, id: &RequestId, code: i32, message: &str) {
+        assert_eq!(
+            self.receive(),
+            json!({
+                "id": serde_json::to_value(id).unwrap(),
+                "error": { "code": code, "message": message }
+            })
+        );
+    }
+
+    fn expect_notification(&self, method: &str, params: Value) {
+        assert_eq!(
+            self.receive(),
+            json!({ "method": method, "params": params })
+        );
+    }
+
+    fn expect_diagnostics(&self, uri: &str, version: Option<i32>, diagnostics: Value) {
+        let mut params = json!({ "uri": uri, "diagnostics": diagnostics });
+        if let Some(version) = version {
+            params["version"] = json!(version);
+        }
+        self.expect_notification("textDocument/publishDiagnostics", params);
+    }
+
+    fn expect_log(&self, kind: u8, message: &str) {
+        self.expect_notification(
+            "window/logMessage",
+            json!({ "type": kind, "message": message }),
+        );
+    }
+
+    fn initialize(&mut self, params: Value) -> Value {
+        let id = self.request("initialize", params);
+        let response = self.receive();
+        assert_eq!(response["id"], serde_json::to_value(&id).unwrap());
+        self.notify("initialized", json!({}));
+        response["result"].clone()
+    }
+
+    fn open(&self, uri: &str, version: i32, text: &str) {
+        self.notify(
+            "textDocument/didOpen",
+            json!({ "textDocument": { "uri": uri, "languageId": "yaml", "version": version, "text": text } }),
+        );
+    }
+
+    fn shut_down(&mut self) {
+        let id = self.request("shutdown", Value::Null);
+        self.expect_response(&id, Value::Null);
+        self.notify("exit", Value::Null);
+    }
+}
+
+fn workspace_parameters() -> Value {
+    json!({
+        "processId": null,
+        "capabilities": {},
+        "workspaceFolders": [{ "uri": ROOT_URI, "name": "repository" }]
+    })
+}
+
+fn run_server(
+    file_system: &(dyn FileSystem + Sync),
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
+    run_server_with_settings(file_system, &CommandLineSettings::default(), script)
+}
+
+fn run_server_with_settings(
+    file_system: &(dyn FileSystem + Sync),
+    settings: &CommandLineSettings,
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
+    let (server_connection, client_connection) = Connection::memory();
+    thread::scope(|scope| {
+        let server = scope.spawn(move || {
+            let remote_files = no_remote_files;
+            let environment = CheckEnvironment {
+                file_system,
+                git: &NoGitRepository,
+                platform_cache_directory: Some(PathBuf::from("/cache")),
+                remote_files: &remote_files,
+                plugins: PluginSupport::RunComponents {
+                    limits: PluginLimits::default(),
+                },
+            };
+            serve(&server_connection, &environment, settings)
+        });
+        let mut client = Client {
+            connection: client_connection,
+            next_request: 0,
+        };
+        script(&mut client);
+        drop(client);
+        server.join().unwrap()
+    })
+}
+
+fn range(start: (u32, u32), end: (u32, u32)) -> Value {
+    json!({
+        "start": { "line": start.0, "character": start.1 },
+        "end": { "line": end.0, "character": end.1 }
+    })
+}
+
+fn vendor_lock_in_diagnostic() -> Value {
+    json!({
+        "range": range((6, 14), (6, 52)),
+        "severity": 1,
+        "code": "repository-url-in-uses",
+        "source": "actionlint",
+        "message": "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\""
+    })
+}
+
+fn swapped_arguments_diagnostic() -> Value {
+    json!({
+        "range": range((7, 12), (7, 48)),
+        "severity": 2,
+        "code": "literal-searched-for-computed-affix",
+        "source": "actionlint",
+        "message": "startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument; to test the second argument for the prefix \"refs/tags/\", swap the arguments"
+    })
+}
+
+#[test]
+fn a_session_publishes_diagnostics_explains_rules_offers_fixes_and_shuts_down() {
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new().with_file(WORKFLOW_PATH, FIXABLE_WORKFLOW),
+    );
+    let exit = run_server(&file_system, |client| {
+        let result = client.initialize(workspace_parameters());
+        assert_eq!(
+            result,
+            json!({
+                "capabilities": {
+                    "positionEncoding": "utf-16",
+                    "textDocumentSync": { "openClose": true, "change": 2 },
+                    "hoverProvider": true,
+                    "codeActionProvider": { "codeActionKinds": ["quickfix", "quickfix.needs-review"] }
+                },
+                "serverInfo": { "name": "actionlint", "version": env!("CARGO_PKG_VERSION") }
+            })
+        );
+        client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            Some(1),
+            json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+        );
+
+        let hover = client.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": WORKFLOW_URI }, "position": { "line": 6, "character": 20 } }),
+        );
+        client.expect_response(
+            &hover,
+            json!({
+                "contents": {
+                    "kind": "markdown",
+                    "value": format!(
+                        "**vendor-lock-in** `repository-url-in-uses`\n\nuses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\"\n\n```text\n{VENDOR_LOCK_IN_EXPLANATION}```"
+                    )
+                },
+                "range": range((6, 14), (6, 52))
+            }),
+        );
+        let empty_hover = client.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": WORKFLOW_URI }, "position": { "line": 0, "character": 0 } }),
+        );
+        client.expect_response(&empty_hover, Value::Null);
+        let distant_actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI },
+                "range": range((0, 0), (0, 2)),
+                "context": { "diagnostics": [] }
+            }),
+        );
+        client.expect_response(&distant_actions, json!([]));
+
+        let actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI },
+                "range": range((6, 0), (7, 20)),
+                "context": { "diagnostics": [] }
+            }),
+        );
+        client.expect_response(
+            &actions,
+            json!([
+                {
+                    "title": "Write \"actions/checkout@v4\"",
+                    "kind": "quickfix",
+                    "diagnostics": [vendor_lock_in_diagnostic()],
+                    "edit": { "changes": { WORKFLOW_URI: [
+                        { "range": range((6, 14), (6, 52)), "newText": "actions/checkout@v4" }
+                    ] } },
+                    "isPreferred": true
+                },
+                {
+                    "title": "Swap the arguments of startsWith()",
+                    "kind": "quickfix.needs-review",
+                    "diagnostics": [swapped_arguments_diagnostic()],
+                    "edit": { "changes": { WORKFLOW_URI: [
+                        { "range": range((7, 23), (7, 35)), "newText": "github.ref" },
+                        { "range": range((7, 37), (7, 47)), "newText": "'refs/tags/'" }
+                    ] } },
+                    "isPreferred": false
+                }
+            ]),
+        );
+
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
+                "contentChanges": [
+                    { "range": range((6, 14), (6, 52)), "text": "actions/checkout@v4" },
+                    { "range": range((7, 23), (7, 47)), "text": "github.ref, 'refs/tags/'" }
+                ]
+            }),
+        );
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        let no_actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI },
+                "range": range((0, 0), (9, 0)),
+                "context": { "diagnostics": [] }
+            }),
+        );
+        client.expect_response(&no_actions, json!([]));
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn local_uses_resolve_against_open_buffers_before_the_disk() {
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new().with_file(WORKFLOW_PATH, LOCAL_ACTION_WORKFLOW),
+    );
+    let exit = run_server(&file_system, |client| {
+        client.initialize(workspace_parameters());
+        client.open(ACTION_URI, 3, ACTION_WITHOUT_INPUTS);
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            None,
+            json!([{
+                "range": range((9, 10), (9, 17)),
+                "severity": 2,
+                "code": "input-not-declared-by-action",
+                "source": "actionlint",
+                "message": "input \"version\" is not declared by action \"./actions/setup\"; it accepts no inputs"
+            }]),
+        );
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": ACTION_URI, "version": 4 },
+                "contentChanges": [{ "range": range((2, 0), (2, 0)), "text": "inputs:\n  version:\n    description: Version\n" }]
+            }),
+        );
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": ACTION_URI } }),
+        );
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            None,
+            json!([{
+                "range": range((7, 14), (7, 29)),
+                "severity": 1,
+                "code": "local-action-not-found",
+                "source": "actionlint",
+                "message": "\"./actions/setup\" names directory \"actions/setup\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
+            }]),
+        );
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
+    let repository = || {
+        InMemoryFileSystem::new()
+            .with_file(GIT_DIRECTORY_ENTRY, "")
+            .with_file(WORKFLOW_PATH, LOCAL_ACTION_WORKFLOW)
+            .with_file(
+                "/repository/actions/setup/action.yml",
+                ACTION_WITHOUT_INPUTS,
+            )
+    };
+    let file_system = ReplaceableFileSystem::new(repository());
+    let unknown_input = json!([{
+        "range": range((9, 10), (9, 17)),
+        "severity": 2,
+        "code": "input-not-declared-by-action",
+        "source": "actionlint",
+        "message": "input \"version\" is not declared by action \"./actions/setup\"; it accepts no inputs"
+    }]);
+    let exit = run_server(&file_system, |client| {
+        let mut parameters = workspace_parameters();
+        parameters["capabilities"] =
+            json!({ "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } } });
+        client.initialize(parameters);
+        assert_eq!(
+            client.receive(),
+            json!({
+                "id": "actionlint-watched-files",
+                "method": "client/registerCapability",
+                "params": { "registrations": [{
+                    "id": "actionlint-watched-files",
+                    "method": "workspace/didChangeWatchedFiles",
+                    "registerOptions": { "watchers": [
+                        { "globPattern": "**/.github/actionlint.{yaml,yml,json,jsonc,toml}" },
+                        { "globPattern": "**/.github/workflows/*.{yml,yaml}" },
+                        { "globPattern": "**/action.{yml,yaml}" },
+                        { "globPattern": "**/Dockerfile" }
+                    ] }
+                }] }
+            })
+        );
+        client
+            .connection
+            .sender
+            .send(Message::Response(lsp_server::Response {
+                id: RequestId::from("actionlint-watched-files".to_owned()),
+                response_result: Ok(Value::Null),
+            }))
+            .unwrap();
+        client.open(WORKFLOW_URI, 1, LOCAL_ACTION_WORKFLOW);
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), unknown_input.clone());
+
+        client.open(
+            CONFIGURATION_URI,
+            1,
+            "lint:\n  rules:\n    disable: [unknown-input]\n",
+        );
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": CONFIGURATION_URI } }),
+        );
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), unknown_input.clone());
+
+        file_system.replace(repository().with_file(
+            CONFIGURATION_PATH,
+            "lint:\n  rules:\n    disable: [unknown-input]\n",
+        ));
+        client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": [{ "uri": CONFIGURATION_URI, "type": 1 }] }),
+        );
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+
+        file_system.replace(repository().with_file(CONFIGURATION_PATH, "lint: [\n"));
+        client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": [{ "uri": CONFIGURATION_URI, "type": 2 }] }),
+        );
+        let reloaded = client.receive();
+        assert_eq!(reloaded["method"], "textDocument/publishDiagnostics");
+        assert_eq!(reloaded["params"]["uri"], CONFIGURATION_URI);
+        assert_eq!(
+            reloaded["params"]["diagnostics"][0]["code"],
+            "invalid-configuration-syntax"
+        );
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), unknown_input.clone());
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn without_workspace_folders_the_open_documents_are_checked_as_named_files() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let exit = run_server(&file_system, |client| {
+        client.initialize(json!({ "processId": null, "capabilities": {} }));
+        client.open(WORKFLOW_URI, 7, FIXABLE_WORKFLOW);
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            Some(7),
+            json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+        );
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": WORKFLOW_URI } }),
+        );
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn protocol_misuse_gets_errors_and_log_messages() {
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new()
+            .with_file(GIT_DIRECTORY_ENTRY, "")
+            .with_file(WORKFLOW_PATH, FIXABLE_WORKFLOW)
+            .with_file("/repository/.github/actionlint.yaml/inside", "a directory"),
+    );
+    let exit = run_server(&file_system, |client| {
+        let mut parameters = workspace_parameters();
+        parameters["workspaceFolders"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "uri": "untitled:folder", "name": "unsaved" }));
+        client.initialize(parameters);
+        client.open("untitled:Untitled-1", 1, "on: push\n");
+        client.expect_log(
+            3,
+            "untitled:Untitled-1 is not checked because it is not a file URI",
+        );
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": "untitled:Untitled-1", "version": 2 },
+                "contentChanges": [{ "text": "on: pull_request\n" }]
+            }),
+        );
+        client.expect_log(
+            3,
+            "untitled:Untitled-1 is not checked because it is not a file URI",
+        );
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": "untitled:Untitled-1" } }),
+        );
+        client.expect_log(
+            3,
+            "untitled:Untitled-1 is not checked because it is not a file URI",
+        );
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
+                "contentChanges": [{ "text": "on: push\n" }]
+            }),
+        );
+        client.expect_log(
+            1,
+            "file:///repository/.github/workflows/ci.yml changed without being opened first",
+        );
+        client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+        client.expect_log(
+            1,
+            "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
+        );
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
+                "contentChanges": [{ "range": range((3, 0), (1, 0)), "text": "" }]
+            }),
+        );
+        client.expect_log(
+            1,
+            "a change of file:///repository/.github/workflows/ci.yml names range 3:0-1:0, which lies outside the document; the server keeps the earlier text",
+        );
+        client.notify("textDocument/didOpen", json!({ "textDocument": 5 }));
+        let logged = client.receive();
+        assert_eq!(logged["method"], "window/logMessage");
+        assert_eq!(logged["params"]["type"], 1);
+        assert!(
+            logged["params"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("the parameters of textDocument/didOpen are invalid: ")
+        );
+        client.notify("$/setTrace", json!({ "value": "off" }));
+        let unknown = client.request("textDocument/completion", json!({}));
+        client.expect_error(
+            &unknown,
+            -32601,
+            "the server does not handle textDocument/completion",
+        );
+        let invalid_hover = client.request("textDocument/hover", json!({ "position": 1 }));
+        let error = client.receive();
+        assert_eq!(error["id"], serde_json::to_value(&invalid_hover).unwrap());
+        assert_eq!(error["error"]["code"], -32602);
+        let invalid_actions = client.request("textDocument/codeAction", json!({}));
+        let error = client.receive();
+        assert_eq!(error["id"], serde_json::to_value(&invalid_actions).unwrap());
+        assert_eq!(error["error"]["code"], -32602);
+        let other_file_actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": "file:///elsewhere.yml" },
+                "range": range((0, 0), (0, 0)),
+                "context": { "diagnostics": [] }
+            }),
+        );
+        client.expect_response(&other_file_actions, json!([]));
+        let non_file_actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": "untitled:Untitled-1" },
+                "range": range((0, 0), (0, 0)),
+                "context": { "diagnostics": [] }
+            }),
+        );
+        client.expect_response(&non_file_actions, json!([]));
+        for uri in ["untitled:Untitled-1", "file:///elsewhere.yml"] {
+            let hover = client.request(
+                "textDocument/hover",
+                json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
+            );
+            client.expect_response(&hover, Value::Null);
+        }
+        let shutdown = client.request("shutdown", Value::Null);
+        client.expect_response(&shutdown, Value::Null);
+        let late = client.request("textDocument/hover", json!({}));
+        client.expect_error(
+            &late,
+            -32600,
+            "textDocument/hover arrived after the shutdown request",
+        );
+        client.notify("exit", Value::Null);
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn exit_without_shutdown_and_a_closed_connection_are_reported() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let exit = run_server(&file_system, |client| {
+        client.initialize(workspace_parameters());
+        client.notify("exit", Value::Null);
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitWithoutShutdownRequest);
+
+    let closed = run_server(&file_system, |client| {
+        client.initialize(workspace_parameters());
+    });
+    assert!(matches!(
+        closed,
+        Err(LanguageServerError::ConnectionClosedBeforeExit)
+    ));
+
+    let invalid = run_server(&file_system, |client| {
+        client.request("initialize", json!({ "capabilities": 3 }));
+    });
+    assert!(matches!(
+        invalid,
+        Err(LanguageServerError::InvalidInitializeParameters(_))
+    ));
+
+    let never_initialized = run_server(&file_system, |client| {
+        let id = client.request("initialize", workspace_parameters());
+        assert_eq!(client.receive()["id"], serde_json::to_value(&id).unwrap());
+    });
+    assert!(matches!(
+        never_initialized,
+        Err(LanguageServerError::Protocol(_))
+    ));
+
+    let not_initialize = run_server(&file_system, |client| {
+        client.notify("initialized", json!({}));
+    });
+    assert!(matches!(
+        not_initialize,
+        Err(LanguageServerError::Protocol(_))
+    ));
+}
+
+#[test]
+fn the_configuration_choice_of_the_settings_applies_to_every_check() {
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new()
+            .with_file(GIT_DIRECTORY_ENTRY, "")
+            .with_file(WORKFLOW_PATH, LOCAL_ACTION_WORKFLOW)
+            .with_file(
+                "/repository/actions/setup/action.yml",
+                ACTION_WITHOUT_INPUTS,
+            )
+            .with_file(
+                "/elsewhere/strict.yaml",
+                "lint:\n  rules:\n    disable: [unknown-input]\n",
+            ),
+    );
+    let settings = CommandLineSettings {
+        configuration: ConfigurationChoice::UseFile(PathBuf::from("/elsewhere/strict.yaml")),
+        ..CommandLineSettings::default()
+    };
+    let exit = run_server_with_settings(&file_system, &settings, |client| {
+        client.initialize(workspace_parameters());
+        client.open(WORKFLOW_URI, 1, LOCAL_ACTION_WORKFLOW);
+        client.open(ACTION_URI, 1, ACTION_WITHOUT_INPUTS);
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}

@@ -15,12 +15,12 @@ use actionlint::{
     builtin_rule_set, configuration_problem_message, default_cache_directory, effective_settings,
     resolved_lint_settings,
 };
+use actionlint_language_server::severity_name;
 use fujo::{CliError, Command, flag, group};
 use serde::Serialize;
 
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputValues, command_line_settings, project_input_flags};
-use crate::rules_command::severity_name;
 
 const PROJECT_ROOT: &str = ".";
 

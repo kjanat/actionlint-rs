@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Serve only the example and generated WASM assets on loopback.
 const files = new Map([
 	['/', ['../examples/playground.html', 'text/html; charset=utf-8']],
+	['/playground-text-edits.mjs', ['../examples/playground-text-edits.mjs', 'text/javascript; charset=utf-8']],
 	['/pkg/actionlint_rs.js', ['../pkg/actionlint_rs.js', 'text/javascript; charset=utf-8']],
 	['/pkg/actionlint_rs_bg.wasm', ['../pkg/actionlint_rs_bg.wasm', 'application/wasm']],
 ]);
