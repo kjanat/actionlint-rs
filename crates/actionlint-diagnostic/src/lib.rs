@@ -1,1 +1,493 @@
+use std::error::Error;
+use std::fmt;
 
+use actionlint_source_text::{SourceId, Span};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Severity {
+    Information,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidIdentifier {
+    pub kind: &'static str,
+    pub text: String,
+}
+
+impl fmt::Display for InvalidIdentifier {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?} is an invalid {}", self.text, self.kind)
+    }
+}
+
+impl Error for InvalidIdentifier {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RuleId(Box<str>);
+
+impl RuleId {
+    pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
+        let mut characters = text.chars();
+        let starts_with_lowercase_letter = characters
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase());
+        let rest_is_valid = characters.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        });
+        if starts_with_lowercase_letter && rest_is_valid && !text.ends_with('-') {
+            Ok(Self(text.into()))
+        } else {
+            Err(InvalidIdentifier {
+                kind: "rule id",
+                text: text.to_owned(),
+            })
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for RuleId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DiagnosticCode(Box<str>);
+
+impl DiagnosticCode {
+    pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
+        let mut characters = text.chars();
+        let starts_with_letter_or_digit = characters
+            .next()
+            .is_some_and(|first| first.is_ascii_alphanumeric());
+        let rest_is_valid = characters
+            .all(|character| character.is_ascii_alphanumeric() || "-_.".contains(character));
+        if starts_with_letter_or_digit && rest_is_valid {
+            Ok(Self(text.into()))
+        } else {
+            Err(InvalidIdentifier {
+                kind: "diagnostic code",
+                text: text.to_owned(),
+            })
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for DiagnosticCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Location {
+    pub source: SourceId,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FixApplicability {
+    Safe,
+    NeedsReview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextEdit {
+    pub location: Location,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidFix {
+    NoEdits,
+    OverlappingEdits { first: Location, second: Location },
+}
+
+impl fmt::Display for InvalidFix {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoEdits => formatter.write_str("a fix needs at least one edit"),
+            Self::OverlappingEdits { first, second } => write!(
+                formatter,
+                "edits at bytes {}..{} and {}..{} of source {} overlap",
+                first.span.start().to_u32(),
+                first.span.end().to_u32(),
+                second.span.start().to_u32(),
+                second.span.end().to_u32(),
+                first.source.index()
+            ),
+        }
+    }
+}
+
+impl Error for InvalidFix {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fix {
+    title: String,
+    applicability: FixApplicability,
+    edits: Vec<TextEdit>,
+}
+
+impl Fix {
+    pub fn new(
+        title: impl Into<String>,
+        applicability: FixApplicability,
+        mut edits: Vec<TextEdit>,
+    ) -> Result<Self, InvalidFix> {
+        if edits.is_empty() {
+            return Err(InvalidFix::NoEdits);
+        }
+        edits.sort_by_key(|edit| edit.location);
+        for pair in edits.windows(2) {
+            let (first, second) = (pair[0].location, pair[1].location);
+            let insertions_at_one_offset = first.span.is_empty() && first.span == second.span;
+            if first.source == second.source
+                && (first.span.overlaps(second.span) || insertions_at_one_offset)
+            {
+                return Err(InvalidFix::OverlappingEdits { first, second });
+            }
+        }
+        Ok(Self {
+            title: title.into(),
+            applicability,
+            edits,
+        })
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn applicability(&self) -> FixApplicability {
+        self.applicability
+    }
+
+    pub fn edits(&self) -> &[TextEdit] {
+        &self.edits
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    rule: RuleId,
+    code: DiagnosticCode,
+    severity: Severity,
+    message: String,
+    origin: Location,
+    reported_through: Vec<Location>,
+    fixes: Vec<Fix>,
+}
+
+impl Diagnostic {
+    pub fn new(
+        rule: RuleId,
+        code: DiagnosticCode,
+        severity: Severity,
+        origin: Location,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            rule,
+            code,
+            severity,
+            message: message.into(),
+            origin,
+            reported_through: Vec::new(),
+            fixes: Vec::new(),
+        }
+    }
+
+    pub fn with_reported_through(mut self, location: Location) -> Self {
+        self.reported_through.push(location);
+        self
+    }
+
+    pub fn with_fix(mut self, fix: Fix) -> Self {
+        self.fixes.push(fix);
+        self
+    }
+
+    pub fn rule(&self) -> &RuleId {
+        &self.rule
+    }
+
+    pub fn code(&self) -> &DiagnosticCode {
+        &self.code
+    }
+
+    pub fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub fn origin(&self) -> Location {
+        self.origin
+    }
+
+    pub fn reported_through(&self) -> &[Location] {
+        &self.reported_through
+    }
+
+    pub fn fixes(&self) -> &[Fix] {
+        &self.fixes
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Completeness {
+    reasons_for_incompleteness: Vec<String>,
+}
+
+impl Completeness {
+    pub fn complete() -> Self {
+        Self::default()
+    }
+
+    pub fn incomplete(reason: impl Into<String>) -> Self {
+        Self {
+            reasons_for_incompleteness: vec![reason.into()],
+        }
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.reasons_for_incompleteness.is_empty()
+    }
+
+    pub fn reasons_for_incompleteness(&self) -> &[String] {
+        &self.reasons_for_incompleteness
+    }
+
+    pub fn combined_with(mut self, other: Self) -> Self {
+        self.reasons_for_incompleteness
+            .extend(other.reasons_for_incompleteness);
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parsed<T> {
+    pub value: Option<T>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub completeness: Completeness,
+}
+
+impl<T> Parsed<T> {
+    pub fn complete(value: T) -> Self {
+        Self {
+            value: Some(value),
+            diagnostics: Vec::new(),
+            completeness: Completeness::complete(),
+        }
+    }
+
+    pub fn map<U>(self, transform: impl FnOnce(T) -> U) -> Parsed<U> {
+        Parsed {
+            value: self.value.map(transform),
+            diagnostics: self.diagnostics,
+            completeness: self.completeness,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint_source_text::ByteOffset;
+
+    use super::*;
+
+    fn location(source: u32, start: u32, end: u32) -> Location {
+        Location {
+            source: SourceId::new(source),
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn edit(source: u32, start: u32, end: u32) -> TextEdit {
+        TextEdit {
+            location: location(source, start, end),
+            replacement: "x".to_owned(),
+        }
+    }
+
+    #[test]
+    fn rule_ids_are_lowercase_words_joined_by_hyphens() {
+        assert_eq!(
+            RuleId::new("unpinned-reference").unwrap().as_str(),
+            "unpinned-reference"
+        );
+        assert_eq!(RuleId::new("sha256").unwrap().to_string(), "sha256");
+        for invalid in ["", "Unpinned", "9lives", "-lead", "trail-", "a_b", "a/b"] {
+            let error = RuleId::new(invalid).unwrap_err();
+            assert_eq!(error.kind, "rule id");
+            assert_eq!(error.text, invalid);
+        }
+    }
+
+    #[test]
+    fn diagnostic_codes_accept_tool_codes_and_reject_separators_first() {
+        for valid in ["SC2086", "unknown-key", "E501", "a.b_c", "2xx"] {
+            assert_eq!(DiagnosticCode::new(valid).unwrap().as_str(), valid);
+        }
+        for invalid in ["", "-lead", "a b", "a/b", ".dot"] {
+            assert_eq!(
+                DiagnosticCode::new(invalid).unwrap_err().kind,
+                "diagnostic code"
+            );
+        }
+        assert_eq!(
+            DiagnosticCode::new("a b").unwrap_err().to_string(),
+            "\"a b\" is an invalid diagnostic code"
+        );
+    }
+
+    #[test]
+    fn severity_orders_from_information_to_error() {
+        assert!(Severity::Information < Severity::Warning);
+        assert!(Severity::Warning < Severity::Error);
+    }
+
+    #[test]
+    fn a_diagnostic_keeps_its_origin_and_the_locations_it_was_reported_through() {
+        let fix = Fix::new("Pin it", FixApplicability::NeedsReview, vec![edit(1, 0, 2)]).unwrap();
+        let diagnostic = Diagnostic::new(
+            RuleId::new("invalid-input-id").unwrap(),
+            DiagnosticCode::new("invalid-input-id").unwrap(),
+            Severity::Error,
+            location(2, 10, 14),
+            "input id starts with a digit",
+        )
+        .with_reported_through(location(1, 40, 46))
+        .with_fix(fix.clone());
+        assert_eq!(diagnostic.rule().as_str(), "invalid-input-id");
+        assert_eq!(diagnostic.code().to_string(), "invalid-input-id");
+        assert_eq!(diagnostic.severity(), Severity::Error);
+        assert_eq!(diagnostic.message(), "input id starts with a digit");
+        assert_eq!(diagnostic.origin(), location(2, 10, 14));
+        assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
+        assert_eq!(diagnostic.fixes(), [fix]);
+    }
+
+    #[test]
+    fn a_fix_sorts_its_edits_and_exposes_its_parts() {
+        let fix = Fix::new(
+            "Rename",
+            FixApplicability::Safe,
+            vec![edit(1, 8, 9), edit(1, 0, 2), edit(0, 5, 6)],
+        )
+        .unwrap();
+        assert_eq!(fix.title(), "Rename");
+        assert_eq!(fix.applicability(), FixApplicability::Safe);
+        assert_eq!(fix.edits(), [edit(0, 5, 6), edit(1, 0, 2), edit(1, 8, 9)]);
+    }
+
+    #[test]
+    fn a_fix_rejects_no_edits_and_overlapping_edits() {
+        assert_eq!(
+            Fix::new("Empty", FixApplicability::Safe, Vec::new()),
+            Err(InvalidFix::NoEdits)
+        );
+        assert_eq!(
+            Fix::new(
+                "Overlap",
+                FixApplicability::Safe,
+                vec![edit(1, 2, 6), edit(1, 5, 7)]
+            ),
+            Err(InvalidFix::OverlappingEdits {
+                first: location(1, 2, 6),
+                second: location(1, 5, 7)
+            })
+        );
+        assert!(
+            Fix::new(
+                "Two insertions at one offset",
+                FixApplicability::Safe,
+                vec![edit(1, 4, 4), edit(1, 4, 4)]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_fix_accepts_adjacent_edits_and_equal_spans_in_different_sources() {
+        assert!(
+            Fix::new(
+                "Adjacent",
+                FixApplicability::Safe,
+                vec![edit(1, 2, 5), edit(1, 5, 7)]
+            )
+            .is_ok()
+        );
+        assert!(
+            Fix::new(
+                "Two files",
+                FixApplicability::Safe,
+                vec![edit(1, 2, 5), edit(2, 2, 5)]
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn invalid_fix_messages_name_the_cause() {
+        assert_eq!(
+            InvalidFix::NoEdits.to_string(),
+            "a fix needs at least one edit"
+        );
+        let overlap = InvalidFix::OverlappingEdits {
+            first: location(3, 2, 6),
+            second: location(3, 5, 7),
+        };
+        assert_eq!(
+            overlap.to_string(),
+            "edits at bytes 2..6 and 5..7 of source 3 overlap"
+        );
+    }
+
+    #[test]
+    fn completeness_collects_reasons_when_combined() {
+        assert!(Completeness::complete().is_complete());
+        let combined = Completeness::incomplete("remote action unavailable")
+            .combined_with(Completeness::complete())
+            .combined_with(Completeness::incomplete("plugin timed out"));
+        assert!(!combined.is_complete());
+        assert_eq!(
+            combined.reasons_for_incompleteness(),
+            ["remote action unavailable", "plugin timed out"]
+        );
+    }
+
+    #[test]
+    fn a_syntax_diagnostic_leaves_a_parse_complete() {
+        let diagnostic = Diagnostic::new(
+            RuleId::new("syntax-check").unwrap(),
+            DiagnosticCode::new("unused-anchor").unwrap(),
+            Severity::Error,
+            location(0, 3, 5),
+            "anchor \"a\" is defined and unused",
+        );
+        let parsed = Parsed {
+            value: Some(41),
+            diagnostics: vec![diagnostic],
+            completeness: Completeness::complete(),
+        };
+        let mapped = parsed.map(|value| value + 1);
+        assert_eq!(mapped.value, Some(42));
+        assert_eq!(mapped.diagnostics.len(), 1);
+        assert!(mapped.completeness.is_complete());
+        assert_eq!(Parsed::complete("tree").value, Some("tree"));
+    }
+}
