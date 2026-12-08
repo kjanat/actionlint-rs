@@ -11,4 +11,7 @@ publish.workspace    = true
 layer = 2
 
 [dependencies]
-rshellcheck-core.workspace = true
+actionlint-expression-semantics.workspace        = true
+actionlint-expression-syntax.workspace           = true
+actionlint-github-runner-compatibility.workspace = true
+rshellcheck-core.workspace                       = true

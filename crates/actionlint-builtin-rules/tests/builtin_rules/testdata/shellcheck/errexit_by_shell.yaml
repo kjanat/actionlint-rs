@@ -1,0 +1,65 @@
+on: push
+jobs:
+  default-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd default_shell
+  explicit-bash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd explicit_bash
+        shell: bash
+  explicit-sh:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd explicit_sh
+        shell: sh
+  custom-bash-with-errexit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_bash_with_errexit
+        shell: bash -e {0}
+  custom-bash-with-combined-flags:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_bash_with_combined_flags
+        shell: bash --noprofile --norc -eo pipefail {0}
+  custom-bash-without-errexit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_bash_without_errexit
+        shell: bash {0}
+  custom-bash-with-pipefail-only:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_bash_with_pipefail_only
+        shell: bash -o pipefail {0}
+  custom-sh-with-errexit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_sh_with_errexit
+        shell: sh -e {0}
+  custom-sh-without-errexit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cd custom_sh_without_errexit
+        shell: sh {0}
+  job-default-bash:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: cd job_default_bash
+  windows-bash:
+    runs-on: windows-latest
+    steps:
+      - run: cd windows_bash
+        shell: bash
+  disabled-in-the-script:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # shellcheck disable=SC2164
+          cd directive_before_command
+permissions: {}

@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use crate::shell_startup::ShellStartup;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShellDialect {
     Bash,
@@ -10,6 +12,7 @@ pub enum ShellDialect {
 pub struct ShellScript<'text> {
     pub text: &'text str,
     pub dialect: ShellDialect,
+    pub startup: &'text ShellStartup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

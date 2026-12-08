@@ -1,3 +1,7 @@
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_source_text::ColumnUnit;
+
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
 
 const RULE: &str = "shellcheck";
@@ -101,7 +105,7 @@ fn template_expressions_are_masked_and_keep_later_offsets() {
 fn severities_choose_the_rule_code() {
     let findings = workflow_findings(
         &job_with_steps(
-            "      - run: '[ -z \"$x\"]'\n      - run: cd dir\n      - run: echo $1\n      - run: x=`date`\n",
+            "      - run: '[ -z \"$x\"]'\n      - run: cd dir\n        shell: bash {0}\n      - run: echo $1\n      - run: x=`date`\n",
         ),
         RULE,
     );
@@ -193,4 +197,337 @@ fn excluded_codes_follow_the_go_implementation() {
         RULE,
     );
     assert_eq!(findings, []);
+}
+
+fn positioned_messages(text: &str) -> Vec<(u32, u32, String)> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    assert_eq!(report.rule_defects, []);
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            let position = source
+                .line_column(
+                    diagnostic.origin().span.start(),
+                    ColumnUnit::UnicodeScalarValues,
+                )
+                .unwrap();
+            (
+                position.one_based_line,
+                position.one_based_column,
+                diagnostic.message().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn lines_and_columns(text: &str) -> Vec<(u32, u32)> {
+    positioned_messages(text)
+        .into_iter()
+        .map(|(line, column, _)| (line, column))
+        .collect()
+}
+
+#[test]
+fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
+    let findings = workflow_findings(
+        include_str!("testdata/shellcheck/errexit_by_shell.yaml"),
+        RULE,
+    );
+    let reported: Vec<&str> = findings
+        .iter()
+        .filter(|finding| finding.message.starts_with("SC2164"))
+        .map(|finding| finding.text.as_str())
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "cd custom_bash_without_errexit",
+            "cd custom_bash_with_pipefail_only",
+            "cd custom_sh_without_errexit",
+        ]
+    );
+}
+
+#[test]
+fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell() {
+    let findings = manifest_findings(
+        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: cd bash_step\n      shell: bash\n    - run: cd sh_step\n      shell: sh\n    - run: cd bare_step\n      shell: bash {0}\n",
+        RULE,
+    );
+    assert_eq!(
+        texts(&findings),
+        [("action.yml", "shellcheck-warning", "cd bare_step")]
+    );
+}
+
+#[test]
+fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
+    let steps = [
+        "      - run: echo $1\n        shell: bash -x --norc {0}\n",
+        "      - run: echo $1\n        shell: bash -c {0}\n",
+        "      - run: echo $1\n        shell: bash --bogus {0}\n",
+        "      - run: echo $1\n        shell: sh --posix {0}\n",
+        "      - run: echo $1\n        shell: bash -o ${{ inputs.option }} {0}\n",
+        "      - run: echo $1\n        shell: bash -u {0}\n",
+    ]
+    .concat();
+    let findings = workflow_findings(&job_with_steps(&steps), RULE);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].code, "shellcheck-information");
+}
+
+#[test]
+fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
+    let on = |runs_on: &str| {
+        workflow_findings(
+            &format!(
+                "on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo $1\n        shell: bash -e {{0}} 'x y'\n"
+            ),
+            RULE,
+        )
+        .len()
+    };
+    assert_eq!(on("ubuntu-latest"), 1);
+    assert_eq!(on("macos-latest"), 1);
+    assert_eq!(on("windows-latest"), 0);
+    assert_eq!(on("${{ matrix.os }}"), 0);
+}
+
+#[test]
+fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() {
+    let job = |runs_on: &str, shell: &str| {
+        format!(
+            "on: push\nenv:\n  workflow_name: w\njobs:\n  test:\n    runs-on: {runs_on}\n    env:\n      JOB_NAME: j\n    steps:\n      - run: |\n          workflow_name=1\n          JOB_NAME=2\n          STEP_NAME=3\n          GITHUB_SHA=4\n          RUNNER_OS=5\n          undeclared=6\n{shell}        env:\n          STEP_NAME: s\n"
+        )
+    };
+    let unused = |text: &str| -> Vec<String> {
+        workflow_findings(text, RULE)
+            .into_iter()
+            .filter(|finding| finding.message.starts_with("SC2034"))
+            .map(|finding| finding.text)
+            .collect()
+    };
+    assert_eq!(unused(&job("ubuntu-latest", "")), ["undeclared"]);
+    assert_eq!(unused(&job("macos-latest", "")), ["undeclared"]);
+    let on_windows = unused(&job("windows-latest", "        shell: bash\n"));
+    assert_eq!(
+        on_windows,
+        [
+            "workflow_name",
+            "JOB_NAME",
+            "STEP_NAME",
+            "GITHUB_SHA",
+            "RUNNER_OS",
+            "undeclared"
+        ]
+    );
+    assert_eq!(
+        unused(&job("${{ matrix.os }}", "        shell: bash\n")),
+        on_windows
+    );
+}
+
+fn unused_assignments(findings: &[crate::common::Finding]) -> Vec<&str> {
+    findings
+        .iter()
+        .filter(|finding| finding.message.starts_with("SC2034"))
+        .map(|finding| finding.text.as_str())
+        .collect()
+}
+
+const COMPOSITE_ASSIGNING_NAMES: &str = "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: |\n        GITHUB_ACTION_PATH=1\n        CALLER_NAME=2\n        STEP_ONLY=3\n        other=4\n      shell: bash\n      env:\n        STEP_ONLY: x\n";
+
+#[test]
+fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix_runners() {
+    let mut fixture = ProjectFixture::new();
+    let workflow = fixture.workflow(
+        "workflow.yml",
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      CALLER_NAME: c\n    steps:\n      - uses: ./local\n      - run: GITHUB_ACTION_PATH=1\n",
+    );
+    let caller = fixture.caller_steps(workflow, "./local")[0];
+    fixture.manifest_called_by("local/action.yml", COMPOSITE_ASSIGNING_NAMES, caller);
+    let findings = findings(&fixture.build(), RULE);
+    let composite: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.document == "local/action.yml")
+        .cloned()
+        .collect();
+    assert_eq!(unused_assignments(&composite), ["other"]);
+    let workflow: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.document == "workflow.yml")
+        .cloned()
+        .collect();
+    assert_eq!(unused_assignments(&workflow), ["GITHUB_ACTION_PATH"]);
+}
+
+#[test]
+fn a_composite_action_without_a_known_caller_exports_no_names() {
+    let findings = manifest_findings(COMPOSITE_ASSIGNING_NAMES, RULE);
+    assert_eq!(
+        unused_assignments(&findings),
+        ["GITHUB_ACTION_PATH", "CALLER_NAME", "STEP_ONLY", "other"]
+    );
+}
+
+#[test]
+fn variables_missing_from_a_fully_literal_environment_stay_unreported() {
+    let findings = workflow_findings(
+        "on: push\nenv:\n  A: a\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      B: b\n    steps:\n      - run: echo \"$A $B $C $c\"\n        env:\n          D: d\n",
+        RULE,
+    );
+    assert_eq!(findings, []);
+}
+
+#[test]
+fn computed_and_inserted_environment_names_export_nothing_extra() {
+    let findings = workflow_findings(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: ${{ fromJSON(inputs.env) }}\n    steps:\n      - run: |\n          known=1\n        env:\n          ${{ inputs.name }}: x\n          ${{ insert }}:\n            NAMED: y\n",
+        RULE,
+    );
+    let unused: Vec<&str> = findings
+        .iter()
+        .filter(|finding| finding.message.starts_with("SC2034"))
+        .map(|finding| finding.text.as_str())
+        .collect();
+    assert_eq!(unused, ["known"]);
+}
+
+#[test]
+fn known_template_values_are_checked_and_the_findings_name_the_value() {
+    let template = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
+    let text = include_str!("testdata/shellcheck/known_template_value.yaml");
+    let messages = positioned_messages(text);
+    let expected_column = u32::try_from("      - run: echo ".chars().count() + 1).unwrap();
+    assert_eq!(
+        messages[0],
+        (
+            6,
+            expected_column,
+            format!(
+                "SC2086: Double quote to prevent globbing and word splitting (when {template} is \"$HOME\")"
+            )
+        )
+    );
+    assert_eq!(messages.len(), 2);
+    assert_eq!(
+        messages[1].2,
+        "SC1010: Use semicolon or linefeed before 'done' (or quote to make it literal)"
+    );
+    assert_eq!(
+        messages[1].1,
+        expected_column + u32::try_from(template.chars().count()).unwrap() + 1
+    );
+}
+
+#[test]
+fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
+    let findings = workflow_findings(
+        &job_with_steps(
+            "      - run: |\n          cat ${{ inputs.glob && '*.txt' || '' }} x\n          echo ${{ github.event_name == 'push' && '$HOME' || 'x' }} $1\n",
+        ),
+        RULE,
+    );
+    let messages: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding.message.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "SC2035: Use ./*glob* or -- *glob* so names with dashes won't become options (when ${{ inputs.glob && '*.txt' || '' }} is \"*.txt\")",
+            "SC2086: Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
+            "SC2086: Double quote to prevent globbing and word splitting",
+        ]
+    );
+}
+
+#[test]
+fn alternatives_with_unusual_characters_are_quoted_by_code_point() {
+    let findings = workflow_findings(
+        &job_with_steps(&format!(
+            "      - run: echo ${{{{ inputs.a && '$A{}\"x\\y' || 'y' }}}}\n",
+            '\u{200B}'
+        )),
+        RULE,
+    );
+    let messages: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding.message.as_str())
+        .filter(|message| message.starts_with("SC1073"))
+        .collect();
+    assert_eq!(messages.len(), 1, "{findings:?}");
+    assert!(
+        messages[0].ends_with(" is \"$AU+200B\\\"x\\\\y\")"),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn default_shell_detection_matches_the_go_fixture() {
+    let positions = lines_and_columns(include_str!(
+        "testdata/shellcheck/default_shell_detection.yaml"
+    ));
+    assert_eq!(
+        positions,
+        [
+            (15, 14),
+            (15, 23),
+            (20, 14),
+            (20, 23),
+            (30, 14),
+            (30, 23),
+            (42, 14),
+            (42, 23),
+            (47, 14),
+            (47, 23),
+            (53, 14),
+            (53, 23),
+        ]
+    );
+}
+
+#[test]
+fn scripts_of_other_shells_are_not_checked_in_the_go_fixtures() {
+    for text in [
+        include_str!("testdata/shellcheck/job_default_shell_pwsh.yaml"),
+        include_str!("testdata/shellcheck/workflow_default_shell_pwsh.yaml"),
+        include_str!("testdata/shellcheck/windows_runner_default_shell.yaml"),
+    ] {
+        assert_eq!(positioned_messages(text), []);
+    }
+}
+
+#[test]
+fn positions_match_the_go_integration_fixture() {
+    let messages = positioned_messages(include_str!(
+        "testdata/shellcheck/shellcheck_integration.yaml"
+    ));
+    let simplified: Vec<(u32, u32, &str)> = messages
+        .iter()
+        .map(|(line, column, message)| (*line, *column, message.as_str()))
+        .collect();
+    let quote = "SC2086: Double quote to prevent globbing and word splitting";
+    assert_eq!(
+        simplified,
+        [
+            (6, 19, quote),
+            (10, 21, quote),
+            (18, 19, quote),
+            (25, 16, quote),
+            (30, 16, quote),
+            (
+                35,
+                11,
+                "SC2291: Quote repeated spaces to avoid them collapsing into one"
+            ),
+            (35, 20, quote),
+        ]
+    );
 }
