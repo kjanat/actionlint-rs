@@ -1,8 +1,8 @@
 use actionlint_expression_semantics::{
     ArgumentCountRange, ArrayOrigin, BuiltinFunction, ConfigurationVariableNameDefect,
     ConstantValue, ContextName, ContextTypes, ExpressionEnvironment, ExpressionProblemKind,
-    ExpressionSite, FormatStringScan, JsonArgumentDefect, ObjectType, ParameterType, ValueType,
-    analyze_expression, evaluate_constant, scan_format_string,
+    ExpressionSite, FormatStringScan, JsonArgumentDefect, ObjectType, OtherProperties,
+    ParameterType, ValueType, analyze_expression, evaluate_constant, scan_format_string,
 };
 use actionlint_expression_syntax::parse_expression;
 use actionlint_github_runner_compatibility::{LooseJsonSyntaxErrorReason, LooseJsonValue};
@@ -806,5 +806,88 @@ fn every_site_has_an_availability_and_every_function_a_name() {
     }
     for context in ContextName::ALL {
         assert_eq!(ContextName::from_spelling(context.name()), Some(context));
+    }
+}
+
+#[test]
+fn documented_objects_report_absent_properties_as_undocumented() {
+    let payload = ObjectType::documented_properties_only()
+        .with_property("action", ValueType::String)
+        .with_property("number", ValueType::Number);
+    let types = ContextTypes::new()
+        .with_context(ContextName::Github, payload.clone().into_value_type())
+        .with_context(
+            ContextName::Env,
+            ObjectType::map_of(ValueType::String).into_value_type(),
+        );
+    let analyzed = |text: &str| {
+        let parsed = parse_expression(text);
+        assert_eq!(parsed.errors, [], "{text}");
+        let analysis = analyze_expression(
+            &parsed.expression,
+            &ExpressionEnvironment {
+                availability: ExpressionSite::JobStepRunScript.availability(),
+                context_types: &types,
+            },
+        );
+        let problems: Vec<ExpressionProblemKind> = analysis
+            .problems
+            .into_iter()
+            .map(|problem| problem.kind)
+            .collect();
+        (analysis.value_type, problems)
+    };
+    assert_eq!(analyzed("github.number"), (ValueType::Number, vec![]));
+    assert_eq!(
+        analyzed("github.missing"),
+        (
+            ValueType::Any,
+            vec![ExpressionProblemKind::UndocumentedProperty {
+                property: "missing".to_owned(),
+                receiver: payload.clone().into_value_type(),
+            }]
+        )
+    );
+    assert_eq!(analyzed("github[env.KEY]"), (ValueType::Any, vec![]));
+    assert_eq!(
+        analyzed("github.*"),
+        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    );
+    assert_eq!(payload.to_string(), "object");
+}
+
+#[test]
+fn merging_documented_objects_keeps_the_more_permissive_other_properties() {
+    let documented = ObjectType::documented_properties_only().with_property("a", ValueType::String);
+    let strict = ObjectType::strict().with_property("b", ValueType::Number);
+    let typed = ObjectType::map_of(ValueType::Boolean);
+    let merged_with_strict = documented.merged_with(&strict);
+    assert_eq!(
+        merged_with_strict.other_properties(),
+        &OtherProperties::Undocumented
+    );
+    assert_eq!(
+        merged_with_strict
+            .properties()
+            .map(|property| property.spelling.as_str())
+            .collect::<Vec<_>>(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        strict.merged_with(&documented).other_properties(),
+        &OtherProperties::Undocumented
+    );
+    assert_eq!(
+        documented.merged_with(&documented).other_properties(),
+        &OtherProperties::Undocumented
+    );
+    for merged in [
+        documented.merged_with(&typed),
+        typed.merged_with(&documented),
+    ] {
+        assert_eq!(
+            merged.other_properties(),
+            &OtherProperties::Typed(Box::new(ValueType::Boolean))
+        );
     }
 }

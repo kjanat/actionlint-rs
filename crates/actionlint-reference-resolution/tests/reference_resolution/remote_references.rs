@@ -4,7 +4,7 @@ use actionlint_host_interfaces::{
     InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileLocation, RemoteRepository,
     RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
 };
-use actionlint_project_discovery::discover_directory;
+use actionlint_project_discovery::discover_directory_selecting;
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentOrigin, DocumentRole, Project,
     ReferenceUnavailability, UsesResolution,
@@ -40,7 +40,9 @@ fn workflow_with_steps(steps: &[&str]) -> String {
 fn resolved(workflow: &str, remote: &InMemoryRemoteRepositoryFiles) -> Project {
     let file_system =
         InMemoryFileSystem::new().with_file("repo/.github/workflows/ci.yml", workflow);
-    let discovered = discover_directory(&file_system, &OutsideGit, Path::new("repo")).unwrap();
+    let discovered =
+        discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
+            .unwrap();
     resolve_references(discovered, &file_system, remote).unwrap()
 }
 
@@ -243,7 +245,9 @@ fn a_local_directory_with_a_lowercase_dockerfile_is_an_action() {
             workflow_with_steps(&["./lower"]),
         )
         .with_file("repo/lower/dockerfile", "FROM alpine\n");
-    let discovered = discover_directory(&file_system, &OutsideGit, Path::new("repo")).unwrap();
+    let discovered =
+        discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
+            .unwrap();
     let project = resolve_references(
         discovered,
         &file_system,

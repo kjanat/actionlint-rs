@@ -730,9 +730,8 @@ fn invalid_local_action_directories_are_configuration_errors() {
     );
 }
 
-// The repository root rule follows upstream/actionlint docs/config.md:26.
 #[test]
-fn the_configuration_file_comes_from_the_nearest_directory_with_a_git_entry() {
+fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
     let configuration_name = |file_system: &InMemoryFileSystem, start: &str| {
         load_configuration(
             file_system,
@@ -750,19 +749,30 @@ fn the_configuration_file_comes_from_the_nearest_directory_with_a_git_entry() {
         .with_file("outer/inner/deep/.github/actionlint.yaml", "{}\n")
         .with_file("outer/plain/.github/actionlint.yaml", "{}\n");
     assert_eq!(
-        configuration_name(&nested, "outer/inner/deep"),
+        configuration_name(&nested, "outer/inner/src"),
         Some("outer/inner/.github/actionlint.toml".to_owned())
     );
     assert_eq!(
+        configuration_name(&nested, "outer/inner/deep"),
+        Some("outer/inner/deep/.github/actionlint.yaml".to_owned())
+    );
+    assert_eq!(
         configuration_name(&nested, "outer/plain"),
-        Some("outer/.github/actionlint.yaml".to_owned())
+        Some("outer/plain/.github/actionlint.yaml".to_owned())
     );
     assert_eq!(
         configuration_name(&nested, "outer"),
         Some("outer/.github/actionlint.yaml".to_owned())
     );
-    let outside = InMemoryFileSystem::new().with_file("loose/.github/actionlint.yaml", "{}\n");
-    assert_eq!(configuration_name(&outside, "loose"), None);
+    let outside = InMemoryFileSystem::new()
+        .with_file("loose/.github/actionlint.yaml", "{}\n")
+        .with_file("loose/deep/workflow.yml", "on: push\n")
+        .with_file("bare/actionlint.yaml", "{}\n");
+    assert_eq!(
+        configuration_name(&outside, "loose/deep"),
+        Some("loose/.github/actionlint.yaml".to_owned())
+    );
+    assert_eq!(configuration_name(&outside, "bare"), None);
 }
 
 // ACTIONLINT_CONFIG acts like --config only without a flag, following upstream/actionlint docs/config.md:19.

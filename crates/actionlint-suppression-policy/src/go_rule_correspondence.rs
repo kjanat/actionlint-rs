@@ -64,10 +64,16 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     },
     GoRuleCorrespondence {
         go_rule: "event-payload",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "expression-reference",
-            code: "unknown-property",
-        }],
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "expression-reference",
+                code: "undocumented-event-property",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-reference",
+                code: "unknown-property",
+            },
+        ],
     },
     GoRuleCorrespondence {
         go_rule: "events",

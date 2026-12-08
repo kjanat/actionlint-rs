@@ -3,7 +3,10 @@ use actionlint_expression_semantics::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_semantic_facts::{
+    ExpressionOccurrence, ExpressionOwner, StepSite, declared_event_names,
+};
+use actionlint_workflow_model::{StepSequenceOwner, Workflow};
 
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
 
@@ -17,6 +20,11 @@ pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode {
     name: "unknown-property",
     default_severity: Severity::Error,
+};
+
+pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode {
+    name: "undocumented-event-property",
+    default_severity: Severity::Warning,
 };
 
 pub const UNKNOWN_FUNCTION: RuleCode = RuleCode {
@@ -38,6 +46,7 @@ impl Rule for ExpressionReference {
         codes: &[
             &UNKNOWN_CONTEXT,
             &UNKNOWN_PROPERTY,
+            &UNDOCUMENTED_EVENT_PROPERTY,
             &UNKNOWN_FUNCTION,
             &INVALID_CONFIGURATION_VARIABLE_NAME,
         ],
@@ -62,6 +71,17 @@ impl Rule for ExpressionReference {
                     &UNKNOWN_PROPERTY,
                     unknown_property_message(property, receiver),
                 ),
+                ExpressionProblemKind::UndocumentedProperty { property, .. } => {
+                    let events =
+                        owning_workflow(subject.owner).map_or_else(Vec::new, declared_event_names);
+                    (
+                        &UNDOCUMENTED_EVENT_PROPERTY,
+                        format!(
+                            "property \"{property}\" is absent from the webhook payload documentation of {}",
+                            quoted_list(events)
+                        ),
+                    )
+                }
                 ExpressionProblemKind::UnknownFunction { spelling } => (
                     &UNKNOWN_FUNCTION,
                     format!(
@@ -108,6 +128,22 @@ impl Rule for ExpressionReference {
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
+    }
+}
+
+fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
+    match owner {
+        ExpressionOwner::Workflow { workflow }
+        | ExpressionOwner::Job { workflow, .. }
+        | ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::Job { workflow, .. },
+            ..
+        }) => Some(workflow),
+        ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::CompositeAction { .. },
+            ..
+        })
+        | ExpressionOwner::ActionManifest { .. } => None,
     }
 }
 

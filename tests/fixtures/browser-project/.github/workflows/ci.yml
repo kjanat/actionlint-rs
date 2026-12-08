@@ -9,4 +9,4 @@ jobs:
         with:
           version: 1
       - if: startsWith('refs/tags/', github.ref)
-        run: echo "${{ missing.value }} café 🦀 ${{ github.event.issue.title }}"
+        run: echo "${{ missing.value }} café 🦀 ${{ github.event.head_commit.message }}"

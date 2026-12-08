@@ -6,7 +6,6 @@ mod bindings {
     });
 }
 
-mod compiled_component_cache;
 mod failures;
 mod host;
 mod occurrences;
@@ -14,9 +13,6 @@ mod report_conversion;
 mod running;
 
 pub use crate::bindings::actionlint::plugin::types as plugin_types;
-pub use crate::compiled_component_cache::{
-    COMPILED_COMPONENT_DIRECTORY, CompiledComponentCache, CompiledComponentSource,
-};
 pub use crate::failures::{
     PluginCallFailure, PluginContractViolation, PluginFailure, PluginFailureCause, PluginLoadError,
 };

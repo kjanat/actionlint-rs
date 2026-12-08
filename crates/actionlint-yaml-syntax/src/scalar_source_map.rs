@@ -53,6 +53,19 @@ impl ScalarSourceMap {
         &self.segments
     }
 
+    pub fn verbatim_source_span(&self) -> Option<Span> {
+        match self.segments.as_slice() {
+            [] => Some(Span::empty_at(self.source_start)),
+            [segment]
+                if segment.origin == ScalarSourceSegmentOrigin::CopiedFromSource
+                    && segment.decoded_range() == (0..self.decoded_length) =>
+            {
+                Some(segment.source)
+            }
+            _ => None,
+        }
+    }
+
     pub fn source_offset_of_decoded_offset(&self, decoded_offset: usize) -> Option<ByteOffset> {
         if decoded_offset == self.decoded_length {
             return Some(self.source_end());

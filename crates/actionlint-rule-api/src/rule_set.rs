@@ -3,7 +3,8 @@ use std::error::Error;
 use std::fmt;
 
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId, Severity,
+    Diagnostic, DiagnosticCode, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
+    Severity,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
@@ -119,6 +120,7 @@ impl RuleDeclaration {
 pub struct RuleRun {
     pub diagnostics: Vec<Diagnostic>,
     pub defects: Vec<RuleDefect>,
+    pub incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
 }
 
 trait RegisteredRule {
@@ -133,6 +135,17 @@ impl<R: Rule> RegisteredRule for R {
             let (view, context) = RuleContext::new(facts.project(), occurrence);
             let mut reporter = Reporter::new(rule.clone(), R::METADATA.codes, source, alias_uses);
             self.check(&view, &context, &mut reporter);
+            if let Some(unavailable) = context.unavailable_callee_that_was_read() {
+                output
+                    .incomplete_rule_analyses
+                    .push(IncompleteRuleAnalysis {
+                        rule: rule.clone(),
+                        location_lacking_facts: Location {
+                            source: unavailable.location.document.source(),
+                            span: unavailable.location.span,
+                        },
+                    });
+            }
             let (diagnostics, defects) = reporter.into_parts();
             output.diagnostics.extend(diagnostics);
             output.defects.extend(defects);

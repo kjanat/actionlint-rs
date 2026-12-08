@@ -5,6 +5,7 @@ use actionlint_rule_api::{
 };
 use actionlint_workflow_model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
+    UsesSpecification,
 };
 
 pub struct VendorLockIn;
@@ -39,21 +40,24 @@ impl Rule for VendorLockIn {
         };
         let uses = &subject.specification.text;
         match github_shorthand(*scheme, authority, reference) {
-            Some(shorthand) => report.report_with_fix(
-                &REPOSITORY_URL_IN_USES,
-                uses.span,
-                format!(
+            Some(shorthand) => {
+                let message = format!(
                     "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"{shorthand}\""
-                ),
-                ProposedFix {
-                    title: format!("Write \"{shorthand}\""),
-                    applicability: FixApplicability::Safe,
-                    edits: vec![ProposedEdit {
-                        span: uses.span,
-                        replacement: shorthand,
-                    }],
-                },
-            ),
+                );
+                match shorthand_edit(subject.specification, &shorthand) {
+                    Some(edit) => report.report_with_fix(
+                        &REPOSITORY_URL_IN_USES,
+                        uses.span,
+                        message,
+                        ProposedFix {
+                            title: format!("Write \"{shorthand}\""),
+                            applicability: FixApplicability::Safe,
+                            edits: vec![edit],
+                        },
+                    ),
+                    None => report.report(&REPOSITORY_URL_IN_USES, uses.span, message),
+                }
+            }
             None => report.report(
                 &REPOSITORY_URL_IN_USES,
                 uses.span,
@@ -63,6 +67,18 @@ impl Rule for VendorLockIn {
             ),
         }
     }
+}
+
+fn shorthand_edit(specification: &UsesSpecification, shorthand: &str) -> Option<ProposedEdit> {
+    let span = specification.verbatim_text_span?;
+    let starts_like_an_owner = shorthand
+        .chars()
+        .next()
+        .is_some_and(|character| character.is_ascii_alphanumeric());
+    starts_like_an_owner.then(|| ProposedEdit {
+        span,
+        replacement: shorthand.to_owned(),
+    })
 }
 
 fn github_shorthand(

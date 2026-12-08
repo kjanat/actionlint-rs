@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::fmt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     FileSystem, FileSystemEntryKind, FileSystemError, GitError, GitFileMode, GitRecordedMode,
@@ -59,14 +59,6 @@ struct CandidateFile {
     role: DocumentRole,
 }
 
-pub fn discover_directory(
-    file_system: &dyn FileSystem,
-    git: &dyn GitRepository,
-    directory: &Path,
-) -> Result<DiscoveredProject, DiscoveryError> {
-    discover_directory_selecting(file_system, git, directory, &|_| true)
-}
-
 pub fn discover_directory_selecting(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
@@ -112,47 +104,91 @@ pub fn discover_directory_selecting(
     Ok(project)
 }
 
-pub fn discover_files(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestedFileInProjectRoot {
+    pub location: PathBuf,
+    pub repository_path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RequestedPathsInProjectRoot {
+    pub directories: Vec<String>,
+    pub files: Vec<RequestedFileInProjectRoot>,
+}
+
+impl RequestedPathsInProjectRoot {
+    pub fn directory_contains(&self, repository_path: &str) -> bool {
+        self.directories.iter().any(|directory| {
+            directory.is_empty()
+                || repository_path
+                    .strip_prefix(directory.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+}
+
+pub fn discover_requested_paths(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
     root: &Path,
-    files: &[PathBuf],
+    requested: &RequestedPathsInProjectRoot,
+    selects_repository_path: &dyn Fn(&str) -> bool,
 ) -> Result<DiscoveredProject, DiscoveryError> {
-    let mut project = DiscoveredProject::new(root);
-    if let GitWorkingTreeListing::Listed(listed) =
-        git.list_files(root).map_err(DiscoveryError::Git)?
-    {
-        record_file_modes(&mut project, &listed);
-    }
-    for file in files {
-        let name = file
-            .to_str()
-            .ok_or_else(|| DiscoveryError::PathIsNotUtf8(file.clone()))?;
-        match file_system
-            .entry_kind(file)
-            .map_err(DiscoveryError::FileSystem)?
+    let mut project = if requested.directories.is_empty() {
+        let mut project = DiscoveredProject::new(root);
+        if let GitWorkingTreeListing::Listed(listed) =
+            git.list_files(root).map_err(DiscoveryError::Git)?
         {
-            Some(FileSystemEntryKind::File) => {}
-            Some(FileSystemEntryKind::Directory | FileSystemEntryKind::Other) => {
-                return Err(DiscoveryError::ExpectedFile(file.clone()));
-            }
-            None => return Err(DiscoveryError::PathNotFound(file.clone())),
+            record_file_modes(&mut project, &listed);
         }
-        let repository_path = repository_path_of(root, file);
-        if project.document_at(&repository_path).is_some() {
-            continue;
-        }
-        let (kind, role) = classify_named_file(&repository_path);
-        let candidate = CandidateFile {
-            name: name.to_owned(),
-            location: file.clone(),
-            repository_path,
-            kind,
-            role,
-        };
-        add_candidate(file_system, &mut project, candidate, SkipWhenMissing::No)?;
+        project
+    } else {
+        discover_directory_selecting(file_system, git, root, &|repository_path| {
+            requested.directory_contains(repository_path)
+                && selects_repository_path(repository_path)
+        })?
+    };
+    for file in &requested.files {
+        add_named_file(
+            file_system,
+            &mut project,
+            &file.location,
+            file.repository_path.clone(),
+            location_name(root, &file.repository_path),
+        )?;
     }
     Ok(project)
+}
+
+fn add_named_file(
+    file_system: &dyn FileSystem,
+    project: &mut DiscoveredProject,
+    location: &Path,
+    repository_path: String,
+    name: String,
+) -> Result<(), DiscoveryError> {
+    match file_system
+        .entry_kind(location)
+        .map_err(DiscoveryError::FileSystem)?
+    {
+        Some(FileSystemEntryKind::File) => {}
+        Some(FileSystemEntryKind::Directory | FileSystemEntryKind::Other) => {
+            return Err(DiscoveryError::ExpectedFile(location.to_path_buf()));
+        }
+        None => return Err(DiscoveryError::PathNotFound(location.to_path_buf())),
+    }
+    if project.document_at(&repository_path).is_some() {
+        return Ok(());
+    }
+    let (kind, role) = classify_named_file(&repository_path);
+    let candidate = CandidateFile {
+        name,
+        location: location.to_path_buf(),
+        repository_path,
+        kind,
+        role,
+    };
+    add_candidate(file_system, project, candidate, SkipWhenMissing::No)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,23 +242,6 @@ fn record_file_modes(
                 .add_repository_file(file.path.clone(), mode);
         }
     }
-}
-
-fn without_current_directory(path: &Path) -> PathBuf {
-    path.components()
-        .filter(|component| *component != Component::CurDir)
-        .collect()
-}
-
-fn repository_path_of(root: &Path, file: &Path) -> String {
-    let root = without_current_directory(root);
-    let file = without_current_directory(file);
-    file.strip_prefix(&root)
-        .unwrap_or(&file)
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
 }
 
 const GIT_DIRECTORY_NAME: &str = ".git";

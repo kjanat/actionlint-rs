@@ -112,6 +112,7 @@ dependencies = [
  "actionlint-suppression-policy",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
+ "actionlint-workflow-model",
  "actionlint-yaml-syntax",
  "serde",
  "serde_json",
@@ -207,7 +208,6 @@ dependencies = [
  "actionlint-semantic-facts",
  "actionlint-source-text",
  "actionlint-workflow-model",
- "sha2 0.11.3",
  "wasmtime",
 ]
 

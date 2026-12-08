@@ -44,7 +44,7 @@ fn unavailability<'project, T>(
         .iter()
         .find(|unavailable| unavailable.location == location)
         .map_or(Resolution::Unresolved, |unavailable| {
-            Resolution::Unavailable(&unavailable.reason)
+            Resolution::Unavailable(unavailable)
         })
 }
 

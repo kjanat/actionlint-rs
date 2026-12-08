@@ -382,6 +382,122 @@ fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
     fs::remove_dir_all(scratch).unwrap();
 }
 
+const SUPPRESSED_UNKNOWN_INPUT_OF_AN_UNCACHED_ACTION: &str = "on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: # actionlint:ignore shell-name
+          fetch-depht: 1 # actionlint:ignore unknown-input
+";
+
+#[test]
+fn fix_offline_keeps_a_suppression_whose_rule_lacked_the_contract_of_an_uncached_action() {
+    let scratch = scratch_directory("cli-fix-offline-suppression");
+    fs::create_dir_all(scratch.join(".github/workflows")).unwrap();
+    let workflow = scratch.join(".github/workflows/ci.yml");
+    fs::write(&workflow, SUPPRESSED_UNKNOWN_INPUT_OF_AN_UNCACHED_ACTION).unwrap();
+    let mut arguments = vec!["fix"];
+    arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &arguments);
+    assert_eq!(
+        fs::read_to_string(&workflow).unwrap(),
+        SUPPRESSED_UNKNOWN_INPUT_OF_AN_UNCACHED_ACTION
+            .replace("with: # actionlint:ignore shell-name", "with:")
+    );
+    assert_eq!(
+        text(&output.stdout),
+        "note: the analysis is incomplete: \"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown\n"
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Fixed .github/workflows/ci.yml\nChecked 1 file: 0 errors, 0 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+const SUPPRESSED_OUTPUT_OF_AN_UNCACHED_ACTION: &str = "on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: checkout
+        uses: actions/checkout@v4
+      - name: ${{ steps.checkout.outputs.missing }} # actionlint:ignore expression-reference
+        run: echo
+      - name: ${{ github.sha }} # actionlint:ignore expression-reference
+        run: echo
+";
+
+#[test]
+fn fix_offline_keeps_a_suppression_whose_expression_reads_outputs_of_an_uncached_action() {
+    let scratch = scratch_directory("cli-fix-offline-output-suppression");
+    fs::create_dir_all(scratch.join(".github/workflows")).unwrap();
+    let workflow = scratch.join(".github/workflows/ci.yml");
+    fs::write(&workflow, SUPPRESSED_OUTPUT_OF_AN_UNCACHED_ACTION).unwrap();
+    let mut arguments = vec!["fix"];
+    arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &arguments);
+    assert_eq!(
+        fs::read_to_string(&workflow).unwrap(),
+        SUPPRESSED_OUTPUT_OF_AN_UNCACHED_ACTION.replace(
+            "${{ github.sha }} # actionlint:ignore expression-reference",
+            "${{ github.sha }}"
+        )
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Fixed .github/workflows/ci.yml\nChecked 1 file: 0 errors, 0 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
+    let scratch = scratch_directory("cli-fix-changed-after-check");
+    let workflows = scratch.join(".github/workflows");
+    fs::create_dir_all(&workflows).unwrap();
+    let workflow = workflows.join("ci.yml");
+    let original = "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/actions/checkout@v4\n";
+    fs::write(&workflow, original).unwrap();
+    std::os::unix::fs::symlink("ci.yml", workflows.join("alias.yml")).unwrap();
+    let mut arguments = vec!["fix"];
+    arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &arguments);
+    assert_eq!(
+        fs::read_to_string(&workflow).unwrap(),
+        original.replace("https://github.com/", "")
+    );
+    assert!(
+        fs::symlink_metadata(workflows.join("alias.yml"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        text(&output.stderr).starts_with(concat!(
+            "Fixed .github/workflows/alias.yml\n",
+            "Skipped .github/workflows/ci.yml: the file changed after the check read it; run actionlint fix again\n",
+        )),
+        "{}",
+        text(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let mut entries: Vec<_> = fs::read_dir(&workflows)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    entries.sort();
+    assert_eq!(entries, ["alias.yml", "ci.yml"]);
+    fs::remove_dir_all(scratch).unwrap();
+}
+
 #[test]
 fn config_init_writes_a_starter_file_once() {
     let scratch = scratch_directory("cli-config-init");

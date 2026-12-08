@@ -1,9 +1,9 @@
-use actionlint_diagnostic::{Completeness, Diagnostic};
+use actionlint_diagnostic::{Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
 use actionlint_project_model::{
     DocumentOrigin, Project, ReferenceUnavailability, UnavailableReference,
 };
-use actionlint_rule_api::{RuleDefect, RuleSet};
-use actionlint_semantic_facts::SemanticFacts;
+use actionlint_rule_api::{Condition, Expression, RuleDefect, RuleSet, Subject};
+use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnalysisReport {
@@ -15,6 +15,8 @@ pub struct AnalysisReport {
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
     let facts = SemanticFacts::new(project);
     let run = rules.run(&facts);
+    let mut incomplete_rule_analyses = run.incomplete_rule_analyses;
+    incomplete_rule_analyses.extend(expression_rules_reading_unavailable_outputs(&facts, rules));
     let mut diagnostics: Vec<Diagnostic> = run
         .diagnostics
         .into_iter()
@@ -42,11 +44,41 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
                 .map(Completeness::incomplete),
         )
         .fold(Completeness::complete(), Completeness::combined_with);
+    let completeness = incomplete_rule_analyses
+        .into_iter()
+        .fold(completeness, Completeness::with_incomplete_rule_analysis);
     AnalysisReport {
         diagnostics,
         completeness,
         rule_defects: run.defects,
     }
+}
+
+fn expression_rules_reading_unavailable_outputs(
+    facts: &SemanticFacts<'_>,
+    rules: &RuleSet,
+) -> Vec<IncompleteRuleAnalysis> {
+    let expression_rules: Vec<RuleId> = rules
+        .declarations()
+        .into_iter()
+        .filter(|declaration| [Expression::NAME, Condition::NAME].contains(&declaration.subject()))
+        .map(|declaration| declaration.id().clone())
+        .collect();
+    let mut analyses = Vec::new();
+    for occurrence in facts.expression_occurrences() {
+        if unavailable_references_behind_output_reads(facts.project(), occurrence).is_empty() {
+            continue;
+        }
+        let location_lacking_facts = Location {
+            source: occurrence.document.source().id(),
+            span: occurrence.expression.delimited_span,
+        };
+        analyses.extend(expression_rules.iter().map(|rule| IncompleteRuleAnalysis {
+            rule: rule.clone(),
+            location_lacking_facts,
+        }));
+    }
+    analyses
 }
 
 pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {

@@ -1,6 +1,7 @@
 mod check_command;
 mod config_command;
 mod fix_command;
+mod fixed_file_replacement;
 mod language_server_command;
 mod operational_failure;
 mod plugin_command;

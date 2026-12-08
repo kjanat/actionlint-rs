@@ -1,0 +1,387 @@
+use actionlint_conformance_testing::event_payload_table::{
+    EventPayloadTableError, generate_event_payload_table, generated_event_payload_table_path,
+    payload_catalogue_path,
+};
+use serde_json::{Value, json};
+
+fn generated(catalogue: &Value) -> String {
+    generate_event_payload_table(&catalogue.to_string()).unwrap()
+}
+
+fn generation_error(catalogue: &str) -> String {
+    match generate_event_payload_table(catalogue) {
+        Ok(table) => panic!("{table}"),
+        Err(error) => error.to_string(),
+    }
+}
+
+fn tables(text: &str) -> &str {
+    &text[text.find("pub(crate) static PROPERTY_NAMES").unwrap()..]
+}
+
+#[test]
+fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
+    let Ok(catalogue) = std::fs::read_to_string(payload_catalogue_path()) else {
+        println!(
+            "upstream/actionlint is absent; the checked-in event payload table stays unverified"
+        );
+        return;
+    };
+    let recorded = std::fs::read_to_string(generated_event_payload_table_path()).unwrap();
+    assert!(
+        generate_event_payload_table(&catalogue).unwrap() == recorded,
+        "run `mise run record:event-payloads` and commit crates/actionlint-semantic-facts/src/event_payload_table.rs"
+    );
+}
+
+#[test]
+fn projection_types_scalars_unions_arrays_mapped_objects_and_recursion() {
+    let catalogue = json!({
+        "events": {"push": {"": 0}},
+        "nodes": [
+            {"kind": "object", "properties": {
+                "ref": {"type": 1},
+                "size": {"type": 2},
+                "forced": {"type": 3},
+                "commits": {"type": 4},
+                "deleted_only": {"type": 6},
+                "nullable": {"type": 7},
+                "labels": {"type": 8},
+                "mixed": {"type": 9},
+                "parent": {"type": 0},
+                "unknown_kind": {"type": 10},
+                "absent": {"type": 11},
+                "Upper": {"type": 1}
+            }},
+            {"kind": "string"},
+            {"kind": "number"},
+            {"kind": "boolean"},
+            {"kind": "array", "element": 5},
+            {"kind": "object", "properties": {"id": {"type": 1}}},
+            {"kind": "null"},
+            {"kind": "union", "alternatives": [6, 1]},
+            {"kind": "object", "mapped": 1},
+            {"kind": "intersection", "alternatives": [1, 2]},
+            {"kind": "any"},
+            {"kind": "absent"}
+        ]
+    });
+    assert_eq!(
+        tables(&generated(&catalogue)),
+        r#"pub(crate) static PROPERTY_NAMES: [&str; 13] = [
+    "Upper",
+    "absent",
+    "commits",
+    "deleted_only",
+    "forced",
+    "id",
+    "labels",
+    "mixed",
+    "nullable",
+    "parent",
+    "ref",
+    "size",
+    "unknown_kind",
+];
+
+pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 8] = [
+    Any,
+    Boolean,
+    Number,
+    String,
+    Object(0),
+    ArrayOf(6),
+    Object(1),
+    Object(2),
+];
+
+pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 3] = [
+    PayloadObject(
+        &[
+            (1, 0),
+            (2, 5),
+            (3, 0),
+            (4, 1),
+            (6, 7),
+            (7, 0),
+            (8, 3),
+            (9, 0),
+            (10, 3),
+            (11, 2),
+            (12, 0),
+            (0, 3),
+        ],
+        Undocumented,
+    ),
+    PayloadObject(&[(5, 3)], Undocumented),
+    PayloadObject(&[], Typed(3)),
+];
+
+pub(crate) static EVENT_PAYLOADS: [EventPayload; 1] = [EventPayload {
+    event: "push",
+    without_activity_filter: Some(0),
+    activities: &[],
+}];
+"#
+    );
+}
+
+#[test]
+fn defaults_activities_and_special_events_follow_github_behaviour() {
+    let catalogue = json!({
+        "events": {
+            "pull_request": {"opened": 2, "synchronize": 3, "reopened": 4, "closed": 5},
+            "project_column": {"created": 6},
+            "workflow_run": {"completed": 7, "requested": 7, "in_progress": 7},
+            "repository_dispatch": {"sample.collected": 10},
+            "installation": {"created": 6}
+        },
+        "nodes": [
+            {"kind": "string"},
+            {"kind": "number"},
+            {"kind": "object", "properties": {"action": {"type": 0}, "opened_only": {"type": 0}}},
+            {"kind": "object", "properties": {"action": {"type": 0}, "synchronize_only": {"type": 1}}},
+            {"kind": "object", "properties": {"action": {"type": 0}, "reopened_only": {"type": 0}}},
+            {"kind": "object", "properties": {"action": {"type": 0}, "closed_only": {"type": 0}}},
+            {"kind": "object", "properties": {"action": {"type": 0}}},
+            {"kind": "object", "properties": {"workflow_run": {"type": 8}}},
+            {"kind": "object", "properties": {"head_repository": {"type": 9}, "id": {"type": 1}}},
+            {"kind": "object", "properties": {"name": {"type": 0}}},
+            {"kind": "object", "properties": {"action": {"type": 0}, "branch": {"type": 0}}}
+        ]
+    });
+    assert_eq!(
+        tables(&generated(&catalogue)),
+        r#"pub(crate) static PROPERTY_NAMES: [&str; 12] = [
+    "action",
+    "branch",
+    "client_payload",
+    "closed_only",
+    "head_repository",
+    "homepage",
+    "id",
+    "name",
+    "opened_only",
+    "reopened_only",
+    "synchronize_only",
+    "workflow_run",
+];
+
+pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 15] = [
+    Any,
+    Boolean,
+    Number,
+    String,
+    Object(0),
+    Object(1),
+    Object(2),
+    Object(3),
+    Object(4),
+    Object(5),
+    Object(6),
+    Object(7),
+    Object(8),
+    Object(9),
+    Object(10),
+];
+
+pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 11] = [
+    PayloadObject(&[(0, 3)], Undocumented),
+    PayloadObject(&[(0, 3), (8, 3), (9, 3), (10, 2)], Undocumented),
+    PayloadObject(&[(0, 3), (3, 3)], Undocumented),
+    PayloadObject(&[(0, 3), (8, 3)], Undocumented),
+    PayloadObject(&[(0, 3), (9, 3)], Undocumented),
+    PayloadObject(&[(0, 3), (10, 2)], Undocumented),
+    PayloadObject(&[(0, 3), (1, 3), (2, 11)], Undocumented),
+    PayloadObject(&[], Typed(0)),
+    PayloadObject(&[(11, 13)], Undocumented),
+    PayloadObject(&[(4, 14), (6, 2)], Undocumented),
+    PayloadObject(&[(5, 3), (7, 3)], Undocumented),
+];
+
+pub(crate) static EVENT_PAYLOADS: [EventPayload; 5] = [
+    EventPayload {
+        event: "project_column",
+        without_activity_filter: None,
+        activities: &[("created", 0)],
+    },
+    EventPayload {
+        event: "pull_request",
+        without_activity_filter: Some(1),
+        activities: &[
+            ("closed", 2),
+            ("opened", 3),
+            ("reopened", 4),
+            ("synchronize", 5),
+        ],
+    },
+    EventPayload {
+        event: "pull_request_target",
+        without_activity_filter: Some(1),
+        activities: &[
+            ("closed", 2),
+            ("opened", 3),
+            ("reopened", 4),
+            ("synchronize", 5),
+        ],
+    },
+    EventPayload {
+        event: "repository_dispatch",
+        without_activity_filter: Some(6),
+        activities: &[],
+    },
+    EventPayload {
+        event: "workflow_run",
+        without_activity_filter: Some(8),
+        activities: &[("completed", 8), ("in_progress", 8), ("requested", 8)],
+    },
+];
+"#
+    );
+}
+
+#[test]
+fn unions_combine_objects_arrays_mapped_values_and_scalars() {
+    let catalogue = json!({
+        "events": {"push": {"": 0}, "fork": {"": 5}},
+        "nodes": [
+            {"kind": "object", "properties": {
+                "objects": {"type": 1},
+                "arrays": {"type": 4},
+                "scalars": {"type": 7},
+                "same": {"type": 8},
+                "mapped": {"type": 9}
+            }},
+            {"kind": "union", "alternatives": [2, 3]},
+            {"kind": "object", "properties": {"left": {"type": 5}}},
+            {"kind": "object", "properties": {"right": {"type": 6}}, "mapped": 5},
+            {"kind": "union", "alternatives": [10, 11]},
+            {"kind": "string"},
+            {"kind": "number"},
+            {"kind": "union", "alternatives": [5, 6]},
+            {"kind": "union", "alternatives": [5, 5]},
+            {"kind": "union", "alternatives": [12, 13]},
+            {"kind": "array", "element": 2},
+            {"kind": "array", "element": 3},
+            {"kind": "object", "mapped": 5},
+            {"kind": "object", "mapped": 6}
+        ]
+    });
+    assert_eq!(
+        tables(&generated(&catalogue)),
+        r#"pub(crate) static PROPERTY_NAMES: [&str; 7] = [
+    "arrays", "left", "mapped", "objects", "right", "same", "scalars",
+];
+
+pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 8] = [
+    Any,
+    Boolean,
+    Number,
+    String,
+    Object(0),
+    Object(1),
+    ArrayOf(7),
+    Object(2),
+];
+
+pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 3] = [
+    PayloadObject(&[], Typed(0)),
+    PayloadObject(&[(0, 6), (2, 4), (3, 7), (5, 3), (6, 0)], Undocumented),
+    PayloadObject(&[(1, 3), (4, 2)], Typed(3)),
+];
+
+pub(crate) static EVENT_PAYLOADS: [EventPayload; 2] = [
+    EventPayload {
+        event: "fork",
+        without_activity_filter: Some(0),
+        activities: &[],
+    },
+    EventPayload {
+        event: "push",
+        without_activity_filter: Some(1),
+        activities: &[],
+    },
+];
+"#
+    );
+}
+
+#[test]
+fn malformed_catalogues_name_the_place_of_the_defect() {
+    let cases: [(&str, &str); 12] = [
+        (
+            "not json",
+            "the payload catalogue holds invalid JSON: expected ident at line 1 column 2",
+        ),
+        (
+            "{}",
+            "the payload catalogue has an unexpected shape at nodes",
+        ),
+        (
+            r#"{"nodes": []}"#,
+            "the payload catalogue has an unexpected shape at events",
+        ),
+        (
+            r#"{"nodes": [], "events": {"push": 3}}"#,
+            "the payload catalogue has an unexpected shape at events push",
+        ),
+        (
+            r#"{"nodes": [], "events": {"push": {"": "x"}}}"#,
+            "the payload catalogue has an unexpected shape at events push ",
+        ),
+        (
+            r#"{"nodes": [], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0",
+        ),
+        (
+            r#"{"nodes": [{"kind": 1}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 kind",
+        ),
+        (
+            r#"{"nodes": [{"kind": "array"}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 element",
+        ),
+        (
+            r#"{"nodes": [{"kind": "union"}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 alternatives",
+        ),
+        (
+            r#"{"nodes": [{"kind": "union", "alternatives": ["x"]}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 alternatives",
+        ),
+        (
+            r#"{"nodes": [{"kind": "object", "properties": {"a": {}}}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 property a",
+        ),
+        (
+            r#"{"nodes": [{"kind": "object", "mapped": "x"}], "events": {"push": {"": 0}}}"#,
+            "the payload catalogue has an unexpected shape at node 0 mapped",
+        ),
+    ];
+    for (catalogue, expected) in cases {
+        assert_eq!(generation_error(catalogue), expected, "{catalogue}");
+    }
+}
+
+#[test]
+fn a_table_past_the_sixteen_bit_indices_is_refused() {
+    let properties: serde_json::Map<String, Value> = (0..=usize::from(u16::MAX) + 1)
+        .map(|index| (format!("p{index}"), json!({"type": 1})))
+        .collect();
+    let catalogue = json!({
+        "events": {"push": {"": 0}},
+        "nodes": [{"kind": "object", "properties": properties}, {"kind": "string"}]
+    });
+    let error = generate_event_payload_table(&catalogue.to_string()).unwrap_err();
+    assert!(matches!(
+        error,
+        EventPayloadTableError::TooManyEntries {
+            table: "property name",
+            count: 65_537
+        }
+    ));
+    assert_eq!(
+        error.to_string(),
+        "the property name table needs 65537 entries and holds at most 65536"
+    );
+}

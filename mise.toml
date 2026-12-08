@@ -83,6 +83,9 @@ run = [
 [tasks.check]
 run = [{ task = "test:js" }, { task = "test" }, { task = "lint" }]
 
+[tasks."record:event-payloads"]
+run = "cargo run -p actionlint-conformance-testing --example record_event_payload_table"
+
 [tasks."record:go-findings"]
 tools = { go = "1.27.4" }
 run   = "node scripts/record-go-findings.mjs"

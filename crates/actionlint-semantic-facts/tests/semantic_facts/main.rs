@@ -1,6 +1,7 @@
 mod context_typing;
 mod expression_occurrences;
 mod matrix_domains;
+mod outputs_of_unavailable_callees;
 mod taint;
 
 use actionlint_project_model::{

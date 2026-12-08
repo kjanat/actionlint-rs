@@ -341,10 +341,237 @@ fn matrix_values_written_as_expressions_take_the_type_of_the_expression() {
     assert_eq!(
         typed,
         [
-            ("matrix.listed".to_owned(), "any".to_owned()),
+            ("matrix.listed".to_owned(), "string".to_owned()),
             ("matrix.scalar".to_owned(), "any".to_owned()),
             ("matrix.row".to_owned(), "string".to_owned()),
             ("github.event".to_owned(), "object".to_owned()),
+        ]
+    );
+}
+
+fn typed_expressions(workflow: &str) -> Vec<(String, String, usize)> {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            workflow,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let facts = SemanticFacts::new(&project);
+    facts
+        .expression_occurrences()
+        .iter()
+        .map(|occurrence| {
+            let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
+                panic!("{}", occurrence.expression.text);
+            };
+            (
+                occurrence.expression.text.trim().to_owned(),
+                analysis.value_type.to_string(),
+                analysis.problems.len(),
+            )
+        })
+        .collect()
+}
+
+fn event_expressions_typed_under(
+    triggers: &str,
+    expressions: &[&str],
+) -> Vec<(String, String, usize)> {
+    let echoed: Vec<String> = expressions
+        .iter()
+        .map(|expression| format!("${{{{ {expression} }}}}"))
+        .collect();
+    typed_expressions(&format!(
+        "{triggers}jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo {}\n",
+        echoed.join(" ")
+    ))
+}
+
+fn owned(expected: &[(&str, &str, usize)]) -> Vec<(String, String, usize)> {
+    expected
+        .iter()
+        .map(|(text, value_type, problems)| {
+            ((*text).to_owned(), (*value_type).to_owned(), *problems)
+        })
+        .collect()
+}
+
+#[test]
+fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity_types() {
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  issues:\n    types: [opened]\n",
+            &[
+                "github.event.issue.number",
+                "github.event.action",
+                "github.event.undocumented",
+                "github.event[github.ref]"
+            ]
+        ),
+        owned(&[
+            ("github.event.issue.number", "number", 0),
+            ("github.event.action", "string", 0),
+            ("github.event.undocumented", "any", 1),
+            ("github.event[github.ref]", "any", 0),
+        ])
+    );
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  push:\n    branches: [main]\n  pull_request_target:\n",
+            &[
+                "github.event.head_commit.id",
+                "github.event.pull_request.number",
+                "github.event.undocumented"
+            ]
+        ),
+        owned(&[
+            ("github.event.head_commit.id", "string", 0),
+            ("github.event.pull_request.number", "number", 0),
+            ("github.event.undocumented", "any", 1),
+        ])
+    );
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  issues:\n    types: []\n",
+            &["github.event.issue.number"]
+        ),
+        owned(&[("github.event.issue.number", "number", 0)])
+    );
+}
+
+#[test]
+fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  repository_dispatch:\n    types: [anything]\n",
+            &[
+                "github.event.client_payload.chosen.by.sender",
+                "github.event.action",
+                "github.event.undocumented"
+            ]
+        ),
+        owned(&[
+            ("github.event.client_payload.chosen.by.sender", "any", 0),
+            ("github.event.action", "string", 0),
+            ("github.event.undocumented", "any", 1),
+        ])
+    );
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  workflow_run:\n    workflows: [Build]\n    types: [completed]\n",
+            &[
+                "github.event.workflow_run.head_repository.homepage",
+                "github.event.workflow_run.pull_requests.*.number"
+            ]
+        ),
+        owned(&[
+            (
+                "github.event.workflow_run.head_repository.homepage",
+                "string",
+                0
+            ),
+            (
+                "github.event.workflow_run.pull_requests.*.number",
+                "array<number>",
+                0
+            ),
+        ])
+    );
+}
+
+#[test]
+fn github_event_stays_loose_without_documented_payloads_for_every_declared_event() {
+    for triggers in [
+        "on:\n  issues:\n    types: [not_an_activity]\n",
+        "on: [push, schedule]\n",
+        "on:\n  push:\n  workflow_call:\n",
+        "on: not_an_event\n",
+        "on:\n  project_column:\n",
+        "name: no triggers\n",
+    ] {
+        assert_eq!(
+            event_expressions_typed_under(triggers, &["github.event.anything"]),
+            owned(&[("github.event.anything", "any", 0)]),
+            "{triggers}"
+        );
+    }
+}
+
+#[test]
+fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
+    assert_eq!(
+        event_expressions_typed_under(
+            "on:\n  push:\n  workflow_dispatch:\n    inputs:\n      name:\n        type: string\n",
+            &[
+                "github.event.inputs.name",
+                "github.event.inputs.undeclared",
+                "github.event.head_commit.id"
+            ]
+        ),
+        owned(&[
+            ("github.event.inputs.name", "string", 0),
+            ("github.event.inputs.undeclared", "any", 1),
+            ("github.event.head_commit.id", "string", 0),
+        ])
+    );
+    assert_eq!(
+        event_expressions_typed_under(
+            "on: workflow_dispatch\n",
+            &["github.event.inputs.anything", "github.event.ref"]
+        ),
+        owned(&[
+            ("github.event.inputs.anything", "any", 0),
+            ("github.event.ref", "string", 0),
+        ])
+    );
+}
+
+#[test]
+fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
+    let mut typed_events = std::collections::BTreeSet::new();
+    for (_, event) in actionlint_workflow_model::TRIGGER_EVENT_NAMES {
+        for (_, activity) in actionlint_workflow_model::ACTIVITY_TYPE_NAMES {
+            let typed = event_expressions_typed_under(
+                &format!("on:\n  {event}:\n    types: [{activity}]\n"),
+                &["github.event.undocumented"],
+            );
+            if typed[0].2 == 1 {
+                typed_events.insert(event);
+            }
+        }
+    }
+    assert_eq!(
+        typed_events.into_iter().collect::<Vec<_>>(),
+        [
+            "branch_protection_rule",
+            "check_run",
+            "check_suite",
+            "deployment",
+            "deployment_status",
+            "discussion",
+            "discussion_comment",
+            "issue_comment",
+            "issues",
+            "label",
+            "merge_group",
+            "milestone",
+            "project",
+            "project_card",
+            "project_column",
+            "pull_request",
+            "pull_request_review",
+            "pull_request_review_comment",
+            "pull_request_target",
+            "registry_package",
+            "release",
+            "repository_dispatch",
+            "watch",
+            "workflow_dispatch",
+            "workflow_run",
         ]
     );
 }

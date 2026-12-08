@@ -1,5 +1,6 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, GitError,
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
-use actionlint_language_server::{LanguageServerError, ServerExit, serve};
+use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
 
@@ -32,6 +33,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: https://github.com/actions/checkout@v4
+      - if: startsWith('refs/tags/', github.ref)
+        run: echo tag
+";
+
+const WORKFLOW_WITH_SWAPPED_ARGUMENTS: &str = "on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - if: startsWith('refs/tags/', github.ref)
         run: echo tag
 ";
@@ -68,10 +80,10 @@ struct ReplaceableFileSystem {
 }
 
 impl ReplaceableFileSystem {
-    fn new(files: InMemoryFileSystem) -> Self {
-        Self {
+    fn new(files: InMemoryFileSystem) -> Arc<Self> {
+        Arc::new(Self {
             current: Mutex::new(files),
-        }
+        })
     }
 
     fn replace(&self, files: InMemoryFileSystem) {
@@ -98,6 +110,97 @@ struct NoGitRepository;
 impl GitRepository for NoGitRepository {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+struct GatedGitRepository {
+    started: mpsc::Sender<()>,
+    released: Mutex<mpsc::Receiver<()>>,
+}
+
+impl GitRepository for GatedGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        self.started.send(()).ok();
+        self.released.lock().unwrap().recv().ok();
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+struct AnalysisGate {
+    started: mpsc::Receiver<()>,
+    release: mpsc::Sender<()>,
+}
+
+impl AnalysisGate {
+    fn wait_until_an_analysis_starts(&self) {
+        self.started.recv_timeout(RECEIVE_DEADLINE).unwrap();
+    }
+
+    fn release_the_analysis(&self) {
+        self.release.send(()).unwrap();
+    }
+}
+
+fn gated_git_repository() -> (GatedGitRepository, AnalysisGate) {
+    let (started, started_receiver) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    (
+        GatedGitRepository {
+            started,
+            released: Mutex::new(released),
+        },
+        AnalysisGate {
+            started: started_receiver,
+            release,
+        },
+    )
+}
+
+struct ListedGitRepository {
+    ignored: BTreeSet<String>,
+}
+
+impl GitRepository for ListedGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::Listed(Vec::new()))
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::Matched(
+            paths
+                .iter()
+                .filter(|path| self.ignored.contains(*path))
+                .cloned()
+                .collect(),
+        ))
+    }
+}
+
+struct PanickingGitRepository;
+
+impl GitRepository for PanickingGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        panic!("the analysis worker panics while it lists files");
     }
 
     fn paths_matched_by_ignore_files(
@@ -209,6 +312,30 @@ impl Client {
         );
     }
 
+    fn replace_text(&self, uri: &str, version: i32, text: &str) {
+        self.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": uri, "version": version },
+                "contentChanges": [{ "text": text }]
+            }),
+        );
+    }
+
+    fn request_code_actions(&mut self, uri: &str, range: Value) -> RequestId {
+        self.request(
+            "textDocument/codeAction",
+            json!({ "textDocument": { "uri": uri }, "range": range, "context": { "diagnostics": [] } }),
+        )
+    }
+
+    fn request_hover(&mut self, uri: &str, line: u32, character: u32) -> RequestId {
+        self.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+        )
+    }
+
     fn shut_down(&mut self) {
         let id = self.request("shutdown", Value::Null);
         self.expect_response(&id, Value::Null);
@@ -224,33 +351,53 @@ fn workspace_parameters() -> Value {
     })
 }
 
+struct TestHost {
+    file_system: Arc<ReplaceableFileSystem>,
+    git: Arc<dyn GitRepository + Send + Sync>,
+}
+
+impl LanguageServerHost for TestHost {
+    fn check_environment(&self) -> CheckEnvironment<'_> {
+        CheckEnvironment {
+            file_system: &*self.file_system,
+            git: &*self.git,
+            platform_cache_directory: Some(PathBuf::from("/cache")),
+            remote_files: &no_remote_files,
+            plugins: PluginSupport::RunComponents {
+                limits: PluginLimits::default(),
+            },
+        }
+    }
+}
+
 fn run_server(
-    file_system: &(dyn FileSystem + Sync),
+    file_system: &Arc<ReplaceableFileSystem>,
     script: impl FnOnce(&mut Client),
 ) -> Result<ServerExit, LanguageServerError> {
     run_server_with_settings(file_system, &CommandLineSettings::default(), script)
 }
 
 fn run_server_with_settings(
-    file_system: &(dyn FileSystem + Sync),
+    file_system: &Arc<ReplaceableFileSystem>,
+    settings: &CommandLineSettings,
+    script: impl FnOnce(&mut Client),
+) -> Result<ServerExit, LanguageServerError> {
+    run_server_with_git_repository(file_system, Arc::new(NoGitRepository), settings, script)
+}
+
+fn run_server_with_git_repository(
+    file_system: &Arc<ReplaceableFileSystem>,
+    git: Arc<dyn GitRepository + Send + Sync>,
     settings: &CommandLineSettings,
     script: impl FnOnce(&mut Client),
 ) -> Result<ServerExit, LanguageServerError> {
     let (server_connection, client_connection) = Connection::memory();
+    let host = TestHost {
+        file_system: Arc::clone(file_system),
+        git,
+    };
     thread::scope(|scope| {
-        let server = scope.spawn(move || {
-            let remote_files = no_remote_files;
-            let environment = CheckEnvironment {
-                file_system,
-                git: &NoGitRepository,
-                platform_cache_directory: Some(PathBuf::from("/cache")),
-                remote_files: &remote_files,
-                plugins: PluginSupport::RunComponents {
-                    limits: PluginLimits::default(),
-                },
-            };
-            serve(&server_connection, &environment, settings)
-        });
+        let server = scope.spawn(move || serve(&server_connection, host, settings));
         let mut client = Client {
             connection: client_connection,
             next_request: 0,
@@ -760,5 +907,217 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
         client.open(ACTION_URI, 1, ACTION_WITHOUT_INPUTS);
         client.shut_down();
     });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn requests_are_answered_during_an_analysis_and_the_latest_change_supersedes_pending_ones() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let (git, gate) = gated_git_repository();
+    let exit = run_server_with_git_repository(
+        &file_system,
+        Arc::new(git),
+        &CommandLineSettings::default(),
+        move |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+            gate.wait_until_an_analysis_starts();
+            let hover = client.request_hover(WORKFLOW_URI, 6, 20);
+            client.expect_response(&hover, Value::Null);
+            client.replace_text(WORKFLOW_URI, 2, "on: push\n");
+            client.replace_text(WORKFLOW_URI, 3, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            let hover = client.request_hover(WORKFLOW_URI, 6, 20);
+            client.expect_response(&hover, Value::Null);
+            gate.release_the_analysis();
+            gate.wait_until_an_analysis_starts();
+            gate.release_the_analysis();
+            client.expect_diagnostics(
+                WORKFLOW_URI,
+                Some(3),
+                json!([swapped_arguments_diagnostic()]),
+            );
+
+            client.replace_text(WORKFLOW_URI, 4, FIXABLE_WORKFLOW);
+            gate.wait_until_an_analysis_starts();
+            let pending = client.request_code_actions(WORKFLOW_URI, range((0, 0), (9, 0)));
+            client.expect_response(&pending, json!([]));
+            gate.release_the_analysis();
+            client.expect_diagnostics(
+                WORKFLOW_URI,
+                Some(4),
+                json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+            );
+            let current = client.request_code_actions(WORKFLOW_URI, range((0, 0), (9, 0)));
+            let response = client.receive();
+            assert_eq!(response["id"], serde_json::to_value(&current).unwrap());
+            assert_eq!(response["result"].as_array().map(Vec::len), Some(2));
+            assert!(gate.started.try_recv().is_err());
+            client.shut_down();
+        },
+    );
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn code_action_edits_carry_the_document_version_when_the_client_supports_document_changes() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let exit = run_server(&file_system, |client| {
+        let mut parameters = workspace_parameters();
+        parameters["capabilities"] =
+            json!({ "workspace": { "workspaceEdit": { "documentChanges": true } } });
+        client.initialize(parameters);
+        client.open(WORKFLOW_URI, 5, FIXABLE_WORKFLOW);
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            Some(5),
+            json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+        );
+        let actions = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
+        client.expect_response(
+            &actions,
+            json!([
+                {
+                    "title": "Write \"actions/checkout@v4\"",
+                    "kind": "quickfix",
+                    "diagnostics": [vendor_lock_in_diagnostic()],
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": WORKFLOW_URI, "version": 5 },
+                        "edits": [{ "range": range((6, 14), (6, 52)), "newText": "actions/checkout@v4" }]
+                    }] },
+                    "isPreferred": true
+                },
+                {
+                    "title": "Swap the arguments of startsWith()",
+                    "kind": "quickfix.needs-review",
+                    "diagnostics": [swapped_arguments_diagnostic()],
+                    "edit": { "documentChanges": [{
+                        "textDocument": { "uri": WORKFLOW_URI, "version": 5 },
+                        "edits": [
+                            { "range": range((7, 23), (7, 35)), "newText": "github.ref" },
+                            { "range": range((7, 37), (7, 47)), "newText": "'refs/tags/'" }
+                        ]
+                    }] },
+                    "isPreferred": false
+                }
+            ]),
+        );
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn a_failed_recheck_withdraws_the_code_actions() {
+    let repository = || InMemoryFileSystem::new().with_file(GIT_DIRECTORY_ENTRY, "");
+    let file_system = ReplaceableFileSystem::new(repository());
+    let exit = run_server(&file_system, |client| {
+        client.initialize(workspace_parameters());
+        client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+        client.expect_diagnostics(
+            WORKFLOW_URI,
+            Some(1),
+            json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+        );
+        let actions = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
+        let response = client.receive();
+        assert_eq!(response["id"], serde_json::to_value(&actions).unwrap());
+        assert_eq!(response["result"].as_array().map(Vec::len), Some(2));
+
+        file_system.replace(
+            repository().with_file("/repository/.github/actionlint.yaml/inside", "a directory"),
+        );
+        client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": [{ "uri": CONFIGURATION_URI, "type": 1 }] }),
+        );
+        client.expect_log(
+            1,
+            "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
+        );
+        let withdrawn = client.request_code_actions(WORKFLOW_URI, range((6, 0), (7, 20)));
+        client.expect_response(&withdrawn, json!([]));
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn a_workflow_that_exists_only_in_a_buffer_is_checked_in_a_git_workspace() {
+    let file_system =
+        ReplaceableFileSystem::new(InMemoryFileSystem::new().with_file(GIT_DIRECTORY_ENTRY, ""));
+    let git = ListedGitRepository {
+        ignored: BTreeSet::from([".github/workflows/ignored.yml".to_owned()]),
+    };
+    let exit = run_server_with_git_repository(
+        &file_system,
+        Arc::new(git),
+        &CommandLineSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(
+                "file:///repository/.github/workflows/ignored.yml",
+                1,
+                FIXABLE_WORKFLOW,
+            );
+            client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+            client.expect_diagnostics(
+                WORKFLOW_URI,
+                Some(1),
+                json!([vendor_lock_in_diagnostic(), swapped_arguments_diagnostic()]),
+            );
+            client.shut_down();
+        },
+    );
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn a_panic_in_the_analysis_worker_ends_the_session() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let exit = run_server_with_git_repository(
+        &file_system,
+        Arc::new(PanickingGitRepository),
+        &CommandLineSettings::default(),
+        |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+            assert!(
+                client
+                    .connection
+                    .receiver
+                    .recv_timeout(RECEIVE_DEADLINE)
+                    .is_err_and(|error| error.is_disconnected())
+            );
+        },
+    );
+    assert!(matches!(
+        exit,
+        Err(LanguageServerError::AnalysisWorkerStopped)
+    ));
+}
+
+#[test]
+fn exit_returns_while_an_analysis_still_runs() {
+    let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
+    let (git, gate) = gated_git_repository();
+    let exit = run_server_with_git_repository(
+        &file_system,
+        Arc::new(git),
+        &CommandLineSettings::default(),
+        move |client| {
+            client.initialize(workspace_parameters());
+            client.open(WORKFLOW_URI, 1, FIXABLE_WORKFLOW);
+            gate.wait_until_an_analysis_starts();
+            client.shut_down();
+            assert!(
+                client
+                    .connection
+                    .receiver
+                    .recv_timeout(RECEIVE_DEADLINE)
+                    .is_err_and(|error| error.is_disconnected())
+            );
+            gate.release_the_analysis();
+        },
+    );
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
 }

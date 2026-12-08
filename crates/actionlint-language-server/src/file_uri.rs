@@ -5,6 +5,8 @@ use lsp_types::Uri;
 
 const FILE_URI_PREFIX: &str = "file://";
 const LOCAL_HOST: &str = "localhost";
+const WINDOWS_SEPARATOR: char = '\\';
+const UNIVERSAL_NAMING_CONVENTION_PREFIX: &str = r"\\";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileUriProblem {
@@ -13,6 +15,20 @@ pub enum FileUriProblem {
     InvalidPercentEncoding,
     PathIsNotUtf8,
     PathIsNotAbsolute,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PathConvention {
+    Posix,
+    Windows,
+}
+
+impl PathConvention {
+    pub(crate) const OF_THIS_PLATFORM: Self = if cfg!(windows) {
+        Self::Windows
+    } else {
+        Self::Posix
+    };
 }
 
 fn hexadecimal_value(digit: u8) -> Option<u8> {
@@ -45,41 +61,113 @@ fn percent_decoded(text: &str) -> Result<String, FileUriProblem> {
     String::from_utf8(decoded).map_err(|_| FileUriProblem::PathIsNotUtf8)
 }
 
-pub fn path_of_file_uri(uri: &Uri) -> Result<PathBuf, FileUriProblem> {
+fn drive_letter_and_rest(path: &str) -> Option<(char, &str)> {
+    let mut characters = path.chars();
+    let letter = characters.next().filter(char::is_ascii_alphabetic)?;
+    let rest = characters.as_str().strip_prefix(':')?;
+    let starts_at_the_drive_root =
+        rest.is_empty() || rest.starts_with('/') || rest.starts_with(WINDOWS_SEPARATOR);
+    starts_at_the_drive_root.then_some((letter, rest))
+}
+
+fn windows_path_text(host: &str, decoded_path: &str) -> Result<String, FileUriProblem> {
+    if host.is_empty() {
+        let (letter, rest) = decoded_path
+            .strip_prefix('/')
+            .and_then(drive_letter_and_rest)
+            .ok_or(FileUriProblem::PathIsNotAbsolute)?;
+        let rest = if rest.is_empty() { "/" } else { rest };
+        return Ok(format!("{letter}:{}", rest.replace('/', "\\")));
+    }
+    let names_a_share = decoded_path
+        .strip_prefix('/')
+        .and_then(|share_and_rest| share_and_rest.split('/').next())
+        .is_some_and(|share| !share.is_empty());
+    if !names_a_share {
+        return Err(FileUriProblem::PathIsNotAbsolute);
+    }
+    Ok(format!(
+        "{UNIVERSAL_NAMING_CONVENTION_PREFIX}{host}{}",
+        decoded_path.replace('/', "\\")
+    ))
+}
+
+pub(crate) fn path_text_of_file_uri(
+    uri: &str,
+    convention: PathConvention,
+) -> Result<String, FileUriProblem> {
     let after_scheme = uri
-        .as_str()
         .strip_prefix(FILE_URI_PREFIX)
         .ok_or(FileUriProblem::NotAFileUri)?;
     let path_start = after_scheme.find('/').unwrap_or(after_scheme.len());
     let (host, encoded_path) = after_scheme.split_at(path_start);
-    if !host.is_empty() && host != LOCAL_HOST {
-        return Err(FileUriProblem::NamesAnotherHost);
-    }
+    let host = if host == LOCAL_HOST { "" } else { host };
     let encoded_path = encoded_path
         .split(['?', '#'])
         .next()
         .unwrap_or(encoded_path);
-    let path = PathBuf::from(percent_decoded(encoded_path)?);
-    if path.is_absolute() {
-        Ok(path)
-    } else {
-        Err(FileUriProblem::PathIsNotAbsolute)
+    let decoded_path = percent_decoded(encoded_path)?;
+    match convention {
+        PathConvention::Posix if !host.is_empty() => Err(FileUriProblem::NamesAnotherHost),
+        PathConvention::Posix if decoded_path.starts_with('/') => Ok(decoded_path),
+        PathConvention::Posix => Err(FileUriProblem::PathIsNotAbsolute),
+        PathConvention::Windows => windows_path_text(host, &decoded_path),
     }
+}
+
+pub fn path_of_file_uri(uri: &Uri) -> Result<PathBuf, FileUriProblem> {
+    path_text_of_file_uri(uri.as_str(), PathConvention::OF_THIS_PLATFORM).map(PathBuf::from)
 }
 
 fn is_unreserved_or_separator(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte)
 }
 
-pub fn file_uri_of_path(path: &Path) -> Option<Uri> {
-    let mut text = String::from(FILE_URI_PREFIX);
-    for byte in path.to_str()?.bytes() {
+fn push_percent_encoded(uri: &mut String, text: &str) {
+    for byte in text.bytes() {
         if is_unreserved_or_separator(byte) {
-            text.push(char::from(byte));
+            uri.push(char::from(byte));
         } else {
-            text.push_str(&format!("%{byte:02X}"));
+            uri.push_str(&format!("%{byte:02X}"));
         }
     }
+}
+
+fn windows_file_uri_text(path: &str) -> Option<String> {
+    let mut uri = String::from(FILE_URI_PREFIX);
+    if let Some(host_and_rest) = path.strip_prefix(UNIVERSAL_NAMING_CONVENTION_PREFIX) {
+        let (host, share_and_rest) = host_and_rest.split_once(WINDOWS_SEPARATOR)?;
+        let share = share_and_rest.split(WINDOWS_SEPARATOR).next()?;
+        if host.is_empty() || share.is_empty() {
+            return None;
+        }
+        push_percent_encoded(&mut uri, host);
+        uri.push('/');
+        push_percent_encoded(&mut uri, &share_and_rest.replace(WINDOWS_SEPARATOR, "/"));
+        return Some(uri);
+    }
+    let (letter, rest) = drive_letter_and_rest(path)?;
+    let rest = if rest.is_empty() { "/" } else { rest };
+    uri.push('/');
+    uri.push(letter);
+    uri.push(':');
+    push_percent_encoded(&mut uri, &rest.replace(WINDOWS_SEPARATOR, "/"));
+    Some(uri)
+}
+
+pub(crate) fn file_uri_text_of_path(path: &str, convention: PathConvention) -> Option<String> {
+    match convention {
+        PathConvention::Posix => path.starts_with('/').then(|| {
+            let mut uri = String::from(FILE_URI_PREFIX);
+            push_percent_encoded(&mut uri, path);
+            uri
+        }),
+        PathConvention::Windows => windows_file_uri_text(path),
+    }
+}
+
+pub fn file_uri_of_path(path: &Path) -> Option<Uri> {
+    let text = file_uri_text_of_path(path.to_str()?, PathConvention::OF_THIS_PLATFORM)?;
     Uri::from_str(&text).ok()
 }
 
@@ -91,30 +179,38 @@ mod tests {
         Uri::from_str(text).unwrap()
     }
 
+    fn posix(uri: &str) -> Result<String, FileUriProblem> {
+        path_text_of_file_uri(uri, PathConvention::Posix)
+    }
+
+    fn windows(uri: &str) -> Result<String, FileUriProblem> {
+        path_text_of_file_uri(uri, PathConvention::Windows)
+    }
+
     #[test]
     fn file_uris_decode_to_absolute_paths() {
         assert_eq!(
-            path_of_file_uri(&uri("file:///repository/.github/workflows/ci.yml")),
-            Ok(PathBuf::from("/repository/.github/workflows/ci.yml"))
+            posix("file:///repository/.github/workflows/ci.yml"),
+            Ok("/repository/.github/workflows/ci.yml".to_owned())
         );
         assert_eq!(
-            path_of_file_uri(&uri("file://localhost/a%20b/%C3%A9.yml")),
-            Ok(PathBuf::from("/a b/é.yml"))
+            posix("file://localhost/a%20b/%C3%A9.yml"),
+            Ok("/a b/é.yml".to_owned())
         );
         assert_eq!(
-            path_of_file_uri(&uri("file:///a/b.yml?query#fragment")),
-            Ok(PathBuf::from("/a/b.yml"))
+            posix("file:///a/b.yml?query#fragment"),
+            Ok("/a/b.yml".to_owned())
         );
     }
 
     #[test]
     fn other_schemes_hosts_and_encodings_are_problems() {
         assert_eq!(
-            path_of_file_uri(&uri("untitled:Untitled-1")),
+            posix("untitled:Untitled-1"),
             Err(FileUriProblem::NotAFileUri)
         );
         assert_eq!(
-            path_of_file_uri(&uri("file://server/share/a.yml")),
+            posix("file://server/share/a.yml"),
             Err(FileUriProblem::NamesAnotherHost)
         );
         assert_eq!(
@@ -125,23 +221,127 @@ mod tests {
             percent_decoded("/a%zz"),
             Err(FileUriProblem::InvalidPercentEncoding)
         );
+        assert_eq!(posix("file:///a%FF"), Err(FileUriProblem::PathIsNotUtf8));
         assert_eq!(
-            path_of_file_uri(&uri("file:///a%FF")),
-            Err(FileUriProblem::PathIsNotUtf8)
-        );
-        assert_eq!(
-            path_of_file_uri(&uri("file://localhost")),
+            posix("file://localhost"),
             Err(FileUriProblem::PathIsNotAbsolute)
         );
     }
 
     #[test]
-    fn paths_encode_every_byte_outside_the_unreserved_set() {
-        let encoded = file_uri_of_path(Path::new("/a b/é+c.yml")).unwrap();
-        assert_eq!(encoded.as_str(), "file:///a%20b/%C3%A9%2Bc.yml");
+    fn windows_drive_uris_decode_to_drive_paths() {
         assert_eq!(
-            path_of_file_uri(&encoded),
-            Ok(PathBuf::from("/a b/é+c.yml"))
+            windows("file:///C:/repository/.github/workflows/ci.yml"),
+            Ok(r"C:\repository\.github\workflows\ci.yml".to_owned())
+        );
+        assert_eq!(
+            windows("file:///c%3A/a%20b/%C3%A9.yml"),
+            Ok(r"c:\a b\é.yml".to_owned())
+        );
+        assert_eq!(
+            windows("file://localhost/D:/a.yml"),
+            Ok(r"D:\a.yml".to_owned())
+        );
+        assert_eq!(windows("file:///C:"), Ok(r"C:\".to_owned()));
+        assert_eq!(windows("file:///C:/"), Ok(r"C:\".to_owned()));
+        assert_eq!(
+            windows("file:///repository/a.yml"),
+            Err(FileUriProblem::PathIsNotAbsolute)
+        );
+        assert_eq!(
+            windows("file:///C:relative.yml"),
+            Err(FileUriProblem::PathIsNotAbsolute)
+        );
+        assert_eq!(
+            windows("file:///1:/a.yml"),
+            Err(FileUriProblem::PathIsNotAbsolute)
+        );
+        assert_eq!(windows("file://"), Err(FileUriProblem::PathIsNotAbsolute));
+    }
+
+    #[test]
+    fn windows_host_uris_decode_to_universal_naming_convention_paths() {
+        assert_eq!(
+            windows("file://server/share/a%20b.yml"),
+            Ok(r"\\server\share\a b.yml".to_owned())
+        );
+        assert_eq!(
+            windows("file://server/share"),
+            Ok(r"\\server\share".to_owned())
+        );
+        assert_eq!(
+            windows("file://server"),
+            Err(FileUriProblem::PathIsNotAbsolute)
+        );
+        assert_eq!(
+            windows("file://server/"),
+            Err(FileUriProblem::PathIsNotAbsolute)
+        );
+    }
+
+    #[test]
+    fn posix_paths_encode_every_byte_outside_the_unreserved_set() {
+        let encoded = file_uri_text_of_path("/a b/é+c.yml", PathConvention::Posix);
+        assert_eq!(encoded.as_deref(), Some("file:///a%20b/%C3%A9%2Bc.yml"));
+        assert_eq!(
+            posix("file:///a%20b/%C3%A9%2Bc.yml"),
+            Ok("/a b/é+c.yml".to_owned())
+        );
+        assert_eq!(
+            file_uri_text_of_path("relative/a.yml", PathConvention::Posix),
+            None
+        );
+        assert_eq!(
+            file_uri_text_of_path(r"C:\a.yml", PathConvention::Posix),
+            None
+        );
+    }
+
+    #[test]
+    fn windows_paths_encode_to_drive_and_host_uris_and_back() {
+        let round_trips = [
+            (r"C:\repository\a b.yml", "file:///C:/repository/a%20b.yml"),
+            (r"C:\", "file:///C:/"),
+            ("d:/forward/slashes.yml", "file:///d:/forward/slashes.yml"),
+            (r"\\server\share\é.yml", "file://server/share/%C3%A9.yml"),
+        ];
+        for (path, expected_uri) in round_trips {
+            let encoded = file_uri_text_of_path(path, PathConvention::Windows);
+            assert_eq!(encoded.as_deref(), Some(expected_uri), "{path}");
+            assert_eq!(
+                windows(expected_uri),
+                Ok(path.replace('/', "\\")),
+                "{expected_uri}"
+            );
+        }
+        for path in [
+            r"relative\a.yml",
+            r"\rooted\without\drive.yml",
+            r"C:relative.yml",
+            r"\\server",
+            r"\\server\",
+            r"\\\share\a.yml",
+        ] {
+            assert_eq!(
+                file_uri_text_of_path(path, PathConvention::Windows),
+                None,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_platform_functions_use_the_convention_of_this_platform() {
+        let path = if cfg!(windows) {
+            r"C:\a b.yml"
+        } else {
+            "/a b.yml"
+        };
+        let encoded = file_uri_of_path(Path::new(path)).unwrap();
+        assert_eq!(path_of_file_uri(&encoded), Ok(PathBuf::from(path)));
+        assert_eq!(
+            path_of_file_uri(&uri("untitled:Untitled-1")),
+            Err(FileUriProblem::NotAFileUri)
         );
     }
 }

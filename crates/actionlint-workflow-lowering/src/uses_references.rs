@@ -226,6 +226,7 @@ impl Lowerer {
                     value: scalar.value.clone(),
                     span: node.span,
                 },
+                verbatim_text_span: scalar.source_map.verbatim_source_span(),
                 reference: UsesReference::Unknown(UnknownUsesReason::ContainsExpression),
             });
         }
@@ -240,11 +241,17 @@ impl Lowerer {
                 LoweringProblemKind::InvalidUsesReference { reason },
             );
         }
+        let verbatim_text_span = node
+            .yaml
+            .as_scalar()
+            .filter(|scalar| scalar.value == text)
+            .and_then(|scalar| scalar.source_map.verbatim_source_span());
         Some(UsesSpecification {
             text: Spanned {
                 value: text,
                 span: node.span,
             },
+            verbatim_text_span,
             reference,
         })
     }

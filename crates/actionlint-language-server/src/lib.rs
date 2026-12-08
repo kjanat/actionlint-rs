@@ -7,7 +7,7 @@ mod rule_explanation;
 
 pub use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
 pub use crate::language_server::{
-    LanguageServerError, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
+    LanguageServerError, LanguageServerHost, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
     WATCHED_FILES_REGISTRATION_ID, serve,
 };
 pub use crate::open_document_overlay::OpenDocumentOverlay;

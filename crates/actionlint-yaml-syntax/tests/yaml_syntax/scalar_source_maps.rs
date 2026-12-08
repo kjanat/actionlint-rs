@@ -398,6 +398,33 @@ fn explicit_indentation_keeps_extra_spaces_as_content() {
 }
 
 #[test]
+fn a_value_copied_from_one_source_range_has_a_verbatim_source_span() {
+    for (text, verbatim) in [
+        ("k: &a !!str owner/repo@v1\n", Some("owner/repo@v1")),
+        ("k: 'owner/repo@v1'\n", Some("owner/repo@v1")),
+        ("k: \"owner/repo@v1\"\n", Some("owner/repo@v1")),
+        ("k: >-\n  owner/repo@v1\n", Some("owner/repo@v1")),
+        ("k: ''\n", Some("")),
+        ("k: \"owner\\x2Frepo@v1\"\n", None),
+        ("k: 'it''s'\n", None),
+        ("k: a\n  b\n", None),
+        ("k: |\n  owner/repo@v1\n", None),
+    ] {
+        let (source, scalar, _) = only_value(text);
+        let span = scalar.source_map.verbatim_source_span();
+        assert_eq!(span.map(|span| slice(&source, span)), verbatim, "{text}");
+        if let Some(span) = span {
+            assert_eq!(slice(&source, span), scalar.value, "{text}");
+        }
+    }
+    let (source, scalar, _) = only_value("k: ''\n");
+    assert_eq!(
+        scalar.source_map.verbatim_source_span().map(Span::start),
+        Some(source_offset(&source, "'\n"))
+    );
+}
+
+#[test]
 fn offsets_outside_the_value_have_no_source() {
     let (source, scalar, _) = only_value("k: abc");
     assert_eq!(scalar.source_map.source_offset_of_decoded_offset(4), None);

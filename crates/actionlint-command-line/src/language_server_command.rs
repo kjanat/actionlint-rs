@@ -1,5 +1,5 @@
-use actionlint::{CommandLineSettings, ConfigurationChoice};
-use actionlint_language_server::{ServerExit, serve};
+use actionlint::{CheckEnvironment, CommandLineSettings, ConfigurationChoice};
+use actionlint_language_server::{LanguageServerHost, ServerExit, serve};
 use fujo::Command;
 use lsp_server::Connection;
 
@@ -14,12 +14,17 @@ fn exit_status_of(exit: ServerExit) -> i32 {
     }
 }
 
+impl LanguageServerHost for NativeCheckHost {
+    fn check_environment(&self) -> CheckEnvironment<'_> {
+        self.environment()
+    }
+}
+
 pub fn language_server_command() -> Command {
     Command::new("lsp")
         .describe("Start the language server on standard input and output")
         .inputs(())
         .action(|context, (), ()| {
-            let host = NativeCheckHost::new();
             let (connection, input_output_threads) = Connection::stdio();
             let settings = CommandLineSettings {
                 configuration: configuration_choice_from_environment(
@@ -27,7 +32,7 @@ pub fn language_server_command() -> Command {
                 ),
                 ..CommandLineSettings::default()
             };
-            let exit = serve(&connection, &host.environment(), &settings)
+            let exit = serve(&connection, NativeCheckHost::new(), &settings)
                 .map_err(|error| operational_failure("LANGUAGE_SERVER_FAILED", error))?;
             drop(connection);
             input_output_threads

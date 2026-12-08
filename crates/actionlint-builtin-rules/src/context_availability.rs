@@ -66,6 +66,7 @@ impl Rule for ContextAvailability {
                 }
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
+                | ExpressionProblemKind::UndocumentedProperty { .. }
                 | ExpressionProblemKind::UnknownFunction { .. }
                 | ExpressionProblemKind::InvalidConfigurationVariableName { .. }
                 | ExpressionProblemKind::FunctionNameWithoutCall { .. }

@@ -3575,29 +3575,6 @@
 					]
 				}
 			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "Go types github.event from generated webhook payload tables, so a matrix axis read from github.event.workflow_run.pull_requests.*.number holds numbers and echo receives a scalar. This implementation types github.event as any and reports script-interpolation for the value.",
-					"evidence": [
-						"upstream/actionlint/internal/model/contexts/type_bindings.go:37",
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/ok/issue-294_matrix_row_array_expression.yaml"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/ok/issue-294_matrix_row_array_expression.yaml": {
-					"only_rust": [
-						{
-							"line": 10,
-							"column": 24,
-							"rule": "script-interpolation"
-						}
-					]
-				}
-			}
 		}
 	]
 }

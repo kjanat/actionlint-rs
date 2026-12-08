@@ -1,3 +1,4 @@
+use actionlint_project_model::UnavailableReference;
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::Scope;
@@ -6,7 +7,7 @@ pub trait Subject: 'static {
     type View<'project>;
     type Inherited<'project>;
     type Preceding<'project>: Copy;
-    type Callee<'project>: Copy;
+    type Callee<'project>: Copy + CalleeAvailability;
 
     const NAME: &'static str;
     const OCCURS_IN: &'static str;
@@ -30,8 +31,18 @@ pub struct Occurrence<'project, S: Subject + ?Sized> {
     pub callee: S::Callee<'project>,
 }
 
+pub trait CalleeAvailability {
+    fn unavailable_reference(&self) -> Option<&UnavailableReference>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NotACallSite;
+
+impl CalleeAvailability for NotACallSite {
+    fn unavailable_reference(&self) -> Option<&UnavailableReference> {
+        None
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NothingPrecedes;

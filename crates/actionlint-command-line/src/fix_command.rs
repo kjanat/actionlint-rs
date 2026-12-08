@@ -1,5 +1,4 @@
 use std::fmt::Write as _;
-use std::fs;
 use std::path::PathBuf;
 
 use actionlint::fix_application::{
@@ -14,6 +13,7 @@ use actionlint::{
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
 use crate::check_command::{exit_status_of, paths_argument, run_check, terminal_colors_for};
+use crate::fixed_file_replacement::{FixedFile, commit_replacements, stage_replacements};
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
 
@@ -73,18 +73,12 @@ fn describe_skipped(project: &Project, skipped: &SkippedFix<'_>, text: &mut Stri
     let _ = writeln!(text, "    reason: {reason}");
 }
 
-struct FixedSource {
-    path: String,
-    before: String,
-    after: String,
-}
-
 fn fixed_sources(
     checked: &[CheckedProject],
     selection: FixSelection,
     skipped_text: &mut String,
     skipped_count: &mut usize,
-) -> Result<Vec<FixedSource>, CliError> {
+) -> Result<Vec<FixedFile>, CliError> {
     let mut fixed = Vec::new();
     for project in checked {
         let plan = plan_fixes(&project.analysis.diagnostics, selection, |source| {
@@ -101,10 +95,10 @@ fn fixed_sources(
             let after = apply_text_edits(text.text(), edits).map_err(|error| {
                 operational_failure("FIX_FAILED", format!("{}: {error}", text.name()))
             })?;
-            fixed.push(FixedSource {
+            fixed.push(FixedFile {
                 path: text.name().to_owned(),
-                before: text.text().to_owned(),
-                after,
+                text_read_by_the_check: text.text().to_owned(),
+                fixed_text: after,
             });
         }
     }
@@ -142,7 +136,9 @@ pub fn fix_command() -> Command {
             if *values.diff {
                 let diff: String = fixed
                     .iter()
-                    .map(|source| unified_diff(&source.path, &source.before, &source.after))
+                    .map(|file| {
+                        unified_diff(&file.path, &file.text_read_by_the_check, &file.fixed_text)
+                    })
                     .collect();
                 context.out.raw_stdout(&diff);
                 if fixed.is_empty() {
@@ -151,14 +147,20 @@ pub fn fix_command() -> Command {
                 context.out.raw_stderr(&status);
                 return Ok(());
             }
+            let write_failure = |failure| operational_failure("FIX_WRITE_FAILED", failure);
+            let staged = stage_replacements(&fixed).map_err(write_failure)?;
+            let replacements = commit_replacements(staged).map_err(write_failure)?;
             let mut written = String::new();
-            for source in &fixed {
-                fs::write(&source.path, &source.after).map_err(|error| {
-                    operational_failure("FIX_WRITE_FAILED", format!("{}: {error}", source.path))
-                })?;
-                let _ = writeln!(written, "Fixed {}", source.path);
+            for path in &replacements.written {
+                let _ = writeln!(written, "Fixed {path}");
             }
-            if fixed.is_empty() {
+            for path in &replacements.changed_after_the_check {
+                let _ = writeln!(
+                    written,
+                    "Skipped {path}: the file changed after the check read it; run actionlint fix again"
+                );
+            }
+            if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
             }
             let rechecked = run_check(values.paths, &values.project)?;

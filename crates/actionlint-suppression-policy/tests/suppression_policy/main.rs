@@ -1,7 +1,10 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
+    UnavailableReference,
+};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
@@ -41,12 +44,20 @@ fn manifest_project(text: &str) -> Project {
 
 fn outcome(project: &Project, policy: &SuppressionPolicy) -> PolicyOutcome {
     let rules = builtin_rule_set().unwrap();
-    let diagnostics = analyze(project, &rules)
+    let analysis = analyze(project, &rules);
+    let diagnostics = analysis
         .diagnostics
         .into_iter()
         .filter(|diagnostic| diagnostic.rule().as_str() != "job-timeout")
         .collect();
-    apply_policy(project, &rules.declarations(), diagnostics, policy).unwrap()
+    apply_policy(
+        project,
+        &rules.declarations(),
+        diagnostics,
+        &analysis.completeness,
+        policy,
+    )
+    .unwrap()
 }
 
 fn reported(project: &Project, outcome: &PolicyOutcome) -> Vec<(String, String, String)> {
@@ -673,4 +684,108 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
         messages(&outcome)[1],
         "suppression of workflow-dispatch-input matches no diagnostic on this line; remove it"
     );
+}
+
+#[test]
+fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
+    let project = workflow_project(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - if: github.event.suppressed # ignore event-payload\n        run: echo\n      - if: github.event.reported\n        run: echo\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(outcome.suppressed.len(), 1);
+    assert_eq!(
+        reported(&project, &outcome),
+        [triple(
+            "expression-reference",
+            "undocumented-event-property",
+            "reported"
+        )]
+    );
+}
+
+const CALLS_OF_UNCACHED_CALLEES: &str = "on: push
+permissions: {}
+jobs:
+  call:
+    uses: owner/repository/.github/workflows/build.yml@v1
+    with: # actionlint:ignore workflow-call
+      version: 1
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depht: 1 # actionlint:ignore unknown-input
+      - run: echo # actionlint:ignore unknown-input
+";
+
+#[test]
+fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_callee() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            ".github/workflows/ci.yml",
+            CALLS_OF_UNCACHED_CALLEES,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    builder
+        .add_document(
+            ".github/workflows/other.yml",
+            "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4 # actionlint:ignore unknown-input\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let sites: Vec<_> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| (site.location, site.specification.text.value.clone()))
+        .collect();
+    for (location, reference) in sites.into_iter().take(2) {
+        builder
+            .record_unavailable_reference(UnavailableReference {
+                location,
+                reference,
+                reason: ReferenceUnavailability::NotCachedWhileOffline,
+            })
+            .unwrap();
+    }
+    let project = builder.build();
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&project, &outcome)
+            .into_iter()
+            .filter(|(rule, _, _)| rule == "unused-suppression")
+            .collect::<Vec<_>>(),
+        [
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# actionlint:ignore unknown-input"
+            ),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# actionlint:ignore unknown-input"
+            ),
+        ]
+    );
+    let unused_lines: Vec<u32> = outcome
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "unused-suppression")
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            source
+                .line_column(
+                    diagnostic.origin().span.start(),
+                    actionlint_source_text::ColumnUnit::Utf8Bytes,
+                )
+                .unwrap()
+                .one_based_line
+        })
+        .collect();
+    assert_eq!(unused_lines, [14, 7]);
 }

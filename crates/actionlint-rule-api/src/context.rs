@@ -1,7 +1,11 @@
-use actionlint_project_model::{Project, ProjectDocument, ReferenceUnavailability};
+use std::cell::Cell;
+
+use actionlint_project_model::{Project, ProjectDocument, UnavailableReference};
 use actionlint_workflow_model::{ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow};
 
-use crate::subject::{Callee, EffectiveSettings, Occurrence, Preceding, Subject};
+use crate::subject::{
+    Callee, CalleeAvailability, EffectiveSettings, Occurrence, Preceding, Subject,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ScopeOwner<'project> {
@@ -30,7 +34,7 @@ pub struct Scope<'project> {
 pub enum Resolution<'project, T> {
     Resolved(&'project T),
     DependsOnCallerCheckout,
-    Unavailable(&'project ReferenceUnavailability),
+    Unavailable(&'project UnavailableReference),
     Unresolved,
 }
 
@@ -42,12 +46,22 @@ impl<T> Clone for Resolution<'_, T> {
 
 impl<T> Copy for Resolution<'_, T> {}
 
+impl<T> CalleeAvailability for Resolution<'_, T> {
+    fn unavailable_reference(&self) -> Option<&UnavailableReference> {
+        match self {
+            Self::Unavailable(unavailable) => Some(unavailable),
+            Self::Resolved(_) | Self::DependsOnCallerCheckout | Self::Unresolved => None,
+        }
+    }
+}
+
 pub struct RuleContext<'project, S: Subject> {
     project: &'project Project,
     scope: Scope<'project>,
     inherited: S::Inherited<'project>,
     preceding: S::Preceding<'project>,
     callee: S::Callee<'project>,
+    callee_read: Cell<bool>,
 }
 
 impl<'project, S: Subject> RuleContext<'project, S> {
@@ -61,6 +75,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             inherited: occurrence.inherited,
             preceding: occurrence.preceding,
             callee: occurrence.callee,
+            callee_read: Cell::new(false),
         };
         (occurrence.view, context)
     }
@@ -82,6 +97,15 @@ impl<'project, S: Subject> RuleContext<'project, S> {
     }
 
     pub fn callee(&self) -> Callee<'project, S> {
+        self.callee_read.set(true);
         self.callee
+    }
+
+    pub(crate) fn unavailable_callee_that_was_read(&self) -> Option<&UnavailableReference> {
+        if self.callee_read.get() {
+            self.callee.unavailable_reference()
+        } else {
+            None
+        }
     }
 }

@@ -66,16 +66,17 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 
 `mise bootstrap --only tools,repos` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap` also applies the machine setup of the global mise configuration. `pnpm install` provides kprint.
 
-| Command                       | What it does                                                          |
-| ----------------------------- | --------------------------------------------------------------------- |
-| `mise run format`             | Formats the repository with kprint.                                   |
-| `mise run lint`               | Checks formatting and runs Clippy for the host and for WebAssembly.   |
-| `mise run test`               | Runs the Rust tests.                                                  |
-| `mise run wasm`               | Rebuilds `pkg/` and formats it.                                       |
-| `mise run test:js`            | Builds the site and runs the Node.js tests.                           |
-| `mise run check`              | Runs `test:js`, `test` and `lint` in that order.                      |
-| `mise run plugins:examples`   | Builds the example plugins for `wasm32-wasip2`. `test` runs it first. |
-| `mise run record:go-findings` | Rebuilds `go_findings.json` from the Go checkout. It needs Go.        |
+| Command                          | What it does                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `mise run format`                | Formats the repository with kprint.                                                 |
+| `mise run lint`                  | Checks formatting and runs Clippy for the host and for WebAssembly.                 |
+| `mise run test`                  | Runs the Rust tests.                                                                |
+| `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                     |
+| `mise run test:js`               | Builds the site and runs the Node.js tests.                                         |
+| `mise run check`                 | Runs `test:js`, `test` and `lint` in that order.                                    |
+| `mise run plugins:examples`      | Builds the example plugins for `wasm32-wasip2`. `test` runs it first.               |
+| `mise run record:go-findings`    | Rebuilds `go_findings.json` from the Go checkout. It needs Go.                      |
+| `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue. |
 
 Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`, and commit `pkg/`.
 

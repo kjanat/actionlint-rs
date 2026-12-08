@@ -1,17 +1,17 @@
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_analysis_engine::sort_diagnostics;
 use actionlint_analysis_engine::{AnalysisReport, analyze};
 
-use crate::configured_check::ConfigurationLoadError;
+use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{Completeness, InvalidIdentifier, Severity};
-use actionlint_host_interfaces::{
-    FileSystem, FileSystemEntryKind, GitRepository, RemoteRepositoryFiles,
-};
+use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
     GitHubRawFiles, NativeHttpClient, SystemClock, github_token_from_environment,
@@ -26,8 +26,7 @@ pub use actionlint_plugin_host::{PluginFailure, PluginLimits};
 use actionlint_plugin_registry::resolve_plugin;
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, discover_directory, discover_files,
-    inspect_action_execution_files,
+    DiscoveredProject, DiscoveryError, discover_requested_paths, inspect_action_execution_files,
 };
 use actionlint_project_model::Project;
 #[cfg(not(target_arch = "wasm32"))]
@@ -112,8 +111,6 @@ impl fmt::Display for CheckError {
 }
 
 impl Error for CheckError {}
-
-const CURRENT_DIRECTORY: &str = ".";
 
 #[cfg(not(target_arch = "wasm32"))]
 pub type GitHubRemoteFiles =
@@ -259,13 +256,12 @@ impl CheckPlugins {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_plugins(
     references: &[PluginReference],
-    cache_directory: &Path,
     limits: PluginLimits,
 ) -> Result<CheckPlugins, CheckError> {
     if references.is_empty() {
         return Ok(CheckPlugins::none());
     }
-    let host = PluginHost::new(cache_directory, limits).map_err(CheckError::PluginRuntime)?;
+    let host = PluginHost::new(limits).map_err(CheckError::PluginRuntime)?;
     let mut loaded: Vec<LoadedPlugin> = Vec::with_capacity(references.len());
     for reference in references {
         let resolved = resolve_plugin(reference).map_err(CheckError::PluginResolution)?;
@@ -315,28 +311,10 @@ pub fn check_paths_with_plugins(
         enablement: builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?,
         ..SuppressionPolicy::default()
     };
-    let current_directory = [PathBuf::from(CURRENT_DIRECTORY)];
-    let paths = if paths.is_empty() {
-        &current_directory[..]
-    } else {
-        paths
-    };
     let mut discovered = Vec::new();
-    let mut files = Vec::new();
-    for path in paths {
-        let kind = file_system
-            .entry_kind(path)
-            .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?;
-        if kind == Some(FileSystemEntryKind::Directory) {
-            discovered
-                .push(discover_directory(file_system, git, path).map_err(CheckError::Discovery)?);
-        } else {
-            files.push(path.clone());
-        }
-    }
-    if !files.is_empty() {
+    for input in project_inputs_in_located_roots(file_system, paths)? {
         discovered.push(
-            discover_files(file_system, git, Path::new(CURRENT_DIRECTORY), &files)
+            discover_requested_paths(file_system, git, &input.root, &input.requested, &|_| true)
                 .map_err(CheckError::Discovery)?,
         );
     }
@@ -412,6 +390,7 @@ pub(crate) fn analyze_discovered_project(
         &project,
         declarations,
         std::mem::take(&mut analysis.diagnostics),
+        &analysis.completeness,
         &policy,
     )
     .map_err(CheckError::InvalidPolicyIdentifier)?;

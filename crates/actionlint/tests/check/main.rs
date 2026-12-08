@@ -101,6 +101,8 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
     assert_eq!(
         findings(&checked),
         [
+            finding("loose.yml", "unknown-input", "input-not-declared-by-action"),
+            finding("loose.yml", "shell-name", "unknown-shell-name"),
             finding(
                 "repo/.github/workflows/ci.yml",
                 "unknown-input",
@@ -111,8 +113,6 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
                 "shell-name",
                 "unknown-shell-name"
             ),
-            finding("loose.yml", "unknown-input", "input-not-declared-by-action"),
-            finding("loose.yml", "shell-name", "unknown-shell-name"),
         ]
     );
     assert_eq!(checked[1].project.documents().len(), 2);

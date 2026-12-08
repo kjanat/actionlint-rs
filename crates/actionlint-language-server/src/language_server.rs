@@ -1,10 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
+use std::iter;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 
 use actionlint::source_text::{SourceId, SourceText};
-use actionlint::{CheckEnvironment, CommandLineSettings, check_paths_with_configuration};
+use actionlint::{
+    CheckEnvironment, CheckError, CommandLineSettings, check_paths_with_configuration,
+};
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
     ResponseError,
@@ -20,21 +25,22 @@ use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
     CodeActionProviderCapability, DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
     DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, InitializeResult, LogMessageParams, MarkupContent,
-    MarkupKind, MessageType, Position, PositionEncodingKind, PublishDiagnosticsParams, Range,
-    Registration, RegistrationParams, ServerCapabilities, ServerInfo,
-    TextDocumentContentChangeEvent, TextDocumentSyncCapability, TextDocumentSyncKind,
-    TextDocumentSyncOptions, Uri, WorkspaceEdit,
+    DidOpenTextDocumentParams, DocumentChanges, FileSystemWatcher, GlobPattern, Hover,
+    HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InitializeResult,
+    LogMessageParams, MarkupContent, MarkupKind, MessageType, OneOf,
+    OptionalVersionedTextDocumentIdentifier, Position, PositionEncodingKind,
+    PublishDiagnosticsParams, Range, Registration, RegistrationParams, ServerCapabilities,
+    ServerInfo, TextDocumentContentChangeEvent, TextDocumentEdit, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextDocumentSyncOptions, Uri, WorkspaceEdit,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
-use crate::open_document_overlay::OpenDocumentOverlay;
+use crate::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
 use crate::position_conversion::byte_span_of;
 use crate::published_diagnostics::{
-    FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis, PublishedDiagnostic,
+    FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis, PublishedDiagnostic, PublishedFix,
     UnplacedDiagnostic, UnplacedLocationReason, published_analysis,
 };
 use crate::rule_explanation::{
@@ -65,6 +71,7 @@ pub enum LanguageServerError {
     MessageSerialization(serde_json::Error),
     RuleListing(RuleListingError),
     ConnectionClosedBeforeExit,
+    AnalysisWorkerStopped,
 }
 
 impl fmt::Display for LanguageServerError {
@@ -80,6 +87,9 @@ impl fmt::Display for LanguageServerError {
             Self::RuleListing(error) => write!(formatter, "the rules are invalid: {error}"),
             Self::ConnectionClosedBeforeExit => {
                 formatter.write_str("the client closed the connection before the exit notification")
+            }
+            Self::AnalysisWorkerStopped => {
+                formatter.write_str("the analysis worker stopped before the exit notification")
             }
         }
     }
@@ -99,19 +109,65 @@ enum WatchedFileRegistration {
     ClientCannotRegisterDynamically,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkspaceEditForm {
+    VersionedDocumentChanges,
+    UnversionedChanges,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct AnalysisGeneration(u64);
+
+impl AnalysisGeneration {
+    fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
+}
+
+#[derive(Clone)]
 struct OpenDocument {
     uri: Uri,
     version: i32,
     text: String,
 }
 
+struct AnalysisSnapshot {
+    generation: AnalysisGeneration,
+    paths: Vec<PathBuf>,
+    open_documents: BTreeMap<PathBuf, OpenDocument>,
+}
+
+struct CompletedAnalysis {
+    generation: AnalysisGeneration,
+    outcome: Result<PublishedAnalysis, CheckError>,
+}
+
+enum ServerEvent {
+    ClientMessage(Message),
+    ClientConnectionClosed,
+    AnalysisCompleted(CompletedAnalysis),
+    AnalysisWorkerStopped,
+}
+
+struct AnalysisWorkerStopNotice {
+    events: Sender<ServerEvent>,
+}
+
+impl Drop for AnalysisWorkerStopNotice {
+    fn drop(&mut self) {
+        self.events.send(ServerEvent::AnalysisWorkerStopped).ok();
+    }
+}
+
 struct LanguageServer<'server> {
     connection: &'server Connection,
-    environment: &'server CheckEnvironment<'server>,
-    settings: &'server CommandLineSettings,
+    analysis_requests: Sender<AnalysisSnapshot>,
     workspace_roots: Vec<PathBuf>,
+    workspace_edit_form: WorkspaceEditForm,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
+    scheduled_generation: AnalysisGeneration,
     published: PublishedAnalysis,
+    published_generation: AnalysisGeneration,
     rules: RulesListing,
     phase: ServerPhase,
 }
@@ -159,6 +215,95 @@ fn watched_file_registration(parameters: &InitializeParams) -> WatchedFileRegist
     } else {
         WatchedFileRegistration::ClientCannotRegisterDynamically
     }
+}
+
+fn workspace_edit_form(parameters: &InitializeParams) -> WorkspaceEditForm {
+    let document_changes = parameters
+        .capabilities
+        .workspace
+        .as_ref()
+        .and_then(|workspace| workspace.workspace_edit.as_ref())
+        .and_then(|workspace_edit| workspace_edit.document_changes);
+    if document_changes == Some(true) {
+        WorkspaceEditForm::VersionedDocumentChanges
+    } else {
+        WorkspaceEditForm::UnversionedChanges
+    }
+}
+
+fn uri_of(open_documents: &BTreeMap<PathBuf, OpenDocument>, path: &Path) -> Option<Uri> {
+    match open_documents.get(path) {
+        Some(document) => Some(document.uri.clone()),
+        None => file_uri_of_path(path),
+    }
+}
+
+fn analyze_snapshot(
+    environment: &CheckEnvironment<'_>,
+    settings: &CommandLineSettings,
+    snapshot: &AnalysisSnapshot,
+) -> CompletedAnalysis {
+    let outcome = if snapshot.paths.is_empty() {
+        Ok(PublishedAnalysis::default())
+    } else {
+        let open_texts: BTreeMap<PathBuf, String> = snapshot
+            .open_documents
+            .iter()
+            .map(|(path, document)| (path.clone(), document.text.clone()))
+            .collect();
+        let file_system = OpenDocumentOverlay {
+            base: environment.file_system,
+            open_documents: &open_texts,
+        };
+        let git = OpenDocumentGitOverlay {
+            base: environment.git,
+            open_documents: &open_texts,
+        };
+        let environment = CheckEnvironment {
+            file_system: &file_system,
+            git: &git,
+            platform_cache_directory: environment.platform_cache_directory.clone(),
+            remote_files: environment.remote_files,
+            plugins: environment.plugins,
+        };
+        check_paths_with_configuration(&environment, &snapshot.paths, settings).map(|projects| {
+            published_analysis(&projects, &|path| uri_of(&snapshot.open_documents, path))
+        })
+    };
+    CompletedAnalysis {
+        generation: snapshot.generation,
+        outcome,
+    }
+}
+
+fn run_analysis_worker(
+    environment: &CheckEnvironment<'_>,
+    settings: &CommandLineSettings,
+    snapshots: &Receiver<AnalysisSnapshot>,
+    events: &Sender<ServerEvent>,
+) {
+    let _stop_notice = AnalysisWorkerStopNotice {
+        events: events.clone(),
+    };
+    iter::from_fn(|| snapshots.recv().ok())
+        .map(|oldest| {
+            let latest = snapshots.try_iter().last().unwrap_or(oldest);
+            analyze_snapshot(environment, settings, &latest)
+        })
+        .try_for_each(|completed| events.send(ServerEvent::AnalysisCompleted(completed)))
+        .ok();
+}
+
+fn forward_client_messages(connection: &Connection, events: Sender<ServerEvent>) {
+    let messages = connection.receiver.clone();
+    thread::spawn(move || {
+        messages
+            .into_iter()
+            .map(ServerEvent::ClientMessage)
+            .chain(iter::once(ServerEvent::ClientConnectionClosed))
+            .try_for_each(|event| events.send(event))
+            .ok();
+    });
 }
 
 fn parameters_of<P: DeserializeOwned>(value: serde_json::Value) -> Result<P, serde_json::Error> {
@@ -293,13 +438,6 @@ impl<'server> LanguageServer<'server> {
         self.notify(LogMessage::METHOD, LogMessageParams { typ: kind, message })
     }
 
-    fn uri_of(&self, path: &Path) -> Option<Uri> {
-        match self.open_documents.get(path) {
-            Some(document) => Some(document.uri.clone()),
-            None => file_uri_of_path(path),
-        }
-    }
-
     fn register_watched_files(&self) -> Result<(), LanguageServerError> {
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: WATCHED_FILE_GLOBS
@@ -328,36 +466,34 @@ impl<'server> LanguageServer<'server> {
         }))
     }
 
-    fn analyze_and_publish(&mut self) -> Result<(), LanguageServerError> {
+    fn schedule_analysis(&mut self) {
+        self.scheduled_generation = self.scheduled_generation.next();
         let paths: Vec<PathBuf> = if self.workspace_roots.is_empty() {
             self.open_documents.keys().cloned().collect()
         } else {
             self.workspace_roots.clone()
         };
-        let analysis = if paths.is_empty() {
-            PublishedAnalysis::default()
-        } else {
-            let open_texts: BTreeMap<PathBuf, String> = self
-                .open_documents
-                .iter()
-                .map(|(path, document)| (path.clone(), document.text.clone()))
-                .collect();
-            let overlay = OpenDocumentOverlay {
-                base: self.environment.file_system,
-                open_documents: &open_texts,
-            };
-            let environment = CheckEnvironment {
-                file_system: &overlay,
-                git: self.environment.git,
-                platform_cache_directory: self.environment.platform_cache_directory.clone(),
-                remote_files: self.environment.remote_files,
-                plugins: self.environment.plugins,
-            };
-            match check_paths_with_configuration(&environment, &paths, self.settings) {
-                Ok(projects) => published_analysis(&projects, &|path| self.uri_of(path)),
-                Err(error) => {
-                    return self.log(MessageType::ERROR, format!("the check failed: {error}"));
-                }
+        let snapshot = AnalysisSnapshot {
+            generation: self.scheduled_generation,
+            paths,
+            open_documents: self.open_documents.clone(),
+        };
+        self.analysis_requests.send(snapshot).ok();
+    }
+
+    fn publish_completed_analysis(
+        &mut self,
+        completed: CompletedAnalysis,
+    ) -> Result<(), LanguageServerError> {
+        if completed.generation != self.scheduled_generation
+            || self.phase == ServerPhase::ShutdownRequested
+        {
+            return Ok(());
+        }
+        let analysis = match completed.outcome {
+            Ok(analysis) => analysis,
+            Err(error) => {
+                return self.log(MessageType::ERROR, format!("the check failed: {error}"));
             }
         };
         for unplaced in &analysis.unplaced {
@@ -398,6 +534,7 @@ impl<'server> LanguageServer<'server> {
             )?;
         }
         self.published = analysis;
+        self.published_generation = completed.generation;
         Ok(())
     }
 
@@ -434,7 +571,8 @@ impl<'server> LanguageServer<'server> {
                 text: document.text,
             },
         );
-        self.analyze_and_publish()
+        self.schedule_analysis();
+        Ok(())
     }
 
     fn did_change(
@@ -481,7 +619,8 @@ impl<'server> LanguageServer<'server> {
                 text,
             },
         );
-        self.analyze_and_publish()
+        self.schedule_analysis();
+        Ok(())
     }
 
     fn did_close(
@@ -492,7 +631,8 @@ impl<'server> LanguageServer<'server> {
             return Ok(());
         };
         self.open_documents.remove(&path);
-        self.analyze_and_publish()
+        self.schedule_analysis();
+        Ok(())
     }
 
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
@@ -518,7 +658,42 @@ impl<'server> LanguageServer<'server> {
         })
     }
 
+    fn workspace_edit(&self, fix: &PublishedFix) -> WorkspaceEdit {
+        match self.workspace_edit_form {
+            WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
+                changes: Some(
+                    fix.edits
+                        .iter()
+                        .map(|file| (file.uri.clone(), file.edits.clone()))
+                        .collect(),
+                ),
+                ..WorkspaceEdit::default()
+            },
+            WorkspaceEditForm::VersionedDocumentChanges => WorkspaceEdit {
+                document_changes: Some(DocumentChanges::Edits(
+                    fix.edits
+                        .iter()
+                        .map(|file| TextDocumentEdit {
+                            text_document: OptionalVersionedTextDocumentIdentifier {
+                                uri: file.uri.clone(),
+                                version: self
+                                    .open_documents
+                                    .get(&file.path)
+                                    .map(|document| document.version),
+                            },
+                            edits: file.edits.iter().cloned().map(OneOf::Left).collect(),
+                        })
+                        .collect(),
+                )),
+                ..WorkspaceEdit::default()
+            },
+        }
+    }
+
     fn code_actions(&self, parameters: &CodeActionParams) -> Vec<CodeActionOrCommand> {
+        if self.published_generation != self.scheduled_generation {
+            return Vec::new();
+        }
         let Ok(path) = path_of_file_uri(&parameters.text_document.uri) else {
             return Vec::new();
         };
@@ -534,15 +709,7 @@ impl<'server> LanguageServer<'server> {
                         title: fix.title.clone(),
                         kind: Some(fix.kind.clone()),
                         diagnostics: Some(vec![published.diagnostic.clone()]),
-                        edit: Some(WorkspaceEdit {
-                            changes: Some(
-                                fix.edits
-                                    .iter()
-                                    .map(|file| (file.uri.clone(), file.edits.clone()))
-                                    .collect(),
-                            ),
-                            ..WorkspaceEdit::default()
-                        }),
+                        edit: Some(self.workspace_edit(fix)),
                         command: None,
                         is_preferred: Some(fix.preferred == FixPreference::PreferredSafeFix),
                         disabled: None,
@@ -603,8 +770,10 @@ impl<'server> LanguageServer<'server> {
                 parameters_of(notification.params).map(|parameters| self.did_close(parameters))
             }
             DidChangeWatchedFiles::METHOD => {
-                parameters_of::<DidChangeWatchedFilesParams>(notification.params)
-                    .map(|_| self.analyze_and_publish())
+                parameters_of::<DidChangeWatchedFilesParams>(notification.params).map(|_| {
+                    self.schedule_analysis();
+                    Ok(())
+                })
             }
             _ => Ok(Ok(())),
         };
@@ -616,11 +785,59 @@ impl<'server> LanguageServer<'server> {
             ),
         }
     }
+
+    fn serve_events(
+        mut self,
+        events: Receiver<ServerEvent>,
+    ) -> Result<ServerExit, LanguageServerError> {
+        for event in events {
+            match event {
+                ServerEvent::ClientMessage(Message::Request(request)) => {
+                    self.handle_request(request)?;
+                }
+                ServerEvent::ClientMessage(Message::Notification(notification))
+                    if notification.method == Exit::METHOD =>
+                {
+                    return Ok(match self.phase {
+                        ServerPhase::ShutdownRequested => ServerExit::ExitAfterShutdownRequest,
+                        ServerPhase::Running => ServerExit::ExitWithoutShutdownRequest,
+                    });
+                }
+                ServerEvent::ClientMessage(Message::Notification(notification)) => {
+                    self.handle_notification(notification)?;
+                }
+                ServerEvent::ClientMessage(Message::Response(_)) => {}
+                ServerEvent::AnalysisCompleted(completed) => {
+                    self.publish_completed_analysis(completed)?;
+                }
+                ServerEvent::AnalysisWorkerStopped => {
+                    return Err(LanguageServerError::AnalysisWorkerStopped);
+                }
+                ServerEvent::ClientConnectionClosed => break,
+            }
+        }
+        Err(LanguageServerError::ConnectionClosedBeforeExit)
+    }
+}
+
+pub trait LanguageServerHost: Send + 'static {
+    fn check_environment(&self) -> CheckEnvironment<'_>;
+}
+
+fn start_analysis_worker(
+    host: impl LanguageServerHost,
+    settings: CommandLineSettings,
+    snapshots: Receiver<AnalysisSnapshot>,
+    events: Sender<ServerEvent>,
+) {
+    thread::spawn(move || {
+        run_analysis_worker(&host.check_environment(), &settings, &snapshots, &events);
+    });
 }
 
 pub fn serve(
     connection: &Connection,
-    environment: &CheckEnvironment<'_>,
+    host: impl LanguageServerHost,
     settings: &CommandLineSettings,
 ) -> Result<ServerExit, LanguageServerError> {
     let (initialize_id, initialize_parameters) = connection
@@ -641,13 +858,16 @@ pub fn serve(
             serde_json::to_value(result).map_err(LanguageServerError::MessageSerialization)?,
         )
         .map_err(LanguageServerError::Protocol)?;
-    let mut server = LanguageServer {
+    let (analysis_requests, snapshots) = mpsc::channel();
+    let server = LanguageServer {
         connection,
-        environment,
-        settings,
+        analysis_requests,
         workspace_roots: workspace_roots(&parameters),
+        workspace_edit_form: workspace_edit_form(&parameters),
         open_documents: BTreeMap::new(),
+        scheduled_generation: AnalysisGeneration::default(),
         published: PublishedAnalysis::default(),
+        published_generation: AnalysisGeneration::default(),
         rules: builtin_rule_listings().map_err(LanguageServerError::RuleListing)?,
         phase: ServerPhase::Running,
     };
@@ -655,25 +875,69 @@ pub fn serve(
     {
         server.register_watched_files()?;
     }
-    for message in &connection.receiver {
-        match message {
-            Message::Request(request) => server.handle_request(request)?,
-            Message::Notification(notification) if notification.method == Exit::METHOD => {
-                return Ok(match server.phase {
-                    ServerPhase::ShutdownRequested => ServerExit::ExitAfterShutdownRequest,
-                    ServerPhase::Running => ServerExit::ExitWithoutShutdownRequest,
-                });
-            }
-            Message::Notification(notification) => server.handle_notification(notification)?,
-            Message::Response(_) => {}
-        }
-    }
-    Err(LanguageServerError::ConnectionClosedBeforeExit)
+    let (events, received_events) = mpsc::channel();
+    forward_client_messages(connection, events.clone());
+    start_analysis_worker(host, settings.clone(), snapshots, events);
+    server.serve_events(received_events)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::str::FromStr;
+
     use super::*;
+    use crate::published_diagnostics::PublishedFile;
+
+    #[test]
+    fn analyses_that_complete_after_the_shutdown_request_are_dropped() {
+        let (server_connection, client_connection) = Connection::memory();
+        let (analysis_requests, _snapshots) = mpsc::channel();
+        let mut server = LanguageServer {
+            connection: &server_connection,
+            analysis_requests,
+            workspace_roots: Vec::new(),
+            workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
+            open_documents: BTreeMap::new(),
+            scheduled_generation: AnalysisGeneration::default(),
+            published: PublishedAnalysis::default(),
+            published_generation: AnalysisGeneration::default(),
+            rules: builtin_rule_listings().unwrap(),
+            phase: ServerPhase::Running,
+        };
+        server
+            .handle_request(Request {
+                id: RequestId::from(1),
+                method: Shutdown::METHOD.to_owned(),
+                params: serde_json::Value::Null,
+            })
+            .unwrap();
+        let published = PublishedAnalysis {
+            files: vec![PublishedFile {
+                path: PathBuf::from("/repository/.github/workflows/ci.yml"),
+                uri: Uri::from_str("file:///repository/.github/workflows/ci.yml").unwrap(),
+                diagnostics: Vec::new(),
+            }],
+            unplaced: Vec::new(),
+        };
+        server
+            .publish_completed_analysis(CompletedAnalysis {
+                generation: AnalysisGeneration::default(),
+                outcome: Ok(published),
+            })
+            .unwrap();
+        server
+            .publish_completed_analysis(CompletedAnalysis {
+                generation: AnalysisGeneration::default(),
+                outcome: Err(CheckError::NoCacheDirectory),
+            })
+            .unwrap();
+        assert!(matches!(
+            client_connection.receiver.try_recv(),
+            Ok(Message::Response(Response { id, response_result: Ok(serde_json::Value::Null) }))
+                if id == RequestId::from(1)
+        ));
+        assert!(client_connection.receiver.try_recv().is_err());
+    }
 
     #[test]
     fn unplaced_findings_and_unchecked_uris_are_described() {

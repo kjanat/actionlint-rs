@@ -1,9 +1,16 @@
-use actionlint_diagnostic::{DiagnosticCode, FixApplicability, InvalidFix, RuleId, Severity};
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
+use actionlint_diagnostic::{
+    DiagnosticCode, FixApplicability, IncompleteRuleAnalysis, InvalidFix, Location, RuleId,
+    Severity,
+};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
+    UnavailableReference,
+};
 use actionlint_rule_api::{
     DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
-    NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, subject_description,
+    NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, UsesStep,
+    UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
@@ -286,4 +293,91 @@ fn every_subject_names_where_it_occurs() {
         Some("the script of each run: step of a job and of a composite action")
     );
     assert_eq!(subject_description("Unknown"), None);
+}
+
+struct ReadsTheCallee;
+
+impl Rule for ReadsTheCallee {
+    type Subject = UsesStep;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reads-the-callee",
+        description: "test rule",
+        codes: &[],
+    };
+
+    fn check<'project>(
+        &self,
+        _subject: &UsesStepView<'project>,
+        context: &RuleContext<'project, UsesStep>,
+        _report: &mut Reporter,
+    ) {
+        assert!(matches!(
+            context.callee(),
+            Resolution::Unavailable(UnavailableReference {
+                reason: ReferenceUnavailability::NotCachedWhileOffline,
+                ..
+            })
+        ));
+    }
+}
+
+struct IgnoresTheCallee;
+
+impl Rule for IgnoresTheCallee {
+    type Subject = UsesStep;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "ignores-the-callee",
+        description: "test rule",
+        codes: &[],
+    };
+
+    fn check<'project>(
+        &self,
+        _subject: &UsesStepView<'project>,
+        _context: &RuleContext<'project, UsesStep>,
+        _report: &mut Reporter,
+    ) {
+    }
+}
+
+#[test]
+fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the_call_site() {
+    let mut builder = ProjectBuilder::new();
+    let workflow = builder
+        .add_document(
+            "workflow.yml",
+            "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let location = builder.uses_sites()[0].location;
+    builder
+        .record_unavailable_reference(UnavailableReference {
+            location,
+            reference: "actions/checkout@v4".to_owned(),
+            reason: ReferenceUnavailability::NotCachedWhileOffline,
+        })
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReadsTheCallee)
+        .unwrap()
+        .with_rule(IgnoresTheCallee)
+        .unwrap();
+    let run = rules.run(&SemanticFacts::new(&project));
+    assert_eq!(
+        run.incomplete_rule_analyses,
+        [IncompleteRuleAnalysis {
+            rule: RuleId::new("reads-the-callee").unwrap(),
+            location_lacking_facts: Location {
+                source: workflow.source(),
+                span: location.span,
+            },
+        }]
+    );
+    let source = project.source(workflow.source()).unwrap();
+    assert_eq!(source.slice(location.span), Some("actions/checkout@v4"));
 }

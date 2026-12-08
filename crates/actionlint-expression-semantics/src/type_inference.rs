@@ -221,6 +221,16 @@ impl Inference<'_, '_> {
                 );
                 ValueType::Any
             }
+            OtherProperties::Undocumented => {
+                self.report(
+                    ExpressionProblemKind::UndocumentedProperty {
+                        property: property.to_owned(),
+                        receiver: ValueType::Object(object.clone()),
+                    },
+                    span,
+                );
+                ValueType::Any
+            }
         }
     }
 
@@ -246,7 +256,7 @@ impl Inference<'_, '_> {
                 let ExpressionKind::StringLiteral(key) = &index.kind else {
                     return match object.other_properties() {
                         OtherProperties::Typed(value_type) => (**value_type).clone(),
-                        OtherProperties::Rejected => ValueType::Any,
+                        OtherProperties::Rejected | OtherProperties::Undocumented => ValueType::Any,
                     };
                 };
                 self.check_configuration_variable_name(operand, key, index.span);
@@ -275,7 +285,7 @@ impl Inference<'_, '_> {
                     .map(|property| property.value_type.clone())
                     .chain(match object.other_properties() {
                         OtherProperties::Typed(value_type) => Some((**value_type).clone()),
-                        OtherProperties::Rejected => None,
+                        OtherProperties::Rejected | OtherProperties::Undocumented => None,
                     })
                     .reduce(|merged, element| merged.merged_with(&element))
                     .unwrap_or(ValueType::Any);

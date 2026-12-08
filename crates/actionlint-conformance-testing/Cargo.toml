@@ -21,6 +21,7 @@ actionlint-source-text.workspace        = true
 actionlint-suppression-policy.workspace = true
 actionlint-template-tree.workspace      = true
 actionlint-workflow-lowering.workspace  = true
+actionlint-workflow-model.workspace     = true
 actionlint-yaml-syntax.workspace        = true
 serde.workspace                         = true
 serde_json.workspace                    = true

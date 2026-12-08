@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -11,8 +11,52 @@ use actionlint_reference_resolution::{
     RemoteFileCachePolicy,
 };
 
-fn fixtures() -> PathBuf {
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn source_fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+struct FixtureRepositories {
+    directory: PathBuf,
+}
+
+impl FixtureRepositories {
+    fn for_test(test_name: &str) -> Self {
+        let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("cli-{test_name}-{}", std::process::id()));
+        match std::fs::remove_dir_all(&directory) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+            _ => {}
+        }
+        copy_tree(&source_fixtures(), &directory);
+        for entry in std::fs::read_dir(&directory).unwrap() {
+            let initialized = Command::new("git")
+                .args(["init", "--quiet"])
+                .current_dir(entry.unwrap().path())
+                .status()
+                .unwrap();
+            assert!(initialized.success());
+        }
+        Self { directory }
+    }
+}
+
+impl Drop for FixtureRepositories {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.directory).unwrap();
+    }
 }
 
 fn repository_root() -> PathBuf {
@@ -38,8 +82,8 @@ fn invoke_in(directory: &Path, args: &[&str], source: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
-fn invoke(args: &[&str], source: &str) -> Output {
-    invoke_in(&fixtures(), args, source)
+fn invoke(fixtures: &FixtureRepositories, args: &[&str], source: &str) -> Output {
+    invoke_in(&fixtures.directory, args, source)
 }
 
 fn empty_cache_directory() -> String {
@@ -58,8 +102,8 @@ fn offline_check_in(directory: &Path, args: &[&str]) -> Output {
     output
 }
 
-fn offline_check(args: &[&str]) -> Output {
-    offline_check_in(&fixtures(), args)
+fn offline_check(fixtures: &FixtureRepositories, args: &[&str]) -> Output {
+    offline_check_in(&fixtures.directory, args)
 }
 
 const CHECKOUT_V4_NOT_CACHED: &str = "note: the analysis is incomplete: \"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown\n";
@@ -130,14 +174,16 @@ fn check_lints_this_repository_offline_through_discovery_resolution_and_analysis
 
 #[test]
 fn error_diagnostics_exit_with_status_one_in_both_formats() {
-    let output = offline_check(&["findings-repository"]);
+    let fixtures =
+        FixtureRepositories::for_test("error-diagnostics-exit-with-status-one-in-both-formats");
+    let output = offline_check(&fixtures, &["findings-repository"]);
     assert_eq!(text(&output.stdout), FINDINGS_PRETTY_REPORT);
     assert_eq!(
         text(&output.stderr),
         "Checked 2 files: 1 error, 2 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(1));
-    let output = offline_check(&["--format", "json", "findings-repository"]);
+    let output = offline_check(&fixtures, &["--format", "json", "findings-repository"]);
     assert_eq!(text(&output.stdout), FINDINGS_JSON_REPORT);
     assert_eq!(output.status.code(), Some(1));
     let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -146,9 +192,12 @@ fn error_diagnostics_exit_with_status_one_in_both_formats() {
 
 #[test]
 fn named_files_resolve_local_actions_against_the_current_directory() {
+    let fixtures = FixtureRepositories::for_test(
+        "named-files-resolve-local-actions-against-the-current-directory",
+    );
     let cache_directory = empty_cache_directory();
     let output = invoke_in(
-        &fixtures().join("findings-repository"),
+        &fixtures.directory.join("findings-repository"),
         &[
             "--offline",
             "--cache-directory",
@@ -166,7 +215,8 @@ fn named_files_resolve_local_actions_against_the_current_directory() {
 
 #[test]
 fn warnings_alone_exit_with_status_zero() {
-    let output = offline_check(&["warnings-repository"]);
+    let fixtures = FixtureRepositories::for_test("warnings-alone-exit-with-status-zero");
+    let output = offline_check(&fixtures, &["warnings-repository"]);
     assert_eq!(
         text(&output.stdout),
         [
@@ -184,7 +234,10 @@ fn warnings_alone_exit_with_status_zero() {
 
 #[test]
 fn a_clean_repository_prints_only_its_incompleteness_and_the_summary() {
-    let output = offline_check(&["clean-repository"]);
+    let fixtures = FixtureRepositories::for_test(
+        "a-clean-repository-prints-only-its-incompleteness-and-the-summary",
+    );
+    let output = offline_check(&fixtures, &["clean-repository"]);
     assert_eq!(
         text(&output.stdout),
         "note: the analysis is incomplete: \"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\" is not in the cache and the check runs offline, so its contract is unknown\n"
@@ -198,14 +251,15 @@ fn a_clean_repository_prints_only_its_incompleteness_and_the_summary() {
 
 #[test]
 fn operational_failures_exit_with_status_two() {
-    let output = offline_check(&["missing-directory"]);
+    let fixtures = FixtureRepositories::for_test("operational-failures-exit-with-status-two");
+    let output = offline_check(&fixtures, &["missing-directory"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(text(&output.stdout), "");
     assert_eq!(
         text(&output.stderr),
         "missing-directory: no such file or directory\n"
     );
-    let output = offline_check(&["--format", "xml", "clean-repository"]);
+    let output = offline_check(&fixtures, &["--format", "xml", "clean-repository"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(text(&output.stdout), "");
     assert!(
@@ -219,7 +273,8 @@ fn operational_failures_exit_with_status_two() {
 
 #[test]
 fn version_prints_the_package_version() {
-    let output = invoke(&["--version"], "");
+    let fixtures = FixtureRepositories::for_test("version-prints-the-package-version");
+    let output = invoke(&fixtures, &["--version"], "");
     assert_eq!(
         text(&output.stdout),
         format!("{}\n", env!("CARGO_PKG_VERSION"))
@@ -229,7 +284,8 @@ fn version_prints_the_package_version() {
 
 #[test]
 fn help_prints_the_usage_of_the_default_command() {
-    let output = invoke(&["--help"], "");
+    let fixtures = FixtureRepositories::for_test("help-prints-the-usage-of-the-default-command");
+    let output = invoke(&fixtures, &["--help"], "");
     assert_eq!(output.status.code(), Some(0));
     assert!(
         text(&output.stdout).contains("Usage: actionlint [paths...] [options]"),
@@ -245,6 +301,24 @@ fn framed(messages: &[&str]) -> String {
         .collect()
 }
 
+fn read_framed_message(reader: &mut impl BufRead) -> String {
+    let mut content_length = None;
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header).unwrap();
+        let header = header.trim_end();
+        if header.is_empty() {
+            break;
+        }
+        if let Some(length) = header.strip_prefix("Content-Length: ") {
+            content_length = Some(length.parse::<usize>().unwrap());
+        }
+    }
+    let mut body = vec![0; content_length.unwrap()];
+    reader.read_exact(&mut body).unwrap();
+    String::from_utf8(body).unwrap()
+}
+
 const INITIALIZE_REQUEST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"capabilities":{}}}"#;
 const INITIALIZED_NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
 const EXIT_NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"exit"}"#;
@@ -258,7 +332,10 @@ fn initialize_response() -> String {
 
 #[test]
 fn lsp_serves_the_protocol_on_standard_input_and_output() {
+    let fixtures =
+        FixtureRepositories::for_test("lsp-serves-the-protocol-on-standard-input-and-output");
     let output = invoke(
+        &fixtures,
         &["lsp"],
         &framed(&[
             INITIALIZE_REQUEST,
@@ -280,9 +357,13 @@ fn lsp_serves_the_protocol_on_standard_input_and_output() {
 
 #[test]
 fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
-    let repository = fixtures().join("findings-repository");
+    let fixtures = FixtureRepositories::for_test(
+        "lsp-applies-the-configuration-file-that-actionlint-config-names",
+    );
+    let repository = fixtures.directory.join("findings-repository");
     let workflow = repository.join(".github/workflows/ci.yml");
-    let configuration = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lsp-actionlint-config.yaml");
+    let configuration = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("lsp-actionlint-config-{}.yaml", std::process::id()));
     std::fs::write(
         &configuration,
         "network:\n  offline: true\nlint:\n  rules:\n    disable: [shell-name]\n",
@@ -303,8 +384,9 @@ fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
         } }
     })
     .to_string();
+    let workflow_uri = format!("file://{}", workflow.display());
     let mut child = Command::new(env!("CARGO_BIN_EXE_actionlint"))
-        .current_dir(fixtures())
+        .current_dir(&fixtures.directory)
         .arg("lsp")
         .env("ACTIONLINT_CONFIG", &configuration)
         .stdin(Stdio::piped())
@@ -312,38 +394,54 @@ fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    stdin
+        .write_all(framed(&[&initialize, INITIALIZED_NOTIFICATION, &open]).as_bytes())
+        .unwrap();
+    let diagnostics = loop {
+        let message: serde_json::Value =
+            serde_json::from_str(&read_framed_message(&mut stdout)).unwrap();
+        if message["method"] == "textDocument/publishDiagnostics"
+            && message["params"]["uri"] == workflow_uri.as_str()
+        {
+            break message["params"]["diagnostics"].clone();
+        }
+    };
+    stdin
         .write_all(
             framed(&[
-                &initialize,
-                INITIALIZED_NOTIFICATION,
-                &open,
                 r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#,
                 EXIT_NOTIFICATION,
             ])
             .as_bytes(),
         )
         .unwrap();
-    let output = child.wait_with_output().unwrap();
+    drop(stdin);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&read_framed_message(&mut stdout)).unwrap(),
+        serde_json::json!({ "jsonrpc": "2.0", "id": 2, "result": null })
+    );
+    let status = child.wait().unwrap();
     std::fs::remove_file(&configuration).unwrap();
-    let stdout = text(&output.stdout);
-    assert!(
-        stdout.contains(r#""code":"input-not-declared-by-action""#),
-        "{stdout}"
-    );
-    assert!(
-        !stdout.contains(r#""code":"unknown-shell-name""#),
-        "{stdout}"
-    );
-    assert_eq!(output.status.code(), Some(0));
+    let codes: Vec<&str> = diagnostics
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|diagnostic| diagnostic["code"].as_str())
+        .collect();
+    assert!(codes.contains(&"input-not-declared-by-action"), "{codes:?}");
+    assert!(!codes.contains(&"unknown-shell-name"), "{codes:?}");
+    assert_eq!(status.code(), Some(0));
 }
 
 #[test]
 fn lsp_exits_with_status_1_without_a_shutdown_request_and_2_on_a_protocol_failure() {
+    let fixtures = FixtureRepositories::for_test(
+        "lsp-exits-with-status-1-without-a-shutdown-request-and-2-on-a-protocol-failure",
+    );
     let output = invoke(
+        &fixtures,
         &["lsp"],
         &framed(&[
             INITIALIZE_REQUEST,
@@ -353,7 +451,7 @@ fn lsp_exits_with_status_1_without_a_shutdown_request_and_2_on_a_protocol_failur
     );
     assert_eq!(text(&output.stdout), framed(&[&initialize_response()]));
     assert_eq!(output.status.code(), Some(1));
-    let output = invoke(&["lsp"], &framed(&[INITIALIZED_NOTIFICATION]));
+    let output = invoke(&fixtures, &["lsp"], &framed(&[INITIALIZED_NOTIFICATION]));
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
@@ -363,7 +461,10 @@ fn lsp_exits_with_status_1_without_a_shutdown_request_and_2_on_a_protocol_failur
 
 #[test]
 fn yaml_syntax_errors_reach_the_report_through_the_syntax_check_rule() {
-    let output = offline_check(&["syntax-error-repository"]);
+    let fixtures = FixtureRepositories::for_test(
+        "yaml-syntax-errors-reach-the-report-through-the-syntax-check-rule",
+    );
+    let output = offline_check(&fixtures, &["syntax-error-repository"]);
     assert_eq!(
         text(&output.stdout),
         concat!(
@@ -388,11 +489,10 @@ fn yaml_syntax_errors_reach_the_report_through_the_syntax_check_rule() {
 
 #[test]
 fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
-    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-warm-cache");
-    match std::fs::remove_dir_all(&cache_directory) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
-        _ => {}
-    }
+    let fixtures = FixtureRepositories::for_test(
+        "check-reads-remote-contracts-offline-from-a-warm-cache-directory",
+    );
+    let cache_directory = fixtures.directory.join("warm-cache");
     let checkout = RemoteFileLocation {
         revision: RemoteRevision {
             repository: RemoteRepository {
@@ -421,6 +521,7 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
         Ok(RemoteFileContent::Found(_))
     ));
     let output = invoke(
+        &fixtures,
         &[
             "check",
             "--offline",
@@ -461,9 +562,15 @@ fn example_plugin_component(file_name: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn check_with_plugins(repository: &str, components: &[&str], extra: &[&str]) -> Output {
-    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("cli-plugin-cache")
+fn check_with_plugins(
+    fixtures: &FixtureRepositories,
+    repository: &str,
+    components: &[&str],
+    extra: &[&str],
+) -> Output {
+    let cache_directory = fixtures
+        .directory
+        .join("plugin-cache")
         .to_string_lossy()
         .into_owned();
     let mut arguments = vec!["check", "--offline", "--cache-directory", &cache_directory];
@@ -476,7 +583,7 @@ fn check_with_plugins(repository: &str, components: &[&str], extra: &[&str]) -> 
     }
     arguments.extend_from_slice(extra);
     arguments.push(repository);
-    invoke(&arguments, "")
+    invoke(fixtures, &arguments, "")
 }
 
 const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";
@@ -484,7 +591,15 @@ const MISBEHAVING_PLUGIN: &str = "actionlint_example_misbehaving_plugin.wasm";
 
 #[test]
 fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_it() {
-    let output = check_with_plugins("plugin-repository", &[STEP_NAME_REQUIRED_PLUGIN], &[]);
+    let fixtures = FixtureRepositories::for_test(
+        "the-example-plugin-reports-through-check-and-an-inline-directive-suppresses-it",
+    );
+    let output = check_with_plugins(
+        &fixtures,
+        "plugin-repository",
+        &[STEP_NAME_REQUIRED_PLUGIN],
+        &[],
+    );
     assert_eq!(
         text(&output.stdout),
         concat!(
@@ -501,6 +616,7 @@ fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_i
     );
     assert_eq!(output.status.code(), Some(0));
     let output = check_with_plugins(
+        &fixtures,
         "plugin-repository",
         &[STEP_NAME_REQUIRED_PLUGIN],
         &["--format", "json"],
@@ -515,9 +631,92 @@ fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_i
     assert_eq!(report["diagnostics"].as_array().unwrap().len(), 1);
 }
 
+fn files_below(directory: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(files_below(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code() {
+    let fixtures = FixtureRepositories::for_test(
+        "a-cache-directory-inside-the-repository-never-supplies-compiled-plugin-code",
+    );
+    let repository = fixtures.directory.join("repository-with-plugin-cache");
+    std::fs::create_dir_all(repository.join(".github/workflows")).unwrap();
+    std::fs::write(repository.join(".git"), "").unwrap();
+    std::fs::copy(
+        source_fixtures().join("plugin-repository/.github/workflows/ci.yml"),
+        repository.join(".github/workflows/ci.yml"),
+    )
+    .unwrap();
+    std::fs::write(
+        repository.join(".github/actionlint.yaml"),
+        "network:\n  offline: true\n  cache-directory: .cache/actionlint\n",
+    )
+    .unwrap();
+    let configured_cache = repository.join(".cache/actionlint");
+    let step_name_required = example_plugin_component(STEP_NAME_REQUIRED_PLUGIN);
+    let misbehaving = example_plugin_component(MISBEHAVING_PLUGIN);
+    let check_with = |component: &str| {
+        invoke_in(
+            &repository,
+            &[
+                "check",
+                "--plugin",
+                component,
+                "--format",
+                "json",
+                ".github/workflows/ci.yml",
+            ],
+            "",
+        )
+    };
+    let reported_rules = |output: &Output| -> Vec<String> {
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        report["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|diagnostic| diagnostic["rule"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let output = check_with(&step_name_required);
+    assert_eq!(reported_rules(&output), ["example:step-name-required"]);
+    let output = check_with(&misbehaving);
+    assert_eq!(
+        reported_rules(&output),
+        ["misbehaving:misbehave", "inline-suppression"]
+    );
+    assert_eq!(files_below(&configured_cache), Vec::<PathBuf>::new());
+    let output = check_with(&step_name_required);
+    assert_eq!(reported_rules(&output), ["example:step-name-required"]);
+    assert_eq!(output.status.code(), Some(0));
+    std::fs::remove_dir_all(&repository).unwrap();
+}
+
 #[test]
 fn a_trapping_plugin_is_reported_as_a_plugin_failure_with_status_two() {
-    let output = check_with_plugins("trapping-plugin-repository", &[MISBEHAVING_PLUGIN], &[]);
+    let fixtures = FixtureRepositories::for_test(
+        "a-trapping-plugin-is-reported-as-a-plugin-failure-with-status-two",
+    );
+    let output = check_with_plugins(
+        &fixtures,
+        "trapping-plugin-repository",
+        &[MISBEHAVING_PLUGIN],
+        &[],
+    );
     assert_eq!(
         text(&output.stdout),
         "note: the analysis is incomplete: plugin misbehaving failed to check trapping-plugin-repository/.github/workflows/ci.yml with rule misbehaving:misbehave: it trapped: wasm trap: wasm `unreachable` instruction executed\n"
@@ -531,7 +730,9 @@ fn a_trapping_plugin_is_reported_as_a_plugin_failure_with_status_two() {
 
 #[test]
 fn every_repeated_plugin_flag_runs_its_plugin() {
+    let fixtures = FixtureRepositories::for_test("every-repeated-plugin-flag-runs-its-plugin");
     let output = check_with_plugins(
+        &fixtures,
         "plugin-repository",
         &[STEP_NAME_REQUIRED_PLUGIN, MISBEHAVING_PLUGIN],
         &["--format", "json"],
@@ -552,8 +753,13 @@ fn every_repeated_plugin_flag_runs_its_plugin() {
 
 #[test]
 fn plugins_that_cannot_load_are_operational_failures() {
-    let missing = fixtures().join("plugin-repository/missing-plugin.wasm");
+    let fixtures =
+        FixtureRepositories::for_test("plugins-that-cannot-load-are-operational-failures");
+    let missing = fixtures
+        .directory
+        .join("plugin-repository/missing-plugin.wasm");
     let output = invoke(
+        &fixtures,
         &[
             "check",
             "--offline",
@@ -577,6 +783,7 @@ fn plugins_that_cannot_load_are_operational_failures() {
     );
     assert!(!Path::new(&empty_cache_directory()).exists());
     let output = check_with_plugins(
+        &fixtures,
         "plugin-repository",
         &[STEP_NAME_REQUIRED_PLUGIN, STEP_NAME_REQUIRED_PLUGIN],
         &[],

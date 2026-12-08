@@ -1,8 +1,11 @@
+use actionlint_source_text::Span;
+
 use crate::source_values::Spanned;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsesSpecification {
     pub text: Spanned<String>,
+    pub verbatim_text_span: Option<Span>,
     pub reference: UsesReference,
 }
 

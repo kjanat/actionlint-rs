@@ -1,21 +1,19 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, Subject};
-use wasmtime::component::Linker;
+use wasmtime::component::{Component, Linker};
 use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
 
 use crate::bindings::actionlint::plugin::types::{
     self, Document, Occurrence, PluginDescription, Report, SubjectKind,
 };
 use crate::bindings::{Plugin, PluginPre};
-use crate::compiled_component_cache::{CompiledComponentCache, CompiledComponentSource};
 use crate::failures::{PluginCallFailure, PluginLoadError};
 
 const MEBIBYTE: usize = 1 << 20;
@@ -62,7 +60,6 @@ pub struct PluginComponent<'bytes> {
 
 pub struct PluginHost {
     engine: Engine,
-    cache: CompiledComponentCache,
     limits: PluginLimits,
 }
 
@@ -77,7 +74,6 @@ pub struct LoadedPlugin {
     name: RuleNamespace,
     rules: Vec<LoadedPluginRule>,
     instance: PluginPre<CallState>,
-    compiled: CompiledComponentSource,
 }
 
 impl LoadedPlugin {
@@ -87,10 +83,6 @@ impl LoadedPlugin {
 
     pub fn rules(&self) -> &[LoadedPluginRule] {
         &self.rules
-    }
-
-    pub fn compiled(&self) -> CompiledComponentSource {
-        self.compiled
     }
 
     pub fn declarations(&self) -> Vec<RuleDeclaration> {
@@ -135,22 +127,14 @@ pub(crate) struct CallState {
 }
 
 impl PluginHost {
-    pub fn new(cache_directory: &Path, limits: PluginLimits) -> Result<Self, PluginHostError> {
+    pub fn new(limits: PluginLimits) -> Result<Self, PluginHostError> {
         let mut config = Config::new();
         config.epoch_interruption(true);
         config.wasm_backtrace_max_frames(None);
         let engine = Engine::new(&config).map_err(|error| PluginHostError {
             detail: error.to_string(),
         })?;
-        Ok(Self {
-            engine,
-            cache: CompiledComponentCache::in_cache_directory(cache_directory),
-            limits,
-        })
-    }
-
-    pub fn cache(&self) -> &CompiledComponentCache {
-        &self.cache
+        Ok(Self { engine, limits })
     }
 
     pub fn limits(&self) -> PluginLimits {
@@ -159,12 +143,12 @@ impl PluginHost {
 
     pub fn load(&self, component: PluginComponent<'_>) -> Result<LoadedPlugin, PluginLoadError> {
         let display_name = component.display_name.to_owned();
-        let (compiled_component, compiled) = self
-            .cache
-            .load_or_compile(&self.engine, component.bytes)
-            .map_err(|error| PluginLoadError::Compilation {
-                component: display_name.clone(),
-                detail: error.to_string(),
+        let compiled_component =
+            Component::new(&self.engine, component.bytes).map_err(|error| {
+                PluginLoadError::Compilation {
+                    component: display_name.clone(),
+                    detail: error.to_string(),
+                }
             })?;
         let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
             component: display_name.clone(),
@@ -191,7 +175,6 @@ impl PluginHost {
             name,
             rules,
             instance,
-            compiled,
         })
     }
 

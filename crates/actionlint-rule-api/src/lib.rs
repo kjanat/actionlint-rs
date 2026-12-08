@@ -13,8 +13,8 @@ pub use crate::rule_set::{
     DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet,
 };
 pub use crate::subject::{
-    Callee, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes, Occurrence,
-    Preceding, Subject, SubjectView,
+    Callee, CalleeAvailability, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes,
+    Occurrence, Preceding, Subject, SubjectView,
 };
 pub use crate::subject_descriptions::{SUBJECTS, SubjectDescription, subject_description};
 pub use crate::subjects::action_manifest::{

@@ -9,7 +9,10 @@ use actionlint_host_interfaces::{
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, NativeFileSystem,
 };
-use actionlint_project_discovery::{discover_directory, discover_files};
+use actionlint_project_discovery::{
+    DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
+    discover_directory_selecting, discover_requested_paths,
+};
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,
     ReferenceUnavailability, UsesCaller, UsesResolution,
@@ -149,9 +152,32 @@ fn repository() -> InMemoryFileSystem {
         .with_file("repo/docker-only/Dockerfile", "FROM alpine\n")
 }
 
+const NAMED_WORKFLOW: &str = ".github/workflows/ci.yml";
+
+fn discover_named_workflow(
+    file_system: &dyn FileSystem,
+    root: &Path,
+) -> Result<DiscoveredProject, DiscoveryError> {
+    discover_requested_paths(
+        file_system,
+        &OutsideGit,
+        root,
+        &RequestedPathsInProjectRoot {
+            directories: Vec::new(),
+            files: vec![RequestedFileInProjectRoot {
+                location: root.join(NAMED_WORKFLOW),
+                repository_path: NAMED_WORKFLOW.to_owned(),
+            }],
+        },
+        &|_| true,
+    )
+}
+
 #[test]
 fn a_discovered_repository_resolves_its_local_references() {
-    let discovered = discover_directory(&repository(), &OutsideGit, Path::new("repo")).unwrap();
+    let discovered =
+        discover_directory_selecting(&repository(), &OutsideGit, Path::new("repo"), &|_| true)
+            .unwrap();
     let project = resolve_references(
         discovered,
         &repository(),
@@ -240,13 +266,7 @@ fn a_discovered_repository_resolves_its_local_references() {
 #[test]
 fn a_named_workflow_loads_the_manifests_its_steps_reference() {
     let file_system = repository();
-    let discovered = discover_files(
-        &file_system,
-        &OutsideGit,
-        Path::new("repo"),
-        &[PathBuf::from("repo/.github/workflows/ci.yml")],
-    )
-    .unwrap();
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
         &file_system,
@@ -354,13 +374,7 @@ fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
 #[test]
 fn a_manifest_that_cannot_be_read_is_an_unavailable_reference() {
     let file_system = repository();
-    let discovered = discover_files(
-        &file_system,
-        &OutsideGit,
-        Path::new("repo"),
-        &[PathBuf::from("repo/.github/workflows/ci.yml")],
-    )
-    .unwrap();
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
         &UnreadableManifests(file_system),
@@ -428,13 +442,7 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
         .with_file("repo/actions/setup/action.yml", "name: a\n")
         .with_file("repo/file", "not a directory\n")
         .with_file("repo/latin1/action.yml", "");
-    let discovered = discover_files(
-        &file_system,
-        &OutsideGit,
-        Path::new("repo"),
-        &[PathBuf::from("repo/.github/workflows/ci.yml")],
-    )
-    .unwrap();
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
         &Latin1Files(file_system),
@@ -483,13 +491,7 @@ fn native_paths_with_a_nul_or_a_symbolic_link_loop_never_stop_resolution() {
         "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: \"./nul\\0name\"\n      - uses: ./loop\n",
     )
     .unwrap();
-    let discovered = discover_files(
-        &NativeFileSystem,
-        &OutsideGit,
-        &root,
-        &[root.join(".github/workflows/ci.yml")],
-    )
-    .unwrap();
+    let discovered = discover_named_workflow(&NativeFileSystem, &root).unwrap();
     let project = resolve_references(
         discovered,
         &NativeFileSystem,

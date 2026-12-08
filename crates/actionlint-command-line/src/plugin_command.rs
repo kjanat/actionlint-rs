@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
 use actionlint::configuration_editing::{PluginEntry, add_plugin, remove_plugin};
 use actionlint::{
-    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, default_cache_directory,
-    load_configuration, load_plugins,
+    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, load_configuration,
+    load_plugins,
 };
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
@@ -73,14 +73,10 @@ fn install_command() -> Command {
         .describe("Load a plugin component and declare it under plugins in the configuration file")
         .inputs((component, configuration_flag()))
         .action(|context, (component, configuration), ()| {
-            let cache_directory = default_cache_directory().ok_or_else(|| {
-                operational_failure("NO_CACHE_DIRECTORY", "the platform has no cache directory")
-            })?;
             let plugins = load_plugins(
                 &[PluginReference::LocalComponentFile {
                     path: component.clone(),
                 }],
-                &cache_directory,
                 PluginLimits::default(),
             )
             .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;

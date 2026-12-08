@@ -17,7 +17,9 @@ use actionlint_host_interfaces::{
 };
 use actionlint_plugin_registry::PluginReference;
 use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, discover_directory_selecting, discover_files,
+    DiscoveredProject, DiscoveryError, LocatedProjectRoot, RequestedFileInProjectRoot,
+    RequestedPathsInProjectRoot, discover_requested_paths, lexically_normalized_path,
+    locate_project_root,
 };
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
@@ -249,11 +251,12 @@ pub fn load_configuration(
             .map(Some)
         }
         ConfigurationChoice::DiscoverInProjectRoot => {
-            let Some(repository_root) = repository_root_of(file_system, project_root)? else {
+            let Some(located_project_root) = located_project_root_of(file_system, project_root)?
+            else {
                 return Ok(None);
             };
             for (candidate, format) in CONFIGURATION_FILE_CANDIDATES {
-                let path = repository_root.join(candidate);
+                let path = located_project_root.join(candidate);
                 match file_system
                     .entry_kind(&path)
                     .map_err(ConfigurationLoadError::Unreadable)?
@@ -263,7 +266,7 @@ pub fn load_configuration(
                         return read_configuration(
                             file_system,
                             &path,
-                            display_name(&repository_root, candidate),
+                            display_name(&located_project_root, candidate),
                             format,
                         )
                         .map(Some);
@@ -278,40 +281,14 @@ pub fn load_configuration(
     }
 }
 
-const GIT_ENTRY_NAME: &str = ".git";
-
-// The repository root is the nearest directory with a .git directory or file, following upstream/actionlint docs/config.md:26.
-fn repository_root_of(
+fn located_project_root_of(
     file_system: &dyn FileSystem,
     start: &Path,
 ) -> Result<Option<PathBuf>, ConfigurationLoadError> {
-    let absolute_ancestors = if start.is_absolute() {
-        Vec::new()
-    } else {
-        std::env::current_dir()
-            .map(|directory| {
-                directory
-                    .ancestors()
-                    .skip(1)
-                    .map(Path::to_path_buf)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let candidates = start
-        .ancestors()
-        .map(Path::to_path_buf)
-        .chain(absolute_ancestors);
-    for directory in candidates {
-        if file_system
-            .entry_kind(&directory.join(GIT_ENTRY_NAME))
-            .map_err(ConfigurationLoadError::Unreadable)?
-            .is_some()
-        {
-            return Ok(Some(directory));
-        }
-    }
-    Ok(None)
+    let current_directory = std::env::current_dir().ok();
+    locate_project_root(file_system, start, current_directory.as_deref())
+        .map(|located| located.map(|located| located.root))
+        .map_err(ConfigurationLoadError::Unreadable)
 }
 
 pub const CONFIGURATION_VARIABLE: &str = "ACTIONLINT_CONFIG";
@@ -492,48 +469,77 @@ fn configuration_diagnostics(
     Ok((diagnostics, completeness))
 }
 
-struct ProjectInput {
-    root: PathBuf,
-    discovery: ProjectDiscovery,
+pub(crate) struct ProjectInput {
+    pub(crate) root: PathBuf,
+    pub(crate) requested: RequestedPathsInProjectRoot,
 }
 
-enum ProjectDiscovery {
-    Directory,
-    NamedFiles(Vec<PathBuf>),
+fn entry_kind_of_input(
+    file_system: &dyn FileSystem,
+    path: &Path,
+) -> Result<FileSystemEntryKind, CheckError> {
+    file_system
+        .entry_kind(path)
+        .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?
+        .ok_or_else(|| CheckError::Discovery(DiscoveryError::PathNotFound(path.to_path_buf())))
 }
 
-fn project_inputs(
+fn file_name_of_input(path: &Path) -> Result<&str, CheckError> {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| CheckError::Discovery(DiscoveryError::PathIsNotUtf8(path.to_path_buf())))
+}
+
+pub(crate) fn project_inputs_in_located_roots(
     file_system: &dyn FileSystem,
     paths: &[PathBuf],
 ) -> Result<Vec<ProjectInput>, CheckError> {
-    let current_directory = [PathBuf::from(CURRENT_DIRECTORY)];
+    let current_directory = std::env::current_dir().ok();
+    let current_directory = current_directory.as_deref();
+    let current_directory_input = [PathBuf::from(CURRENT_DIRECTORY)];
     let paths = if paths.is_empty() {
-        &current_directory[..]
+        &current_directory_input[..]
     } else {
         paths
     };
-    let mut inputs = Vec::new();
-    let mut files = Vec::new();
+    let mut roots: Vec<(PathBuf, RequestedPathsInProjectRoot)> = Vec::new();
     for path in paths {
-        let kind = file_system
-            .entry_kind(path)
-            .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?;
-        if kind == Some(FileSystemEntryKind::Directory) {
-            inputs.push(ProjectInput {
-                root: path.clone(),
-                discovery: ProjectDiscovery::Directory,
-            });
+        let is_directory =
+            entry_kind_of_input(file_system, path)? == FileSystemEntryKind::Directory;
+        let searched_directory = if is_directory {
+            path.as_path()
         } else {
-            files.push(path.clone());
+            path.parent().unwrap_or(Path::new(CURRENT_DIRECTORY))
+        };
+        let located = locate_project_root(file_system, searched_directory, current_directory)
+            .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?;
+        let located = located.unwrap_or_else(|| LocatedProjectRoot {
+            root: lexically_normalized_path(searched_directory),
+            searched_directory_inside_root: String::new(),
+        });
+        let index = match roots.iter().position(|(known, _)| *known == located.root) {
+            Some(index) => index,
+            None => {
+                roots.push((located.root.clone(), RequestedPathsInProjectRoot::default()));
+                roots.len() - 1
+            }
+        };
+        let requested = &mut roots[index].1;
+        if is_directory {
+            requested
+                .directories
+                .push(located.searched_directory_inside_root);
+        } else {
+            requested.files.push(RequestedFileInProjectRoot {
+                location: path.clone(),
+                repository_path: located.repository_path_of_entry(file_name_of_input(path)?),
+            });
         }
     }
-    if !files.is_empty() {
-        inputs.push(ProjectInput {
-            root: PathBuf::from(CURRENT_DIRECTORY),
-            discovery: ProjectDiscovery::NamedFiles(files),
-        });
-    }
-    Ok(inputs)
+    Ok(roots
+        .into_iter()
+        .map(|(root, requested)| ProjectInput { root, requested })
+        .collect())
 }
 
 pub fn check_paths_with_configuration(
@@ -542,7 +548,7 @@ pub fn check_paths_with_configuration(
     command_line: &CommandLineSettings,
 ) -> Result<Vec<CheckedProject>, CheckError> {
     let mut checked = Vec::new();
-    for input in project_inputs(environment.file_system, paths)? {
+    for input in project_inputs_in_located_roots(environment.file_system, paths)? {
         let settings = effective_settings(
             environment.file_system,
             &input.root,
@@ -553,17 +559,13 @@ pub fn check_paths_with_configuration(
         let rules = builtin_rule_set_with_inputs(settings.builtin_rule_inputs())
             .map_err(CheckError::InvalidBuiltinRules)?;
         let selection = settings.file_selection();
-        let mut project: DiscoveredProject = match &input.discovery {
-            ProjectDiscovery::Directory => discover_directory_selecting(
-                environment.file_system,
-                environment.git,
-                &input.root,
-                &|path| selection.selects(path),
-            ),
-            ProjectDiscovery::NamedFiles(files) => {
-                discover_files(environment.file_system, environment.git, &input.root, files)
-            }
-        }
+        let mut project: DiscoveredProject = discover_requested_paths(
+            environment.file_system,
+            environment.git,
+            &input.root,
+            &input.requested,
+            &|path| selection.selects(path),
+        )
         .map_err(CheckError::Discovery)?;
         for source in settings.local_action_sources() {
             project.builder_mut().record_local_action_source(
@@ -599,9 +601,7 @@ pub fn check_paths_with_configuration(
             .ok_or(CheckError::NoCacheDirectory)?;
         let plugins = match environment.plugins {
             #[cfg(not(target_arch = "wasm32"))]
-            PluginSupport::RunComponents { limits } => {
-                load_plugins(&plugin_references, &cache_directory, limits)?
-            }
+            PluginSupport::RunComponents { limits } => load_plugins(&plugin_references, limits)?,
             PluginSupport::ReportConfiguredPluginsAsUnavailable => {
                 CheckPlugins::unavailable(&plugin_references)
             }

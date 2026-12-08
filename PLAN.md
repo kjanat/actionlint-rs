@@ -248,7 +248,7 @@ A provider knows one language. The host owns the rule, the diagnostic and the su
 Three kinds of provider sit behind the same traits:
 
 1. Rust crates compiled into the binary. ShellCheck through `shellcheck-rs` is the first.
-2. WebAssembly components run by wasmtime. `actionlint-plugin-interface` holds one WIT package with one world and optional exports. The host sets a memory limit and a deadline per call, and it caches compiled components on disk.
+2. WebAssembly components run by wasmtime. `actionlint-plugin-interface` holds one WIT package with one world and optional exports. The host compiles each component from its WebAssembly bytes and sets a memory limit and a deadline per call.
 3. An external command that prints SARIF.
 
 `actionlint-plugin-registry` resolves, pins, verifies and caches plugin artifacts. It runs for a resolved plan that contains plugins.
@@ -327,6 +327,9 @@ Each step ends when its exit condition holds in CI.
 - **Oracles:** probes on github.com, then the `actions/runner` source, then GitHub's schemas and published test data from the `upstream/` checkouts, then the Go implementation. A test records each disagreement with an assessment.
 - **Probes:** a probe is one workflow file under `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/` that varies one thing and triggers on `push` to `probe/**`. GitHub's verdict and run id go into `tests/pipeline_against_github_probes.rs`.
 - **Browser build:** the facade and the host crates build for `wasm32-unknown-unknown`. Native HTTP, Git, file system and plugin hosting are native-only through `cfg(not(target_arch = "wasm32"))`.
+- **Project root:** the root of an input path is the nearest directory, the input included, that holds `.git` or `.github`. The Go implementation looks for `.git` alone. Every input of that root shares one project and one configuration, and the path limits which documents are checked.
+- **Compiled plugins:** the host compiles a component from its WebAssembly bytes on every run. `Component::deserialize` needs bytes from a trusted host, and a cache directory can sit inside the repository.
+- **Language server:** analysis runs on a worker over a snapshot with a generation number. The server drops a result of an older generation and every result after `shutdown`.
 - **Plugin rule ids:** `<plugin name>:<rule id>`. A plugin failure makes the analysis incomplete and exits 2.
 - **Rule enablement:** policy over the rule set in `actionlint-suppression-policy`. The rule runs, and the policy decides what the report shows.
 - **Aliases:** a finding behind a YAML alias is reported once at the anchor, with each alias use as a reported-through location.

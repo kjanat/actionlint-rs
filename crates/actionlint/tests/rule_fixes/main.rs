@@ -215,6 +215,145 @@ fn a_github_url_in_uses_becomes_the_repository_shorthand() {
 }
 
 #[test]
+fn a_github_url_behind_an_anchor_and_a_tag_keeps_the_anchor_tag_and_quotes() {
+    assert_fix_removes_the_finding(&FixCase {
+        path: ".github/workflows/ci.yml",
+        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &checkout !!str 'https://github.com/actions/checkout@v4'\n      - uses: *checkout\n",
+        rule: "vendor-lock-in",
+        code: "repository-url-in-uses",
+        title: "Write \"actions/checkout@v4\"",
+        applicability: FixApplicability::Safe,
+        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &checkout !!str 'actions/checkout@v4'\n      - uses: *checkout\n",
+    });
+}
+
+const GITHUB_URLS_FIXTURE: &str = "../actionlint-builtin-rules/tests/builtin_rules/testdata/vendor_lock_in/github-urls-behind-anchors-tags-and-quotes.yml";
+
+#[test]
+fn github_urls_get_a_fix_where_the_source_holds_the_value_verbatim() {
+    let text =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GITHUB_URLS_FIXTURE))
+            .unwrap();
+    let checked = check(".github/workflows/ci.yml", &text);
+    let fixes: Vec<usize> = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "vendor-lock-in")
+        .map(|diagnostic| diagnostic.fixes().len())
+        .collect();
+    assert_eq!(fixes, [1, 1, 1, 0, 1]);
+    assert_eq!(
+        fixed_text(&checked, FixSelection::SafeFixes).unwrap(),
+        concat!(
+            "on: push\n",
+            "permissions: {}\n",
+            "jobs:\n",
+            "  build:\n",
+            "    runs-on: ubuntu-latest\n",
+            "    steps:\n",
+            "      - uses: &checkout actions/checkout@v4\n",
+            "      - uses: *checkout\n",
+            "      - uses: &setup-node !!str \"actions/setup-node@v4\"\n",
+            "      - uses: *setup-node\n",
+            "      - uses: ! \"actions/cache@v4\"\n",
+            "      - uses: \"https:\\x2F/github.com/actions/upload-artifact@v4\"\n",
+            "      - uses: >-\n",
+            "          actions/download-artifact@v4\n",
+        )
+    );
+}
+
+#[test]
+fn a_github_url_whose_owner_starts_with_a_yaml_indicator_gets_no_fix() {
+    let checked = check(
+        ".github/workflows/ci.yml",
+        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/*owner/repository@v1\n",
+    );
+    let fixes: Vec<usize> = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "vendor-lock-in")
+        .map(|diagnostic| diagnostic.fixes().len())
+        .collect();
+    assert_eq!(fixes, [0]);
+}
+
+fn builtin_rule_fixtures(directory: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(builtin_rule_fixtures(&path));
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "yml" || extension == "yaml")
+        {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+}
+
+fn syntax_problems(checked: &CheckedProject) -> Vec<(String, String)> {
+    checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "syntax-check")
+        .map(|diagnostic| {
+            (
+                diagnostic.code().to_string(),
+                diagnostic.message().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_new_syntax_problems()
+{
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../actionlint-builtin-rules/tests/builtin_rules/testdata");
+    let mut fixed_files = Vec::new();
+    for fixture in builtin_rule_fixtures(&fixtures) {
+        let text = std::fs::read_to_string(&fixture).unwrap();
+        let path = if text.lines().any(|line| line.starts_with("runs:")) {
+            "action.yml"
+        } else {
+            ".github/workflows/fixture.yml"
+        };
+        let checked = check(path, &text);
+        let Some(fixed) = fixed_text(&checked, FixSelection::SafeFixes) else {
+            continue;
+        };
+        let rechecked = check(path, &fixed);
+        let before = syntax_problems(&checked);
+        for problem in syntax_problems(&rechecked) {
+            assert!(
+                before.contains(&problem),
+                "{}: a safe fix introduced {problem:?} into\n{fixed}",
+                fixture.display()
+            );
+        }
+        fixed_files.push(
+            fixture
+                .strip_prefix(&fixtures)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
+    assert!(
+        fixed_files
+            .contains(&"vendor_lock_in/github-urls-behind-anchors-tags-and-quotes.yml".to_owned()),
+        "{fixed_files:?}"
+    );
+}
+
+#[test]
 fn an_unused_suppression_on_the_same_line_is_removed_with_its_leading_spaces() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",

@@ -154,6 +154,7 @@ impl Rule for ExpressionCall {
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
+                | ExpressionProblemKind::UndocumentedProperty { .. }
                 | ExpressionProblemKind::UnknownFunction { .. }
                 | ExpressionProblemKind::InvalidConfigurationVariableName { .. }
                 | ExpressionProblemKind::ContextNotAvailable { .. }

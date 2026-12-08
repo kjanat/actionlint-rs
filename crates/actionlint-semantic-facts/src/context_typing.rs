@@ -18,6 +18,7 @@ use crate::context_property_tables::{
     github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
     secrets_context_type, strategy_context_type, string_map_type,
 };
+use crate::event_payload_typing::documented_event_payload_type;
 use crate::step_sites::{StepPosition, StepSite};
 
 fn base_context_types() -> ContextTypes {
@@ -157,14 +158,12 @@ fn workflow_github_type(workflow: &Workflow) -> ValueType {
             ));
         }
     }
-    match dispatch_inputs {
-        Some(inputs) => github_context_type_with_event(
-            ObjectType::loose()
-                .with_property("inputs", inputs.into_value_type())
-                .into_value_type(),
-        ),
-        None => github_context_type(),
-    }
+    let event = documented_event_payload_type(workflow).unwrap_or_else(ObjectType::loose);
+    let event = match dispatch_inputs {
+        Some(inputs) => event.with_property("inputs", inputs.into_value_type()),
+        None => event,
+    };
+    github_context_type_with_event(event.into_value_type())
 }
 
 fn workflow_inputs_type(workflow: &Workflow) -> ValueType {

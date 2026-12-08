@@ -331,3 +331,32 @@ fn collection_comparison_reports_the_go_fixture_and_both_owners() {
         ]
     );
 }
+
+#[test]
+fn expression_reference_warns_about_event_properties_absent_from_the_documented_payloads() {
+    let found = workflow_findings(
+        "on:\n  push:\n  issues:\n    types: [opened]\nrun-name: ${{ github.event.workflow_nope }}\njobs:\n  build:\n    if: github.event.job_nope\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ github.event.issue.nope }} ${{ github.event.head_commit.id }} ${{ github.event['also_nope'] }}\n",
+        "expression-reference",
+    );
+    assert_eq!(
+        texts(&found),
+        [
+            (
+                "workflow.yml",
+                "undocumented-event-property",
+                "workflow_nope"
+            ),
+            ("workflow.yml", "undocumented-event-property", "job_nope"),
+            ("workflow.yml", "undocumented-event-property", "nope"),
+            ("workflow.yml", "undocumented-event-property", "'also_nope'"),
+        ]
+    );
+    assert_eq!(
+        found[2].message,
+        "property \"nope\" is absent from the webhook payload documentation of \"issues\", \"push\""
+    );
+    assert_eq!(
+        actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
+        actionlint_diagnostic::Severity::Warning
+    );
+}

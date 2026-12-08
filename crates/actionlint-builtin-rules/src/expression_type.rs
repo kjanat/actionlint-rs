@@ -107,6 +107,7 @@ impl Rule for ExpressionType {
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
+                | ExpressionProblemKind::UndocumentedProperty { .. }
                 | ExpressionProblemKind::UnknownFunction { .. }
                 | ExpressionProblemKind::InvalidConfigurationVariableName { .. }
                 | ExpressionProblemKind::ContextNotAvailable { .. }

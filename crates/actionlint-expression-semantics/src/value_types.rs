@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use actionlint_github_runner_compatibility::{LooseJsonValue, ordinal_ignore_case_key};
 
@@ -29,6 +30,7 @@ pub struct ArrayType {
 #[derive(Debug, Clone, PartialEq)]
 pub enum OtherProperties {
     Rejected,
+    Undocumented,
     Typed(Box<ValueType>),
 }
 
@@ -40,7 +42,7 @@ pub struct ObjectProperty {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectType {
-    properties: BTreeMap<String, ObjectProperty>,
+    properties: Arc<BTreeMap<String, ObjectProperty>>,
     other_properties: OtherProperties,
 }
 
@@ -64,8 +66,15 @@ impl ArrayType {
 impl ObjectType {
     pub fn strict() -> Self {
         Self {
-            properties: BTreeMap::new(),
+            properties: Arc::default(),
             other_properties: OtherProperties::Rejected,
+        }
+    }
+
+    pub fn documented_properties_only() -> Self {
+        Self {
+            properties: Arc::default(),
+            other_properties: OtherProperties::Undocumented,
         }
     }
 
@@ -75,13 +84,13 @@ impl ObjectType {
 
     pub fn map_of(value_type: ValueType) -> Self {
         Self {
-            properties: BTreeMap::new(),
+            properties: Arc::default(),
             other_properties: OtherProperties::Typed(Box::new(value_type)),
         }
     }
 
     pub fn with_property(mut self, spelling: &str, value_type: ValueType) -> Self {
-        self.properties.insert(
+        Arc::make_mut(&mut self.properties).insert(
             ordinal_ignore_case_key(spelling),
             ObjectProperty {
                 spelling: spelling.to_owned(),
@@ -118,20 +127,31 @@ impl ObjectType {
         ValueType::Object(self)
     }
 
-    fn merged_with(&self, other: &Self) -> Self {
+    pub fn merged_with(&self, other: &Self) -> Self {
         let other_properties = match (&self.other_properties, &other.other_properties) {
             (OtherProperties::Rejected, OtherProperties::Rejected) => OtherProperties::Rejected,
             (OtherProperties::Typed(left), OtherProperties::Typed(right)) => {
                 OtherProperties::Typed(Box::new(left.merged_with(right)))
             }
-            (OtherProperties::Typed(typed), OtherProperties::Rejected)
-            | (OtherProperties::Rejected, OtherProperties::Typed(typed)) => {
-                OtherProperties::Typed(typed.clone())
+            (
+                OtherProperties::Typed(typed),
+                OtherProperties::Rejected | OtherProperties::Undocumented,
+            )
+            | (
+                OtherProperties::Rejected | OtherProperties::Undocumented,
+                OtherProperties::Typed(typed),
+            ) => OtherProperties::Typed(typed.clone()),
+            (
+                OtherProperties::Undocumented,
+                OtherProperties::Rejected | OtherProperties::Undocumented,
+            )
+            | (OtherProperties::Rejected, OtherProperties::Undocumented) => {
+                OtherProperties::Undocumented
             }
         };
         let mut properties = self.properties.clone();
-        for (key, property) in &other.properties {
-            properties
+        for (key, property) in other.properties.iter() {
+            Arc::make_mut(&mut properties)
                 .entry(key.clone())
                 .and_modify(|existing| {
                     existing.value_type = existing.value_type.merged_with(&property.value_type);
@@ -222,6 +242,7 @@ impl fmt::Display for ObjectType {
                     write!(formatter, "{{string => {value_type}}}")
                 }
             }
+            OtherProperties::Undocumented => formatter.write_str("object"),
             OtherProperties::Typed(_) | OtherProperties::Rejected => {
                 formatter.write_str("{")?;
                 for (index, property) in self.properties.values().enumerate() {

@@ -294,9 +294,16 @@ impl Diagnostic {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncompleteRuleAnalysis {
+    pub rule: RuleId,
+    pub location_lacking_facts: Location,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Completeness {
     reasons_for_incompleteness: Vec<String>,
+    incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
 }
 
 impl Completeness {
@@ -307,21 +314,36 @@ impl Completeness {
     pub fn incomplete(reason: impl Into<String>) -> Self {
         Self {
             reasons_for_incompleteness: vec![reason.into()],
+            incomplete_rule_analyses: Vec::new(),
         }
     }
 
+    pub fn with_incomplete_rule_analysis(mut self, analysis: IncompleteRuleAnalysis) -> Self {
+        if !self.incomplete_rule_analyses.contains(&analysis) {
+            self.incomplete_rule_analyses.push(analysis);
+        }
+        self
+    }
+
     pub fn is_complete(&self) -> bool {
-        self.reasons_for_incompleteness.is_empty()
+        self.reasons_for_incompleteness.is_empty() && self.incomplete_rule_analyses.is_empty()
     }
 
     pub fn reasons_for_incompleteness(&self) -> &[String] {
         &self.reasons_for_incompleteness
     }
 
+    pub fn incomplete_rule_analyses(&self) -> &[IncompleteRuleAnalysis] {
+        &self.incomplete_rule_analyses
+    }
+
     pub fn combined_with(mut self, other: Self) -> Self {
         self.reasons_for_incompleteness
             .extend(other.reasons_for_incompleteness);
-        self
+        other
+            .incomplete_rule_analyses
+            .into_iter()
+            .fold(self, Self::with_incomplete_rule_analysis)
     }
 }
 
@@ -535,6 +557,30 @@ mod tests {
         assert_eq!(
             combined.reasons_for_incompleteness(),
             ["remote action unavailable", "plugin timed out"]
+        );
+    }
+
+    #[test]
+    fn completeness_keeps_each_incomplete_rule_analysis_once() {
+        let unknown_input = IncompleteRuleAnalysis {
+            rule: RuleId::new("unknown-input").unwrap(),
+            location_lacking_facts: location(0, 3, 22),
+        };
+        let required_input = IncompleteRuleAnalysis {
+            rule: RuleId::new("required-input").unwrap(),
+            location_lacking_facts: location(0, 3, 22),
+        };
+        let first = Completeness::complete().with_incomplete_rule_analysis(unknown_input.clone());
+        assert!(!first.is_complete());
+        assert_eq!(first.reasons_for_incompleteness(), [] as [String; 0]);
+        let combined = first.combined_with(
+            Completeness::complete()
+                .with_incomplete_rule_analysis(unknown_input.clone())
+                .with_incomplete_rule_analysis(required_input.clone()),
+        );
+        assert_eq!(
+            combined.incomplete_rule_analyses(),
+            [unknown_input, required_input]
         );
     }
 

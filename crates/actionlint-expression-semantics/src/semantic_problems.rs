@@ -89,6 +89,10 @@ pub enum ExpressionProblemKind {
         property: String,
         receiver: ValueType,
     },
+    UndocumentedProperty {
+        property: String,
+        receiver: ValueType,
+    },
     PropertyAccessOnNonObject {
         property: String,
         found: ValueType,

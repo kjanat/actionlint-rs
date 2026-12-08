@@ -8,12 +8,14 @@ use actionlint_host_interfaces::{
     GitWorkingTreeListing, InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, discover_directory, discover_directory_selecting,
-    discover_files, inspect_action_execution_files,
+    DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
+    discover_directory_selecting, discover_requested_paths, inspect_action_execution_files,
 };
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryPathPresence,
 };
+
+mod project_roots;
 
 struct FixedGitListing(Result<GitWorkingTreeListing, GitError>);
 
@@ -122,7 +124,8 @@ fn git_listing_selects_the_candidates_and_records_their_modes() {
         tracked("scripts/link", GitFileMode::SymbolicLink),
         tracked("vendor/module", GitFileMode::Submodule),
     ])));
-    let discovered = discover_directory(&repository(), &git, Path::new("repo")).unwrap();
+    let discovered =
+        discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true).unwrap();
     assert_eq!(discovered.root(), Path::new("repo"));
     assert_eq!(
         discovered
@@ -168,7 +171,10 @@ fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals(
         outside_git(),
         FixedGitListing(Ok(GitWorkingTreeListing::GitUnavailable)),
     ] {
-        let project = built(discover_directory(&repository(), &git, Path::new("repo")).unwrap());
+        let project = built(
+            discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true)
+                .unwrap(),
+        );
         assert_eq!(
             documents(&project),
             [
@@ -201,12 +207,39 @@ fn a_path_selection_leaves_out_the_repository_paths_it_rejects() {
 #[test]
 fn a_current_directory_root_names_documents_by_their_repository_path() {
     let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", "on: push\n");
-    let project = built(discover_directory(&file_system, &outside_git(), Path::new(".")).unwrap());
+    let project = built(
+        discover_directory_selecting(&file_system, &outside_git(), Path::new("."), &|_| true)
+            .unwrap(),
+    );
     assert_eq!(documents(&project), [workflow(".github/workflows/ci.yml")]);
 }
 
+fn discover_named_files(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    root: &str,
+    repository_paths: &[&str],
+) -> Result<DiscoveredProject, DiscoveryError> {
+    discover_requested_paths(
+        file_system,
+        git,
+        Path::new(root),
+        &RequestedPathsInProjectRoot {
+            directories: Vec::new(),
+            files: repository_paths
+                .iter()
+                .map(|repository_path| RequestedFileInProjectRoot {
+                    location: Path::new(root).join(repository_path),
+                    repository_path: (*repository_path).to_owned(),
+                })
+                .collect(),
+        },
+        &|_| true,
+    )
+}
+
 #[test]
-fn named_files_keep_their_names_and_take_their_role_from_their_path() {
+fn named_files_take_their_name_and_role_from_their_repository_path() {
     let file_system = InMemoryFileSystem::new()
         .with_file(".github/workflows/ci.yml", "on: push\n")
         .with_file("examples/ci.yml", "on: push\n")
@@ -215,19 +248,24 @@ fn named_files_keep_their_names_and_take_their_role_from_their_path() {
         "tools/run.sh",
         GitFileMode::ExecutableFile,
     )])));
-    let files = [
-        PathBuf::from("./.github/workflows/ci.yml"),
-        PathBuf::from("examples/ci.yml"),
-        PathBuf::from("tools/action.yml"),
-        PathBuf::from(".github/workflows/ci.yml"),
-    ];
-    let discovered = discover_files(&file_system, &git, Path::new("."), &files).unwrap();
+    let discovered = discover_named_files(
+        &file_system,
+        &git,
+        ".",
+        &[
+            ".github/workflows/ci.yml",
+            "examples/ci.yml",
+            "tools/action.yml",
+            ".github/workflows/ci.yml",
+        ],
+    )
+    .unwrap();
     assert!(discovered.document_at(".github/workflows/ci.yml").is_some());
     let project = built(discovered);
     assert_eq!(
         documents(&project),
         [
-            workflow("./.github/workflows/ci.yml"),
+            workflow(".github/workflows/ci.yml"),
             (
                 "examples/ci.yml".to_owned(),
                 DocumentKind::Workflow,
@@ -241,27 +279,9 @@ fn named_files_keep_their_names_and_take_their_role_from_their_path() {
         Some(RepositoryFileMode::ExecutableFile)
     );
     let outside = built(
-        discover_files(
-            &file_system,
-            &outside_git(),
-            Path::new("."),
-            &[PathBuf::from("examples/ci.yml")],
-        )
-        .unwrap(),
+        discover_named_files(&file_system, &outside_git(), ".", &["examples/ci.yml"]).unwrap(),
     );
     assert_eq!(outside.documents().len(), 1);
-    let nested = discover_files(
-        &repository(),
-        &outside_git(),
-        Path::new("./repo"),
-        &[PathBuf::from("repo/.github/workflows/ci.yml")],
-    )
-    .unwrap();
-    assert!(nested.document_at(".github/workflows/ci.yml").is_some());
-    assert_eq!(
-        documents(&built(nested)),
-        [workflow("repo/.github/workflows/ci.yml")]
-    );
     assert_eq!(outside.repository_file_mode("tools/run.sh"), None);
 }
 
@@ -270,47 +290,24 @@ fn discovery_rejects_missing_paths_and_paths_of_the_wrong_kind() {
     let file_system = repository();
     let git = outside_git();
     assert_eq!(
-        discover_directory(&file_system, &git, Path::new("missing")),
+        discover_directory_selecting(&file_system, &git, Path::new("missing"), &|_| true),
         Err(DiscoveryError::PathNotFound(PathBuf::from("missing")))
     );
     assert_eq!(
-        discover_directory(&file_system, &git, Path::new("repo/action.yml")),
+        discover_directory_selecting(&file_system, &git, Path::new("repo/action.yml"), &|_| true),
         Err(DiscoveryError::ExpectedDirectory(PathBuf::from(
             "repo/action.yml"
         )))
     );
     assert_eq!(
-        discover_files(&file_system, &git, Path::new("."), &[PathBuf::from("repo")]),
-        Err(DiscoveryError::ExpectedFile(PathBuf::from("repo")))
+        discover_named_files(&file_system, &git, ".", &["repo"]),
+        Err(DiscoveryError::ExpectedFile(PathBuf::from("./repo")))
     );
     assert_eq!(
-        discover_files(
-            &file_system,
-            &git,
-            Path::new("."),
-            &[PathBuf::from("repo/missing.yml")]
-        ),
+        discover_named_files(&file_system, &git, ".", &["repo/missing.yml"]),
         Err(DiscoveryError::PathNotFound(PathBuf::from(
-            "repo/missing.yml"
+            "./repo/missing.yml"
         )))
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_named_file_path_must_be_utf8() {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    let path = PathBuf::from(OsStr::from_bytes(b"caf\xe9.yml"));
-    assert_eq!(
-        discover_files(
-            &InMemoryFileSystem::new(),
-            &outside_git(),
-            Path::new("."),
-            std::slice::from_ref(&path)
-        ),
-        Err(DiscoveryError::PathIsNotUtf8(path))
     );
 }
 
@@ -364,33 +361,33 @@ fn file_system_and_git_failures_stop_discovery() {
     };
     let git = outside_git();
     assert_eq!(
-        discover_directory(&failing("repo"), &git, Path::new("repo")),
+        discover_directory_selecting(&failing("repo"), &git, Path::new("repo"), &|_| true),
         Err(permission_denied("repo"))
     );
     assert_eq!(
-        discover_directory(&failing("repo/actions"), &git, Path::new("repo")),
+        discover_directory_selecting(&failing("repo/actions"), &git, Path::new("repo"), &|_| true),
         Err(permission_denied("repo/actions"))
     );
     assert_eq!(
-        discover_directory(&failing("repo/action.yml"), &git, Path::new("repo")),
+        discover_directory_selecting(
+            &failing("repo/action.yml"),
+            &git,
+            Path::new("repo"),
+            &|_| true
+        ),
         Err(permission_denied("repo/action.yml"))
     );
     assert_eq!(
-        discover_files(
-            &failing("repo/action.yml"),
-            &git,
-            Path::new("."),
-            &[PathBuf::from("repo/action.yml")]
-        ),
+        discover_named_files(&failing("repo/action.yml"), &git, "repo", &["action.yml"]),
         Err(permission_denied("repo/action.yml"))
     );
     let broken_git = FixedGitListing(Err(GitError::OutputIsNotUtf8));
     assert_eq!(
-        discover_directory(&repository(), &broken_git, Path::new("repo")),
+        discover_directory_selecting(&repository(), &broken_git, Path::new("repo"), &|_| true),
         Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
     );
     assert_eq!(
-        discover_files(&repository(), &broken_git, Path::new("."), &[]),
+        discover_named_files(&repository(), &broken_git, ".", &[]),
         Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
     );
 }
@@ -420,14 +417,9 @@ impl FileSystem for VanishingFileSystem {
 #[test]
 fn a_named_file_that_vanishes_before_it_is_read_is_an_error() {
     assert_eq!(
-        discover_files(
-            &VanishingFileSystem,
-            &outside_git(),
-            Path::new("."),
-            &[PathBuf::from("ci.yml")]
-        ),
+        discover_named_files(&VanishingFileSystem, &outside_git(), ".", &["ci.yml"]),
         Err(DiscoveryError::FileSystem(FileSystemError::new(
-            Path::new("ci.yml"),
+            Path::new("./ci.yml"),
             FileSystemFailure::Io(io::ErrorKind::NotFound)
         )))
     );
@@ -487,7 +479,8 @@ fn inspected(
     file_system: &dyn FileSystem,
     git: &dyn GitRepository,
 ) -> Result<Project, DiscoveryError> {
-    let mut discovered = discover_directory(file_system, &outside_git(), Path::new("repo"))?;
+    let mut discovered =
+        discover_directory_selecting(file_system, &outside_git(), Path::new("repo"), &|_| true)?;
     inspect_action_execution_files(&mut discovered, file_system, git);
     Ok(built(discovered))
 }

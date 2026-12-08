@@ -1,12 +1,11 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use actionlint_diagnostic::Severity;
 use actionlint_plugin_host::{
-    COMPILED_COMPONENT_DIRECTORY, CompiledComponentSource, LoadedPlugin, PluginCallFailure,
-    PluginComponent, PluginContractViolation, PluginFailureCause, PluginHost, PluginLimits,
-    PluginLoadError, PluginRun, run_plugins,
+    LoadedPlugin, PluginCallFailure, PluginComponent, PluginContractViolation, PluginFailureCause,
+    PluginHost, PluginLimits, PluginLoadError, PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 
@@ -25,21 +24,8 @@ fn component_bytes(file_name: &str) -> Vec<u8> {
     })
 }
 
-fn fresh_directory(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    match fs::remove_dir_all(&directory) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
-        _ => {}
-    }
-    directory
-}
-
-fn shared_cache_directory() -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-host-shared-cache")
-}
-
 fn host_with(limits: PluginLimits) -> PluginHost {
-    PluginHost::new(&shared_cache_directory(), limits).unwrap()
+    PluginHost::new(limits).unwrap()
 }
 
 fn load(host: &PluginHost, file_name: &str) -> Result<LoadedPlugin, PluginLoadError> {
@@ -88,56 +74,6 @@ jobs:
         run: echo named
       - run: echo unnamed
 ";
-
-#[test]
-fn a_component_compiles_once_and_later_hosts_load_it_from_the_cache_directory() {
-    let cache_directory = fresh_directory("plugin-host-cache-reuse");
-    let first_host = PluginHost::new(&cache_directory, PluginLimits::default()).unwrap();
-    let first = load(&first_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(first.compiled(), CompiledComponentSource::CompiledNow);
-    assert_eq!(
-        first_host.cache().directory(),
-        cache_directory.join(COMPILED_COMPONENT_DIRECTORY)
-    );
-    let cached: Vec<PathBuf> = fs::read_dir(first_host.cache().directory())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    assert_eq!(cached.len(), 1);
-    assert_eq!(
-        cached[0]
-            .extension()
-            .and_then(|extension| extension.to_str()),
-        Some("cwasm")
-    );
-    let second_host = PluginHost::new(&cache_directory, PluginLimits::default()).unwrap();
-    let second = load(&second_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(second.compiled(), CompiledComponentSource::LoadedFromCache);
-    assert_eq!(second_host.limits(), PluginLimits::default());
-    fs::write(&cached[0], b"not a compiled component").unwrap();
-    let third = load(&second_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(third.compiled(), CompiledComponentSource::CompiledNow);
-    fs::remove_dir_all(&cache_directory).unwrap();
-}
-
-#[test]
-fn an_unwritable_cache_directory_leaves_compilation_working() {
-    let parent = fresh_directory("plugin-host-cache-unwritable");
-    fs::create_dir_all(&parent).unwrap();
-    let file_in_the_way = parent.join("regular-file");
-    fs::write(&file_in_the_way, b"").unwrap();
-    let host = PluginHost::new(&file_in_the_way, PluginLimits::default()).unwrap();
-    for _ in 0..2 {
-        let plugin = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-        assert_eq!(plugin.compiled(), CompiledComponentSource::CompiledNow);
-    }
-    let left_behind: Vec<PathBuf> = fs::read_dir(&parent)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    assert_eq!(left_behind, [file_in_the_way]);
-    fs::remove_dir_all(&parent).unwrap();
-}
 
 #[test]
 fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {

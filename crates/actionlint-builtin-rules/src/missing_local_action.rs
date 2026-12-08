@@ -1,5 +1,5 @@
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::ReferenceUnavailability;
+use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
     Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep, UsesStepView,
 };
@@ -37,7 +37,10 @@ impl Rule for MissingLocalAction {
         let uses = &subject.uses.text;
         let nothing_found = matches!(
             context.callee(),
-            Resolution::Unavailable(ReferenceUnavailability::NothingFoundAtReference)
+            Resolution::Unavailable(UnavailableReference {
+                reason: ReferenceUnavailability::NothingFoundAtReference,
+                ..
+            })
         );
         match (&subject.uses.reference, context.preceding().workspace) {
             (UsesReference::Workspace { .. }, WorkspaceCheckout::NothingCheckedOut) => {

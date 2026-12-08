@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, Fix, FixApplicability, InvalidIdentifier, Location, RuleId,
-    Severity, TextEdit,
+    Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability, IncompleteRuleAnalysis,
+    InvalidIdentifier, Location, RuleId, Severity, TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
@@ -246,6 +246,7 @@ pub fn apply_policy(
     project: &Project,
     rules: &[RuleDeclaration],
     diagnostics: Vec<Diagnostic>,
+    completeness: &Completeness,
     policy: &SuppressionPolicy,
 ) -> Result<PolicyOutcome, InvalidIdentifier> {
     let identifiers = PolicyIdentifiers::new()?;
@@ -295,6 +296,7 @@ pub fn apply_policy(
         report_directive_use(
             directive_use,
             policy,
+            completeness.incomplete_rule_analyses(),
             &identifiers,
             &mut outcome.diagnostics,
         );
@@ -490,16 +492,26 @@ fn ignore_matches(
 fn report_directive_use(
     directive_use: &DirectiveUse<'_>,
     policy: &SuppressionPolicy,
+    incomplete_rule_analyses: &[IncompleteRuleAnalysis],
     identifiers: &PolicyIdentifiers,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let location = location_in(directive_use.document, directive_use.directive.comment);
+    let unused = |selector: &SuppressionSelector, matches: usize| {
+        matches == 0
+            && selects_an_enabled_rule(policy, selector)
+            && !selected_rule_lacked_facts_under_directive(
+                directive_use,
+                selector,
+                incomplete_rule_analyses,
+            )
+    };
     let every_selector_unused = directive_use
         .directive
         .selectors
         .iter()
         .zip(&directive_use.matches_per_selector)
-        .all(|(selector, matches)| *matches == 0 && selects_an_enabled_rule(policy, selector));
+        .all(|(selector, matches)| unused(selector, *matches));
     let mut removal = every_selector_unused
         .then(|| directive_removal(directive_use.document, &directive_use.directive))
         .flatten();
@@ -517,7 +529,7 @@ fn report_directive_use(
             ) => forbidden.push(selector.text()),
             Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
         }
-        if *matches == 0 && selects_an_enabled_rule(policy, selector) {
+        if unused(selector, *matches) {
             let line_description = match directive_use.directive.placement {
                 DirectivePlacement::SameLine => "this line",
                 DirectivePlacement::NextLine => "the next line",
@@ -550,6 +562,47 @@ fn report_directive_use(
             ),
         ));
     }
+}
+
+fn selected_rule_lacked_facts_under_directive(
+    directive_use: &DirectiveUse<'_>,
+    selector: &SuppressionSelector,
+    incomplete_rule_analyses: &[IncompleteRuleAnalysis],
+) -> bool {
+    let document = directive_use.document;
+    let selected_rules = selector.rules();
+    incomplete_rule_analyses.iter().any(|analysis| {
+        let lacking_facts = analysis.location_lacking_facts;
+        if lacking_facts.source != document.source().id()
+            || !selected_rules.contains(&&analysis.rule)
+        {
+            return false;
+        }
+        let region = enclosing_step_or_job(document, lacking_facts.span);
+        directive_use.directive.lines.overlaps(LineRange {
+            first: line_of(document, region.start()),
+            last: line_of(document, region.end()),
+        })
+    })
+}
+
+fn enclosing_step_or_job(document: &ProjectDocument, span: Span) -> Span {
+    let steps = document
+        .model()
+        .into_iter()
+        .flat_map(step_sequences_of)
+        .flat_map(|sequence| steps_in_sequence(sequence.items))
+        .map(|step| step.span);
+    let jobs = document
+        .workflow()
+        .into_iter()
+        .flat_map(|workflow| &workflow.jobs)
+        .flat_map(|jobs| &jobs.jobs)
+        .map(|job| job.span);
+    steps
+        .chain(jobs)
+        .find(|region| region.contains_span(span))
+        .unwrap_or(span)
 }
 
 fn directive_removal(document: &ProjectDocument, directive: &SuppressionDirective) -> Option<Fix> {
