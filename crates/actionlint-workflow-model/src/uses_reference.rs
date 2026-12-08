@@ -9,6 +9,7 @@ pub struct UsesSpecification {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UsesReference {
     Repository(RepositoryReference),
+    UnresolvableRepository(UnresolvableRepositoryReference),
     Workspace { path: String },
     SelfRepository { path: String },
     ContainerImage { image: String },
@@ -23,6 +24,21 @@ pub struct RepositoryReference {
     pub repository: String,
     pub subpath: Option<String>,
     pub git_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvableRepositoryReference {
+    pub host: ActionHost,
+    pub path: String,
+    pub git_ref: Option<String>,
+    pub defect: RepositoryReferenceDefect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepositoryReferenceDefect {
+    CharacterNotAllowedInRepositoryPath { character: char },
+    DotSegmentInRepositoryPath,
+    WhitespaceInGitRef { character: char },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +61,7 @@ pub enum HostScheme {
 pub enum UnknownUsesReason {
     Empty,
     ContainsExpression,
-    SurroundingWhitespace,
     SelfRepositoryPathWithRef,
-    EmptyContainerImage,
     EmptyBuiltinName,
     MissingRef,
     RepeatedAtSign,

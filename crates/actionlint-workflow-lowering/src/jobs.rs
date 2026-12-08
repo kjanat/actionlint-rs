@@ -61,6 +61,9 @@ impl Lowerer {
             strategy: fields
                 .value("strategy")
                 .and_then(|value| self.strategy(value)),
+            cache_mode: fields
+                .value("cache-mode")
+                .and_then(|value| self.cache_mode(value)),
             kind,
         })
     }

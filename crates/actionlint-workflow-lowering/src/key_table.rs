@@ -10,6 +10,7 @@ const WORKFLOW_ROOT_KEYS: &[&str] = &[
     "permissions",
     "concurrency",
     "jobs",
+    "cache-mode",
 ];
 
 pub(crate) const TRIGGER_EVENT_KEYS: &[&str] = &[
@@ -127,6 +128,7 @@ const STEP_RUNNING_JOB_KEYS: &[&str] = &[
     "defaults",
     "steps",
     "snapshot",
+    "cache-mode",
 ];
 
 const REUSABLE_WORKFLOW_CALL_JOB_KEYS: &[&str] = &[
@@ -139,6 +141,7 @@ const REUSABLE_WORKFLOW_CALL_JOB_KEYS: &[&str] = &[
     "permissions",
     "concurrency",
     "strategy",
+    "cache-mode",
 ];
 
 const JOB_CONTAINER_KEYS: &[&str] = &["image", "options", "env", "ports", "volumes", "credentials"];

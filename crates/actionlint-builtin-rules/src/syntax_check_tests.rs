@@ -362,6 +362,7 @@ fn value_domain_problems_name_the_domain() {
             "workflow_dispatch input type",
         ),
         (ValueDomain::ConcurrencyQueue, "concurrency queue"),
+        (ValueDomain::CacheMode, "cache-mode value"),
         (ValueDomain::ActionRuntime, "runs.using value"),
         (ValueDomain::BrandingColor, "branding color"),
         (ValueDomain::CalledWorkflowSecrets, "secrets value"),
@@ -390,16 +391,8 @@ fn uses_reference_problems_have_messages() {
             "uses value cannot contain an expression",
         ),
         (
-            UnknownUsesReason::SurroundingWhitespace,
-            "uses value starts or ends with whitespace",
-        ),
-        (
             UnknownUsesReason::SelfRepositoryPathWithRef,
             "a $/ reference names a path in the same revision and takes no @ref",
-        ),
-        (
-            UnknownUsesReason::EmptyContainerImage,
-            "docker:// reference names no image",
         ),
         (
             UnknownUsesReason::EmptyBuiltinName,

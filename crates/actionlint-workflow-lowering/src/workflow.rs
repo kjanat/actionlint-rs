@@ -50,6 +50,9 @@ impl Lowerer {
             concurrency: fields
                 .value("concurrency")
                 .and_then(|value| self.concurrency(value, Emptiness::Allowed)),
+            cache_mode: fields
+                .value("cache-mode")
+                .and_then(|value| self.cache_mode(value)),
             jobs: fields.value("jobs").and_then(|value| self.jobs(value)),
             unrecognized: std::mem::take(&mut self.unrecognized),
         };

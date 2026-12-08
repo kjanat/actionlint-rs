@@ -8,7 +8,8 @@ use actionlint_workflow_model::{
     TriggerFilter, TriggerFilterKind, TriggerFilterPattern, TriggerForm, Triggers,
     WebhookTriggerConfiguration, WorkflowCallConfiguration, WorkflowCallInput,
     WorkflowCallInputType, WorkflowCallOutput, WorkflowCallSecret, WorkflowDispatchConfiguration,
-    WorkflowDispatchInput, WorkflowDispatchInputType,
+    WorkflowDispatchInput, WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties,
+    WorkflowDispatchInputType, WorkflowDispatchInputs,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -385,12 +386,20 @@ impl Lowerer {
         Some(WorkflowDispatchConfiguration {
             span: fields.span,
             inputs: fields.value("inputs").and_then(|value| {
+                if is_null(value) {
+                    return Some(WorkflowDispatchInputs::Null { span: value.span });
+                }
                 self.declaration_section(value, |lowerer, name, node| {
+                    if is_null(node) {
+                        return Some(WorkflowDispatchInput {
+                            span: node.span,
+                            name,
+                            definition: WorkflowDispatchInputDefinition::Null,
+                        });
+                    }
                     let fields =
                         lowerer.fields(node, MappingPosition::WorkflowDispatchInput, forbidden)?;
-                    Some(WorkflowDispatchInput {
-                        span: fields.span,
-                        name,
+                    let properties = WorkflowDispatchInputProperties {
                         description: fields
                             .value("description")
                             .and_then(|value| lowerer.plain_text(value, Emptiness::Allowed)),
@@ -421,8 +430,14 @@ impl Lowerer {
                                 })
                             })
                         }),
+                    };
+                    Some(WorkflowDispatchInput {
+                        span: fields.span,
+                        name,
+                        definition: WorkflowDispatchInputDefinition::Mapping(properties),
                     })
                 })
+                .map(WorkflowDispatchInputs::Declared)
             }),
         })
     }

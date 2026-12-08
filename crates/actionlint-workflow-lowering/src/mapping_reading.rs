@@ -250,9 +250,13 @@ impl Lowerer {
             _ => self.dialect.key_case.value.property_names,
         };
         let acceptance = match position {
-            MappingPosition::ActionManifestRoot | MappingPosition::ActionInput => {
-                GithubAcceptance::Ignored
-            }
+            MappingPosition::ActionManifestRoot
+            | MappingPosition::ActionInput
+            | MappingPosition::EventConfiguration
+            | MappingPosition::ScheduleEntry
+            | MappingPosition::WorkflowDispatchTrigger
+            | MappingPosition::WorkflowDispatchInput
+            | MappingPosition::RepositoryDispatchTrigger => GithubAcceptance::Ignored,
             _ => GithubAcceptance::Rejected,
         };
         let mut fields = Fields {

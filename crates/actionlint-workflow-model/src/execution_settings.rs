@@ -78,6 +78,14 @@ pub enum ConcurrencyQueue {
     Maximum,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheMode {
+    NoAccess,
+    Read,
+    ReadAndWrite,
+    WriteOnly,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Defaults {
     pub span: Span,

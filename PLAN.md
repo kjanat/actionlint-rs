@@ -110,6 +110,11 @@ pub enum UsesReference {
         subpath: Subpath,
         git_ref: GitRef,
     },
+    UnresolvableRepository {
+        path: String,
+        git_ref: GitRef,
+        defect: RepositoryReferenceDefect,
+    },
     Workspace {
         path: WorkspacePath,
     },
@@ -141,6 +146,9 @@ pub struct StepSequence<'p> {
 - `lower_workflow` and `lower_action_manifest` are separate functions with separate return types.
 - `lower_step_uses` reads `./path` as `Workspace`. `lower_job_uses` reads `./path` as `SelfRepository`. `$/path` is `SelfRepository` in both.
 - `Workspace` inside an action from another repository resolves to `DependsOnCallerCheckout`.
+- `UnresolvableRepository` holds a reference that GitHub loads and that names no repository, such as `org with space/repo with space@v2`. GitHub run 48015369409 loaded that workflow and failed in "Set up job".
+- Lowering reports an unknown key under an event as ignored by GitHub, and as rejected under `workflow_call`. GitHub runs 48015369372 and 48015369417 ran workflows with an unknown key under `push` and under `workflow_dispatch`.
+- `cache-mode` is a key of the workflow root and of a job. GitHub runs 48015369457 and 48015369576 ran workflows with it.
 - Resolution builds an `Action` from `action.yml`, then `action.yaml`, then `Dockerfile`.
 - A reusable workflow and an action both project to `CallableContract { inputs, outputs, secrets }` for call-site checks.
 

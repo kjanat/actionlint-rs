@@ -1,8 +1,8 @@
 use actionlint_workflow_lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind,
+    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, ValueDomain,
 };
 use actionlint_workflow_model::{
-    Concurrency, MappingPosition, PermissionGrant, Templated, TemplatedMappingEntry,
+    CacheMode, Concurrency, MappingPosition, PermissionGrant, Templated, TemplatedMappingEntry,
 };
 
 use crate::common::{Fixture, problem_texts, single_expression, text, workflow_without_problems};
@@ -150,5 +150,77 @@ fn run_name_keeps_a_single_expression() {
     assert_eq!(
         single_expression(workflow.run_name.as_ref().unwrap()).text,
         " inputs.title "
+    );
+}
+
+#[test]
+fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
+    let (_, workflow) = workflow_without_problems(
+        "on: push
+cache-mode: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    cache-mode: write-only
+    steps:
+      - run: make
+  call:
+    uses: o/r/.github/workflows/w.yml@v1
+    cache-mode: ${{ 'none' }}
+  publish:
+    runs-on: ubuntu-latest
+    cache-mode: write
+    steps:
+      - run: make
+",
+    );
+    assert_eq!(workflow.cache_mode.as_ref().unwrap().value, CacheMode::Read);
+    let job_modes: Vec<Option<CacheMode>> = workflow
+        .jobs
+        .as_ref()
+        .unwrap()
+        .jobs
+        .iter()
+        .map(|job| job.cache_mode.as_ref().map(|mode| mode.value))
+        .collect();
+    assert_eq!(
+        job_modes,
+        [
+            Some(CacheMode::WriteOnly),
+            Some(CacheMode::NoAccess),
+            Some(CacheMode::ReadAndWrite),
+        ]
+    );
+
+    let fixture = Fixture::new(
+        "on: push
+cache-mode: full
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    cache-mode: ${{ inputs.mode }}
+    steps:
+      - run: make
+",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "full",
+                LoweringProblemKind::DisallowedValue {
+                    domain: ValueDomain::CacheMode,
+                    found: "full".to_owned(),
+                    allowed: &["none", "read", "write", "write-only"],
+                }
+            ),
+            (
+                "${{ inputs.mode }}",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: ExpressionUsage::Value,
+                }
+            ),
+        ]
     );
 }

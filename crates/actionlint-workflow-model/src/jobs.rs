@@ -1,8 +1,8 @@
 use actionlint_source_text::Span;
 
 use crate::execution_settings::{
-    Concurrency, Container, Defaults, DeploymentEnvironment, EnvironmentVariables, Permissions,
-    RunsOn, Services, Snapshot, Strategy,
+    CacheMode, Concurrency, Container, Defaults, DeploymentEnvironment, EnvironmentVariables,
+    Permissions, RunsOn, Services, Snapshot, Strategy,
 };
 use crate::source_values::{Condition, ScalarValue, Spanned, Templated, TemplatedMapping};
 use crate::steps::StepSequenceItem;
@@ -24,6 +24,7 @@ pub struct Job {
     pub permissions: Option<Permissions>,
     pub concurrency: Option<Concurrency>,
     pub strategy: Option<Templated<Strategy>>,
+    pub cache_mode: Option<Spanned<CacheMode>>,
     pub kind: JobKind,
 }
 

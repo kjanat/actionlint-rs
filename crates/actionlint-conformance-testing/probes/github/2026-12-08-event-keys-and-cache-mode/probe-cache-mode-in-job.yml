@@ -1,0 +1,11 @@
+name: probe cache mode in job
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    cache-mode: read
+    steps:
+      - run: echo ran

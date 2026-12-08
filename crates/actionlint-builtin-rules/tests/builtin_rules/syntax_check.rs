@@ -17,7 +17,7 @@ fn lowering_problems_become_diagnostics_with_rule_messages() {
         [
             (
                 "unknown-key",
-                "key \"nmae\" is unknown in the workflow; valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\""
+                "key \"nmae\" is unknown in the workflow; valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\", \"cache-mode\""
             ),
             (
                 "wrong-value-shape",

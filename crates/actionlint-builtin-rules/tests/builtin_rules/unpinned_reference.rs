@@ -134,6 +134,9 @@ fn reference_forms_from_the_go_unit_test_table() {
         "builtin:o/r@v",
         "o/r@v ${{ x }}",
         "docker://alpine:",
+        "docker://",
+        "o with space/r@v",
+        "o/r@v ",
         "./local",
         "$/local",
     ] {

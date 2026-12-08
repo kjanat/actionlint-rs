@@ -109,6 +109,7 @@ pub enum ValueDomain {
     WorkflowCallInputType,
     WorkflowDispatchInputType,
     ConcurrencyQueue,
+    CacheMode,
     ActionRuntime,
     BrandingColor,
     CalledWorkflowSecrets,

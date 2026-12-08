@@ -1,13 +1,14 @@
 use actionlint_template_tree::{TemplateNode, TemplateScalar};
 use actionlint_workflow_model::{
-    ActionHost, HostScheme, RepositoryReference, Spanned, UnknownUsesReason, UsesReference,
-    UsesSpecification,
+    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, Spanned,
+    UnknownUsesReason, UnresolvableRepositoryReference, UsesReference, UsesSpecification,
 };
 
 use crate::lowerer::{Emptiness, Lowerer};
 use crate::problems::{ExpressionUsage, LoweringProblemKind};
 
 const WORKSPACE_PREFIX: &str = "./";
+const BACKSLASH_WORKSPACE_PREFIX: &str = ".\\";
 const SELF_REPOSITORY_PREFIX: &str = "$/";
 const CONTAINER_PREFIX: &str = "docker://";
 const BUILTIN_PREFIX: &str = "builtin:";
@@ -20,27 +21,30 @@ pub(crate) enum UsesOwner {
 }
 
 pub fn lower_step_uses(text: &str) -> UsesReference {
-    classify(text)
+    classify(text, UsesOwner::Step)
 }
 
 pub fn lower_job_uses(text: &str) -> UsesReference {
     match text.strip_prefix(WORKSPACE_PREFIX) {
-        Some(path) => classify(&format!("{SELF_REPOSITORY_PREFIX}{path}")),
-        None => classify(text),
+        Some(path) => classify(&format!("{SELF_REPOSITORY_PREFIX}{path}"), UsesOwner::Job),
+        None => classify(text, UsesOwner::Job),
     }
 }
 
-fn classify(raw: &str) -> UsesReference {
+// https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1761-L1782 accepts docker://, ./ and .\ step references without a check.
+fn classify(raw: &str, owner: UsesOwner) -> UsesReference {
     if raw.is_empty() {
         return UsesReference::Unknown(UnknownUsesReason::Empty);
     }
     if raw.contains("${{") {
         return UsesReference::Unknown(UnknownUsesReason::ContainsExpression);
     }
-    if raw.trim() != raw {
-        return UsesReference::Unknown(UnknownUsesReason::SurroundingWhitespace);
-    }
     if let Some(path) = raw.strip_prefix(WORKSPACE_PREFIX) {
+        return UsesReference::Workspace {
+            path: path.to_owned(),
+        };
+    }
+    if let (UsesOwner::Step, Some(path)) = (owner, raw.strip_prefix(BACKSLASH_WORKSPACE_PREFIX)) {
         return UsesReference::Workspace {
             path: path.to_owned(),
         };
@@ -54,9 +58,6 @@ fn classify(raw: &str) -> UsesReference {
         };
     }
     if let Some(image) = raw.strip_prefix(CONTAINER_PREFIX) {
-        if image.is_empty() {
-            return UsesReference::Unknown(UnknownUsesReason::EmptyContainerImage);
-        }
         return UsesReference::ContainerImage {
             image: image.to_owned(),
         };
@@ -69,10 +70,10 @@ fn classify(raw: &str) -> UsesReference {
             name: name.to_owned(),
         };
     }
-    classify_repository(raw).map_or_else(UsesReference::Unknown, UsesReference::Repository)
+    classify_repository(raw).unwrap_or_else(UsesReference::Unknown)
 }
 
-fn classify_repository(raw: &str) -> Result<RepositoryReference, UnknownUsesReason> {
+fn classify_repository(raw: &str) -> Result<UsesReference, UnknownUsesReason> {
     let (host, location) = match raw.strip_prefix(SELF_HOST_PREFIX) {
         Some(rest) => (ActionHost::SelfHost, rest),
         None => (ActionHost::DefaultHost, raw),
@@ -100,14 +101,30 @@ fn classify_repository(raw: &str) -> Result<RepositoryReference, UnknownUsesReas
             (host, path, Some(git_ref.to_owned()))
         }
     };
-    let (owner, repository, subpath) = parse_repository_path(&path)?;
-    Ok(RepositoryReference {
+    let defect = repository_path_defect(&path)?.or_else(|| {
+        git_ref
+            .as_deref()
+            .and_then(|git_ref| git_ref.chars().find(|character| character.is_whitespace()))
+            .map(|character| RepositoryReferenceDefect::WhitespaceInGitRef { character })
+    });
+    if let Some(defect) = defect {
+        return Ok(UsesReference::UnresolvableRepository(
+            UnresolvableRepositoryReference {
+                host,
+                path,
+                git_ref,
+                defect,
+            },
+        ));
+    }
+    let (owner, repository, subpath) = split_repository_path(&path)?;
+    Ok(UsesReference::Repository(RepositoryReference {
         host,
         owner,
         repository,
         subpath,
         git_ref,
-    })
+    }))
 }
 
 // actions/runner splits `owner/repo[/path]@ref` this way in src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs.
@@ -131,25 +148,38 @@ fn parse_repository_action(spec: &str) -> Result<(String, &str), UnknownUsesReas
     Ok((segments.join("/"), git_ref))
 }
 
-fn parse_repository_path(
+fn repository_path_defect(
+    location: &str,
+) -> Result<Option<RepositoryReferenceDefect>, UnknownUsesReason> {
+    let parts: Vec<&str> = location.split('/').collect();
+    if parts.len() < 2 || parts.contains(&"") {
+        return Err(UnknownUsesReason::PathDoesNotIdentifyRepository);
+    }
+    if let Some(character) = location
+        .chars()
+        .find(|character| matches!(character, '@' | ':' | '\\') || character.is_whitespace())
+    {
+        return Ok(Some(
+            RepositoryReferenceDefect::CharacterNotAllowedInRepositoryPath { character },
+        ));
+    }
+    if parts.iter().any(|part| matches!(*part, "." | "..")) {
+        return Ok(Some(RepositoryReferenceDefect::DotSegmentInRepositoryPath));
+    }
+    Ok(None)
+}
+
+fn split_repository_path(
     location: &str,
 ) -> Result<(String, String, Option<String>), UnknownUsesReason> {
-    let unusable = Err(UnknownUsesReason::PathDoesNotIdentifyRepository);
-    if location.contains(['@', ':', ' ', '\\', '\t', '\r', '\n']) {
-        return unusable;
-    }
-    let parts: Vec<&str> = location.split('/').collect();
-    if parts.iter().any(|part| matches!(*part, "" | "." | "..")) {
-        return unusable;
-    }
-    match parts.as_slice() {
+    match location.split('/').collect::<Vec<_>>().as_slice() {
         [owner, repository] => Ok(((*owner).to_owned(), (*repository).to_owned(), None)),
         [owner, repository, subpath @ ..] => Ok((
             (*owner).to_owned(),
             (*repository).to_owned(),
             Some(subpath.join("/")),
         )),
-        _ => unusable,
+        _ => Err(UnknownUsesReason::PathDoesNotIdentifyRepository),
     }
 }
 

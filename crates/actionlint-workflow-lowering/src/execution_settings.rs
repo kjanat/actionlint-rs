@@ -1,10 +1,10 @@
 use actionlint_template_tree::TemplateNode;
 use actionlint_workflow_model::{
-    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container, ContainerConfiguration,
-    ContainerCredentials, Defaults, DeploymentEnvironment, EnvironmentVariables, MappingPosition,
-    Matrix, MatrixCombination, PermissionGrant, PermissionLevel, PermissionScope, Permissions,
-    RunDefaults, RunsOn, ScopePermission, Services, Snapshot, Spanned, Strategy, Templated,
-    TemplatedMappingEntry,
+    CacheMode, Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container,
+    ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
+    EnvironmentVariables, MappingPosition, Matrix, MatrixCombination, PermissionGrant,
+    PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
+    Snapshot, Spanned, Strategy, Templated, TemplatedMappingEntry,
 };
 
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
@@ -496,5 +496,19 @@ impl Lowerer {
                 .value("version")
                 .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
         })
+    }
+
+    pub(crate) fn cache_mode(&mut self, node: &TemplateNode<'_>) -> Option<Spanned<CacheMode>> {
+        self.plain_choice(
+            node,
+            ValueDomain::CacheMode,
+            &[
+                ("none", CacheMode::NoAccess),
+                ("read", CacheMode::Read),
+                ("write", CacheMode::ReadAndWrite),
+                ("write-only", CacheMode::WriteOnly),
+            ],
+            &["none", "read", "write", "write-only"],
+        )
     }
 }

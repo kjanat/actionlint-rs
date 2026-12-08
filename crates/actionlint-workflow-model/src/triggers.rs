@@ -336,7 +336,13 @@ pub struct WorkflowCallOutput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkflowDispatchConfiguration {
     pub span: Span,
-    pub inputs: Option<DeclarationSection<WorkflowDispatchInput>>,
+    pub inputs: Option<WorkflowDispatchInputs>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkflowDispatchInputs {
+    Declared(DeclarationSection<WorkflowDispatchInput>),
+    Null { span: Span },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,6 +358,17 @@ pub enum WorkflowDispatchInputType {
 pub struct WorkflowDispatchInput {
     pub span: Span,
     pub name: Spanned<String>,
+    pub definition: WorkflowDispatchInputDefinition,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkflowDispatchInputDefinition {
+    Null,
+    Mapping(WorkflowDispatchInputProperties),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkflowDispatchInputProperties {
     pub description: Option<Spanned<String>>,
     pub input_type: Option<Spanned<WorkflowDispatchInputType>>,
     pub required: Option<Spanned<bool>>,

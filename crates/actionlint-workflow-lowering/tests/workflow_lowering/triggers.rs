@@ -6,7 +6,8 @@ use actionlint_workflow_lowering::{
 use actionlint_workflow_model::{
     ActivityType, MappingPosition, ParsedFilterPattern, ScalarValue, Templated, Trigger,
     TriggerConfiguration, TriggerEvent, TriggerEventName, TriggerFilterKind, TriggerForm, Triggers,
-    WorkflowCallInputType, WorkflowDispatchInputType,
+    WorkflowCallInputType, WorkflowDispatchInput, WorkflowDispatchInputDefinition,
+    WorkflowDispatchInputProperties, WorkflowDispatchInputType, WorkflowDispatchInputs,
 };
 
 use crate::common::{
@@ -114,7 +115,7 @@ fn unknown_events_are_kept_without_a_problem() {
                 key: "typo".to_owned(),
                 position: MappingPosition::EventConfiguration,
                 valid_keys: recognised_keys(MappingPosition::EventConfiguration),
-                acceptance: GithubAcceptance::Rejected,
+                acceptance: GithubAcceptance::Ignored,
             }
         )]
     );
@@ -478,6 +479,141 @@ jobs: {}
     );
 }
 
+fn declared_dispatch_inputs(
+    dispatch: &actionlint_workflow_model::WorkflowDispatchConfiguration,
+) -> &actionlint_workflow_model::DeclarationSection<WorkflowDispatchInput> {
+    let Some(WorkflowDispatchInputs::Declared(inputs)) = &dispatch.inputs else {
+        panic!("{dispatch:?}")
+    };
+    inputs
+}
+
+fn dispatch_input_properties(input: &WorkflowDispatchInput) -> &WorkflowDispatchInputProperties {
+    let WorkflowDispatchInputDefinition::Mapping(properties) = &input.definition else {
+        panic!("{input:?}")
+    };
+    properties
+}
+
+fn dispatch_of(triggers: &Triggers) -> &actionlint_workflow_model::WorkflowDispatchConfiguration {
+    let TriggerConfiguration::WorkflowDispatch(dispatch) = &triggers.triggers[0].configuration
+    else {
+        panic!("{triggers:?}")
+    };
+    dispatch
+}
+
+#[test]
+fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
+    let fixture = Fixture::new("on:\n  workflow_dispatch:\n    inputs:\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
+    let triggers = lowered.value.unwrap().triggers.unwrap();
+    let Some(WorkflowDispatchInputs::Null { span }) = dispatch_of(&triggers).inputs else {
+        panic!("{triggers:?}")
+    };
+    assert_eq!(fixture.slice(span), "");
+
+    let triggers = triggers_of(
+        "on:
+  workflow_dispatch:
+    inputs:
+      implicit:
+      explicit: ~
+      typed:
+        type: boolean",
+    );
+    let inputs = &declared_dispatch_inputs(dispatch_of(&triggers)).declarations;
+    let names: Vec<&str> = inputs
+        .iter()
+        .map(|input| input.name.value.as_str())
+        .collect();
+    assert_eq!(names, ["implicit", "explicit", "typed"]);
+    assert_eq!(inputs[0].definition, WorkflowDispatchInputDefinition::Null);
+    assert_eq!(inputs[1].definition, WorkflowDispatchInputDefinition::Null);
+    assert_eq!(
+        dispatch_input_properties(&inputs[2])
+            .input_type
+            .as_ref()
+            .unwrap()
+            .value,
+        WorkflowDispatchInputType::Boolean
+    );
+}
+
+#[test]
+fn unknown_keys_under_events_other_than_workflow_call_are_ignored_by_github() {
+    let fixture = Fixture::new(
+        "on:
+  workflow_dispatch:
+    unknown-key: asdf
+    inputs:
+      a: {extra: x}
+  repository_dispatch:
+    branches: [main]
+  schedule:
+    - cron: '0 0 * * *'
+      zone: x
+  push:
+    typo: x
+  workflow_call:
+    extra: x
+jobs: {}
+",
+    );
+    let lowered = fixture.workflow();
+    let acceptances: Vec<(&str, MappingPosition, GithubAcceptance)> =
+        problem_texts(&fixture, &lowered)
+            .into_iter()
+            .map(|(slice, kind)| {
+                let LoweringProblemKind::UnknownKey {
+                    position,
+                    acceptance,
+                    ..
+                } = kind
+                else {
+                    panic!("{kind:?}")
+                };
+                (slice, position, acceptance)
+            })
+            .collect();
+    assert_eq!(
+        acceptances,
+        [
+            (
+                "unknown-key",
+                MappingPosition::WorkflowDispatchTrigger,
+                GithubAcceptance::Ignored
+            ),
+            (
+                "extra",
+                MappingPosition::WorkflowDispatchInput,
+                GithubAcceptance::Ignored
+            ),
+            (
+                "branches",
+                MappingPosition::RepositoryDispatchTrigger,
+                GithubAcceptance::Ignored
+            ),
+            (
+                "zone",
+                MappingPosition::ScheduleEntry,
+                GithubAcceptance::Ignored
+            ),
+            (
+                "typo",
+                MappingPosition::EventConfiguration,
+                GithubAcceptance::Ignored
+            ),
+            (
+                "extra",
+                MappingPosition::WorkflowCallTrigger,
+                GithubAcceptance::Rejected
+            ),
+        ]
+    );
+}
+
 #[test]
 fn workflow_dispatch_and_repository_dispatch() {
     let triggers = triggers_of(
@@ -499,18 +635,23 @@ fn workflow_dispatch_and_repository_dispatch() {
     else {
         panic!()
     };
-    let inputs = &dispatch.inputs.as_ref().unwrap().declarations;
+    let inputs = &declared_dispatch_inputs(dispatch).declarations;
+    let level = dispatch_input_properties(&inputs[0]);
     assert_eq!(
-        inputs[0].input_type.as_ref().unwrap().value,
+        level.input_type.as_ref().unwrap().value,
         WorkflowDispatchInputType::Choice
     );
-    assert_eq!(inputs[0].options.as_ref().unwrap().value.len(), 3);
+    assert_eq!(level.options.as_ref().unwrap().value.len(), 3);
     assert_eq!(
-        inputs[0].default.as_ref().unwrap().value,
+        level.default.as_ref().unwrap().value,
         ScalarValue::String("info".to_owned())
     );
     assert_eq!(
-        inputs[1].input_type.as_ref().unwrap().value,
+        dispatch_input_properties(&inputs[1])
+            .input_type
+            .as_ref()
+            .unwrap()
+            .value,
         WorkflowDispatchInputType::Environment
     );
     let TriggerConfiguration::RepositoryDispatch(repository_dispatch) =

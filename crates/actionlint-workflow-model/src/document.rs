@@ -1,7 +1,9 @@
 use actionlint_source_text::Span;
 
 use crate::action_manifest::ActionManifest;
-use crate::execution_settings::{Concurrency, Defaults, EnvironmentVariables, Permissions};
+use crate::execution_settings::{
+    CacheMode, Concurrency, Defaults, EnvironmentVariables, Permissions,
+};
 use crate::jobs::{Job, Jobs};
 use crate::positions::UnrecognizedContent;
 use crate::source_values::{Spanned, Templated};
@@ -25,6 +27,7 @@ pub struct Workflow {
     pub environment_variables: Option<Templated<EnvironmentVariables>>,
     pub permissions: Option<Permissions>,
     pub concurrency: Option<Concurrency>,
+    pub cache_mode: Option<Spanned<CacheMode>>,
     pub jobs: Option<Jobs>,
     pub unrecognized: UnrecognizedContent,
 }

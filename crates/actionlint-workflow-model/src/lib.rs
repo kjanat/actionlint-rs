@@ -16,11 +16,11 @@ pub use crate::action_manifest::{
 };
 pub use crate::document::{Document, StepSequence, StepSequenceItems, StepSequenceOwner, Workflow};
 pub use crate::execution_settings::{
-    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container, ContainerConfiguration,
-    ContainerCredentials, Defaults, DeploymentEnvironment, EnvironmentVariableEntry,
-    EnvironmentVariables, Matrix, MatrixCombination, PermissionGrant, PermissionLevel,
-    PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services, Snapshot,
-    Strategy,
+    CacheMode, Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container,
+    ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
+    EnvironmentVariableEntry, EnvironmentVariables, Matrix, MatrixCombination, PermissionGrant,
+    PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
+    Snapshot, Strategy,
 };
 pub use crate::jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,
@@ -45,9 +45,10 @@ pub use crate::triggers::{
     TriggerFilterPattern, TriggerForm, Triggers, WebhookTriggerConfiguration,
     WorkflowCallConfiguration, WorkflowCallInput, WorkflowCallInputType, WorkflowCallOutput,
     WorkflowCallSecret, WorkflowDispatchConfiguration, WorkflowDispatchInput,
-    WorkflowDispatchInputType,
+    WorkflowDispatchInputDefinition, WorkflowDispatchInputProperties, WorkflowDispatchInputType,
+    WorkflowDispatchInputs,
 };
 pub use crate::uses_reference::{
-    ActionHost, HostScheme, RepositoryReference, UnknownUsesReason, UsesReference,
-    UsesSpecification,
+    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
+    UnresolvableRepositoryReference, UsesReference, UsesSpecification,
 };

@@ -319,6 +319,7 @@ fn value_domain_name(domain: ValueDomain) -> &'static str {
         ValueDomain::WorkflowCallInputType => "workflow_call input type",
         ValueDomain::WorkflowDispatchInputType => "workflow_dispatch input type",
         ValueDomain::ConcurrencyQueue => "concurrency queue",
+        ValueDomain::CacheMode => "cache-mode value",
         ValueDomain::ActionRuntime => "runs.using value",
         ValueDomain::BrandingColor => "branding color",
         ValueDomain::CalledWorkflowSecrets => "secrets value",
@@ -329,11 +330,9 @@ fn uses_reason_message(reason: UnknownUsesReason) -> &'static str {
     match reason {
         UnknownUsesReason::Empty => "uses value is empty",
         UnknownUsesReason::ContainsExpression => "uses value cannot contain an expression",
-        UnknownUsesReason::SurroundingWhitespace => "uses value starts or ends with whitespace",
         UnknownUsesReason::SelfRepositoryPathWithRef => {
             "a $/ reference names a path in the same revision and takes no @ref"
         }
-        UnknownUsesReason::EmptyContainerImage => "docker:// reference names no image",
         UnknownUsesReason::EmptyBuiltinName => "builtin: reference names no action",
         UnknownUsesReason::MissingRef => "repository reference has no @ref",
         UnknownUsesReason::RepeatedAtSign => "repository reference has more than one @",

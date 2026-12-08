@@ -73,7 +73,7 @@ impl Rule for UnpinnedReference {
                 }
             }
             UsesReferenceKind::ContainerImage { image } => {
-                if image.ends_with(':') || is_pinned_to_digest(image) {
+                if image.is_empty() || image.ends_with(':') || is_pinned_to_digest(image) {
                     return;
                 }
                 report.report(
@@ -86,6 +86,7 @@ impl Rule for UnpinnedReference {
                 );
             }
             UsesReferenceKind::Repository(_)
+            | UsesReferenceKind::UnresolvableRepository(_)
             | UsesReferenceKind::Workspace { .. }
             | UsesReferenceKind::SelfRepository { .. }
             | UsesReferenceKind::Builtin { .. }

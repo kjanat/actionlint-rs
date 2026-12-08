@@ -212,6 +212,7 @@ dependencies = [
  "actionlint-template-tree",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "serde_json",
 ]
 
 [[package]]

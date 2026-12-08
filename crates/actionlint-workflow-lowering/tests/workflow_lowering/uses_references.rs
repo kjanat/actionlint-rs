@@ -1,6 +1,7 @@
 use actionlint_workflow_lowering::{LoweringProblemKind, lower_job_uses, lower_step_uses};
 use actionlint_workflow_model::{
-    ActionHost, HostScheme, RepositoryReference, UnknownUsesReason, UsesReference,
+    ActionHost, HostScheme, RepositoryReference, RepositoryReferenceDefect, UnknownUsesReason,
+    UnresolvableRepositoryReference, UsesReference,
 };
 
 use crate::common::{Fixture, first_job, problem_texts, reusable_call, steps};
@@ -23,6 +24,32 @@ fn repository(
 
 fn default_host(owner: &str, name: &str, subpath: Option<&str>, git_ref: &str) -> UsesReference {
     repository(ActionHost::DefaultHost, owner, name, subpath, Some(git_ref))
+}
+
+fn unresolvable(
+    host: ActionHost,
+    path: &str,
+    git_ref: Option<&str>,
+    defect: RepositoryReferenceDefect,
+) -> UsesReference {
+    UsesReference::UnresolvableRepository(UnresolvableRepositoryReference {
+        host,
+        path: path.to_owned(),
+        git_ref: git_ref.map(str::to_owned),
+        defect,
+    })
+}
+
+fn unresolvable_default_host(
+    path: &str,
+    git_ref: &str,
+    defect: RepositoryReferenceDefect,
+) -> UsesReference {
+    unresolvable(ActionHost::DefaultHost, path, Some(git_ref), defect)
+}
+
+fn disallowed_path_character(character: char) -> RepositoryReferenceDefect {
+    RepositoryReferenceDefect::CharacterNotAllowedInRepositoryPath { character }
 }
 
 fn unknown(reason: UnknownUsesReason) -> UsesReference {
@@ -130,7 +157,12 @@ fn step_uses_forms_match_the_go_uses_reference_table() {
             "$/@main",
             unknown(UnknownUsesReason::SelfRepositoryPathWithRef),
         ),
-        ("docker://", unknown(UnknownUsesReason::EmptyContainerImage)),
+        (
+            "docker://",
+            UsesReference::ContainerImage {
+                image: String::new(),
+            },
+        ),
     ];
     for (text, expected) in cases {
         assert_eq!(lower_step_uses(text), expected, "{text}");
@@ -267,16 +299,79 @@ fn repository_action_syntax_follows_the_runner() {
         ),
         (
             "o/r/../p@v",
-            unknown(UnknownUsesReason::PathDoesNotIdentifyRepository),
+            unresolvable_default_host(
+                "o/r/../p",
+                "v",
+                RepositoryReferenceDefect::DotSegmentInRepositoryPath,
+            ),
         ),
         (
             "o/r:x@v",
-            unknown(UnknownUsesReason::PathDoesNotIdentifyRepository),
+            unresolvable_default_host("o/r:x", "v", disallowed_path_character(':')),
         ),
     ];
     for (text, expected) in cases {
         assert_eq!(lower_step_uses(text), expected, "{text}");
     }
+}
+
+#[test]
+fn step_references_the_runner_accepts_lower_without_an_unknown_reason() {
+    let cases = [
+        (
+            "org with space/repo with space@v2",
+            unresolvable_default_host(
+                "org with space/repo with space",
+                "v2",
+                disallowed_path_character(' '),
+            ),
+        ),
+        (
+            " o/r@v",
+            unresolvable_default_host(" o/r", "v", disallowed_path_character(' ')),
+        ),
+        (
+            "o/r@v\u{a0}",
+            unresolvable_default_host(
+                "o/r",
+                "v\u{a0}",
+                RepositoryReferenceDefect::WhitespaceInGitRef {
+                    character: '\u{a0}',
+                },
+            ),
+        ),
+        (
+            r".\local\action",
+            UsesReference::Workspace {
+                path: r"local\action".to_owned(),
+            },
+        ),
+        (
+            "./local ",
+            UsesReference::Workspace {
+                path: "local ".to_owned(),
+            },
+        ),
+        (" ./local", unknown(UnknownUsesReason::MissingRef)),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(lower_step_uses(text), expected, "{text}");
+    }
+    assert_eq!(
+        lower_job_uses(r".\.github\workflows\called.yml"),
+        unknown(UnknownUsesReason::MissingRef)
+    );
+    let fixture = Fixture::new(
+        "on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: org with space/repo with space@v2
+",
+    );
+    let lowered = fixture.workflow();
+    assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
 }
 
 #[test]
@@ -354,7 +449,23 @@ fn explicit_host_urls_reject_what_a_reference_cannot_identify() {
             unknown(UnknownUsesReason::UnusableHostUrl),
         ),
         ("builtin:", unknown(UnknownUsesReason::EmptyBuiltinName)),
-        ("o/r@v ", unknown(UnknownUsesReason::SurroundingWhitespace)),
+        (
+            "o/r@v ",
+            unresolvable_default_host(
+                "o/r",
+                "v ",
+                RepositoryReferenceDefect::WhitespaceInGitRef { character: ' ' },
+            ),
+        ),
+        (
+            "https://forge.example/o/./r@v",
+            unresolvable(
+                explicit(HostScheme::Https, "forge.example"),
+                "o/./r",
+                Some("v"),
+                RepositoryReferenceDefect::DotSegmentInRepositoryPath,
+            ),
+        ),
     ];
     for (text, expected) in cases {
         assert_eq!(lower_step_uses(text), expected, "{text}");
