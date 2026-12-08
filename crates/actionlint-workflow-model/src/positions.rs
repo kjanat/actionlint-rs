@@ -69,3 +69,9 @@ pub struct UnrecognizedContent {
     pub unknown_keys: Vec<UnknownKey>,
     pub computed_keys: Vec<ComputedKeyEntry>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AliasUseSite {
+    pub alias: Span,
+    pub anchored_node: Span,
+}

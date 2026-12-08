@@ -1,6 +1,7 @@
 use actionlint_source_text::Span;
 
 use crate::execution_settings::EnvironmentVariables;
+use crate::positions::AliasUseSite;
 use crate::source_values::{Condition, Spanned, Templated, TemplatedMapping};
 use crate::text_source_map::TextWithSourceMap;
 use crate::uses_reference::UsesSpecification;
@@ -26,6 +27,7 @@ pub struct Step {
     pub name: Option<Templated<String>>,
     pub continue_on_error: Option<Templated<bool>>,
     pub execution: StepExecution,
+    pub alias_uses: Vec<AliasUseSite>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

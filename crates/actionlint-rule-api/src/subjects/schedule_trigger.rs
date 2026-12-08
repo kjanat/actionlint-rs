@@ -33,6 +33,7 @@ impl Subject for ScheduleTrigger {
                     scope: Scope {
                         document,
                         owner: ScopeOwner::Workflow { workflow },
+                        alias_uses: &[],
                     },
                     inherited: NothingInherited,
                     preceding: NothingPrecedes,

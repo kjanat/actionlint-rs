@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use actionlint_project_model::{
     Project, ProjectDocument, StepReference, step_sequences_of, steps_in_sequence,
 };
@@ -34,8 +32,8 @@ impl StepSite<'_> {
     }
 }
 
-pub(crate) fn index_step_sites(project: &Project) -> HashMap<StepReference, StepSite<'_>> {
-    let mut sites = HashMap::new();
+pub(crate) fn index_step_sites(project: &Project) -> Vec<StepSite<'_>> {
+    let mut sites = Vec::new();
     for document in project.documents() {
         let Some(model) = document.model() else {
             continue;
@@ -80,19 +78,18 @@ pub(crate) fn index_step_sites(project: &Project) -> HashMap<StepReference, Step
 }
 
 fn insert_site<'project>(
-    sites: &mut HashMap<StepReference, StepSite<'project>>,
+    sites: &mut Vec<StepSite<'project>>,
     document: &'project ProjectDocument,
     owner: StepSequenceOwner<'project>,
     step: &'project Step,
     position: StepPosition<'project>,
 ) {
-    let site = StepSite {
+    sites.push(StepSite {
         document,
         owner,
         step,
         position,
-    };
-    sites.insert(site.reference(), site);
+    });
 }
 
 fn collect_nested_steps<'model>(items: &'model [StepSequenceItem], steps: &mut Vec<&'model Step>) {

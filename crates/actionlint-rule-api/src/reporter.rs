@@ -1,5 +1,6 @@
 use actionlint_diagnostic::{Diagnostic, DiagnosticCode, Location, RuleId};
 use actionlint_source_text::{SourceId, Span};
+use actionlint_workflow_model::AliasUseSite;
 
 use crate::rule::RuleCode;
 
@@ -12,6 +13,7 @@ pub struct Reporter {
     rule: RuleId,
     declared_codes: &'static [&'static RuleCode],
     source: SourceId,
+    alias_uses: Vec<AliasUseSite>,
     diagnostics: Vec<Diagnostic>,
     defects: Vec<RuleDefect>,
 }
@@ -21,17 +23,29 @@ impl Reporter {
         rule: RuleId,
         declared_codes: &'static [&'static RuleCode],
         source: SourceId,
+        alias_uses: Vec<AliasUseSite>,
     ) -> Self {
         Self {
             rule,
             declared_codes,
             source,
+            alias_uses,
             diagnostics: Vec::new(),
             defects: Vec::new(),
         }
     }
 
     pub fn report(&mut self, code: &'static RuleCode, span: Span, message: impl Into<String>) {
+        self.report_through(code, span, Vec::new(), message);
+    }
+
+    pub fn report_through(
+        &mut self,
+        code: &'static RuleCode,
+        origin: Span,
+        use_sites: Vec<Span>,
+        message: impl Into<String>,
+    ) {
         let declared = self.declared_codes.contains(&code);
         let diagnostic_code = DiagnosticCode::new(code.name).ok().filter(|_| declared);
         let Some(diagnostic_code) = diagnostic_code else {
@@ -41,16 +55,31 @@ impl Reporter {
             });
             return;
         };
-        self.diagnostics.push(Diagnostic::new(
+        let alias_sites = self
+            .alias_uses
+            .iter()
+            .filter(|site| site.anchored_node.contains_span(origin))
+            .map(|site| site.alias);
+        let mut through: Vec<Span> = use_sites.into_iter().chain(alias_sites).collect();
+        through.sort_unstable();
+        through.dedup();
+        let diagnostic = Diagnostic::new(
             self.rule.clone(),
             diagnostic_code,
             code.default_severity,
             Location {
                 source: self.source,
-                span,
+                span: origin,
             },
             message,
-        ));
+        );
+        self.diagnostics
+            .push(through.into_iter().fold(diagnostic, |diagnostic, span| {
+                diagnostic.with_reported_through(Location {
+                    source: self.source,
+                    span,
+                })
+            }));
     }
 
     pub(crate) fn into_parts(self) -> (Vec<Diagnostic>, Vec<RuleDefect>) {

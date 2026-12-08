@@ -23,6 +23,7 @@ pub(crate) fn step_scope<'project>(site: &StepSite<'project>) -> Scope<'project>
     Scope {
         document: site.document,
         owner: ScopeOwner::Steps(site.owner),
+        alias_uses: &site.step.alias_uses,
     }
 }
 

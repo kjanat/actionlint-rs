@@ -14,13 +14,19 @@ fn expression_scope<'project>(
     document: &'project ProjectDocument,
     owner: ExpressionOwner<'project>,
 ) -> Scope<'project> {
-    let owner = match owner {
-        ExpressionOwner::Workflow { workflow } => ScopeOwner::Workflow { workflow },
-        ExpressionOwner::Job { workflow, job } => ScopeOwner::Job { workflow, job },
-        ExpressionOwner::Step(site) => ScopeOwner::Steps(site.owner),
-        ExpressionOwner::ActionManifest { manifest } => ScopeOwner::ActionManifest { manifest },
+    let (owner, alias_uses): (ScopeOwner<'project>, &'project [_]) = match owner {
+        ExpressionOwner::Workflow { workflow } => (ScopeOwner::Workflow { workflow }, &[]),
+        ExpressionOwner::Job { workflow, job } => (ScopeOwner::Job { workflow, job }, &[]),
+        ExpressionOwner::Step(site) => (ScopeOwner::Steps(site.owner), &site.step.alias_uses),
+        ExpressionOwner::ActionManifest { manifest } => {
+            (ScopeOwner::ActionManifest { manifest }, &[])
+        }
     };
-    Scope { document, owner }
+    Scope {
+        document,
+        owner,
+        alias_uses,
+    }
 }
 
 impl Subject for Expression {

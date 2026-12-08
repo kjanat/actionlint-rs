@@ -26,7 +26,9 @@ pub use crate::jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,
     StepList, StepRunningJob,
 };
-pub use crate::positions::{ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent};
+pub use crate::positions::{
+    AliasUseSite, ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent,
+};
 pub use crate::source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,
     InterpolatedSegment, InterpolatedText, MappingKey, RawMappingEntry, RawValue, RawValueKind,

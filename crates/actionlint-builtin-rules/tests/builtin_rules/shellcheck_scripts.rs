@@ -77,10 +77,7 @@ fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
     );
     assert_eq!(
         texts(&findings),
-        [
-            ("workflow.yml", "shellcheck-information", "$1"),
-            ("workflow.yml", "shellcheck-information", "$1"),
-        ]
+        [("workflow.yml", "shellcheck-information", "$1")]
     );
 }
 

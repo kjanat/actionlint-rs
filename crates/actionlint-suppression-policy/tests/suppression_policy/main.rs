@@ -344,3 +344,33 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
     assert_eq!(reported(&project, &enabled), []);
     assert_eq!(enabled.suppressed.len(), 1);
 }
+
+#[test]
+fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
+    let at_alias = workflow_project(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo \"::set-output name=a::b\"\n      - run: *script # ignore[deprecated-commands]\n",
+    );
+    let outcome_at_alias = outcome(&at_alias, &SuppressionPolicy::default());
+    assert_eq!(
+        reported(&at_alias, &outcome_at_alias),
+        [
+            triple(
+                "deprecated-commands",
+                "deprecated-workflow-command",
+                "set-output"
+            ),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore[deprecated-commands]"
+            ),
+        ]
+    );
+    assert_eq!(outcome_at_alias.diagnostics[0].reported_through().len(), 1);
+    let at_anchor = workflow_project(
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo \"::set-output name=a::b\" # ignore[deprecated-commands]\n      - run: *script\n",
+    );
+    let outcome_at_anchor = outcome(&at_anchor, &SuppressionPolicy::default());
+    assert_eq!(reported(&at_anchor, &outcome_at_anchor), []);
+    assert_eq!(outcome_at_anchor.suppressed.len(), 1);
+}

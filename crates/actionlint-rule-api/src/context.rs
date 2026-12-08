@@ -1,5 +1,5 @@
 use actionlint_project_model::{Project, ProjectDocument};
-use actionlint_workflow_model::{ActionManifest, Job, StepSequenceOwner, Workflow};
+use actionlint_workflow_model::{ActionManifest, AliasUseSite, Job, StepSequenceOwner, Workflow};
 
 use crate::subject::{Callee, EffectiveSettings, Occurrence, Preceding, Subject};
 
@@ -23,6 +23,7 @@ pub enum ScopeOwner<'project> {
 pub struct Scope<'project> {
     pub document: &'project ProjectDocument,
     pub owner: ScopeOwner<'project>,
+    pub alias_uses: &'project [AliasUseSite],
 }
 
 #[derive(Debug, PartialEq, Eq)]

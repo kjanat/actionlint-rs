@@ -1,8 +1,8 @@
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
-    CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step, StepExecution,
-    StepExecutionCandidate, StepList, StepSequenceItem, TextWithSourceMap, UsesActionStep,
-    WaitAllValue, WaitForAllBackgroundSteps, WaitForBackgroundSteps,
+    AliasUseSite, CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step,
+    StepExecution, StepExecutionCandidate, StepList, StepSequenceItem, TextWithSourceMap,
+    UsesActionStep, WaitAllValue, WaitForAllBackgroundSteps, WaitForBackgroundSteps,
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
@@ -227,6 +227,7 @@ impl Lowerer {
                 .value("continue-on-error")
                 .and_then(|value| self.templated_boolean(value, allowed)),
             execution,
+            alias_uses: alias_uses_of(fields),
         }
     }
 
@@ -326,6 +327,21 @@ impl Lowerer {
             StepKindKey::Parallel => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
         }
     }
+}
+
+fn alias_uses_of(fields: &Fields<'_, '_>) -> Vec<AliasUseSite> {
+    let mut sites: Vec<AliasUseSite> = fields
+        .values
+        .iter()
+        .filter_map(|(_, _, value)| value.reached_through_alias)
+        .map(|alias_use| AliasUseSite {
+            alias: alias_use.alias.span,
+            anchored_node: alias_use.anchor.node_span,
+        })
+        .collect();
+    sites.sort_unstable();
+    sites.dedup();
+    sites
 }
 
 #[cfg(test)]

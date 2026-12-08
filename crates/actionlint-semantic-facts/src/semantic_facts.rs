@@ -1,5 +1,4 @@
 use std::cell::OnceCell;
-use std::collections::HashMap;
 
 use actionlint_project_model::{DocumentRole, Project, ProjectDocument, StepReference};
 use actionlint_workflow_model::{
@@ -65,7 +64,7 @@ enum DefaultValue<'project> {
 
 pub struct SemanticFacts<'project> {
     project: &'project Project,
-    step_sites: HashMap<StepReference, StepSite<'project>>,
+    step_sites: Vec<StepSite<'project>>,
     expressions: OnceCell<CollectedExpressions<'project>>,
 }
 
@@ -96,11 +95,14 @@ impl<'project> SemanticFacts<'project> {
     }
 
     pub fn step_site(&self, reference: StepReference) -> Option<StepSite<'project>> {
-        self.step_sites.get(&reference).copied()
+        self.step_sites
+            .iter()
+            .find(|site| site.reference() == reference)
+            .copied()
     }
 
     pub fn step_sites(&self) -> Vec<StepSite<'project>> {
-        let mut sites: Vec<StepSite<'project>> = self.step_sites.values().copied().collect();
+        let mut sites: Vec<StepSite<'project>> = self.step_sites.clone();
         sites.sort_by_key(StepSite::reference);
         sites
     }

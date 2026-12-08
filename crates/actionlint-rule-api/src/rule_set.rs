@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::{Diagnostic, DiagnosticCode, InvalidIdentifier, RuleId};
+use actionlint_diagnostic::{Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId};
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
@@ -61,8 +61,9 @@ impl<R: Rule> RegisteredRule for R {
     fn run(&self, rule: &RuleId, facts: &SemanticFacts<'_>, output: &mut RuleRun) {
         for occurrence in R::Subject::occurrences(facts) {
             let source = occurrence.scope.document.id().source();
+            let alias_uses = occurrence.scope.alias_uses.to_vec();
             let (view, context) = RuleContext::new(facts.project(), occurrence);
-            let mut reporter = Reporter::new(rule.clone(), R::METADATA.codes, source);
+            let mut reporter = Reporter::new(rule.clone(), R::METADATA.codes, source, alias_uses);
             self.check(&view, &context, &mut reporter);
             let (diagnostics, defects) = reporter.into_parts();
             output.diagnostics.extend(diagnostics);
@@ -120,6 +121,48 @@ impl RuleSet {
         for registered in &self.rules {
             registered.rule.run(&registered.id, facts, &mut output);
         }
+        output.diagnostics = merged_by_origin(output.diagnostics);
         output
     }
+}
+
+fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let mut merged: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());
+    for diagnostic in diagnostics {
+        let earlier = merged.iter_mut().find(|earlier| {
+            earlier.rule() == diagnostic.rule()
+                && earlier.code() == diagnostic.code()
+                && earlier.severity() == diagnostic.severity()
+                && earlier.origin() == diagnostic.origin()
+                && earlier.message() == diagnostic.message()
+        });
+        let Some(earlier) = earlier else {
+            merged.push(diagnostic);
+            continue;
+        };
+        let mut through: Vec<Location> = earlier
+            .reported_through()
+            .iter()
+            .chain(diagnostic.reported_through())
+            .copied()
+            .collect();
+        through.sort_unstable();
+        through.dedup();
+        let combined = Diagnostic::new(
+            earlier.rule().clone(),
+            earlier.code().clone(),
+            earlier.severity(),
+            earlier.origin(),
+            earlier.message(),
+        );
+        let combined = earlier
+            .fixes()
+            .iter()
+            .cloned()
+            .fold(combined, Diagnostic::with_fix);
+        *earlier = through
+            .into_iter()
+            .fold(combined, Diagnostic::with_reported_through);
+    }
+    merged
 }

@@ -24,6 +24,7 @@ impl Subject for DocumentFile {
                 scope: Scope {
                     document,
                     owner: ScopeOwner::DocumentFile,
+                    alias_uses: &[],
                 },
                 inherited: NothingInherited,
                 preceding: NothingPrecedes,

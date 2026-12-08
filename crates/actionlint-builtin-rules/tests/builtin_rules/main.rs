@@ -7,6 +7,7 @@ mod go_expression_fixtures;
 mod identifiers_and_job_graph;
 mod jobs_and_filters;
 mod permissions;
+mod reported_through_aliases;
 mod required_input;
 mod scripts_environment_and_manifests;
 mod shell_name;
