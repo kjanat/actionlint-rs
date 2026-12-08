@@ -4,10 +4,11 @@ use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
-    ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, IgnoreLocation,
-    IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, RuleEnablement, RuleState,
-    SuppressionPermission, SuppressionPolicy, SuppressionSelector, SuppressionSource,
-    UnusedConfiguredIgnoreReporting, apply_policy,
+    ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, GO_RULE_CORRESPONDENCES,
+    IgnoreLocation, IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, RuleCheck,
+    RuleEnablement, RuleState, SuppressionPermission, SuppressionPolicy, SuppressionSelector,
+    SuppressionSource, UnusedConfiguredIgnoreReporting, apply_policy, go_rule_correspondence,
+    go_rule_ids_selecting, go_rule_selector,
 };
 
 const CLEAN_JOB: &str = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
@@ -504,4 +505,132 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
             "my.job"
         ))
     );
+}
+
+#[test]
+fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
+    let project = workflow_project(
+        "on: push\njobs:\n  my.job: # actionlint:ignore id\n    runs-on: ubuntu-latest\n    steps:\n      - id: 1st # ignore id\n        run: echo \"${{ github }}\" # ignore expression\n      - uses: actions/checkout # ignore[invalid-action-reference]\n      - uses: ./local\n        with:\n          a: ${{ github.event }}\n    container:\n      image: node\n      credentials: ${{ 'text' }} # ignore expression\n  other: # ignore id\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo # ignore invalid-action-reference\n",
+    );
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(outcome.suppressed.len(), 5);
+    assert_eq!(
+        reported(&project, &outcome),
+        [
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore id"
+            ),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore invalid-action-reference"
+            ),
+        ]
+    );
+    assert_eq!(
+        messages(&outcome),
+        [
+            "suppression of id matches no diagnostic on this line; remove it",
+            "suppression of invalid-action-reference matches no diagnostic on this line; remove it",
+        ]
+    );
+}
+
+#[test]
+fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
+    let project = workflow_project(&format!(
+        "on: push\njobs:\n  test: # actionlint:ignore coercion\n{CLEAN_JOB}  other: # actionlint:ignore idd\n{CLEAN_JOB}"
+    ));
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    assert_eq!(
+        messages(&outcome),
+        [
+            "suppression names the unknown rule \"coercion\"",
+            "suppression names the unknown rule \"idd\"; did you mean \"id\"?",
+        ]
+    );
+}
+
+#[test]
+fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
+    let project = workflow_project(&format!("on: push\njobs:\n  my.job:\n{CLEAN_JOB}"));
+    let rules = builtin_rule_set().unwrap();
+    let selector = go_rule_selector("id", &rules.declarations()).unwrap();
+    assert_eq!(selector.text(), "id");
+    assert_eq!(
+        selector
+            .rules()
+            .into_iter()
+            .map(RuleId::as_str)
+            .collect::<Vec<_>>(),
+        ["job-id", "step-id"]
+    );
+    let policy = SuppressionPolicy {
+        configured_ignores: vec![
+            ignore(
+                selector,
+                IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
+            ),
+            ignore(
+                go_rule_selector("invalid-action-reference", &rules.declarations()).unwrap(),
+                IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
+            ),
+        ],
+        enablement: builtin_rule_enablement()
+            .unwrap()
+            .with_state(RuleId::new("syntax-check").unwrap(), RuleState::Disabled),
+        unused_configured_ignores: UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores,
+        ..SuppressionPolicy::default()
+    };
+    let outcome = outcome(&project, &policy);
+    assert_eq!(outcome.suppressed.len(), 1);
+    assert_eq!(reported(&project, &outcome), []);
+    assert_eq!(go_rule_selector("coercion", &rules.declarations()), None);
+    assert_eq!(go_rule_selector("id", &[]), None);
+}
+
+#[test]
+fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
+    let rules = builtin_rule_set().unwrap();
+    let declarations = rules.declarations();
+    for correspondence in GO_RULE_CORRESPONDENCES {
+        assert!(
+            declarations
+                .iter()
+                .all(|declaration| declaration.id().as_str() != correspondence.go_rule),
+            "{} is a rule of this implementation",
+            correspondence.go_rule
+        );
+        assert_eq!(
+            go_rule_correspondence(correspondence.go_rule),
+            Some(correspondence)
+        );
+        let Some(SuppressionSelector::GoRule { checks, .. }) =
+            go_rule_selector(correspondence.go_rule, &declarations)
+        else {
+            panic!("{} selects nothing", correspondence.go_rule);
+        };
+        assert_eq!(
+            checks.len(),
+            correspondence.checks.len(),
+            "{}",
+            correspondence.go_rule
+        );
+        for (check, declared) in correspondence.checks.iter().zip(&checks) {
+            assert_eq!(check.rule(), declared.rule().as_str());
+            let expected = match declared {
+                RuleCheck::WholeRule { rule } => rule.to_string(),
+                RuleCheck::OneCode { rule, code } => format!("{rule}/{code}"),
+            };
+            assert_eq!(check.text(), expected);
+        }
+    }
+    assert_eq!(go_rule_ids_selecting("job-id"), ["id"]);
+    assert_eq!(
+        go_rule_ids_selecting("syntax-check"),
+        ["expression", "invalid-action-reference"]
+    );
+    assert_eq!(go_rule_ids_selecting("shellcheck"), Vec::<&str>::new());
 }

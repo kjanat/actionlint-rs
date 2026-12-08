@@ -499,9 +499,7 @@ fn report_directive_use(
         .selectors
         .iter()
         .zip(&directive_use.matches_per_selector)
-        .all(|(selector, matches)| {
-            *matches == 0 && policy.enablement.state_of(selector.rule()).is_enabled()
-        });
+        .all(|(selector, matches)| *matches == 0 && selects_an_enabled_rule(policy, selector));
     let mut removal = every_selector_unused
         .then(|| directive_removal(directive_use.document, &directive_use.directive))
         .flatten();
@@ -512,15 +510,14 @@ fn report_directive_use(
         .iter()
         .zip(&directive_use.matches_per_selector)
     {
-        match policy.permission.forbids(selector.rule()) {
+        match forbidden_reporting(policy, selector) {
             Some(
                 ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
                 | ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
             ) => forbidden.push(selector.text()),
             Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
         }
-        let enabled = policy.enablement.state_of(selector.rule()).is_enabled();
-        if *matches == 0 && enabled {
+        if *matches == 0 && selects_an_enabled_rule(policy, selector) {
             let line_description = match directive_use.directive.placement {
                 DirectivePlacement::SameLine => "this line",
                 DirectivePlacement::NextLine => "the next line",
@@ -592,8 +589,7 @@ fn report_configured_ignore(
     identifiers: &PolicyIdentifiers,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let rule = ignore.selector.rule();
-    match policy.permission.forbids(rule) {
+    match forbidden_reporting(policy, &ignore.selector) {
         Some(
             ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
             | ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
@@ -612,7 +608,7 @@ fn report_configured_ignore(
     // An entry is reported only after a check that covers every file and rule it can select, following upstream/actionlint docs/config.md:595.
     let reportable = policy.unused_configured_ignores
         == UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores;
-    if matches == 0 && reportable && policy.enablement.state_of(rule).is_enabled() {
+    if matches == 0 && reportable && selects_an_enabled_rule(policy, &ignore.selector) {
         diagnostics.push(Diagnostic::new(
             identifiers.unused_suppression.clone(),
             identifiers.unused_configured_ignore.clone(),
@@ -625,6 +621,23 @@ fn report_configured_ignore(
             ),
         ));
     }
+}
+
+fn selects_an_enabled_rule(policy: &SuppressionPolicy, selector: &SuppressionSelector) -> bool {
+    selector
+        .rules()
+        .into_iter()
+        .any(|rule| policy.enablement.state_of(rule).is_enabled())
+}
+
+fn forbidden_reporting(
+    policy: &SuppressionPolicy,
+    selector: &SuppressionSelector,
+) -> Option<ForbiddenSuppressionReporting> {
+    selector
+        .rules()
+        .into_iter()
+        .find_map(|rule| policy.permission.forbids(rule))
 }
 
 fn location_in(document: &ProjectDocument, span: Span) -> Location {

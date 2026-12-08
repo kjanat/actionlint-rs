@@ -4,13 +4,15 @@ use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
 use actionlint_yaml_syntax::{Comment, CommentPlacement};
 
+use crate::go_rule_correspondence::{GO_RULE_CORRESPONDENCES, go_rule_selector};
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum SuppressionSelector {
+pub enum RuleCheck {
     WholeRule { rule: RuleId },
     OneCode { rule: RuleId, code: DiagnosticCode },
 }
 
-impl SuppressionSelector {
+impl RuleCheck {
     pub fn rule(&self) -> &RuleId {
         match self {
             Self::WholeRule { rule } | Self::OneCode { rule, .. } => rule,
@@ -26,11 +28,47 @@ impl SuppressionSelector {
             } => selected == rule && selected_code == code,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SuppressionSelector {
+    WholeRule {
+        rule: RuleId,
+    },
+    OneCode {
+        rule: RuleId,
+        code: DiagnosticCode,
+    },
+    GoRule {
+        go_rule: String,
+        checks: Vec<RuleCheck>,
+    },
+}
+
+impl SuppressionSelector {
+    pub fn rules(&self) -> Vec<&RuleId> {
+        match self {
+            Self::WholeRule { rule } | Self::OneCode { rule, .. } => vec![rule],
+            Self::GoRule { checks, .. } => checks.iter().map(RuleCheck::rule).collect(),
+        }
+    }
+
+    pub fn selects(&self, rule: &RuleId, code: &DiagnosticCode) -> bool {
+        match self {
+            Self::WholeRule { rule: selected } => selected == rule,
+            Self::OneCode {
+                rule: selected,
+                code: selected_code,
+            } => selected == rule && selected_code == code,
+            Self::GoRule { checks, .. } => checks.iter().any(|check| check.selects(rule, code)),
+        }
+    }
 
     pub fn text(&self) -> String {
         match self {
             Self::WholeRule { rule } => rule.to_string(),
             Self::OneCode { rule, code } => format!("{rule}/{code}"),
+            Self::GoRule { go_rule, .. } => go_rule.clone(),
         }
     }
 }
@@ -279,22 +317,26 @@ fn parse_selector(
             }),
         };
     }
+    if let Some(selector) = go_rule_selector(name, rules) {
+        return Ok(selector);
+    }
     Err(unknown_rule(name, rules))
 }
 
 fn unknown_rule(name: &str, rules: &[RuleDeclaration]) -> DirectiveDefect {
     let rule_part = name.split('/').next().unwrap_or(name);
+    let go_rules = GO_RULE_CORRESPONDENCES
+        .iter()
+        .filter(|correspondence| go_rule_selector(correspondence.go_rule, rules).is_some())
+        .filter_map(|correspondence| RuleId::new(correspondence.go_rule).ok());
     let closest = rules
         .iter()
-        .map(|declaration| {
-            (
-                edit_distance(rule_part, declaration.id().as_str()),
-                declaration.id(),
-            )
-        })
+        .map(|declaration| declaration.id().clone())
+        .chain(go_rules)
+        .map(|id| (edit_distance(rule_part, id.as_str()), id))
         .filter(|(distance, _)| *distance <= 2)
         .min()
-        .map(|(_, id)| id.clone());
+        .map(|(_, id)| id);
     DirectiveDefect::UnknownRule {
         name: rule_part.to_owned(),
         closest,
