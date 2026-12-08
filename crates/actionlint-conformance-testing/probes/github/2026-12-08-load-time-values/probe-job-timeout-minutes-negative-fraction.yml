@@ -1,0 +1,11 @@
+name: probe job timeout minutes negative fraction
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: -3.5
+    steps:
+      - run: echo ran

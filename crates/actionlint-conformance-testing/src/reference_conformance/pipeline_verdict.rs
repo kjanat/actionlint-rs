@@ -3,9 +3,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
-    ConcurrencyGroup, ContainerImage, ContextAvailability, ExpressionCall, ExpressionReference,
-    ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps, Permissions,
-    ReusableWorkflowPath, RunnerLabel, StepId, WorkflowEntryJob,
+    ConcurrencyGroup, ContainerImage, ContextAvailability, CronSchedule, Events, ExpressionCall,
+    ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps,
+    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
@@ -69,7 +69,7 @@ const EXPRESSION_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 8] = [
 ];
 
 // Each pair mirrors a rejection of the runner converter in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs and IdBuilder.cs, or of the workflow parser in upstream/actions-languageservices workflow-parser/src/model/converter.
-const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 30] = [
+const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 35] = [
     ("job-id", "invalid-job-id"),
     ("job-id", "reserved-job-id-prefix"),
     ("step-id", "invalid-step-id"),
@@ -92,8 +92,16 @@ const RULE_PROBLEMS_REJECTED_ON_LOAD: [(&str, &str); 30] = [
         "reusable-workflow-path",
         "reusable-workflow-not-a-yaml-file",
     ),
+    (
+        "reusable-workflow-path",
+        "reusable-workflow-outside-workflows-directory",
+    ),
     ("glob", "invalid-filter-pattern"),
     ("concurrency-group", "concurrency-group-too-long"),
+    ("concurrency-group", "queue-maximum-with-cancel-in-progress"),
+    ("cron-schedule", "unknown-time-zone"),
+    ("events", "empty-workflows-filter"),
+    ("events", "schedule-without-entries"),
     ("permissions", "invalid-permission-level"),
     ("permissions", "unknown-permission-scope"),
     ("parallel-steps", "background-inside-parallel-group"),
@@ -121,6 +129,8 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ReusableWorkflowPath)?
         .with_rule(Glob)?
         .with_rule(ConcurrencyGroup)?
+        .with_rule(CronSchedule)?
+        .with_rule(Events)?
         .with_rule(Permissions)?
         .with_rule(ParallelSteps)
 }
@@ -410,6 +420,8 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
             rejecting("container-image-neither-dockerfile-nor-registry")
         }
+        LoweringProblemKind::NoYamlDocument => rejecting("no-yaml-document"),
+        LoweringProblemKind::UnknownEvent { .. } => rejecting("unknown-event"),
         LoweringProblemKind::DialectViolation { .. } => rejecting("dialect-violation"),
     }
 }
@@ -429,6 +441,8 @@ fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<Rejecti
         InputKind::ActionManifest => |template| lower_action_manifest(template).problems,
     };
     let Some(document) = stream.documents.first() else {
+        let missing = LoweringProblem::source_without_yaml_document();
+        problems.extend(rejecting_lowering_problem(&missing.kind, missing.span));
         return problems;
     };
     let template = read_template_tree(document);

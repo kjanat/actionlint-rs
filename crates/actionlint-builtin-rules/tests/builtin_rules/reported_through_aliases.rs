@@ -66,10 +66,10 @@ fn a_finding_outside_the_aliased_value_has_no_use_sites() {
 
 #[test]
 fn a_job_value_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    container: &container\n      image: ''\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    container: *container\n    steps:\n      - run: echo\n";
+    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    container: &container\n      image: 'docker://'\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    container: *container\n    steps:\n      - run: echo\n";
     assert_eq!(
         origins_and_uses(text, "container-image"),
-        [owned("''", &["*container"])]
+        [owned("'docker://'", &["*container"])]
     );
 }
 
@@ -93,10 +93,10 @@ fn a_job_environment_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_whole_job_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first: &job\n    runs-on: ubuntu-latest\n    container: ''\n    steps:\n      - run: echo\n  second: *job\n";
+    let text = "on: push\njobs:\n  first: &job\n    runs-on: ubuntu-latest\n    container: 'docker://'\n    steps:\n      - run: echo\n  second: *job\n";
     assert_eq!(
         origins_and_uses(text, "container-image"),
-        [owned("''", &["*job"])]
+        [owned("'docker://'", &["*job"])]
     );
 }
 

@@ -40,6 +40,8 @@ pub const DUPLICATE_KEY: RuleCode = error("duplicate-key");
 pub const DISALLOWED_VALUE: RuleCode = error("disallowed-value");
 pub const INVALID_USES_REFERENCE: RuleCode = error("invalid-uses-reference");
 pub const INVALID_CONTAINER_IMAGE: RuleCode = error("invalid-container-image");
+pub const NO_YAML_DOCUMENT: RuleCode = error("no-yaml-document");
+pub const UNKNOWN_EVENT: RuleCode = error("unknown-event");
 pub const FILE_DIALECT_VIOLATION: RuleCode = error("file-dialect-violation");
 pub const INVALID_TEMPLATE: RuleCode = error("invalid-template");
 pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = error("template-limit-exceeded");
@@ -64,6 +66,8 @@ impl Rule for SyntaxCheck {
             &DISALLOWED_VALUE,
             &INVALID_USES_REFERENCE,
             &INVALID_CONTAINER_IMAGE,
+            &NO_YAML_DOCUMENT,
+            &UNKNOWN_EVENT,
             &FILE_DIALECT_VIOLATION,
             &INVALID_TEMPLATE,
             &TEMPLATE_LIMIT_EXCEEDED,
@@ -304,6 +308,17 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
             &INVALID_CONTAINER_IMAGE,
             "runs.image names neither \"Dockerfile\" nor a docker:// registry image".to_owned(),
         ),
+        LoweringProblemKind::UnknownEvent { name } => (
+            &UNKNOWN_EVENT,
+            format!(
+                "event \"{name}\" is unknown, and GitHub Actions rejects a workflow with an unknown event"
+            ),
+        ),
+        LoweringProblemKind::NoYamlDocument => (
+            &NO_YAML_DOCUMENT,
+            "the file holds no YAML document, and GitHub Actions rejects a file without one"
+                .to_owned(),
+        ),
         LoweringProblemKind::DialectViolation {
             violation,
             document,
@@ -382,7 +397,7 @@ fn uses_reason_message(reason: UnknownUsesReason) -> &'static str {
         UnknownUsesReason::Empty => "uses value is empty",
         UnknownUsesReason::ContainsExpression => "uses value cannot contain an expression",
         UnknownUsesReason::SelfRepositoryPathWithRef => {
-            "a $/ reference names a path in the same revision and takes no @ref"
+            "a path in this repository is read at the same revision and takes no @ref"
         }
         UnknownUsesReason::EmptyBuiltinName => "builtin: reference names no action",
         UnknownUsesReason::MissingRef => "repository reference has no @ref",

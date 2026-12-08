@@ -1,0 +1,14 @@
+name: probe expression in cancel
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: background
+        run: sleep 30
+        background: true
+      - cancel: ${{ 'background' }}
+      - run: echo ran

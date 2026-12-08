@@ -1,0 +1,10 @@
+name: probe empty runs on sequence
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: []
+    steps:
+      - run: echo ran

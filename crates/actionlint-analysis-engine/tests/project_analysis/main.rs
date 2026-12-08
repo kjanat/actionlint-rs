@@ -96,10 +96,7 @@ fn the_report_orders_rule_diagnostics_by_source_and_message() {
             (2, "reports-files", "second"),
         ]
     );
-    assert_eq!(
-        report.completeness.reasons_for_incompleteness(),
-        ["the source holds no YAML document"]
-    );
+    assert!(report.completeness.is_complete());
     assert_eq!(
         report.rule_defects,
         [RuleDefect::UndeclaredCode {

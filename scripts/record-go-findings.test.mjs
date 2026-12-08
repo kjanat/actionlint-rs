@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { pinnedCommit, recordedFinding, recordedInput, repositoryPath } from './record-go-findings.mjs';
+
+const diagnostic = { filepath: 'inputs/bounded/a.yml', line: 2, column: 3, kind: 'events', message: 'text' };
+
+test('the pinned commit comes from the upstream/actionlint entry of mise.toml', () => {
+	const commit = '603c16478d8ab8e98119a4743af5b6a55dbcae88';
+	assert.equal(
+		pinnedCommit(
+			`[bootstrap.repos]\n"upstream/actionlint" = {\n  url = "https://github.com/kjanat/actionlint.git",\n  ref = "${commit}",\n}\n"upstream/other" = { ref = "${
+				'1'.repeat(40)
+			}" }\n`,
+		),
+		commit,
+	);
+	assert.throws(() => pinnedCommit('[tools]\n'), /pins no commit/);
+});
+
+test('a finding in the input omits its file, and a finding elsewhere keeps it', () => {
+	assert.deepEqual(recordedFinding(diagnostic, 'inputs/bounded/a.yml'), {
+		line: 2,
+		column: 3,
+		rule: 'events',
+		message: 'text',
+	});
+	assert.deepEqual(recordedFinding({ ...diagnostic, filepath: 'other.yml' }, 'inputs/bounded/a.yml'), {
+		file: 'other.yml',
+		line: 2,
+		column: 3,
+		rule: 'events',
+		message: 'text',
+	});
+});
+
+test('a recorded input holds repository paths and the hashes of its texts', () => {
+	const directory = mkdtempSync(join(tmpdir(), 'actionlint-record-go-findings-'));
+	try {
+		const source = join(directory, 'a.yml');
+		const configuration = join(directory, 'c.yml');
+		writeFileSync(source, 'on: push\n');
+		writeFileSync(configuration, 'x: 1\n');
+		const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+		const plain = recordedInput({ id: 'bounded/a.yml', path: source, configPath: null }, [diagnostic]);
+		assert.equal(plain.source, repositoryPath(source));
+		assert.equal(plain.source_sha256, sha256('on: push\n'));
+		assert.equal(plain.configuration, null);
+		assert.equal(plain.configuration_sha256, null);
+		assert.deepEqual(plain.findings, [{ line: 2, column: 3, rule: 'events', message: 'text' }]);
+		const configured = recordedInput({ id: 'bounded/a.yml', path: source, configPath: configuration }, []);
+		assert.equal(configured.configuration, repositoryPath(configuration));
+		assert.equal(configured.configuration_sha256, sha256('x: 1\n'));
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});

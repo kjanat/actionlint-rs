@@ -308,6 +308,7 @@ impl Lowerer {
                 StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
                     step_ids: fields
                         .value("wait")
+                        .filter(|value| !holds_an_expression(value))
                         .and_then(|value| self.texts_or_text(value))
                         .unwrap_or_default(),
                 })
@@ -323,12 +324,21 @@ impl Lowerer {
                 StepExecutionCandidate::CancelBackgroundStep(CancelBackgroundStep {
                     step_id: fields
                         .value("cancel")
+                        .filter(|value| !holds_an_expression(value))
                         .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
                 })
             }
             StepKindKey::Parallel => StepExecutionCandidate::Parallel(self.parallel_steps(fields)),
         }
     }
+}
+
+// GitHub loaded an expression in wait in run 48074542905 and in cancel in run 48080443480.
+fn holds_an_expression(node: &TemplateNode<'_>) -> bool {
+    matches!(
+        node.as_scalar(),
+        Some(TemplateScalar::SingleExpression(_) | TemplateScalar::Interpolated(_))
+    )
 }
 
 #[cfg(test)]

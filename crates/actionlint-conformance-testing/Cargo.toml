@@ -11,8 +11,10 @@ publish.workspace    = true
 layer = 5
 
 [dependencies]
+actionlint                             = { workspace = true, features = ["shellcheck"] }
 actionlint-analysis-engine.workspace   = true
 actionlint-builtin-rules               = { workspace = true, features = ["shellcheck"] }
+actionlint-host-interfaces.workspace   = true
 actionlint-project-model.workspace     = true
 actionlint-rule-api.workspace          = true
 actionlint-source-text.workspace       = true
@@ -21,6 +23,8 @@ actionlint-workflow-lowering.workspace = true
 actionlint-yaml-syntax.workspace       = true
 serde.workspace                        = true
 serde_json.workspace                   = true
+sha2.workspace                         = true
+toml_edit.workspace                    = true
 yaml-rust2.workspace                   = true
 
 [dev-dependencies]

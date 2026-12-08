@@ -1,4 +1,4 @@
-use actionlint_source_text::Span;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
 
 use crate::dialects::{DialectViolation, DocumentKind};
@@ -13,6 +13,16 @@ pub struct Lowered<T> {
 pub struct LoweringProblem {
     pub span: Span,
     pub kind: LoweringProblemKind,
+}
+
+impl LoweringProblem {
+    // The runner reader throws "Expected document start parse event" for a stream without a document at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs:215.
+    pub fn source_without_yaml_document() -> Self {
+        Self {
+            span: Span::empty_at(ByteOffset::ZERO),
+            kind: LoweringProblemKind::NoYamlDocument,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +66,10 @@ pub enum LoweringProblemKind {
         reason: UnknownUsesReason,
     },
     ContainerImageNeitherDockerfileNorRegistry,
+    NoYamlDocument,
+    UnknownEvent {
+        name: String,
+    },
     DialectViolation {
         violation: DialectViolation,
         document: DocumentKind,

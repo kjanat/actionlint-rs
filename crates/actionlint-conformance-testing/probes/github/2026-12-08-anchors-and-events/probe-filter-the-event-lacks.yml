@@ -1,0 +1,12 @@
+name: probe filter the event lacks
+on:
+  push:
+    branches: ['probe/**']
+  issues:
+    branches: [main]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

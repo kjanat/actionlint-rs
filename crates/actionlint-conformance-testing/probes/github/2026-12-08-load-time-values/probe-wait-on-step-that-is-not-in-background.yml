@@ -1,0 +1,12 @@
+name: probe wait on step that is not in background
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: first
+        run: echo ran
+      - wait: first

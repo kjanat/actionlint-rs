@@ -1,3 +1,4 @@
+use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
@@ -43,10 +44,11 @@ pub fn filter_pattern_kind(filter: TriggerFilterKind) -> Option<FilterPatternKin
     }
 }
 
+// GitHub loaded on: [push, PULL_REQUEST] as pull_request in run 48079100282.
 fn trigger_event_named(name: String) -> TriggerEventName {
     TRIGGER_EVENT_NAMES
         .iter()
-        .find(|(_, event_name)| *event_name == name)
+        .find(|(_, event_name)| equals_ordinal_ignore_case(event_name, &name))
         .map_or(TriggerEventName::Unrecognized(name), |(event, _)| {
             TriggerEventName::Known(*event)
         })
@@ -61,6 +63,18 @@ fn is_null(node: &TemplateNode<'_>) -> bool {
 }
 
 impl Lowerer {
+    // GitHub rejected a workflow with the unknown event pullreq next to push in run 48073732124.
+    fn trigger_event(&mut self, name: String, span: Span) -> TriggerEventName {
+        let event = trigger_event_named(name);
+        if let TriggerEventName::Unrecognized(name) = &event {
+            self.report(
+                span,
+                LoweringProblemKind::UnknownEvent { name: name.clone() },
+            );
+        }
+        event
+    }
+
     pub(crate) fn triggers(&mut self, node: &TemplateNode<'_>) -> Option<Triggers> {
         if let Some(mapping) = node.as_mapping() {
             let classified = self.classify_mapping(node.span, mapping, Expressions::Forbidden);
@@ -68,7 +82,7 @@ impl Lowerer {
                 .literal_entries
                 .into_iter()
                 .map(|entry| {
-                    let event = trigger_event_named(entry.key.value);
+                    let event = self.trigger_event(entry.key.value, entry.key.span);
                     Trigger {
                         span: entry.key.span.cover(entry.value.span),
                         configuration: self.trigger_configuration(&event, entry.value),
@@ -104,7 +118,7 @@ impl Lowerer {
             .map(|name| Trigger {
                 span: name.span,
                 event: Spanned {
-                    value: trigger_event_named(name.value),
+                    value: self.trigger_event(name.value, name.span),
                     span: name.span,
                 },
                 configuration: TriggerConfiguration::Unconfigured,

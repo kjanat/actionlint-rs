@@ -8,9 +8,13 @@ import {
 	buildCommands,
 	checkFailures,
 	compareResults,
+	comparisonInputs,
 	CORPUS_DIRECTORY,
 	discoverCorpus,
+	GO_ASSESSMENT_DATE,
+	goEnvironment,
 	inputCommands,
+	inputName,
 	kindTally,
 	parseOptions,
 	parseOutput,
@@ -19,7 +23,7 @@ import {
 	rustConfiguration,
 } from './compare.mjs';
 
-const goDiagnostic = { message: 'Go wording', filepath: 'test.yml', line: 3, column: 4, kind: 'expression' };
+const goDiagnostic = { message: 'Go wording', path: 'test.yml', start: { line: 3, column: 4 }, rule: 'expression' };
 const rustDiagnostic = {
 	rule: 'expression',
 	code: 'unknown-context',
@@ -36,7 +40,7 @@ const rustDiagnostic = {
 };
 function output(implementation, diagnostics, changes = {}) {
 	const document = implementation === 'go'
-		? diagnostics ?? [goDiagnostic]
+		? { status: 'problems-found', diagnostics: diagnostics ?? [goDiagnostic] }
 		: {
 			column_unit: 'unicode-scalar-values',
 			complete: true,
@@ -54,20 +58,29 @@ function output(implementation, diagnostics, changes = {}) {
 	}, implementation);
 }
 
+const withoutMessage = ({ message: _, ...position }) => position;
+
 test('file, line, column and kind match while messages differ', () => {
 	const go = output('go');
 	const rust = output('rust');
-	assert.deepEqual(go.diagnostics, [{ filepath: 'test.yml', line: 3, column: 4, kind: 'expression' }]);
-	assert.deepEqual(rust.diagnostics, go.diagnostics);
+	assert.deepEqual(go.diagnostics, [{
+		filepath: 'test.yml',
+		line: 3,
+		column: 4,
+		kind: 'expression',
+		message: 'Go wording',
+	}]);
+	assert.deepEqual(rust.diagnostics.map(withoutMessage), go.diagnostics.map(withoutMessage));
+	assert.equal(rust.diagnostics[0].message, 'Rust wording');
 	assert.equal(rust.complete, true);
 	const result = compareResults(go, rust);
 	assert.equal(result.compatible, true);
 	assert.deepEqual(result.reasons, []);
 });
 
-test('Go omits an empty filepath and diagnostic order does not matter', () => {
-	const { filepath: _, ...withoutFile } = goDiagnostic;
-	const later = { ...goDiagnostic, line: 9 };
+test('Go omits an empty path and diagnostic order does not matter', () => {
+	const { path: _, ...withoutFile } = goDiagnostic;
+	const later = { ...goDiagnostic, start: { line: 9, column: 4 } };
 	assert.equal(output('go', [withoutFile]).diagnostics[0].filepath, '');
 	const go = output('go', [later, goDiagnostic]);
 	const rust = output('rust', [rustDiagnostic, {
@@ -79,10 +92,18 @@ test('Go omits an empty filepath and diagnostic order does not matter', () => {
 
 for (
 	const [field, goChange, rustChange] of [
-		['filepath', { filepath: 'other.yml' }, { location: { ...rustDiagnostic.location, file: 'other.yml' } }],
-		['line', { line: 9 }, { location: { ...rustDiagnostic.location, start: { line: 9, column: 4 } } }],
-		['column', { column: 8 }, { location: { ...rustDiagnostic.location, start: { line: 3, column: 8 } } }],
-		['kind', { kind: 'other' }, { rule: 'other' }],
+		['filepath', { path: 'other.yml' }, { location: { ...rustDiagnostic.location, file: 'other.yml' } }],
+		[
+			'line',
+			{ start: { line: 9, column: 4 } },
+			{ location: { ...rustDiagnostic.location, start: { line: 9, column: 4 } } },
+		],
+		[
+			'column',
+			{ start: { line: 3, column: 8 } },
+			{ location: { ...rustDiagnostic.location, start: { line: 3, column: 8 } } },
+		],
+		['kind', { rule: 'other' }, { rule: 'other' }],
 	]
 ) {
 	test(`a changed ${field} leaves one diagnostic unmatched on each side`, () => {
@@ -99,7 +120,13 @@ for (
 test('a repeated diagnostic counts once per occurrence', () => {
 	const result = compareResults(output('go', [goDiagnostic, goDiagnostic]), output('rust'));
 	assert.equal(result.compatible, false);
-	assert.deepEqual(result.onlyGo, [{ filepath: 'test.yml', line: 3, column: 4, kind: 'expression' }]);
+	assert.deepEqual(result.onlyGo, [{
+		filepath: 'test.yml',
+		line: 3,
+		column: 4,
+		kind: 'expression',
+		message: 'Go wording',
+	}]);
 	assert.deepEqual(result.onlyRust, []);
 });
 
@@ -118,7 +145,8 @@ test('invalid JSON, a missing report envelope and process failures cannot count 
 		assert.ok(result.outputError);
 		assert.equal(compareResults(output('go'), result).compatible, false);
 	}
-	assert.equal(output('go', undefined, { stdout: '{}' }).outputError, 'Expected a diagnostics array');
+	assert.equal(output('go', undefined, { stdout: '{}' }).outputError, 'Expected the check report with diagnostics');
+	assert.equal(output('go', [{ ...goDiagnostic, message: 3 }]).outputError, 'Invalid diagnostic field types');
 	assert.deepEqual(compareResults(output('go', undefined, { stdout: '' }), output('rust')).reasons, [
 		'Go output error: Unexpected end of JSON input',
 	]);
@@ -216,15 +244,22 @@ test('the Go build runs in the reference checkout through go -C', () => {
 	assert.deepEqual(args.slice(0, 3), ['build', '-C', options.reference]);
 });
 
-test('both implementations read the same input name, and check runs offline with the shellcheck rule disabled', () => {
+test('both implementations read the same input name and run offline with external tools disabled', () => {
 	const options = parseOptions(['--no-build', '--go-bin', 'go-actionlint', '--rust-bin', 'rust-actionlint']);
 	const plain = inputCommands(options, { configPath: null }, 'inputs/0/a.yml', 'inputs/0/actionlint.yaml');
 	assert.deepEqual(plain.go[1], [
-		'-format',
-		'{{json .}}',
-		'-shellcheck=',
-		'-pyflakes=',
-		'-stdin-filename',
+		'check',
+		'--offline',
+		'--no-tools',
+		'--as-of',
+		GO_ASSESSMENT_DATE,
+		'--runner-as-of',
+		GO_ASSESSMENT_DATE,
+		'--quiet',
+		'--output-format',
+		'json',
+		'--no-config',
+		'--stdin-filename',
 		'inputs/0/a.yml',
 		'-',
 	]);
@@ -240,12 +275,25 @@ test('both implementations read the same input name, and check runs offline with
 		'inputs/0/a.yml',
 	]);
 	const configured = inputCommands(options, { configPath: '/c.yml' }, 'inputs/1/a.yml', 'inputs/1/actionlint.yaml');
-	assert.deepEqual(configured.go[1].slice(-3), ['-config-file', '/c.yml', '-']);
+	assert.deepEqual(configured.go[1].slice(-5), ['--config', '/c.yml', '--stdin-filename', 'inputs/1/a.yml', '-']);
+	assert.equal(goEnvironment('/empty').XDG_CACHE_HOME, '/empty');
+	assert.equal(goEnvironment('/empty').XDG_CONFIG_HOME, '/empty');
+	assert.equal(inputName('bounded/clean.yml'), 'inputs/bounded/clean.yml');
 	assert.equal(rustConfiguration(null), 'lint:\n  rules:\n    disable: [shellcheck]\n');
 	assert.equal(
 		rustConfiguration('self-hosted-runner:\n  labels: [x]\n'),
 		'self-hosted-runner:\n  labels: [x]\nlint:\n  rules:\n    disable: [shellcheck]\n',
 	);
+});
+
+test('the inputs are the bounded fixtures, and the corpus when asked', () => {
+	const options = parseOptions(['--no-build']);
+	const bounded = comparisonInputs(options.reference, false);
+	assert.ok(bounded.every((input) => input.id.startsWith('bounded/')));
+	assert.ok(bounded.some((input) => input.configPath !== null));
+	const all = comparisonInputs(options.reference, true);
+	assert.equal(all.length, bounded.length + discoverCorpus(options.reference).workflowFileCount);
+	assert.ok(all.slice(bounded.length).every((input) => input.configPath === null));
 });
 
 test('every input where actionlint check exits with neither 0 nor 1 is listed as a failure', () => {

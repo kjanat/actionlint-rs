@@ -1,0 +1,13 @@
+name: probe schedule with unknown timezone
+on:
+  push:
+    branches: ['probe/**']
+  schedule:
+    - cron: '0 0 1 1 *'
+      timezone: Not/A/Timezone
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

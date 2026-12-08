@@ -89,22 +89,78 @@ fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
 }
 
 #[test]
-fn unknown_events_are_kept_without_a_problem() {
-    let triggers = triggers_of("on: [push, pull, 42]");
-    assert_eq!(
-        events(&triggers),
-        [
-            TriggerEventName::Known(TriggerEvent::Push),
-            TriggerEventName::Unrecognized("pull".to_owned()),
-            TriggerEventName::Unrecognized("42".to_owned()),
-        ]
-    );
-    let triggers = triggers_of("on:\n  pushh:\n    branches: [main]");
-    assert_eq!(
-        events(&triggers),
-        [TriggerEventName::Unrecognized("pushh".to_owned())]
-    );
+fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() {
+    let unknown = |name: &str| LoweringProblemKind::UnknownEvent {
+        name: name.to_owned(),
+    };
+    let cases = [
+        (
+            "on: [push, pull, 42]\njobs: {}\n",
+            vec![
+                TriggerEventName::Known(TriggerEvent::Push),
+                TriggerEventName::Unrecognized("pull".to_owned()),
+                TriggerEventName::Unrecognized("42".to_owned()),
+            ],
+            vec![("pull", unknown("pull")), ("42", unknown("42"))],
+        ),
+        (
+            "on:\n  push:\n  pushh:\n    branches: [main]\njobs: {}\n",
+            vec![
+                TriggerEventName::Known(TriggerEvent::Push),
+                TriggerEventName::Unrecognized("pushh".to_owned()),
+            ],
+            vec![("pushh", unknown("pushh"))],
+        ),
+        (
+            "on: Pushh\njobs: {}\n",
+            vec![TriggerEventName::Unrecognized("Pushh".to_owned())],
+            vec![("Pushh", unknown("Pushh"))],
+        ),
+        (
+            "on: [push, PULL_REQUEST]\njobs: {}\n",
+            vec![
+                TriggerEventName::Known(TriggerEvent::Push),
+                TriggerEventName::Known(TriggerEvent::PullRequest),
+            ],
+            Vec::new(),
+        ),
+    ];
+    for (text, expected_events, expected_problems) in cases {
+        let fixture = Fixture::new(text);
+        let lowered = fixture.workflow();
+        let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
+        assert_eq!(events(triggers), expected_events, "{text}");
+        assert_eq!(
+            problem_texts(&fixture, &lowered),
+            expected_problems,
+            "{text}"
+        );
+    }
+    let fixture = Fixture::new("on:\n  pushh:\n    branches: [main]\njobs: {}\n");
+    let lowered = fixture.workflow();
+    let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
     assert_eq!(webhook(&triggers.triggers[0]).filters.len(), 1);
+    let fixture = Fixture::new("on:\n  Pull_Request:\n    types: [opened]\njobs: {}\n");
+    let lowered = fixture.workflow();
+    assert_eq!(problem_texts(&fixture, &lowered), []);
+    let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
+    assert_eq!(
+        events(triggers),
+        [TriggerEventName::Known(TriggerEvent::PullRequest)]
+    );
+    assert_eq!(
+        fixture.slice(triggers.triggers[0].event.span),
+        "Pull_Request"
+    );
+    assert_eq!(
+        webhook(&triggers.triggers[0])
+            .activity_types
+            .as_ref()
+            .unwrap()
+            .types
+            .len(),
+        1
+    );
     let fixture = Fixture::new("on:\n  push:\n    typo: x\njobs: {}\n");
     let lowered = fixture.workflow();
     assert_eq!(

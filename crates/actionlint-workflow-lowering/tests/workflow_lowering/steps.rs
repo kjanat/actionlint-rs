@@ -143,6 +143,45 @@ jobs:
 }
 
 #[test]
+fn wait_and_cancel_accept_expressions_and_background_rejects_them() {
+    let fixture = Fixture::new(
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: sleep 1\n        background: ${{ github.event_name == 'push' }}\n      - wait: ${{ github.run_id }}\n      - cancel: ${{ github.run_id }}\n      - cancel: step-${{ github.run_id }}\n",
+    );
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "${{ github.event_name == 'push' }}",
+            LoweringProblemKind::ExpressionNotAllowed {
+                usage: ExpressionUsage::Value
+            }
+        )]
+    );
+    let workflow = lowered.value.unwrap();
+    let executions: Vec<_> = step_running(first_job(&workflow))
+        .steps
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            StepSequenceItem::Step(step) => Some(&step.execution),
+            StepSequenceItem::Parallel(_) => None,
+        })
+        .collect();
+    let StepExecution::WaitForBackgroundSteps(wait) = executions[1] else {
+        panic!()
+    };
+    assert_eq!(wait.step_ids, []);
+    for execution in &executions[2..] {
+        let StepExecution::CancelBackgroundStep(cancel) = execution else {
+            panic!()
+        };
+        assert_eq!(cancel.step_id, None);
+    }
+}
+
+#[test]
 fn a_step_with_run_and_parallel_keeps_the_parallel_children() {
     let fixture = Fixture::new(
         "on: push

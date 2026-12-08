@@ -54,6 +54,7 @@ dependencies = [
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "jiff-tzdb",
  "unicode-width",
 ]
 
@@ -98,11 +99,13 @@ dependencies = [
 name = "actionlint-conformance-testing"
 version = "0.0.1"
 dependencies = [
+ "actionlint",
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
  "actionlint-expression-semantics",
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
+ "actionlint-host-interfaces",
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
@@ -111,6 +114,8 @@ dependencies = [
  "actionlint-yaml-syntax",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "toml_edit",
  "yaml-rust2",
 ]
 
@@ -347,6 +352,7 @@ version = "0.0.1"
 dependencies = [
  "actionlint-conformance-testing",
  "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-source-text",
  "actionlint-template-tree",
@@ -1157,6 +1163,12 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jobserver"

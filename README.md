@@ -47,16 +47,11 @@ console.log(result.diagnostics, result.incompleteness);
 
 ## Compare with the Go implementation
 
-The comparison needs Go and the checkout of [kjanat/actionlint](https://github.com/kjanat/actionlint) at `upstream/actionlint`.
+`crates/actionlint-conformance-testing/go_findings.json` records what the Go implementation at the commit pinned for `upstream/actionlint` reports on the fixtures in `tests/fixtures` and on every workflow under `internal/development/tests/integration/workflow/testdata` of that checkout. Both sides run offline, with ShellCheck and other external tools off. `go_differences.json` assigns every difference between that record and `actionlint check` to an assessment group with a category, a rationale and its evidence. `cargo test -p actionlint-conformance-testing --test comparison_against_go_findings` fails on a difference without an assessment and on an assessment whose difference is gone, and prints the counts per category.
 
-```sh
-node scripts/compare.mjs --strict
-node scripts/compare.mjs --corpus --strict
-```
+After a change to the pin or to `tests/fixtures`, run `mise run record:go-findings`. It needs Go and the pinned checkout. `cargo run -p actionlint-conformance-testing --example go_comparison_differences` prints the current differences with the messages of both sides.
 
-The first command compares `actionlint check --format json` with the Go implementation on the fixtures in `tests/fixtures`. `--corpus` adds every workflow under `internal/development/tests/integration/workflow/testdata` of the Go checkout. Both write `reports/latest/report.md`, `report.json` and the raw result of each input. `--reference PATH` selects another Go checkout. `--no-build` uses existing binaries.
-
-A match needs the same findings at the same path, line, column and kind, where kind is the rule id. The comparison ignores messages and exit statuses.
+`node scripts/compare.mjs --corpus --strict` runs both binaries side by side and writes `reports/latest/report.md`, `report.json` and the raw result of each input. `--no-build` uses existing binaries; `--reference PATH` selects another Go checkout.
 
 ## License
 

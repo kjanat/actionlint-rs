@@ -148,17 +148,11 @@ fn container_image_reports_job_containers_and_services() {
         findings[0].message,
         "job container has no key \"image\", and GitHub Actions rejects the workflow"
     );
-    let empty_image = workflow_findings(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: echo\n",
-        "container-image",
-    );
+    let empty_image = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: echo\n";
+    assert_eq!(workflow_findings(empty_image, "container-image"), []);
     assert_eq!(
-        texts(&empty_image),
-        [("workflow.yml", "job-container-without-image", "''")]
-    );
-    assert_eq!(
-        empty_image[0].message,
-        "job container has no image, so GitHub Actions runs the job without a container"
+        texts(&workflow_findings(empty_image, "syntax-check")),
+        [("workflow.yml", "empty-string", "''")]
     );
     assert_eq!(
         findings[1].message,
@@ -340,23 +334,93 @@ fn concurrency_group_reports_workflow_and_job_blocks() {
     let long = "g".repeat(401);
     let findings = workflow_findings(
         &format!(
-            "on: push\nconcurrency:\n  cancel-in-progress: true\njobs:\n  test:\n    runs-on: ubuntu-latest\n    concurrency: {long}\n    steps:\n      - run: echo\n  other:\n    runs-on: ubuntu-latest\n    concurrency:\n      group: ${{{{ github.ref }}}}\n    steps:\n      - run: echo\n"
+            "on: push\nconcurrency: ''\njobs:\n  test:\n    runs-on: ubuntu-latest\n    concurrency: {long}\n    steps:\n      - run: echo\n  other:\n    runs-on: ubuntu-latest\n    concurrency:\n      group: ${{{{ github.ref }}}}\n    steps:\n      - run: echo\n"
         ),
         "concurrency-group",
     );
     assert_eq!(
         texts(&findings),
         [
-            (
-                "workflow.yml",
-                "missing-concurrency-group",
-                "cancel-in-progress: true"
-            ),
+            ("workflow.yml", "missing-concurrency-group", "''"),
             ("workflow.yml", "concurrency-group-too-long", long.as_str()),
         ]
     );
     assert_eq!(
         findings[1].message,
         "concurrency group is 401 characters long; GitHub Actions accepts at most 400"
+    );
+}
+
+#[test]
+fn a_concurrency_mapping_without_group_is_reported_once_by_syntax_check() {
+    let workflow = "on: push\nconcurrency:\n  cancel-in-progress: true\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+    assert_eq!(workflow_findings(workflow, "concurrency-group"), []);
+    assert_eq!(
+        texts(&workflow_findings(workflow, "syntax-check")),
+        [(
+            "workflow.yml",
+            "missing-required-key",
+            "cancel-in-progress: true"
+        )]
+    );
+}
+
+#[test]
+fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
+    let job = |runs_on: &str| {
+        format!("on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo\n")
+    };
+    let findings = workflow_findings(&job("[]"), "runner-label");
+    assert_eq!(
+        texts(&findings),
+        [("workflow.yml", "empty-runner-label-list", "[]")]
+    );
+    assert_eq!(
+        findings[0].message,
+        "runs-on lists no label, so no runner picks up the job and it waits until it is cancelled"
+    );
+    assert_eq!(
+        workflow_findings(&job("[ubuntu-latest]"), "runner-label"),
+        []
+    );
+    assert_eq!(
+        actionlint_builtin_rules::EMPTY_RUNNER_LABEL_LIST.default_severity,
+        actionlint_diagnostic::Severity::Warning
+    );
+}
+
+#[test]
+fn queue_max_with_cancel_in_progress_is_rejected() {
+    let concurrency = |queue: &str, cancel: &str| {
+        format!(
+            "on: push\nconcurrency:\n  group: g\n  queue: {queue}\n  cancel-in-progress: {cancel}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        )
+    };
+    let findings = workflow_findings(&concurrency("max", "true"), "concurrency-group");
+    assert_eq!(
+        texts(&findings),
+        [(
+            "workflow.yml",
+            "queue-maximum-with-cancel-in-progress",
+            "true"
+        )]
+    );
+    assert_eq!(
+        findings[0].message,
+        "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together"
+    );
+    for (queue, cancel) in [("max", "false"), ("single", "true")] {
+        assert_eq!(
+            workflow_findings(&concurrency(queue, cancel), "concurrency-group"),
+            [],
+            "{queue} {cancel}"
+        );
+    }
+    assert_eq!(
+        workflow_findings(
+            "on: push\nconcurrency:\n  group: g\n  queue: ${{ vars.QUEUE }}\n  cancel-in-progress: true\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            "concurrency-group"
+        ),
+        []
     );
 }

@@ -31,6 +31,18 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+// GitHub rejected workflow_run with workflows: [] in run 48080440478.
+pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
+    name: "empty-workflows-filter",
+    default_severity: Severity::Error,
+};
+
+// GitHub rejected schedule: [] in run 48080438051.
+pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
+    name: "schedule-without-entries",
+    default_severity: Severity::Error,
+};
+
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
     name: "too-many-workflow-dispatch-inputs",
     default_severity: Severity::Error,
@@ -60,6 +72,8 @@ impl Rule for Events {
             &FILTER_WITH_ITS_IGNORE_FILTER,
             &WORKFLOW_RUN_WITHOUT_WORKFLOWS,
             &TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
+            &EMPTY_WORKFLOWS_FILTER,
+            &SCHEDULE_WITHOUT_ENTRIES,
         ],
     };
 
@@ -77,12 +91,18 @@ impl Rule for Events {
             TriggerConfiguration::Webhook(webhook) => {
                 check_webhook(event, event_name, webhook, report);
                 if event == TriggerEvent::WorkflowRun {
-                    let has_workflows = webhook
+                    let workflows = webhook
                         .filters
                         .iter()
-                        .any(|filter| filter.kind.value == TriggerFilterKind::Workflows);
-                    if !has_workflows {
-                        report_workflow_run_without_workflows(subject, report);
+                        .find(|filter| filter.kind.value == TriggerFilterKind::Workflows);
+                    match workflows {
+                        None => report_workflow_run_without_workflows(subject, report),
+                        Some(filter) if filter.patterns.is_empty() => report.report(
+                            &EMPTY_WORKFLOWS_FILTER,
+                            filter.span,
+                            "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter",
+                        ),
+                        Some(_) => {}
                     }
                 }
             }
@@ -102,6 +122,11 @@ impl Rule for Events {
                     );
                 }
             }
+            TriggerConfiguration::Schedule(entries) if entries.is_empty() => report.report(
+                &SCHEDULE_WITHOUT_ENTRIES,
+                subject.span,
+                "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
+            ),
             TriggerConfiguration::Unconfigured
             | TriggerConfiguration::Schedule(_)
             | TriggerConfiguration::WorkflowCall(_)

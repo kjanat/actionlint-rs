@@ -1,0 +1,15 @@
+name: probe empty include next to a vector
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        value: [one]
+        include: []
+        exclude: []
+    steps:
+      - run: echo ran

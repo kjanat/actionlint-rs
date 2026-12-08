@@ -1,0 +1,13 @@
+name: probe matrix vector without values
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        value: []
+    steps:
+      - run: echo ran

@@ -260,6 +260,22 @@ fn key_and_shape_problems_have_messages() {
                 "runs.image names neither \"Dockerfile\" nor a docker:// registry image",
             ),
         ),
+        (
+            LoweringProblemKind::UnknownEvent {
+                name: "pullreq".to_owned(),
+            },
+            owned(
+                "unknown-event",
+                "event \"pullreq\" is unknown, and GitHub Actions rejects a workflow with an unknown event",
+            ),
+        ),
+        (
+            LoweringProblemKind::NoYamlDocument,
+            owned(
+                "no-yaml-document",
+                "the file holds no YAML document, and GitHub Actions rejects a file without one",
+            ),
+        ),
     ];
     for (kind, expected) in cases {
         assert_eq!(lowering(kind), expected);
@@ -389,7 +405,7 @@ fn uses_reference_problems_have_messages() {
         ),
         (
             UnknownUsesReason::SelfRepositoryPathWithRef,
-            "a $/ reference names a path in the same revision and takes no @ref",
+            "a path in this repository is read at the same revision and takes no @ref",
         ),
         (
             UnknownUsesReason::EmptyBuiltinName,

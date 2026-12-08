@@ -231,7 +231,35 @@ fn go_implementation_fixtures() {
                 "schedule-more-frequent-than-five-minutes",
                 "\"* */3 * * *\""
             ),
+            ("unknown-time-zone", "\"Asia/Somewhere\""),
         ]
+    );
+}
+
+#[test]
+fn a_schedule_time_zone_must_be_an_iana_name() {
+    let findings = |time_zone: &str| {
+        workflow_findings(
+            &format!(
+                "on:\n  schedule:\n    - cron: '0 0 * * *'\n      timezone: {time_zone}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+            ),
+            RULE,
+        )
+    };
+    for known in ["Europe/Amsterdam", "America/New_York", "UTC"] {
+        assert_eq!(findings(known), [], "{known}");
+    }
+    let unknown = findings("Not/A/Timezone");
+    assert_eq!(
+        unknown
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+            .collect::<Vec<_>>(),
+        [("unknown-time-zone", "Not/A/Timezone")]
+    );
+    assert_eq!(
+        unknown[0].message,
+        "time zone \"Not/A/Timezone\" is unknown; name an IANA time zone such as \"Europe/Amsterdam\""
     );
 }
 

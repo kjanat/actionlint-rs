@@ -6,6 +6,7 @@ use actionlint_project_model::{
     repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_model::Document;
 
 const WORKFLOW: &str = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n      - parallel:\n          - uses: ./nested\n  call:\n    uses: ./.github/workflows/reusable.yml\n";
@@ -245,7 +246,7 @@ fn actions_resolutions_and_contracts() {
 }
 
 #[test]
-fn a_source_without_a_yaml_document_has_no_model_and_is_incomplete() {
+fn a_source_without_a_yaml_document_has_no_model_and_one_lowering_problem() {
     let mut builder = ProjectBuilder::new();
     let empty = builder
         .add_document(
@@ -259,12 +260,17 @@ fn a_source_without_a_yaml_document_has_no_model_and_is_incomplete() {
     let document = project.document(empty).unwrap();
     assert!(document.model().is_none());
     assert!(project.uses_sites().is_empty());
+    assert!(document.problems().completeness.is_complete());
     assert_eq!(
-        document
-            .problems()
-            .completeness
-            .reasons_for_incompleteness(),
-        ["the source holds no YAML document"]
+        document.problems().lowering_problems,
+        [LoweringProblem::source_without_yaml_document()]
+    );
+    assert_eq!(
+        LoweringProblem::source_without_yaml_document(),
+        LoweringProblem {
+            span: Span::empty_at(ByteOffset::ZERO),
+            kind: LoweringProblemKind::NoYamlDocument,
+        }
     );
 }
 

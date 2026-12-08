@@ -9,9 +9,10 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowDispatchInputCheck;
 
+// GitHub loaded a choice input with options: [] in run 48074543043.
 pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode {
     name: "choice-without-options",
-    default_severity: Severity::Error,
+    default_severity: Severity::Warning,
 };
 
 pub const DUPLICATE_CHOICE_OPTION: RuleCode = RuleCode {

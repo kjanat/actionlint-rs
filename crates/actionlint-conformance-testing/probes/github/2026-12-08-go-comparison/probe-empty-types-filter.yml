@@ -1,0 +1,12 @@
+name: probe empty types filter
+on:
+  push:
+    branches: ['probe/**']
+  pull_request:
+    types: []
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

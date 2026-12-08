@@ -2,7 +2,9 @@ use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{Concurrency, Templated};
+use actionlint_workflow_model::{
+    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Templated,
+};
 
 pub struct ConcurrencyGroup;
 
@@ -16,6 +18,12 @@ pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+// GitHub rejected queue: max together with cancel-in-progress: true in run 48078557610.
+pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
+    name: "queue-maximum-with-cancel-in-progress",
+    default_severity: Severity::Error,
+};
+
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 
 impl Rule for ConcurrencyGroup {
@@ -24,7 +32,11 @@ impl Rule for ConcurrencyGroup {
     const METADATA: RuleMetadata = RuleMetadata {
         id: "concurrency-group",
         description: "Require a concurrency group name of at most 400 characters",
-        codes: &[&MISSING_CONCURRENCY_GROUP, &CONCURRENCY_GROUP_TOO_LONG],
+        codes: &[
+            &MISSING_CONCURRENCY_GROUP,
+            &CONCURRENCY_GROUP_TOO_LONG,
+            &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
+        ],
     };
 
     fn check<'project>(
@@ -33,19 +45,16 @@ impl Rule for ConcurrencyGroup {
         _context: &RuleContext<'project, ConcurrencyBlock>,
         report: &mut Reporter,
     ) {
+        // The schema requires group in concurrency-mapping at upstream/actions-runner src/Sdk/WorkflowParser/workflow-v1.0.json:2298, so syntax-check reports a mapping without one.
         let group = match subject.block {
             Concurrency::Group(group) => group,
-            Concurrency::Configured(configuration) => match &configuration.group {
-                Some(group) => group,
-                None => {
-                    report.report(
-                        &MISSING_CONCURRENCY_GROUP,
-                        configuration.span,
-                        "concurrency has no group, and GitHub Actions fails the run without one",
-                    );
-                    return;
+            Concurrency::Configured(configuration) => {
+                check_queue_with_cancel_in_progress(configuration, report);
+                match &configuration.group {
+                    Some(group) => group,
+                    None => return,
                 }
-            },
+            }
         };
         let Templated::Literal(group) = group else {
             return;
@@ -65,5 +74,23 @@ impl Rule for ConcurrencyGroup {
                 format!("concurrency group is {length} characters long; GitHub Actions accepts at most {MAXIMUM_GROUP_LENGTH}"),
             );
         }
+    }
+}
+
+fn check_queue_with_cancel_in_progress(
+    configuration: &ConcurrencyConfiguration,
+    report: &mut Reporter,
+) {
+    let (Some(Templated::Literal(queue)), Some(Templated::Literal(cancel_in_progress))) =
+        (&configuration.queue, &configuration.cancel_in_progress)
+    else {
+        return;
+    };
+    if queue.value == ConcurrencyQueue::Maximum && cancel_in_progress.value {
+        report.report(
+            &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
+            cancel_in_progress.span,
+            "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",
+        );
     }
 }

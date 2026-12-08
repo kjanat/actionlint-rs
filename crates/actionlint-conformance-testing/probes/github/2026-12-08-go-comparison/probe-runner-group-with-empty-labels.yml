@@ -1,0 +1,12 @@
+name: probe runner group with empty labels
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on:
+      group: default
+      labels: []
+    steps:
+      - run: echo ran

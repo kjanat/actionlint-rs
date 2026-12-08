@@ -13,11 +13,6 @@ pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
-pub const JOB_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
-    name: "job-container-without-image",
-    default_severity: Severity::Warning,
-};
-
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
     name: "job-container-mapping-without-image-key",
     default_severity: Severity::Error,
@@ -44,7 +39,6 @@ impl Rule for ContainerImage {
         description: "Require an image for job and service containers",
         codes: &[
             &SERVICE_CONTAINER_WITHOUT_IMAGE,
-            &JOB_CONTAINER_WITHOUT_IMAGE,
             &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
             &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
         ],
@@ -106,7 +100,7 @@ fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Re
     }
 }
 
-// ConvertToJobContainer rejects an empty image after "docker://" and an empty service image, and runs a job without its container when the image is empty, at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:1203.
+// ConvertToJobContainer rejects an empty image after "docker://" and an empty service image at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:1203.
 fn report_missing_image(
     role: ContainerRole<'_>,
     has_docker_prefix: bool,
@@ -125,16 +119,11 @@ fn report_missing_image(
         );
         return;
     }
-    match role {
-        ContainerRole::JobContainer => report.report(
-            &JOB_CONTAINER_WITHOUT_IMAGE,
-            span,
-            "job container has no image, so GitHub Actions runs the job without a container",
-        ),
-        ContainerRole::ServiceContainer { .. } => report.report(
+    if let ContainerRole::ServiceContainer { .. } = role {
+        report.report(
             &SERVICE_CONTAINER_WITHOUT_IMAGE,
             span,
             format!("{container} has no image, and GitHub Actions rejects a service without one"),
-        ),
+        );
     }
 }

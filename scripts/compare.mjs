@@ -10,6 +10,7 @@ const executableSuffix = process.platform === 'win32' ? '.exe' : '';
 const slash = (path) => path.split(sep).join('/');
 export const CORPUS_DIRECTORY = 'internal/development/tests/integration/workflow/testdata';
 export const RUST_CONFIGURATION = 'lint:\n  rules:\n    disable: [shellcheck]\n';
+export const GO_ASSESSMENT_DATE = '2026-12-08';
 
 export function runProcess(command, args, options = {}) {
 	const started = performance.now();
@@ -30,13 +31,14 @@ export function runProcess(command, args, options = {}) {
 	};
 }
 
-function sharedDiagnostic(filepath, line, column, kind) {
+function sharedDiagnostic(filepath, line, column, kind, message) {
 	if (
-		typeof filepath !== 'string' || typeof kind !== 'string' || !Number.isInteger(line) || !Number.isInteger(column)
+		typeof filepath !== 'string' || typeof kind !== 'string' || typeof message !== 'string'
+		|| !Number.isInteger(line) || !Number.isInteger(column)
 	) {
 		throw new Error('Invalid diagnostic field types');
 	}
-	return { filepath, line, column, kind };
+	return { filepath, line, column, kind, message };
 }
 
 function byPosition(left, right) {
@@ -52,9 +54,15 @@ export function parseOutput(result, implementation) {
 		}
 		const document = JSON.parse(result.stdout);
 		if (implementation === 'go') {
-			if (!Array.isArray(document)) throw new Error('Expected a diagnostics array');
-			parsed.diagnostics = document.map((diagnostic) =>
-				sharedDiagnostic(diagnostic?.filepath ?? '', diagnostic?.line, diagnostic?.column, diagnostic?.kind)
+			if (!Array.isArray(document?.diagnostics)) throw new Error('Expected the check report with diagnostics');
+			parsed.diagnostics = document.diagnostics.map((diagnostic) =>
+				sharedDiagnostic(
+					diagnostic?.path ?? '',
+					diagnostic?.start?.line,
+					diagnostic?.start?.column,
+					diagnostic?.rule,
+					diagnostic?.message,
+				)
 			);
 		} else {
 			if (!Array.isArray(document?.diagnostics) || typeof document.complete !== 'boolean') {
@@ -67,6 +75,7 @@ export function parseOutput(result, implementation) {
 					diagnostic?.location?.start?.line,
 					diagnostic?.location?.start?.column,
 					diagnostic?.rule,
+					diagnostic?.message,
 				)
 			);
 		}
@@ -266,10 +275,57 @@ export function buildCommands(options) {
 	];
 }
 
+export function goArguments(configPath, inputName) {
+	return [
+		'check',
+		'--offline',
+		'--no-tools',
+		'--as-of',
+		GO_ASSESSMENT_DATE,
+		'--runner-as-of',
+		GO_ASSESSMENT_DATE,
+		'--quiet',
+		'--output-format',
+		'json',
+		...(configPath ? ['--config', configPath] : ['--no-config']),
+		'--stdin-filename',
+		inputName,
+		'-',
+	];
+}
+
+export function goEnvironment(emptyDirectory) {
+	return { ...process.env, XDG_CACHE_HOME: emptyDirectory, XDG_CONFIG_HOME: emptyDirectory };
+}
+
+export function inputName(id) {
+	return `inputs/${id}`;
+}
+
+export function comparisonInputs(referenceRoot, includeCorpus) {
+	const fixtureDirectory = join(root, 'tests/fixtures');
+	const manifest = JSON.parse(readFileSync(join(fixtureDirectory, 'manifest.json'), 'utf8'));
+	const inputs = manifest.fixtures.map((fixture) => ({
+		id: `bounded/${fixture.id ?? fixture.file}`,
+		focus: fixture.focus,
+		path: join(fixtureDirectory, fixture.file),
+		configPath: fixture.config ? join(fixtureDirectory, fixture.config) : null,
+	}));
+	if (includeCorpus) {
+		inputs.push(
+			...discoverCorpus(referenceRoot).workflowFiles.map((path) => ({
+				id: slash(relative(referenceRoot, path)),
+				focus: ['reference-corpus'],
+				path,
+				configPath: null,
+			})),
+		);
+	}
+	return inputs;
+}
+
 export function inputCommands(options, fixture, inputName, rustConfigurationName) {
-	const goArgs = ['-format', '{{json .}}', '-shellcheck=', '-pyflakes=', '-stdin-filename', inputName];
-	if (fixture.configPath) goArgs.push('-config-file', fixture.configPath);
-	goArgs.push('-');
+	const goArgs = goArguments(fixture.configPath, inputName);
 	const rustArgs = [
 		'check',
 		'--format',
@@ -312,36 +368,27 @@ export function main(argv = process.argv.slice(2)) {
 		if (!existsSync(binary)) throw new Error(`Binary not found: ${binary}. Run without --no-build to build.`);
 	}
 	const discovered = discoverCorpus(options.reference);
-	const fixtureDirectory = join(root, 'tests/fixtures');
-	const manifest = JSON.parse(readFileSync(join(fixtureDirectory, 'manifest.json'), 'utf8'));
-	const fixtures = manifest.fixtures.map((fixture) => ({
-		...fixture,
-		id: `bounded/${fixture.id ?? fixture.file}`,
-		path: join(fixtureDirectory, fixture.file),
-		configPath: fixture.config ? join(fixtureDirectory, fixture.config) : null,
-	}));
-	if (options.corpus) {
-		fixtures.push(...discovered.workflowFiles.map((path) => ({
-			id: slash(relative(options.reference, path)),
-			path,
-			focus: ['reference-corpus'],
-			configPath: null,
-		})));
-	}
+	const fixtures = comparisonInputs(options.reference, options.corpus);
+	const emptyDirectory = join(runDirectory, 'empty');
+	mkdirSync(emptyDirectory, { recursive: true });
 	const started = performance.now();
 	const results = [];
 	for (const [index, fixture] of fixtures.entries()) {
 		const source = readFileSync(fixture.path, 'utf8');
-		const inputName = `inputs/${index}/${fixture.id}`;
-		mkdirSync(dirname(join(runDirectory, inputName)), { recursive: true });
-		writeFileSync(join(runDirectory, inputName), source);
-		const rustConfigurationName = `inputs/${index}/actionlint.yaml`;
+		const name = inputName(fixture.id);
+		mkdirSync(dirname(join(runDirectory, name)), { recursive: true });
+		writeFileSync(join(runDirectory, name), source);
+		const rustConfigurationName = `configurations/${index}.yaml`;
+		mkdirSync(join(runDirectory, 'configurations'), { recursive: true });
 		writeFileSync(
 			join(runDirectory, rustConfigurationName),
 			rustConfiguration(fixture.configPath ? readFileSync(fixture.configPath, 'utf8') : null),
 		);
-		const commands = inputCommands(options, fixture, inputName, rustConfigurationName);
-		const go = parseOutput(runProcess(...commands.go, { cwd: runDirectory, input: source }), 'go');
+		const commands = inputCommands(options, fixture, name, rustConfigurationName);
+		const go = parseOutput(
+			runProcess(...commands.go, { cwd: runDirectory, input: source, env: goEnvironment(emptyDirectory) }),
+			'go',
+		);
 		const rust = parseOutput(runProcess(...commands.rust, { cwd: runDirectory }), 'rust');
 		const result = {
 			id: fixture.id,
@@ -377,8 +424,8 @@ export function main(argv = process.argv.slice(2)) {
 			'Go reads each input from standard input under its logical name; actionlint check reads the same text from a file of that name in the same working directory.',
 			'File, line, column and kind are compared as multisets; kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
 			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
-			'Shellcheck and Pyflakes are disabled in the reference; the shellcheck rule is disabled in actionlint check through its --config file.',
-			'actionlint check runs offline with an empty cache, so remote actions and reusable workflows stay unresolved.',
+			'The reference runs with --no-tools; the shellcheck rule is disabled in actionlint check through its --config file.',
+			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,
 			'One custom-runner configuration probe passes the same Go configuration to both; actionlint check reads it with its legacy keys.',
 			'Corpus inputs are isolated files: project discovery, local actions and reusable workflows of the Go project fixtures are not reproduced.',
 		],

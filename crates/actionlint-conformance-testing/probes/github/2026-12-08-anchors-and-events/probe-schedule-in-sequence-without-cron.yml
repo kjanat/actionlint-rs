@@ -1,0 +1,9 @@
+name: probe schedule in sequence without cron
+on: [push, schedule]
+permissions: {}
+jobs:
+  probe:
+    if: startsWith(github.ref_name, 'probe/')
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

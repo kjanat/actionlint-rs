@@ -42,6 +42,7 @@ actionlint-workflow-model              = { path = "crates/actionlint-workflow-mo
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
 dirs                                   = "7.0.0"
 fujo                                   = { version = "0.3.0", default-features = false }
+jiff-tzdb                              = "1.0.0"
 jsonc-parser                           = "0.34.2"
 lsp-server                             = "0.10.0"
 lsp-types                              = "0.97.0"

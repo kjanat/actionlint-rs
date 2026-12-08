@@ -9,7 +9,7 @@
 		"fmt": "kprint fmt",
 		"playground": "node scripts/serve.mjs",
 		"site": "node scripts/build-site.mjs",
-		"test:harness": "node --test scripts/compare.test.mjs",
+		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs",
 		"test:playground": "node --test tests/playground.test.mjs",
 		"test:renovate": "node --test scripts/renovate-upstream-pins.test.mjs",

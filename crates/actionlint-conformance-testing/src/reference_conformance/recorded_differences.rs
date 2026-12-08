@@ -16,17 +16,19 @@ pub enum AssessmentCategory {
     AdapterLimit,
     DependencyGap,
     ContractDifference,
+    SameFindingDifferentRuleOrPosition,
     Unassessed,
 }
 
 impl AssessmentCategory {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ActionlintGap,
         Self::ReferenceGap,
         Self::ExtraLint,
         Self::AdapterLimit,
         Self::DependencyGap,
         Self::ContractDifference,
+        Self::SameFindingDifferentRuleOrPosition,
         Self::Unassessed,
     ];
 
@@ -38,6 +40,7 @@ impl AssessmentCategory {
             Self::AdapterLimit => "adapter-limit",
             Self::DependencyGap => "dependency-gap",
             Self::ContractDifference => "contract-difference",
+            Self::SameFindingDifferentRuleOrPosition => "same-finding-different-rule-or-position",
             Self::Unassessed => "unassessed",
         }
     }

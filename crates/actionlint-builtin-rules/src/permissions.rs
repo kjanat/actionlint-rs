@@ -85,6 +85,8 @@ impl Rule for Permissions {
                 | LoweringProblemKind::DuplicateKey { .. }
                 | LoweringProblemKind::InvalidUsesReference { .. }
                 | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
+                | LoweringProblemKind::NoYamlDocument
+                | LoweringProblemKind::UnknownEvent { .. }
                 | LoweringProblemKind::DialectViolation { .. } => {}
             }
         }

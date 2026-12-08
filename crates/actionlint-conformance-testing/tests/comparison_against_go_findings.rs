@@ -1,0 +1,91 @@
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use actionlint_conformance_testing::go_comparison::{
+    ComparisonInputIdentifier, FindingDifferences, GoComparisonReport,
+    RECORDED_GO_DIFFERENCES_FILE, RECORDED_GO_FINDINGS_FILE, RecordedGoDifferences,
+    compare_with_recorded_go_differences, conformance_crate_directory, observe_go_comparison,
+    read_recorded_go_differences, repository_root,
+};
+use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
+
+struct GoComparisonRun {
+    recorded: RecordedGoDifferences,
+    report: GoComparisonReport,
+}
+
+static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
+    let observed = observe_go_comparison(
+        &repository_root(),
+        &conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE),
+    )
+    .unwrap_or_else(|error| {
+        panic!(
+            "{error:?}; run `mise bootstrap --yes --only tools,repos` for the pinned checkout and `mise run record:go-findings` after a pin or fixture change"
+        )
+    });
+    let differences: BTreeMap<ComparisonInputIdentifier, FindingDifferences> = observed
+        .into_iter()
+        .map(|(input, observation)| (input, observation.differences))
+        .collect();
+    let recorded = read_recorded_go_differences(
+        &conformance_crate_directory().join(RECORDED_GO_DIFFERENCES_FILE),
+    )
+    .unwrap();
+    let report = compare_with_recorded_go_differences(&differences, &recorded);
+    GoComparisonRun { recorded, report }
+});
+
+#[test]
+fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
+    let unrecorded = &GO_COMPARISON_RUN.report.unrecorded_differences;
+    assert!(
+        unrecorded.is_empty(),
+        "{} inputs have differences without an entry in {RECORDED_GO_DIFFERENCES_FILE}; `cargo run -p actionlint-conformance-testing --example go_comparison_differences` prints them with messages:\n{}",
+        unrecorded.len(),
+        serde_json::to_string_pretty(unrecorded).unwrap()
+    );
+}
+
+#[test]
+fn every_recorded_difference_is_still_observed() {
+    let report = &GO_COMPARISON_RUN.report;
+    assert!(
+        report.stale_records.is_empty(),
+        "these recorded differences are gone; remove them from {RECORDED_GO_DIFFERENCES_FILE}:\n{}",
+        serde_json::to_string_pretty(&report.stale_records).unwrap()
+    );
+    assert_eq!(
+        report.records_without_input,
+        Vec::<ComparisonInputIdentifier>::new(),
+        "these entries name no recorded input"
+    );
+}
+
+#[test]
+fn matching_inputs_and_differences_per_category() {
+    let run = &*GO_COMPARISON_RUN;
+    println!(
+        "{} of {} inputs match the Go implementation; {} assessment groups",
+        run.report.matching_inputs,
+        run.report.inputs,
+        run.recorded.assessment_groups.len()
+    );
+    println!("differences per category");
+    for category in AssessmentCategory::ALL {
+        let count = run
+            .report
+            .differences_by_category
+            .get(&category)
+            .copied()
+            .unwrap_or(0);
+        if count > 0 {
+            println!("{:<40} {count:>5}", category.name());
+        }
+    }
+    println!("differences per rule");
+    for (rule, count) in &run.report.differences_by_rule {
+        println!("{rule:<40} {count:>5}");
+    }
+    assert!(run.report.inputs > 0);
+}

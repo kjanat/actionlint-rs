@@ -30,6 +30,7 @@ actionlint-template-tree.workspace               = true
 actionlint-workflow-lowering.workspace           = true
 actionlint-workflow-model.workspace              = true
 actionlint-yaml-syntax.workspace                 = true
+jiff-tzdb.workspace                              = true
 unicode-width.workspace                          = true
 
 [dev-dependencies]

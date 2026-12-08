@@ -5,7 +5,9 @@ use std::fmt;
 use actionlint_diagnostic::Completeness;
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::read_template_tree;
-use actionlint_workflow_lowering::{DocumentKind, lower_action_manifest, lower_workflow};
+use actionlint_workflow_lowering::{
+    DocumentKind, LoweringProblem, lower_action_manifest, lower_workflow,
+};
 use actionlint_workflow_model::Document;
 use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
 
@@ -351,11 +353,7 @@ fn parse_and_lower(
             .fold(Completeness::complete(), Completeness::combined_with),
     };
     let Some(yaml_document) = stream.documents.first() else {
-        problems.completeness = problems
-            .completeness
-            .combined_with(Completeness::incomplete(
-                "the source holds no YAML document",
-            ));
+        problems.lowering_problems = vec![LoweringProblem::source_without_yaml_document()];
         let layout = DocumentLayout {
             comments: stream.comments.clone(),
             multi_line_scalars: Vec::new(),

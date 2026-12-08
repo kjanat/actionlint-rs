@@ -11,12 +11,13 @@ publish.workspace    = true
 layer = 1
 
 [dependencies]
-actionlint-expression-syntax.workspace = true
-actionlint-glob-matching.workspace     = true
-actionlint-source-text.workspace       = true
-actionlint-template-tree.workspace     = true
-actionlint-workflow-model.workspace    = true
-actionlint-yaml-syntax.workspace       = true
+actionlint-expression-syntax.workspace           = true
+actionlint-github-runner-compatibility.workspace = true
+actionlint-glob-matching.workspace               = true
+actionlint-source-text.workspace                 = true
+actionlint-template-tree.workspace               = true
+actionlint-workflow-model.workspace              = true
+actionlint-yaml-syntax.workspace                 = true
 
 [dev-dependencies]
 actionlint-conformance-testing = { path = "../actionlint-conformance-testing" }

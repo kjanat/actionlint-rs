@@ -35,6 +35,21 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
 }
 
 #[test]
+fn events_reads_an_event_written_in_another_case_as_that_event() {
+    let findings = workflow_findings(
+        "on:\n  Issue_Comment:\n    types: [opened]\n    tags: [v1]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        "events",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "activity-type-not-of-event", "opened"),
+            ("workflow.yml", "filter-not-of-event", "tags"),
+        ]
+    );
+}
+
+#[test]
 fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
     let findings = workflow_findings(
         &with_triggers(
@@ -143,6 +158,10 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
         choice[0].message,
         "input \"choice\" has type choice and no options to choose from"
     );
+    assert_eq!(
+        actionlint_builtin_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
+        actionlint_diagnostic::Severity::Warning
+    );
     let string_default = workflow_findings(
         include_str!(
             "testdata/triggers_and_calls/workflow_dispatch-inputs-string-default-bool.yaml"
@@ -245,4 +264,34 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
     );
     assert_eq!(call("owner/repo/.github/workflows/build.yaml@v1"), []);
     assert_eq!(call("./.github/workflows/build.yml"), []);
+}
+
+#[test]
+fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
+    let findings = workflow_findings(
+        "on:\n  schedule: []\n  workflow_run:\n    workflows: []\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        "events",
+    );
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "schedule-without-entries", "schedule: []"),
+            ("workflow.yml", "empty-workflows-filter", "workflows: []"),
+        ]
+    );
+    assert_eq!(
+        findings[0].message,
+        "schedule lists no cron entry, and GitHub Actions rejects an empty schedule"
+    );
+    assert_eq!(
+        findings[1].message,
+        "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter"
+    );
+    assert_eq!(
+        workflow_findings(
+            "on:\n  schedule:\n    - cron: '0 0 * * *'\n  workflow_run:\n    workflows: [Build]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            "events",
+        ),
+        []
+    );
 }

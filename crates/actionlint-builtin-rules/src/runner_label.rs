@@ -28,6 +28,11 @@ pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
     default_severity: Severity::Error,
 };
 
+pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode {
+    name: "empty-runner-label-list",
+    default_severity: Severity::Warning,
+};
+
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode {
     name: "invalid-runner-group-name",
     default_severity: Severity::Error,
@@ -137,6 +142,7 @@ impl Rule for RunnerLabel {
             &CONFLICTING_RUNNER_LABELS,
             &UNKNOWN_RUNNER_LABEL,
             &INVALID_RUNNER_GROUP_NAME,
+            &EMPTY_RUNNER_LABEL_LIST,
         ],
     };
 
@@ -150,6 +156,15 @@ impl Rule for RunnerLabel {
             return;
         };
         let labels: &[Templated<String>] = match &runs_on.value {
+            // GitHub loaded runs-on: [] in run 48074542907 and the job waited for a runner until it was cancelled.
+            RunsOnDeclaration::Labels(labels) if labels.is_empty() => {
+                report.report(
+                    &EMPTY_RUNNER_LABEL_LIST,
+                    runs_on.span,
+                    "runs-on lists no label, so no runner picks up the job and it waits until it is cancelled",
+                );
+                return;
+            }
             RunsOnDeclaration::Labels(labels) => labels,
             RunsOnDeclaration::Group { group, labels } => {
                 if let Some(Templated::Literal(group)) = group {

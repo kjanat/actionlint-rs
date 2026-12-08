@@ -684,6 +684,29 @@ fn a_missing_or_empty_checkout_is_an_error() {
 }
 
 #[test]
+fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected() {
+    for input_kind in [InputKind::Workflow, InputKind::ActionManifest] {
+        for input in ["", "# only a comment\n"] {
+            assert_eq!(
+                observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance))
+                    .unwrap(),
+                RustVerdict::Rejected(vec![problem("lowering/no-yaml-document")]),
+                "{input:?}"
+            );
+        }
+    }
+    assert_eq!(
+        observe_rust_verdict(&case(
+            "",
+            InputKind::YamlStream,
+            ComparisonContract::Acceptance
+        ))
+        .unwrap(),
+        RustVerdict::Accepted
+    );
+}
+
+#[test]
 fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
     let workflow = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: docker/build-push-action@v6\n        with: { tags: actionlint:test }\n";
     let manifest = "name: n\ndescription: d\nruns: { using: node20, main: dist:index.js }\n";

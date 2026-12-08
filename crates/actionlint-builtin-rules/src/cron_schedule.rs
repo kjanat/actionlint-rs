@@ -18,6 +18,12 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
     default_severity: Severity::Warning,
 };
 
+// GitHub rejected the schedule time zone Not/A/Timezone in run 48074538802.
+pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode {
+    name: "unknown-time-zone",
+    default_severity: Severity::Error,
+};
+
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 
 impl Rule for CronSchedule {
@@ -25,10 +31,11 @@ impl Rule for CronSchedule {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "cron-schedule",
-        description: "Validate the cron expression of each schedule trigger",
+        description: "Validate the cron expression and the time zone of each schedule trigger",
         codes: &[
             &INVALID_CRON_EXPRESSION,
             &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
+            &UNKNOWN_TIME_ZONE,
         ],
     };
 
@@ -38,6 +45,18 @@ impl Rule for CronSchedule {
         _context: &RuleContext<'project, ScheduleTrigger>,
         report: &mut Reporter,
     ) {
+        if let Some(time_zone) = &subject.timezone
+            && !jiff_tzdb::available().any(|name| name == time_zone.value)
+        {
+            report.report(
+                &UNKNOWN_TIME_ZONE,
+                time_zone.span,
+                format!(
+                    "time zone \"{}\" is unknown; name an IANA time zone such as \"Europe/Amsterdam\"",
+                    time_zone.value
+                ),
+            );
+        }
         let Some(cron) = &subject.cron else {
             return;
         };

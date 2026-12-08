@@ -1,0 +1,5314 @@
+{
+	"assessment_groups": [
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "Go stops checking a file after a YAML syntax error or a schema error it treats as fatal and reports only that error. This implementation recovers, lowers what it can read and keeps running the rules, so it also reports the later syntax problems and the findings of rules on the recovered structure, such as a job without permissions or steps.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/yaml_syntax_error.out:1",
+						"crates/actionlint-conformance-testing/src/reference_conformance/pipeline_verdict.rs"
+					]
+				}
+			],
+			"differences": {
+				"bounded/malformed-yaml.yml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "empty-job"
+						},
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						},
+						{
+							"line": 5,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 6,
+							"column": 10,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 7,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 7,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 7,
+							"column": 12,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/empty_on.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/schedule_event_with_no_config_1.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/schedule_event_with_no_config_2.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/undefined_anchor.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/yaml_syntax_error.yaml": {
+					"only_rust": [
+						{
+							"line": 1,
+							"column": 1,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 2,
+							"column": 1,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/broken_yaml.yaml": {
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "missing-permissions"
+						},
+						{
+							"line": 6,
+							"column": 17,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/dangling_alias.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "missing-permissions"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The script-interpolation rule is not built. It decides from the shell syntax tree of a run script whether an interpolated value lands in a data argument, which needs a walk over the parsed script that this implementation does not have yet.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/rules/correctness/script-interpolation.go",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/contextual_matrix_values.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/bench/large.yaml": {
+					"only_go": [
+						{
+							"line": 150,
+							"column": 18,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
+					"only_go": [
+						{
+							"line": 166,
+							"column": 32,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
+					"only_go": [
+						{
+							"line": 17,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.yaml": {
+					"only_go": [
+						{
+							"line": 23,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
+					"only_go": [
+						{
+							"line": 37,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 38,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue-442-download-artifact-v3-workaround.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue151_child_of_child_job.yaml": {
+					"only_go": [
+						{
+							"line": 25,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 32,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/outputs_of_action_skipping_inputs_check.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 40,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 28,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/builtin_func_special_checks.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_matrix_values.yaml": {
+					"only_go": [
+						{
+							"line": 24,
+							"column": 25,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 25,
+							"column": 35,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 26,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 26,
+							"column": 67,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_needs_object.yaml": {
+					"only_go": [
+						{
+							"line": 24,
+							"column": 45,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 24,
+							"column": 88,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_steps_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 15,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 15,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml": {
+					"only_go": [
+						{
+							"line": 18,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 20,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/popular_action_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 18,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/untrusted_input.yaml": {
+					"only_go": [
+						{
+							"line": 25,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_definitions.yaml": {
+					"only_go": [
+						{
+							"line": 31,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 31,
+							"column": 47,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 31,
+							"column": 84,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_inputs_secrets_types.yaml": {
+					"only_go": [
+						{
+							"line": 20,
+							"column": 44,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/config_variables/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 9,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 11,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 12,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 14,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/example_workflow_call_outputs_downstream_jobs/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 13,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_case_insensitive/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 35,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call/workflows/recursive.yaml": {
+					"only_go": [
+						{
+							"line": 30,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/self_repository_uses_root_action/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 12,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/reusable.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 39,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_undefined/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 17,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/reusable/lower.yaml": {
+					"only_go": [
+						{
+							"line": 25,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/reusable/upper.yaml": {
+					"only_go": [
+						{
+							"line": 25,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/output.yaml": {
+					"only_go": [
+						{
+							"line": 24,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 25,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 26,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 27,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 28,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 29,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 30,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 31,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 32,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 33,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 34,
+							"column": 30,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 35,
+							"column": 30,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/workflows/test.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
+					"only_go": [
+						{
+							"line": 65,
+							"column": 47,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 76,
+							"column": 47,
+							"rule": "script-interpolation"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same malformed repository reference at the same position. This implementation reports a uses value that names no action or workflow while lowering, under syntax-check, because GitHub rejects the file when it reads it; Go reports it under invalid-action-reference.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/alias_type_errors.out:5",
+						"crates/actionlint-workflow-lowering/src/uses_references.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/alias_type_errors.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 22,
+							"rule": "invalid-action-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 16,
+							"column": 22,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/invalid_action_format.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						},
+						{
+							"line": 13,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						},
+						{
+							"line": 15,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						},
+						{
+							"line": 17,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						},
+						{
+							"line": 19,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 13,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 15,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 17,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 19,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The step that the alias *Bad repeats gets its own diagnostic at the alias. PLAN.md gives a diagnostic one origin and a list of locations it was reported through, so the alias belongs in reported_through of the diagnostic at the anchored node, which both implementations already report.",
+					"evidence": [
+						"PLAN.md#diagnostics",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/alias_type_errors.out:5"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/alias_type_errors.yaml": {
+					"only_rust": [
+						{
+							"line": 17,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub matches event names without case: it loaded on: [push, PULL_REQUEST] as pull_request in run 48079100282 and rejected push next to PUSH as a duplicate in run 48073717966. Go reports SCHEDULE as an unknown event. This implementation reads it as schedule and reports its null value, which GitHub rejected for schedule in run 48073725270.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-event-name-in-upper-case-in-sequence.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-event-name-twice-ignoring-case.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-schedule-with-null-value.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/case_sensitive_keys.yaml": {
+					"only_go": [
+						{
+							"line": 5,
+							"column": 3,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 12,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub rejected push next to PUSH in run 48073717966 and a step key SHELL in run 48073727467. It matches known keys with ordinal case, rejects a second key that equals an earlier one without case, and skips its value. This implementation reports run after RUN, group after GROUP, name after NAME, image after IMAGE and username after USERNAME as duplicate keys, which Go misses, and reads the mapping without the skipped value, so the defaults block has no run settings and the container has no image. Go checks SHELL inside the skipped value.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-event-name-twice-ignoring-case.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-step-key-in-upper-case.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L214-L220"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/case_sensitive_keys.yaml": {
+					"only_go": [
+						{
+							"line": 30,
+							"column": 5,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 49,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 28,
+							"column": 3,
+							"rule": "empty-defaults"
+						},
+						{
+							"line": 29,
+							"column": 3,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 33,
+							"column": 3,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 34,
+							"column": 3,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 41,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 42,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 44,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 45,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 47,
+							"column": 7,
+							"rule": "empty-defaults"
+						},
+						{
+							"line": 48,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 54,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 57,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 62,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 65,
+							"column": 11,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 69,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a job or service container without an image, which GitHub rejects. This implementation reports it in container-image at the container mapping; Go reports it under syntax-check at the container key and reports an empty container mapping a second time. The containers of case_sensitive_keys lose their image to a duplicate key that GitHub skips.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-rules/probe-job-container-without-image.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-rules/probe-service-without-image.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/case_sensitive_keys.yaml": {
+					"only_rust": [
+						{
+							"line": 53,
+							"column": 7,
+							"rule": "container-image"
+						},
+						{
+							"line": 61,
+							"column": 9,
+							"rule": "container-image"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 5,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 11,
+							"column": 16,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 21,
+							"column": 5,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 87,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 11,
+							"column": 16,
+							"rule": "container-image"
+						},
+						{
+							"line": 22,
+							"column": 7,
+							"rule": "container-image"
+						},
+						{
+							"line": 88,
+							"column": 9,
+							"rule": "container-image"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "contract-difference",
+					"rationale": "A step with an unknown key and none of run, uses, wait, wait-all, cancel and parallel breaks two schema rules. This implementation reports the unknown key and the missing step kind as two diagnostics; Go reports one of them.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_steps.out:8",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/parallel_steps.out:18"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/case_sensitive_keys.yaml": {
+					"only_rust": [
+						{
+							"line": 68,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_steps.yaml": {
+					"only_rust": [
+						{
+							"line": 25,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 26,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/parallel_steps.yaml": {
+					"only_rust": [
+						{
+							"line": 34,
+							"column": 13,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The collection-comparison lint is not built. It reports == between two arrays or objects, which compares identity.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/rules/suspicious/collection-comparison.go",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/collection_identity.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/collection_identity.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 24,
+							"rule": "collection-comparison"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report queue: max together with cancel-in-progress: true, which GitHub rejected in run 48078557610. This implementation reports it in concurrency-group at the cancel-in-progress value; Go reports it under syntax-check at the queue value.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-concurrency-queue-max-with-cancel-in-progress.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/concurrency_queue.out:2"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/concurrency_queue.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 27,
+							"rule": "concurrency-group"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report an expression in a value whose schema definition names no context, such as shell. This implementation reports it while lowering at the scalar, under syntax-check; Go reports it in context-availability at the context name.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/shell_key_context_availability.out:1",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L470-L475"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
+					"only_go": [
+						{
+							"line": 221,
+							"column": 17,
+							"rule": "context-availability"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 221,
+							"column": 13,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/shell_key_context_availability.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 16,
+							"rule": "context-availability"
+						},
+						{
+							"line": 18,
+							"column": 20,
+							"rule": "context-availability"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 18,
+							"column": 16,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "This implementation reports a job-level uses that names a workflow outside .github/workflows; Go checks only the reference format. GitHub rejected a call to an existing workflow file outside .github/workflows in run 48080432404.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-job-uses-existing-workflow-outside-workflows-directory.yml",
+						"crates/actionlint-builtin-rules/src/reusable_workflow_path.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
+					"only_rust": [
+						{
+							"line": 179,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue155_env_in_job_level_if.yaml": {
+					"only_rust": [
+						{
+							"line": 18,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 21,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_job.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_job.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 6,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 10,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 14,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 21,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 30,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_jobs.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/nested_workflow_call.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 7,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 15,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/caller_callee_permissions/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 12,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/caller_callee_permissions_permissive/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue-136/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/recursive_workflow_call/workflows/recursive.yaml": {
+					"only_rust": [
+						{
+							"line": 19,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/require_job_timeout/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 38,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/call.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 14,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/probes.yaml": {
+					"only_rust": [
+						{
+							"line": 45,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_inherit_secrets/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 12,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 17,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 23,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_missing_required/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_not_found/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_ok/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 21,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 23,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 25,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 27,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 29,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_undefined/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 19,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/missing.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/ok_lower.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/ok_upper.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/output.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_upper_case/workflows/undefined.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 15,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The schema of the language service allows github, inputs, vars, needs, strategy and matrix in snapshot.if. This implementation reports env and runner there; Go accepts them.",
+					"evidence": [
+						"upstream/actions-languageservices/workflow-parser/src/workflow-v1.0.json",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/context_availability.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/context_availability.yaml": {
+					"only_rust": [
+						{
+							"line": 228,
+							"column": 15,
+							"rule": "context-availability"
+						},
+						{
+							"line": 228,
+							"column": 35,
+							"rule": "context-availability"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same cron expression at the same position. This implementation checks cron expressions in their own rule cron-schedule, split out of the Go events rule, as PLAN.md decides for a rule split out of a larger one.",
+					"evidence": [
+						"PLAN.md#decisions",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/cron_5minutes_limit.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/cron_5minutes_limit.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 13,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 13,
+							"rule": "cron-schedule"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/cron_schedule_check.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 13,
+							"rule": "events"
+						},
+						{
+							"line": 6,
+							"column": 13,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 13,
+							"rule": "cron-schedule"
+						},
+						{
+							"line": 6,
+							"column": 13,
+							"rule": "cron-schedule"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects empty image_version names and versions and an empty matrix include or exclude next to a vector. GitHub loaded image_version with names: [] and versions: [] in run 48080443627, and include: [] with exclude: [] next to a vector in run 48080443649.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-image-version-empty-names-and-versions.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-include-next-to-a-vector.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_image_names_and_versions.yaml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 4,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 23,
+							"column": 18,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 24,
+							"column": 18,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report on: without a value. The runner reads the null as an empty string; this implementation reports the empty value at the value under syntax-check, and Go reports in empty-triggers at the start of the file.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L453-L463",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/empty_on.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_on.yaml": {
+					"only_go": [
+						{
+							"line": 1,
+							"column": 1,
+							"rule": "empty-triggers"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 1,
+							"column": 4,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 1,
+							"column": 4,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report schedule: [], which GitHub rejected in run 48080438051. This implementation reports it in events at the schedule trigger; Go reports it under syntax-check at the empty list.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-schedule-sequence.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 2,
+							"column": 13,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 2,
+							"column": 3,
+							"rule": "events"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects an empty needs, branches, types or options list. GitHub loaded each: needs in run 48074542911, branches in run 48074542904, types in run 48078562202, and choice options in run 48074543043.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-empty-needs-sequence.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-empty-branches-filter.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-types-filter.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-choice-input-with-empty-options.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 18,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 12,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 14,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 15,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 32,
+							"column": 12,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 18,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Go rejects an empty workflows filter under push, where push ignores the filter and this implementation warns that push does not support it. GitHub rejected an empty workflows filter under workflow_run in run 48080440478; probe crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-empty-workflows-filter-under-push.yml settles the push case.",
+					"evidence": []
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 16,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the empty matrix vector at the same position. This implementation reports it in the matrix rule; Go reports it under syntax-check.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.out:1",
+						"crates/actionlint-builtin-rules/src/matrix.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 22,
+							"column": 14,
+							"rule": "matrix"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report runs-on: []. GitHub loaded it in run 48074542907 and the job waited for a runner until it was cancelled, so this implementation warns in runner-label; Go reports an error under syntax-check.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-empty-runs-on-sequence.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 31,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 31,
+							"column": 14,
+							"rule": "runner-label"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue280_runs_on.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 14,
+							"rule": "runner-label"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Go rejects labels: [] under a runner group. GitHub loaded runs-on: {group: default, labels: []} in run 48080443594 and the run then failed, but the probed repository may have no runner group named default, so the run does not show whether the empty labels caused the failure. A probe with a runner group that exists in the probed repository settles it.",
+					"evidence": []
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_go": [
+						{
+							"line": 37,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue280_runs_on.yaml": {
+					"only_go": [
+						{
+							"line": 52,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "GitHub loaded a string input with options in run 48074542919. This implementation warns that GitHub uses options only for type choice; Go reports only that the options list is empty.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-string-input-with-options.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub loaded paths-ignore under pull_request_review in run 48074542918, a filter its event lacks in run 48073734649 and an activity type its event lacks in run 48073734675, so this implementation warns. The Go fixture expects these findings for the -ignore variants, and the Go binary at the pinned commit reports only the filters without -ignore.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-paths-ignore-under-pull-request-review.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-filter-the-event-lacks.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_event_filters.out:3"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/empty_sequence_or_string.yaml": {
+					"only_rust": [
+						{
+							"line": 16,
+							"column": 5,
+							"rule": "events"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_event_filters.yaml": {
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 7,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 11,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 13,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 15,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 18,
+							"column": 5,
+							"rule": "events"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation warns about an anchor defined again and informs about an anchor that no alias uses. GitHub loaded a workflow that defines an anchor again in run 48073734549; the runner reader stores each anchor by name and overwrites an earlier one.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-duplicate-anchor-name.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L376"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/errors_in_anchor.yaml": {
+					"only_rust": [
+						{
+							"line": 28,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/undefined_anchor.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/unused_anchors.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 8,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 12,
+							"column": 12,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 24,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 27,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/yaml_anchor_usage.yaml": {
+					"only_rust": [
+						{
+							"line": 18,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/anchors.yaml": {
+					"only_rust": [
+						{
+							"line": 48,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go reports an object or array value rendered into text with ${{ }}. The runner renders such a value as the word Object or Array, so GitHub accepts it and the text is useless; this implementation has no lint for it yet.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs#L136-L154",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/evaluated_template.out:2"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 20,
+							"rule": "expression"
+						},
+						{
+							"line": 22,
+							"column": 38,
+							"rule": "expression"
+						},
+						{
+							"line": 22,
+							"column": 63,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
+					"only_go": [
+						{
+							"line": 25,
+							"column": 19,
+							"rule": "expression"
+						},
+						{
+							"line": 26,
+							"column": 19,
+							"rule": "expression"
+						},
+						{
+							"line": 27,
+							"column": 19,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/outputs_map_object.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 19,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/variables_type_check.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 20,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/not_persistent_matrix_values.yaml": {
+					"only_go": [
+						{
+							"line": 18,
+							"column": 19,
+							"rule": "expression"
+						},
+						{
+							"line": 20,
+							"column": 19,
+							"rule": "expression"
+						},
+						{
+							"line": 22,
+							"column": 19,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 20,
+							"rule": "expression"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report an event that has a filter and its -ignore counterpart. This implementation reports at the event key that holds both filters; Go reports at the first filter key of the pair.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/exclusive_webhook_filters.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/exclusive_webhook_filters.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 9,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 14,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 21,
+							"column": 5,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 8,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 13,
+							"column": 5,
+							"rule": "events"
+						},
+						{
+							"line": 20,
+							"column": 5,
+							"rule": "events"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go reports registry credentials with only a username or only a password. GitHub loaded a username without a password in run 48074542895, and the runner then skips the registry login, so the credentials have no effect; this implementation has no lint for it yet.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-container-credentials-with-username-only.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:6"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.yaml": {
+					"only_go": [
+						{
+							"line": 15,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 38,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 30,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 37,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 45,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 55,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 97,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a string where credentials or services need a mapping, at the same position. This implementation reports it while lowering under syntax-check; Go reports it under expression.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.out:3",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_services.out:2"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_credentials.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 20,
+							"rule": "expression"
+						},
+						{
+							"line": 46,
+							"column": 22,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 22,
+							"column": 20,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 46,
+							"column": 22,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_services.yaml": {
+					"only_go": [
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same expression problem on the same line. This implementation reports at the operand that causes it, such as the property name that does not exist or the argument that is unused, where the diagnostic originates; Go reports at the start of the expression.",
+					"evidence": [
+						"AGENTS.md#model-invariants",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_env_var_name.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 13,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 14,
+							"column": 11,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 20,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 14,
+							"column": 18,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/if_cond_constants.yaml": {
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 14,
+							"rule": "if-cond"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/inputs_without_workflow_call_event.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue151_child_of_child_job.yaml": {
+					"only_go": [
+						{
+							"line": 26,
+							"column": 31,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 26,
+							"column": 37,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/variables_type_check.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 33,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_event.yaml": {
+					"only_go": [
+						{
+							"line": 51,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 51,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_outputs_sema.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 20,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 9,
+							"column": 20,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 38,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 9,
+							"column": 38,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 23,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 23,
+							"column": 31,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/builtin_func_special_checks.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 18,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 9,
+							"column": 24,
+							"rule": "expression-call"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 80,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 9,
+							"column": 47,
+							"rule": "expression-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 31,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_matrix_values.yaml": {
+					"only_go": [
+						{
+							"line": 19,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 21,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 34,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 19,
+							"column": 31,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 21,
+							"column": 39,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 34,
+							"column": 31,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_needs_object.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 26,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 28,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 16,
+							"column": 30,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 26,
+							"column": 46,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 28,
+							"column": 30,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 33,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contextual_steps_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 24,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 22,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 30,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 22,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 29,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/main.yaml": {
+					"only_go": [
+						{
+							"line": 21,
+							"column": 20,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 21,
+							"column": 27,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 22,
+							"column": 35,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/popular_action_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 29,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/reusable_workflow_outputs.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 20,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 51,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 38,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 11,
+							"column": 42,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 33,
+							"column": 31,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_inputs_secrets_types.yaml": {
+					"only_go": [
+						{
+							"line": 20,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 20,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go reads matrix.foo.bar where a matrix row assigns foo a string and reports the property read on a string. This implementation types matrix rows from include entries only partly and misses it here, though it reports the same problem on other string values.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.out:1",
+						"crates/actionlint-semantic-facts/src/context_typing.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_check_in_matrix_row_assign.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 23,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/variables_type_check.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 24,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/main.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 17,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 24,
+							"rule": "expression-type"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go types the secrets context of a reusable workflow from on.workflow_call.secrets, and the inputs context of an input default from the inputs declared before it, and reports names outside them. This implementation types neither, so it reports no undeclared secret or input.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 22,
+							"rule": "expression-reference"
+						},
+						{
+							"line": 15,
+							"column": 22,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml": {
+					"only_go": [
+						{
+							"line": 14,
+							"column": 23,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_inputs_secrets_types.yaml": {
+					"only_go": [
+						{
+							"line": 23,
+							"column": 22,
+							"rule": "expression-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/config_secrets/workflows/reusable.yaml": {
+					"only_go": [
+						{
+							"line": 14,
+							"column": 24,
+							"rule": "expression-reference"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go checks the type of an expression result against the value it fills: a string matrix value in timeout-minutes, a string input default for a boolean or number input, a string matrix value in env, and an object with an unknown key in runs-on. The runner validates the evaluated value against the schema definition and rejects these. This implementation does not check expression results against value definitions yet.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L435-L468",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.out:3",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/expand_object.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
+					"only_go": [
+						{
+							"line": 19,
+							"column": 18,
+							"rule": "expression"
+						},
+						{
+							"line": 23,
+							"column": 18,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/matrix_scalar_yaml_tags.yaml": {
+					"only_go": [
+						{
+							"line": 31,
+							"column": 22,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/object_at_runner_label.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 14,
+							"rule": "expression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/expand_object.yaml": {
+					"only_go": [
+						{
+							"line": 19,
+							"column": 14,
+							"rule": "expression"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "For the paths entries both report the same pattern. This implementation reports the line break at the pattern and the empty entry in glob; Go reports the line break at the block scalar indicator and the empty entry under syntax-check.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:8",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:13"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
+					"only_go": [
+						{
+							"line": 20,
+							"column": 9,
+							"rule": "glob"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 8,
+							"rule": "glob"
+						},
+						{
+							"line": 21,
+							"column": 9,
+							"rule": "glob"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go checks image_version versions as filter patterns. GitHub loaded versions: ['!'] in run 48078561793, which a filter parser rejects, so GitHub does not read these values as filter patterns, and this implementation does not either.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-image-version-negation-only.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:26"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
+					"only_go": [
+						{
+							"line": 38,
+							"column": 10,
+							"rule": "glob"
+						},
+						{
+							"line": 39,
+							"column": 13,
+							"rule": "glob"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "unassessed",
+					"rationale": "Go checks snapshot.version as a filter pattern; this implementation does not. GitHub rejected a workflow with version: v[0- under snapshot in run 48080435116, but snapshot needs an account feature, so the rejection may come from the snapshot key itself. A probe in an account with custom images settles it.",
+					"evidence": []
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
+					"only_go": [
+						{
+							"line": 46,
+							"column": 20,
+							"rule": "glob"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go folds format() and contains() over constant arguments and reports the condition as always true. The if-cond rule of this implementation folds literals but not function calls over literals.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/if_cond_constants.out:11",
+						"crates/actionlint-builtin-rules/src/if_condition.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/if_cond_constants.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 13,
+							"rule": "if-cond"
+						},
+						{
+							"line": 40,
+							"column": 13,
+							"rule": "if-cond"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
+					"only_go": [
+						{
+							"line": 28,
+							"column": 9,
+							"rule": "if-cond"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects container: an empty string and container: with no value. GitHub loaded container: an empty string in run 48080443371 and ran the job without a container; the template reader reads the null as the same empty string.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-job-container-empty-string.yml",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L453-L463"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 15,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 72,
+							"column": 16,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation reports a registry password written in the workflow for this container; Go reports the same lint in its credentials rule for other containers of the fixture and not for this one, whose credentials also lack a username.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.out:15",
+						"crates/actionlint-builtin-rules/src/container_credentials.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_container_syntax.yaml": {
+					"only_rust": [
+						{
+							"line": 46,
+							"column": 19,
+							"rule": "credentials"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects timeout-minutes of 0 and of -3.5. GitHub loaded both, in runs 48074543199 and 48074543371.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-job-timeout-minutes-zero.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-job-timeout-minutes-negative-fraction.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_float_at_timeout_minutes.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 26,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 14,
+							"column": 26,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same invalid or repeated id at the same position. This implementation splits the Go id rule into job-id and step-id, one rule per subject, as PLAN.md decides for a rule split out of a larger one.",
+					"evidence": [
+						"PLAN.md#decisions",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_id.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_id.yaml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "id"
+						},
+						{
+							"line": 7,
+							"column": 13,
+							"rule": "id"
+						},
+						{
+							"line": 8,
+							"column": 3,
+							"rule": "id"
+						},
+						{
+							"line": 12,
+							"column": 13,
+							"rule": "id"
+						},
+						{
+							"line": 13,
+							"column": 3,
+							"rule": "id"
+						},
+						{
+							"line": 17,
+							"column": 13,
+							"rule": "id"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "job-id"
+						},
+						{
+							"line": 7,
+							"column": 13,
+							"rule": "step-id"
+						},
+						{
+							"line": 8,
+							"column": 3,
+							"rule": "job-id"
+						},
+						{
+							"line": 12,
+							"column": 13,
+							"rule": "step-id"
+						},
+						{
+							"line": 13,
+							"column": 3,
+							"rule": "job-id"
+						},
+						{
+							"line": 17,
+							"column": 13,
+							"rule": "step-id"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/id_naming_convention.yaml": {
+					"only_go": [
+						{
+							"line": 5,
+							"column": 3,
+							"rule": "id"
+						},
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "id"
+						},
+						{
+							"line": 12,
+							"column": 3,
+							"rule": "id"
+						},
+						{
+							"line": 17,
+							"column": 3,
+							"rule": "id"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 3,
+							"rule": "job-id"
+						},
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "step-id"
+						},
+						{
+							"line": 12,
+							"column": 3,
+							"rule": "job-id"
+						},
+						{
+							"line": 17,
+							"column": 3,
+							"rule": "job-id"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/job_step_ids_duplicate.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "id"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "step-id"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "The numeric-values rule is not built. It reports unquoted YAML numbers that lose their spelling, such as 3.10 read as 3.1, and max-parallel values that GitHub truncates or rejects.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/rules/correctness/numeric-values.go",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_int_at_max_parallel.out:2"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_int_at_max_parallel.yaml": {
+					"only_go": [
+						{
+							"line": 13,
+							"column": 21,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 25,
+							"column": 21,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 31,
+							"column": 21,
+							"rule": "numeric-values"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/unexpected_mapping_values.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 21,
+							"rule": "numeric-values"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/probes.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 7,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 11,
+							"column": 19,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 11,
+							"column": 70,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 11,
+							"column": 74,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 11,
+							"column": 80,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 14,
+							"column": 25,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 20,
+							"column": 16,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 21,
+							"column": 16,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 29,
+							"column": 21,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 31,
+							"column": 16,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 39,
+							"column": 16,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 41,
+							"column": 13,
+							"rule": "numeric-values"
+						},
+						{
+							"line": 43,
+							"column": 31,
+							"rule": "numeric-values"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub converts the plain mapping key null to the empty string: the template reader turns a non-string key into a string through ToString, and a null token prints as the empty string. This implementation reads the matrix key null as an empty key, reports it, and finds no property null; Go reads it as the text null.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L336-L339",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Tokens/NullToken.cs#L23-L26"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 13,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 24,
+							"column": 30,
+							"rule": "expression-reference"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a mapping that lacks a key the schema requires: snapshot without image-name, concurrency without group, a job without runs-on. This implementation reports at the first key of the mapping that lacks it; Go reports at the key that holds the mapping. The environment without name is reported by both, at its first key and at the environment key.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/missing_required_keys.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_snapshot.out:1",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L2298"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_snapshot.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/missing_required_keys.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 1,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 17,
+							"column": 3,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 13,
+							"column": 3,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 19,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/missing_required_keys.yaml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go reports one problem twice at the same position: an empty steps element as empty and as having neither run nor uses, a null job permissions as an invalid permission and as an empty string, and a null defaults as empty and as lacking run. This implementation reports each once at that position.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/invalid_steps.out:4",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/issue170_empty_permissions.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/missing_required_keys.out:3"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/invalid_steps.yaml": {
+					"only_go": [
+						{
+							"line": 17,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 27,
+							"column": 8,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 28,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/issue170_empty_permissions.yaml": {
+					"only_go": [
+						{
+							"line": 12,
+							"column": 17,
+							"rule": "permissions"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/missing_required_keys.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 10,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub rejected an alias inside the node its anchor marks in run 48073720706, and an alias to a scalar where a mapping belongs in run 48073715479. Both implementations report each such alias at the same position; Go reports each a second time as an alias node of the wrong type.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-recursive-alias.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-alias-to-scalar-where-mapping-is-expected.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/recursive_anchors.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/issue-610_recursive_raw_yaml_value.yaml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 21,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/recursive_anchors.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 11,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 15,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 15,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/yaml_anchor_usage.yaml": {
+					"only_go": [
+						{
+							"line": 22,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go reports an exclude entry whose value matches no combination of the matrix. GitHub rejects only an exclude key that names no matrix key and drops a non-matching value silently, so this is a lint this implementation lacks.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L437-L447",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/matrix_exclude_mismatch.out:2"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/matrix_exclude_mismatch.yaml": {
+					"only_go": [
+						{
+							"line": 16,
+							"column": 17,
+							"rule": "matrix"
+						},
+						{
+							"line": 18,
+							"column": 17,
+							"rule": "matrix"
+						},
+						{
+							"line": 20,
+							"column": 17,
+							"rule": "matrix"
+						},
+						{
+							"line": 44,
+							"column": 17,
+							"rule": "matrix"
+						},
+						{
+							"line": 46,
+							"column": 17,
+							"rule": "matrix"
+						},
+						{
+							"line": 48,
+							"column": 17,
+							"rule": "matrix"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects an object property read with a boolean, number or null key and an array index with a string. The runner converts a primitive key to its string form to read a property and converts an index to a number to read an element, so these expressions read the properties true, 1 and the empty name, and an element when the string holds a number.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L247-L267",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/matrix_scalar_yaml_tags.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/matrix_scalar_yaml_tags.yaml": {
+					"only_go": [
+						{
+							"line": 33,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 34,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 35,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 36,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 37,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 38,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 39,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 40,
+							"column": 41,
+							"rule": "expression-type"
+						},
+						{
+							"line": 41,
+							"column": 41,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 26,
+							"column": 31,
+							"rule": "expression-type"
+						},
+						{
+							"line": 30,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 31,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 32,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 33,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 34,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 35,
+							"column": 39,
+							"rule": "expression-type"
+						},
+						{
+							"line": 37,
+							"column": 31,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/type_checks.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 28,
+							"rule": "expression-type"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 35,
+							"column": 28,
+							"rule": "expression-type"
+						},
+						{
+							"line": 37,
+							"column": 28,
+							"rule": "expression-type"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a needs cycle or an unknown job. This implementation reports each needs entry that leads into the cycle or to the unknown job at that entry, and reports in workflow-entry-job that no job can start; Go reports the cycle once at the first job of the cycle.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/minimal_cycle_in_needs.out:1",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-rules/probe-needs-unknown-job.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/minimal_cycle_in_needs.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "job-needs"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "workflow-entry-job"
+						},
+						{
+							"line": 5,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "job-needs"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/random_order_cycle_in_needs.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "job-needs"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 3,
+							"rule": "workflow-entry-job"
+						},
+						{
+							"line": 5,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 10,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 15,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 20,
+							"column": 13,
+							"rule": "job-needs"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/cyclic_deps_needs.yaml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "job-needs"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "workflow-entry-job"
+						},
+						{
+							"line": 4,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 9,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 14,
+							"column": 13,
+							"rule": "job-needs"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/invalid_ids_in_needs.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 3,
+							"rule": "job-needs"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "workflow-entry-job"
+						},
+						{
+							"line": 4,
+							"column": 13,
+							"rule": "job-needs"
+						},
+						{
+							"line": 9,
+							"column": 13,
+							"rule": "job-needs"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a workflow_call input without a type or an output without a value. This implementation reports a missing key at the mapping that lacks it and a null definition at the null; Go reports both at the input or output name.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_event.out:1",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L1591"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/missing_required_keys.yaml": {
+					"only_go": [
+						{
+							"line": 5,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 11,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 8,
+							"column": 11,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_event.yaml": {
+					"only_go": [
+						{
+							"line": 5,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 6,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 14,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 14,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 7,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 15,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_outputs_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 7,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 9,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 8,
+							"column": 19,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/broken_reusable_workflow/reusable/broken_input.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 19,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/workflow_call_input_type_check/workflows/broken.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 7,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go reports untrusted values that only select an array element or object property inside a larger expression. The runner pastes the result of the whole expression into the script, so only the selected value reaches the script text, and both implementations report that one.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/nested_untrusted_input.out:1",
+						"crates/actionlint-semantic-facts/src/taint.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/nested_untrusted_input.yaml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 42,
+							"rule": "script-injection"
+						},
+						{
+							"line": 7,
+							"column": 63,
+							"rule": "script-injection"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "adapter-limit",
+					"rationale": "The comparison reads each corpus file alone. Go reads it from standard input, resolves no local action and runs no missing-local-action check, so it also reports the inline suppression of that check as unused. This implementation checks the local action against the single-file project and finds none. The Go fixtures expect these findings where the action is missing.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/no_local_action_found.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out:1",
+						"scripts/compare.mjs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/no_local_action_found.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/outputs_map_object.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/action_metadata_syntax_validation.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/local_action_inputs.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/no_local_action_found.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 47,
+							"rule": "unused-suppression"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/self_repository_uses.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/action_metadata_expressions/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 14,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/broken_local_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/composite_action_context/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/composite_action_steps/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/deprecated_inputs/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/docker_specific_inputs/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue173/workflows/workflow1.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue173/workflows/workflow2.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/issue550_args_input/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_branding/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_case_insensitive/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_empty/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 10,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_invalid_runners/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_action_yaml_1.1_boolean/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_composite_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_docker_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/local_javascript_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/quoted_folded_metadata/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/require_commit_hash/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 24,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/self_repository_uses_root_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 13,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 16,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 17,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/invoke.yaml": {
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/yaml_anchor_in_action/workflows/test.yaml": {
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/repositories/runner-release.yml": {
+					"only_rust": [
+						{
+							"line": 50,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 57,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/repositories/svg-release.yml": {
+					"only_rust": [
+						{
+							"line": 61,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 78,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 139,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 147,
+							"column": 15,
+							"rule": "missing-local-action"
+						},
+						{
+							"line": 172,
+							"column": 15,
+							"rule": "missing-local-action"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both reject wait-all: false, which GitHub rejected in run 48074536101, and a step with both wait and wait-all. This implementation reports wait-all: false in parallel-steps and the combined step at its first key; Go reports them under syntax-check at the value and at the wait-all key, and also checks the wait target of the rejected step.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-wait-all-false.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/parallel_steps.out:23"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/parallel_steps.yaml": {
+					"only_go": [
+						{
+							"line": 38,
+							"column": 19,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 41,
+							"column": 15,
+							"rule": "parallel-steps"
+						},
+						{
+							"line": 42,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 38,
+							"column": 19,
+							"rule": "parallel-steps"
+						},
+						{
+							"line": 41,
+							"column": 9,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub types on.workflow_call while it loads the file, and secrets: with no value is a null where workflow-call-secrets expects a mapping. The template reader converts the null to an empty string, finds no definition that accepts it and rejects the value. This implementation reports it; Go reads it as no secrets.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L435-L468",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L1656"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.yaml": {
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 13,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation reports a secret pasted into run script text, where tracing and process listings can show it. Go has no such lint and reports these secrets only as undeclared.",
+					"evidence": [
+						"crates/actionlint-builtin-rules/src/script_injection.rs",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/reusable_workflow_empty_secrets.yaml": {
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 23,
+							"rule": "script-injection"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_secrets.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 23,
+							"rule": "script-injection"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/config_secrets/workflows/reusable.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 24,
+							"rule": "script-injection"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go expands the matrix values that a runs-on expression reads and reports labels that conflict with a fixed label. The runner-label rule of this implementation checks conflicts only between literal labels.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/runner_labels_conflict_matrix.out:1",
+						"crates/actionlint-builtin-rules/src/runner_label.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/runner_labels_conflict_matrix.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 14,
+							"rule": "runner-label"
+						},
+						{
+							"line": 6,
+							"column": 30,
+							"rule": "runner-label"
+						},
+						{
+							"line": 6,
+							"column": 44,
+							"rule": "runner-label"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects schedule named without cron entries. GitHub loaded on: [push, schedule] in run 48073734843, and this implementation accepts the sequence and string forms alike. GitHub rejected a schedule mapping value of null in run 48073725270 and an entry without cron in run 48073722991, and this implementation rejects both.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-schedule-in-sequence-without-cron.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-schedule-with-null-value.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-schedule-entry-without-cron.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/schedule_event_with_no_config_1.yaml": {
+					"only_go": [
+						{
+							"line": 1,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/schedule_event_with_no_config_2.yaml": {
+					"only_go": [
+						{
+							"line": 1,
+							"column": 6,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a schedule time zone outside the IANA database at the same position. GitHub rejected Not/A/Timezone in run 48074538802. This implementation reports it in cron-schedule; Go reports it under events.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-schedule-with-unknown-timezone.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/schedule_invalid_timezone.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/schedule_invalid_timezone.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 17,
+							"rule": "events"
+						},
+						{
+							"line": 8,
+							"column": 17,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 17,
+							"rule": "cron-schedule"
+						},
+						{
+							"line": 8,
+							"column": 17,
+							"rule": "cron-schedule"
+						},
+						{
+							"line": 10,
+							"column": 17,
+							"rule": "cron-schedule"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/cron_schedule_check.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 17,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 17,
+							"rule": "cron-schedule"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same malformed job-level uses at the same position. This implementation reports a reference it cannot read under syntax-check, and a reference that names no workflow file or a path outside .github/workflows under reusable-workflow-path; Go reports all of them under workflow-call.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_job.out:5",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out:4",
+						"crates/actionlint-builtin-rules/src/reusable_workflow_path.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 11,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 13,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/upper_case_duplicate_keys.yaml": {
+					"only_go": [
+						{
+							"line": 44,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 44,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_job.yaml": {
+					"only_go": [
+						{
+							"line": 27,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 30,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 33,
+							"column": 11,
+							"rule": "workflow-call"
+						},
+						{
+							"line": 36,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 27,
+							"column": 11,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 30,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 33,
+							"column": 11,
+							"rule": "reusable-workflow-path"
+						},
+						{
+							"line": 36,
+							"column": 11,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_jobs.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "workflow-call"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 11,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub rejected an alias to an undefined anchor in run 48073730015. Go reports only the first such alias in a file, as the fixture comment notes; this implementation reports each one.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-undefined-alias.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/undefined_anchor.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/undefined_anchor.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation warns that defaults.run sets neither shell nor working-directory; here run holds only an unknown key, which both report.",
+					"evidence": [
+						"crates/actionlint-builtin-rules/src/empty_defaults.rs",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/unexpected_keys.out:9"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/unexpected_keys.yaml": {
+					"only_rust": [
+						{
+							"line": 26,
+							"column": 3,
+							"rule": "empty-defaults"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report the same workflow_call input default at the same position. This implementation reports workflow_call interface problems in the rule workflow-call-interface, whose subject is the interface, split out of the Go events rule.",
+					"evidence": [
+						"PLAN.md#decisions",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_inputs.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_event.yaml": {
+					"only_go": [
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 30,
+							"column": 18,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "workflow-call-interface"
+						},
+						{
+							"line": 30,
+							"column": 18,
+							"rule": "workflow-call-interface"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 18,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 9,
+							"column": 18,
+							"rule": "workflow-call-interface"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_definitions.yaml": {
+					"only_go": [
+						{
+							"line": 15,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 25,
+							"column": 18,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 18,
+							"rule": "workflow-call-interface"
+						},
+						{
+							"line": 25,
+							"column": 18,
+							"rule": "workflow-call-interface"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go rejects an empty workflow_call output value. The schema types the value as workflow-output-context, a string without a non-empty requirement.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_call_outputs_syntax.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/workflow_call_outputs_syntax.yaml": {
+					"only_go": [
+						{
+							"line": 21,
+							"column": 15,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report each workflow_dispatch input problem. This implementation reports them in the rule workflow-dispatch-input, whose subject is the input, at the key that is wrong: options under a non-choice input and the 26th input. Go reports them in events at the input name or at the inputs key, and reports an empty options list twice.",
+					"evidence": [
+						"PLAN.md#decisions",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_input_types.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_more_than_25_inputs.out:1"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 6,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 18,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 23,
+							"column": 13,
+							"rule": "events"
+						},
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 27,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 32,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 37,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 42,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 50,
+							"column": 18,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 7,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 18,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 23,
+							"column": 13,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 30,
+							"column": 11,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 35,
+							"column": 11,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 40,
+							"column": 11,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 44,
+							"column": 11,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 50,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_more_than_25_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 3,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 5,
+							"column": 7,
+							"rule": "events"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "events"
+						},
+						{
+							"line": 16,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 22,
+							"column": 18,
+							"rule": "events"
+						},
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 7,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 16,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 22,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						},
+						{
+							"line": 26,
+							"column": 18,
+							"rule": "workflow-dispatch-input"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go types github.event.inputs from the workflow_dispatch inputs and reports a property outside them in its event-payload rule. This implementation does not type the event payload yet.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/rules/correctness/event-payload.go",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/workflow_dispatch_type_check_inputs.yaml": {
+					"only_go": [
+						{
+							"line": 24,
+							"column": 24,
+							"rule": "event-payload"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_dispatch_input_types.yaml": {
+					"only_go": [
+						{
+							"line": 39,
+							"column": 24,
+							"rule": "event-payload"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation reports an object passed to startsWith(), which the fixture itself notes makes the predicate return false. Go accepts it.",
+					"evidence": [
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml",
+						"crates/actionlint-builtin-rules/src/expression_type.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml": {
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 51,
+							"rule": "expression-type"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Go reports docker://image without a tag. The runner accepts docker://image[:tag] with the tag optional and pulls the image as written.",
+					"evidence": [
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1467-L1479"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/invalid_action_format.yaml": {
+					"only_go": [
+						{
+							"line": 11,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/require_commit_hash/workflows/docker.yaml": {
+					"only_go": [
+						{
+							"line": 18,
+							"column": 15,
+							"rule": "invalid-action-reference"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report permissions: write at the same position. The schema accepts only read-all and write-all as a scalar, so this implementation reports it while lowering under syntax-check; Go reports it under permissions.",
+					"evidence": [
+						"crates/actionlint-workflow-lowering/src/execution_settings.rs",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/examples/permissions.yaml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/permissions.yaml": {
+					"only_go": [
+						{
+							"line": 4,
+							"column": 14,
+							"rule": "permissions"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 4,
+							"column": 14,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report an event name GitHub does not know, such as pullreq, at the same position. GitHub rejected pullreq next to push in run 48073732124, in a sequence in run 48074522947 and as the only event in run 48074525563, so this implementation reports it while lowering under syntax-check; Go reports it under events.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-anchors-and-events/probe-unknown-event-name.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-unknown-event-name-in-sequence.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-unknown-event-name-as-string.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/webhook_checks.yaml": {
+					"only_go": [
+						{
+							"line": 15,
+							"column": 3,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 3,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/paths_config/workflows/bar.yaml": {
+					"only_go": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/paths_config/workflows/foo.yaml": {
+					"only_go": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/paths_config/workflows/nested/piyo.yaml": {
+					"only_go": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "events"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 2,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub rejected an expression in background in run 48078554717, so this implementation is right to reject it, and the references to that step follow from the rejected value. Go accepts the expression. GitHub loaded an expression in wait in run 48074542905, and this implementation accepts it.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-expression-in-background.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-load-time-values/probe-wait-with-expression.yml"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/ok/parallel_step_refs.yaml": {
+					"only_rust": [
+						{
+							"line": 16,
+							"column": 21,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 18,
+							"column": 24,
+							"rule": "parallel-steps"
+						},
+						{
+							"line": 20,
+							"column": 17,
+							"rule": "parallel-steps"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/parallel_steps.yaml": {
+					"only_rust": [
+						{
+							"line": 30,
+							"column": 21,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go reports a fromJSON argument that relies on the lenient JSON reader of the runner, such as comments or mixed-case function names around it. This implementation has no such lint yet; GitHub accepts the input.",
+					"evidence": [
+						"upstream/actionlint/internal/checking/rules/correctness/expression-call-permissive-json.go"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/repositories/actions-rs.yml": {
+					"only_go": [
+						{
+							"line": 39,
+							"column": 17,
+							"rule": "expression-call"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/repositories/kp2bw-windows-bw-cmd.yml": {
+					"only_go": [
+						{
+							"line": 24,
+							"column": 26,
+							"rule": "expression-call"
+						}
+					]
+				}
+			}
+		}
+	]
+}
