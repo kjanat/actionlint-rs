@@ -26,6 +26,8 @@ impl Subject for UsesReference {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "UsesReference";
+    const OCCURS_IN: &'static str =
+        "each uses: of a step, and of a job that calls a reusable workflow";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

@@ -1,6 +1,12 @@
 mod check_command;
+mod config_command;
 mod first_slice_command;
+mod fix_command;
 mod operational_failure;
+mod plugin_command;
+mod project_input_flags;
+mod report_targets;
+mod rules_command;
 
 use std::process::ExitCode;
 
@@ -12,12 +18,16 @@ fn application() -> Cli {
         .describe("Lint GitHub Actions workflows and action manifests")
         .builtins(Builtins {
             help: true,
-            json: false,
+            json: true,
             quiet: false,
             explain: false,
         })
         .default(check_command::check_command())
         .command(check_command::check_command())
+        .command(fix_command::fix_command())
+        .command(config_command::config_command())
+        .command(rules_command::rules_command())
+        .command(plugin_command::plugin_command())
         .command(first_slice_command::first_slice_command())
 }
 

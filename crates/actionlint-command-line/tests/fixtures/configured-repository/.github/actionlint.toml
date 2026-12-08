@@ -1,0 +1,11 @@
+#:schema https://cdn.jsdelivr.net/gh/kjanat/actionlint@2/actionlint.schema.json
+
+[lint.rules.correctness]
+deprecated-commands = "warn"
+# Kept for the Go implementation.
+mystery-rule        = "off"
+
+[[ignores]]
+rule   = "deprecated-commands"
+job    = "release"
+reason = "The release job runs on an old runner."

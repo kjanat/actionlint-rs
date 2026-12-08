@@ -22,6 +22,7 @@ impl Subject for ReusableWorkflowCall {
     type Callee<'project> = Resolution<'project, ProjectDocument>;
 
     const NAME: &'static str = "ReusableWorkflowCall";
+    const OCCURS_IN: &'static str = "each job that calls a reusable workflow with uses:";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let project = facts.project();

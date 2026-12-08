@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId, Severity,
+    Diagnostic, DiagnosticCode, Fix, FixApplicability, InvalidIdentifier, Location, RuleId,
+    Severity, TextEdit,
 };
 use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
@@ -10,7 +11,7 @@ use actionlint_project_model::{
     DocumentOrigin, Project, ProjectDocument, step_sequences_of, steps_in_sequence,
 };
 use actionlint_rule_api::RuleDeclaration;
-use actionlint_source_text::Span;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
 use crate::directives::{
@@ -30,7 +31,17 @@ const FORBIDDEN_SUPPRESSION: &str = "forbidden-suppression";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuleState {
     Enabled,
+    EnabledWithSeverity(Severity),
     Disabled,
+}
+
+impl RuleState {
+    pub fn is_enabled(self) -> bool {
+        match self {
+            Self::Enabled | Self::EnabledWithSeverity(_) => true,
+            Self::Disabled => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -50,6 +61,10 @@ impl RuleEnablement {
 
     pub fn state_of(&self, rule: &RuleId) -> RuleState {
         self.states.get(rule).copied().unwrap_or(RuleState::Enabled)
+    }
+
+    pub fn configured_states(&self) -> impl Iterator<Item = (&RuleId, RuleState)> {
+        self.states.iter().map(|(rule, state)| (rule, *state))
     }
 }
 
@@ -163,11 +178,39 @@ pub struct ConfiguredIgnore {
     pub location: IgnoreLocation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum UnusedConfiguredIgnoreReporting {
+    #[default]
+    ReportUnusedConfiguredIgnores,
+    WithholdBecauseTheAnalysisIsIncomplete,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SuppressionPolicy {
     pub enablement: RuleEnablement,
     pub configured_ignores: Vec<ConfiguredIgnore>,
     pub permission: SuppressionPermission,
+    pub unused_configured_ignores: UnusedConfiguredIgnoreReporting,
+    pub repository_root_in_source_names: RepositoryRootInSourceNames,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RepositoryRootInSourceNames {
+    #[default]
+    SourceNamesAreRepositoryPaths,
+    SourceNamesStartWith(String),
+}
+
+impl RepositoryRootInSourceNames {
+    fn repository_path<'name>(&self, source_name: &'name str) -> &'name str {
+        match self {
+            Self::SourceNamesAreRepositoryPaths => source_name,
+            Self::SourceNamesStartWith(root) => source_name
+                .strip_prefix(root.as_str())
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(source_name),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,7 +274,7 @@ pub fn apply_policy(
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
     for diagnostic in diagnostics {
-        if policy.enablement.state_of(diagnostic.rule()) == RuleState::Disabled {
+        if !policy.enablement.state_of(diagnostic.rule()).is_enabled() {
             continue;
         }
         match decide(
@@ -265,6 +308,19 @@ pub fn apply_policy(
             &mut outcome.diagnostics,
         );
     }
+    outcome.diagnostics = outcome
+        .diagnostics
+        .into_iter()
+        .filter_map(
+            |diagnostic| match policy.enablement.state_of(diagnostic.rule()) {
+                RuleState::Enabled => Some(diagnostic),
+                RuleState::EnabledWithSeverity(severity) => {
+                    Some(diagnostic.with_severity(severity))
+                }
+                RuleState::Disabled => None,
+            },
+        )
+        .collect();
     outcome.diagnostics.sort_by(|left, right| {
         (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
             right.origin(),
@@ -333,8 +389,14 @@ fn decide(
         .zip(configured_matches.iter_mut())
     {
         if !ignore.selector.selects(rule, diagnostic.code())
-            || !document
-                .is_some_and(|document| ignore_matches(&ignore.location, document, origin.span))
+            || !document.is_some_and(|document| {
+                ignore_matches(
+                    &ignore.location,
+                    document,
+                    origin.span,
+                    &policy.repository_root_in_source_names,
+                )
+            })
         {
             continue;
         }
@@ -396,9 +458,16 @@ fn enclosing_declarations(document: &ProjectDocument, span: Span) -> EnclosingDe
     enclosing
 }
 
-fn ignore_matches(location: &IgnoreLocation, document: &ProjectDocument, span: Span) -> bool {
+fn ignore_matches(
+    location: &IgnoreLocation,
+    document: &ProjectDocument,
+    span: Span,
+    root: &RepositoryRootInSourceNames,
+) -> bool {
     if let Some(file) = &location.file
-        && !file.pattern.matches(document.source().name())
+        && !file
+            .pattern
+            .matches(root.repository_path(document.source().name()))
     {
         return false;
     }
@@ -425,6 +494,17 @@ fn report_directive_use(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let location = location_in(directive_use.document, directive_use.directive.comment);
+    let every_selector_unused = directive_use
+        .directive
+        .selectors
+        .iter()
+        .zip(&directive_use.matches_per_selector)
+        .all(|(selector, matches)| {
+            *matches == 0 && policy.enablement.state_of(selector.rule()).is_enabled()
+        });
+    let mut removal = every_selector_unused
+        .then(|| directive_removal(directive_use.document, &directive_use.directive))
+        .flatten();
     let mut forbidden: Vec<String> = Vec::new();
     for (selector, matches) in directive_use
         .directive
@@ -439,13 +519,13 @@ fn report_directive_use(
             ) => forbidden.push(selector.text()),
             Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
         }
-        let enabled = policy.enablement.state_of(selector.rule()) == RuleState::Enabled;
+        let enabled = policy.enablement.state_of(selector.rule()).is_enabled();
         if *matches == 0 && enabled {
             let line_description = match directive_use.directive.placement {
                 DirectivePlacement::SameLine => "this line",
                 DirectivePlacement::NextLine => "the next line",
             };
-            diagnostics.push(Diagnostic::new(
+            let diagnostic = Diagnostic::new(
                 identifiers.unused_suppression.clone(),
                 identifiers.unused_suppression_selector.clone(),
                 Severity::Information,
@@ -454,7 +534,11 @@ fn report_directive_use(
                     "suppression of {} matches no diagnostic on {line_description}; remove it",
                     selector.text()
                 ),
-            ));
+            );
+            diagnostics.push(match removal.take() {
+                Some(fix) => diagnostic.with_fix(fix),
+                None => diagnostic,
+            });
         }
     }
     if !forbidden.is_empty() {
@@ -469,6 +553,36 @@ fn report_directive_use(
             ),
         ));
     }
+}
+
+fn directive_removal(document: &ProjectDocument, directive: &SuppressionDirective) -> Option<Fix> {
+    let source = document.source();
+    let comment = directive.comment;
+    let comment_line = line_of(document, comment.start());
+    let line = source.line_span(comment_line)?;
+    let span = match directive.placement {
+        DirectivePlacement::SameLine => {
+            let before = source.slice(Span::new(line.start(), comment.start())?)?;
+            let kept = before.trim_end_matches([' ', '\t']).len();
+            let start = ByteOffset::from_usize(line.start().to_usize() + kept)?;
+            Span::new(start, comment.end())?
+        }
+        DirectivePlacement::NextLine => {
+            let end = source
+                .line_span(comment_line.saturating_add(1))
+                .map_or(source.end_offset(), Span::start);
+            Span::new(line.start(), end)?
+        }
+    };
+    Fix::new(
+        "Remove the suppression comment",
+        FixApplicability::Safe,
+        vec![TextEdit {
+            location: location_in(document, span),
+            replacement: String::new(),
+        }],
+    )
+    .ok()
 }
 
 fn report_configured_ignore(
@@ -495,7 +609,10 @@ fn report_configured_ignore(
         )),
         Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
     }
-    if matches == 0 && policy.enablement.state_of(rule) == RuleState::Enabled {
+    // An entry is reported only after a check that covers every file and rule it can select, following upstream/actionlint docs/config.md:595.
+    let reportable = policy.unused_configured_ignores
+        == UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores;
+    if matches == 0 && reportable && policy.enablement.state_of(rule).is_enabled() {
         diagnostics.push(Diagnostic::new(
             identifiers.unused_suppression.clone(),
             identifiers.unused_configured_ignore.clone(),

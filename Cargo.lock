@@ -8,7 +8,10 @@ version = "0.0.1"
 dependencies = [
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
+ "actionlint-configuration",
+ "actionlint-configuration-editing",
  "actionlint-diagnostic",
+ "actionlint-fix-application",
  "actionlint-host-interfaces",
  "actionlint-plugin-host",
  "actionlint-plugin-registry",
@@ -17,6 +20,7 @@ dependencies = [
  "actionlint-reference-resolution",
  "actionlint-report-rendering",
  "actionlint-rule-api",
+ "actionlint-source-text",
  "actionlint-suppression-policy",
 ]
 
@@ -64,16 +68,32 @@ dependencies = [
  "actionlint-host-interfaces",
  "actionlint-reference-resolution",
  "fujo",
+ "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "actionlint-configuration"
 version = "0.0.1"
+dependencies = [
+ "actionlint-builtin-rules",
+ "actionlint-diagnostic",
+ "actionlint-glob-matching",
+ "actionlint-rule-api",
+ "actionlint-source-text",
+ "actionlint-suppression-policy",
+ "actionlint-yaml-syntax",
+ "jsonc-parser",
+ "toml_edit",
+]
 
 [[package]]
 name = "actionlint-configuration-editing"
 version = "0.0.1"
+dependencies = [
+ "actionlint-configuration",
+ "actionlint-source-text",
+]
 
 [[package]]
 name = "actionlint-conformance-testing"
@@ -136,6 +156,10 @@ dependencies = [
 [[package]]
 name = "actionlint-fix-application"
 version = "0.0.1"
+dependencies = [
+ "actionlint-diagnostic",
+ "actionlint-source-text",
+]
 
 [[package]]
 name = "actionlint-github-runner-compatibility"
@@ -812,7 +836,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1118,6 +1142,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonc-parser"
+version = "0.34.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37d02357f104f0cb7ef2b2d8c18b814af0350311618e8741ffb201d834fcc3f7"
+
+[[package]]
 name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1416,7 +1446,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1647,6 +1677,43 @@ dependencies = [
  "quote",
  "syn",
 ]
+
+[[package]]
+name = "toml_datetime"
+version = "1.1.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
+name = "toml_edit"
+version = "0.25.21+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
+dependencies = [
+ "indexmap",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
+name = "toml_parser"
+version = "1.1.7+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
+dependencies = [
+ "winnow",
+]
+
+[[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "typenum"
@@ -2059,7 +2126,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2164,6 +2231,15 @@ name = "windows_x86_64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+
+[[package]]
+name = "winnow"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "wit-bindgen"

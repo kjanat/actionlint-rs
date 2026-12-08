@@ -43,6 +43,7 @@ impl Subject for ActionManifestFile {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ActionManifestFile";
+    const OCCURS_IN: &'static str = "every action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         manifest_part_occurrences(facts, |manifest| vec![manifest])
@@ -56,6 +57,7 @@ impl Subject for ActionInputDeclaration {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ActionInputDeclaration";
+    const OCCURS_IN: &'static str = "each input under inputs: of an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         manifest_part_occurrences(facts, |manifest| {
@@ -75,6 +77,7 @@ impl Subject for ActionOutputDeclaration {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ActionOutputDeclaration";
+    const OCCURS_IN: &'static str = "each output under outputs: of an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         manifest_part_occurrences(facts, |manifest| {
@@ -94,6 +97,7 @@ impl Subject for ActionExecution {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ActionExecution";
+    const OCCURS_IN: &'static str = "runs: of an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         manifest_part_occurrences(facts, |manifest| manifest.runs.iter().collect())
@@ -107,6 +111,7 @@ impl Subject for ActionBranding {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ActionBranding";
+    const OCCURS_IN: &'static str = "branding: of an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         manifest_part_occurrences(facts, |manifest| manifest.branding.iter().collect())

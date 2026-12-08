@@ -1,9 +1,15 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
-use crate::expression_rule_support::{evaluated_subexpressions, source_span};
+use crate::expression_rule_support::{
+    evaluated_subexpressions, source_span, verbatim_expression_text,
+};
+
+const JOIN_LITERAL_MESSAGE: &str = "join() returns this string literal unchanged, so names inside the quotes stay text and the separator joins nothing; remove the call, or use format()";
 
 pub struct JoinLiteral;
 
@@ -43,11 +49,25 @@ impl Rule for JoinLiteral {
                 continue;
             };
             if let ExpressionKind::StringLiteral(_) = first.kind {
-                report.report(
-                    &JOIN_OF_STRING_LITERAL,
-                    source_span(subject.expression, first.span),
-                    "join() returns this string literal unchanged, so names inside the quotes stay text and the separator joins nothing; remove the call, or use format()",
-                );
+                let span = source_span(subject.expression, first.span);
+                let call = verbatim_expression_text(subject.expression, node.span);
+                let literal = verbatim_expression_text(subject.expression, first.span);
+                match call.zip(literal) {
+                    Some((call, literal)) => report.report_with_fix(
+                        &JOIN_OF_STRING_LITERAL,
+                        span,
+                        JOIN_LITERAL_MESSAGE,
+                        ProposedFix {
+                            title: "Replace the join() call with its string literal".to_owned(),
+                            applicability: FixApplicability::Safe,
+                            edits: vec![ProposedEdit {
+                                span: call.source_span,
+                                replacement: literal.text.to_owned(),
+                            }],
+                        },
+                    ),
+                    None => report.report(&JOIN_OF_STRING_LITERAL, span, JOIN_LITERAL_MESSAGE),
+                }
             }
         }
     }

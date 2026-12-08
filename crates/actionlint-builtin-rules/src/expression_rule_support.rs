@@ -10,6 +10,23 @@ pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: S
         .unwrap_or(expression.delimited_span)
 }
 
+pub(crate) struct VerbatimExpressionText<'expression> {
+    pub(crate) source_span: Span,
+    pub(crate) text: &'expression str,
+}
+
+pub(crate) fn verbatim_expression_text(
+    expression: &EmbeddedExpression,
+    span_in_expression: Span,
+) -> Option<VerbatimExpressionText<'_>> {
+    let source_span = expression.source_span_of(span_in_expression)?;
+    let text = expression
+        .text
+        .get(span_in_expression.start().to_usize()..span_in_expression.end().to_usize())?;
+    let copied_verbatim = usize::try_from(source_span.len()).ok() == Some(text.len());
+    copied_verbatim.then_some(VerbatimExpressionText { source_span, text })
+}
+
 pub(crate) fn analyzed_problems<'occurrence>(
     occurrence: &'occurrence ExpressionOccurrence<'_>,
 ) -> &'occurrence [ExpressionProblem] {

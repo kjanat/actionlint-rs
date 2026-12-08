@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Diagnostic, Location, Severity};
+use actionlint_diagnostic::{Diagnostic, Fix, FixApplicability, Location, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::LineColumn;
@@ -41,6 +41,26 @@ pub struct JsonLocation {
     pub end: Option<JsonPosition>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JsonFixApplicability {
+    Safe,
+    NeedsReview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct JsonTextEdit {
+    pub location: JsonLocation,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct JsonFix {
+    pub title: String,
+    pub applicability: JsonFixApplicability,
+    pub edits: Vec<JsonTextEdit>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JsonDiagnostic {
     pub rule: String,
@@ -49,12 +69,14 @@ pub struct JsonDiagnostic {
     pub message: String,
     pub location: JsonLocation,
     pub reported_through: Vec<JsonLocation>,
+    pub fixes: Vec<JsonFix>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum JsonRuleDefect {
     UndeclaredCode { rule: String, code: String },
+    InvalidFix { rule: String, defect: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,7 +95,7 @@ fn json_position(position: LineColumn) -> JsonPosition {
     }
 }
 
-fn json_location(project: &Project, location: Location) -> JsonLocation {
+pub(crate) fn json_location(project: &Project, location: Location) -> JsonLocation {
     let located = locate(project, location);
     JsonLocation {
         file: located.source.map(|source| source.name().to_owned()),
@@ -94,7 +116,25 @@ fn json_severity(severity: Severity) -> JsonSeverity {
     }
 }
 
-fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> JsonDiagnostic {
+fn json_fix(project: &Project, fix: &Fix) -> JsonFix {
+    JsonFix {
+        title: fix.title().to_owned(),
+        applicability: match fix.applicability() {
+            FixApplicability::Safe => JsonFixApplicability::Safe,
+            FixApplicability::NeedsReview => JsonFixApplicability::NeedsReview,
+        },
+        edits: fix
+            .edits()
+            .iter()
+            .map(|edit| JsonTextEdit {
+                location: json_location(project, edit.location),
+                replacement: edit.replacement.clone(),
+            })
+            .collect(),
+    }
+}
+
+pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> JsonDiagnostic {
     JsonDiagnostic {
         rule: diagnostic.rule().to_string(),
         code: diagnostic.code().to_string(),
@@ -106,14 +146,23 @@ fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> JsonDiagnostic
             .iter()
             .map(|location| json_location(project, *location))
             .collect(),
+        fixes: diagnostic
+            .fixes()
+            .iter()
+            .map(|fix| json_fix(project, fix))
+            .collect(),
     }
 }
 
-fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
+pub(crate) fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
     match defect {
         RuleDefect::UndeclaredCode { rule, code } => JsonRuleDefect::UndeclaredCode {
             rule: rule.to_string(),
             code: (*code).to_owned(),
+        },
+        RuleDefect::InvalidFix { rule, defect } => JsonRuleDefect::InvalidFix {
+            rule: rule.to_string(),
+            defect: defect.to_string(),
         },
     }
 }

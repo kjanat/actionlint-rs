@@ -1,0 +1,967 @@
+use std::time::Duration;
+
+use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
+use actionlint_source_text::{SourceText, Span};
+
+use crate::configuration_file_location::ConfigurationFormat;
+use crate::configuration_problems::{
+    ConfigurationProblem, ConfigurationProblemKind, ExpectedValue, SettingPath,
+    UnsupportedSettingReason,
+};
+use crate::configuration_tree::{
+    ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, parse_configuration_tree,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spanned<T> {
+    pub value: T,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RuleLevel {
+    Default,
+    Off,
+    On,
+    Information,
+    Warning,
+    Error,
+}
+
+pub const RULE_LEVEL_NAMES: &[&str] = &["default", "off", "on", "info", "warn", "error"];
+
+impl RuleLevel {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "default" => Some(Self::Default),
+            "off" => Some(Self::Off),
+            "on" => Some(Self::On),
+            "info" => Some(Self::Information),
+            "warn" => Some(Self::Warning),
+            "error" => Some(Self::Error),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Information => "info",
+            Self::Warning => "warn",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RulePreset {
+    Recommended,
+    EveryRule,
+    NoRule,
+}
+
+pub const RULE_PRESET_NAMES: &[&str] = &["recommended", "all", "none"];
+
+impl RulePreset {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "recommended" => Some(Self::Recommended),
+            "all" => Some(Self::EveryRule),
+            "none" => Some(Self::NoRule),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Recommended => "recommended",
+            Self::EveryRule => "all",
+            Self::NoRule => "none",
+        }
+    }
+}
+
+// The report modes follow the forbidden-suppression table in upstream/actionlint docs/config.md:551.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ForbiddenSuppressionReport {
+    SuppressionAndFinding,
+    SuppressionWithoutFinding,
+    FindingWithoutSuppression,
+}
+
+pub const FORBIDDEN_SUPPRESSION_REPORT_NAMES: &[&str] = &["all", "suppression", "violation"];
+
+impl ForbiddenSuppressionReport {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "all" => Some(Self::SuppressionAndFinding),
+            "suppression" => Some(Self::SuppressionWithoutFinding),
+            "violation" => Some(Self::FindingWithoutSuppression),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForbiddenSuppressionOptions {
+    pub rules: Option<Vec<Spanned<String>>>,
+    pub report: ForbiddenSuppressionReport,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleSettingDeclaration {
+    pub path: SettingPath,
+    pub rule: Spanned<String>,
+    pub level: Spanned<RuleLevel>,
+    pub forbidden_suppression_options: Option<ForbiddenSuppressionOptions>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgnoreDeclaration {
+    pub path: SettingPath,
+    pub declared_at: Span,
+    pub rule: Spanned<String>,
+    pub file: Option<Spanned<String>>,
+    pub job: Option<String>,
+    pub step: Option<String>,
+    pub uses: Option<String>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalPluginDeclaration {
+    pub name: Spanned<String>,
+    pub component: Spanned<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FileSelection {
+    pub includes: Option<Vec<Spanned<String>>>,
+    pub excludes: Vec<Spanned<String>>,
+    included_patterns: Option<Vec<FilterPattern>>,
+    excluded_patterns: Vec<FilterPattern>,
+}
+
+impl FileSelection {
+    pub fn selects_every_file(&self) -> bool {
+        self.included_patterns.is_none() && self.excluded_patterns.is_empty()
+    }
+
+    // Exclusions win regardless of order and an omitted include list selects every file, following upstream/actionlint docs/config.md:229.
+    pub fn selects(&self, repository_path: &str) -> bool {
+        let included = self.included_patterns.as_ref().is_none_or(|patterns| {
+            patterns
+                .iter()
+                .any(|pattern| pattern.matches(repository_path))
+        });
+        included
+            && !self
+                .excluded_patterns
+                .iter()
+                .any(|pattern| pattern.matches(repository_path))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NetworkSettings {
+    pub offline: Option<Spanned<bool>>,
+    pub cache_directory: Option<Spanned<String>>,
+    pub refetch_named_references_after: Option<Spanned<Duration>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigurationFile {
+    pub format: ConfigurationFormat,
+    pub rule_preset: Option<Spanned<RulePreset>>,
+    pub rule_settings: Vec<RuleSettingDeclaration>,
+    pub disabled_rules: Vec<Spanned<String>>,
+    pub ignores: Vec<IgnoreDeclaration>,
+    pub plugins: Vec<LocalPluginDeclaration>,
+    pub file_selection: FileSelection,
+    pub network: NetworkSettings,
+}
+
+impl ConfigurationFile {
+    pub fn empty(format: ConfigurationFormat) -> Self {
+        Self {
+            format,
+            rule_preset: None,
+            rule_settings: Vec::new(),
+            disabled_rules: Vec::new(),
+            ignores: Vec::new(),
+            plugins: Vec::new(),
+            file_selection: FileSelection::default(),
+            network: NetworkSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedConfigurationFile {
+    pub configuration: ConfigurationFile,
+    pub problems: Vec<ConfigurationProblem>,
+}
+
+// These keys belong to the configuration format of upstream/actionlint internal/input/configuration/config.go:312 and its legacy keys at migration.go:16.
+const SUPPORTED_ELSEWHERE_ROOT_KEYS: &[&str] = &[
+    "extends",
+    "output",
+    "repository",
+    "overrides",
+    "tools",
+    "local-actions",
+    "policy",
+    "self-hosted-runner",
+    "config-variables",
+    "config-secrets",
+    "assume-default-permissions",
+    "paths",
+];
+
+const RULE_GROUPS: &[&str] = &[
+    "correctness",
+    "suspicious",
+    "security",
+    "conventions",
+    "style",
+    "policy",
+    "external",
+    "plugins",
+    "nursery",
+];
+
+const UNSUPPORTED_LINT_KEYS: &[&str] = &[
+    "enabled",
+    "experimental",
+    "lifecycle",
+    "dependencies",
+    "message-ignores",
+];
+
+const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
+
+pub fn parse_configuration_file(
+    source: &SourceText,
+    format: ConfigurationFormat,
+) -> ParsedConfigurationFile {
+    let tree = parse_configuration_tree(source, format);
+    let mut decoder = Decoder {
+        problems: tree.problems,
+    };
+    let mut configuration = ConfigurationFile::empty(format);
+    if let Some(root) = &tree.root {
+        decoder.decode_root(root, &mut configuration);
+    }
+    ParsedConfigurationFile {
+        configuration,
+        problems: decoder.problems,
+    }
+}
+
+struct Decoder {
+    problems: Vec<ConfigurationProblem>,
+}
+
+fn is_empty_value(value: &ConfigurationNodeValue) -> bool {
+    match value {
+        ConfigurationNodeValue::Null => true,
+        ConfigurationNodeValue::Sequence(items) => items.is_empty(),
+        ConfigurationNodeValue::Mapping(entries) => entries.is_empty(),
+        ConfigurationNodeValue::Boolean(_)
+        | ConfigurationNodeValue::Number(_)
+        | ConfigurationNodeValue::Text(_)
+        | ConfigurationNodeValue::DateTime(_) => false,
+    }
+}
+
+impl Decoder {
+    fn report(&mut self, span: Span, kind: ConfigurationProblemKind) {
+        self.problems.push(ConfigurationProblem { span, kind });
+    }
+
+    fn unexpected(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        expected: ExpectedValue,
+    ) {
+        self.report(
+            node.span,
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: path.clone(),
+                expected,
+                found: node.value.kind_name(),
+            },
+        );
+    }
+
+    fn unsupported(&mut self, entry: &ConfigurationMappingEntry, path: &SettingPath) {
+        self.unsupported_because(entry, path, UnsupportedSettingReason::NotImplemented);
+    }
+
+    fn unsupported_because(
+        &mut self,
+        entry: &ConfigurationMappingEntry,
+        path: &SettingPath,
+        reason: UnsupportedSettingReason,
+    ) {
+        if is_empty_value(&entry.value.value) {
+            return;
+        }
+        self.report(
+            entry.key_span,
+            ConfigurationProblemKind::UnsupportedSetting {
+                path: path.clone(),
+                reason,
+            },
+        );
+    }
+
+    fn unknown(&mut self, entry: &ConfigurationMappingEntry, path: &SettingPath) {
+        self.report(
+            entry.key_span,
+            ConfigurationProblemKind::UnknownKey { path: path.clone() },
+        );
+    }
+
+    fn mapping<'node>(
+        &mut self,
+        node: &'node ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<&'node [ConfigurationMappingEntry]> {
+        match &node.value {
+            ConfigurationNodeValue::Mapping(entries) => Some(entries),
+            ConfigurationNodeValue::Null => None,
+            _ => {
+                self.unexpected(node, path, ExpectedValue::Mapping);
+                None
+            }
+        }
+    }
+
+    fn list<'node>(
+        &mut self,
+        node: &'node ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<&'node [ConfigurationNode]> {
+        match &node.value {
+            ConfigurationNodeValue::Sequence(items) => Some(items),
+            ConfigurationNodeValue::Null => None,
+            _ => {
+                self.unexpected(node, path, ExpectedValue::List);
+                None
+            }
+        }
+    }
+
+    fn text(&mut self, node: &ConfigurationNode, path: &SettingPath) -> Option<Spanned<String>> {
+        match &node.value {
+            ConfigurationNodeValue::Text(text) if text.is_empty() => {
+                self.report(
+                    node.span,
+                    ConfigurationProblemKind::EmptyText { path: path.clone() },
+                );
+                None
+            }
+            ConfigurationNodeValue::Text(text) => Some(Spanned {
+                value: text.clone(),
+                span: node.span,
+            }),
+            _ => {
+                self.unexpected(node, path, ExpectedValue::Text);
+                None
+            }
+        }
+    }
+
+    fn text_list(&mut self, node: &ConfigurationNode, path: &SettingPath) -> Vec<Spanned<String>> {
+        self.list(node, path)
+            .map(|items| {
+                items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| self.text(item, &path.index(index)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn choice<T>(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        choices: &'static [&'static str],
+        parse: impl Fn(&str) -> Option<T>,
+    ) -> Option<Spanned<T>> {
+        let text = self.text(node, path)?;
+        match parse(&text.value) {
+            Some(value) => Some(Spanned {
+                value,
+                span: text.span,
+            }),
+            None => {
+                self.report(
+                    text.span,
+                    ConfigurationProblemKind::UnknownChoice {
+                        path: path.clone(),
+                        value: text.value,
+                        choices,
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    fn decode_root(&mut self, root: &ConfigurationNode, configuration: &mut ConfigurationFile) {
+        let ConfigurationNodeValue::Mapping(entries) = &root.value else {
+            self.unexpected(root, &SettingPath::root(), ExpectedValue::Mapping);
+            return;
+        };
+        for entry in entries {
+            let path = SettingPath::root().key(&entry.key);
+            match entry.key.as_str() {
+                "$schema" => {}
+                "plugins" => configuration.plugins = self.decode_plugins(&entry.value, &path),
+                "files" => configuration.file_selection = self.decode_files(&entry.value, &path),
+                "lint" => self.decode_lint(&entry.value, &path, configuration),
+                "ignores" => configuration.ignores = self.decode_ignores(&entry.value, &path),
+                "network" => configuration.network = self.decode_network(&entry.value, &path),
+                key if SUPPORTED_ELSEWHERE_ROOT_KEYS.contains(&key) => {
+                    self.unsupported(entry, &path);
+                }
+                _ => self.unknown(entry, &path),
+            }
+        }
+    }
+
+    fn decode_plugins(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Vec<LocalPluginDeclaration> {
+        let Some(items) = self.list(node, path) else {
+            return Vec::new();
+        };
+        let mut plugins = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let path = path.index(index);
+            let entries = match &item.value {
+                ConfigurationNodeValue::Text(_) => {
+                    self.report(
+                        item.span,
+                        ConfigurationProblemKind::UnsupportedSetting {
+                            path,
+                            reason: UnsupportedSettingReason::RegistryPluginsNotImplemented,
+                        },
+                    );
+                    continue;
+                }
+                ConfigurationNodeValue::Mapping(entries) => entries,
+                _ => {
+                    self.unexpected(item, &path, ExpectedValue::TextOrMapping);
+                    continue;
+                }
+            };
+            let mut name = None;
+            let mut component = None;
+            let mut registry_entry = false;
+            for entry in entries {
+                let entry_path = path.key(&entry.key);
+                match entry.key.as_str() {
+                    "name" => name = self.text(&entry.value, &entry_path),
+                    "component" => component = self.text(&entry.value, &entry_path),
+                    "version" | "registry" | "sha256" | "source" => registry_entry = true,
+                    _ => self.unknown(entry, &entry_path),
+                }
+            }
+            if registry_entry {
+                self.report(
+                    item.span,
+                    ConfigurationProblemKind::UnsupportedSetting {
+                        path,
+                        reason: UnsupportedSettingReason::RegistryPluginsNotImplemented,
+                    },
+                );
+                continue;
+            }
+            match (name, component) {
+                (Some(name), Some(component)) => {
+                    plugins.push(LocalPluginDeclaration { name, component });
+                }
+                (None, _) => self.report(
+                    item.span,
+                    ConfigurationProblemKind::MissingRequiredKey { path, key: "name" },
+                ),
+                (Some(_), None) => self.report(
+                    item.span,
+                    ConfigurationProblemKind::MissingRequiredKey {
+                        path,
+                        key: "component",
+                    },
+                ),
+            }
+        }
+        plugins
+    }
+
+    fn file_patterns(
+        &mut self,
+        patterns: &[Spanned<String>],
+        path: &SettingPath,
+    ) -> Vec<(bool, FilterPattern)> {
+        patterns
+            .iter()
+            .enumerate()
+            .filter_map(|(index, pattern)| {
+                let (negated, text) = match pattern.value.strip_prefix('!') {
+                    Some(rest) => (true, rest),
+                    None => (false, pattern.value.as_str()),
+                };
+                match parse_filter_pattern(text, FilterPatternKind::RepositoryFilePath) {
+                    Ok(parsed) => Some((negated, parsed)),
+                    Err(problems) => {
+                        self.report(
+                            pattern.span,
+                            ConfigurationProblemKind::InvalidFilePattern {
+                                path: path.index(index),
+                                pattern: pattern.value.clone(),
+                                problems,
+                            },
+                        );
+                        None
+                    }
+                }
+            })
+            .collect()
+    }
+
+    fn decode_files(&mut self, node: &ConfigurationNode, path: &SettingPath) -> FileSelection {
+        let mut selection = FileSelection::default();
+        let Some(entries) = self.mapping(node, path) else {
+            return selection;
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "includes" => {
+                    if entry.value.value != ConfigurationNodeValue::Null {
+                        let includes = self.text_list(&entry.value, &entry_path);
+                        let patterns = self.file_patterns(&includes, &entry_path);
+                        let mut included = Vec::new();
+                        for (negated, pattern) in patterns {
+                            if negated {
+                                selection.excluded_patterns.push(pattern);
+                            } else {
+                                included.push(pattern);
+                            }
+                        }
+                        selection.included_patterns = Some(included);
+                        selection.includes = Some(includes);
+                    }
+                }
+                "excludes" => {
+                    let excludes = self.text_list(&entry.value, &entry_path);
+                    let patterns = self.file_patterns(&excludes, &entry_path);
+                    selection
+                        .excluded_patterns
+                        .extend(patterns.into_iter().map(|(_, pattern)| pattern));
+                    selection.excludes = excludes;
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        selection
+    }
+
+    fn decode_lint(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        configuration: &mut ConfigurationFile,
+    ) {
+        let Some(entries) = self.mapping(node, path) else {
+            return;
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "rules" => self.decode_rules(&entry.value, &entry_path, configuration),
+                key if UNSUPPORTED_LINT_KEYS.contains(&key) => {
+                    self.unsupported(entry, &entry_path);
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+    }
+
+    fn decode_rules(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+        configuration: &mut ConfigurationFile,
+    ) {
+        let Some(entries) = self.mapping(node, path) else {
+            return;
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "preset" => {
+                    configuration.rule_preset = self.choice(
+                        &entry.value,
+                        &entry_path,
+                        RULE_PRESET_NAMES,
+                        RulePreset::parse,
+                    );
+                }
+                "disable" => {
+                    configuration
+                        .disabled_rules
+                        .extend(self.text_list(&entry.value, &entry_path));
+                }
+                group if RULE_GROUPS.contains(&group) => {
+                    self.decode_rule_group(entry, &entry_path, configuration);
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+    }
+
+    fn decode_rule_group(
+        &mut self,
+        group: &ConfigurationMappingEntry,
+        path: &SettingPath,
+        configuration: &mut ConfigurationFile,
+    ) {
+        let entries = match &group.value.value {
+            ConfigurationNodeValue::Mapping(entries) => entries,
+            ConfigurationNodeValue::Null => return,
+            ConfigurationNodeValue::Text(_) | ConfigurationNodeValue::Boolean(_) => {
+                self.unsupported_because(
+                    group,
+                    path,
+                    UnsupportedSettingReason::RuleGroupsNotImplemented,
+                );
+                return;
+            }
+            _ => {
+                self.unexpected(&group.value, path, ExpectedValue::Mapping);
+                return;
+            }
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "preset" | "level" => {
+                    self.unsupported_because(
+                        entry,
+                        &entry_path,
+                        UnsupportedSettingReason::RuleGroupsNotImplemented,
+                    );
+                }
+                _ => {
+                    if let Some(setting) = self.decode_rule_setting(entry, &entry_path) {
+                        configuration.rule_settings.push(setting);
+                    }
+                }
+            }
+        }
+    }
+
+    fn rule_level(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<Spanned<RuleLevel>> {
+        let level = match &node.value {
+            ConfigurationNodeValue::Null => RuleLevel::Default,
+            ConfigurationNodeValue::Boolean(true) => RuleLevel::On,
+            ConfigurationNodeValue::Boolean(false) => RuleLevel::Off,
+            ConfigurationNodeValue::Text(_) => {
+                return self.choice(node, path, RULE_LEVEL_NAMES, RuleLevel::parse);
+            }
+            _ => {
+                self.unexpected(node, path, ExpectedValue::RuleLevel);
+                return None;
+            }
+        };
+        Some(Spanned {
+            value: level,
+            span: node.span,
+        })
+    }
+
+    fn decode_rule_setting(
+        &mut self,
+        entry: &ConfigurationMappingEntry,
+        path: &SettingPath,
+    ) -> Option<RuleSettingDeclaration> {
+        let rule = Spanned {
+            value: entry.key.clone(),
+            span: entry.key_span,
+        };
+        let ConfigurationNodeValue::Mapping(fields) = &entry.value.value else {
+            let level = self.rule_level(&entry.value, path)?;
+            return Some(RuleSettingDeclaration {
+                path: path.clone(),
+                rule,
+                level,
+                forbidden_suppression_options: None,
+            });
+        };
+        let mut level = None;
+        let mut level_present = false;
+        let mut forbidden_suppression_options = None;
+        for field in fields {
+            let field_path = path.key(&field.key);
+            match field.key.as_str() {
+                "level" => {
+                    level_present = true;
+                    level = self.rule_level(&field.value, &field_path);
+                }
+                "options" if entry.key == FORBIDDEN_SUPPRESSION_RULE => {
+                    forbidden_suppression_options =
+                        self.decode_forbidden_suppression_options(&field.value, &field_path);
+                }
+                "options" => self.unsupported_because(
+                    field,
+                    &field_path,
+                    UnsupportedSettingReason::RuleOptionsNotImplemented,
+                ),
+                _ => self.unknown(field, &field_path),
+            }
+        }
+        if !level_present {
+            self.report(
+                entry.value.span,
+                ConfigurationProblemKind::MissingRequiredKey {
+                    path: path.clone(),
+                    key: "level",
+                },
+            );
+        }
+        Some(RuleSettingDeclaration {
+            path: path.clone(),
+            rule,
+            level: level?,
+            forbidden_suppression_options,
+        })
+    }
+
+    fn decode_forbidden_suppression_options(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<ForbiddenSuppressionOptions> {
+        let entries = self.mapping(node, path)?;
+        let mut options = ForbiddenSuppressionOptions {
+            rules: None,
+            report: ForbiddenSuppressionReport::SuppressionAndFinding,
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "rules" => {
+                    if entry.value.value != ConfigurationNodeValue::Null {
+                        options.rules = Some(self.text_list(&entry.value, &entry_path));
+                    }
+                }
+                "report" => {
+                    if let Some(report) = self.choice(
+                        &entry.value,
+                        &entry_path,
+                        FORBIDDEN_SUPPRESSION_REPORT_NAMES,
+                        ForbiddenSuppressionReport::parse,
+                    ) {
+                        options.report = report.value;
+                    }
+                }
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        Some(options)
+    }
+
+    fn decode_ignores(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Vec<IgnoreDeclaration> {
+        let Some(items) = self.list(node, path) else {
+            return Vec::new();
+        };
+        let mut ignores = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let item_path = path.index(index);
+            let Some(entries) = self.mapping(item, &item_path) else {
+                continue;
+            };
+            let mut rule = None;
+            let mut file = None;
+            let mut job = None;
+            let mut step = None;
+            let mut uses = None;
+            let mut reason = None;
+            for entry in entries {
+                let entry_path = item_path.key(&entry.key);
+                match entry.key.as_str() {
+                    "rule" => rule = self.text(&entry.value, &entry_path),
+                    "file" => file = self.text(&entry.value, &entry_path),
+                    "job" => job = self.text(&entry.value, &entry_path).map(|text| text.value),
+                    "step" => step = self.text(&entry.value, &entry_path).map(|text| text.value),
+                    "uses" => uses = self.text(&entry.value, &entry_path).map(|text| text.value),
+                    "reason" => {
+                        reason = self.text(&entry.value, &entry_path).map(|text| text.value)
+                    }
+                    _ => self.unknown(entry, &entry_path),
+                }
+            }
+            let Some(rule) = rule else {
+                self.report(
+                    item.span,
+                    ConfigurationProblemKind::MissingRequiredKey {
+                        path: item_path,
+                        key: "rule",
+                    },
+                );
+                continue;
+            };
+            if file.is_none() && job.is_none() && step.is_none() && uses.is_none() {
+                self.report(
+                    item.span,
+                    ConfigurationProblemKind::IgnoreWithoutLocationSelector { path: item_path },
+                );
+                continue;
+            }
+            if let Some(pattern) = &file
+                && let Err(problems) =
+                    parse_filter_pattern(&pattern.value, FilterPatternKind::RepositoryFilePath)
+            {
+                self.report(
+                    pattern.span,
+                    ConfigurationProblemKind::InvalidFilePattern {
+                        path: item_path.key("file"),
+                        pattern: pattern.value.clone(),
+                        problems,
+                    },
+                );
+                continue;
+            }
+            ignores.push(IgnoreDeclaration {
+                path: item_path,
+                declared_at: item.span,
+                rule,
+                file,
+                job,
+                step,
+                uses,
+                reason,
+            });
+        }
+        ignores
+    }
+
+    fn decode_network(&mut self, node: &ConfigurationNode, path: &SettingPath) -> NetworkSettings {
+        let mut network = NetworkSettings::default();
+        let Some(entries) = self.mapping(node, path) else {
+            return network;
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "offline" => match entry.value.value {
+                    ConfigurationNodeValue::Boolean(offline) => {
+                        network.offline = Some(Spanned {
+                            value: offline,
+                            span: entry.value.span,
+                        });
+                    }
+                    ConfigurationNodeValue::Null => {}
+                    _ => self.unexpected(&entry.value, &entry_path, ExpectedValue::Boolean),
+                },
+                "cache-directory" => {
+                    network.cache_directory = self.text(&entry.value, &entry_path);
+                }
+                "refetch-named-references-after" => {
+                    if let Some(text) = self.text(&entry.value, &entry_path) {
+                        match parse_duration(&text.value) {
+                            Some(duration) => {
+                                network.refetch_named_references_after = Some(Spanned {
+                                    value: duration,
+                                    span: text.span,
+                                });
+                            }
+                            None => self.report(
+                                text.span,
+                                ConfigurationProblemKind::InvalidDuration {
+                                    path: entry_path,
+                                    text: text.value,
+                                },
+                            ),
+                        }
+                    }
+                }
+                "metadata-mirrors" => self.unsupported(entry, &entry_path),
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        network
+    }
+}
+
+const SECONDS_PER_MINUTE: u64 = 60;
+const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
+const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
+
+pub fn parse_duration(text: &str) -> Option<Duration> {
+    if text.is_empty() {
+        return None;
+    }
+    let mut seconds: u64 = 0;
+    let mut digits = String::new();
+    for character in text.chars() {
+        if character.is_ascii_digit() {
+            digits.push(character);
+            continue;
+        }
+        let unit = match character {
+            'd' => SECONDS_PER_DAY,
+            'h' => SECONDS_PER_HOUR,
+            'm' => SECONDS_PER_MINUTE,
+            's' => 1,
+            _ => return None,
+        };
+        let amount: u64 = digits.parse().ok()?;
+        seconds = seconds.checked_add(amount.checked_mul(unit)?)?;
+        digits.clear();
+    }
+    if !digits.is_empty() {
+        return None;
+    }
+    Some(Duration::from_secs(seconds))
+}
+
+pub fn duration_text(duration: Duration) -> String {
+    let mut remaining = duration.as_secs();
+    if remaining == 0 {
+        return "0s".to_owned();
+    }
+    let mut text = String::new();
+    for (unit, suffix) in [
+        (SECONDS_PER_DAY, 'd'),
+        (SECONDS_PER_HOUR, 'h'),
+        (SECONDS_PER_MINUTE, 'm'),
+        (1, 's'),
+    ] {
+        let amount = remaining / unit;
+        if amount > 0 {
+            text.push_str(&amount.to_string());
+            text.push(suffix);
+            remaining %= unit;
+        }
+    }
+    text
+}

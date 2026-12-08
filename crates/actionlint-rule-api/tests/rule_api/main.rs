@@ -1,9 +1,9 @@
-use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
+use actionlint_diagnostic::{DiagnosticCode, FixApplicability, InvalidFix, RuleId, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
 use actionlint_rule_api::{
     DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
-    NothingPrecedes, Reporter, Rule, RuleCode, RuleContext, RuleDeclaration, RuleDefect,
-    RuleMetadata, RuleSet, ScopeOwner,
+    NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS, ScopeOwner, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
@@ -181,4 +181,109 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
             code: DiagnosticCode::new("only-code").unwrap(),
         }
     );
+}
+
+struct ReportsWithFixes;
+
+impl Rule for ReportsWithFixes {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reports-with-fixes",
+        description: "test rule",
+        codes: &[&FIRST],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let span = subject.source().full_span();
+        report.report_with_fix(
+            &FIRST,
+            span,
+            "fixable",
+            ProposedFix {
+                title: "Replace".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: "[]\n".to_owned(),
+                }],
+            },
+        );
+        report.report_with_fix(
+            &FIRST,
+            span,
+            "invalid fix",
+            ProposedFix {
+                title: "Nothing".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: Vec::new(),
+            },
+        );
+        report.report_with_fix(
+            &UNDECLARED,
+            span,
+            "undeclared",
+            ProposedFix {
+                title: "Replace".to_owned(),
+                applicability: FixApplicability::NeedsReview,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: String::new(),
+                }],
+            },
+        );
+    }
+}
+
+#[test]
+fn reported_fixes_attach_to_their_diagnostic_and_invalid_fixes_are_rule_defects() {
+    let mut builder = ProjectBuilder::new();
+    let document = builder
+        .add_document(
+            "workflow.yml",
+            "{}\n",
+            DocumentKind::Workflow,
+            DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new().with_rule(ReportsWithFixes).unwrap();
+    let run = rules.run(&SemanticFacts::new(&project));
+    assert_eq!(run.diagnostics.len(), 1);
+    let fix = &run.diagnostics[0].fixes()[0];
+    assert_eq!(fix.title(), "Replace");
+    assert_eq!(fix.edits()[0].location.source, document.source());
+    assert_eq!(fix.edits()[0].replacement, "[]\n");
+    assert_eq!(
+        run.defects,
+        [
+            RuleDefect::InvalidFix {
+                rule: RuleId::new("reports-with-fixes").unwrap(),
+                defect: InvalidFix::NoEdits,
+            },
+            RuleDefect::UndeclaredCode {
+                rule: RuleId::new("reports-with-fixes").unwrap(),
+                code: "undeclared-code",
+            },
+        ]
+    );
+}
+
+#[test]
+fn every_subject_names_where_it_occurs() {
+    assert_eq!(SUBJECTS.len(), 32);
+    for subject in SUBJECTS {
+        assert!(!subject.occurs_in.is_empty(), "{}", subject.name);
+        assert_eq!(subject_description(subject.name), Some(subject));
+    }
+    assert_eq!(
+        subject_description("RunScript").map(|subject| subject.occurs_in),
+        Some("the script of each run: step of a job and of a composite action")
+    );
+    assert_eq!(subject_description("Unknown"), None);
 }

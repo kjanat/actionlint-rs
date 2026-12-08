@@ -73,8 +73,10 @@ mod yaml_syntax_problem_wording;
 mod yaml_syntax_problem_wording_tests;
 
 use actionlint_diagnostic::{InvalidIdentifier, RuleId};
+use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, Rule, RuleSet};
 use actionlint_suppression_policy::{RuleEnablement, RuleState};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{ActionBrandingCheck, UNKNOWN_BRANDING_ICON};
 pub use crate::action_identifiers::{
@@ -206,6 +208,14 @@ pub use crate::workflow_dispatch_input::{
     DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
 };
 pub use crate::workflow_entry_job::{NO_JOB_WITHOUT_NEEDS, WorkflowEntryJob};
+
+pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> String {
+    glob::filter_problem_description(problem)
+}
+
+pub fn yaml_syntax_problem_message(kind: &YamlSyntaxProblemKind) -> String {
+    yaml_syntax_problem_wording::yaml_syntax_problem_wording(kind).1
+}
 
 pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
     RuleSet::new()

@@ -260,6 +260,11 @@ impl Diagnostic {
         self
     }
 
+    pub fn with_severity(mut self, severity: Severity) -> Self {
+        self.severity = severity;
+        self
+    }
+
     pub fn rule(&self) -> &RuleId {
         &self.rule
     }
@@ -439,6 +444,9 @@ mod tests {
         assert_eq!(diagnostic.origin(), location(2, 10, 14));
         assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
         assert_eq!(diagnostic.fixes(), [fix]);
+        let lowered = diagnostic.with_severity(Severity::Information);
+        assert_eq!(lowered.severity(), Severity::Information);
+        assert_eq!(lowered.message(), "input id starts with a digit");
     }
 
     #[test]

@@ -27,6 +27,8 @@ impl Subject for ShellSelection {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ShellSelection";
+    const OCCURS_IN: &'static str =
+        "shell: of each run: step, and defaults.run.shell of a workflow and of a job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

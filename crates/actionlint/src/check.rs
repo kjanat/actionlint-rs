@@ -3,6 +3,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use actionlint_analysis_engine::{AnalysisReport, analyze, sort_diagnostics};
+
+use crate::configured_check::ConfigurationLoadError;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{Completeness, InvalidIdentifier, Severity};
 use actionlint_host_interfaces::{
@@ -14,15 +16,19 @@ use actionlint_plugin_host::{
     PluginLoadError, run_plugins,
 };
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError, resolve_plugin};
-use actionlint_project_discovery::{DiscoveryError, discover_directory, discover_files};
+use actionlint_project_discovery::{
+    DiscoveredProject, DiscoveryError, discover_directory, discover_files,
+};
 use actionlint_project_model::Project;
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
     RemoteFileCachePolicy, ResolutionError, resolve_references,
 };
 use actionlint_report_rendering::ProjectAnalysis;
-use actionlint_rule_api::InvalidRuleDeclaration;
-use actionlint_suppression_policy::{SuppressionPolicy, apply_policy};
+use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
+use actionlint_suppression_policy::{
+    SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
@@ -49,6 +55,8 @@ pub enum CheckError {
     PluginRuntime(PluginHostError),
     PluginResolution(PluginResolutionError),
     PluginLoad(PluginLoadError),
+    Configuration(ConfigurationLoadError),
+    NoCacheDirectory,
 }
 
 impl fmt::Display for CheckError {
@@ -65,6 +73,10 @@ impl fmt::Display for CheckError {
             Self::PluginRuntime(error) => error.fmt(formatter),
             Self::PluginResolution(error) => error.fmt(formatter),
             Self::PluginLoad(error) => error.fmt(formatter),
+            Self::Configuration(error) => error.fmt(formatter),
+            Self::NoCacheDirectory => formatter.write_str(
+                "the platform has no cache directory; pass --cache-directory or set network.cache-directory",
+            ),
         }
     }
 }
@@ -81,6 +93,21 @@ pub fn github_remote_files(
     cache_directory: &Path,
     read_environment_variable: impl Fn(&str) -> Option<String>,
 ) -> GitHubRemoteFiles {
+    github_remote_files_with_policy(
+        RemoteFileCachePolicy {
+            network_access,
+            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
+        },
+        cache_directory,
+        read_environment_variable,
+    )
+}
+
+pub fn github_remote_files_with_policy(
+    policy: RemoteFileCachePolicy,
+    cache_directory: &Path,
+    read_environment_variable: impl Fn(&str) -> Option<String>,
+) -> GitHubRemoteFiles {
     CachedRemoteRepositoryFiles::new(
         GitHubRawFiles::new(
             NativeHttpClient::new(),
@@ -88,10 +115,7 @@ pub fn github_remote_files(
         ),
         SystemClock,
         cache_directory,
-        RemoteFileCachePolicy {
-            network_access,
-            named_reference_freshness: DEFAULT_NAMED_REFERENCE_FRESHNESS,
-        },
+        policy,
     )
 }
 
@@ -106,6 +130,20 @@ impl CheckPlugins {
             host: None,
             loaded: Vec::new(),
         }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.loaded
+            .iter()
+            .map(|plugin| plugin.name().to_string())
+            .collect()
+    }
+
+    pub fn declarations(&self) -> Vec<RuleDeclaration> {
+        self.loaded
+            .iter()
+            .flat_map(LoadedPlugin::declarations)
+            .collect()
     }
 }
 
@@ -161,7 +199,7 @@ pub fn check_paths_with_plugins(
 ) -> Result<Vec<CheckedProject>, CheckError> {
     let rules = builtin_rule_set().map_err(CheckError::InvalidBuiltinRules)?;
     let mut declarations = rules.declarations();
-    declarations.extend(plugins.loaded.iter().flat_map(LoadedPlugin::declarations));
+    declarations.extend(plugins.declarations());
     let policy = SuppressionPolicy {
         enablement: builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?,
         ..SuppressionPolicy::default()
@@ -194,39 +232,84 @@ pub fn check_paths_with_plugins(
     discovered
         .into_iter()
         .map(|project| {
-            let project =
-                resolve_references(project, file_system, remote).map_err(CheckError::Resolution)?;
-            let mut analysis = analyze(&project, &rules);
-            let mut plugin_failures = Vec::new();
-            if let Some(host) = &plugins.host {
-                let plugin_run = run_plugins(host, &plugins.loaded, &project);
-                analysis.diagnostics.extend(plugin_run.diagnostics);
-                sort_diagnostics(&mut analysis.diagnostics);
-                analysis.completeness = plugin_run
-                    .failures
-                    .iter()
-                    .map(|failure| Completeness::incomplete(failure.to_string()))
-                    .fold(
-                        std::mem::take(&mut analysis.completeness),
-                        Completeness::combined_with,
-                    );
-                plugin_failures = plugin_run.failures;
-            }
-            let outcome = apply_policy(
-                &project,
-                &declarations,
-                std::mem::take(&mut analysis.diagnostics),
-                &policy,
-            )
-            .map_err(CheckError::InvalidPolicyIdentifier)?;
-            analysis.diagnostics = outcome.diagnostics;
-            Ok(CheckedProject {
+            analyze_discovered_project(
                 project,
-                analysis,
-                plugin_failures,
-            })
+                file_system,
+                remote,
+                AnalysisSettings {
+                    rules: &rules,
+                    declarations: &declarations,
+                    policy: &policy,
+                    plugins,
+                    configuration_completeness: Completeness::complete(),
+                },
+            )
         })
         .collect()
+}
+
+pub(crate) struct AnalysisSettings<'settings> {
+    pub(crate) rules: &'settings RuleSet,
+    pub(crate) declarations: &'settings [RuleDeclaration],
+    pub(crate) policy: &'settings SuppressionPolicy,
+    pub(crate) plugins: &'settings CheckPlugins,
+    pub(crate) configuration_completeness: Completeness,
+}
+
+pub(crate) fn analyze_discovered_project(
+    project: DiscoveredProject,
+    file_system: &dyn FileSystem,
+    remote: &dyn RemoteRepositoryFiles,
+    settings: AnalysisSettings<'_>,
+) -> Result<CheckedProject, CheckError> {
+    let AnalysisSettings {
+        rules,
+        declarations,
+        policy,
+        plugins,
+        configuration_completeness,
+    } = settings;
+    let project =
+        resolve_references(project, file_system, remote).map_err(CheckError::Resolution)?;
+    let mut analysis = analyze(&project, rules);
+    let mut plugin_failures = Vec::new();
+    if let Some(host) = &plugins.host {
+        let plugin_run = run_plugins(host, &plugins.loaded, &project);
+        analysis.diagnostics.extend(plugin_run.diagnostics);
+        sort_diagnostics(&mut analysis.diagnostics);
+        analysis.completeness = plugin_run
+            .failures
+            .iter()
+            .map(|failure| Completeness::incomplete(failure.to_string()))
+            .fold(
+                std::mem::take(&mut analysis.completeness),
+                Completeness::combined_with,
+            );
+        plugin_failures = plugin_run.failures;
+    }
+    analysis.completeness =
+        std::mem::take(&mut analysis.completeness).combined_with(configuration_completeness);
+    let policy = SuppressionPolicy {
+        unused_configured_ignores: if analysis.completeness.is_complete() {
+            UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores
+        } else {
+            UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete
+        },
+        ..policy.clone()
+    };
+    let outcome = apply_policy(
+        &project,
+        declarations,
+        std::mem::take(&mut analysis.diagnostics),
+        &policy,
+    )
+    .map_err(CheckError::InvalidPolicyIdentifier)?;
+    analysis.diagnostics = outcome.diagnostics;
+    Ok(CheckedProject {
+        project,
+        analysis,
+        plugin_failures,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

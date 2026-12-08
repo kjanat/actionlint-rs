@@ -1,0 +1,646 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn invoke_in(directory: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_actionlint"))
+        .current_dir(directory)
+        .args(args)
+        .env_remove("NO_COLOR")
+        .stdin(Stdio::null())
+        .output()
+        .expect("start native CLI")
+}
+
+fn text(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).unwrap()
+}
+
+fn scratch_directory(name: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    match fs::remove_dir_all(&directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+    fs::create_dir_all(&directory).unwrap();
+    let initialized = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&directory)
+        .status()
+        .unwrap();
+    assert!(initialized.success());
+    directory
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+const OFFLINE: [&str; 3] = ["--offline", "--cache-directory", "unused-cache"];
+
+fn offline_check_in(directory: &Path, extra: &[&str]) -> Output {
+    let mut arguments = vec!["check"];
+    arguments.extend(OFFLINE);
+    arguments.extend_from_slice(extra);
+    invoke_in(directory, &arguments)
+}
+
+const WORKFLOW_FINDINGS_ONELINE: &str = concat!(
+    "configured-repository/.github/workflows/ci.yml:7:22: warning: workflow command \"set-output\" is disabled on GitHub Actions; write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead [deprecated-commands/deprecated-workflow-command]\n",
+    "configured-repository/.github/workflows/ci.yml:8:15: error: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\" [vendor-lock-in/repository-url-in-uses]\n",
+    "configured-repository/.github/workflows/ci.yml:9:23: warning: startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument; to test the second argument for the prefix \"refs/tags/\", swap the arguments [swapped-startswith-endswith-arguments/literal-searched-for-computed-affix]\n",
+);
+
+const CONFIGURATION_WARNING_ONELINE: &str = "configured-repository/.github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n";
+
+#[test]
+fn check_reads_the_configuration_file_of_the_project_root() {
+    let output = offline_check_in(&fixtures(), &["-o", "oneline", "configured-repository"]);
+    assert_eq!(
+        text(&output.stdout),
+        format!("{WORKFLOW_FINDINGS_ONELINE}{CONFIGURATION_WARNING_ONELINE}")
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Checked 1 file: 1 error, 3 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn no_config_and_config_flags_choose_the_configuration_file() {
+    let output = offline_check_in(
+        &fixtures(),
+        &["--no-config", "-o", "oneline", "configured-repository"],
+    );
+    assert_eq!(
+        text(&output.stdout),
+        WORKFLOW_FINDINGS_ONELINE.replacen(
+            ": warning: workflow command",
+            ": error: workflow command",
+            1
+        )
+    );
+    let scratch = scratch_directory("cli-explicit-configuration");
+    let configuration = scratch.join("strict.yaml");
+    fs::write(
+        &configuration,
+        "lint:\n  rules:\n    preset: none\n    security:\n      vendor-lock-in: warn\n",
+    )
+    .unwrap();
+    let output = offline_check_in(
+        &fixtures(),
+        &[
+            "--config",
+            configuration.to_str().unwrap(),
+            "-o",
+            "oneline",
+            "configured-repository",
+        ],
+    );
+    assert_eq!(
+        text(&output.stdout),
+        "configured-repository/.github/workflows/ci.yml:8:15: warning: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\" [vendor-lock-in/repository-url-in-uses]\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let output = offline_check_in(
+        &fixtures(),
+        &["--config", "x.toml", "--no-config", "configured-repository"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        text(&output.stderr).contains("--no-config"),
+        "{}",
+        text(&output.stderr)
+    );
+    let output = offline_check_in(&fixtures(), &["--online", "configured-repository"]);
+    assert_eq!(output.status.code(), Some(2));
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[test]
+fn repeated_output_flags_write_each_report_to_its_destination() {
+    let scratch = scratch_directory("cli-report-targets");
+    let sarif = scratch.join("report.sarif");
+    let json = scratch.join("report.json");
+    let sarif_target = format!("sarif={}", sarif.display());
+    let json_target = format!("json={}", json.display());
+    let output = offline_check_in(
+        &fixtures(),
+        &[
+            "-o",
+            "oneline",
+            "-o",
+            &sarif_target,
+            "--output",
+            &json_target,
+            "configured-repository",
+        ],
+    );
+    assert_eq!(
+        text(&output.stdout),
+        format!("{WORKFLOW_FINDINGS_ONELINE}{CONFIGURATION_WARNING_ONELINE}")
+    );
+    let sarif_report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif).unwrap()).unwrap();
+    assert_eq!(sarif_report["version"], "2.1.0");
+    assert_eq!(
+        sarif_report["runs"][0]["tool"]["driver"]["version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(
+        sarif_report["runs"][0]["results"][1]["fixes"][0]["artifactChanges"][0]["replacements"][0]
+            ["insertedContent"]["text"],
+        "actions/checkout@v4"
+    );
+    let json_report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&json).unwrap()).unwrap();
+    assert_eq!(
+        json_report["diagnostics"][1]["fixes"][0]["applicability"],
+        "safe"
+    );
+    assert_eq!(
+        json_report["diagnostics"][2]["fixes"][0]["applicability"],
+        "needs-review"
+    );
+    let output = offline_check_in(&fixtures(), &["-o", &sarif_target, "configured-repository"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        format!(
+            "report {} already exists; choose another file or pass --force\n",
+            sarif.display()
+        )
+    );
+    let output = offline_check_in(
+        &fixtures(),
+        &["--force", "-o", &sarif_target, "configured-repository"],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(text(&output.stdout), "");
+    let output = offline_check_in(&fixtures(), &["-o", "pretty,json", "configured-repository"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "a json, jsonl or sarif report needs standard output to itself; write the other reports to files with -o FORMAT=FILE\n"
+    );
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[test]
+fn the_json_flag_selects_the_json_report_and_conflicts_with_output_flags() {
+    let output = offline_check_in(&fixtures(), &["--json", "configured-repository"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["diagnostics"].as_array().unwrap().len(), 4);
+    assert_eq!(output.status.code(), Some(1));
+    let output = offline_check_in(
+        &fixtures(),
+        &["--json", "-o", "pretty", "configured-repository"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+}
+
+const FIXED_WORKFLOW: &str = "on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo \"::set-output name=a::b\"
+      - uses: actions/checkout@v4
+      - run: echo ${{ startsWith('refs/tags/', github.ref) }}
+";
+
+#[test]
+fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
+    let scratch = scratch_directory("cli-fix");
+    copy_tree(&fixtures().join("configured-repository"), &scratch);
+    let workflow = scratch.join(".github/workflows/ci.yml");
+    let original = fs::read_to_string(&workflow).unwrap();
+    let mut diff_arguments = vec!["fix", "--diff"];
+    diff_arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &diff_arguments);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "--- a/.github/workflows/ci.yml\n",
+            "+++ b/.github/workflows/ci.yml\n",
+            "@@ -5,5 +5,5 @@\n",
+            "     runs-on: ubuntu-latest\n",
+            "     steps:\n",
+            "       - run: echo \"::set-output name=a::b\"\n",
+            "-      - uses: https://github.com/actions/checkout@v4\n",
+            "+      - uses: actions/checkout@v4\n",
+            "       - run: echo ${{ startsWith('refs/tags/', github.ref) }}\n",
+        )
+    );
+    assert_eq!(
+        text(&output.stderr),
+        concat!(
+            "Skipped 1 fix:\n",
+            "  .github/workflows/ci.yml:9:23 swapped-startswith-endswith-arguments/literal-searched-for-computed-affix: Swap the arguments of startsWith()\n",
+            "    reason: the fix needs review; pass --include-suggested to apply it\n",
+        )
+    );
+    assert_eq!(fs::read_to_string(&workflow).unwrap(), original);
+    let mut arguments = vec!["fix"];
+    arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &arguments);
+    assert_eq!(fs::read_to_string(&workflow).unwrap(), FIXED_WORKFLOW);
+    assert!(
+        text(&output.stderr).starts_with("Fixed .github/workflows/ci.yml\nSkipped 1 fix:\n"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(
+        text(&output.stderr).ends_with("Checked 1 file: 0 errors, 3 warnings, 0 information\n"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let mut suggested = vec!["fix", "--include-suggested"];
+    suggested.extend(OFFLINE);
+    let output = invoke_in(&scratch, &suggested);
+    assert_eq!(
+        fs::read_to_string(&workflow).unwrap(),
+        FIXED_WORKFLOW.replace(
+            "startsWith('refs/tags/', github.ref)",
+            "startsWith(github.ref, 'refs/tags/')"
+        )
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let output = invoke_in(&scratch, &suggested);
+    assert!(
+        text(&output.stderr).starts_with("No fixes written.\n"),
+        "{}",
+        text(&output.stderr)
+    );
+    let output = invoke_in(&scratch, &diff_arguments);
+    assert_eq!(text(&output.stdout), "");
+    assert_eq!(text(&output.stderr), "No fixes to preview.\n");
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[test]
+fn config_init_writes_a_starter_file_once() {
+    let scratch = scratch_directory("cli-config-init");
+    let output = invoke_in(&scratch, &["config", "init"]);
+    assert_eq!(text(&output.stdout), "wrote .github/actionlint.toml\n");
+    assert_eq!(
+        fs::read_to_string(scratch.join(".github/actionlint.toml")).unwrap(),
+        "plugins = []\n\n[lint.rules]\npreset  = \"recommended\"\ndisable = []\n\n[files]\nexcludes = []\n"
+    );
+    let output = invoke_in(&scratch, &["config", "init", "--format", "yaml"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        ".github/actionlint.toml already exists; edit it, or remove it first\n"
+    );
+    let output = invoke_in(&scratch, &["config", "validate"]);
+    assert_eq!(text(&output.stdout), ".github/actionlint.toml is valid\n");
+    assert_eq!(output.status.code(), Some(0));
+    let yaml = scratch_directory("cli-config-init-yaml");
+    let output = invoke_in(&yaml, &["config", "init", "--format", "yaml"]);
+    assert_eq!(text(&output.stdout), "wrote .github/actionlint.yaml\n");
+    let output = invoke_in(&yaml, &["config", "init", "--format", "ini"]);
+    assert_eq!(output.status.code(), Some(2));
+    fs::remove_dir_all(scratch).unwrap();
+    fs::remove_dir_all(yaml).unwrap();
+}
+
+#[test]
+fn config_show_names_the_origin_of_each_value() {
+    let directory = fixtures().join("configured-repository");
+    let output = invoke_in(&directory, &["config", "show", "--offline"]);
+    let shown = text(&output.stdout);
+    assert!(shown.starts_with(
+        "configuration file: .github/actionlint.toml\nnetwork.offline = true (command line)\n"
+    ));
+    for line in [
+        "network.refetch-named-references-after = 1d (default)\n",
+        "lint.rules.deprecated-commands = warn (.github/actionlint.toml:4:23)\n",
+        "lint.rules.join-literal = off (default)\n",
+        "ignores = deprecated-commands (.github/actionlint.toml:8:1)\n",
+    ] {
+        assert!(shown.contains(line), "{shown}");
+    }
+    let output = invoke_in(&directory, &["config", "show", "--json"]);
+    let listing: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listing["configuration_file"], ".github/actionlint.toml");
+    assert_eq!(listing["settings"][0]["setting"], "network.offline");
+    assert_eq!(listing["settings"][0]["value"], "false");
+    assert_eq!(listing["settings"][0]["origin"], "default");
+    let output = invoke_in(&directory, &["config", "show", "--no-config"]);
+    assert!(text(&output.stdout).starts_with("configuration file: none\n"));
+}
+
+#[test]
+fn config_validate_prints_each_problem_and_fails_on_errors() {
+    let output = invoke_in(
+        &fixtures().join("configured-repository"),
+        &["config", "validate"],
+    );
+    assert_eq!(
+        text(&output.stdout),
+        ".github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let scratch = scratch_directory("cli-config-validate");
+    fs::create_dir_all(scratch.join(".github")).unwrap();
+    fs::write(
+        scratch.join(".github/actionlint.yaml"),
+        "lint:\n  rules:\n    preset: most\nrepository:\n  runners: [x]\n",
+    )
+    .unwrap();
+    let output = invoke_in(&scratch, &["config", "validate"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            ".github/actionlint.yaml:3:13: error: setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\" [configuration/invalid-configuration-value]\n",
+            ".github/actionlint.yaml:4:1: note: setting \"repository\" belongs to the Go configuration format and has no implementation here, so the check ignores it [configuration/unsupported-configuration-setting]\n",
+        )
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let empty = scratch_directory("cli-config-validate-none");
+    let output = invoke_in(&empty, &["config", "validate"]);
+    assert_eq!(text(&output.stdout), "no configuration file\n");
+    fs::remove_dir_all(scratch).unwrap();
+    fs::remove_dir_all(empty).unwrap();
+}
+
+#[test]
+fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
+    let output = invoke_in(&fixtures(), &["rules", "explain", "vendor-lock-in"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "vendor-lock-in (enabled by default)\n",
+            "  Report uses references that name a repository by URL\n",
+            "  subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow\n",
+            "  code: repository-url-in-uses (error)\n",
+        )
+    );
+    let output = invoke_in(&fixtures(), &["rules", "explain", "vendor-lockin"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "there is no rule \"vendor-lockin\"; actionlint rules list prints every rule\n"
+    );
+    let output = invoke_in(&fixtures(), &["rules", "list", "--json"]);
+    let listing: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rules = listing["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 60);
+    assert_eq!(rules[0]["rule"], "action-branding");
+    let join = rules
+        .iter()
+        .find(|rule| rule["rule"] == "join-literal")
+        .unwrap();
+    assert_eq!(join["enabled_by_default"], false);
+    assert_eq!(join["subject"], "Expression");
+    assert_eq!(join["codes"][0]["default_severity"], "information");
+    let output = invoke_in(&fixtures(), &["rules", "list"]);
+    let listed = text(&output.stdout);
+    assert!(listed.starts_with("action-branding (enabled by default)\n"));
+    assert!(listed.contains("\n\njoin-literal (disabled by default)\n  Report join() calls whose first argument is a string literal\n"));
+    let output = invoke_in(&fixtures(), &["rules", "explain", "--json", "join-literal"]);
+    let explained: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(explained["rule"], "join-literal");
+}
+
+fn example_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins:examples` builds the example plugin components",
+        path.display()
+    );
+    path
+}
+
+#[test]
+fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
+    let scratch = scratch_directory("cli-plugin-edits");
+    fs::create_dir_all(scratch.join(".github")).unwrap();
+    let configuration = scratch.join(".github/actionlint.toml");
+    let original = "# shared settings\n[files]\nexcludes = [\"generated/**\"] # build output\n";
+    fs::write(&configuration, original).unwrap();
+    fs::copy(example_plugin_component(), scratch.join("example.wasm")).unwrap();
+    let output = invoke_in(&scratch, &["plugin", "install", "example.wasm"]);
+    assert_eq!(
+        text(&output.stdout),
+        "declared plugin example in .github/actionlint.toml\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&configuration).unwrap(),
+        format!("{original}\n[[plugins]]\nname      = \"example\"\ncomponent = \"example.wasm\"\n")
+    );
+    let output = invoke_in(&scratch, &["plugin", "list"]);
+    assert_eq!(text(&output.stdout), "example example.wasm\n");
+    let output = invoke_in(&scratch, &["plugin", "install", "example.wasm"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "the configuration already declares plugin \"example\"\n"
+    );
+    fs::create_dir_all(scratch.join(".github/workflows")).unwrap();
+    fs::write(
+        scratch.join(".github/workflows/ci.yml"),
+        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unnamed\n",
+    )
+    .unwrap();
+    let mut arguments = vec!["check", "-o", "oneline"];
+    arguments.extend(OFFLINE);
+    let output = invoke_in(&scratch, &arguments);
+    assert_eq!(
+        text(&output.stdout),
+        ".github/workflows/ci.yml:7:9: warning: step has no name [example:step-name-required/missing-step-name]\n"
+    );
+    let output = invoke_in(&scratch, &["plugin", "remove", "example"]);
+    assert_eq!(
+        text(&output.stdout),
+        "removed plugin example from .github/actionlint.toml\n"
+    );
+    assert_eq!(fs::read_to_string(&configuration).unwrap(), original);
+    let output = invoke_in(&scratch, &["plugin", "remove", "example"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "the configuration declares no plugin named \"example\"\n"
+    );
+    let output = invoke_in(&scratch, &["plugin", "list", "--json"]);
+    assert_eq!(text(&output.stdout), "[]\n");
+    fs::remove_file(&configuration).unwrap();
+    let output = invoke_in(&scratch, &["plugin", "remove", "example"]);
+    assert_eq!(output.status.code(), Some(2));
+    let output = invoke_in(&scratch, &["plugin", "install", "example.wasm"]);
+    assert_eq!(
+        text(&output.stdout),
+        "declared plugin example in .github/actionlint.toml\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&configuration).unwrap(),
+        "[[plugins]]\nname      = \"example\"\ncomponent = \"example.wasm\"\n"
+    );
+    let output = invoke_in(&scratch, &["plugin", "list"]);
+    assert_eq!(text(&output.stdout), "example example.wasm\n");
+    fs::remove_file(&configuration).unwrap();
+    let output = invoke_in(&scratch, &["plugin", "list"]);
+    assert_eq!(text(&output.stdout), "no plugins\n");
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[test]
+fn group_help_lists_the_commands_of_the_group() {
+    let output = invoke_in(&fixtures(), &["config", "--help"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "actionlint config\n",
+            "\n",
+            "Create, show and validate the configuration file\n",
+            "\n",
+            "Usage: actionlint config <command>\n",
+            "\n",
+            "Commands:\n",
+            "  init      Write a starter configuration to .github/actionlint.<format>\n",
+            "  show      Show the effective configuration of the current directory and the\n",
+            "            origin of each value\n",
+            "  validate  Validate the configuration file of the current directory\n",
+            "\n",
+            "Global options:\n",
+            "  -h, --help     Show help\n",
+            "  -V, --version  Show version\n",
+            "  --json         Write structured JSON\n",
+        )
+    );
+}
+
+#[test]
+fn the_default_check_command_and_fix_print_their_help() {
+    let output = invoke_in(&fixtures(), &["--help"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "actionlint\n",
+            "\n",
+            "Lint the workflows and action manifests of a repository\n",
+            "\n",
+            "Usage: actionlint [paths...] [options]\n",
+            "\n",
+            "Arguments:\n",
+            "  paths  Directories to discover workflows and action manifests in, or files to\n",
+            "         lint; the current directory by default\n",
+            "\n",
+            "Options:\n",
+            "  -o, --format, --output <format[=file]>  Report format pretty, text, oneline,\n",
+            "                                          gcc, json, jsonl, sarif or github,\n",
+            "                                          written to standard output, or\n",
+            "                                          FORMAT=FILE to write a file; repeat\n",
+            "                                          the flag or pass a comma list for\n",
+            "                                          several reports [default: pretty]\n",
+            "  --cache-directory <path>                Directory for cached remote action\n",
+            "                                          manifests and reusable workflows;\n",
+            "                                          overrides network.cache-directory\n",
+            "  --config <path>                         Configuration file to apply to every\n",
+            "                                          input instead of\n",
+            "                                          .github/actionlint.{yaml,yml,json,jsonc,toml}\n",
+            "                                          in each project root\n",
+            "  --force                                 Replace existing report files\n",
+            "                                          [default: false]\n",
+            "  --no-config                             Apply no configuration file [conflicts\n",
+            "                                          with: --config; default: false]\n",
+            "  --offline                               Resolve remote actions and reusable\n",
+            "                                          workflows only from the cache, without\n",
+            "                                          network access; overrides\n",
+            "                                          network.offline [default: false]\n",
+            "  --online                                Allow network access for remote\n",
+            "                                          actions and reusable workflows;\n",
+            "                                          overrides network.offline [conflicts\n",
+            "                                          with: --offline; default: false]\n",
+            "  --plugin <path>                         WebAssembly component file of a plugin\n",
+            "                                          to run in addition to the configured\n",
+            "                                          plugins; repeat the flag for each\n",
+            "                                          plugin [default: []]\n",
+            "\n",
+            "Global options:\n",
+            "  -h, --help     Show help\n",
+            "  -V, --version  Show version\n",
+            "  --json         Write structured JSON\n",
+        )
+    );
+    let output = invoke_in(&fixtures(), &["fix", "--help"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "actionlint fix\n",
+            "\n",
+            "Apply safe fixes, check the files again and report the remaining findings\n",
+            "\n",
+            "Usage: actionlint fix [paths...] [options]\n",
+            "\n",
+            "Arguments:\n",
+            "  paths  Directories to discover workflows and action manifests in, or files to\n",
+            "         lint; the current directory by default\n",
+            "\n",
+            "Options:\n",
+            "  --cache-directory <path>  Directory for cached remote action manifests and\n",
+            "                            reusable workflows; overrides\n",
+            "                            network.cache-directory\n",
+            "  --config <path>           Configuration file to apply to every input instead\n",
+            "                            of .github/actionlint.{yaml,yml,json,jsonc,toml} in\n",
+            "                            each project root\n",
+            "  --diff                    Print the edits as a unified diff and write no files\n",
+            "                            [default: false]\n",
+            "  --include-suggested       Also apply fixes that need review [default: false]\n",
+            "  --no-config               Apply no configuration file [conflicts with:\n",
+            "                            --config; default: false]\n",
+            "  --offline                 Resolve remote actions and reusable workflows only\n",
+            "                            from the cache, without network access; overrides\n",
+            "                            network.offline [default: false]\n",
+            "  --online                  Allow network access for remote actions and reusable\n",
+            "                            workflows; overrides network.offline [conflicts\n",
+            "                            with: --offline; default: false]\n",
+            "  --plugin <path>           WebAssembly component file of a plugin to run in\n",
+            "                            addition to the configured plugins; repeat the flag\n",
+            "                            for each plugin [default: []]\n",
+            "\n",
+            "Global options:\n",
+            "  -h, --help     Show help\n",
+            "  -V, --version  Show version\n",
+            "  --json         Write structured JSON\n",
+        )
+    );
+}
+
+#[test]
+fn a_report_that_cannot_be_written_is_an_operational_failure() {
+    let scratch = scratch_directory("cli-report-unwritable");
+    let target = format!("json={}", scratch.join("missing/report.json").display());
+    let output = offline_check_in(&fixtures(), &["-o", &target, "configured-repository"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        text(&output.stderr).starts_with(&format!(
+            "{}: ",
+            scratch.join("missing/report.json").display()
+        )),
+        "{}",
+        text(&output.stderr)
+    );
+    let output = offline_check_in(&fixtures(), &["-o", "json=", "configured-repository"]);
+    assert_eq!(output.status.code(), Some(2));
+    fs::remove_dir_all(scratch).unwrap();
+}

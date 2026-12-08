@@ -1,0 +1,268 @@
+use std::fmt::Write as _;
+use std::fs;
+use std::path::PathBuf;
+
+use actionlint::fix_application::{
+    FixSelection, SkippedFix, SkippedFixReason, SourceEditability, apply_text_edits, plan_fixes,
+    unified_diff,
+};
+use actionlint::project_model::{DocumentOrigin, Project};
+use actionlint::source_text::{ColumnUnit, SourceId};
+use actionlint::{
+    CheckedProject, ProjectAnalysis, check_verdict, render_pretty_report, render_summary_line,
+};
+use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
+
+use crate::check_command::{exit_status_of, paths_argument, run_check, terminal_colors_for};
+use crate::operational_failure::operational_failure;
+use crate::project_input_flags::{ProjectInputFlags, project_input_flags};
+
+fujo::inputs! {
+    pub struct FixInputs => FixValues {
+        paths: Arg<Vec<PathBuf>, Optional>,
+        include_suggested: Flag<bool, Required>,
+        diff: Flag<bool, Required>,
+        project: ProjectInputFlags,
+    }
+}
+
+fn editability(project: &Project, source: SourceId) -> SourceEditability {
+    let editable = project.documents().iter().any(|document| {
+        document.source().id() == source && document.origin() == DocumentOrigin::ProjectFile
+    });
+    if editable {
+        SourceEditability::Editable
+    } else {
+        SourceEditability::NotEditable
+    }
+}
+
+fn describe_skipped(project: &Project, skipped: &SkippedFix<'_>, text: &mut String) {
+    let origin = skipped.diagnostic.origin();
+    let location = project
+        .source(origin.source)
+        .map_or_else(String::new, |source| {
+            match source.line_column(origin.span.start(), ColumnUnit::UnicodeScalarValues) {
+                Some(position) => format!(
+                    "{}:{}:{} ",
+                    source.name(),
+                    position.one_based_line,
+                    position.one_based_column
+                ),
+                None => format!("{} ", source.name()),
+            }
+        });
+    let _ = writeln!(
+        text,
+        "  {location}{}/{}: {}",
+        skipped.diagnostic.rule(),
+        skipped.diagnostic.code(),
+        skipped.fix.title()
+    );
+    let reason = match skipped.reason {
+        SkippedFixReason::NeedsReview => {
+            "the fix needs review; pass --include-suggested to apply it".to_owned()
+        }
+        SkippedFixReason::EditsASourceThatIsNotEditable => {
+            "the fix edits a file outside the checked project".to_owned()
+        }
+        SkippedFixReason::OverlapsAnEarlierFix => {
+            "the fix edits text that an earlier fix edits; run actionlint fix again".to_owned()
+        }
+    };
+    let _ = writeln!(text, "    reason: {reason}");
+}
+
+struct FixedSource {
+    path: String,
+    before: String,
+    after: String,
+}
+
+fn fixed_sources(
+    checked: &[CheckedProject],
+    selection: FixSelection,
+    skipped_text: &mut String,
+    skipped_count: &mut usize,
+) -> Result<Vec<FixedSource>, CliError> {
+    let mut fixed = Vec::new();
+    for project in checked {
+        let plan = plan_fixes(&project.analysis.diagnostics, selection, |source| {
+            editability(&project.project, source)
+        });
+        for skipped in &plan.skipped {
+            describe_skipped(&project.project, skipped, skipped_text);
+            *skipped_count += 1;
+        }
+        for (source, edits) in plan.edited_sources() {
+            let Some(text) = project.project.source(source) else {
+                continue;
+            };
+            let after = apply_text_edits(text.text(), edits).map_err(|error| {
+                operational_failure("FIX_FAILED", format!("{}: {error}", text.name()))
+            })?;
+            fixed.push(FixedSource {
+                path: text.name().to_owned(),
+                before: text.text().to_owned(),
+                after,
+            });
+        }
+    }
+    Ok(fixed)
+}
+
+pub fn fix_command() -> Command {
+    let include_suggested =
+        flag::boolean("include-suggested").describe("Also apply fixes that need review");
+    let diff =
+        flag::boolean("diff").describe("Print the edits as a unified diff and write no files");
+    Command::new("fix")
+        .describe("Apply safe fixes, check the files again and report the remaining findings")
+        .inputs(FixInputs {
+            paths: paths_argument(),
+            include_suggested,
+            diff,
+            project: project_input_flags(),
+        })
+        .action(|context, values: FixValues<'_>, ()| {
+            let selection = if *values.include_suggested {
+                FixSelection::SafeFixesAndFixesThatNeedReview
+            } else {
+                FixSelection::SafeFixes
+            };
+            let checked = run_check(values.paths, &values.project)?;
+            let mut skipped = String::new();
+            let mut skipped_count = 0;
+            let fixed = fixed_sources(&checked, selection, &mut skipped, &mut skipped_count)?;
+            let mut status = String::new();
+            if skipped_count > 0 {
+                let noun = if skipped_count == 1 { "fix" } else { "fixes" };
+                status = format!("Skipped {skipped_count} {noun}:\n{skipped}");
+            }
+            if *values.diff {
+                let diff: String = fixed
+                    .iter()
+                    .map(|source| unified_diff(&source.path, &source.before, &source.after))
+                    .collect();
+                context.out.raw_stdout(&diff);
+                if fixed.is_empty() {
+                    context.out.raw_stderr("No fixes to preview.\n");
+                }
+                context.out.raw_stderr(&status);
+                return Ok(());
+            }
+            let mut written = String::new();
+            for source in &fixed {
+                fs::write(&source.path, &source.after).map_err(|error| {
+                    operational_failure("FIX_WRITE_FAILED", format!("{}: {error}", source.path))
+                })?;
+                let _ = writeln!(written, "Fixed {}", source.path);
+            }
+            if fixed.is_empty() {
+                written.push_str("No fixes written.\n");
+            }
+            let rechecked = run_check(values.paths, &values.project)?;
+            let analyses: Vec<ProjectAnalysis<'_>> =
+                rechecked.iter().map(CheckedProject::view).collect();
+            context.out.raw_stdout(&render_pretty_report(
+                &analyses,
+                terminal_colors_for(context.out.options().color),
+            ));
+            context.out.raw_stderr(&written);
+            context.out.raw_stderr(&status);
+            context.out.raw_stderr(&render_summary_line(&analyses));
+            context
+                .out
+                .set_exit_code(exit_status_of(check_verdict(&rechecked)));
+            Ok(())
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint::diagnostic::{
+        Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId, Severity, TextEdit,
+    };
+    use actionlint::project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+    use actionlint::source_text::{ByteOffset, SourceId, Span};
+
+    use super::*;
+
+    fn located(source: SourceId) -> Location {
+        Location {
+            source,
+            span: Span::new(ByteOffset::new(0), ByteOffset::new(2))
+                .unwrap_or(Span::empty_at(ByteOffset::ZERO)),
+        }
+    }
+
+    #[test]
+    fn skipped_fixes_name_their_location_rule_title_and_reason() {
+        let mut builder = ProjectBuilder::new();
+        let document = builder
+            .add_document(
+                "ci.yml",
+                "on: push\n",
+                DocumentKind::Workflow,
+                DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+            )
+            .unwrap();
+        let other = builder.add_source("config.toml", "a = 1\n").unwrap();
+        let project = builder.build();
+        assert_eq!(
+            editability(&project, document.source()),
+            SourceEditability::Editable
+        );
+        assert_eq!(editability(&project, other), SourceEditability::NotEditable);
+        let diagnostic = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Warning,
+            located(document.source()),
+            "message",
+        );
+        let fix = Fix::new(
+            "Rewrite",
+            FixApplicability::NeedsReview,
+            vec![TextEdit {
+                location: located(other),
+                replacement: String::new(),
+            }],
+        )
+        .unwrap();
+        let unknown_source = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Warning,
+            located(SourceId::new(9)),
+            "message",
+        );
+        let mut text = String::new();
+        for (diagnostic, reason) in [
+            (&diagnostic, SkippedFixReason::NeedsReview),
+            (&diagnostic, SkippedFixReason::EditsASourceThatIsNotEditable),
+            (&unknown_source, SkippedFixReason::OverlapsAnEarlierFix),
+        ] {
+            describe_skipped(
+                &project,
+                &SkippedFix {
+                    diagnostic,
+                    fix: &fix,
+                    reason,
+                },
+                &mut text,
+            );
+        }
+        assert_eq!(
+            text,
+            concat!(
+                "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
+                "    reason: the fix needs review; pass --include-suggested to apply it\n",
+                "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
+                "    reason: the fix edits a file outside the checked project\n",
+                "  sample-rule/sample-code: Rewrite\n",
+                "    reason: the fix edits text that an earlier fix edits; run actionlint fix again\n",
+            )
+        );
+    }
+}

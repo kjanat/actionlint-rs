@@ -9,3 +9,16 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 3
+
+[dependencies]
+actionlint-diagnostic.workspace         = true
+actionlint-glob-matching.workspace      = true
+actionlint-rule-api.workspace           = true
+actionlint-source-text.workspace        = true
+actionlint-suppression-policy.workspace = true
+actionlint-yaml-syntax.workspace        = true
+jsonc-parser.workspace                  = true
+toml_edit.workspace                     = true
+
+[dev-dependencies]
+actionlint-builtin-rules.workspace = true

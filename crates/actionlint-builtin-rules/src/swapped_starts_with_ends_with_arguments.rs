@@ -1,9 +1,13 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
-use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_rule_api::{
+    Expression, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
-use crate::expression_rule_support::{evaluated_subexpressions, source_span};
+use crate::expression_rule_support::{
+    evaluated_subexpressions, source_span, verbatim_expression_text,
+};
 
 pub struct SwappedStartsWithEndsWithArguments;
 
@@ -50,14 +54,35 @@ impl Rule for SwappedStartsWithEndsWithArguments {
             if is_literal(&value.kind) {
                 continue;
             }
-            report.report(
-                &LITERAL_SEARCHED_FOR_COMPUTED_AFFIX,
-                source_span(subject.expression, node.span),
-                format!(
-                    "{}() tests whether the string literal \"{literal}\" {position} with the second argument; to test the second argument for the {affix} \"{literal}\", swap the arguments",
-                    function.spelling
-                ),
+            let span = source_span(subject.expression, node.span);
+            let message = format!(
+                "{}() tests whether the string literal \"{literal}\" {position} with the second argument; to test the second argument for the {affix} \"{literal}\", swap the arguments",
+                function.spelling
             );
+            let first = verbatim_expression_text(subject.expression, searched.span);
+            let second = verbatim_expression_text(subject.expression, value.span);
+            match first.zip(second) {
+                Some((first, second)) => report.report_with_fix(
+                    &LITERAL_SEARCHED_FOR_COMPUTED_AFFIX,
+                    span,
+                    message,
+                    ProposedFix {
+                        title: format!("Swap the arguments of {}()", function.spelling),
+                        applicability: FixApplicability::NeedsReview,
+                        edits: vec![
+                            ProposedEdit {
+                                span: first.source_span,
+                                replacement: second.text.to_owned(),
+                            },
+                            ProposedEdit {
+                                span: second.source_span,
+                                replacement: first.text.to_owned(),
+                            },
+                        ],
+                    },
+                ),
+                None => report.report(&LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, span, message),
+            }
         }
     }
 }

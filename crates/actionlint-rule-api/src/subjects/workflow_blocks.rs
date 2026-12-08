@@ -116,6 +116,7 @@ impl Subject for PermissionsBlock {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "PermissionsBlock";
+    const OCCURS_IN: &'static str = "permissions: of a workflow and of each job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         block_occurrences(
@@ -133,6 +134,7 @@ impl Subject for ConcurrencyBlock {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ConcurrencyBlock";
+    const OCCURS_IN: &'static str = "concurrency: of a workflow and of each job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         block_occurrences(
@@ -150,6 +152,7 @@ impl Subject for DefaultsBlock {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "DefaultsBlock";
+    const OCCURS_IN: &'static str = "defaults: of a workflow and of each job that runs steps";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         block_occurrences(
@@ -167,6 +170,7 @@ impl Subject for CacheModeDeclaration {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "CacheModeDeclaration";
+    const OCCURS_IN: &'static str = "cache-mode: of a workflow and of each job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         block_occurrences(
@@ -249,6 +253,7 @@ impl Subject for EnvironmentBlock {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "EnvironmentBlock";
+    const OCCURS_IN: &'static str = "env: of a workflow, a job, a job container, a service container, a step and a Docker container action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

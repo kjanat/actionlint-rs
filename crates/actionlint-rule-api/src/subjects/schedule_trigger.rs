@@ -13,6 +13,7 @@ impl Subject for ScheduleTrigger {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ScheduleTrigger";
+    const OCCURS_IN: &'static str = "each cron entry under on.schedule";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

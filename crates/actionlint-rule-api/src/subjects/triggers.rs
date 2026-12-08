@@ -30,6 +30,7 @@ impl Subject for Trigger {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Trigger";
+    const OCCURS_IN: &'static str = "each event under on: of a workflow";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();
@@ -56,6 +57,7 @@ impl Subject for TriggerFilter {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "TriggerFilter";
+    const OCCURS_IN: &'static str = "each branch, tag and path filter of a webhook event under on:";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();
@@ -90,6 +92,7 @@ impl Subject for WorkflowCallInterface {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "WorkflowCallInterface";
+    const OCCURS_IN: &'static str = "on.workflow_call of a workflow";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();
@@ -118,6 +121,7 @@ impl Subject for WorkflowDispatchInput {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "WorkflowDispatchInput";
+    const OCCURS_IN: &'static str = "each input under on.workflow_dispatch.inputs";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

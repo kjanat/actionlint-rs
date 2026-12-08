@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::set-output name=a::b"
+      - uses: https://github.com/actions/checkout@v4
+      - run: echo ${{ startsWith('refs/tags/', github.ref) }}

@@ -1,12 +1,13 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
-use actionlint_diagnostic::{DiagnosticCode, Location, RuleId};
+use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     ConfiguredIgnore, ForbiddenRules, ForbiddenSuppressionReporting, IgnoreLocation,
-    IgnoreLocationDefect, PolicyOutcome, RuleEnablement, RuleState, SuppressionPermission,
-    SuppressionPolicy, SuppressionSelector, SuppressionSource, apply_policy,
+    IgnoreLocationDefect, PolicyOutcome, RepositoryRootInSourceNames, RuleEnablement, RuleState,
+    SuppressionPermission, SuppressionPolicy, SuppressionSelector, SuppressionSource,
+    UnusedConfiguredIgnoreReporting, apply_policy,
 };
 
 const CLEAN_JOB: &str = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
@@ -377,4 +378,130 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
     let outcome_at_anchor = outcome(&at_anchor, &SuppressionPolicy::default());
     assert_eq!(reported(&at_anchor, &outcome_at_anchor), []);
     assert_eq!(outcome_at_anchor.suppressed.len(), 1);
+}
+
+#[test]
+fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
+    let project = workflow_project(&format!(
+        "on: push\njobs:\n  my.job: # ignore[step-id]\n{CLEAN_JOB}"
+    ));
+    let policy = SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled()
+            .with_state(
+                RuleId::new("job-id").unwrap(),
+                RuleState::EnabledWithSeverity(Severity::Warning),
+            )
+            .with_state(
+                RuleId::new("unused-suppression").unwrap(),
+                RuleState::EnabledWithSeverity(Severity::Error),
+            ),
+        ..SuppressionPolicy::default()
+    };
+    let severities: Vec<(String, Severity)> = outcome(&project, &policy)
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.severity()))
+        .collect();
+    assert_eq!(
+        severities,
+        [
+            ("job-id".to_owned(), Severity::Warning),
+            ("unused-suppression".to_owned(), Severity::Error),
+        ]
+    );
+    assert!(RuleState::EnabledWithSeverity(Severity::Error).is_enabled());
+    assert!(!RuleState::Disabled.is_enabled());
+    let silenced = SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled().with_state(
+            RuleId::new("unused-suppression").unwrap(),
+            RuleState::Disabled,
+        ),
+        ..SuppressionPolicy::default()
+    };
+    assert_eq!(
+        reported(&project, &outcome(&project, &silenced)),
+        [triple("job-id", "invalid-job-id", "my.job")]
+    );
+    assert_eq!(
+        policy
+            .enablement
+            .configured_states()
+            .map(|(rule, _)| rule.to_string())
+            .collect::<Vec<_>>(),
+        ["job-id", "unused-suppression"]
+    );
+}
+
+#[test]
+fn unused_configured_ignores_are_withheld_from_an_incomplete_analysis() {
+    let project = workflow_project(&format!("on: push\njobs:\n  build:\n{CLEAN_JOB}"));
+    let ignore = ignore(
+        whole("job-id"),
+        IgnoreLocation::new(None, Some("never"), None, None).unwrap(),
+    );
+    let reporting = SuppressionPolicy {
+        configured_ignores: vec![ignore.clone()],
+        ..SuppressionPolicy::default()
+    };
+    assert_eq!(outcome(&project, &reporting).diagnostics.len(), 1);
+    let withholding = SuppressionPolicy {
+        configured_ignores: vec![ignore],
+        unused_configured_ignores:
+            UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete,
+        ..SuppressionPolicy::default()
+    };
+    assert_eq!(outcome(&project, &withholding).diagnostics, []);
+}
+
+#[test]
+fn file_selectors_match_the_repository_path_below_a_named_root() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "checkout/.github/workflows/ci.yml",
+            format!("on: push\npermissions: {{}}\njobs:\n  my.job:\n{CLEAN_JOB}"),
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let ignore = ignore(
+        whole("job-id"),
+        IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
+    );
+    let named_root = SuppressionPolicy {
+        configured_ignores: vec![ignore.clone()],
+        repository_root_in_source_names: RepositoryRootInSourceNames::SourceNamesStartWith(
+            "checkout".to_owned(),
+        ),
+        ..SuppressionPolicy::default()
+    };
+    let suppressed = outcome(&project, &named_root);
+    assert_eq!(suppressed.diagnostics, []);
+    assert_eq!(suppressed.suppressed.len(), 1);
+    let unnamed_root = SuppressionPolicy {
+        configured_ignores: vec![ignore.clone()],
+        ..SuppressionPolicy::default()
+    };
+    assert!(
+        reported(&project, &outcome(&project, &unnamed_root)).contains(&triple(
+            "job-id",
+            "invalid-job-id",
+            "my.job"
+        ))
+    );
+    let other_root = SuppressionPolicy {
+        configured_ignores: vec![ignore],
+        repository_root_in_source_names: RepositoryRootInSourceNames::SourceNamesStartWith(
+            "elsewhere".to_owned(),
+        ),
+        ..SuppressionPolicy::default()
+    };
+    assert!(
+        reported(&project, &outcome(&project, &other_root)).contains(&triple(
+            "job-id",
+            "invalid-job-id",
+            "my.job"
+        ))
+    );
 }

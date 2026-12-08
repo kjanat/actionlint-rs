@@ -1,48 +1,20 @@
-use std::env;
-use std::fmt;
 use std::path::PathBuf;
-use std::str::FromStr;
 
 use actionlint::{
-    CheckVerdict, GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginReference,
-    ProjectAnalysis, TerminalColors, check_paths_with_plugins, check_verdict,
-    default_cache_directory, github_remote_files, load_plugins, render_json_report,
-    render_pretty_report, render_summary_line,
+    CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors, check_paths_with_configuration,
+    check_verdict, render_summary_line,
 };
-use fujo::{CliError, Command, arg, flag, value};
+use fujo::{Arg, CliError, Command, Flag, Optional, Required, arg, flag, value};
 
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReportFormat {
-    Pretty,
-    Json,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnknownReportFormat(String);
-
-impl fmt::Display for UnknownReportFormat {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "unknown report format {:?}; choose pretty or json",
-            self.0
-        )
-    }
-}
-
-impl FromStr for ReportFormat {
-    type Err = UnknownReportFormat;
-
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        match text {
-            "pretty" => Ok(Self::Pretty),
-            "json" => Ok(Self::Json),
-            other => Err(UnknownReportFormat(other.to_owned())),
-        }
-    }
-}
+use crate::project_input_flags::{
+    NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
+};
+use crate::report_targets::{
+    ExistingReportFiles, ReportDestination, ReportTarget, ReportTargetSelection,
+    ensure_report_files_may_be_written, report_targets, write_reports,
+};
+use actionlint::report_rendering::ReportFormat;
 
 pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {
@@ -60,94 +32,88 @@ pub fn terminal_colors_for(standard_output_takes_color: bool) -> TerminalColors 
     }
 }
 
-const GIT_PROGRAM: &str = "git";
+pub fn paths_argument() -> fujo::Input<Vec<PathBuf>, Optional, fujo::schema::ArgMarker> {
+    arg::path("paths")
+        .optional()
+        .variadic()
+        .describe("Directories to discover workflows and action manifests in, or files to lint; the current directory by default")
+}
 
-pub fn network_access_for(offline: bool) -> NetworkAccess {
-    if offline {
-        NetworkAccess::Offline
-    } else {
-        NetworkAccess::Online
+pub fn run_check(
+    paths: Option<&Vec<PathBuf>>,
+    project_inputs: &crate::project_input_flags::ProjectInputValues<'_>,
+) -> Result<Vec<CheckedProject>, CliError> {
+    let paths = paths.map_or(&[][..], Vec::as_slice);
+    let host = NativeCheckHost::new();
+    check_paths_with_configuration(
+        &host.environment(),
+        paths,
+        &command_line_settings(project_inputs),
+    )
+    .map_err(|error| operational_failure("CHECK_FAILED", error))
+}
+
+fujo::inputs! {
+    pub struct CheckInputs => CheckValues {
+        paths: Arg<Vec<PathBuf>, Optional>,
+        output: Flag<Vec<ReportTargetSelection>, Required>,
+        force: Flag<bool, Required>,
+        project: ProjectInputFlags,
     }
 }
 
-pub fn chosen_cache_directory(
-    requested: Option<PathBuf>,
-    platform: Option<PathBuf>,
-) -> Result<PathBuf, CliError> {
-    requested.or(platform).ok_or_else(|| {
-        operational_failure(
-            "NO_CACHE_DIRECTORY",
-            "the platform has no cache directory; pass --cache-directory",
-        )
-    })
-}
-
 pub fn check_command() -> Command {
-    let paths = arg::path("paths")
-        .optional()
-        .variadic()
-        .describe("Directories to discover workflows and action manifests in, or files to lint; the current directory by default");
-    let format = flag::parse::<ReportFormat>("format")
-        .describe("Report format: pretty or json")
-        .default(ReportFormat::Pretty)
+    let output = flag::array("output", value::parse::<ReportTargetSelection>())
+        .alias("o")
+        .alias("format")
+        .value_hint("format[=file]")
+        .describe("Report format pretty, text, oneline, gcc, json, jsonl, sarif or github, written to standard output, or FORMAT=FILE to write a file; repeat the flag or pass a comma list for several reports")
         .default_description("pretty");
-    let offline = flag::boolean("offline").describe(
-        "Resolve remote actions and reusable workflows only from the cache, without network access",
-    );
-    let cache_directory = flag::path("cache-directory")
-        .optional()
-        .describe("Directory for cached remote action manifests and reusable workflows")
-        .default_description("the actionlint directory in the platform cache directory");
-    let plugin_components = flag::array("plugin", value::path())
-        .describe("WebAssembly component file of a plugin to run; repeat the flag for each plugin");
+    let force = flag::boolean("force").describe("Replace existing report files");
     Command::new("check")
         .describe("Lint the workflows and action manifests of a repository")
-        .inputs((paths, format, offline, cache_directory, plugin_components))
-        .action(
-            |context, (paths, format, offline, cache_directory, plugin_components), ()| {
-                let paths = paths.map_or(&[][..], Vec::as_slice);
-                let cache_directory =
-                    chosen_cache_directory(cache_directory.cloned(), default_cache_directory())?;
-                let plugin_references: Vec<PluginReference> = plugin_components
-                    .iter()
-                    .map(|path| PluginReference::LocalComponentFile { path: path.clone() })
-                    .collect();
-                let plugins = load_plugins(
-                    &plugin_references,
-                    &cache_directory,
-                    PluginLimits::default(),
-                )
-                .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
-                let remote =
-                    github_remote_files(network_access_for(*offline), &cache_directory, |name| {
-                        env::var(name).ok()
-                    });
-                let checked = check_paths_with_plugins(
-                    &NativeFileSystem,
-                    &GitCommandLine::new(GIT_PROGRAM),
-                    &remote,
-                    paths,
-                    &plugins,
-                )
-                .map_err(|error| operational_failure("CHECK_FAILED", error))?;
-                let analyses: Vec<ProjectAnalysis<'_>> =
-                    checked.iter().map(|checked| checked.view()).collect();
-                let report = match format {
-                    ReportFormat::Pretty => render_pretty_report(
-                        &analyses,
-                        terminal_colors_for(context.out.options().color),
-                    ),
-                    ReportFormat::Json => render_json_report(&analyses)
-                        .map_err(|error| operational_failure("REPORT_FAILED", error))?,
-                };
-                context.out.raw_stdout(&report);
-                context.out.raw_stderr(&render_summary_line(&analyses));
-                context
-                    .out
-                    .set_exit_code(exit_status_of(check_verdict(&checked)));
-                Ok(())
-            },
-        )
+        .inputs(CheckInputs {
+            paths: paths_argument(),
+            output,
+            force,
+            project: project_input_flags(),
+        })
+        .action(|context, values: CheckValues<'_>, ()| {
+            let targets = match (context.out.options().json, values.output.is_empty()) {
+                (true, true) => vec![ReportTarget {
+                    format: ReportFormat::Json,
+                    destination: ReportDestination::StandardOutput,
+                }],
+                (true, false) => {
+                    return Err(CliError::new(
+                        "JSON_WITH_OUTPUT",
+                        "--json selects the json report; write -o json instead of combining --json with -o",
+                    )
+                    .exit_code(2));
+                }
+                (false, _) => report_targets(values.output)?,
+            };
+            let existing = if *values.force {
+                ExistingReportFiles::Replace
+            } else {
+                ExistingReportFiles::Refuse
+            };
+            ensure_report_files_may_be_written(&targets, existing)?;
+            let checked = run_check(values.paths, &values.project)?;
+            let analyses: Vec<ProjectAnalysis<'_>> =
+                checked.iter().map(CheckedProject::view).collect();
+            write_reports(
+                context.out,
+                &targets,
+                &analyses,
+                terminal_colors_for(context.out.options().color),
+            )?;
+            context.out.raw_stderr(&render_summary_line(&analyses));
+            context
+                .out
+                .set_exit_code(exit_status_of(check_verdict(&checked)));
+            Ok(())
+        })
 }
 
 #[cfg(test)]
@@ -166,37 +132,5 @@ mod tests {
     fn colors_follow_the_terminal_decision_of_the_output() {
         assert_eq!(terminal_colors_for(true), TerminalColors::Enabled);
         assert_eq!(terminal_colors_for(false), TerminalColors::Disabled);
-    }
-
-    #[test]
-    fn the_offline_flag_selects_the_network_access() {
-        assert_eq!(network_access_for(true), NetworkAccess::Offline);
-        assert_eq!(network_access_for(false), NetworkAccess::Online);
-    }
-
-    #[test]
-    fn a_requested_cache_directory_wins_over_the_platform_directory() {
-        let requested = PathBuf::from("requested");
-        let platform = PathBuf::from("platform");
-        assert_eq!(
-            chosen_cache_directory(Some(requested.clone()), Some(platform.clone())).ok(),
-            Some(requested)
-        );
-        assert_eq!(
-            chosen_cache_directory(None, Some(platform.clone())).ok(),
-            Some(platform)
-        );
-        let failure = chosen_cache_directory(None, None).unwrap_err();
-        assert_eq!(failure.code, "NO_CACHE_DIRECTORY");
-    }
-
-    #[test]
-    fn report_formats_parse_from_their_names() {
-        assert_eq!("pretty".parse(), Ok(ReportFormat::Pretty));
-        assert_eq!("json".parse(), Ok(ReportFormat::Json));
-        assert_eq!(
-            "sarif".parse::<ReportFormat>(),
-            Err(UnknownReportFormat("sarif".to_owned()))
-        );
     }
 }

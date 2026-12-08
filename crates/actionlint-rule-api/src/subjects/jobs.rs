@@ -60,6 +60,7 @@ impl Subject for Job {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Job";
+    const OCCURS_IN: &'static str = "each job of a workflow";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         jobs_of(facts.project())
@@ -77,6 +78,7 @@ impl Subject for JobNeeds {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "JobNeeds";
+    const OCCURS_IN: &'static str = "needs: of each job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();
@@ -107,6 +109,7 @@ impl Subject for RunsOn {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "RunsOn";
+    const OCCURS_IN: &'static str = "runs-on: of each job that runs steps";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         jobs_of(facts.project())
@@ -131,6 +134,7 @@ impl Subject for MatrixStrategy {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "MatrixStrategy";
+    const OCCURS_IN: &'static str = "strategy: of each job";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         jobs_of(facts.project())
@@ -152,6 +156,8 @@ impl Subject for ContainerOrService {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "ContainerOrService";
+    const OCCURS_IN: &'static str =
+        "container: and each entry under services: of a job that runs steps";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let mut occurrences = Vec::new();

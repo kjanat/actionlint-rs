@@ -1,4 +1,6 @@
-use actionlint_diagnostic::{Diagnostic, DiagnosticCode, Location, RuleId};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, Fix, FixApplicability, InvalidFix, Location, RuleId, TextEdit,
+};
 use actionlint_source_text::{SourceId, Span};
 use actionlint_workflow_model::AliasUseSite;
 
@@ -7,6 +9,20 @@ use crate::rule::RuleCode;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleDefect {
     UndeclaredCode { rule: RuleId, code: &'static str },
+    InvalidFix { rule: RuleId, defect: InvalidFix },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposedEdit {
+    pub span: Span,
+    pub replacement: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposedFix {
+    pub title: String,
+    pub applicability: FixApplicability,
+    pub edits: Vec<ProposedEdit>,
 }
 
 pub struct Reporter {
@@ -37,6 +53,43 @@ impl Reporter {
 
     pub fn report(&mut self, code: &'static RuleCode, span: Span, message: impl Into<String>) {
         self.report_through(code, span, Vec::new(), message);
+    }
+
+    pub fn report_with_fix(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        message: impl Into<String>,
+        fix: ProposedFix,
+    ) {
+        let edits = fix
+            .edits
+            .into_iter()
+            .map(|edit| TextEdit {
+                location: Location {
+                    source: self.source,
+                    span: edit.span,
+                },
+                replacement: edit.replacement,
+            })
+            .collect();
+        let fix = match Fix::new(fix.title, fix.applicability, edits) {
+            Ok(fix) => fix,
+            Err(defect) => {
+                self.defects.push(RuleDefect::InvalidFix {
+                    rule: self.rule.clone(),
+                    defect,
+                });
+                return;
+            }
+        };
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, span, Vec::new(), message);
+        if self.diagnostics.len() > reported_before
+            && let Some(diagnostic) = self.diagnostics.pop()
+        {
+            self.diagnostics.push(diagnostic.with_fix(fix));
+        }
     }
 
     pub fn report_through(

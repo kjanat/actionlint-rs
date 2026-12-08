@@ -1,0 +1,186 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
+use actionlint::configuration_editing::{PluginEntry, add_plugin, remove_plugin};
+use actionlint::{
+    ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, default_cache_directory,
+    load_configuration, load_plugins,
+};
+use fujo::{CliError, Command, arg, flag, group};
+use serde::Serialize;
+
+use crate::operational_failure::operational_failure;
+
+const PROJECT_ROOT: &str = ".";
+
+struct EditedConfiguration {
+    path: PathBuf,
+    name: String,
+    format: ConfigurationFormat,
+    text: String,
+}
+
+fn configuration_to_edit(
+    explicit: Option<&PathBuf>,
+) -> Result<Option<EditedConfiguration>, CliError> {
+    let choice = explicit.map_or(ConfigurationChoice::DiscoverInProjectRoot, |path| {
+        ConfigurationChoice::UseFile(path.clone())
+    });
+    let loaded = load_configuration(&NativeFileSystem, Path::new(PROJECT_ROOT), &choice)
+        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
+    Ok(loaded.map(|loaded| EditedConfiguration {
+        format: loaded.parsed.configuration.format,
+        name: loaded.source.name().to_owned(),
+        path: loaded.path,
+        text: loaded.source.text().to_owned(),
+    }))
+}
+
+fn write_configuration(path: &Path, text: &str) -> Result<(), CliError> {
+    if let Some(directory) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(directory).map_err(|error| {
+            operational_failure(
+                "CONFIGURATION_WRITE_FAILED",
+                format!("{}: {error}", directory.display()),
+            )
+        })?;
+    }
+    fs::write(path, text).map_err(|error| {
+        operational_failure(
+            "CONFIGURATION_WRITE_FAILED",
+            format!("{}: {error}", path.display()),
+        )
+    })
+}
+
+fn edit_failure(error: impl std::fmt::Display) -> CliError {
+    CliError::new("CONFIGURATION_EDIT_FAILED", error.to_string()).exit_code(2)
+}
+
+fn configuration_flag() -> fujo::Input<PathBuf> {
+    flag::path("config").value_hint("path").describe(
+        "Configuration file to edit instead of .github/actionlint.{yaml,yml,json,jsonc,toml}",
+    )
+}
+
+fn install_command() -> Command {
+    let component = arg::path("component").describe("WebAssembly component file of the plugin");
+    Command::new("install")
+        .describe("Load a plugin component and declare it under plugins in the configuration file")
+        .inputs((component, configuration_flag()))
+        .action(|context, (component, configuration), ()| {
+            let cache_directory = default_cache_directory().ok_or_else(|| {
+                operational_failure("NO_CACHE_DIRECTORY", "the platform has no cache directory")
+            })?;
+            let plugins = load_plugins(
+                &[PluginReference::LocalComponentFile {
+                    path: component.clone(),
+                }],
+                &cache_directory,
+                PluginLimits::default(),
+            )
+            .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
+            let Some(name) = plugins.names().into_iter().next() else {
+                return Err(operational_failure(
+                    "PLUGIN_FAILED",
+                    "the component declares no plugin",
+                ));
+            };
+            let entry = PluginEntry {
+                name: name.clone(),
+                component: component.to_string_lossy().into_owned(),
+            };
+            let (path, display_name, edited) = match configuration_to_edit(configuration)? {
+                Some(existing) => (
+                    existing.path,
+                    existing.name,
+                    add_plugin(&existing.text, existing.format, &entry).map_err(edit_failure)?,
+                ),
+                None => {
+                    let path = default_configuration_file_path(ConfigurationFormat::Toml);
+                    (
+                        PathBuf::from(path),
+                        path.to_owned(),
+                        add_plugin("", ConfigurationFormat::Toml, &entry).map_err(edit_failure)?,
+                    )
+                }
+            };
+            write_configuration(&path, &edited)?;
+            context
+                .out
+                .raw_stdout(&format!("declared plugin {name} in {display_name}\n"));
+            Ok(())
+        })
+}
+
+fn remove_command() -> Command {
+    let name = arg::string("plugin").describe("Name of the plugin to remove");
+    Command::new("remove")
+        .describe("Remove a plugin from the configuration file")
+        .inputs((name, configuration_flag()))
+        .action(|context, (name, configuration), ()| {
+            let Some(existing) = configuration_to_edit(configuration)? else {
+                return Err(edit_failure(format!(
+                    "there is no configuration file, so it declares no plugin named \"{name}\""
+                )));
+            };
+            let edited =
+                remove_plugin(&existing.text, existing.format, name).map_err(edit_failure)?;
+            write_configuration(&existing.path, &edited)?;
+            context
+                .out
+                .raw_stdout(&format!("removed plugin {name} from {}\n", existing.name));
+            Ok(())
+        })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct PluginListing {
+    name: String,
+    component: String,
+}
+
+fn list_command() -> Command {
+    Command::new("list")
+        .describe("List the plugins that the configuration file declares")
+        .inputs(configuration_flag())
+        .action(|context, configuration: Option<&PathBuf>, ()| {
+            let choice = configuration.map_or(ConfigurationChoice::DiscoverInProjectRoot, |path| {
+                ConfigurationChoice::UseFile(path.clone())
+            });
+            let loaded = load_configuration(&NativeFileSystem, Path::new(PROJECT_ROOT), &choice)
+                .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
+            let listings: Vec<PluginListing> = loaded
+                .iter()
+                .flat_map(|loaded| &loaded.parsed.configuration.plugins)
+                .map(|plugin| PluginListing {
+                    name: plugin.name.value.clone(),
+                    component: plugin.component.value.clone(),
+                })
+                .collect();
+            if context.out.options().json {
+                context.out.json(&listings)?;
+            } else if listings.is_empty() {
+                context.out.raw_stdout("no plugins\n");
+            } else {
+                let text: String = listings
+                    .iter()
+                    .map(|plugin| format!("{} {}\n", plugin.name, plugin.component))
+                    .collect();
+                context.out.raw_stdout(&text);
+            }
+            Ok(())
+        })
+}
+
+pub fn plugin_command() -> Command {
+    group("plugin")
+        .describe("List, install and remove plugins in the configuration file")
+        .command(list_command())
+        .command(install_command())
+        .command(remove_command())
+}

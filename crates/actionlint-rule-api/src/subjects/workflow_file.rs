@@ -34,6 +34,7 @@ impl Subject for WorkflowFile {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "WorkflowFile";
+    const OCCURS_IN: &'static str = "every workflow file";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         workflows_of(facts.project())

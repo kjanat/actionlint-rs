@@ -26,6 +26,7 @@ impl Subject for Step {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Step";
+    const OCCURS_IN: &'static str = "each step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         facts
@@ -49,6 +50,8 @@ impl Subject for RunScript {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "RunScript";
+    const OCCURS_IN: &'static str =
+        "the script of each run: step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         facts

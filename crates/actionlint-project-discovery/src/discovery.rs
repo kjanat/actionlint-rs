@@ -64,6 +64,15 @@ pub fn discover_directory(
     git: &dyn GitRepository,
     directory: &Path,
 ) -> Result<DiscoveredProject, DiscoveryError> {
+    discover_directory_selecting(file_system, git, directory, &|_| true)
+}
+
+pub fn discover_directory_selecting(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+    directory: &Path,
+    selects_repository_path: &dyn Fn(&str) -> bool,
+) -> Result<DiscoveredProject, DiscoveryError> {
     match file_system
         .entry_kind(directory)
         .map_err(DiscoveryError::FileSystem)?
@@ -85,6 +94,9 @@ pub fn discover_directory(
         }
     };
     let candidates = repository_paths.into_iter().filter_map(|repository_path| {
+        if !selects_repository_path(&repository_path) {
+            return None;
+        }
         let (kind, role) = classify_discovered_file(&repository_path)?;
         Some(CandidateFile {
             name: location_name(directory, &repository_path),

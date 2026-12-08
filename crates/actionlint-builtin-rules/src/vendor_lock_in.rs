@@ -1,6 +1,7 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_rule_api::{
-    Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference, UsesReferenceView,
+    ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
+    UsesReferenceView,
 };
 use actionlint_workflow_model::{
     ActionHost, HostScheme, RepositoryReference, UsesReference as UsesReferenceDeclaration,
@@ -37,15 +38,30 @@ impl Rule for VendorLockIn {
             return;
         };
         let uses = &subject.specification.text;
-        let message = match github_shorthand(*scheme, authority, reference) {
-            Some(shorthand) => format!(
-                "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"{shorthand}\""
+        match github_shorthand(*scheme, authority, reference) {
+            Some(shorthand) => report.report_with_fix(
+                &REPOSITORY_URL_IN_USES,
+                uses.span,
+                format!(
+                    "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"{shorthand}\""
+                ),
+                ProposedFix {
+                    title: format!("Write \"{shorthand}\""),
+                    applicability: FixApplicability::Safe,
+                    edits: vec![ProposedEdit {
+                        span: uses.span,
+                        replacement: shorthand,
+                    }],
+                },
             ),
-            None => format!(
-                "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com; mirror the action on GitHub, or check out its source and run it as a local action"
+            None => report.report(
+                &REPOSITORY_URL_IN_USES,
+                uses.span,
+                format!(
+                    "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com; mirror the action on GitHub, or check out its source and run it as a local action"
+                ),
             ),
-        };
-        report.report(&REPOSITORY_URL_IN_USES, uses.span, message);
+        }
     }
 }
 

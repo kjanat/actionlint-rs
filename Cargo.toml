@@ -13,9 +13,12 @@ publish    = false
 actionlint                             = { path = "crates/actionlint" }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
 actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rules" }
+actionlint-configuration               = { path = "crates/actionlint-configuration" }
+actionlint-configuration-editing       = { path = "crates/actionlint-configuration-editing" }
 actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
 actionlint-expression-semantics        = { path = "crates/actionlint-expression-semantics" }
 actionlint-expression-syntax           = { path = "crates/actionlint-expression-syntax" }
+actionlint-fix-application             = { path = "crates/actionlint-fix-application" }
 actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
@@ -38,11 +41,13 @@ actionlint-workflow-model              = { path = "crates/actionlint-workflow-mo
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
 dirs                                   = "7.0.0"
 fujo                                   = { version = "0.3.0", default-features = false }
+jsonc-parser                           = "0.34.2"
 rshellcheck-core                       = "1.2.0"
 serde                                  = { version = "1", features = ["derive"] }
 serde_json                             = "1"
 serde-wasm-bindgen                     = "0.6"
 sha2                                   = "0.11.3"
+toml_edit                              = "0.25.21"
 unicode-width                          = "0.2"
 ureq                                   = { version = "3.6.0", default-features = false, features = ["rustls"] }
 wasm-bindgen                           = "=0.2.130"

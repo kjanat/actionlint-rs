@@ -159,6 +159,10 @@ fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
             "{}: rule {rule} reported code {code}, which it does not declare",
             colors.paint(Style::Error, "rule defect")
         ),
+        RuleDefect::InvalidFix { rule, defect } => format!(
+            "{}: rule {rule} proposed an invalid fix: {defect}",
+            colors.paint(Style::Error, "rule defect")
+        ),
     }
 }
 

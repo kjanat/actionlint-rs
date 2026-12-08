@@ -7,7 +7,8 @@ pub use crate::directives::{
 };
 pub use crate::policy::{
     ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
-    INLINE_SUPPRESSION_RULE, IgnoreLocation, IgnoreLocationDefect, PolicyOutcome, RuleEnablement,
-    RuleState, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy, SuppressionSource,
-    UNUSED_SUPPRESSION_RULE, apply_policy,
+    INLINE_SUPPRESSION_RULE, IgnoreLocation, IgnoreLocationDefect, PolicyOutcome,
+    RepositoryRootInSourceNames, RuleEnablement, RuleState, SuppressedDiagnostic,
+    SuppressionPermission, SuppressionPolicy, SuppressionSource, UNUSED_SUPPRESSION_RULE,
+    UnusedConfiguredIgnoreReporting, apply_policy,
 };

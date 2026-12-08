@@ -7,7 +7,8 @@ use actionlint_host_interfaces::{
     InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, discover_directory, discover_files,
+    DiscoveredProject, DiscoveryError, discover_directory, discover_directory_selecting,
+    discover_files,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, RepositoryFileMode};
 
@@ -151,6 +152,23 @@ fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals(
         );
         assert_eq!(project.repository_file_mode("scripts/run.sh"), None);
     }
+}
+
+#[test]
+fn a_path_selection_leaves_out_the_repository_paths_it_rejects() {
+    let project = built(
+        discover_directory_selecting(&repository(), &outside_git(), Path::new("repo"), &|path| {
+            !path.starts_with("actions/")
+        })
+        .unwrap(),
+    );
+    assert_eq!(
+        documents(&project),
+        [
+            workflow("repo/.github/workflows/ci.yml"),
+            manifest("repo/action.yml"),
+        ]
+    );
 }
 
 #[test]

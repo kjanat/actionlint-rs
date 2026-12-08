@@ -18,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 actionlint.workspace = true
 fujo.workspace       = true
+serde.workspace      = true
 
 [dev-dependencies]
 actionlint-host-interfaces.workspace      = true

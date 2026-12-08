@@ -28,6 +28,7 @@ impl Subject for StepWith {
     type Callee<'project> = Resolution<'project, Action>;
 
     const NAME: &'static str = "StepWith";
+    const OCCURS_IN: &'static str = "with: of each uses: step of a job and of a composite action";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         let project = facts.project();

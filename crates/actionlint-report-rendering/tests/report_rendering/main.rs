@@ -190,18 +190,18 @@ fn json_report_states_spans_positions_and_the_column_unit() {
         r#"{"column_unit":"unicode-scalar-values","complete":false,"#,
         r#""reasons_for_incompleteness":["the plugin timed out"],"diagnostics":["#,
         r#"{"rule":"sample-rule","code":"sample-error","severity":"error","message":"value is wrong","#,
-        r#""location":{"file":"notes.txt","byte_span":{"start":21,"end":26},"start":{"line":2,"column":7},"end":{"line":2,"column":12}},"reported_through":[]},"#,
+        r#""location":{"file":"notes.txt","byte_span":{"start":21,"end":26},"start":{"line":2,"column":7},"end":{"line":2,"column":12}},"reported_through":[],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-warning","severity":"warning","message":"spans lines","#,
-        r#""location":{"file":"notes.txt","byte_span":{"start":3,"end":30},"start":{"line":1,"column":4},"end":{"line":3,"column":3}},"reported_through":[]},"#,
+        r#""location":{"file":"notes.txt","byte_span":{"start":3,"end":30},"start":{"line":1,"column":4},"end":{"line":3,"column":3}},"reported_through":[],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-information","severity":"information","message":"at the end","#,
-        r#""location":{"file":"notes.txt","byte_span":{"start":32,"end":32},"start":{"line":3,"column":5},"end":{"line":3,"column":5}},"reported_through":[]},"#,
+        r#""location":{"file":"notes.txt","byte_span":{"start":32,"end":32},"start":{"line":3,"column":5},"end":{"line":3,"column":5}},"reported_through":[],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-error","severity":"error","message":"inside a character","#,
         r#""location":{"file":"notes.txt","byte_span":{"start":13,"end":14},"start":null,"end":null},"#,
-        r#""reported_through":[{"file":"notes.txt","byte_span":{"start":21,"end":26},"start":{"line":2,"column":7},"end":{"line":2,"column":12}}]},"#,
+        r#""reported_through":[{"file":"notes.txt","byte_span":{"start":21,"end":26},"start":{"line":2,"column":7},"end":{"line":2,"column":12}}],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-error","severity":"error","message":"unknown source","#,
-        r#""location":{"file":null,"byte_span":{"start":0,"end":1},"start":null,"end":null},"reported_through":[]},"#,
+        r#""location":{"file":null,"byte_span":{"start":0,"end":1},"start":null,"end":null},"reported_through":[],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-error","severity":"error","message":"tenth line","#,
-        r#""location":{"file":"ten.txt","byte_span":{"start":63,"end":67},"start":{"line":10,"column":1},"end":{"line":10,"column":5}},"reported_through":[]}],"#,
+        r#""location":{"file":"ten.txt","byte_span":{"start":63,"end":67},"start":{"line":10,"column":1},"end":{"line":10,"column":5}},"reported_through":[],"fixes":[]}],"#,
         r#""rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}]}"#,
         "\n",
     );
@@ -276,4 +276,196 @@ fn the_summary_line_counts_files_and_diagnostics_by_severity() {
         render_summary_line(&analysis),
         "Checked 2 files: 7 errors, 2 warnings, 2 information\n"
     );
+}
+
+mod report_formats {
+    use actionlint_analysis_engine::AnalysisReport;
+    use actionlint_diagnostic::{
+        Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId,
+        Severity, TextEdit,
+    };
+    use actionlint_project_model::{Project, ProjectBuilder};
+    use actionlint_report_rendering::{
+        ProjectAnalysis, REPORT_FORMATS, ReportFormat, ReportOptions, TerminalColors,
+        UnknownReportFormat, render_report,
+    };
+    use actionlint_rule_api::RuleDefect;
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
+
+    fn location(source: SourceId, start: u32, end: u32) -> Location {
+        Location {
+            source,
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn fixture() -> (Project, AnalysisReport) {
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_source("ci,1.yml", "on: push\nname: 'a:b'\n")
+            .unwrap();
+        let project = builder.build();
+        let fix = Fix::new(
+            "Write \"b\"",
+            FixApplicability::Safe,
+            vec![TextEdit {
+                location: location(source, 16, 19),
+                replacement: "b".to_owned(),
+            }],
+        )
+        .unwrap();
+        let report = AnalysisReport {
+            diagnostics: vec![
+                Diagnostic::new(
+                    RuleId::new("sample-rule").unwrap(),
+                    DiagnosticCode::new("sample-error").unwrap(),
+                    Severity::Error,
+                    location(source, 15, 20),
+                    "value 50% wrong:\nsecond line",
+                )
+                .with_reported_through(location(source, 0, 2))
+                .with_fix(fix),
+                Diagnostic::new(
+                    RuleId::new("other-rule").unwrap(),
+                    DiagnosticCode::new("other-warning").unwrap(),
+                    Severity::Warning,
+                    location(source, 4, 8),
+                    "push",
+                ),
+                Diagnostic::new(
+                    RuleId::new("sample-rule").unwrap(),
+                    DiagnosticCode::new("sample-information").unwrap(),
+                    Severity::Information,
+                    location(SourceId::new(7), 0, 1),
+                    "unknown source",
+                ),
+            ],
+            completeness: Completeness::incomplete("the plugin timed out"),
+            rule_defects: vec![RuleDefect::UndeclaredCode {
+                rule: RuleId::new("sample-rule").unwrap(),
+                code: "missing-code",
+            }],
+        };
+        (project, report)
+    }
+
+    fn rendered(format: ReportFormat) -> String {
+        let (project, report) = fixture();
+        render_report(
+            format,
+            &[ProjectAnalysis {
+                project: &project,
+                analysis: &report,
+            }],
+            ReportOptions {
+                colors: TerminalColors::Disabled,
+                tool_version: "9.8.7",
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn formats_parse_from_their_names() {
+        for format in REPORT_FORMATS {
+            assert_eq!(format.name().parse::<ReportFormat>(), Ok(format));
+            assert_eq!(format.to_string(), format.name());
+        }
+        assert_eq!(
+            "xml".parse::<ReportFormat>(),
+            Err(UnknownReportFormat("xml".to_owned()))
+        );
+        let structured: Vec<ReportFormat> = REPORT_FORMATS
+            .into_iter()
+            .filter(|format| format.is_structured())
+            .collect();
+        assert_eq!(
+            structured,
+            [
+                ReportFormat::Json,
+                ReportFormat::JsonLines,
+                ReportFormat::Sarif
+            ]
+        );
+    }
+
+    #[test]
+    fn line_formats_print_one_line_per_diagnostic() {
+        let expected = concat!(
+            "ci,1.yml:2:7: error: value 50% wrong:\nsecond line [sample-rule/sample-error]\n",
+            "ci,1.yml:1:5: warning: push [other-rule/other-warning]\n",
+            "<source 7>: information: unknown source [sample-rule/sample-information]\n",
+        );
+        assert_eq!(rendered(ReportFormat::Text), expected);
+        assert_eq!(rendered(ReportFormat::OneLine), expected);
+        assert_eq!(
+            rendered(ReportFormat::Gcc),
+            expected.replace(": information:", ": note:")
+        );
+    }
+
+    #[test]
+    fn github_annotations_escape_data_and_properties() {
+        assert_eq!(
+            rendered(ReportFormat::GitHubAnnotations),
+            concat!(
+                "::error file=ci%2C1.yml,line=2,col=7,endLine=2,endColumn=12,title=sample-rule/sample-error::value 50%25 wrong:%0Asecond line\n",
+                "::warning file=ci%2C1.yml,line=1,col=5,endLine=1,endColumn=9,title=other-rule/other-warning::push\n",
+                "::notice title=sample-rule/sample-information::unknown source\n",
+            )
+        );
+    }
+
+    #[test]
+    fn json_lines_print_each_diagnostic_and_a_summary() {
+        assert_eq!(
+            rendered(ReportFormat::JsonLines),
+            "{\"type\":\"diagnostic\",\"rule\":\"sample-rule\",\"code\":\"sample-error\",\"severity\":\"error\",\"message\":\"value 50% wrong:\\nsecond line\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":15,\"end\":20},\"start\":{\"line\":2,\"column\":7},\"end\":{\"line\":2,\"column\":12}},\"reported_through\":[{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":0,\"end\":2},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":3}}],\"fixes\":[{\"title\":\"Write \\\"b\\\"\",\"applicability\":\"safe\",\"edits\":[{\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":16,\"end\":19},\"start\":{\"line\":2,\"column\":8},\"end\":{\"line\":2,\"column\":11}},\"replacement\":\"b\"}]}]}\n{\"type\":\"diagnostic\",\"rule\":\"other-rule\",\"code\":\"other-warning\",\"severity\":\"warning\",\"message\":\"push\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":4,\"end\":8},\"start\":{\"line\":1,\"column\":5},\"end\":{\"line\":1,\"column\":9}},\"reported_through\":[],\"fixes\":[]}\n{\"type\":\"diagnostic\",\"rule\":\"sample-rule\",\"code\":\"sample-information\",\"severity\":\"information\",\"message\":\"unknown source\",\"location\":{\"file\":null,\"byte_span\":{\"start\":0,\"end\":1},\"start\":null,\"end\":null},\"reported_through\":[],\"fixes\":[]}\n{\"type\":\"summary\",\"column_unit\":\"unicode-scalar-values\",\"complete\":false,\"reasons_for_incompleteness\":[\"the plugin timed out\"],\"rule_defects\":[{\"kind\":\"undeclared-code\",\"rule\":\"sample-rule\",\"code\":\"missing-code\"}]}\n"
+        );
+    }
+
+    #[test]
+    fn sarif_follows_version_2_1_0() {
+        assert_eq!(
+            rendered(ReportFormat::Sarif),
+            "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"runs\":[{\"columnKind\":\"unicodeCodePoints\",\"invocations\":[{\"executionSuccessful\":true,\"toolExecutionNotifications\":[{\"level\":\"note\",\"message\":{\"text\":\"the plugin timed out\"}}]}],\"results\":[{\"fixes\":[{\"artifactChanges\":[{\"artifactLocation\":{\"uri\":\"ci,1.yml\"},\"replacements\":[{\"deletedRegion\":{\"endColumn\":11,\"endLine\":2,\"startColumn\":8,\"startLine\":2},\"insertedContent\":{\"text\":\"b\"}}]}],\"description\":{\"text\":\"Write \\\"b\\\"\"}}],\"level\":\"error\",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"ci,1.yml\"},\"region\":{\"endColumn\":12,\"endLine\":2,\"startColumn\":7,\"startLine\":2}}}],\"message\":{\"text\":\"value 50% wrong:\\nsecond line\"},\"properties\":{\"code\":\"sample-error\"},\"relatedLocations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"ci,1.yml\"},\"region\":{\"endColumn\":3,\"endLine\":1,\"startColumn\":1,\"startLine\":1}}}],\"ruleId\":\"sample-rule\",\"ruleIndex\":1},{\"level\":\"warning\",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"ci,1.yml\"},\"region\":{\"endColumn\":9,\"endLine\":1,\"startColumn\":5,\"startLine\":1}}}],\"message\":{\"text\":\"push\"},\"properties\":{\"code\":\"other-warning\"},\"ruleId\":\"other-rule\",\"ruleIndex\":0},{\"level\":\"note\",\"locations\":[],\"message\":{\"text\":\"unknown source\"},\"properties\":{\"code\":\"sample-information\"},\"ruleId\":\"sample-rule\",\"ruleIndex\":1}],\"tool\":{\"driver\":{\"name\":\"actionlint\",\"rules\":[{\"id\":\"other-rule\"},{\"id\":\"sample-rule\"}],\"version\":\"9.8.7\"}}}],\"version\":\"2.1.0\"}\n"
+        );
+    }
+
+    #[test]
+    fn json_reports_carry_fixes() {
+        assert_eq!(
+            rendered(ReportFormat::Json),
+            "{\"column_unit\":\"unicode-scalar-values\",\"complete\":false,\"reasons_for_incompleteness\":[\"the plugin timed out\"],\"diagnostics\":[{\"rule\":\"sample-rule\",\"code\":\"sample-error\",\"severity\":\"error\",\"message\":\"value 50% wrong:\\nsecond line\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":15,\"end\":20},\"start\":{\"line\":2,\"column\":7},\"end\":{\"line\":2,\"column\":12}},\"reported_through\":[{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":0,\"end\":2},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":3}}],\"fixes\":[{\"title\":\"Write \\\"b\\\"\",\"applicability\":\"safe\",\"edits\":[{\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":16,\"end\":19},\"start\":{\"line\":2,\"column\":8},\"end\":{\"line\":2,\"column\":11}},\"replacement\":\"b\"}]}]},{\"rule\":\"other-rule\",\"code\":\"other-warning\",\"severity\":\"warning\",\"message\":\"push\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":4,\"end\":8},\"start\":{\"line\":1,\"column\":5},\"end\":{\"line\":1,\"column\":9}},\"reported_through\":[],\"fixes\":[]},{\"rule\":\"sample-rule\",\"code\":\"sample-information\",\"severity\":\"information\",\"message\":\"unknown source\",\"location\":{\"file\":null,\"byte_span\":{\"start\":0,\"end\":1},\"start\":null,\"end\":null},\"reported_through\":[],\"fixes\":[]}],\"rule_defects\":[{\"kind\":\"undeclared-code\",\"rule\":\"sample-rule\",\"code\":\"missing-code\"}]}\n"
+        );
+    }
+
+    #[test]
+    fn invalid_fix_defects_name_the_rule_and_the_defect() {
+        let project = ProjectBuilder::new().build();
+        let report = AnalysisReport {
+            diagnostics: Vec::new(),
+            completeness: Completeness::complete(),
+            rule_defects: vec![RuleDefect::InvalidFix {
+                rule: RuleId::new("sample-rule").unwrap(),
+                defect: actionlint_diagnostic::InvalidFix::NoEdits,
+            }],
+        };
+        let analyses = [ProjectAnalysis {
+            project: &project,
+            analysis: &report,
+        }];
+        let options = ReportOptions {
+            colors: TerminalColors::Disabled,
+            tool_version: "9.8.7",
+        };
+        assert_eq!(
+            render_report(ReportFormat::Pretty, &analyses, options).unwrap(),
+            "rule defect: rule sample-rule proposed an invalid fix: a fix needs at least one edit\n"
+        );
+        assert_eq!(
+            render_report(ReportFormat::Json, &analyses, options).unwrap(),
+            "{\"column_unit\":\"unicode-scalar-values\",\"complete\":true,\"reasons_for_incompleteness\":[],\"diagnostics\":[],\"rule_defects\":[{\"kind\":\"invalid-fix\",\"rule\":\"sample-rule\",\"defect\":\"a fix needs at least one edit\"}]}\n"
+        );
+    }
 }

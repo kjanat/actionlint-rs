@@ -36,6 +36,7 @@ impl Subject for Expression {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Expression";
+    const OCCURS_IN: &'static str = "each ${{ }} expression in a workflow or an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         facts
@@ -59,6 +60,7 @@ impl Subject for Condition {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "Condition";
+    const OCCURS_IN: &'static str = "if: of a job and of a step, the snapshot condition of a job, and pre-if: and post-if: of an action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         facts

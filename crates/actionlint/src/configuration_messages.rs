@@ -1,0 +1,123 @@
+use actionlint_builtin_rules::{filter_pattern_problem_message, yaml_syntax_problem_message};
+use actionlint_configuration::{ConfigurationProblemKind, ExpectedValue, UnsupportedSettingReason};
+
+fn expected_description(expected: ExpectedValue) -> &'static str {
+    match expected {
+        ExpectedValue::Mapping => "a mapping",
+        ExpectedValue::List => "a list",
+        ExpectedValue::Text => "a string",
+        ExpectedValue::Boolean => "a boolean",
+        ExpectedValue::TextOrMapping => "a string or a mapping",
+        ExpectedValue::RuleLevel => {
+            "a rule level: default, off, on, info, warn, error, true, false or null"
+        }
+    }
+}
+
+fn quoted_choices(choices: &[&str]) -> String {
+    choices
+        .iter()
+        .map(|choice| format!("\"{choice}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String {
+    match kind {
+        ConfigurationProblemKind::InvalidYamlSyntax(problem) => format!(
+            "the configuration is invalid YAML: {}",
+            yaml_syntax_problem_message(problem)
+        ),
+        ConfigurationProblemKind::InvalidJsonSyntax { detail } => {
+            format!("the configuration is invalid JSON: {detail}")
+        }
+        ConfigurationProblemKind::InvalidTomlSyntax { detail } => {
+            format!("the configuration is invalid TOML: {detail}")
+        }
+        ConfigurationProblemKind::MoreThanOneYamlDocument => {
+            "the configuration holds a second YAML document; keep the settings in one document"
+                .to_owned()
+        }
+        ConfigurationProblemKind::UnresolvableYamlAlias { name } => {
+            format!("alias \"*{name}\" names no anchor defined before it, so its value is unknown")
+        }
+        ConfigurationProblemKind::TruncatedYamlTree => {
+            "the configuration nests deeper or holds more nodes than the YAML parser reads"
+                .to_owned()
+        }
+        ConfigurationProblemKind::KeyIsNotText { found } => {
+            format!("a configuration key must be a string, and this key is {found}")
+        }
+        ConfigurationProblemKind::DuplicateKey { key } => {
+            format!("key \"{key}\" appears twice in this mapping; keep one")
+        }
+        ConfigurationProblemKind::UnknownKey { path } => {
+            format!("setting \"{path}\" is not a configuration setting")
+        }
+        ConfigurationProblemKind::UnsupportedSetting { path, reason } => match reason {
+            UnsupportedSettingReason::NotImplemented => format!(
+                "setting \"{path}\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
+            ),
+            UnsupportedSettingReason::RegistryPluginsNotImplemented => format!(
+                "plugin \"{path}\" names a registry release, and only component files declared with name and component load here, so the check ignores it"
+            ),
+            UnsupportedSettingReason::RuleGroupsNotImplemented => format!(
+                "setting \"{path}\" applies to a rule group, and rules here have no groups, so the check ignores it; set the level of each rule"
+            ),
+            UnsupportedSettingReason::RuleOptionsNotImplemented => format!(
+                "setting \"{path}\" passes options to a rule that takes none here, so the check ignores it"
+            ),
+        },
+        ConfigurationProblemKind::UnexpectedValueType {
+            path,
+            expected,
+            found,
+        } => format!(
+            "setting \"{path}\" is {found}, and it must be {}",
+            expected_description(*expected)
+        ),
+        ConfigurationProblemKind::UnknownChoice {
+            path,
+            value,
+            choices,
+        } => format!(
+            "setting \"{path}\" is \"{value}\", and it must be one of {}",
+            quoted_choices(choices)
+        ),
+        ConfigurationProblemKind::MissingRequiredKey { path, key } => {
+            format!("setting \"{path}\" needs the key \"{key}\"")
+        }
+        ConfigurationProblemKind::EmptyText { path } => {
+            format!("setting \"{path}\" is an empty string")
+        }
+        ConfigurationProblemKind::InvalidFilePattern {
+            path,
+            pattern,
+            problems,
+        } => format!(
+            "setting \"{path}\" holds the invalid file pattern \"{pattern}\": {}",
+            filter_pattern_problem_message(problems.first().kind)
+        ),
+        ConfigurationProblemKind::IgnoreWithoutLocationSelector { path } => format!(
+            "ignore \"{path}\" names no file, job, step or uses, so it would ignore the rule everywhere; name at least one, or disable the rule"
+        ),
+        ConfigurationProblemKind::InvalidDuration { path, text } => format!(
+            "setting \"{path}\" is \"{text}\", and it must be a duration such as \"1d\", \"12h\" or \"1h30m\""
+        ),
+        ConfigurationProblemKind::UnknownRule {
+            path,
+            name,
+            closest,
+        } => match closest {
+            Some(closest) => format!(
+                "setting \"{path}\" names the unknown rule \"{name}\"; did you mean \"{closest}\"?"
+            ),
+            None => format!("setting \"{path}\" names the unknown rule \"{name}\""),
+        },
+        ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
+            format!(
+                "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"
+            )
+        }
+    }
+}

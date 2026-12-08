@@ -1,0 +1,266 @@
+use std::collections::BTreeMap;
+
+use actionlint_diagnostic::{Location, RuleId, Severity};
+use actionlint_rule_api::RuleDeclaration;
+use actionlint_source_text::{SourceId, Span};
+use actionlint_suppression_policy::{
+    ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
+    INLINE_SUPPRESSION_RULE, IgnoreLocation, RuleEnablement, RuleState, SuppressionPermission,
+    SuppressionSelector, UNUSED_SUPPRESSION_RULE,
+};
+
+use crate::configuration_file::{
+    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RulePreset, Spanned,
+};
+use crate::configuration_problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
+
+pub const SUPPRESSION_POLICY_RULES: [&str; 3] = [
+    INLINE_SUPPRESSION_RULE,
+    UNUSED_SUPPRESSION_RULE,
+    FORBIDDEN_SUPPRESSION_RULE,
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedLintSettings {
+    pub enablement: RuleEnablement,
+    pub permission: SuppressionPermission,
+    pub configured_ignores: Vec<ConfiguredIgnore>,
+    pub rule_state_origins: BTreeMap<RuleId, Span>,
+    pub problems: Vec<ConfigurationProblem>,
+}
+
+struct KnownRules<'declarations> {
+    declarations: &'declarations [RuleDeclaration],
+    policy_rules: Vec<RuleId>,
+}
+
+impl KnownRules<'_> {
+    fn every_rule(&self) -> impl Iterator<Item = &RuleId> {
+        self.declarations
+            .iter()
+            .map(RuleDeclaration::id)
+            .chain(self.policy_rules.iter())
+    }
+
+    fn find(&self, name: &str) -> Option<&RuleId> {
+        self.every_rule().find(|rule| rule.as_str() == name)
+    }
+
+    fn closest(&self, name: &str) -> Option<String> {
+        self.every_rule()
+            .map(|rule| (edit_distance(name, rule.as_str()), rule))
+            .filter(|(distance, _)| *distance <= 2)
+            .min()
+            .map(|(_, rule)| rule.to_string())
+    }
+
+    fn resolve(
+        &self,
+        name: &Spanned<String>,
+        path: &SettingPath,
+        problems: &mut Vec<ConfigurationProblem>,
+    ) -> Option<RuleId> {
+        let found = self.find(&name.value).cloned();
+        if found.is_none() {
+            problems.push(ConfigurationProblem {
+                span: name.span,
+                kind: ConfigurationProblemKind::UnknownRule {
+                    path: path.clone(),
+                    name: name.value.clone(),
+                    closest: self.closest(&name.value),
+                },
+            });
+        }
+        found
+    }
+
+    fn selector(
+        &self,
+        text: &Spanned<String>,
+        path: &SettingPath,
+        problems: &mut Vec<ConfigurationProblem>,
+    ) -> Option<SuppressionSelector> {
+        let Some((rule_name, code_name)) = text.value.split_once('/') else {
+            let rule = self.resolve(text, path, problems)?;
+            return Some(SuppressionSelector::WholeRule { rule });
+        };
+        let rule_part = Spanned {
+            value: rule_name.to_owned(),
+            span: text.span,
+        };
+        let rule = self.resolve(&rule_part, path, problems)?;
+        let declared = self
+            .declarations
+            .iter()
+            .find(|declaration| declaration.id() == &rule)
+            .and_then(|declaration| declaration.declared_code(code_name));
+        match declared {
+            Some(declared) => Some(SuppressionSelector::OneCode {
+                rule,
+                code: declared.code.clone(),
+            }),
+            None => {
+                problems.push(ConfigurationProblem {
+                    span: text.span,
+                    kind: ConfigurationProblemKind::UnknownRuleCode {
+                        path: path.clone(),
+                        rule: rule.to_string(),
+                        code: code_name.to_owned(),
+                    },
+                });
+                None
+            }
+        }
+    }
+}
+
+fn state_of_level(level: RuleLevel, rule: &RuleId, defaults: &RuleEnablement) -> RuleState {
+    match level {
+        RuleLevel::Default => defaults.state_of(rule),
+        RuleLevel::Off => RuleState::Disabled,
+        RuleLevel::On => RuleState::Enabled,
+        RuleLevel::Information => RuleState::EnabledWithSeverity(Severity::Information),
+        RuleLevel::Warning => RuleState::EnabledWithSeverity(Severity::Warning),
+        RuleLevel::Error => RuleState::EnabledWithSeverity(Severity::Error),
+    }
+}
+
+fn reporting_of(report: ForbiddenSuppressionReport) -> ForbiddenSuppressionReporting {
+    match report {
+        ForbiddenSuppressionReport::SuppressionAndFinding => {
+            ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding
+        }
+        ForbiddenSuppressionReport::SuppressionWithoutFinding => {
+            ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding
+        }
+        ForbiddenSuppressionReport::FindingWithoutSuppression => {
+            ForbiddenSuppressionReporting::KeepFindingWithoutReport
+        }
+    }
+}
+
+// Presets apply first, then rule settings, then the disable list, following upstream/actionlint docs/config.md:276.
+pub fn resolve_lint_settings(
+    configuration: &ConfigurationFile,
+    configuration_source: SourceId,
+    declarations: &[RuleDeclaration],
+    defaults: &RuleEnablement,
+) -> ResolvedLintSettings {
+    let known = KnownRules {
+        declarations,
+        policy_rules: SUPPRESSION_POLICY_RULES
+            .iter()
+            .filter_map(|rule| RuleId::new(rule).ok())
+            .collect(),
+    };
+    let mut problems = Vec::new();
+    let mut enablement = defaults.clone();
+    let mut origins = BTreeMap::new();
+    if let Some(preset) = &configuration.rule_preset {
+        let state = match preset.value {
+            RulePreset::Recommended => None,
+            RulePreset::EveryRule => Some(RuleState::Enabled),
+            RulePreset::NoRule => Some(RuleState::Disabled),
+        };
+        if let Some(state) = state {
+            for rule in known.every_rule() {
+                origins.insert(rule.clone(), preset.span);
+                enablement = enablement.with_state(rule.clone(), state);
+            }
+        }
+    }
+    let mut permission = SuppressionPermission::Allowed;
+    for setting in &configuration.rule_settings {
+        let Some(rule) = known.resolve(&setting.rule, &setting.path, &mut problems) else {
+            continue;
+        };
+        if rule.as_str() == FORBIDDEN_SUPPRESSION_RULE {
+            permission = match setting.level.value {
+                RuleLevel::Default | RuleLevel::Off => SuppressionPermission::Allowed,
+                RuleLevel::On | RuleLevel::Information | RuleLevel::Warning | RuleLevel::Error => {
+                    let options = setting.forbidden_suppression_options.as_ref();
+                    let rules = match options.and_then(|options| options.rules.as_ref()) {
+                        Some(names) => {
+                            let path = setting.path.key("options").key("rules");
+                            ForbiddenRules::ListedRules(
+                                names
+                                    .iter()
+                                    .enumerate()
+                                    .filter_map(|(index, name)| {
+                                        known.resolve(name, &path.index(index), &mut problems)
+                                    })
+                                    .collect(),
+                            )
+                        }
+                        None => ForbiddenRules::EveryRule,
+                    };
+                    SuppressionPermission::Forbidden {
+                        rules,
+                        reporting: reporting_of(options.map_or(
+                            ForbiddenSuppressionReport::SuppressionAndFinding,
+                            |options| options.report,
+                        )),
+                    }
+                }
+            };
+        }
+        let state = state_of_level(setting.level.value, &rule, defaults);
+        origins.insert(rule.clone(), setting.level.span);
+        enablement = enablement.with_state(rule, state);
+    }
+    let disable_path = SettingPath::root().key("lint").key("rules").key("disable");
+    for (index, name) in configuration.disabled_rules.iter().enumerate() {
+        if let Some(rule) = known.resolve(name, &disable_path.index(index), &mut problems) {
+            origins.insert(rule.clone(), name.span);
+            enablement = enablement.with_state(rule, RuleState::Disabled);
+        }
+    }
+    let mut configured_ignores = Vec::new();
+    for ignore in &configuration.ignores {
+        let Some(selector) = known.selector(&ignore.rule, &ignore.path.key("rule"), &mut problems)
+        else {
+            continue;
+        };
+        let location = IgnoreLocation::new(
+            ignore.file.as_ref().map(|file| file.value.as_str()),
+            ignore.job.as_deref(),
+            ignore.step.as_deref(),
+            ignore.uses.as_deref(),
+        );
+        if let Ok(location) = location {
+            configured_ignores.push(ConfiguredIgnore {
+                declared_at: Location {
+                    source: configuration_source,
+                    span: ignore.declared_at,
+                },
+                selector,
+                location,
+            });
+        }
+    }
+    ResolvedLintSettings {
+        enablement,
+        permission,
+        configured_ignores,
+        rule_state_origins: origins,
+        problems,
+    }
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_character) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_character) in right.iter().enumerate() {
+            let substitution = previous.get(column).map_or(usize::MAX, |cost| {
+                cost + usize::from(left_character != *right_character)
+            });
+            let deletion = previous.get(column + 1).map_or(usize::MAX, |cost| cost + 1);
+            let insertion = current.get(column).map_or(usize::MAX, |cost| cost + 1);
+            current.push(substitution.min(deletion).min(insertion));
+        }
+        previous = current;
+    }
+    previous.last().copied().unwrap_or(0)
+}

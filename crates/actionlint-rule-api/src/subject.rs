@@ -9,6 +9,7 @@ pub trait Subject: 'static {
     type Callee<'project>: Copy;
 
     const NAME: &'static str;
+    const OCCURS_IN: &'static str;
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>>;
 }

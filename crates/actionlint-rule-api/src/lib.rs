@@ -3,10 +3,11 @@ mod reporter;
 mod rule;
 mod rule_set;
 mod subject;
+mod subject_descriptions;
 mod subjects;
 
 pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
-pub use crate::reporter::{Reporter, RuleDefect};
+pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect};
 pub use crate::rule::{Rule, RuleCode, RuleMetadata};
 pub use crate::rule_set::{
     DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet,
@@ -15,6 +16,7 @@ pub use crate::subject::{
     Callee, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes, Occurrence,
     Preceding, Subject, SubjectView,
 };
+pub use crate::subject_descriptions::{SUBJECTS, SubjectDescription, subject_description};
 pub use crate::subjects::action_manifest::{
     ActionBranding, ActionExecution, ActionInputDeclaration, ActionManifestFile,
     ActionOutputDeclaration,

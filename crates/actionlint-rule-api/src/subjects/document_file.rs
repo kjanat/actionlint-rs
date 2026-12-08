@@ -13,6 +13,7 @@ impl Subject for DocumentFile {
     type Callee<'project> = NotACallSite;
 
     const NAME: &'static str = "DocumentFile";
+    const OCCURS_IN: &'static str = "every workflow file and action manifest";
 
     fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
         facts
