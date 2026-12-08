@@ -60,6 +60,7 @@ jobs:
       - name: Verify browser package and site artifact
         run: |
           cargo build --bin actionlint --target-dir target
+          pnpm exec kprint fmt pkg
           pnpm run test:wasm
           pnpm run test:playground
           pnpm run test:site
