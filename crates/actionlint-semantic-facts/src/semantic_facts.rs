@@ -2,9 +2,10 @@ use std::cell::OnceCell;
 
 use actionlint_project_model::{DocumentRole, Project, ProjectDocument, StepReference};
 use actionlint_workflow_model::{
-    ActionHost, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step, StepExecution,
-    StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep, UsesReference, Workflow,
+    ActionHost, Container, Defaults, EnvironmentVariables, Job, JobKind, RunDefaults, Step,
+    StepExecution, StepRunningJob, StepSequenceItem, StepSequenceItems, StepSequenceOwner,
+    Templated, TemplatedMappingEntry, TriggerEvent, TriggerEventName, UsesActionStep,
+    UsesReference, Workflow,
 };
 
 use crate::expression_occurrences::{
@@ -36,6 +37,14 @@ pub enum EffectiveShell<'project> {
     RunnerDefault {
         platform: RunnerPlatform,
     },
+    JobContainerDefault,
+    Undetermined,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JobContainerUse {
+    RunsOnTheRunner,
+    RunsInAContainer,
     Undetermined,
 }
 
@@ -189,11 +198,11 @@ impl<'project> SemanticFacts<'project> {
                 origin: SettingOrigin::Step,
             };
         }
-        let platform = self.runner_of_steps(site.document, site.owner).platform;
-        // Composite steps skip job defaults at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:173.
+        // A composite run step without shell fails to load at upstream/actions-runner src/Runner.Worker/action_yaml.json:136.
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
-            return EffectiveShell::RunnerDefault { platform };
+            return EffectiveShell::Undetermined;
         };
+        let platform = self.runner_of_steps(site.document, site.owner).platform;
         let job_defaults = match &job.kind {
             JobKind::StepRunning(step_running) => step_running.defaults.as_ref(),
             JobKind::ReusableWorkflowCall(_) => None,
@@ -211,7 +220,12 @@ impl<'project> SemanticFacts<'project> {
                 DefaultValue::Undetermined => return EffectiveShell::Undetermined,
             }
         }
-        EffectiveShell::RunnerDefault { platform }
+        // A job container runs a script without a shell through sh at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:200 and :303.
+        match job_container_use(job) {
+            JobContainerUse::RunsOnTheRunner => EffectiveShell::RunnerDefault { platform },
+            JobContainerUse::RunsInAContainer => EffectiveShell::JobContainerDefault,
+            JobContainerUse::Undetermined => EffectiveShell::Undetermined,
+        }
     }
 
     pub fn effective_working_directory(
@@ -456,6 +470,35 @@ fn initial_workspace_of_job(workflow: &Workflow, job: &Job) -> WorkspaceCheckout
         WorkspaceCheckout::Undetermined
     } else {
         WorkspaceCheckout::NothingCheckedOut
+    }
+}
+
+// GitHub ran a job with container: '' on the runner in run 48080443371.
+fn job_container_use(job: &Job) -> JobContainerUse {
+    let JobKind::StepRunning(step_running) = &job.kind else {
+        return JobContainerUse::Undetermined;
+    };
+    let Some(container) = &step_running.container else {
+        return JobContainerUse::RunsOnTheRunner;
+    };
+    let image = match container {
+        Templated::Literal(container) => match &container.value {
+            Container::Image(image) => image.as_str(),
+            Container::Configured(configured) => match &configured.image {
+                Some(Templated::Literal(image)) => image.value.as_str(),
+                Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) | None => {
+                    return JobContainerUse::Undetermined;
+                }
+            },
+        },
+        Templated::SingleExpression(_) | Templated::Interpolated(_) => {
+            return JobContainerUse::Undetermined;
+        }
+    };
+    if image.trim().is_empty() {
+        JobContainerUse::RunsOnTheRunner
+    } else {
+        JobContainerUse::RunsInAContainer
     }
 }
 

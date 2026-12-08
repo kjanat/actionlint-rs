@@ -1,6 +1,8 @@
 use actionlint_expression_semantics::{
-    ConstantValue, ContextName, ContextTypes, ObjectType, ValueType, evaluate_constant,
+    ConstantValue, ContextName, ContextTypes, ExpressionEnvironment, ExpressionSite, ObjectType,
+    ValueType, analyze_expression, evaluate_constant,
 };
+use actionlint_expression_syntax::Expression;
 use actionlint_project_model::{
     ActionContract, Project, ProjectDocument, UsesLocation, UsesResolution,
 };
@@ -13,8 +15,8 @@ use actionlint_workflow_model::{
 };
 
 use crate::context_property_tables::{
-    github_context_type, job_context_type, runner_context_type, secrets_context_type,
-    strategy_context_type, string_map_type,
+    github_context_type, github_context_type_with_event, job_context_type, runner_context_type,
+    secrets_context_type, strategy_context_type, string_map_type,
 };
 use crate::step_sites::{StepPosition, StepSite};
 
@@ -39,6 +41,7 @@ pub(crate) fn workflow_context_types(
     workflow: &Workflow,
 ) -> ContextTypes {
     base_context_types()
+        .with_context(ContextName::Github, workflow_github_type(workflow))
         .with_context(ContextName::Inputs, workflow_inputs_type(workflow))
         .with_context(
             ContextName::Jobs,
@@ -59,15 +62,17 @@ pub(crate) fn job_context_types(
             .map_or(&[][..], |steps| steps.items.as_slice()),
         JobKind::ReusableWorkflowCall(_) => &[],
     };
-    workflow_context_types(project, document, workflow)
-        .with_context(
-            ContextName::Needs,
-            needs_context_type(project, document, workflow, job),
-        )
-        .with_context(
-            ContextName::Matrix,
-            matrix_context_type(job.strategy.as_ref()),
-        )
+    let strategy_contexts = workflow_context_types(project, document, workflow).with_context(
+        ContextName::Needs,
+        needs_context_type(project, document, workflow, job),
+    );
+    let matrix = MatrixValueTyping {
+        strategy_contexts: &strategy_contexts,
+    }
+    .matrix_context_type(job.strategy.as_ref());
+    strategy_contexts
+        .clone()
+        .with_context(ContextName::Matrix, matrix)
         .with_context(
             ContextName::Steps,
             steps_context_type(
@@ -133,6 +138,33 @@ pub(crate) fn step_context_types(project: &Project, site: &StepSite<'_>) -> Cont
         ContextName::Steps,
         steps_context_type(project, site.document, earlier),
     )
+}
+
+// The runner sets github.event.inputs of a workflow_dispatch run to the declared inputs as strings, and Go types it so at upstream/actionlint internal/model/contexts/type_bindings.go:46.
+fn workflow_github_type(workflow: &Workflow) -> ValueType {
+    let mut dispatch_inputs = None;
+    for trigger in workflow
+        .triggers
+        .iter()
+        .flat_map(|triggers| &triggers.triggers)
+    {
+        if let TriggerConfiguration::WorkflowDispatch(dispatch) = &trigger.configuration
+            && let Some(WorkflowDispatchInputs::Declared(section)) = &dispatch.inputs
+        {
+            dispatch_inputs = Some(section.declarations.iter().fold(
+                dispatch_inputs.unwrap_or_else(ObjectType::strict),
+                |inputs, input| inputs.with_property(&input.name.value, ValueType::String),
+            ));
+        }
+    }
+    match dispatch_inputs {
+        Some(inputs) => github_context_type_with_event(
+            ObjectType::loose()
+                .with_property("inputs", inputs.into_value_type())
+                .into_value_type(),
+        ),
+        None => github_context_type(),
+    }
 }
 
 fn workflow_inputs_type(workflow: &Workflow) -> ValueType {
@@ -301,105 +333,133 @@ fn needs_context_type(
     needs.into_value_type()
 }
 
-fn matrix_context_type(strategy: Option<&Templated<Strategy>>) -> ValueType {
-    let Some(strategy) = strategy else {
-        return ObjectType::strict().into_value_type();
-    };
-    let Templated::Literal(strategy) = strategy else {
-        return ObjectType::loose().into_value_type();
-    };
-    match &strategy.value.matrix {
-        None => ObjectType::strict().into_value_type(),
-        Some(Templated::Literal(matrix)) => literal_matrix_type(&matrix.value),
-        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-            ObjectType::loose().into_value_type()
-        }
-    }
+struct MatrixValueTyping<'contexts> {
+    strategy_contexts: &'contexts ContextTypes,
 }
 
-fn literal_matrix_type(matrix: &Matrix) -> ValueType {
-    let mut object = ObjectType::strict();
-    for axis in &matrix.axes {
-        match axis {
-            TemplatedMappingEntry::Named { name, value } => {
-                let element = match value {
-                    Templated::Literal(values) => values
-                        .value
-                        .iter()
-                        .map(raw_value_type)
-                        .reduce(|merged, value| merged.merged_with(&value))
-                        .unwrap_or(ValueType::Any),
-                    Templated::SingleExpression(_) | Templated::Interpolated(_) => ValueType::Any,
-                };
-                object = add_merged_property(object, &name.value, element);
-            }
-            TemplatedMappingEntry::ComputedName { .. } | TemplatedMappingEntry::Inserted { .. } => {
-                return ObjectType::loose().into_value_type();
+impl MatrixValueTyping<'_> {
+    fn matrix_context_type(&self, strategy: Option<&Templated<Strategy>>) -> ValueType {
+        let Some(strategy) = strategy else {
+            return ObjectType::strict().into_value_type();
+        };
+        let Templated::Literal(strategy) = strategy else {
+            return ObjectType::loose().into_value_type();
+        };
+        match &strategy.value.matrix {
+            None => ObjectType::strict().into_value_type(),
+            Some(Templated::Literal(matrix)) => self.literal_matrix_type(&matrix.value),
+            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
+                ObjectType::loose().into_value_type()
             }
         }
     }
-    match &matrix.include {
-        None => {}
-        Some(Templated::Literal(combinations)) => {
-            for combination in &combinations.value {
-                let Templated::Literal(combination) = combination else {
+
+    fn literal_matrix_type(&self, matrix: &Matrix) -> ValueType {
+        let mut object = ObjectType::strict();
+        for axis in &matrix.axes {
+            match axis {
+                TemplatedMappingEntry::Named { name, value } => {
+                    let element = match value {
+                        Templated::Literal(values) => values
+                            .value
+                            .iter()
+                            .map(|value| self.raw_value_type(value))
+                            .reduce(|merged, value| merged.merged_with(&value))
+                            .unwrap_or(ValueType::Any),
+                        Templated::SingleExpression(expression) => {
+                            match self.expression_type(&expression.expression) {
+                                ValueType::Array(array) => array.element().clone(),
+                                _ => ValueType::Any,
+                            }
+                        }
+                        Templated::Interpolated(_) => ValueType::Any,
+                    };
+                    object = add_merged_property(object, &name.value, element);
+                }
+                TemplatedMappingEntry::ComputedName { .. }
+                | TemplatedMappingEntry::Inserted { .. } => {
                     return ObjectType::loose().into_value_type();
-                };
-                match add_combination(object, &combination.value) {
-                    Some(extended) => object = extended,
-                    None => return ObjectType::loose().into_value_type(),
                 }
             }
         }
-        Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
-            return ObjectType::loose().into_value_type();
-        }
-    }
-    object.into_value_type()
-}
-
-fn add_combination(mut object: ObjectType, combination: &MatrixCombination) -> Option<ObjectType> {
-    for entry in combination {
-        let TemplatedMappingEntry::Named { name, value } = entry else {
-            return None;
-        };
-        object = add_merged_property(object, &name.value, raw_value_type(value));
-    }
-    Some(object)
-}
-
-fn raw_value_type(value: &RawValue) -> ValueType {
-    match &value.kind {
-        RawValueKind::Scalar(ScalarValue::Null) => ValueType::Null,
-        RawValueKind::Scalar(ScalarValue::Boolean(_)) => ValueType::Boolean,
-        RawValueKind::Scalar(ScalarValue::Number(_)) => ValueType::Number,
-        RawValueKind::Scalar(ScalarValue::String(_)) | RawValueKind::Interpolated(_) => {
-            ValueType::String
-        }
-        RawValueKind::SingleExpression(expression) => {
-            match evaluate_constant(&expression.expression) {
-                ConstantValue::Known(value) => ValueType::of_json_value(&value),
-                ConstantValue::DependsOnRuntime => ValueType::Any,
+        match &matrix.include {
+            None => {}
+            Some(Templated::Literal(combinations)) => {
+                for combination in &combinations.value {
+                    let Templated::Literal(combination) = combination else {
+                        return ObjectType::loose().into_value_type();
+                    };
+                    match self.add_combination(object, &combination.value) {
+                        Some(extended) => object = extended,
+                        None => return ObjectType::loose().into_value_type(),
+                    }
+                }
+            }
+            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => {
+                return ObjectType::loose().into_value_type();
             }
         }
-        RawValueKind::Unavailable => ValueType::Any,
-        RawValueKind::Sequence(items) => ValueType::array_of(
-            items
-                .iter()
-                .map(raw_value_type)
-                .reduce(|merged, item| merged.merged_with(&item))
-                .unwrap_or(ValueType::Any),
-        ),
-        RawValueKind::Mapping(entries) => {
-            let mut object = ObjectType::strict();
-            for entry in entries {
-                let actionlint_workflow_model::MappingKey::Literal(key) = &entry.key else {
-                    return ObjectType::loose().into_value_type();
-                };
-                object = object.with_property(&key.value, raw_value_type(&entry.value));
-            }
-            object.into_value_type()
+        object.into_value_type()
+    }
+
+    fn add_combination(
+        &self,
+        mut object: ObjectType,
+        combination: &MatrixCombination,
+    ) -> Option<ObjectType> {
+        for entry in combination {
+            let TemplatedMappingEntry::Named { name, value } = entry else {
+                return None;
+            };
+            object = add_merged_property(object, &name.value, self.raw_value_type(value));
         }
+        Some(object)
+    }
+
+    fn raw_value_type(&self, value: &RawValue) -> ValueType {
+        match &value.kind {
+            RawValueKind::Scalar(ScalarValue::Null) => ValueType::Null,
+            RawValueKind::Scalar(ScalarValue::Boolean(_)) => ValueType::Boolean,
+            RawValueKind::Scalar(ScalarValue::Number(_)) => ValueType::Number,
+            RawValueKind::Scalar(ScalarValue::String(_)) | RawValueKind::Interpolated(_) => {
+                ValueType::String
+            }
+            RawValueKind::SingleExpression(expression) => {
+                self.expression_type(&expression.expression)
+            }
+            RawValueKind::Unavailable => ValueType::Any,
+            RawValueKind::Sequence(items) => ValueType::array_of(
+                items
+                    .iter()
+                    .map(|item| self.raw_value_type(item))
+                    .reduce(|merged, item| merged.merged_with(&item))
+                    .unwrap_or(ValueType::Any),
+            ),
+            RawValueKind::Mapping(entries) => {
+                let mut object = ObjectType::strict();
+                for entry in entries {
+                    let actionlint_workflow_model::MappingKey::Literal(key) = &entry.key else {
+                        return ObjectType::loose().into_value_type();
+                    };
+                    object = object.with_property(&key.value, self.raw_value_type(&entry.value));
+                }
+                object.into_value_type()
+            }
+        }
+    }
+
+    fn expression_type(&self, expression: &Expression) -> ValueType {
+        if let ConstantValue::Known(value) = evaluate_constant(expression) {
+            return ValueType::of_json_value(&value);
+        }
+        analyze_expression(
+            expression,
+            &ExpressionEnvironment {
+                availability: ExpressionSite::JobStrategy.availability(),
+                context_types: self.strategy_contexts,
+            },
+        )
+        .value_type
     }
 }
 

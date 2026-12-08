@@ -47,7 +47,9 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
             EffectiveShell::Selected { selection, origin } => {
                 (Some(literal_text(selection)), Some(origin))
             }
-            EffectiveShell::RunnerDefault { .. } | EffectiveShell::Undetermined => (None, None),
+            EffectiveShell::RunnerDefault { .. }
+            | EffectiveShell::JobContainerDefault
+            | EffectiveShell::Undetermined => (None, None),
         })
         .collect();
     assert_eq!(
@@ -77,6 +79,51 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
     assert_eq!(
         facts.effective_working_directory(&sites[3]),
         EffectiveWorkingDirectory::Undetermined
+    );
+}
+
+#[test]
+fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_need_one() {
+    let project = workflow_project(
+        "on: push\njobs:\n  image:\n    runs-on: ubuntu-latest\n    container: node:22\n    steps:\n      - run: a\n  configured:\n    runs-on: ubuntu-latest\n    container:\n      image: node:22\n    steps:\n      - run: b\n  empty:\n    runs-on: ubuntu-latest\n    container: ''\n    steps:\n      - run: c\n  computed:\n    runs-on: ubuntu-latest\n    container: ${{ inputs.image }}\n    steps:\n      - run: d\n  computed-image:\n    runs-on: ubuntu-latest\n    container:\n      image: ${{ inputs.image }}\n    steps:\n      - run: e\n  without-image:\n    runs-on: ubuntu-latest\n    container:\n      options: --cpus 1\n    steps:\n      - run: f\n  empty-image:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: g\n",
+    );
+    let facts = SemanticFacts::new(&project);
+    let host = EffectiveShell::RunnerDefault {
+        platform: RunnerPlatform::MacOsOrLinux,
+    };
+    let shells: Vec<EffectiveShell<'_>> = sites(&facts)
+        .iter()
+        .map(|site| facts.effective_shell(site))
+        .collect();
+    assert_eq!(
+        shells,
+        [
+            EffectiveShell::JobContainerDefault,
+            EffectiveShell::JobContainerDefault,
+            host,
+            EffectiveShell::Undetermined,
+            EffectiveShell::Undetermined,
+            EffectiveShell::Undetermined,
+            host,
+        ]
+    );
+    let manifest = {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "action.yml",
+                "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n",
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        builder.build()
+    };
+    let manifest_facts = SemanticFacts::new(&manifest);
+    let step = sites(&manifest_facts).pop().unwrap();
+    assert_eq!(
+        manifest_facts.effective_shell(&step),
+        EffectiveShell::Undetermined
     );
 }
 

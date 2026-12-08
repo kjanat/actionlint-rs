@@ -7,6 +7,7 @@ use actionlint_semantic_facts::{EffectiveShell, RunnerPlatform};
 use actionlint_workflow_model::Templated;
 
 const BASH_COMMAND: &str = "bash";
+const CONTAINER_DEFAULT_COMMAND: &str = "sh";
 
 pub(crate) fn shell_invocation_of(
     settings: &StepSettings<'_>,
@@ -26,6 +27,11 @@ pub(crate) fn shell_invocation_of(
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::MacOsOrLinux,
         } => analyze_shell_invocation(BASH_COMMAND, ShellCommandOrigin::RunnerDefault, platform),
+        EffectiveShell::JobContainerDefault => analyze_shell_invocation(
+            CONTAINER_DEFAULT_COMMAND,
+            ShellCommandOrigin::RunnerDefault,
+            ShellArgumentPlatform::Unix,
+        ),
         EffectiveShell::Selected { .. }
         | EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::Windows | RunnerPlatform::Undetermined,

@@ -48,7 +48,7 @@ const fn difference(
     }
 }
 
-const RECORDED_DIFFERENCES: [RecordedDifference; 9] = [
+const RECORDED_DIFFERENCES: [RecordedDifference; 8] = [
     difference(
         "err/shell_key_context_availability.yaml",
         6,
@@ -69,13 +69,6 @@ const RECORDED_DIFFERENCES: [RecordedDifference; 9] = [
         "context-availability",
         Direction::OnlyGoReports,
         "The schema allows no expression in a step id, a step shell or workflow defaults, and syntax-check reports expression-not-allowed there.",
-    ),
-    difference(
-        "err/expr_check_in_matrix_row_assign.yaml",
-        12,
-        "expression-type",
-        Direction::OnlyGoReports,
-        "Matrix values that are expressions get type any, and Go infers the type of the expression.",
     ),
     difference(
         "err/expr_in_default_input.yaml",

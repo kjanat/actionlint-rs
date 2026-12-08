@@ -161,7 +161,7 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
         assert_eq!(
             actual,
             [
-                ("argument-type", "github.event"),
+                ("argument-content-unused", "github.event"),
                 ("operand-type", "foo"),
                 ("argument-type", "1"),
                 ("operand-type", "github.ref[0]"),
@@ -174,7 +174,26 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
     }
     assert_eq!(
         found[0].message,
-        "argument 1 of startsWith() must be a string, number, boolean or null but has type object"
+        "argument 1 of startsWith() should be a string, number, boolean or null but has type object; the runner accepts it, and the result does not depend on its content"
+    );
+    let found = job_step_and_composite_step_findings(
+        "fromJSON(github.event) || join(github.event) || contains(github.event, 'x') || endsWith('x', github.event) || format(github.event)",
+        "hashFiles(github.event)",
+        "expression-type",
+    );
+    assert_eq!(
+        texts(&found)
+            .into_iter()
+            .map(|(document, code, _)| (document, code))
+            .collect::<Vec<_>>(),
+        [
+            ("workflow.yml", "argument-type"),
+            ("workflow.yml", "argument-content-unused"),
+            ("workflow.yml", "argument-content-unused"),
+            ("workflow.yml", "argument-content-unused"),
+            ("workflow.yml", "argument-content-unused"),
+            ("action.yml", "argument-type"),
+        ]
     );
 }
 
@@ -278,6 +297,35 @@ fn composite_steps_read_declared_inputs_and_outputs_of_preceding_composite_steps
         [
             ("workflow.yml", "unknown-property", "undeclared"),
             ("inner/action.yml", "unknown-property", "other"),
+        ]
+    );
+}
+
+#[test]
+fn collection_comparison_reports_the_go_fixture_and_both_owners() {
+    let found = workflow_findings(
+        include_str!("testdata/collection_comparison/err-collection_identity.yaml"),
+        "collection-comparison",
+    );
+    assert_eq!(
+        texts(&found),
+        [(
+            "workflow.yml",
+            "collection-identity-comparison",
+            "matrix.a == matrix.b"
+        )]
+    );
+    let expression = "fromJSON('[1]') != fromJSON('[1]') || github.event == github.event || github.event == fromJSON('[]') || false && fromJSON('{}') == fromJSON('{}') || github['event'] == github.event || (github.event) == github.event";
+    let found =
+        job_step_and_composite_step_findings(expression, expression, "collection-comparison");
+    assert_eq!(
+        texts(&found)
+            .into_iter()
+            .map(|(document, _, text)| (document, text))
+            .collect::<Vec<_>>(),
+        [
+            ("workflow.yml", "fromJSON('[1]') != fromJSON('[1]')"),
+            ("action.yml", "fromJSON('[1]') != fromJSON('[1]')"),
         ]
     );
 }

@@ -274,7 +274,7 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
         ("needs.produce.result", "string", 0),
         ("matrix.os", "any", 0),
         ("matrix.flag", "bool", 0),
-        ("matrix.version", "any", 0),
+        ("matrix.version", "number", 0),
         ("matrix.mixed", "any", 0),
         ("matrix.extra", "number", 0),
         ("steps.run_step.outputs", "{string => string}", 0),
@@ -294,7 +294,11 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
             0,
         ),
         ("secrets.GITHUB_TOKEN", "string", 0),
-        ("github.event", "object", 0),
+        (
+            "github.event",
+            "{inputs: {bare: string; choice: string; flag: string; target: string}; string => any}",
+            0,
+        ),
         ("matrix.anything", "any", 0),
         ("matrix.anything", "any", 0),
         ("matrix", "{}", 0),
@@ -307,4 +311,40 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
     .map(|(text, value_type, problems)| (text.to_owned(), value_type.to_owned(), problems))
     .collect();
     assert_eq!(typed, expected);
+}
+
+#[test]
+fn matrix_values_written_as_expressions_take_the_type_of_the_expression() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        listed: ${{ github.event.commits.*.id }}\n        scalar: ${{ github.ref }}\n        row: ['${{ github.ref }}']\n    steps:\n      - run: echo ${{ matrix.listed }} ${{ matrix.scalar }} ${{ matrix.row }} ${{ github.event }}\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let facts = SemanticFacts::new(&project);
+    let typed: Vec<(String, String)> = facts
+        .expression_occurrences()
+        .iter()
+        .filter_map(|occurrence| match &occurrence.meaning {
+            ExpressionMeaning::Analyzed(analysis) => Some((
+                occurrence.expression.text.trim().to_owned(),
+                analysis.value_type.to_string(),
+            )),
+            ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => None,
+        })
+        .filter(|(text, _)| text.starts_with("matrix.") || text == "github.event")
+        .collect();
+    assert_eq!(
+        typed,
+        [
+            ("matrix.listed".to_owned(), "any".to_owned()),
+            ("matrix.scalar".to_owned(), "any".to_owned()),
+            ("matrix.row".to_owned(), "string".to_owned()),
+            ("github.event".to_owned(), "object".to_owned()),
+        ]
+    );
 }

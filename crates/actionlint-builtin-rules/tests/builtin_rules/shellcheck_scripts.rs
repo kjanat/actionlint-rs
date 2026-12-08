@@ -528,3 +528,26 @@ fn positions_match_the_go_integration_fixture() {
         ]
     );
 }
+
+#[test]
+fn a_job_container_runs_a_script_without_a_shell_through_sh() {
+    let codes = |container: &str| -> Vec<String> {
+        workflow_findings(
+            &format!(
+                "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n{container}    steps:\n      - run: \"[[ -n x ]] && echo x\"\n"
+            ),
+            "shellcheck",
+        )
+        .into_iter()
+        .map(|finding| finding.message)
+        .filter(|message| message.starts_with("SC3010"))
+        .collect()
+    };
+    assert_eq!(codes("    container: node:22\n").len(), 1);
+    assert_eq!(codes(""), Vec::<String>::new());
+    assert_eq!(codes("    container: ''\n"), Vec::<String>::new());
+    assert_eq!(
+        codes("    container: ${{ inputs.image }}\n"),
+        Vec::<String>::new()
+    );
+}

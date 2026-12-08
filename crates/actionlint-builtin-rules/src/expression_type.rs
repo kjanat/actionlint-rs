@@ -1,5 +1,5 @@
 use actionlint_diagnostic::Severity;
-use actionlint_expression_semantics::{ExpressionProblemKind, ParameterType};
+use actionlint_expression_semantics::{BuiltinFunction, ExpressionProblemKind, ParameterType};
 use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
 use actionlint_semantic_facts::ExpressionOccurrence;
 
@@ -10,6 +10,11 @@ pub struct ExpressionType;
 pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "argument-type",
     default_severity: Severity::Error,
+};
+
+pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode {
+    name: "argument-content-unused",
+    default_severity: Severity::Warning,
 };
 
 pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
@@ -23,7 +28,11 @@ impl Rule for ExpressionType {
     const METADATA: RuleMetadata = RuleMetadata {
         id: "expression-type",
         description: "Report expression operands and function arguments whose type makes the result meaningless or the evaluation fail",
-        codes: &[&ARGUMENT_TYPE_MISMATCH, &OPERAND_TYPE_MISMATCH],
+        codes: &[
+            &ARGUMENT_TYPE_MISMATCH,
+            &ARGUMENT_CONTENT_UNUSED,
+            &OPERAND_TYPE_MISMATCH,
+        ],
     };
 
     fn check<'project>(
@@ -39,14 +48,24 @@ impl Rule for ExpressionType {
                     argument_position,
                     expected,
                     found,
-                } => (
-                    &ARGUMENT_TYPE_MISMATCH,
-                    format!(
-                        "argument {argument_position} of {}() must be {} but has type {found}",
-                        function.canonical_name(),
-                        parameter_description(*expected)
+                } => match argument_failure(*function) {
+                    ArgumentFailure::EvaluationFails => (
+                        &ARGUMENT_TYPE_MISMATCH,
+                        format!(
+                            "argument {argument_position} of {}() must be {} but has type {found}",
+                            function.canonical_name(),
+                            parameter_description(*expected)
+                        ),
                     ),
-                ),
+                    ArgumentFailure::ContentUnused => (
+                        &ARGUMENT_CONTENT_UNUSED,
+                        format!(
+                            "argument {argument_position} of {}() should be {} but has type {found}; the runner accepts it, and the result does not depend on its content",
+                            function.canonical_name(),
+                            parameter_description(*expected)
+                        ),
+                    ),
+                },
                 ExpressionProblemKind::PropertyAccessOnNonObject { property, found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
@@ -95,6 +114,31 @@ impl Rule for ExpressionType {
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArgumentFailure {
+    EvaluationFails,
+    ContentUnused,
+}
+
+// Contains, StartsWith and EndsWith return false, Join skips an object and a composite separator, and Format writes the kind name for a composite format string, at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions; Case throws at Case.cs:29 and FromJson parses the kind name at FromJson.cs:16.
+fn argument_failure(function: BuiltinFunction) -> ArgumentFailure {
+    match function {
+        BuiltinFunction::Contains
+        | BuiltinFunction::StartsWith
+        | BuiltinFunction::EndsWith
+        | BuiltinFunction::Join
+        | BuiltinFunction::Format => ArgumentFailure::ContentUnused,
+        BuiltinFunction::Case
+        | BuiltinFunction::FromJson
+        | BuiltinFunction::HashFiles
+        | BuiltinFunction::ToJson
+        | BuiltinFunction::Success
+        | BuiltinFunction::Always
+        | BuiltinFunction::Cancelled
+        | BuiltinFunction::Failure => ArgumentFailure::EvaluationFails,
     }
 }
 

@@ -1,0 +1,94 @@
+use actionlint_diagnostic::Severity;
+use actionlint_expression_semantics::ValueType;
+use actionlint_expression_syntax::{
+    ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
+};
+use actionlint_rule_api::{Expression, Reporter, Rule, RuleCode, RuleContext, RuleMetadata};
+use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence};
+
+use crate::expression_rule_support::{evaluated_subexpressions, source_span};
+
+pub struct CollectionComparison;
+
+pub const COLLECTION_IDENTITY_COMPARISON: RuleCode = RuleCode {
+    name: "collection-identity-comparison",
+    default_severity: Severity::Warning,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CollectionKind {
+    Object,
+    Array,
+}
+
+impl Rule for CollectionComparison {
+    type Subject = Expression;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "collection-comparison",
+        description: "Report == and != between two objects or two arrays",
+        codes: &[&COLLECTION_IDENTITY_COMPARISON],
+    };
+
+    // The runner compares objects and arrays by reference at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs:267.
+    fn check<'project>(
+        &self,
+        subject: &ExpressionOccurrence<'project>,
+        _context: &RuleContext<'project, Expression>,
+        report: &mut Reporter,
+    ) {
+        let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
+            return;
+        };
+        for expression in evaluated_subexpressions(&subject.expression.expression) {
+            let ExpressionKind::Comparison {
+                operator: ComparisonOperator::Equal | ComparisonOperator::NotEqual,
+                left,
+                right,
+            } = &expression.kind
+            else {
+                continue;
+            };
+            let kind_of = |operand: &ExpressionTree| match analysis.type_of_subexpression(operand) {
+                Some(ValueType::Object(_)) => Some(CollectionKind::Object),
+                Some(ValueType::Array(_)) => Some(CollectionKind::Array),
+                _ => None,
+            };
+            let (Some(left_kind), Some(right_kind)) = (kind_of(left), kind_of(right)) else {
+                continue;
+            };
+            let same_reference =
+                reference_path(left).is_some_and(|path| Some(path) == reference_path(right));
+            if left_kind != right_kind || same_reference {
+                continue;
+            }
+            report.report(
+                &COLLECTION_IDENTITY_COMPARISON,
+                source_span(subject.expression, expression.span),
+                "the runner compares two objects or two arrays by instance; compare the fields or elements that decide equality".to_owned(),
+            );
+        }
+    }
+}
+
+fn reference_path(expression: &ExpressionTree) -> Option<Vec<String>> {
+    match &expression.kind {
+        ExpressionKind::Grouping { inner } => reference_path(inner),
+        ExpressionKind::ContextAccess(context) => Some(vec![context.case_insensitive_name()]),
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            let mut path = reference_path(receiver)?;
+            path.push(property.case_insensitive_name());
+            Some(path)
+        }
+        ExpressionKind::IndexAccess { operand, index } => {
+            let mut path = reference_path(operand)?;
+            match &index.kind {
+                ExpressionKind::StringLiteral(key) => path.push(key.to_ascii_lowercase()),
+                ExpressionKind::IntegerLiteral(position) => path.push(format!("[{position}]")),
+                _ => return None,
+            }
+            Some(path)
+        }
+        _ => None,
+    }
+}

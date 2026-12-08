@@ -4,6 +4,7 @@ mod action_input_deprecation;
 mod action_runtime;
 mod cache_call_unrestricted;
 mod cache_write_untrusted;
+mod collection_comparison;
 mod concurrency_group;
 mod container_action_override_precedence;
 mod container_action_runner;
@@ -96,6 +97,7 @@ pub use crate::cache_call_unrestricted::{
     CacheCallUnrestricted, REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
 };
 pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
+pub use crate::collection_comparison::{COLLECTION_IDENTITY_COMPARISON, CollectionComparison};
 pub use crate::concurrency_group::{
     CONCURRENCY_GROUP_TOO_LONG, ConcurrencyGroup, MISSING_CONCURRENCY_GROUP,
     QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
@@ -149,7 +151,9 @@ pub use crate::expression_reference::{
 pub use crate::expression_syntax::{
     EXPRESSION_EXCEEDS_MAXIMUM_LENGTH, ExpressionSyntax, INVALID_EXPRESSION_SYNTAX,
 };
-pub use crate::expression_type::{ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH};
+pub use crate::expression_type::{
+    ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
+};
 pub use crate::glob::{Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN};
 pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
@@ -274,6 +278,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ExpressionCall)?
         .with_rule(ExpressionType)?
         .with_rule(ObjectRenderedAsText)?
+        .with_rule(CollectionComparison)?
         .with_rule(IfCondition)?
         .with_rule(JobId)?
         .with_rule(StepId)?

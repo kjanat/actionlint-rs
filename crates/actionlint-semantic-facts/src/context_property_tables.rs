@@ -73,10 +73,14 @@ fn string_properties(object: ObjectType, names: &[&'static str]) -> ObjectType {
 }
 
 pub(crate) fn github_context_type() -> ValueType {
+    github_context_type_with_event(ObjectType::loose().into_value_type())
+}
+
+pub(crate) fn github_context_type_with_event(event: ValueType) -> ValueType {
     string_properties(ObjectType::strict(), GITHUB_STRING_PROPERTIES)
         .with_property("artifact_cache_size_limit", ValueType::Number)
         .with_property("ref_protected", ValueType::Boolean)
-        .with_property("event", ObjectType::loose().into_value_type())
+        .with_property("event", event)
         .into_value_type()
 }
 

@@ -82,7 +82,8 @@ fn runs_in_bash_or_sh(shell: EffectiveShell<'_>) -> bool {
         } => matches!(selection.value.to_ascii_lowercase().as_str(), "bash" | "sh"),
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::MacOsOrLinux,
-        } => true,
+        }
+        | EffectiveShell::JobContainerDefault => true,
         EffectiveShell::Selected { .. }
         | EffectiveShell::RunnerDefault { .. }
         | EffectiveShell::Undetermined => false,
@@ -181,4 +182,15 @@ fn word_span_in_source(
         cursor = found + line.len();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_shell_of_a_job_container_is_sh() {
+        assert!(runs_in_bash_or_sh(EffectiveShell::JobContainerDefault));
+        assert!(!runs_in_bash_or_sh(EffectiveShell::Undetermined));
+    }
 }
