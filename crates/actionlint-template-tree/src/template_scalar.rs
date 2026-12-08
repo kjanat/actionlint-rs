@@ -76,8 +76,8 @@ pub struct TemplateExpression<'yaml> {
     pub inner_text: &'yaml str,
     pub expression: Expression,
     pub syntax_errors: Vec<SyntaxError>,
-    source_map: &'yaml ScalarSourceMap,
-    inner_decoded_start: usize,
+    scalar_source_map: &'yaml ScalarSourceMap,
+    inner_decoded_range: Range<usize>,
 }
 
 impl<'yaml> TemplateExpression<'yaml> {
@@ -96,9 +96,17 @@ impl<'yaml> TemplateExpression<'yaml> {
             inner_text,
             expression: parsed.expression,
             syntax_errors: parsed.errors,
-            source_map,
-            inner_decoded_start: inner.start,
+            scalar_source_map: source_map,
+            inner_decoded_range: inner,
         }
+    }
+
+    pub fn inner_decoded_range(&self) -> Range<usize> {
+        self.inner_decoded_range.clone()
+    }
+
+    pub fn scalar_source_map(&self) -> &'yaml ScalarSourceMap {
+        self.scalar_source_map
     }
 
     pub fn source_span_of(&self, span_in_expression: Span) -> Option<Span> {
@@ -107,9 +115,9 @@ impl<'yaml> TemplateExpression<'yaml> {
         if end > self.inner_text.len() {
             return None;
         }
-        self.source_map.source_span_of_decoded_range(
-            self.inner_decoded_start + start..self.inner_decoded_start + end,
-        )
+        let inner_start = self.inner_decoded_range.start;
+        self.scalar_source_map
+            .source_span_of_decoded_range(inner_start + start..inner_start + end)
     }
 }
 

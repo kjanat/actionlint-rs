@@ -1,5 +1,8 @@
 use actionlint_source_text::Span;
-use actionlint_template_tree::{TemplateMapping, TemplateNode, TemplateNodeKind, TemplateScalar};
+use actionlint_template_tree::{
+    ExpressionMappingKey, MappingKey as TemplateMappingKey, TemplateMapping, TemplateMappingEntry,
+    TemplateNode,
+};
 use actionlint_workflow_model::{
     ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry, Spanned,
     TemplatedMapping, TemplatedMappingEntry, UnknownKey,
@@ -97,47 +100,48 @@ impl<'tree, 'yaml> ClassifiedMapping<'tree, 'yaml> {
     }
 }
 
-fn classify_key(node: &TemplateNode<'_>) -> KeyClass {
-    match &node.kind {
-        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal))
+fn classify_key(entry: &TemplateMappingEntry<'_>) -> KeyClass {
+    let span = entry.key.span;
+    match entry.key_kind() {
+        TemplateMappingKey::Literal(literal)
             if literal.style == ScalarStyle::Plain && literal.value == "<<" =>
         {
             KeyClass::MergeKey
         }
-        TemplateNodeKind::Scalar(TemplateScalar::Literal(literal)) => KeyClass::Literal(Spanned {
+        TemplateMappingKey::Literal(literal) => KeyClass::Literal(Spanned {
             value: literal_text(literal),
-            span: node.span,
+            span,
         }),
-        TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
-            KeyClass::Literal(Spanned {
-                value: literal.value.clone(),
-                span: node.span,
-            })
-        }
-        TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(directive)) => KeyClass::Computed(
+        TemplateMappingKey::ExpressionStringLiteral(literal) => KeyClass::Literal(Spanned {
+            value: literal.value.clone(),
+            span,
+        }),
+        TemplateMappingKey::InsertDirective(directive) => KeyClass::Computed(
             ExpressionUsage::InsertDirective,
             ComputedEntryKey::InsertDirective {
                 delimited_span: directive.delimited_span,
             },
         ),
-        TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
+        TemplateMappingKey::Expression(ExpressionMappingKey::SingleExpression(expression)) => {
             KeyClass::Computed(
                 ExpressionUsage::MappingKey,
                 ComputedEntryKey::Expression(ComputedKey::SingleExpression(Box::new(
-                    delimited_expression(node, expression),
+                    delimited_expression(expression),
                 ))),
             )
         }
-        TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => KeyClass::Computed(
-            ExpressionUsage::MappingKey,
-            ComputedEntryKey::Expression(ComputedKey::Interpolated(interpolated_text(
-                node,
-                interpolated,
-            ))),
-        ),
-        TemplateNodeKind::Sequence(_)
-        | TemplateNodeKind::Mapping(_)
-        | TemplateNodeKind::Unavailable(_) => KeyClass::NotScalar,
+        TemplateMappingKey::Expression(ExpressionMappingKey::Interpolated(interpolated)) => {
+            KeyClass::Computed(
+                ExpressionUsage::MappingKey,
+                ComputedEntryKey::Expression(ComputedKey::Interpolated(interpolated_text(
+                    &entry.key,
+                    interpolated,
+                ))),
+            )
+        }
+        TemplateMappingKey::NonScalar(_) | TemplateMappingKey::Unavailable(..) => {
+            KeyClass::NotScalar
+        }
     }
 }
 
@@ -167,7 +171,7 @@ impl Lowerer {
             computed_entries: Vec::new(),
         };
         for (order, entry) in mapping.entries.iter().enumerate() {
-            match classify_key(&entry.key) {
+            match classify_key(entry) {
                 KeyClass::MergeKey => self.report(
                     entry.key.usage_span(),
                     LoweringProblemKind::DialectViolation {

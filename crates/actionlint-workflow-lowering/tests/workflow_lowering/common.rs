@@ -22,13 +22,11 @@ impl Fixture {
     }
 
     pub fn workflow(&self) -> Lowered<Workflow> {
-        let document = &self.stream.documents[0];
-        lower_workflow(document, &read_template_tree(document))
+        lower_workflow(&read_template_tree(&self.stream.documents[0]))
     }
 
     pub fn manifest(&self) -> Lowered<ActionManifest> {
-        let document = &self.stream.documents[0];
-        lower_action_manifest(document, &read_template_tree(document))
+        lower_action_manifest(&read_template_tree(&self.stream.documents[0]))
     }
 
     pub fn slice(&self, span: Span) -> &str {

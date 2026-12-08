@@ -207,7 +207,7 @@ impl Lowerer {
             Some(TemplateScalar::SingleExpression(expression)) => {
                 self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
                 Some(Templated::SingleExpression(Box::new(delimited_expression(
-                    node, expression,
+                    expression,
                 ))))
             }
             Some(TemplateScalar::Interpolated(interpolated)) => {
@@ -334,7 +334,7 @@ impl Lowerer {
             }
             TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
                 self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);
-                RawValueKind::SingleExpression(Box::new(delimited_expression(node, expression)))
+                RawValueKind::SingleExpression(Box::new(delimited_expression(expression)))
             }
             TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => {
                 self.check_expression(node.usage_span(), expressions, ExpressionUsage::Value);

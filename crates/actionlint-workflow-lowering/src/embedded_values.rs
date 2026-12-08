@@ -9,7 +9,9 @@ use actionlint_workflow_model::{
     EmbeddedExpression, ExpressionDelimiters, InterpolatedSegment, InterpolatedText, ScalarValue,
     Spanned, TextSourceMap, TextSourceOrigin, TextSourceSegment,
 };
-use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarNode, ScalarSourceSegmentOrigin};
+use actionlint_yaml_syntax::{
+    CoreSchemaScalarKind, ScalarNode, ScalarSourceMap, ScalarSourceSegmentOrigin,
+};
 
 fn byte_offset(offset: usize) -> ByteOffset {
     ByteOffset::from_usize(offset).unwrap_or(ByteOffset::new(u32::MAX))
@@ -19,9 +21,20 @@ fn span_between(start: usize, end: usize) -> Span {
     Span::empty_at(byte_offset(start)).cover(Span::empty_at(byte_offset(end)))
 }
 
-pub(crate) fn text_source_map(scalar: &ScalarNode, decoded: Range<usize>) -> TextSourceMap {
-    let segments = scalar
-        .source_map
+pub(crate) fn text_source_map_of_scalar(scalar: &ScalarNode) -> TextSourceMap {
+    text_source_map(
+        &scalar.source_map,
+        0..scalar.value.len(),
+        scalar.content_span.end(),
+    )
+}
+
+fn text_source_map(
+    scalar_source_map: &ScalarSourceMap,
+    decoded: Range<usize>,
+    fallback_source_end: ByteOffset,
+) -> TextSourceMap {
+    let segments = scalar_source_map
         .segments()
         .iter()
         .filter(|segment| {
@@ -53,10 +66,9 @@ pub(crate) fn text_source_map(scalar: &ScalarNode, decoded: Range<usize>) -> Tex
             }
         })
         .collect();
-    let source_end = scalar
-        .source_map
+    let source_end = scalar_source_map
         .source_offset_of_decoded_offset(decoded.end)
-        .unwrap_or(scalar.content_span.end());
+        .unwrap_or(fallback_source_end);
     let text_length = byte_offset(decoded.len());
     TextSourceMap::new(segments, text_length, source_end)
 }
@@ -69,25 +81,12 @@ fn text_source_origin(origin: ScalarSourceSegmentOrigin) -> TextSourceOrigin {
     }
 }
 
-fn offset_within(whole: &str, part: &str) -> usize {
-    part.as_ptr().addr().wrapping_sub(whole.as_ptr().addr())
-}
-
-pub(crate) fn delimited_expression(
-    node: &TemplateNode<'_>,
-    expression: &TemplateExpression<'_>,
-) -> EmbeddedExpression {
-    let source_map = node
-        .yaml
-        .as_scalar()
-        .map(|scalar| {
-            let start = offset_within(&scalar.value, expression.inner_text);
-            text_source_map(
-                scalar,
-                start..start.saturating_add(expression.inner_text.len()),
-            )
-        })
-        .unwrap_or_default();
+pub(crate) fn delimited_expression(expression: &TemplateExpression<'_>) -> EmbeddedExpression {
+    let source_map = text_source_map(
+        expression.scalar_source_map(),
+        expression.inner_decoded_range(),
+        expression.inner_span.end(),
+    );
     EmbeddedExpression {
         delimiters: ExpressionDelimiters::DollarDoubleBraces,
         delimited_span: expression.delimited_span,
@@ -109,9 +108,7 @@ pub(crate) fn implicit_expression(node: &TemplateNode<'_>, text: String) -> Embe
         text,
         expression: parsed.expression,
         syntax_errors: parsed.errors,
-        source_map: scalar
-            .map(|scalar| text_source_map(scalar, 0..scalar.value.len()))
-            .unwrap_or_default(),
+        source_map: scalar.map(text_source_map_of_scalar).unwrap_or_default(),
     }
 }
 
@@ -130,7 +127,7 @@ pub(crate) fn interpolated_text(
                     span: text.span,
                 }),
                 InterpolationSegment::Expression(expression) => {
-                    InterpolatedSegment::Expression(delimited_expression(node, expression))
+                    InterpolatedSegment::Expression(delimited_expression(expression))
                 }
             })
             .collect(),

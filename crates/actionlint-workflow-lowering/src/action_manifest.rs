@@ -4,7 +4,6 @@ use actionlint_workflow_model::{
     BrandingColor, CompositeExecution, ContainerExecution, ContainerImageSource,
     JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution, Spanned,
 };
-use actionlint_yaml_syntax::YamlDocument;
 
 use crate::dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
@@ -45,12 +44,13 @@ const BRANDING_COLOR_NAMES: &[&str] = &[
     "gray-dark",
 ];
 
-pub fn lower_action_manifest(
-    yaml: &YamlDocument,
-    template: &TemplateDocument<'_>,
-) -> Lowered<ActionManifest> {
+pub fn lower_action_manifest(template: &TemplateDocument<'_>) -> Lowered<ActionManifest> {
     let mut lowerer = Lowerer::new(&ACTION_MANIFEST_DIALECT);
-    check_anchors_and_aliases(&ACTION_MANIFEST_DIALECT, yaml, &mut lowerer.problems);
+    check_anchors_and_aliases(
+        &ACTION_MANIFEST_DIALECT,
+        template.yaml_document,
+        &mut lowerer.problems,
+    );
     let value = lowerer.action_manifest(&template.root);
     lowerer
         .problems

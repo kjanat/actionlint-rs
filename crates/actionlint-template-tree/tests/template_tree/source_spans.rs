@@ -142,3 +142,32 @@ fn spans_outside_the_expression_text_have_no_source_span() {
         " a "
     );
 }
+
+#[test]
+fn inner_decoded_range_indexes_the_decoded_scalar_value_and_maps_to_source() {
+    let fixture = Fixture::new("run: \"a\\tb ${{ format('\\u0041{0}', github.ref) }}\"\n");
+    let tree = fixture.tree();
+    let run = value(&tree.root, "run");
+    let expression = only_expression(run);
+    let decoded_value = &run.yaml.as_scalar().unwrap().value;
+    assert_eq!(
+        &decoded_value[expression.inner_decoded_range()],
+        expression.inner_text
+    );
+    let inner_source_span = expression
+        .scalar_source_map()
+        .source_span_of_decoded_range(expression.inner_decoded_range())
+        .unwrap();
+    assert_eq!(inner_source_span, expression.inner_span);
+    assert_eq!(
+        fixture.slice(inner_source_span),
+        " format('\\u0041{0}', github.ref) "
+    );
+}
+
+#[test]
+fn template_document_links_to_the_yaml_document_it_was_read_from() {
+    let fixture = Fixture::new("run: x\n");
+    let tree = fixture.tree();
+    assert!(std::ptr::eq(tree.yaml_document, fixture.document()));
+}

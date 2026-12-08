@@ -1,14 +1,17 @@
 use actionlint_template_tree::TemplateDocument;
 use actionlint_workflow_model::{MappingPosition, Workflow};
-use actionlint_yaml_syntax::YamlDocument;
 
 use crate::dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::problems::Lowered;
 
-pub fn lower_workflow(yaml: &YamlDocument, template: &TemplateDocument<'_>) -> Lowered<Workflow> {
+pub fn lower_workflow(template: &TemplateDocument<'_>) -> Lowered<Workflow> {
     let mut lowerer = Lowerer::new(&WORKFLOW_DIALECT);
-    check_anchors_and_aliases(&WORKFLOW_DIALECT, yaml, &mut lowerer.problems);
+    check_anchors_and_aliases(
+        &WORKFLOW_DIALECT,
+        template.yaml_document,
+        &mut lowerer.problems,
+    );
     let value = lowerer.workflow(&template.root);
     lowerer
         .problems

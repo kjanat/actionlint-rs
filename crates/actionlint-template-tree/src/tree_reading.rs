@@ -46,6 +46,7 @@ pub fn read_template_tree(document: &YamlDocument) -> TemplateDocument<'_> {
     };
     let root = reader.read_node(&document.root, None, NodePosition::Value);
     TemplateDocument {
+        yaml_document: document,
         root,
         problems: reader.problems,
     }

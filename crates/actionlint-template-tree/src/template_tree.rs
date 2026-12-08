@@ -1,15 +1,17 @@
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{
-    Anchor, AnchorDefinition, CollectionStyle, Node, OmissionReason, Tag,
+    Anchor, AnchorDefinition, CollectionStyle, Node, OmissionReason, Tag, YamlDocument,
 };
 
 use crate::template_problems::TemplateProblem;
 use crate::template_scalar::{
-    ExpressionStringLiteral, InsertDirective, LiteralScalar, TemplateExpression, TemplateScalar,
+    ExpressionStringLiteral, InsertDirective, InterpolatedString, LiteralScalar,
+    TemplateExpression, TemplateScalar,
 };
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateDocument<'yaml> {
+    pub yaml_document: &'yaml YamlDocument,
     pub root: TemplateNode<'yaml>,
     pub problems: Vec<TemplateProblem>,
 }
@@ -68,9 +70,15 @@ pub enum MappingKey<'tree, 'yaml> {
     Literal(&'tree LiteralScalar<'yaml>),
     ExpressionStringLiteral(&'tree ExpressionStringLiteral<'yaml>),
     InsertDirective(&'tree InsertDirective),
-    Expression(&'tree TemplateScalar<'yaml>),
+    Expression(ExpressionMappingKey<'tree, 'yaml>),
     NonScalar(&'tree TemplateNode<'yaml>),
     Unavailable(&'tree TemplateNode<'yaml>, UnavailableReason),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ExpressionMappingKey<'tree, 'yaml> {
+    SingleExpression(&'tree TemplateExpression<'yaml>),
+    Interpolated(&'tree InterpolatedString<'yaml>),
 }
 
 impl<'tree> MappingKey<'tree, '_> {
@@ -167,9 +175,12 @@ impl<'yaml> TemplateMappingEntry<'yaml> {
             TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(directive)) => {
                 MappingKey::InsertDirective(directive)
             }
-            TemplateNodeKind::Scalar(
-                scalar @ (TemplateScalar::SingleExpression(_) | TemplateScalar::Interpolated(_)),
-            ) => MappingKey::Expression(scalar),
+            TemplateNodeKind::Scalar(TemplateScalar::SingleExpression(expression)) => {
+                MappingKey::Expression(ExpressionMappingKey::SingleExpression(expression))
+            }
+            TemplateNodeKind::Scalar(TemplateScalar::Interpolated(interpolated)) => {
+                MappingKey::Expression(ExpressionMappingKey::Interpolated(interpolated))
+            }
             TemplateNodeKind::Sequence(_) | TemplateNodeKind::Mapping(_) => {
                 MappingKey::NonScalar(&self.key)
             }

@@ -1,4 +1,6 @@
-use actionlint_template_tree::{KeyComparison, MappingKey, TemplateProblemKind, TemplateScalar};
+use actionlint_template_tree::{
+    ExpressionMappingKey, KeyComparison, MappingKey, TemplateProblemKind,
+};
 
 use crate::common::{Fixture, value};
 
@@ -7,7 +9,7 @@ fn expression_keys_are_kept_as_expressions() {
     let fixture = Fixture::new("${{ matrix.key }}: a\nprefix-${{ x }}: b\n");
     let tree = fixture.tree();
     let mapping = tree.root.as_mapping().unwrap();
-    let MappingKey::Expression(TemplateScalar::SingleExpression(single)) =
+    let MappingKey::Expression(ExpressionMappingKey::SingleExpression(single)) =
         mapping.entries[0].key_kind()
     else {
         panic!();
@@ -15,7 +17,7 @@ fn expression_keys_are_kept_as_expressions() {
     assert_eq!(fixture.slice(single.delimited_span), "${{ matrix.key }}");
     assert!(matches!(
         mapping.entries[1].key_kind(),
-        MappingKey::Expression(TemplateScalar::Interpolated(_))
+        MappingKey::Expression(ExpressionMappingKey::Interpolated(_))
     ));
     assert_eq!(mapping.entries[1].key_kind().text(), None);
     assert_eq!(mapping.entries_with_text_keys().count(), 0);

@@ -105,11 +105,11 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         for document in &stream.documents {
             let template = read_template_tree(document);
             if manifest {
-                let lowered = lower_action_manifest(document, &template);
+                let lowered = lower_action_manifest(&template);
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);
             } else {
-                let lowered = lower_workflow(document, &template);
+                let lowered = lower_workflow(&template);
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);
             }

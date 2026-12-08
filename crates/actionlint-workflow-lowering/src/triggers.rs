@@ -12,7 +12,7 @@ use actionlint_workflow_model::{
 };
 use actionlint_yaml_syntax::CoreSchemaScalarKind;
 
-use crate::embedded_values::{literal_scalar_value, text_source_map};
+use crate::embedded_values::{literal_scalar_value, text_source_map_of_scalar};
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 
@@ -212,7 +212,7 @@ impl Lowerer {
                             .yaml
                             .as_scalar()
                             .filter(|scalar| scalar.value == text.value)
-                            .map(|scalar| text_source_map(scalar, 0..scalar.value.len()));
+                            .map(text_source_map_of_scalar);
                         for problem in problems {
                             let span = source_map
                                 .as_ref()

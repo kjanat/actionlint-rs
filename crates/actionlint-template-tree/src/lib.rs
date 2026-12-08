@@ -10,7 +10,8 @@ pub use crate::template_scalar::{
     LiteralScalar, TemplateExpression, TemplateScalar, TextSegment,
 };
 pub use crate::template_tree::{
-    AliasUse, KeyComparison, MappingKey, SubtreeExpressions, TemplateDocument, TemplateMapping,
-    TemplateMappingEntry, TemplateNode, TemplateNodeKind, TemplateSequence, UnavailableReason,
+    AliasUse, ExpressionMappingKey, KeyComparison, MappingKey, SubtreeExpressions,
+    TemplateDocument, TemplateMapping, TemplateMappingEntry, TemplateNode, TemplateNodeKind,
+    TemplateSequence, UnavailableReason,
 };
 pub use crate::tree_reading::{RUNNER_YAML_EVENT_LIMIT, read_template_tree};
