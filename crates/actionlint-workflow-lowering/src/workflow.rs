@@ -1,6 +1,7 @@
 use actionlint_template_tree::TemplateDocument;
 use actionlint_workflow_model::{MappingPosition, Workflow};
 
+use crate::alias_use_sites::alias_uses_of;
 use crate::dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::problems::Lowered;
@@ -28,6 +29,7 @@ impl Lowerer {
         let fields = self.fields(node, MappingPosition::WorkflowRoot, forbidden)?;
         let workflow = Workflow {
             span: fields.span,
+            alias_uses: alias_uses_of(&fields),
             name: fields
                 .value("name")
                 .and_then(|value| self.plain_text(value, Emptiness::Allowed)),

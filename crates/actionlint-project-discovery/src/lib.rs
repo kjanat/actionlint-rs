@@ -1,7 +1,9 @@
+mod action_execution_files;
 mod discovered_project;
 mod discovery;
 mod document_classification;
 
+pub use crate::action_execution_files::inspect_action_execution_files;
 pub use crate::discovered_project::{DiscoveredDocument, DiscoveredProject};
 pub use crate::discovery::{
     DiscoveryError, discover_directory, discover_directory_selecting, discover_files,

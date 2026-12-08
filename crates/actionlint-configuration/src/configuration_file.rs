@@ -1,12 +1,13 @@
 use std::time::Duration;
 
+use actionlint_builtin_rules::{RepositoryRunnerLabels, parse_runner_label_pattern};
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_source_text::{SourceText, Span};
 
 use crate::configuration_file_location::ConfigurationFormat;
 use crate::configuration_problems::{
-    ConfigurationProblem, ConfigurationProblemKind, ExpectedValue, SettingPath,
-    UnsupportedSettingReason,
+    ConfigurationProblem, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
+    SettingPath, UnsupportedSettingReason,
 };
 use crate::configuration_tree::{
     ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, parse_configuration_tree,
@@ -171,9 +172,22 @@ pub struct NetworkSettings {
     pub refetch_named_references_after: Option<Spanned<Duration>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RepositorySettings {
+    pub runner_labels: RepositoryRunnerLabels,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalActionSource {
+    pub action_directory: Spanned<String>,
+    pub source_directory: Spanned<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigurationFile {
     pub format: ConfigurationFormat,
+    pub repository: RepositorySettings,
+    pub local_actions: Vec<LocalActionSource>,
     pub rule_preset: Option<Spanned<RulePreset>>,
     pub rule_settings: Vec<RuleSettingDeclaration>,
     pub disabled_rules: Vec<Spanned<String>>,
@@ -187,6 +201,8 @@ impl ConfigurationFile {
     pub fn empty(format: ConfigurationFormat) -> Self {
         Self {
             format,
+            repository: RepositorySettings::default(),
+            local_actions: Vec::new(),
             rule_preset: None,
             rule_settings: Vec::new(),
             disabled_rules: Vec::new(),
@@ -208,12 +224,9 @@ pub struct ParsedConfigurationFile {
 const SUPPORTED_ELSEWHERE_ROOT_KEYS: &[&str] = &[
     "extends",
     "output",
-    "repository",
     "overrides",
     "tools",
-    "local-actions",
     "policy",
-    "self-hosted-runner",
     "config-variables",
     "config-secrets",
     "assume-default-permissions",
@@ -420,21 +433,187 @@ impl Decoder {
             self.unexpected(root, &SettingPath::root(), ExpectedValue::Mapping);
             return;
         };
+        let mut legacy_runner_labels = RepositoryRunnerLabels::Undeclared;
         for entry in entries {
             let path = SettingPath::root().key(&entry.key);
             match entry.key.as_str() {
                 "$schema" => {}
+                "self-hosted-runner" => {
+                    legacy_runner_labels = self.decode_self_hosted_runner(&entry.value, &path);
+                }
                 "plugins" => configuration.plugins = self.decode_plugins(&entry.value, &path),
                 "files" => configuration.file_selection = self.decode_files(&entry.value, &path),
                 "lint" => self.decode_lint(&entry.value, &path, configuration),
                 "ignores" => configuration.ignores = self.decode_ignores(&entry.value, &path),
                 "network" => configuration.network = self.decode_network(&entry.value, &path),
+                "repository" => {
+                    configuration.repository = self.decode_repository(&entry.value, &path);
+                }
+                "local-actions" => {
+                    configuration.local_actions = self.decode_local_actions(&entry.value, &path);
+                }
                 key if SUPPORTED_ELSEWHERE_ROOT_KEYS.contains(&key) => {
                     self.unsupported(entry, &path);
                 }
                 _ => self.unknown(entry, &path),
             }
         }
+        if let RepositoryRunnerLabels::Declared(legacy) = legacy_runner_labels {
+            configuration.repository.runner_labels =
+                match std::mem::take(&mut configuration.repository.runner_labels) {
+                    RepositoryRunnerLabels::Undeclared => RepositoryRunnerLabels::Declared(legacy),
+                    RepositoryRunnerLabels::Declared(mut patterns) => {
+                        patterns.extend(legacy);
+                        RepositoryRunnerLabels::Declared(patterns)
+                    }
+                };
+        }
+    }
+
+    // The legacy key moves to repository.runners at upstream/actionlint internal/input/configuration/repository_migration.go:85.
+    fn decode_self_hosted_runner(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> RepositoryRunnerLabels {
+        let Some(entries) = self.mapping(node, path) else {
+            return RepositoryRunnerLabels::Undeclared;
+        };
+        let mut labels = RepositoryRunnerLabels::Undeclared;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "labels" => labels = self.decode_runner_labels(&entry.value, &entry_path),
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        labels
+    }
+
+    // The keys follow RepositoryConfig in upstream/actionlint internal/input/configuration/repository.go:44.
+    fn decode_repository(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> RepositorySettings {
+        let mut repository = RepositorySettings::default();
+        let Some(entries) = self.mapping(node, path) else {
+            return repository;
+        };
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "runners" => {
+                    repository.runner_labels = self.decode_runner_labels(&entry.value, &entry_path);
+                }
+                "service"
+                | "variables"
+                | "secrets"
+                | "default-workflow-permissions"
+                | "environments" => self.unsupported(entry, &entry_path),
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        repository
+    }
+
+    fn decode_runner_labels(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> RepositoryRunnerLabels {
+        let Some(items) = self.list(node, path) else {
+            return RepositoryRunnerLabels::Undeclared;
+        };
+        let mut patterns = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let item_path = path.index(index);
+            let Some(text) = self.text(item, &item_path) else {
+                continue;
+            };
+            match parse_runner_label_pattern(&text.value) {
+                Ok(pattern) => patterns.push(pattern),
+                Err(problem) => self.report(
+                    text.span,
+                    ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                        path: item_path,
+                        pattern: text.value,
+                        problem,
+                    },
+                ),
+            }
+        }
+        RepositoryRunnerLabels::Declared(patterns)
+    }
+
+    fn local_action_directory(
+        &mut self,
+        text: Spanned<String>,
+        path: &SettingPath,
+    ) -> Option<Spanned<String>> {
+        match normalized_local_action_directory(&text.value) {
+            Ok(directory) => Some(Spanned {
+                value: directory,
+                span: text.span,
+            }),
+            Err(defect) => {
+                self.report(
+                    text.span,
+                    ConfigurationProblemKind::InvalidLocalActionDirectory {
+                        path: path.clone(),
+                        directory: text.value,
+                        defect,
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    fn decode_local_actions(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Vec<LocalActionSource> {
+        let Some(entries) = self.mapping(node, path) else {
+            return Vec::new();
+        };
+        let mut sources: Vec<LocalActionSource> = Vec::new();
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            let key = Spanned {
+                value: entry.key.clone(),
+                span: entry.key_span,
+            };
+            let Some(action_directory) = self.local_action_directory(key, &entry_path) else {
+                continue;
+            };
+            let Some(source_text) = self.text(&entry.value, &entry_path) else {
+                continue;
+            };
+            let Some(source_directory) = self.local_action_directory(source_text, &entry_path)
+            else {
+                continue;
+            };
+            if sources
+                .iter()
+                .any(|source| source.action_directory.value == action_directory.value)
+            {
+                self.report(
+                    entry.key_span,
+                    ConfigurationProblemKind::DuplicateLocalActionDirectory {
+                        path: entry_path,
+                        directory: action_directory.value,
+                    },
+                );
+                continue;
+            }
+            sources.push(LocalActionSource {
+                action_directory,
+                source_directory,
+            });
+        }
+        sources
     }
 
     fn decode_plugins(
@@ -910,6 +1089,33 @@ impl Decoder {
         }
         network
     }
+}
+
+// The checks follow NormalizeLocalActionDirectory in upstream/actionlint internal/model/actionmeta/local_directory.go:9.
+fn normalized_local_action_directory(text: &str) -> Result<String, LocalActionDirectoryDefect> {
+    let relative = text
+        .strip_prefix("./")
+        .or_else(|| text.strip_prefix("$/"))
+        .ok_or(LocalActionDirectoryDefect::MissingPrefix)?;
+    if relative.contains(['\\', '\0', '\r', '\n', ':']) || relative.contains("${{") {
+        return Err(LocalActionDirectoryDefect::NotLiteral);
+    }
+    if relative.starts_with('/') {
+        return Err(LocalActionDirectoryDefect::EscapesRepository);
+    }
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in relative.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments
+                    .pop()
+                    .ok_or(LocalActionDirectoryDefect::EscapesRepository)?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Ok(segments.join("/"))
 }
 
 const SECONDS_PER_MINUTE: u64 = 60;

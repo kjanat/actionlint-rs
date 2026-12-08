@@ -40,6 +40,7 @@ mod join_literal;
 mod local_action_pre_hook;
 mod mapping_position_names;
 mod matrix;
+mod missing_file;
 mod missing_local_action;
 mod missing_permissions;
 mod misspelled_action_metadata_key;
@@ -49,8 +50,10 @@ mod permissions;
 mod required_input;
 mod reusable_workflow_path;
 mod runner_label;
+mod runner_label_patterns;
 mod script_injection;
 mod shell_name;
+#[cfg(feature = "shellcheck")]
 mod shellcheck_scripts;
 mod step_id;
 mod step_name_truncated_in_job_log;
@@ -59,6 +62,7 @@ mod syntax_check;
 #[cfg(test)]
 mod syntax_check_tests;
 mod trigger_trust;
+mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
 mod unsound_ternary;
@@ -153,6 +157,9 @@ pub use crate::matrix::{
     EMPTY_MATRIX_VECTOR, EXCLUDE_MATCHES_NO_COMBINATION, MATRIX_WITHOUT_VECTOR, Matrix,
     UNKNOWN_MATRIX_EXCLUDE_KEY,
 };
+pub use crate::missing_file::{
+    EXECUTION_FILE_IS_UNBUILT_OUTPUT, EXECUTION_FILE_MISSING, MissingFile,
+};
 pub use crate::missing_local_action::{
     LOCAL_ACTION_BEFORE_CHECKOUT, LOCAL_ACTION_NOT_FOUND, MissingLocalAction,
 };
@@ -171,11 +178,18 @@ pub use crate::reusable_workflow_path::{
     REUSABLE_WORKFLOW_NOT_A_YAML_FILE, REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
     ReusableWorkflowPath,
 };
-pub use crate::runner_label::{CONFLICTING_RUNNER_LABELS, INVALID_RUNNER_GROUP_NAME, RunnerLabel};
+pub use crate::runner_label::{
+    CONFLICTING_RUNNER_LABELS, INVALID_RUNNER_GROUP_NAME, RepositoryRunnerLabels, RunnerLabel,
+    UNKNOWN_RUNNER_LABEL,
+};
+pub use crate::runner_label_patterns::{
+    RunnerLabelPattern, RunnerLabelPatternProblem, parse_runner_label_pattern,
+};
 pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUSTED_INTERPOLATION};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
+#[cfg(feature = "shellcheck")]
 pub use crate::shellcheck_scripts::{
     SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE, SHELLCHECK_WARNING,
     ShellCheckScripts,
@@ -188,6 +202,7 @@ pub use crate::swapped_starts_with_ends_with_arguments::{
     LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, SwappedStartsWithEndsWithArguments,
 };
 pub use crate::syntax_check::SyntaxCheck;
+pub use crate::uncancellable_condition::{JOB_RUNS_AFTER_CANCELLATION, UncancellableCondition};
 pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
 pub use crate::unpinned_reference::{
     ACTION_NOT_PINNED_TO_COMMIT, CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
@@ -217,16 +232,27 @@ pub fn yaml_syntax_problem_message(kind: &YamlSyntaxProblemKind) -> String {
     yaml_syntax_problem_wording::yaml_syntax_problem_wording(kind).1
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BuiltinRuleInputs {
+    pub repository_runner_labels: RepositoryRunnerLabels,
+}
+
 pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
-    RuleSet::new()
+    builtin_rule_set_with_inputs(BuiltinRuleInputs::default())
+}
+
+pub fn builtin_rule_set_with_inputs(
+    inputs: BuiltinRuleInputs,
+) -> Result<RuleSet, InvalidRuleDeclaration> {
+    let rules = RuleSet::new()
         .with_rule(SyntaxCheck)?
         .with_rule(UnpinnedReference)?
         .with_rule(CronSchedule)?
         .with_rule(ShellName)?
         .with_rule(UnknownInput)?
         .with_rule(RequiredInput)?
-        .with_rule(WorkflowCall)?
-        .with_rule(ShellCheckScripts)?
+        .with_rule(WorkflowCall)?;
+    with_shellcheck(rules)?
         .with_rule(ExecutableBit)?
         .with_rule(ExpressionSyntax)?
         .with_rule(ExpressionReference)?
@@ -243,7 +269,9 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ContainerImage)?
         .with_rule(ContainerCredentials)?
         .with_rule(ContainerRunner)?
-        .with_rule(RunnerLabel)?
+        .with_rule(RunnerLabel {
+            repository_runner_labels: inputs.repository_runner_labels,
+        })?
         .with_rule(ConcurrencyGroup)?
         .with_rule(Events)?
         .with_rule(WorkflowCallInterfaceCheck)?
@@ -268,6 +296,7 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ContainerActionRunner)?
         .with_rule(LocalActionPreHook)?
         .with_rule(MissingLocalAction)?
+        .with_rule(MissingFile)?
         .with_rule(ScriptInjection)?
         .with_rule(MissingPermissions)?
         .with_rule(DuplicateWorkflowName)?
@@ -278,16 +307,30 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(ContainerActionOverridePrecedence)?
         .with_rule(SwappedStartsWithEndsWithArguments)?
         .with_rule(JoinLiteral)?
-        .with_rule(UnsoundTernary)
+        .with_rule(UnsoundTernary)?
+        .with_rule(UncancellableCondition)
 }
 
-// Go ships these rules disabled at upstream/actionlint docs/rules.md:1272, :681, :1146 and :691.
+pub const SHELLCHECK_RULE_ID: &str = "shellcheck";
+
+#[cfg(feature = "shellcheck")]
+fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
+    rules.with_rule(ShellCheckScripts)
+}
+
+#[cfg(not(feature = "shellcheck"))]
+fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
+    Ok(rules)
+}
+
+// Go ships these rules disabled at upstream/actionlint docs/rules.md:1272, :681, :1146, :691 and :1232.
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
     [
         UnpinnedReference::METADATA.id,
         JobTimeout::METADATA.id,
         StepNameTruncatedInJobLog::METADATA.id,
         JoinLiteral::METADATA.id,
+        UncancellableCondition::METADATA.id,
     ]
     .into_iter()
     .try_fold(RuleEnablement::every_rule_enabled(), |enablement, rule| {

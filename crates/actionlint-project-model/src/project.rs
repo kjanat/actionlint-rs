@@ -13,7 +13,7 @@ use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
-use crate::repository_files::RepositoryFileMode;
+use crate::repository_files::{RepositoryFileMode, RepositoryPathPresence};
 use crate::unavailable_references::UnavailableReference;
 use crate::uses_sites::{UsesLocation, UsesResolution, UsesSite, uses_sites_of};
 
@@ -25,6 +25,9 @@ pub struct Project {
     uses_resolutions: BTreeMap<UsesLocation, UsesResolution>,
     unavailable_references: Vec<UnavailableReference>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
+    repository_path_presences: BTreeMap<String, RepositoryPathPresence>,
+    document_repository_paths: BTreeMap<DocumentId, String>,
+    local_action_sources: BTreeMap<String, String>,
 }
 
 impl Project {
@@ -62,6 +65,25 @@ impl Project {
 
     pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
         self.repository_files.get(path).copied()
+    }
+
+    pub fn repository_path_presence(&self, path: &str) -> RepositoryPathPresence {
+        self.repository_path_presences
+            .get(path)
+            .copied()
+            .unwrap_or(RepositoryPathPresence::Unknown)
+    }
+
+    pub fn document_repository_path(&self, document: DocumentId) -> Option<&str> {
+        self.document_repository_paths
+            .get(&document)
+            .map(String::as_str)
+    }
+
+    pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
+        self.local_action_sources
+            .get(action_directory)
+            .map(String::as_str)
     }
 
     pub fn action_contract(&self, action: &Action) -> ActionContract<'_> {
@@ -244,6 +266,48 @@ impl ProjectBuilder {
 
     pub fn add_repository_file(&mut self, path: impl Into<String>, mode: RepositoryFileMode) {
         self.project.repository_files.insert(path.into(), mode);
+    }
+
+    pub fn record_repository_path_presence(
+        &mut self,
+        path: impl Into<String>,
+        presence: RepositoryPathPresence,
+    ) {
+        self.project
+            .repository_path_presences
+            .insert(path.into(), presence);
+    }
+
+    pub fn record_document_repository_path(
+        &mut self,
+        document: DocumentId,
+        path: impl Into<String>,
+    ) -> Result<(), ProjectBuilderError> {
+        if self.project.document(document).is_none() {
+            return Err(ProjectBuilderError::UnknownDocument(document));
+        }
+        self.project
+            .document_repository_paths
+            .insert(document, path.into());
+        Ok(())
+    }
+
+    pub fn document(&self, id: DocumentId) -> Option<&ProjectDocument> {
+        self.project.document(id)
+    }
+
+    pub fn record_local_action_source(
+        &mut self,
+        action_directory: impl Into<String>,
+        source_directory: impl Into<String>,
+    ) {
+        self.project
+            .local_action_sources
+            .insert(action_directory.into(), source_directory.into());
+    }
+
+    pub fn local_action_source(&self, action_directory: &str) -> Option<&str> {
+        self.project.local_action_source(action_directory)
     }
 
     pub fn build(self) -> Project {

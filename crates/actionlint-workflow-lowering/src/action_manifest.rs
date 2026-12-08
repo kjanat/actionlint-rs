@@ -5,6 +5,7 @@ use actionlint_workflow_model::{
     JavaScriptExecution, MappingPosition, NodeRuntime, PluginExecution, Spanned,
 };
 
+use crate::alias_use_sites::alias_uses_of;
 use crate::dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::problems::{Lowered, LoweringProblemKind, ValueDomain};
@@ -120,6 +121,7 @@ impl Lowerer {
         )?;
         let manifest = ActionManifest {
             span: fields.span,
+            alias_uses: alias_uses_of(&fields),
             name: fields
                 .value("name")
                 .and_then(|value| self.plain_text(value, Emptiness::Allowed)),

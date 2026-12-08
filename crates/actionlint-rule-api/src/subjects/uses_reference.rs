@@ -68,7 +68,7 @@ impl Subject for UsesReference {
                     scope: Scope {
                         document,
                         owner: ScopeOwner::Job { workflow, job },
-                        alias_uses: &[],
+                        alias_uses: &job.alias_uses,
                     },
                     inherited: NothingInherited,
                     preceding: NothingPrecedes,

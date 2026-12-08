@@ -41,7 +41,7 @@ pub(crate) fn workflow_scope<'project>(
     Scope {
         document,
         owner: ScopeOwner::Workflow { workflow },
-        alias_uses: &[],
+        alias_uses: &workflow.alias_uses,
     }
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn job_scope<'project>(
     Scope {
         document,
         owner: ScopeOwner::Job { workflow, job },
-        alias_uses: &[],
+        alias_uses: &job.alias_uses,
     }
 }
 
@@ -64,6 +64,6 @@ pub(crate) fn manifest_scope<'project>(
     Scope {
         document,
         owner: ScopeOwner::ActionManifest { manifest },
-        alias_uses: &[],
+        alias_uses: &manifest.alias_uses,
     }
 }

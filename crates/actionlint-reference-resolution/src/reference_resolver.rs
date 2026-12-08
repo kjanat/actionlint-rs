@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
+use std::io;
 use std::path::PathBuf;
 
 use actionlint_host_interfaces::{
-    FileSystem, FileSystemError, RemoteFileContent, RemoteFileLocation, RemoteRepository,
+    FileSystem, FileSystemFailure, RemoteFileContent, RemoteFileLocation, RemoteRepository,
     RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
 };
 use actionlint_project_discovery::DiscoveredProject;
@@ -21,7 +22,6 @@ const DOCKERFILE_NAMES: [&str; 2] = ["Dockerfile", "dockerfile"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolutionError {
-    FileSystem(FileSystemError),
     Project {
         path: PathBuf,
         error: ProjectBuilderError,
@@ -31,7 +31,6 @@ pub enum ResolutionError {
 impl fmt::Display for ResolutionError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::FileSystem(error) => error.fmt(formatter),
             Self::Project { path, error } => write!(formatter, "{}: {error}", path.display()),
         }
     }
@@ -54,11 +53,17 @@ struct RemoteActionDirectory {
 
 type RemoteOutcome<T> = Result<T, ReferenceUnavailability>;
 
+enum RepositoryFileRead {
+    Text(String),
+    NoFile,
+    Unreadable(ReferenceUnavailability),
+}
+
 struct ReferenceResolver<'host> {
     project: DiscoveredProject,
     file_system: &'host dyn FileSystem,
     remote: &'host dyn RemoteRepositoryFiles,
-    actions_by_directory: BTreeMap<String, Option<ActionId>>,
+    actions_by_directory: BTreeMap<String, RemoteOutcome<ActionId>>,
     remote_actions: BTreeMap<RemoteActionDirectory, RemoteOutcome<ActionId>>,
     remote_workflows: BTreeMap<RemoteFileLocation, RemoteOutcome<DocumentId>>,
     container_actions: BTreeMap<String, ActionId>,
@@ -70,6 +75,15 @@ pub fn resolve_references(
     file_system: &dyn FileSystem,
     remote: &dyn RemoteRepositoryFiles,
 ) -> Result<Project, ResolutionError> {
+    resolve_references_in_discovered_project(project, file_system, remote)
+        .map(|project| project.into_builder().build())
+}
+
+pub fn resolve_references_in_discovered_project(
+    project: DiscoveredProject,
+    file_system: &dyn FileSystem,
+    remote: &dyn RemoteRepositoryFiles,
+) -> Result<DiscoveredProject, ResolutionError> {
     let mut resolver = ReferenceResolver {
         project,
         file_system,
@@ -96,7 +110,7 @@ pub fn resolve_references(
             })
             .collect();
         if pending.is_empty() {
-            return Ok(resolver.project.into_builder().build());
+            return Ok(resolver.project);
         }
         for site in pending {
             resolver.resolve(&site)?;
@@ -116,10 +130,9 @@ impl ReferenceResolver<'_> {
                 UsesCaller::Step(step),
                 None,
             ) => match repository_path(path) {
-                Some(directory) => match self.action_in(directory, step)? {
-                    Some(action) => Ok(Some(UsesResolution::Action(action))),
-                    None => Err(ReferenceUnavailability::NothingFoundAtReference),
-                },
+                Some(directory) => self
+                    .action_in(self.mapped_source(directory), step)?
+                    .map(|action| Some(UsesResolution::Action(action))),
                 None => Ok(None),
             },
             (UsesReference::SelfRepository { path }, UsesCaller::Step(step), Some(revision)) => {
@@ -138,9 +151,9 @@ impl ReferenceResolver<'_> {
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(job), None) => {
                 match repository_path(path) {
-                    Some(file) => Ok(self
+                    Some(file) => self
                         .local_workflow(&file, job)?
-                        .map(UsesResolution::ReusableWorkflow)),
+                        .map(|workflow| workflow.map(UsesResolution::ReusableWorkflow)),
                     None => Ok(None),
                 }
             }
@@ -216,32 +229,38 @@ impl ReferenceResolver<'_> {
         }
     }
 
+    fn mapped_source(&self, directory: String) -> String {
+        self.project
+            .builder()
+            .local_action_source(&directory)
+            .map_or(directory, str::to_owned)
+    }
+
     fn action_in(
         &mut self,
         directory: String,
         caller: StepReference,
-    ) -> Result<Option<ActionId>, ResolutionError> {
+    ) -> Result<RemoteOutcome<ActionId>, ResolutionError> {
         if let Some(action) = self.actions_by_directory.get(&directory) {
-            return Ok(*action);
+            return Ok(action.clone());
         }
         let action = match self.declaration_in(&directory, caller)? {
-            Some(declaration) => Some(
-                self.project
-                    .builder_mut()
-                    .add_action(Action {
-                        identity: ActionIdentity::DirectoryInProject {
-                            path: directory.clone(),
-                        },
-                        declaration,
-                    })
-                    .map_err(|error| ResolutionError::Project {
-                        path: self.project.file_location(&directory),
-                        error,
-                    })?,
-            ),
-            None => None,
+            Ok(declaration) => Ok(self
+                .project
+                .builder_mut()
+                .add_action(Action {
+                    identity: ActionIdentity::DirectoryInProject {
+                        path: directory.clone(),
+                    },
+                    declaration,
+                })
+                .map_err(|error| ResolutionError::Project {
+                    path: self.project.file_location(&directory),
+                    error,
+                })?),
+            Err(unavailability) => Err(unavailability),
         };
-        self.actions_by_directory.insert(directory, action);
+        self.actions_by_directory.insert(directory, action.clone());
         Ok(action)
     }
 
@@ -249,7 +268,7 @@ impl ReferenceResolver<'_> {
         &mut self,
         directory: &str,
         caller: StepReference,
-    ) -> Result<Option<ActionDeclaration>, ResolutionError> {
+    ) -> Result<RemoteOutcome<ActionDeclaration>, ResolutionError> {
         for name in ACTION_MANIFEST_NAMES {
             let path = joined(directory, name);
             if let Some(document) = self
@@ -257,48 +276,58 @@ impl ReferenceResolver<'_> {
                 .document_at(&path)
                 .filter(|document| document.kind == DocumentKind::ActionManifest)
             {
-                return Ok(Some(ActionDeclaration::ManifestFile {
+                return Ok(Ok(ActionDeclaration::ManifestFile {
                     manifest: document.id,
                 }));
             }
-            if let Some(text) = self.read_if_present(&path)? {
-                let manifest = self
-                    .project
-                    .add_referenced_document(
-                        &path,
-                        text,
-                        DocumentKind::ActionManifest,
-                        DocumentRole::ActionReferencedByUses { caller },
-                    )
-                    .map_err(|error| self.project_error(&path, error))?;
-                return Ok(Some(ActionDeclaration::ManifestFile { manifest }));
-            }
+            let text = match self.read_if_present(&path) {
+                RepositoryFileRead::Text(text) => text,
+                RepositoryFileRead::NoFile => continue,
+                RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
+            };
+            let manifest = self
+                .project
+                .add_referenced_document(
+                    &path,
+                    text,
+                    DocumentKind::ActionManifest,
+                    DocumentRole::ActionReferencedByUses { caller },
+                )
+                .map_err(|error| self.project_error(&path, error))?;
+            return Ok(Ok(ActionDeclaration::ManifestFile { manifest }));
         }
         for name in DOCKERFILE_NAMES {
             let path = joined(directory, name);
-            if let Some(text) = self.read_if_present(&path)? {
-                let dockerfile = self
-                    .project
-                    .add_referenced_source(&path, text)
-                    .map_err(|error| self.project_error(&path, error))?;
-                return Ok(Some(ActionDeclaration::DockerfileWithoutManifest {
-                    dockerfile,
-                }));
-            }
+            let text = match self.read_if_present(&path) {
+                RepositoryFileRead::Text(text) => text,
+                RepositoryFileRead::NoFile => continue,
+                RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
+            };
+            let dockerfile = self
+                .project
+                .add_referenced_source(&path, text)
+                .map_err(|error| self.project_error(&path, error))?;
+            return Ok(Ok(ActionDeclaration::DockerfileWithoutManifest {
+                dockerfile,
+            }));
         }
-        Ok(None)
+        Ok(Err(ReferenceUnavailability::NothingFoundAtReference))
     }
 
     fn local_workflow(
         &mut self,
         path: &str,
         caller: JobReference,
-    ) -> Result<Option<DocumentId>, ResolutionError> {
+    ) -> Result<RemoteOutcome<Option<DocumentId>>, ResolutionError> {
         if let Some(document) = self.project.document_at(path) {
-            return Ok((document.kind == DocumentKind::Workflow).then_some(document.id));
+            return Ok(Ok(
+                (document.kind == DocumentKind::Workflow).then_some(document.id)
+            ));
         }
-        let Some(text) = self.read_if_present(path)? else {
-            return Ok(None);
+        let text = match self.read_if_present(path) {
+            RepositoryFileRead::Text(text) => text,
+            RepositoryFileRead::NoFile => return Ok(Ok(None)),
+            RepositoryFileRead::Unreadable(unavailability) => return Ok(Err(unavailability)),
         };
         self.project
             .add_referenced_document(
@@ -307,7 +336,7 @@ impl ReferenceResolver<'_> {
                 DocumentKind::Workflow,
                 DocumentRole::ReusableWorkflowReferencedByUses { caller },
             )
-            .map(Some)
+            .map(|document| Ok(Some(document)))
             .map_err(|error| self.project_error(path, error))
     }
 
@@ -457,14 +486,28 @@ impl ReferenceResolver<'_> {
         Ok(action)
     }
 
-    fn read_if_present(&self, repository_path: &str) -> Result<Option<String>, ResolutionError> {
+    fn read_if_present(&self, repository_path: &str) -> RepositoryFileRead {
         match self
             .file_system
             .read_text_file(&self.project.file_location(repository_path))
         {
-            Ok(text) => Ok(Some(text)),
-            Err(error) if error.is_not_found() => Ok(None),
-            Err(error) => Err(ResolutionError::FileSystem(error)),
+            Ok(text) => RepositoryFileRead::Text(text),
+            Err(error) => match error.failure {
+                FileSystemFailure::Io(
+                    io::ErrorKind::NotFound
+                    | io::ErrorKind::IsADirectory
+                    | io::ErrorKind::NotADirectory
+                    | io::ErrorKind::InvalidInput
+                    | io::ErrorKind::InvalidFilename,
+                ) => RepositoryFileRead::NoFile,
+                FileSystemFailure::Io(_)
+                | FileSystemFailure::TextIsNotUtf8
+                | FileSystemFailure::EntryNameIsNotUtf8 => {
+                    RepositoryFileRead::Unreadable(ReferenceUnavailability::RetrievalFailed {
+                        detail: error.to_string(),
+                    })
+                }
+            },
         }
     }
 

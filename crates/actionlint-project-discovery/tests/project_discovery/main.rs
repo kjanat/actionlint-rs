@@ -1,21 +1,48 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitFileMode, GitListedFile, GitRecordedMode, GitRepository, GitWorkingTreeListing,
-    InMemoryFileSystem,
+    GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
+    GitWorkingTreeListing, InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, discover_directory, discover_directory_selecting,
-    discover_files,
+    discover_files, inspect_action_execution_files,
 };
-use actionlint_project_model::{DocumentKind, DocumentRole, Project, RepositoryFileMode};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryPathPresence,
+};
 
 struct FixedGitListing(Result<GitWorkingTreeListing, GitError>);
 
 impl GitRepository for FixedGitListing {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        self.0.clone()
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+struct FixedIgnoreMatches(Result<GitIgnoreFileMatches, GitError>);
+
+impl GitRepository for FixedIgnoreMatches {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
         self.0.clone()
     }
 }
@@ -436,5 +463,145 @@ fn discovery_errors_name_the_path_and_the_cause() {
         }
         .to_string(),
         "a: the project has more sources than u32 ids"
+    );
+}
+
+fn action_repository() -> InMemoryFileSystem {
+    InMemoryFileSystem::new()
+        .with_file(
+            "repo/action.yml",
+            "name: a\ndescription: d\nruns: {using: node24, main: dist/index.js, pre: setup.js, post: build.mjs}\n",
+        )
+        .with_file("repo/dist/index.js", "")
+        .with_file(
+            "repo/actions/container/action.yml",
+            "name: c\ndescription: d\nruns: {using: docker, image: Dockerfile}\n",
+        )
+        .with_file(
+            "repo/actions/outside/action.yml",
+            "name: o\ndescription: d\nruns: {using: node24, main: ../../../outside.js}\n",
+        )
+}
+
+fn inspected(
+    file_system: &dyn FileSystem,
+    git: &dyn GitRepository,
+) -> Result<Project, DiscoveryError> {
+    let mut discovered = discover_directory(file_system, &outside_git(), Path::new("repo"))?;
+    inspect_action_execution_files(&mut discovered, file_system, git);
+    Ok(built(discovered))
+}
+
+#[test]
+fn execution_files_are_present_absent_or_absent_build_output() {
+    let git = FixedIgnoreMatches(Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
+        "build.mjs".to_owned(),
+        "dist/index.js".to_owned(),
+        "elsewhere.js".to_owned(),
+    ]))));
+    let project = inspected(&action_repository(), &git).unwrap();
+    let presence = |path| project.repository_path_presence(path);
+    assert_eq!(presence("dist/index.js"), RepositoryPathPresence::Present);
+    assert_eq!(presence("setup.js"), RepositoryPathPresence::Absent);
+    assert_eq!(
+        presence("build.mjs"),
+        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
+    );
+    assert_eq!(
+        presence("actions/container/Dockerfile"),
+        RepositoryPathPresence::Absent
+    );
+    assert_eq!(presence("elsewhere.js"), RepositoryPathPresence::Unknown);
+    let manifest = project
+        .documents()
+        .iter()
+        .find(|document| document.source().name() == "repo/actions/container/action.yml")
+        .unwrap();
+    assert_eq!(
+        project.document_repository_path(manifest.id()),
+        Some("actions/container/action.yml")
+    );
+}
+
+#[test]
+fn without_a_working_tree_or_git_absent_execution_files_stay_absent() {
+    for matches in [
+        GitIgnoreFileMatches::NotInsideWorkingTree,
+        GitIgnoreFileMatches::GitUnavailable,
+    ] {
+        let project = inspected(&action_repository(), &FixedIgnoreMatches(Ok(matches))).unwrap();
+        assert_eq!(
+            project.repository_path_presence("build.mjs"),
+            RepositoryPathPresence::Absent
+        );
+    }
+}
+
+#[test]
+fn git_failures_and_denied_access_leave_execution_files_unknown() {
+    let broken_git = FixedIgnoreMatches(Err(GitError::OutputIsNotUtf8));
+    let project = inspected(&action_repository(), &broken_git).unwrap();
+    assert_eq!(
+        project.repository_path_presence("build.mjs"),
+        RepositoryPathPresence::Unknown
+    );
+    assert_eq!(
+        project.repository_path_presence("dist/index.js"),
+        RepositoryPathPresence::Present
+    );
+    let denied = FailingFileSystem {
+        inner: action_repository(),
+        failing_path: PathBuf::from("repo/setup.js"),
+    };
+    let project = inspected(&denied, &outside_git()).unwrap();
+    assert_eq!(
+        project.repository_path_presence("setup.js"),
+        RepositoryPathPresence::Unknown
+    );
+    assert_eq!(
+        project.repository_path_presence("build.mjs"),
+        RepositoryPathPresence::Absent
+    );
+}
+
+struct UnreadableEntryFileSystem {
+    inner: InMemoryFileSystem,
+    unreadable_path: PathBuf,
+}
+
+impl FileSystem for UnreadableEntryFileSystem {
+    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+        if path == self.unreadable_path {
+            return Err(FileSystemError::new(
+                path,
+                FileSystemFailure::Io(io::ErrorKind::NotADirectory),
+            ));
+        }
+        self.inner.entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        self.inner.read_directory(path)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        self.inner.read_text_file(path)
+    }
+}
+
+#[test]
+fn an_execution_file_that_cannot_be_inspected_has_unknown_presence() {
+    let file_system = UnreadableEntryFileSystem {
+        inner: action_repository(),
+        unreadable_path: PathBuf::from("repo/setup.js"),
+    };
+    let project = inspected(&file_system, &outside_git()).unwrap();
+    assert_eq!(
+        project.repository_path_presence("setup.js"),
+        RepositoryPathPresence::Unknown
+    );
+    assert_eq!(
+        project.repository_path_presence("build.mjs"),
+        RepositoryPathPresence::Absent
     );
 }

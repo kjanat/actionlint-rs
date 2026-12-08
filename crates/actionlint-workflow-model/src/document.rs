@@ -5,7 +5,7 @@ use crate::execution_settings::{
     CacheMode, Concurrency, Defaults, EnvironmentVariables, Permissions,
 };
 use crate::jobs::{Job, Jobs};
-use crate::positions::UnrecognizedContent;
+use crate::positions::{AliasUseSite, UnrecognizedContent};
 use crate::source_values::{Spanned, Templated};
 use crate::steps::{Step, StepSequenceItem};
 use crate::triggers::Triggers;
@@ -19,6 +19,7 @@ pub enum Document {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Workflow {
     pub span: Span,
+    pub alias_uses: Vec<AliasUseSite>,
     pub name: Option<Spanned<String>>,
     pub description: Option<Spanned<String>>,
     pub run_name: Option<Templated<String>>,

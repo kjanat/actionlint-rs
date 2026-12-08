@@ -48,7 +48,7 @@ const COMMIT: &[UntrustedProperty] = &[
     node("author", NAME_AND_EMAIL),
 ];
 
-// The table follows BuiltinUntrustedInputs in upstream/actionlint internal/checking/rules/security/script-injection-inputs.go:94, without the paths that the webhook payload catalogue at upstream/actionlint internal/model/contexts/events/payload_catalogue.json lacks.
+// The table follows BuiltinUntrustedInputs in upstream/actionlint internal/checking/rules/security/script-injection-inputs.go:94, without github.event.review_comment.body and github.event.workflow_run.head_repository.{default_branch,homepage}, which neither upstream/actionlint internal/model/contexts/events/payload_catalogue.json nor upstream/actions-languageservices languageservice/src/context-providers/events/webhooks.json lists on any event payload.
 const UNTRUSTED_GITHUB_CONTEXT: UntrustedProperty = node(
     "github",
     &[

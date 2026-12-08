@@ -6,10 +6,10 @@ mod lint_settings_resolution;
 
 pub use crate::configuration_file::{
     ConfigurationFile, FORBIDDEN_SUPPRESSION_REPORT_NAMES, FileSelection,
-    ForbiddenSuppressionOptions, ForbiddenSuppressionReport, IgnoreDeclaration,
+    ForbiddenSuppressionOptions, ForbiddenSuppressionReport, IgnoreDeclaration, LocalActionSource,
     LocalPluginDeclaration, NetworkSettings, ParsedConfigurationFile, RULE_LEVEL_NAMES,
-    RULE_PRESET_NAMES, RuleLevel, RulePreset, RuleSettingDeclaration, Spanned, duration_text,
-    parse_configuration_file, parse_duration,
+    RULE_PRESET_NAMES, RepositorySettings, RuleLevel, RulePreset, RuleSettingDeclaration, Spanned,
+    duration_text, parse_configuration_file, parse_duration,
 };
 pub use crate::configuration_file_location::{
     CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
@@ -17,7 +17,7 @@ pub use crate::configuration_file_location::{
 };
 pub use crate::configuration_problems::{
     ConfigurationProblem, ConfigurationProblemKind, ConfigurationProblemSeverity, ExpectedValue,
-    SettingPath, SettingPathSegment, UnsupportedSettingReason,
+    LocalActionDirectoryDefect, SettingPath, SettingPathSegment, UnsupportedSettingReason,
 };
 pub use crate::configuration_tree::{
     ConfigurationMappingEntry, ConfigurationNode, ConfigurationNodeValue, ParsedConfigurationTree,

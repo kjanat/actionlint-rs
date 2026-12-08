@@ -4,6 +4,7 @@ use actionlint_workflow_model::{
     ScalarValue, Spanned, StepRunningJob, Templated,
 };
 
+use crate::alias_use_sites::alias_uses_of;
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 use crate::uses_references::UsesOwner;
@@ -39,6 +40,7 @@ impl Lowerer {
         };
         Some(Job {
             span: fields.span,
+            alias_uses: alias_uses_of(&fields),
             id,
             name: fields
                 .value("name")

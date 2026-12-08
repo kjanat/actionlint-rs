@@ -193,3 +193,26 @@ fn missing_local_action_follows_the_workspace_checkout() {
         "\"./other-missing\" names directory \"other-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
     );
 }
+
+// Ported from upstream/actionlint internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out.
+#[test]
+fn a_reference_to_the_repository_root_names_the_root() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        "on: push\njobs:\n  action:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./\n      - uses: $//\n",
+    );
+    fixture.record_nothing_found("./");
+    fixture.record_nothing_found("$//");
+    let messages: Vec<String> = findings(&fixture.build(), "missing-local-action")
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "\"./\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+            "\"$//\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository",
+        ]
+    );
+}

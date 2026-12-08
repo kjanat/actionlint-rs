@@ -1,12 +1,12 @@
 use std::time::Duration;
 
-use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_builtin_rules::{RepositoryRunnerLabels, builtin_rule_enablement, builtin_rule_set};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
     ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionReport,
-    ParsedConfigurationFile, RuleLevel, RulePreset, SettingPath, UnsupportedSettingReason,
-    default_configuration_file_path, duration_text, parse_configuration_file, parse_duration,
-    resolve_lint_settings,
+    LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel, RulePreset, SettingPath,
+    UnsupportedSettingReason, default_configuration_file_path, duration_text,
+    parse_configuration_file, parse_duration, resolve_lint_settings,
 };
 use actionlint_diagnostic::{RuleId, Severity};
 use actionlint_source_text::{SourceId, SourceText};
@@ -336,11 +336,8 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
         unsupported,
         [
             ("extends".to_owned(), not_implemented),
-            ("repository".to_owned(), not_implemented),
             ("output".to_owned(), not_implemented),
             ("tools".to_owned(), not_implemented),
-            ("local-actions".to_owned(), not_implemented),
-            ("self-hosted-runner".to_owned(), not_implemented),
             ("config-variables".to_owned(), not_implemented),
             ("paths".to_owned(), not_implemented),
             ("overrides".to_owned(), not_implemented),
@@ -624,7 +621,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
     let declarations = builtin_rule_set().unwrap().declarations();
     let defaults = builtin_rule_enablement().unwrap();
     let parsed = parse(
-        "lint:\n  rules:\n    correctness:\n      job-ids: off\n      missing-file: off\n    conventions:\n      forbidden-suppression: { level: on, options: { rules: [stepid] } }\n    disable: [globb]\nignores:\n  - { rule: job-id/no-such-code, job: a }\n  - { rule: script-interpolation, job: a }\n  - { rule: job-id/invalid-job-id, job: a }\n  - { rule: nope/code, job: a }\n",
+        "lint:\n  rules:\n    correctness:\n      job-ids: off\n      excessive-macos-runner-usage: off\n    conventions:\n      forbidden-suppression: { level: on, options: { rules: [stepid] } }\n    disable: [globb]\nignores:\n  - { rule: job-id/no-such-code, job: a }\n  - { rule: script-interpolation, job: a }\n  - { rule: job-id/invalid-job-id, job: a }\n  - { rule: nope/code, job: a }\n",
         ConfigurationFormat::Yaml,
     );
     let resolved = resolve_lint_settings(
@@ -659,7 +656,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
         described,
         [
             "lint.rules.correctness.job-ids job-ids Some(\"job-id\")",
-            "lint.rules.correctness.missing-file missing-file None",
+            "lint.rules.correctness.excessive-macos-runner-usage excessive-macos-runner-usage None",
             "lint.rules.conventions.forbidden-suppression.options.rules[0] stepid Some(\"step-id\")",
             "lint.rules.disable[0] globb Some(\"glob\")",
             "ignores[0].rule job-id/no-such-code",
@@ -705,4 +702,117 @@ fn toml_date_times_and_floats_have_their_own_kinds() {
         }]
     );
     assert_eq!(SettingPath::root().index(2).key("a").to_string(), "[2].a");
+}
+
+fn runner_label_patterns(parsed: &ParsedConfigurationFile) -> Option<Vec<String>> {
+    match &parsed.configuration.repository.runner_labels {
+        RepositoryRunnerLabels::Undeclared => None,
+        RepositoryRunnerLabels::Declared(patterns) => Some(
+            patterns
+                .iter()
+                .map(|pattern| pattern.text().to_owned())
+                .collect(),
+        ),
+    }
+}
+
+// The legacy key moves to repository.runners at upstream/actionlint internal/input/configuration/repository_migration.go:85.
+#[test]
+fn legacy_self_hosted_runner_labels_join_repository_runners() {
+    let both = parse(
+        "self-hosted-runner:\n  labels: [legacy-*]\n  mystery: 1\nrepository:\n  runners: [modern]\n",
+        ConfigurationFormat::Yaml,
+    );
+    assert_eq!(
+        runner_label_patterns(&both),
+        Some(vec!["modern".to_owned(), "legacy-*".to_owned()])
+    );
+    assert_eq!(
+        problem_kinds(&both),
+        [ConfigurationProblemKind::UnknownKey {
+            path: path(&["self-hosted-runner", "mystery"])
+        }]
+    );
+    assert_eq!(
+        both.problems[0].kind.severity(),
+        ConfigurationProblemSeverity::Warning
+    );
+    let legacy_only = parse(
+        "self-hosted-runner: {labels: []}\n",
+        ConfigurationFormat::Yaml,
+    );
+    assert_eq!(runner_label_patterns(&legacy_only), Some(Vec::new()));
+    for undeclared in [
+        "self-hosted-runner: null\n",
+        "self-hosted-runner: {}\n",
+        "{}\n",
+    ] {
+        assert_eq!(
+            runner_label_patterns(&parse(undeclared, ConfigurationFormat::Yaml)),
+            None,
+            "{undeclared}"
+        );
+    }
+    let nested_unknown = parse("repository: {mystery: 1}\n", ConfigurationFormat::Yaml);
+    assert_eq!(
+        nested_unknown.problems[0].kind.severity(),
+        ConfigurationProblemSeverity::Error
+    );
+}
+
+#[test]
+fn local_actions_normalize_both_directories() {
+    let parsed = parse(
+        "local-actions:\n  ./generated/: $/actions/./source\n  $/root: ./\n",
+        ConfigurationFormat::Yaml,
+    );
+    assert_eq!(problem_kinds(&parsed), []);
+    let sources: Vec<(String, String)> = parsed
+        .configuration
+        .local_actions
+        .iter()
+        .map(|source| {
+            (
+                source.action_directory.value.clone(),
+                source.source_directory.value.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            ("generated".to_owned(), "actions/source".to_owned()),
+            ("root".to_owned(), String::new()),
+        ]
+    );
+    assert_eq!(
+        problem_kinds(&parse(
+            "local-actions:\n  ./a\\b: ./c\n",
+            ConfigurationFormat::Yaml
+        )),
+        [ConfigurationProblemKind::InvalidLocalActionDirectory {
+            path: path(&["local-actions", "./a\\b"]),
+            directory: "./a\\b".to_owned(),
+            defect: LocalActionDirectoryDefect::NotLiteral,
+        }]
+    );
+    assert_eq!(
+        problem_kinds(&parse(
+            "local-actions:\n  .//a: ./c\n",
+            ConfigurationFormat::Yaml
+        )),
+        [ConfigurationProblemKind::InvalidLocalActionDirectory {
+            path: path(&["local-actions", ".//a"]),
+            directory: ".//a".to_owned(),
+            defect: LocalActionDirectoryDefect::EscapesRepository,
+        }]
+    );
+    assert_eq!(
+        problem_kinds(&parse("local-actions: [a]\n", ConfigurationFormat::Yaml)),
+        [ConfigurationProblemKind::UnexpectedValueType {
+            path: path(&["local-actions"]),
+            expected: ExpectedValue::Mapping,
+            found: "a list",
+        }]
+    );
 }

@@ -2,8 +2,8 @@ use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
-    ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, StepReference,
-    UnavailableReference, UsesCaller, UsesResolution,
+    ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryPathPresence,
+    StepReference, UnavailableReference, UsesCaller, UsesResolution,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,6 +138,16 @@ impl ProjectFixture {
                 })
                 .unwrap();
         }
+    }
+
+    pub fn document_repository_path(&mut self, document: DocumentId, path: &str) {
+        self.builder
+            .record_document_repository_path(document, path)
+            .unwrap();
+    }
+
+    pub fn repository_path_presence(&mut self, path: &str, presence: RepositoryPathPresence) {
+        self.builder.record_repository_path_presence(path, presence);
     }
 
     pub fn repository_file(&mut self, path: &str, mode: RepositoryFileMode) {

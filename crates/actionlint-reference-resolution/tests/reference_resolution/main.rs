@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitRepository, GitWorkingTreeListing, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, NativeFileSystem,
 };
 use actionlint_project_discovery::{discover_directory, discover_files};
 use actionlint_project_model::{
@@ -20,6 +21,14 @@ struct OutsideGit;
 impl GitRepository for OutsideGit {
     fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
         Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     }
 }
 
@@ -334,8 +343,16 @@ impl FileSystem for UnreadableManifests {
     }
 }
 
+fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
+    project
+        .unavailable_references()
+        .iter()
+        .map(|unavailable| (unavailable.reference.clone(), unavailable.reason.clone()))
+        .collect()
+}
+
 #[test]
-fn a_manifest_that_cannot_be_read_stops_resolution() {
+fn a_manifest_that_cannot_be_read_is_an_unavailable_reference() {
     let file_system = repository();
     let discovered = discover_files(
         &file_system,
@@ -344,23 +361,159 @@ fn a_manifest_that_cannot_be_read_stops_resolution() {
         &[PathBuf::from("repo/.github/workflows/ci.yml")],
     )
     .unwrap();
-    let error = resolve_references(
+    let project = resolve_references(
         discovered,
         &UnreadableManifests(file_system),
         &InMemoryRemoteRepositoryFiles::new(),
     )
-    .unwrap_err();
-    assert_eq!(
-        error,
-        ResolutionError::FileSystem(FileSystemError::new(
-            Path::new("repo/actions/setup/action.yml"),
-            FileSystemFailure::Io(io::ErrorKind::PermissionDenied)
-        ))
+    .unwrap();
+    let retrieval_failed = ReferenceUnavailability::RetrievalFailed {
+        detail: "repo/actions/setup/action.yml: permission denied".to_owned(),
+    };
+    assert!(
+        unavailable(&project).contains(&("./actions/setup".to_owned(), retrieval_failed.clone())),
+        "{:?}",
+        unavailable(&project)
     );
+    assert!(unavailable(&project).contains(&("$/actions/setup/".to_owned(), retrieval_failed)));
+}
+
+const PATH_SHAPES_WORKFLOW: &str = "on: push
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/
+      - uses: $//
+      - uses: ./
+      - uses: ./actions
+      - uses: ./file/action.yml
+      - uses: ./file
+      - uses: ./../outside
+      - uses: ./latin1
+  no-path:
+    uses: $/
+  only-slashes:
+    uses: $//
+  directory:
+    uses: ./.github/workflows
+  latin1-workflow:
+    uses: ./latin1/action.yml
+";
+
+struct Latin1Files(InMemoryFileSystem);
+
+impl FileSystem for Latin1Files {
+    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+        self.0.entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        self.0.read_directory(path)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        if path.starts_with("repo/latin1") {
+            return Err(FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8));
+        }
+        self.0.read_text_file(path)
+    }
+}
+
+// The step cases follow upstream/actionlint internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out.
+#[test]
+fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", PATH_SHAPES_WORKFLOW)
+        .with_file("repo/actions/setup/action.yml", "name: a\n")
+        .with_file("repo/file", "not a directory\n")
+        .with_file("repo/latin1/action.yml", "");
+    let discovered = discover_files(
+        &file_system,
+        &OutsideGit,
+        Path::new("repo"),
+        &[PathBuf::from("repo/.github/workflows/ci.yml")],
+    )
+    .unwrap();
+    let project = resolve_references(
+        discovered,
+        &Latin1Files(file_system),
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    let nothing = ReferenceUnavailability::NothingFoundAtReference;
+    let not_utf8 = |path: &str| ReferenceUnavailability::RetrievalFailed {
+        detail: format!("{path}: the file is not UTF-8 text"),
+    };
     assert_eq!(
-        error.to_string(),
-        "repo/actions/setup/action.yml: permission denied"
+        unavailable(&project),
+        [
+            ("$/".to_owned(), nothing.clone()),
+            ("$//".to_owned(), nothing.clone()),
+            ("./".to_owned(), nothing.clone()),
+            ("./actions".to_owned(), nothing.clone()),
+            ("./file/action.yml".to_owned(), nothing.clone()),
+            ("./file".to_owned(), nothing),
+            ("./latin1".to_owned(), not_utf8("repo/latin1/action.yml")),
+            (
+                "./latin1/action.yml".to_owned(),
+                not_utf8("repo/latin1/action.yml")
+            ),
+        ]
     );
+    assert!(
+        resolutions(&project)
+            .iter()
+            .all(|(_, resolved)| *resolved == Resolved::Unresolved)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn native_paths_with_a_nul_or_a_symbolic_link_loop_never_stop_resolution() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("uses-path-shapes");
+    if root.exists() {
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    std::fs::create_dir_all(root.join(".github/workflows")).unwrap();
+    std::fs::create_dir_all(root.join("loop")).unwrap();
+    std::os::unix::fs::symlink("action.yml", root.join("loop/action.yml")).unwrap();
+    std::fs::write(
+        root.join(".github/workflows/ci.yml"),
+        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: \"./nul\\0name\"\n      - uses: ./loop\n",
+    )
+    .unwrap();
+    let discovered = discover_files(
+        &NativeFileSystem,
+        &OutsideGit,
+        &root,
+        &[root.join(".github/workflows/ci.yml")],
+    )
+    .unwrap();
+    let project = resolve_references(
+        discovered,
+        &NativeFileSystem,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    let reasons = unavailable(&project);
+    assert_eq!(
+        reasons[0],
+        (
+            "./nul\0name".to_owned(),
+            ReferenceUnavailability::NothingFoundAtReference
+        )
+    );
+    assert_eq!(reasons[1].0, "./loop");
+    assert!(matches!(
+        reasons[1].1,
+        ReferenceUnavailability::RetrievalFailed { .. }
+    ));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn resolution_errors_describe_their_cause() {
     assert_eq!(
         ResolutionError::Project {
             path: PathBuf::from("repo"),

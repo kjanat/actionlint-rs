@@ -4,6 +4,7 @@ use crate::execution_settings::{
     CacheMode, Concurrency, Container, Defaults, DeploymentEnvironment, EnvironmentVariables,
     Permissions, RunsOn, Services, Snapshot, Strategy,
 };
+use crate::positions::AliasUseSite;
 use crate::source_values::{Condition, ScalarValue, Spanned, Templated, TemplatedMapping};
 use crate::steps::StepSequenceItem;
 use crate::uses_reference::UsesSpecification;
@@ -17,6 +18,7 @@ pub struct Jobs {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
     pub span: Span,
+    pub alias_uses: Vec<AliasUseSite>,
     pub id: Spanned<String>,
     pub name: Option<Templated<String>>,
     pub needs: Option<JobNeeds>,

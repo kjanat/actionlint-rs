@@ -93,7 +93,7 @@ impl Rule for ShellCheckScripts {
     type Subject = RunStep;
 
     const METADATA: RuleMetadata = RuleMetadata {
-        id: "shellcheck",
+        id: crate::SHELLCHECK_RULE_ID,
         description: "Check bash and sh run scripts with ShellCheck",
         codes: &[
             &SHELLCHECK_ERROR,

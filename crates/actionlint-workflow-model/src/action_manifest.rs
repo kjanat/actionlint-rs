@@ -1,13 +1,14 @@
 use actionlint_source_text::Span;
 
 use crate::execution_settings::EnvironmentVariables;
-use crate::positions::UnrecognizedContent;
+use crate::positions::{AliasUseSite, UnrecognizedContent};
 use crate::source_values::{Condition, DeclarationSection, Spanned, Templated};
 use crate::steps::Step;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActionManifest {
     pub span: Span,
+    pub alias_uses: Vec<AliasUseSite>,
     pub name: Option<Spanned<String>>,
     pub author: Option<Spanned<String>>,
     pub description: Option<Spanned<String>>,

@@ -42,6 +42,12 @@ impl DiscoveredProject {
         self.documents.get(repository_path).copied()
     }
 
+    pub fn documents(&self) -> impl Iterator<Item = (&str, DiscoveredDocument)> {
+        self.documents
+            .iter()
+            .map(|(path, document)| (path.as_str(), *document))
+    }
+
     pub fn builder(&self) -> &ProjectBuilder {
         &self.builder
     }
@@ -63,6 +69,8 @@ impl DiscoveredProject {
         role: DocumentRole,
     ) -> Result<DocumentId, ProjectBuilderError> {
         let id = self.builder.add_document(name, text, kind, role)?;
+        self.builder
+            .record_document_repository_path(id, repository_path)?;
         self.documents
             .entry(repository_path.to_owned())
             .or_insert(DiscoveredDocument { id, kind });

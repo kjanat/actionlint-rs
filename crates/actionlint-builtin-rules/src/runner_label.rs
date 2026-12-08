@@ -4,10 +4,27 @@ use actionlint_rule_api::{
 };
 use actionlint_workflow_model::{RunsOn as RunsOnDeclaration, Spanned, Templated};
 
-pub struct RunnerLabel;
+use crate::runner_label_patterns::RunnerLabelPattern;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum RepositoryRunnerLabels {
+    #[default]
+    Undeclared,
+    Declared(Vec<RunnerLabelPattern>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunnerLabel {
+    pub repository_runner_labels: RepositoryRunnerLabels,
+}
 
 pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode {
     name: "conflicting-runner-labels",
+    default_severity: Severity::Error,
+};
+
+pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
+    name: "unknown-runner-label",
     default_severity: Severity::Error,
 };
 
@@ -115,8 +132,12 @@ impl Rule for RunnerLabel {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "runner-label",
-        description: "Report runner labels that no single runner image carries together, and runner group names with an unknown prefix",
-        codes: &[&CONFLICTING_RUNNER_LABELS, &INVALID_RUNNER_GROUP_NAME],
+        description: "Report runner labels that no single runner image carries together, labels outside the hosted labels and repository.runners, and runner group names with an unknown prefix",
+        codes: &[
+            &CONFLICTING_RUNNER_LABELS,
+            &UNKNOWN_RUNNER_LABEL,
+            &INVALID_RUNNER_GROUP_NAME,
+        ],
     };
 
     fn check<'project>(
@@ -141,6 +162,38 @@ impl Rule for RunnerLabel {
             }
         };
         check_label_conflicts(labels, report);
+        if let RepositoryRunnerLabels::Declared(patterns) = &self.repository_runner_labels {
+            check_unknown_labels(labels, patterns, report);
+        }
+    }
+}
+
+// Unlisted labels are unknown only when repository.runners is declared, following upstream/actionlint internal/model/runners/labels.go:120.
+const SELF_HOSTED_RUNNER_LABELS: &[&str] = &["self-hosted", "x64", "arm", "arm64"];
+
+fn check_unknown_labels(
+    labels: &[Templated<String>],
+    patterns: &[RunnerLabelPattern],
+    report: &mut Reporter,
+) {
+    for label in labels {
+        let Templated::Literal(label) = label else {
+            continue;
+        };
+        let lowercase = label.value.to_ascii_lowercase();
+        let known = images_of_label(&lowercase).is_some()
+            || SELF_HOSTED_RUNNER_LABELS.contains(&lowercase.as_str())
+            || patterns.iter().any(|pattern| pattern.matches(&label.value));
+        if !known {
+            report.report(
+                &UNKNOWN_RUNNER_LABEL,
+                label.span,
+                format!(
+                    "runner label \"{}\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it; fix the label, or add it to repository.runners",
+                    label.value
+                ),
+            );
+        }
     }
 }
 

@@ -1,8 +1,9 @@
 use actionlint_project_model::{
-    Action, ActionContract, ActionDeclaration, ActionIdentity, DocumentKind, DocumentOrigin,
-    DocumentRole, JobReference, ProjectBuilder, ProjectBuilderError, ReferenceUnavailability,
-    RepositoryFileMode, StepReference, UnavailableReference, UsesCaller, UsesLocation,
-    UsesResolution,
+    Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
+    DocumentKind, DocumentOrigin, DocumentRole, JobReference, ProjectBuilder, ProjectBuilderError,
+    ReferenceUnavailability, RepositoryFileMode, RepositoryPathPresence, StepReference,
+    UnavailableReference, UsesCaller, UsesLocation, UsesResolution, action_execution_files,
+    repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_model::Document;
@@ -403,5 +404,153 @@ fn builder_errors_describe_size_limits() {
     assert_eq!(
         ProjectBuilderError::TooManySources.to_string(),
         "the project has more sources than u32 ids"
+    );
+}
+
+#[test]
+fn repository_path_presence_and_document_paths_are_recorded_facts() {
+    let mut builder = ProjectBuilder::new();
+    let manifest = builder
+        .add_document(
+            "repo/actions/build/action.yml",
+            "name: n\ndescription: d\nruns: {using: node24, main: dist/index.js}\n",
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    builder
+        .record_document_repository_path(manifest, "actions/build/action.yml")
+        .unwrap();
+    builder.record_repository_path_presence(
+        "actions/build/dist/index.js",
+        RepositoryPathPresence::Present,
+    );
+    builder.record_repository_path_presence("gone.js", RepositoryPathPresence::Absent);
+    builder.record_repository_path_presence(
+        "dist/ignored.js",
+        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile,
+    );
+    assert!(builder.document(manifest).is_some());
+    let mut other = ProjectBuilder::new();
+    other.add_source("a", "").unwrap();
+    let foreign = other
+        .add_document(
+            "b.yml",
+            "on: push\n",
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    assert_eq!(
+        builder.record_document_repository_path(foreign, "b.yml"),
+        Err(ProjectBuilderError::UnknownDocument(foreign))
+    );
+    let project = builder.build();
+    assert_eq!(
+        project.document_repository_path(manifest),
+        Some("actions/build/action.yml")
+    );
+    assert_eq!(project.document_repository_path(foreign), None);
+    assert_eq!(
+        project.repository_path_presence("actions/build/dist/index.js"),
+        RepositoryPathPresence::Present
+    );
+    assert_eq!(
+        project.repository_path_presence("gone.js"),
+        RepositoryPathPresence::Absent
+    );
+    assert_eq!(
+        project.repository_path_presence("dist/ignored.js"),
+        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
+    );
+    assert_eq!(
+        project.repository_path_presence("never-inspected.js"),
+        RepositoryPathPresence::Unknown
+    );
+}
+
+fn execution_files_of(manifest: &str) -> Vec<(ActionExecutionFileKey, String)> {
+    let mut builder = ProjectBuilder::new();
+    let document = builder
+        .add_document(
+            "action.yml",
+            manifest,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let project = builder.build();
+    let manifest = project
+        .document(document)
+        .unwrap()
+        .action_manifest()
+        .unwrap();
+    action_execution_files(manifest)
+        .into_iter()
+        .map(|file| (file.key, file.path.to_owned()))
+        .collect()
+}
+
+#[test]
+fn execution_files_are_javascript_entry_points_and_local_dockerfiles() {
+    assert_eq!(
+        execution_files_of(
+            "name: n\ndescription: d\nruns: {using: node24, pre: setup.js, main: main.js, post: ''}\n"
+        ),
+        [
+            (ActionExecutionFileKey::Main, "main.js".to_owned()),
+            (ActionExecutionFileKey::Pre, "setup.js".to_owned()),
+        ]
+    );
+    assert_eq!(
+        execution_files_of(
+            "name: n\ndescription: d\nruns: {using: docker, image: build/Dockerfile}\n"
+        ),
+        [(ActionExecutionFileKey::Image, "build/Dockerfile".to_owned())]
+    );
+    assert_eq!(
+        execution_files_of(
+            "name: n\ndescription: d\nruns: {using: docker, image: docker://alpine}\n"
+        ),
+        []
+    );
+    assert_eq!(
+        execution_files_of("name: n\ndescription: d\nruns: {using: docker, image: alpine}\n"),
+        []
+    );
+    assert_eq!(
+        execution_files_of("name: n\ndescription: d\nruns: {using: composite, steps: []}\n"),
+        []
+    );
+    assert_eq!(execution_files_of("name: n\ndescription: d\n"), []);
+    assert_eq!(
+        ["main", "pre", "post", "image"],
+        [
+            ActionExecutionFileKey::Main,
+            ActionExecutionFileKey::Pre,
+            ActionExecutionFileKey::Post,
+            ActionExecutionFileKey::Image
+        ]
+        .map(ActionExecutionFileKey::key_name)
+    );
+}
+
+#[test]
+fn execution_file_paths_resolve_from_the_action_directory() {
+    assert_eq!(
+        repository_path_in_action_directory("action.yml", "dist/index.js"),
+        Some("dist/index.js".to_owned())
+    );
+    assert_eq!(
+        repository_path_in_action_directory("actions/build/action.yml", "./dist//index.js"),
+        Some("actions/build/dist/index.js".to_owned())
+    );
+    assert_eq!(
+        repository_path_in_action_directory("actions/build/action.yml", "../shared/main.js"),
+        Some("actions/shared/main.js".to_owned())
+    );
+    assert_eq!(
+        repository_path_in_action_directory("action.yml", "../outside.js"),
+        None
     );
 }

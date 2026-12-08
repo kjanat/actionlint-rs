@@ -1,8 +1,12 @@
 use std::fmt;
 
+use actionlint_builtin_rules::RunnerLabelPatternProblem;
 use actionlint_glob_matching::FilterPatternProblems;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+
+// Unknown keys in these legacy sections warn, following upstream/actionlint docs/config.md:59.
+const LEGACY_SECTIONS_WITH_WARNED_KEYS: &[&str] = &["self-hosted-runner", "paths"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SettingPath(Vec<SettingPathSegment>);
@@ -36,6 +40,13 @@ impl SettingPath {
 
     pub fn is_top_level(&self) -> bool {
         self.0.len() == 1
+    }
+
+    fn is_inside_legacy_section(&self) -> bool {
+        matches!(
+            self.0.first(),
+            Some(SettingPathSegment::Key(key)) if LEGACY_SECTIONS_WITH_WARNED_KEYS.contains(&key.as_str())
+        )
     }
 }
 
@@ -72,6 +83,13 @@ pub enum UnsupportedSettingReason {
     RegistryPluginsNotImplemented,
     RuleGroupsNotImplemented,
     RuleOptionsNotImplemented,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LocalActionDirectoryDefect {
+    MissingPrefix,
+    NotLiteral,
+    EscapesRepository,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +158,20 @@ pub enum ConfigurationProblemKind {
         rule: String,
         code: String,
     },
+    InvalidRunnerLabelPattern {
+        path: SettingPath,
+        pattern: String,
+        problem: RunnerLabelPatternProblem,
+    },
+    InvalidLocalActionDirectory {
+        path: SettingPath,
+        directory: String,
+        defect: LocalActionDirectoryDefect,
+    },
+    DuplicateLocalActionDirectory {
+        path: SettingPath,
+        directory: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,7 +192,7 @@ impl ConfigurationProblemKind {
     pub fn severity(&self) -> ConfigurationProblemSeverity {
         match self {
             Self::UnsupportedSetting { .. } => ConfigurationProblemSeverity::UnsupportedSetting,
-            Self::UnknownKey { path } if path.is_top_level() => {
+            Self::UnknownKey { path } if path.is_top_level() || path.is_inside_legacy_section() => {
                 ConfigurationProblemSeverity::Warning
             }
             Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => {
@@ -181,7 +213,10 @@ impl ConfigurationProblemKind {
             | Self::EmptyText { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
-            | Self::InvalidDuration { .. } => ConfigurationProblemSeverity::Error,
+            | Self::InvalidDuration { .. }
+            | Self::InvalidRunnerLabelPattern { .. }
+            | Self::InvalidLocalActionDirectory { .. }
+            | Self::DuplicateLocalActionDirectory { .. } => ConfigurationProblemSeverity::Error,
         }
     }
 
@@ -203,7 +238,10 @@ impl ConfigurationProblemKind {
             | Self::EmptyText { .. }
             | Self::InvalidFilePattern { .. }
             | Self::IgnoreWithoutLocationSelector { .. }
-            | Self::InvalidDuration { .. } => "invalid-configuration-value",
+            | Self::InvalidDuration { .. }
+            | Self::InvalidRunnerLabelPattern { .. }
+            | Self::InvalidLocalActionDirectory { .. }
+            | Self::DuplicateLocalActionDirectory { .. } => "invalid-configuration-value",
             Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => "unknown-configured-rule",
         }
     }

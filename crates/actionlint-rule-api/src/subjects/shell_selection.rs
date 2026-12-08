@@ -45,7 +45,7 @@ impl Subject for ShellSelection {
                     scope: Scope {
                         document,
                         owner: ScopeOwner::Workflow { workflow },
-                        alias_uses: &[],
+                        alias_uses: &workflow.alias_uses,
                     },
                     inherited: RunnerKnowledge::UNDETERMINED,
                     preceding: NothingPrecedes,
@@ -65,7 +65,7 @@ impl Subject for ShellSelection {
                         scope: Scope {
                             document,
                             owner: ScopeOwner::Job { workflow, job },
-                            alias_uses: &[],
+                            alias_uses: &job.alias_uses,
                         },
                         inherited: runner_knowledge_of_job(job),
                         preceding: NothingPrecedes,

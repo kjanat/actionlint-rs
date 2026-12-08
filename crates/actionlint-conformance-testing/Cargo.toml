@@ -12,7 +12,7 @@ layer = 5
 
 [dependencies]
 actionlint-analysis-engine.workspace   = true
-actionlint-builtin-rules.workspace     = true
+actionlint-builtin-rules               = { workspace = true, features = ["shellcheck"] }
 actionlint-project-model.workspace     = true
 actionlint-rule-api.workspace          = true
 actionlint-source-text.workspace       = true

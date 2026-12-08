@@ -10,6 +10,10 @@ publish.workspace    = true
 [package.metadata.actionlint]
 layer = 2
 
+[features]
+default    = ["shellcheck"]
+shellcheck = ["actionlint-script-analysis/shellcheck"]
+
 [dependencies]
 actionlint-diagnostic.workspace                  = true
 actionlint-expression-semantics.workspace        = true

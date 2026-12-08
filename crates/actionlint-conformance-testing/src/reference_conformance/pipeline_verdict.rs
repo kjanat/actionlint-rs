@@ -117,7 +117,7 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(WorkflowEntryJob)?
         .with_rule(Matrix)?
         .with_rule(ContainerImage)?
-        .with_rule(RunnerLabel)?
+        .with_rule(RunnerLabel::default())?
         .with_rule(ReusableWorkflowPath)?
         .with_rule(Glob)?
         .with_rule(ConcurrencyGroup)?

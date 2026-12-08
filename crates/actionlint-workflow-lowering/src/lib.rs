@@ -1,4 +1,5 @@
 mod action_manifest;
+mod alias_use_sites;
 mod dialects;
 mod embedded_values;
 mod execution_settings;

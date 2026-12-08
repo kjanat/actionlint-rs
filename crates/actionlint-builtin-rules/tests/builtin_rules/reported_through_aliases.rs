@@ -63,3 +63,57 @@ fn a_finding_outside_the_aliased_value_has_no_use_sites() {
         [owned("1st", &[]), owned("2nd", &[])]
     );
 }
+
+#[test]
+fn a_job_value_behind_an_anchor_is_reported_through_its_alias() {
+    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    container: &container\n      image: ''\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    container: *container\n    steps:\n      - run: echo\n";
+    assert_eq!(
+        origins_and_uses(text, "container-image"),
+        [owned("''", &["*container"])]
+    );
+}
+
+#[test]
+fn a_matrix_behind_an_anchor_is_reported_through_its_alias() {
+    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    strategy: &strategy\n      matrix:\n        os: [a, a]\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    strategy: *strategy\n    steps:\n      - run: echo\n";
+    assert_eq!(
+        origins_and_uses(text, "matrix"),
+        [owned("a", &["*strategy"])]
+    );
+}
+
+#[test]
+fn a_job_environment_behind_an_anchor_is_reported_through_its_alias() {
+    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    env: &env\n      A: ${{ unknown.context }}\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    env: *env\n    steps:\n      - run: echo\n";
+    assert_eq!(
+        origins_and_uses(text, "expression-reference"),
+        [owned("unknown", &["*env"])]
+    );
+}
+
+#[test]
+fn a_whole_job_behind_an_anchor_is_reported_through_its_alias() {
+    let text = "on: push\njobs:\n  first: &job\n    runs-on: ubuntu-latest\n    container: ''\n    steps:\n      - run: echo\n  second: *job\n";
+    assert_eq!(
+        origins_and_uses(text, "container-image"),
+        [owned("''", &["*job"])]
+    );
+}
+
+#[test]
+fn a_value_nested_below_a_step_field_is_reported_through_its_alias() {
+    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: &ref ${{ unknown.context }}\n      - uses: actions/checkout@v4\n        with:\n          ref: *ref\n";
+    assert_eq!(
+        origins_and_uses(text, "expression-reference"),
+        [owned("unknown", &["*ref"])]
+    );
+}
+
+#[test]
+fn a_workflow_value_behind_an_anchor_is_reported_through_its_alias() {
+    let text = "on: push\nenv:\n  A: &script ${{ unknown.context }}\n  B: *script\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+    assert_eq!(
+        origins_and_uses(text, "expression-reference"),
+        [owned("unknown", &["*script"])]
+    );
+}

@@ -51,25 +51,65 @@ impl Rule for MissingLocalAction {
                 );
             }
             (
+                UsesReference::Workspace { path } | UsesReference::SelfRepository { path },
+                _,
+            ) if nothing_found
+                && let Some(source) = mapped_source(context, path) =>
+            {
+                report.report(
+                    &LOCAL_ACTION_NOT_FOUND,
+                    uses.span,
+                    format!(
+                        "local-actions maps \"{}\" to directory \"{source}\", which has no action.yml, action.yaml or Dockerfile in this repository; map it to the checked-in directory that holds the action.yml",
+                        uses.value
+                    ),
+                );
+            }
+            (
                 UsesReference::Workspace { path },
                 WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository,
             ) if nothing_found => report.report(
                 &LOCAL_ACTION_NOT_FOUND,
                 uses.span,
                 format!(
-                    "\"{}\" names directory \"{path}\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
-                    uses.value
+                    "\"{}\" names {}, which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+                    uses.value,
+                    directory_description(path)
                 ),
             ),
             (UsesReference::SelfRepository { path }, _) if nothing_found => report.report(
                 &LOCAL_ACTION_NOT_FOUND,
                 uses.span,
                 format!(
-                    "\"{}\" names directory \"{path}\", which has no action.yml, action.yaml or Dockerfile in this repository",
-                    uses.value
+                    "\"{}\" names {}, which has no action.yml, action.yaml or Dockerfile in this repository",
+                    uses.value,
+                    directory_description(path)
                 ),
             ),
             _ => {}
         }
+    }
+}
+
+fn mapped_source<'project>(
+    context: &RuleContext<'project, UsesStep>,
+    path: &str,
+) -> Option<&'project str> {
+    let directory = path
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect::<Vec<_>>()
+        .join("/");
+    context.project().local_action_source(&directory)
+}
+
+fn directory_description(path: &str) -> String {
+    if path
+        .split('/')
+        .all(|segment| segment.is_empty() || segment == ".")
+    {
+        "the repository root".to_owned()
+    } else {
+        format!("directory \"{path}\"")
     }
 }
