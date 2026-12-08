@@ -17,11 +17,14 @@ mise run check
 ## Command line
 
 ```sh
-cargo run --bin actionlint -- --format json workflow.yaml
-cargo run --bin actionlint -- --format json --stdin-filename workflow.yaml -
+cargo run --bin actionlint -- check
+cargo run --bin actionlint -- check --format json path/to/repository
+cargo run --bin actionlint -- check .github/workflows/ci.yml
 ```
 
-The command reads one file or stdin and prints JSON. It exits 0 without findings, 1 with findings and 2 on a usage or I/O failure.
+`check` lints each directory argument, or the current directory without arguments: the workflows in `.github/workflows` and every `action.yml` or `action.yaml`. It also lints named files, and the local actions that their `uses:` keys reference. Inside a Git working tree, `check` takes the file list from Git and skips ignored files. `--format` selects `pretty` (the default) or `json`. The command exits 0 without error diagnostics, 1 with error diagnostics and 2 on an operational failure.
+
+`scripts/compare.mjs` and `tests/wasm.test.mjs` run the expression-only first slice through `actionlint first-slice-lint-text --format json --stdin-filename NAME -`.
 
 ## Browser
 

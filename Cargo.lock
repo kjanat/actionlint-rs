@@ -7,6 +7,14 @@ name = "actionlint"
 version = "0.0.1"
 dependencies = [
  "actionlint-analysis-engine",
+ "actionlint-builtin-rules",
+ "actionlint-diagnostic",
+ "actionlint-host-interfaces",
+ "actionlint-project-discovery",
+ "actionlint-project-model",
+ "actionlint-reference-resolution",
+ "actionlint-report-rendering",
+ "actionlint-rule-api",
 ]
 
 [[package]]
@@ -45,6 +53,7 @@ name = "actionlint-command-line"
 version = "0.0.1"
 dependencies = [
  "actionlint",
+ "fujo",
  "serde_json",
 ]
 
@@ -60,7 +69,6 @@ version = "0.0.1"
 name = "actionlint-conformance-testing"
 version = "0.0.1"
 dependencies = [
- "actionlint-diagnostic",
  "actionlint-source-text",
  "actionlint-template-tree",
  "actionlint-workflow-lowering",
@@ -130,6 +138,11 @@ version = "0.0.1"
 [[package]]
 name = "actionlint-project-discovery"
 version = "0.0.1"
+dependencies = [
+ "actionlint-host-interfaces",
+ "actionlint-project-model",
+ "actionlint-source-text",
+]
 
 [[package]]
 name = "actionlint-project-model"
@@ -146,10 +159,26 @@ dependencies = [
 [[package]]
 name = "actionlint-reference-resolution"
 version = "0.0.1"
+dependencies = [
+ "actionlint-host-interfaces",
+ "actionlint-project-discovery",
+ "actionlint-project-model",
+ "actionlint-workflow-model",
+]
 
 [[package]]
 name = "actionlint-report-rendering"
 version = "0.0.1"
+dependencies = [
+ "actionlint-analysis-engine",
+ "actionlint-diagnostic",
+ "actionlint-project-model",
+ "actionlint-rule-api",
+ "actionlint-source-text",
+ "serde",
+ "serde_json",
+ "unicode-width",
+]
 
 [[package]]
 name = "actionlint-rule-api"
@@ -228,7 +257,6 @@ dependencies = [
 name = "actionlint-yaml-syntax"
 version = "0.0.1"
 dependencies = [
- "actionlint-diagnostic",
  "actionlint-source-text",
 ]
 
@@ -255,6 +283,51 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
+name = "fujo"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9fd8668b05c39c147a6ca014c4eb2a9ed9c6170d612b474a7d4f12d4769b691"
+dependencies = [
+ "fujo-core",
+ "fujo-output",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fujo-core"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21d78a1d19f407e2923107d0f77f09956738fa7f75cab3ec5477e0bf7483fd95"
+dependencies = [
+ "fujo-error",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fujo-error"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb8e9c83ad57239d488de5c449ef688853ff177963cea2e0687cfde6049a6b9a"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fujo-output"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d561ac9027ebdae14d445fdd5739d359899975cc204190d199577cb3b50d9a1"
+dependencies = [
+ "fujo-error",
+ "serde",
+ "serde_json",
+ "unicode-width",
+]
 
 [[package]]
 name = "futures-core"
@@ -427,6 +500,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "wasm-bindgen"

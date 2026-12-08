@@ -267,7 +267,7 @@ export function main(argv = process.argv.slice(2)) {
 	for (const fixture of fixtures) {
 		const source = readFileSync(fixture.path, 'utf8');
 		const goArgs = ['-format', '{{json .}}', '-shellcheck=', '-pyflakes=', '-stdin-filename', fixture.id];
-		const rustArgs = ['--format', 'json', '--stdin-filename', fixture.id];
+		const rustArgs = ['first-slice-lint-text', '--format', 'json', '--stdin-filename', fixture.id];
 		if (fixture.configPath) {
 			goArgs.push('-config-file', fixture.configPath);
 			rustArgs.push('--config-file', fixture.configPath);

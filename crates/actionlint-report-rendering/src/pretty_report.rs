@@ -1,0 +1,205 @@
+use actionlint_diagnostic::{Diagnostic, Location, Severity};
+use actionlint_project_model::Project;
+use actionlint_rule_api::RuleDefect;
+use actionlint_source_text::{SourceText, Span};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use crate::ProjectAnalysis;
+use crate::located_text::locate;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalColors {
+    Enabled,
+    Disabled,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Style {
+    Bold,
+    Error,
+    Warning,
+    Information,
+    Gutter,
+    Dimmed,
+}
+
+impl Style {
+    fn escape_sequence(self) -> &'static str {
+        match self {
+            Self::Bold => "\x1b[1m",
+            Self::Error => "\x1b[1;31m",
+            Self::Warning => "\x1b[1;33m",
+            Self::Information => "\x1b[1;36m",
+            Self::Gutter => "\x1b[1;34m",
+            Self::Dimmed => "\x1b[2m",
+        }
+    }
+
+    fn of_severity(severity: Severity) -> Self {
+        match severity {
+            Severity::Error => Self::Error,
+            Severity::Warning => Self::Warning,
+            Severity::Information => Self::Information,
+        }
+    }
+}
+
+const RESET: &str = "\x1b[0m";
+
+impl TerminalColors {
+    fn paint(self, style: Style, text: &str) -> String {
+        match self {
+            Self::Enabled => format!("{}{text}{RESET}", style.escape_sequence()),
+            Self::Disabled => text.to_owned(),
+        }
+    }
+}
+
+fn severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Information => "information",
+    }
+}
+
+fn location_label(project: &Project, location: Location) -> String {
+    let located = locate(project, location);
+    let file = located.source.map_or_else(
+        || format!("<source {}>", location.source.index()),
+        |source| source.name().to_owned(),
+    );
+    match located.start {
+        Some(start) => format!("{file}:{}:{}", start.one_based_line, start.one_based_column),
+        None => file,
+    }
+}
+
+struct SourceExcerpt<'source> {
+    line_number: u32,
+    line_text: &'source str,
+    caret_prefix: String,
+    caret_count: usize,
+}
+
+fn source_excerpt(source: &SourceText, span: Span) -> Option<SourceExcerpt<'_>> {
+    let start = source.line_column(span.start(), crate::REPORT_COLUMN_UNIT)?;
+    let line_span = source.line_span(start.one_based_line)?;
+    let line_text = source.slice(line_span)?;
+    let highlight_start = span.start().to_usize() - line_span.start().to_usize();
+    let highlight_end = span.end().min(line_span.end()).to_usize() - line_span.start().to_usize();
+    let before = line_text.get(..highlight_start)?;
+    let highlighted = line_text.get(highlight_start..highlight_end.max(highlight_start))?;
+    let caret_prefix = before
+        .chars()
+        .map(|character| match character {
+            '\t' => "\t".to_owned(),
+            other => " ".repeat(other.width().unwrap_or(0)),
+        })
+        .collect();
+    Some(SourceExcerpt {
+        line_number: start.one_based_line,
+        line_text,
+        caret_prefix,
+        caret_count: highlighted.width().max(1),
+    })
+}
+
+fn diagnostic_lines(
+    project: &Project,
+    diagnostic: &Diagnostic,
+    colors: TerminalColors,
+) -> Vec<String> {
+    let severity_style = Style::of_severity(diagnostic.severity());
+    let origin = diagnostic.origin();
+    let mut lines = vec![format!(
+        "{}: {}: {} {}",
+        colors.paint(Style::Bold, &location_label(project, origin)),
+        colors.paint(severity_style, severity_name(diagnostic.severity())),
+        diagnostic.message(),
+        colors.paint(
+            Style::Dimmed,
+            &format!("[{}/{}]", diagnostic.rule(), diagnostic.code())
+        ),
+    )];
+    let excerpt = project
+        .source(origin.source)
+        .and_then(|source| source_excerpt(source, origin.span));
+    let gutter_width = excerpt
+        .as_ref()
+        .map_or(0, |excerpt| excerpt.line_number.to_string().len());
+    if let Some(excerpt) = &excerpt {
+        let blank_gutter = colors.paint(Style::Gutter, &format!("{} |", " ".repeat(gutter_width)));
+        lines.push(blank_gutter.clone());
+        lines.push(format!(
+            "{} {}",
+            colors.paint(Style::Gutter, &format!("{} |", excerpt.line_number)),
+            excerpt.line_text
+        ));
+        lines.push(format!(
+            "{blank_gutter} {}{}",
+            excerpt.caret_prefix,
+            colors.paint(severity_style, &"^".repeat(excerpt.caret_count))
+        ));
+    }
+    lines.extend(diagnostic.reported_through().iter().map(|location| {
+        format!(
+            "{} = reported through {}",
+            " ".repeat(gutter_width),
+            location_label(project, *location)
+        )
+    }));
+    lines.push(String::new());
+    lines
+}
+
+fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
+    match defect {
+        RuleDefect::UndeclaredCode { rule, code } => format!(
+            "{}: rule {rule} reported code {code}, which it does not declare",
+            colors.paint(Style::Error, "rule defect")
+        ),
+    }
+}
+
+pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalColors) -> String {
+    let mut lines: Vec<String> = projects
+        .iter()
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .diagnostics
+                .iter()
+                .flat_map(move |diagnostic| diagnostic_lines(checked.project, diagnostic, colors))
+        })
+        .collect();
+    for checked in projects {
+        lines.extend(
+            checked
+                .analysis
+                .rule_defects
+                .iter()
+                .map(|defect| rule_defect_line(defect, colors)),
+        );
+        lines.extend(
+            checked
+                .analysis
+                .completeness
+                .reasons_for_incompleteness()
+                .iter()
+                .map(|reason| {
+                    format!(
+                        "{}: the analysis is incomplete: {reason}",
+                        colors.paint(Style::Information, "note")
+                    )
+                }),
+        );
+    }
+    lines
+        .into_iter()
+        .map(|mut line| {
+            line.push('\n');
+            line
+        })
+        .collect()
+}

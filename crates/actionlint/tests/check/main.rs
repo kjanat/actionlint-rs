@@ -1,0 +1,247 @@
+use std::io;
+use std::path::{Path, PathBuf};
+
+use actionlint::{
+    AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem, check_paths,
+    check_verdict,
+};
+use actionlint_host_interfaces::{
+    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
+    GitRepository, GitWorkingTreeListing,
+};
+use actionlint_project_discovery::DiscoveryError;
+use actionlint_reference_resolution::ResolutionError;
+use actionlint_rule_api::InvalidRuleDeclaration;
+
+struct OutsideGit;
+
+impl GitRepository for OutsideGit {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+}
+
+const WORKFLOW: &str = "on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./actions/setup
+        with:
+          undeclared: value
+      - run: echo
+        shell: fish
+";
+
+const MANIFEST: &str = "name: setup
+description: Sets up
+runs:
+  using: composite
+  steps:
+    - run: echo
+      shell: bash
+";
+
+fn repository() -> InMemoryFileSystem {
+    InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
+        .with_file("repo/actions/setup/action.yml", MANIFEST)
+        .with_file("loose.yml", WORKFLOW)
+        .with_file("actions/setup/action.yml", MANIFEST)
+}
+
+fn findings(checked: &[CheckedProject]) -> Vec<(String, String, String)> {
+    checked
+        .iter()
+        .flat_map(|checked| {
+            checked.analysis.diagnostics.iter().map(|diagnostic| {
+                (
+                    checked
+                        .project
+                        .source(diagnostic.origin().source)
+                        .unwrap()
+                        .name()
+                        .to_owned(),
+                    diagnostic.rule().to_string(),
+                    diagnostic.code().to_string(),
+                )
+            })
+        })
+        .collect()
+}
+
+fn finding(file: &str, rule: &str, code: &str) -> (String, String, String) {
+    (file.to_owned(), rule.to_owned(), code.to_owned())
+}
+
+#[test]
+fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
+    let checked = check_paths(
+        &repository(),
+        &OutsideGit,
+        &[PathBuf::from("loose.yml"), PathBuf::from("repo")],
+    )
+    .unwrap();
+    assert_eq!(checked.len(), 2);
+    assert_eq!(
+        findings(&checked),
+        [
+            finding(
+                "repo/.github/workflows/ci.yml",
+                "unknown-input",
+                "input-not-declared-by-action"
+            ),
+            finding(
+                "repo/.github/workflows/ci.yml",
+                "shell-name",
+                "unknown-shell-name"
+            ),
+            finding("loose.yml", "unknown-input", "input-not-declared-by-action"),
+            finding("loose.yml", "shell-name", "unknown-shell-name"),
+        ]
+    );
+    assert_eq!(checked[1].project.documents().len(), 2);
+    assert_eq!(checked[0].view().analysis, &checked[0].analysis);
+}
+
+#[test]
+fn no_paths_check_the_current_directory() {
+    let file_system = InMemoryFileSystem::new().with_file(".github/workflows/ci.yml", WORKFLOW);
+    let checked = check_paths(&file_system, &OutsideGit, &[]).unwrap();
+    assert_eq!(
+        findings(&checked),
+        [finding(
+            ".github/workflows/ci.yml",
+            "shell-name",
+            "unknown-shell-name"
+        )]
+    );
+}
+
+#[test]
+fn a_missing_path_is_a_discovery_error() {
+    assert_eq!(
+        check_paths(&repository(), &OutsideGit, &[PathBuf::from("missing.yml")]),
+        Err(CheckError::Discovery(DiscoveryError::PathNotFound(
+            PathBuf::from("missing.yml")
+        )))
+    );
+    assert_eq!(
+        check_paths(
+            &repository(),
+            &OutsideGit,
+            &[PathBuf::from("repo"), PathBuf::from("missing")]
+        ),
+        Err(CheckError::Discovery(DiscoveryError::PathNotFound(
+            PathBuf::from("missing")
+        )))
+    );
+}
+
+struct FailingFileSystem {
+    inner: InMemoryFileSystem,
+    failing_path: &'static str,
+}
+
+impl FailingFileSystem {
+    fn check(&self, path: &Path) -> Result<(), FileSystemError> {
+        if path == Path::new(self.failing_path) {
+            Err(FileSystemError::new(
+                path,
+                FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl FileSystem for FailingFileSystem {
+    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+        self.check(path)?;
+        self.inner.entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        self.check(path)?;
+        self.inner.read_directory(path)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        self.check(path)?;
+        self.inner.read_text_file(path)
+    }
+}
+
+fn permission_denied(path: &str) -> FileSystemError {
+    FileSystemError::new(
+        Path::new(path),
+        FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
+    )
+}
+
+#[test]
+fn file_system_failures_stop_the_check() {
+    let failing = |failing_path| FailingFileSystem {
+        inner: repository(),
+        failing_path,
+    };
+    assert_eq!(
+        check_paths(&failing("repo"), &OutsideGit, &[PathBuf::from("repo")]),
+        Err(CheckError::Discovery(DiscoveryError::FileSystem(
+            permission_denied("repo")
+        )))
+    );
+    assert_eq!(
+        check_paths(
+            &failing("./actions/setup/action.yml"),
+            &OutsideGit,
+            &[PathBuf::from("loose.yml")]
+        ),
+        Err(CheckError::Resolution(ResolutionError::FileSystem(
+            permission_denied("./actions/setup/action.yml")
+        )))
+    );
+}
+
+#[test]
+fn check_errors_describe_their_cause() {
+    assert_eq!(
+        CheckError::InvalidBuiltinRules(InvalidRuleDeclaration::DuplicateRuleId(
+            actionlint_diagnostic::RuleId::new("shell-name").unwrap()
+        ))
+        .to_string(),
+        "the built-in rules are invalid: rule shell-name is declared twice"
+    );
+    assert_eq!(
+        CheckError::Discovery(DiscoveryError::PathNotFound(PathBuf::from("a"))).to_string(),
+        "a: no such file or directory"
+    );
+    assert_eq!(
+        CheckError::Resolution(ResolutionError::FileSystem(permission_denied("b"))).to_string(),
+        "b: permission denied"
+    );
+}
+
+#[test]
+fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("clean/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
+        .with_file("warning/.github/workflows/ci.yml", "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n");
+    let clean = check_paths(&file_system, &OutsideGit, &[PathBuf::from("clean")]).unwrap();
+    assert_eq!(check_verdict(&clean), CheckVerdict::NoErrorDiagnostics);
+    let warning = check_paths(&file_system, &OutsideGit, &[PathBuf::from("warning")]).unwrap();
+    assert_eq!(warning[0].analysis.diagnostics.len(), 1);
+    assert_eq!(check_verdict(&warning), CheckVerdict::NoErrorDiagnostics);
+    let errors = check_paths(&repository(), &OutsideGit, &[PathBuf::from("repo")]).unwrap();
+    assert_eq!(check_verdict(&errors), CheckVerdict::ErrorDiagnostics);
+    let mut defective = errors.clone();
+    defective[0].analysis = AnalysisReport {
+        rule_defects: vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
+            rule: actionlint_diagnostic::RuleId::new("shell-name").unwrap(),
+            code: "missing",
+        }],
+        ..defective[0].analysis.clone()
+    };
+    assert_eq!(check_verdict(&defective), CheckVerdict::RuleDefects);
+}

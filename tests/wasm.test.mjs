@@ -35,7 +35,7 @@ test('native CLI and web-target WASM produce identical results for every trial f
 	assert.ok(files.length >= 8, 'representative fixtures must be present');
 	for (const file of files) {
 		const source = readFileSync(new URL(file, fixtures), 'utf8');
-		const native = spawnSync(binary, ['--format', 'json', '--stdin-filename', file, '-'], {
+		const native = spawnSync(binary, ['first-slice-lint-text', '--format', 'json', '--stdin-filename', file, '-'], {
 			cwd: root,
 			input: source,
 			encoding: 'utf8',

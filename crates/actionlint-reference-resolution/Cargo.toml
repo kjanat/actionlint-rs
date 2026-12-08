@@ -9,3 +9,9 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 3
+
+[dependencies]
+actionlint-host-interfaces.workspace   = true
+actionlint-project-discovery.workspace = true
+actionlint-project-model.workspace     = true
+actionlint-workflow-model.workspace    = true

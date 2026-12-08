@@ -17,4 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 actionlint.workspace = true
+fujo.workspace       = true
+
+[dev-dependencies]
 serde_json.workspace = true

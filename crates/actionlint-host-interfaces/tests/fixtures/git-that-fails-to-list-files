@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$3" in
+rev-parse) echo true ;;
+*) echo "listing failed" >&2; exit 3 ;;
+esac

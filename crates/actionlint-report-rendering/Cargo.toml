@@ -9,3 +9,13 @@ publish.workspace    = true
 
 [package.metadata.actionlint]
 layer = 4
+
+[dependencies]
+actionlint-analysis-engine.workspace = true
+actionlint-diagnostic.workspace      = true
+actionlint-project-model.workspace   = true
+actionlint-rule-api.workspace        = true
+actionlint-source-text.workspace     = true
+serde.workspace                      = true
+serde_json.workspace                 = true
+unicode-width.workspace              = true

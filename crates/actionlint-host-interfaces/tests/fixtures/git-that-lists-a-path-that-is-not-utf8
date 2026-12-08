@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$3" in
+rev-parse) echo true ;;
+*) printf '100644 aaaa 0\tcaf\351\000' ;;
+esac
