@@ -1,0 +1,297 @@
+use std::error::Error;
+use std::fmt;
+use std::time::Duration;
+
+use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
+use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
+use actionlint_rule_api::InvalidRuleDeclaration;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginCallFailure {
+    Trapped { trap: String },
+    DeadlineExceeded { deadline: Duration },
+    MemoryLimitExceeded { limit_bytes: usize },
+    ReturnedError { message: String },
+}
+
+impl fmt::Display for PluginCallFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Trapped { trap } => write!(formatter, "it trapped: {trap}"),
+            Self::DeadlineExceeded { deadline } => write!(
+                formatter,
+                "it ran longer than its deadline of {} ms",
+                deadline.as_millis()
+            ),
+            Self::MemoryLimitExceeded { limit_bytes } => write!(
+                formatter,
+                "it needed more memory than its limit of {limit_bytes} bytes"
+            ),
+            Self::ReturnedError { message } => write!(formatter, "it returned an error: {message}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginContractViolation {
+    UndeclaredCode {
+        code: String,
+    },
+    SpanOutsideDocument {
+        start: u32,
+        end: u32,
+        document_length: u32,
+    },
+    InvalidFix(InvalidFix),
+}
+
+impl fmt::Display for PluginContractViolation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UndeclaredCode { code } => {
+                write!(
+                    formatter,
+                    "it reported code {code:?}, which it does not declare"
+                )
+            }
+            Self::SpanOutsideDocument {
+                start,
+                end,
+                document_length,
+            } => write!(
+                formatter,
+                "it reported bytes {start}..{end}, which are not a span of characters in the {document_length} bytes of the document"
+            ),
+            Self::InvalidFix(error) => write!(formatter, "it reported an invalid fix: {error}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginFailureCause {
+    Call(PluginCallFailure),
+    ContractViolation(PluginContractViolation),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginFailure {
+    pub plugin: RuleNamespace,
+    pub rule: RuleId,
+    pub document: String,
+    pub cause: PluginFailureCause,
+}
+
+impl fmt::Display for PluginFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "plugin {} failed to check {} with rule {}: ",
+            self.plugin, self.document, self.rule
+        )?;
+        match &self.cause {
+            PluginFailureCause::Call(failure) => failure.fmt(formatter),
+            PluginFailureCause::ContractViolation(violation) => violation.fmt(formatter),
+        }
+    }
+}
+
+impl Error for PluginFailure {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginLoadError {
+    Compilation {
+        component: String,
+        detail: String,
+    },
+    Instantiation {
+        component: String,
+        detail: String,
+    },
+    Description {
+        component: String,
+        failure: PluginCallFailure,
+    },
+    InvalidPluginName {
+        component: String,
+        error: InvalidIdentifier,
+    },
+    InvalidRuleDeclaration {
+        plugin: RuleNamespace,
+        error: InvalidRuleDeclaration,
+    },
+    DuplicatePluginName {
+        plugin: RuleNamespace,
+    },
+}
+
+impl fmt::Display for PluginLoadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Compilation { component, detail } => {
+                write!(
+                    formatter,
+                    "plugin component {component} does not compile: {detail}"
+                )
+            }
+            Self::Instantiation { component, detail } => write!(
+                formatter,
+                "plugin component {component} does not instantiate as a {PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} plugin: {detail}"
+            ),
+            Self::Description { component, failure } => write!(
+                formatter,
+                "plugin component {component} failed to describe its rules: {failure}"
+            ),
+            Self::InvalidPluginName { component, error } => {
+                write!(
+                    formatter,
+                    "plugin component {component} has an invalid name: {error}"
+                )
+            }
+            Self::InvalidRuleDeclaration { plugin, error } => {
+                write!(
+                    formatter,
+                    "plugin {plugin} declares an invalid rule: {error}"
+                )
+            }
+            Self::DuplicatePluginName { plugin } => {
+                write!(formatter, "two plugin components are named {plugin}")
+            }
+        }
+    }
+}
+
+impl Error for PluginLoadError {}
+
+#[cfg(test)]
+mod tests {
+    use actionlint_diagnostic::InvalidFix;
+
+    use super::*;
+
+    fn namespace() -> RuleNamespace {
+        RuleNamespace::new("example").unwrap()
+    }
+
+    fn failure(cause: PluginFailureCause) -> String {
+        PluginFailure {
+            plugin: namespace(),
+            rule: RuleId::in_namespace(&namespace(), &RuleId::new("rule").unwrap()),
+            document: ".github/workflows/ci.yml".to_owned(),
+            cause,
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn a_plugin_failure_names_the_plugin_document_rule_and_cause() {
+        let prefix =
+            "plugin example failed to check .github/workflows/ci.yml with rule example:rule: ";
+        let cases = [
+            (
+                PluginFailureCause::Call(PluginCallFailure::Trapped {
+                    trap: "wasm trap".to_owned(),
+                }),
+                "it trapped: wasm trap",
+            ),
+            (
+                PluginFailureCause::Call(PluginCallFailure::DeadlineExceeded {
+                    deadline: Duration::from_millis(1500),
+                }),
+                "it ran longer than its deadline of 1500 ms",
+            ),
+            (
+                PluginFailureCause::Call(PluginCallFailure::MemoryLimitExceeded {
+                    limit_bytes: 1024,
+                }),
+                "it needed more memory than its limit of 1024 bytes",
+            ),
+            (
+                PluginFailureCause::Call(PluginCallFailure::ReturnedError {
+                    message: "refused".to_owned(),
+                }),
+                "it returned an error: refused",
+            ),
+            (
+                PluginFailureCause::ContractViolation(PluginContractViolation::UndeclaredCode {
+                    code: "other".to_owned(),
+                }),
+                "it reported code \"other\", which it does not declare",
+            ),
+            (
+                PluginFailureCause::ContractViolation(
+                    PluginContractViolation::SpanOutsideDocument {
+                        start: 1,
+                        end: 99,
+                        document_length: 10,
+                    },
+                ),
+                "it reported bytes 1..99, which are not a span of characters in the 10 bytes of the document",
+            ),
+            (
+                PluginFailureCause::ContractViolation(PluginContractViolation::InvalidFix(
+                    InvalidFix::NoEdits,
+                )),
+                "it reported an invalid fix: a fix needs at least one edit",
+            ),
+        ];
+        for (cause, message) in cases {
+            assert_eq!(failure(cause), format!("{prefix}{message}"));
+        }
+    }
+
+    #[test]
+    fn a_load_error_names_the_component_or_plugin() {
+        let cases = [
+            (
+                PluginLoadError::Compilation {
+                    component: "a.wasm".to_owned(),
+                    detail: "bad magic".to_owned(),
+                },
+                "plugin component a.wasm does not compile: bad magic".to_owned(),
+            ),
+            (
+                PluginLoadError::Instantiation {
+                    component: "a.wasm".to_owned(),
+                    detail: "missing export".to_owned(),
+                },
+                format!(
+                    "plugin component a.wasm does not instantiate as a {PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} plugin: missing export"
+                ),
+            ),
+            (
+                PluginLoadError::Description {
+                    component: "a.wasm".to_owned(),
+                    failure: PluginCallFailure::ReturnedError {
+                        message: "no".to_owned(),
+                    },
+                },
+                "plugin component a.wasm failed to describe its rules: it returned an error: no"
+                    .to_owned(),
+            ),
+            (
+                PluginLoadError::InvalidPluginName {
+                    component: "a.wasm".to_owned(),
+                    error: RuleNamespace::new("Bad").unwrap_err(),
+                },
+                "plugin component a.wasm has an invalid name: \"Bad\" is an invalid rule namespace"
+                    .to_owned(),
+            ),
+            (
+                PluginLoadError::InvalidRuleDeclaration {
+                    plugin: namespace(),
+                    error: InvalidRuleDeclaration::InvalidRuleId(RuleId::new("Bad").unwrap_err()),
+                },
+                "plugin example declares an invalid rule: \"Bad\" is an invalid rule id".to_owned(),
+            ),
+            (
+                PluginLoadError::DuplicatePluginName {
+                    plugin: namespace(),
+                },
+                "two plugin components are named example".to_owned(),
+            ),
+        ];
+        for (error, message) in cases {
+            assert_eq!(error.to_string(), message);
+        }
+    }
+}

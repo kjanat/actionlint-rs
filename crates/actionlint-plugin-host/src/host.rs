@@ -1,0 +1,541 @@
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
+use std::path::Path;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::Duration;
+
+use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
+use actionlint_rule_api::{DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, Subject};
+use wasmtime::component::Linker;
+use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
+
+use crate::bindings::actionlint::plugin::types::{
+    self, Document, Occurrence, PluginDescription, Report, SubjectKind,
+};
+use crate::bindings::{Plugin, PluginPre};
+use crate::compiled_component_cache::{CompiledComponentCache, CompiledComponentSource};
+use crate::failures::{PluginCallFailure, PluginLoadError};
+
+const MEBIBYTE: usize = 1 << 20;
+
+const TABLE_ELEMENT_LIMIT: usize = 1 << 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginLimits {
+    pub memory_bytes: usize,
+    pub call_deadline: Duration,
+}
+
+impl Default for PluginLimits {
+    fn default() -> Self {
+        Self {
+            memory_bytes: 256 * MEBIBYTE,
+            call_deadline: Duration::from_secs(10),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginHostError {
+    detail: String,
+}
+
+impl fmt::Display for PluginHostError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "the plugin runtime cannot start: {}",
+            self.detail
+        )
+    }
+}
+
+impl Error for PluginHostError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginComponent<'bytes> {
+    pub display_name: &'bytes str,
+    pub bytes: &'bytes [u8],
+}
+
+pub struct PluginHost {
+    engine: Engine,
+    cache: CompiledComponentCache,
+    limits: PluginLimits,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedPluginRule {
+    pub local_id: String,
+    pub subject: SubjectKind,
+    pub declaration: RuleDeclaration,
+}
+
+pub struct LoadedPlugin {
+    name: RuleNamespace,
+    rules: Vec<LoadedPluginRule>,
+    instance: PluginPre<CallState>,
+    compiled: CompiledComponentSource,
+}
+
+impl LoadedPlugin {
+    pub fn name(&self) -> &RuleNamespace {
+        &self.name
+    }
+
+    pub fn rules(&self) -> &[LoadedPluginRule] {
+        &self.rules
+    }
+
+    pub fn compiled(&self) -> CompiledComponentSource {
+        self.compiled
+    }
+
+    pub fn declarations(&self) -> Vec<RuleDeclaration> {
+        self.rules
+            .iter()
+            .map(|rule| rule.declaration.clone())
+            .collect()
+    }
+}
+
+struct MemoryLimiter {
+    limit_bytes: usize,
+    exceeded: bool,
+}
+
+impl ResourceLimiter for MemoryLimiter {
+    fn memory_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        if desired > self.limit_bytes {
+            self.exceeded = true;
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    fn table_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        Ok(desired <= TABLE_ELEMENT_LIMIT)
+    }
+}
+
+pub(crate) struct CallState {
+    limiter: MemoryLimiter,
+}
+
+impl PluginHost {
+    pub fn new(cache_directory: &Path, limits: PluginLimits) -> Result<Self, PluginHostError> {
+        let mut config = Config::new();
+        config.epoch_interruption(true);
+        config.wasm_backtrace_max_frames(None);
+        let engine = Engine::new(&config).map_err(|error| PluginHostError {
+            detail: error.to_string(),
+        })?;
+        Ok(Self {
+            engine,
+            cache: CompiledComponentCache::in_cache_directory(cache_directory),
+            limits,
+        })
+    }
+
+    pub fn cache(&self) -> &CompiledComponentCache {
+        &self.cache
+    }
+
+    pub fn limits(&self) -> PluginLimits {
+        self.limits
+    }
+
+    pub fn load(&self, component: PluginComponent<'_>) -> Result<LoadedPlugin, PluginLoadError> {
+        let display_name = component.display_name.to_owned();
+        let (compiled_component, compiled) = self
+            .cache
+            .load_or_compile(&self.engine, component.bytes)
+            .map_err(|error| PluginLoadError::Compilation {
+                component: display_name.clone(),
+                detail: error.to_string(),
+            })?;
+        let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
+            component: display_name.clone(),
+            detail: error.to_string(),
+        };
+        let mut linker = Linker::new(&self.engine);
+        linker
+            .define_unknown_imports_as_traps(&compiled_component)
+            .map_err(instantiation_failure)?;
+        let instance_pre = linker
+            .instantiate_pre(&compiled_component)
+            .map_err(instantiation_failure)?;
+        let instance = PluginPre::new(instance_pre).map_err(instantiation_failure)?;
+        let description = self
+            .call(&instance, |plugin, store| {
+                plugin.actionlint_plugin_rules().call_describe(store)
+            })
+            .map_err(|failure| PluginLoadError::Description {
+                component: display_name.clone(),
+                failure,
+            })?;
+        let (name, rules) = validated_description(&display_name, description)?;
+        Ok(LoadedPlugin {
+            name,
+            rules,
+            instance,
+            compiled,
+        })
+    }
+
+    pub(crate) fn check(
+        &self,
+        plugin: &LoadedPlugin,
+        rule: &LoadedPluginRule,
+        document: &Document,
+        occurrences: &[Occurrence],
+    ) -> Result<Vec<Report>, PluginCallFailure> {
+        self.call(&plugin.instance, |bindings, store| {
+            bindings.actionlint_plugin_rules().call_check(
+                store,
+                &rule.local_id,
+                document,
+                occurrences,
+            )
+        })?
+        .map_err(|message| PluginCallFailure::ReturnedError { message })
+    }
+
+    fn call<T>(
+        &self,
+        instance: &PluginPre<CallState>,
+        call: impl FnOnce(&Plugin, &mut Store<CallState>) -> wasmtime::Result<T>,
+    ) -> Result<T, PluginCallFailure> {
+        let mut store = Store::new(
+            &self.engine,
+            CallState {
+                limiter: MemoryLimiter {
+                    limit_bytes: self.limits.memory_bytes,
+                    exceeded: false,
+                },
+            },
+        );
+        store.limiter(|state| &mut state.limiter);
+        store.set_epoch_deadline(1);
+        store.epoch_deadline_trap();
+        let deadline = self.limits.call_deadline;
+        let result = with_deadline(&self.engine, deadline, || {
+            let plugin = instance.instantiate(&mut store)?;
+            call(&plugin, &mut store)
+        });
+        result.map_err(|error| {
+            if store.data().limiter.exceeded {
+                PluginCallFailure::MemoryLimitExceeded {
+                    limit_bytes: self.limits.memory_bytes,
+                }
+            } else {
+                match error.downcast_ref::<Trap>() {
+                    Some(Trap::Interrupt) => PluginCallFailure::DeadlineExceeded { deadline },
+                    Some(trap) => PluginCallFailure::Trapped {
+                        trap: trap.to_string(),
+                    },
+                    None => PluginCallFailure::Trapped {
+                        trap: error.to_string(),
+                    },
+                }
+            }
+        })
+    }
+}
+
+fn with_deadline<T>(engine: &Engine, deadline: Duration, call: impl FnOnce() -> T) -> T {
+    let (call_finished, wait_for_call) = mpsc::channel::<()>();
+    let watched_engine = engine.clone();
+    let watchdog = thread::spawn(move || {
+        if wait_for_call.recv_timeout(deadline) == Err(RecvTimeoutError::Timeout) {
+            watched_engine.increment_epoch();
+        }
+    });
+    let result = call();
+    drop(call_finished);
+    drop(watchdog.join());
+    result
+}
+
+fn severity_of(severity: types::Severity) -> Severity {
+    match severity {
+        types::Severity::Information => Severity::Information,
+        types::Severity::Warning => Severity::Warning,
+        types::Severity::Error => Severity::Error,
+    }
+}
+
+pub(crate) fn subject_name(subject: SubjectKind) -> &'static str {
+    match subject {
+        SubjectKind::DocumentFile => actionlint_rule_api::DocumentFile::NAME,
+        SubjectKind::Job => actionlint_rule_api::Job::NAME,
+        SubjectKind::Step => actionlint_rule_api::Step::NAME,
+    }
+}
+
+pub(crate) fn validated_description(
+    component: &str,
+    description: PluginDescription,
+) -> Result<(RuleNamespace, Vec<LoadedPluginRule>), PluginLoadError> {
+    let name = RuleNamespace::new(&description.name).map_err(|error| {
+        PluginLoadError::InvalidPluginName {
+            component: component.to_owned(),
+            error,
+        }
+    })?;
+    let invalid = |error| PluginLoadError::InvalidRuleDeclaration {
+        plugin: name.clone(),
+        error,
+    };
+    let mut seen_rules = BTreeSet::new();
+    let mut rules = Vec::with_capacity(description.rules.len());
+    for declared in description.rules {
+        let local = RuleId::new(&declared.id)
+            .map_err(InvalidRuleDeclaration::InvalidRuleId)
+            .map_err(invalid)?;
+        let id = RuleId::in_namespace(&name, &local);
+        if !seen_rules.insert(id.clone()) {
+            return Err(invalid(InvalidRuleDeclaration::DuplicateRuleId(id)));
+        }
+        let codes = declared
+            .codes
+            .iter()
+            .map(|code| {
+                DiagnosticCode::new(&code.name)
+                    .map(|name| DeclaredCode {
+                        code: name,
+                        default_severity: severity_of(code.default_severity),
+                    })
+                    .map_err(InvalidRuleDeclaration::InvalidCode)
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(invalid)?;
+        let declaration = RuleDeclaration::new(
+            id,
+            declared.description,
+            subject_name(declared.subject),
+            codes,
+        )
+        .map_err(invalid)?;
+        rules.push(LoadedPluginRule {
+            local_id: declared.id,
+            subject: declared.subject,
+            declaration,
+        });
+    }
+    Ok((name, rules))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn code(name: &str, default_severity: types::Severity) -> types::RuleCode {
+        types::RuleCode {
+            name: name.to_owned(),
+            default_severity,
+        }
+    }
+
+    fn rule(id: &str, subject: SubjectKind, codes: Vec<types::RuleCode>) -> types::RuleDeclaration {
+        types::RuleDeclaration {
+            id: id.to_owned(),
+            description: format!("{id} description"),
+            subject,
+            codes,
+        }
+    }
+
+    fn description(name: &str, rules: Vec<types::RuleDeclaration>) -> PluginDescription {
+        PluginDescription {
+            name: name.to_owned(),
+            rules,
+        }
+    }
+
+    #[test]
+    fn a_valid_description_namespaces_every_rule_and_maps_subjects_and_severities() {
+        let (name, rules) = validated_description(
+            "plugin.wasm",
+            description(
+                "example",
+                vec![
+                    rule(
+                        "whole-file",
+                        SubjectKind::DocumentFile,
+                        vec![code("information", types::Severity::Information)],
+                    ),
+                    rule(
+                        "every-job",
+                        SubjectKind::Job,
+                        vec![code("warning", types::Severity::Warning)],
+                    ),
+                    rule(
+                        "every-step",
+                        SubjectKind::Step,
+                        vec![code("error", types::Severity::Error)],
+                    ),
+                ],
+            ),
+        )
+        .unwrap();
+        assert_eq!(name.as_str(), "example");
+        let summary: Vec<(&str, &str, &str, &str, Severity)> = rules
+            .iter()
+            .map(|rule| {
+                let declared = &rule.declaration.codes()[0];
+                (
+                    rule.local_id.as_str(),
+                    rule.declaration.id().as_str(),
+                    rule.declaration.subject(),
+                    rule.declaration.description(),
+                    declared.default_severity,
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                (
+                    "whole-file",
+                    "example:whole-file",
+                    "DocumentFile",
+                    "whole-file description",
+                    Severity::Information
+                ),
+                (
+                    "every-job",
+                    "example:every-job",
+                    "Job",
+                    "every-job description",
+                    Severity::Warning
+                ),
+                (
+                    "every-step",
+                    "example:every-step",
+                    "Step",
+                    "every-step description",
+                    Severity::Error
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_invalid_description_is_a_typed_load_error() {
+        let invalid = |plugin_description| {
+            validated_description("plugin.wasm", plugin_description).unwrap_err()
+        };
+        assert!(matches!(
+            invalid(description("Example", Vec::new())),
+            PluginLoadError::InvalidPluginName { component, error }
+                if component == "plugin.wasm" && error.text == "Example"
+        ));
+        assert!(matches!(
+            invalid(description(
+                "example",
+                vec![rule("example:nested", SubjectKind::Step, Vec::new())]
+            )),
+            PluginLoadError::InvalidRuleDeclaration {
+                error: InvalidRuleDeclaration::InvalidRuleId(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            invalid(description(
+                "example",
+                vec![
+                    rule("twice", SubjectKind::Step, Vec::new()),
+                    rule("twice", SubjectKind::Job, Vec::new()),
+                ]
+            )),
+            PluginLoadError::InvalidRuleDeclaration {
+                error: InvalidRuleDeclaration::DuplicateRuleId(id),
+                ..
+            } if id.as_str() == "example:twice"
+        ));
+        assert!(matches!(
+            invalid(description(
+                "example",
+                vec![rule(
+                    "bad-code",
+                    SubjectKind::Step,
+                    vec![code("-bad", types::Severity::Error)]
+                )]
+            )),
+            PluginLoadError::InvalidRuleDeclaration {
+                error: InvalidRuleDeclaration::InvalidCode(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            invalid(description(
+                "example",
+                vec![rule(
+                    "code-twice",
+                    SubjectKind::Step,
+                    vec![
+                        code("same", types::Severity::Error),
+                        code("same", types::Severity::Warning)
+                    ]
+                )]
+            )),
+            PluginLoadError::InvalidRuleDeclaration {
+                error: InvalidRuleDeclaration::DuplicateCode { .. },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn the_default_limits_allow_256_mebibytes_and_ten_seconds_per_call() {
+        assert_eq!(
+            PluginLimits::default(),
+            PluginLimits {
+                memory_bytes: 256 * MEBIBYTE,
+                call_deadline: Duration::from_secs(10),
+            }
+        );
+    }
+
+    #[test]
+    fn the_memory_limiter_refuses_growth_past_its_limit_and_remembers_it() {
+        let mut limiter = MemoryLimiter {
+            limit_bytes: 1024,
+            exceeded: false,
+        };
+        assert!(limiter.memory_growing(0, 1024, None).unwrap());
+        assert!(!limiter.exceeded);
+        assert!(!limiter.memory_growing(1024, 1025, None).unwrap());
+        assert!(limiter.exceeded);
+        assert!(limiter.table_growing(0, TABLE_ELEMENT_LIMIT, None).unwrap());
+        assert!(
+            !limiter
+                .table_growing(0, TABLE_ELEMENT_LIMIT + 1, None)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn the_host_error_names_the_runtime() {
+        let error = PluginHostError {
+            detail: "no executable memory".to_owned(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "the plugin runtime cannot start: no executable memory"
+        );
+    }
+}

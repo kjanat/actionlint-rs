@@ -24,19 +24,51 @@ impl fmt::Display for InvalidIdentifier {
 
 impl Error for InvalidIdentifier {}
 
+fn is_lowercase_words_joined_by_hyphens(text: &str) -> bool {
+    let mut characters = text.chars();
+    let starts_with_lowercase_letter = characters
+        .next()
+        .is_some_and(|first| first.is_ascii_lowercase());
+    let rest_is_valid = characters.all(|character| {
+        character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+    });
+    starts_with_lowercase_letter && rest_is_valid && !text.ends_with('-')
+}
+
+const NAMESPACE_SEPARATOR: char = ':';
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RuleNamespace(Box<str>);
+
+impl RuleNamespace {
+    pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
+        if is_lowercase_words_joined_by_hyphens(text) {
+            Ok(Self(text.into()))
+        } else {
+            Err(InvalidIdentifier {
+                kind: "rule namespace",
+                text: text.to_owned(),
+            })
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for RuleNamespace {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RuleId(Box<str>);
 
 impl RuleId {
     pub fn new(text: &str) -> Result<Self, InvalidIdentifier> {
-        let mut characters = text.chars();
-        let starts_with_lowercase_letter = characters
-            .next()
-            .is_some_and(|first| first.is_ascii_lowercase());
-        let rest_is_valid = characters.all(|character| {
-            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
-        });
-        if starts_with_lowercase_letter && rest_is_valid && !text.ends_with('-') {
+        if is_lowercase_words_joined_by_hyphens(text) {
             Ok(Self(text.into()))
         } else {
             Err(InvalidIdentifier {
@@ -44,6 +76,16 @@ impl RuleId {
                 text: text.to_owned(),
             })
         }
+    }
+
+    pub fn in_namespace(namespace: &RuleNamespace, local: &Self) -> Self {
+        Self(format!("{namespace}{NAMESPACE_SEPARATOR}{local}").into())
+    }
+
+    pub fn namespace(&self) -> Option<&str> {
+        self.0
+            .split_once(NAMESPACE_SEPARATOR)
+            .map(|(namespace, _)| namespace)
     }
 
     pub fn as_str(&self) -> &str {
@@ -333,6 +375,24 @@ mod tests {
         for invalid in ["", "Unpinned", "9lives", "-lead", "trail-", "a_b", "a/b"] {
             let error = RuleId::new(invalid).unwrap_err();
             assert_eq!(error.kind, "rule id");
+            assert_eq!(error.text, invalid);
+        }
+    }
+
+    #[test]
+    fn a_namespaced_rule_id_cannot_equal_a_rule_id_without_a_namespace() {
+        let namespace = RuleNamespace::new("example").unwrap();
+        let local = RuleId::new("step-name-required").unwrap();
+        let namespaced = RuleId::in_namespace(&namespace, &local);
+        assert_eq!(namespaced.as_str(), "example:step-name-required");
+        assert_eq!(namespaced.namespace(), Some("example"));
+        assert_eq!(local.namespace(), None);
+        assert_eq!(namespace.to_string(), "example");
+        assert_eq!(namespace.as_str(), "example");
+        assert!(RuleId::new(namespaced.as_str()).is_err());
+        for invalid in ["", "Example", "a:b", "trail-", "a_b"] {
+            let error = RuleNamespace::new(invalid).unwrap_err();
+            assert_eq!(error.kind, "rule namespace");
             assert_eq!(error.text, invalid);
         }
     }

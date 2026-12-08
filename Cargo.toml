@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members  = ["crates/*"]
+members  = ["crates/*", "examples/plugins/*"]
 
 [workspace.package]
 version    = "0.0.1"
@@ -19,6 +19,10 @@ actionlint-expression-syntax           = { path = "crates/actionlint-expression-
 actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
 actionlint-host-interfaces             = { path = "crates/actionlint-host-interfaces" }
+actionlint-plugin-host                 = { path = "crates/actionlint-plugin-host" }
+actionlint-plugin-interface            = { path = "crates/actionlint-plugin-interface" }
+actionlint-plugin-registry             = { path = "crates/actionlint-plugin-registry" }
+actionlint-plugin-sdk                  = { path = "crates/actionlint-plugin-sdk" }
 actionlint-project-discovery           = { path = "crates/actionlint-project-discovery" }
 actionlint-project-model               = { path = "crates/actionlint-project-model" }
 actionlint-reference-resolution        = { path = "crates/actionlint-reference-resolution" }
@@ -42,6 +46,13 @@ sha2                                   = "0.11.3"
 unicode-width                          = "0.2"
 ureq                                   = { version = "3.6.0", default-features = false, features = ["rustls"] }
 wasm-bindgen                           = "=0.2.130"
+wasmtime                               = { version = "51.0.1", default-features = false, features = [
+  "component-model",
+  "cranelift",
+  "runtime",
+  "std"
+] }
+wit-bindgen                            = { version = "0.64.0", default-features = false, features = ["macros", "realloc", "std"] }
 yaml-rust2                             = { version = "=0.13.2", default-features = false }
 
 [profile.release]

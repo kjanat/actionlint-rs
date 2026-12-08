@@ -400,3 +400,142 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
     assert_eq!(output.status.code(), Some(0));
     std::fs::remove_dir_all(&cache_directory).unwrap();
 }
+
+fn example_plugin_component(file_name: &str) -> String {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release")
+        .join(file_name);
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins:examples` builds the example plugin components",
+        path.display()
+    );
+    path.to_string_lossy().into_owned()
+}
+
+fn check_with_plugins(repository: &str, components: &[&str], extra: &[&str]) -> Output {
+    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-plugin-cache")
+        .to_string_lossy()
+        .into_owned();
+    let mut arguments = vec!["check", "--offline", "--cache-directory", &cache_directory];
+    let plugins: Vec<String> = components
+        .iter()
+        .map(|component| example_plugin_component(component))
+        .collect();
+    for plugin in &plugins {
+        arguments.extend(["--plugin", plugin.as_str()]);
+    }
+    arguments.extend_from_slice(extra);
+    arguments.push(repository);
+    invoke(&arguments, "")
+}
+
+const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";
+const MISBEHAVING_PLUGIN: &str = "actionlint_example_misbehaving_plugin.wasm";
+
+#[test]
+fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_it() {
+    let output = check_with_plugins("plugin-repository", &[STEP_NAME_REQUIRED_PLUGIN], &[]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            "plugin-repository/.github/workflows/ci.yml:9:9: warning: step has no name [example:step-name-required/missing-step-name]\n",
+            "  |\n",
+            "9 |       - run: echo unnamed\n",
+            "  |         ^^^^^^^^^^^^^^^^^\n",
+            "\n",
+        )
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Checked 1 file: 0 errors, 1 warning, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let output = check_with_plugins(
+        "plugin-repository",
+        &[STEP_NAME_REQUIRED_PLUGIN],
+        &["--format", "json"],
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["complete"], true);
+    assert_eq!(
+        report["diagnostics"][0]["rule"],
+        "example:step-name-required"
+    );
+    assert_eq!(report["diagnostics"][0]["code"], "missing-step-name");
+    assert_eq!(report["diagnostics"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_trapping_plugin_is_reported_as_a_plugin_failure_with_status_two() {
+    let output = check_with_plugins("trapping-plugin-repository", &[MISBEHAVING_PLUGIN], &[]);
+    assert_eq!(
+        text(&output.stdout),
+        "note: the analysis is incomplete: plugin misbehaving failed to check trapping-plugin-repository/.github/workflows/ci.yml with rule misbehaving:misbehave: it trapped: wasm trap: wasm `unreachable` instruction executed\n"
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Checked 1 file: 0 errors, 0 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn every_repeated_plugin_flag_runs_its_plugin() {
+    let output = check_with_plugins(
+        "plugin-repository",
+        &[STEP_NAME_REQUIRED_PLUGIN, MISBEHAVING_PLUGIN],
+        &["--format", "json"],
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rules: Vec<&str> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|diagnostic| diagnostic["rule"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rules,
+        ["misbehaving:misbehave", "example:step-name-required"]
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn plugins_that_cannot_load_are_operational_failures() {
+    let missing = fixtures().join("plugin-repository/missing-plugin.wasm");
+    let output = invoke(
+        &[
+            "check",
+            "--offline",
+            "--cache-directory",
+            &empty_cache_directory(),
+            "--plugin",
+            missing.to_str().unwrap(),
+            "plugin-repository",
+        ],
+        "",
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(text(&output.stdout), "");
+    assert!(
+        text(&output.stderr).starts_with(&format!(
+            "plugin component {} cannot be read: ",
+            missing.display()
+        )),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(!Path::new(&empty_cache_directory()).exists());
+    let output = check_with_plugins(
+        "plugin-repository",
+        &[STEP_NAME_REQUIRED_PLUGIN, STEP_NAME_REQUIRED_PLUGIN],
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        "two plugin components are named example\n"
+    );
+}

@@ -8,7 +8,9 @@ mod subjects;
 pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
 pub use crate::reporter::{Reporter, RuleDefect};
 pub use crate::rule::{Rule, RuleCode, RuleMetadata};
-pub use crate::rule_set::{InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet};
+pub use crate::rule_set::{
+    DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet,
+};
 pub use crate::subject::{
     Callee, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes, Occurrence,
     Preceding, Subject, SubjectView,

@@ -1,0 +1,135 @@
+package actionlint:plugin@0.1.0;
+
+interface types {
+    record span {
+        start: u32,
+        end: u32,
+    }
+
+    record spanned-text {
+        text: string,
+        span: span,
+    }
+
+    enum severity {
+        information,
+        warning,
+        error,
+    }
+
+    enum document-kind {
+        workflow,
+        action-manifest,
+    }
+
+    record document {
+        path: string,
+        kind: document-kind,
+        text: string,
+    }
+
+    enum subject-kind {
+        document-file,
+        job,
+        step,
+    }
+
+    record rule-code {
+        name: string,
+        default-severity: severity,
+    }
+
+    record rule-declaration {
+        id: string,
+        description: string,
+        subject: subject-kind,
+        codes: list<rule-code>,
+    }
+
+    record plugin-description {
+        name: string,
+        rules: list<rule-declaration>,
+    }
+
+    enum job-kind {
+        step-running,
+        reusable-workflow-call,
+    }
+
+    record job {
+        span: span,
+        id: spanned-text,
+        name: option<spanned-text>,
+        kind: job-kind,
+    }
+
+    variant step-owner {
+        job(spanned-text),
+        composite-action,
+    }
+
+    record run-script {
+        script: option<spanned-text>,
+        shell: option<spanned-text>,
+    }
+
+    record uses-action {
+        reference: option<spanned-text>,
+    }
+
+    variant step-execution {
+        run-script(run-script),
+        uses-action(uses-action),
+        other,
+    }
+
+    record step {
+        span: span,
+        id: option<spanned-text>,
+        name: option<spanned-text>,
+        owner: step-owner,
+        execution: step-execution,
+    }
+
+    variant occurrence {
+        document-file,
+        job(job),
+        step(step),
+    }
+
+    enum fix-applicability {
+        safe,
+        needs-review,
+    }
+
+    record text-edit {
+        span: span,
+        replacement: string,
+    }
+
+    record fix {
+        title: string,
+        applicability: fix-applicability,
+        edits: list<text-edit>,
+    }
+
+    record report {
+        code: string,
+        origin: span,
+        reported-through: list<span>,
+        message: string,
+        fixes: list<fix>,
+    }
+}
+
+interface rules {
+    use types.{plugin-description, document, occurrence, report};
+
+    describe: func() -> plugin-description;
+
+    check: func(rule: string, document: document, occurrences: list<occurrence>) -> result<list<report>, string>;
+}
+
+world plugin {
+    export rules;
+}

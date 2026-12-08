@@ -257,25 +257,23 @@ fn parse_selector(
     let declared = |rule: &str| {
         rules
             .iter()
-            .find(|declaration| declaration.metadata.id == rule)
+            .find(|declaration| declaration.id().as_str() == rule)
     };
     if let Some(declaration) = declared(name) {
-        return RuleId::new(declaration.metadata.id)
-            .map(|rule| SuppressionSelector::WholeRule { rule })
-            .map_err(|_| unknown_rule(name, rules));
+        return Ok(SuppressionSelector::WholeRule {
+            rule: declaration.id().clone(),
+        });
     }
     if let Some((rule_name, code_name)) = name.split_once('/')
         && let Some(declaration) = declared(rule_name)
     {
-        let rule = RuleId::new(declaration.metadata.id).map_err(|_| unknown_rule(name, rules))?;
-        let declares_code = declaration
-            .metadata
-            .codes
-            .iter()
-            .any(|code| code.name == code_name);
-        return match DiagnosticCode::new(code_name) {
-            Ok(code) if declares_code => Ok(SuppressionSelector::OneCode { rule, code }),
-            Ok(_) | Err(_) => Err(DirectiveDefect::UnknownCode {
+        let rule = declaration.id().clone();
+        return match declaration.declared_code(code_name) {
+            Some(declared) => Ok(SuppressionSelector::OneCode {
+                rule,
+                code: declared.code.clone(),
+            }),
+            None => Err(DirectiveDefect::UnknownCode {
                 rule,
                 code: code_name.to_owned(),
             }),
@@ -290,13 +288,13 @@ fn unknown_rule(name: &str, rules: &[RuleDeclaration]) -> DirectiveDefect {
         .iter()
         .map(|declaration| {
             (
-                edit_distance(rule_part, declaration.metadata.id),
-                declaration.metadata.id,
+                edit_distance(rule_part, declaration.id().as_str()),
+                declaration.id(),
             )
         })
         .filter(|(distance, _)| *distance <= 2)
         .min()
-        .and_then(|(_, id)| RuleId::new(id).ok());
+        .map(|(_, id)| id.clone());
     DirectiveDefect::UnknownRule {
         name: rule_part.to_owned(),
         closest,

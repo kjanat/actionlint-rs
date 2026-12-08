@@ -1,0 +1,291 @@
+use actionlint_plugin_sdk::types::{
+    self, Document, DocumentKind, Fix, FixApplicability, Occurrence, Report, Severity, Span,
+    SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
+};
+use actionlint_plugin_sdk::{
+    DocumentFile, Job, PLUGIN_INTERFACE_VERSION, Plugin, PluginRules, Reporter, Rule, RuleCode,
+    RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+};
+
+const UNNAMED: RuleCode = RuleCode {
+    name: "unnamed",
+    default_severity: Severity::Warning,
+};
+
+const EMPTY: RuleCode = RuleCode {
+    name: "empty",
+    default_severity: Severity::Error,
+};
+
+const LONG_ID: RuleCode = RuleCode {
+    name: "long-id",
+    default_severity: Severity::Information,
+};
+
+struct StepNameRequired;
+
+impl Rule for StepNameRequired {
+    type Subject = Step;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "step-name-required",
+        description: "steps have names",
+        codes: &[&UNNAMED],
+    };
+
+    fn check(&self, step: &types::Step, _document: &Document, report: &mut Reporter) {
+        if step.name.is_none() {
+            report.report(&UNNAMED, step.span, "step has no name");
+        }
+    }
+}
+
+struct DocumentNotEmpty;
+
+impl Rule for DocumentNotEmpty {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "document-not-empty",
+        description: "documents have content",
+        codes: &[&EMPTY],
+    };
+
+    fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
+        if document.text.is_empty() {
+            let start = Span { start: 0, end: 0 };
+            report.report_with_fixes(
+                &EMPTY,
+                start,
+                "document is empty",
+                vec![Fix {
+                    title: "Add a trigger".to_owned(),
+                    applicability: FixApplicability::NeedsReview,
+                    edits: vec![TextEdit {
+                        span: start,
+                        replacement: "on: push\n".to_owned(),
+                    }],
+                }],
+            );
+        }
+    }
+}
+
+struct ShortJobIds;
+
+impl Rule for ShortJobIds {
+    type Subject = Job;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "short-job-ids",
+        description: "job ids are short",
+        codes: &[&LONG_ID],
+    };
+
+    fn check(&self, job: &types::Job, _document: &Document, report: &mut Reporter) {
+        if job.id.text.len() > 8 {
+            report.report(&LONG_ID, job.id.span, "job id is long");
+        }
+    }
+}
+
+struct TestPlugin;
+
+impl Plugin for TestPlugin {
+    const NAME: &'static str = "test-plugin";
+
+    fn rules() -> PluginRules {
+        PluginRules::new()
+            .with_rule(StepNameRequired)
+            .with_rule(DocumentNotEmpty)
+            .with_rule(ShortJobIds)
+    }
+}
+
+fn span(start: u32, end: u32) -> Span {
+    Span { start, end }
+}
+
+fn document(text: &str) -> Document {
+    Document {
+        path: ".github/workflows/ci.yml".to_owned(),
+        kind: DocumentKind::Workflow,
+        text: text.to_owned(),
+    }
+}
+
+fn step(name: Option<SpannedText>) -> Occurrence {
+    Occurrence::Step(types::Step {
+        span: span(10, 20),
+        id: None,
+        name,
+        owner: StepOwner::CompositeAction,
+        execution: StepExecution::Other,
+    })
+}
+
+fn job(id: &str) -> Occurrence {
+    Occurrence::Job(types::Job {
+        span: span(0, 30),
+        id: SpannedText {
+            text: id.to_owned(),
+            span: span(2, 2 + u32::try_from(id.len()).unwrap()),
+        },
+        name: None,
+        kind: types::JobKind::StepRunning,
+    })
+}
+
+#[test]
+fn the_description_lists_every_rule_with_its_subject_and_codes() {
+    let declared =
+        |id: &str, description: &str, subject, code: &str, severity| types::RuleDeclaration {
+            id: id.to_owned(),
+            description: description.to_owned(),
+            subject,
+            codes: vec![types::RuleCode {
+                name: code.to_owned(),
+                default_severity: severity,
+            }],
+        };
+    assert_eq!(
+        describe_plugin::<TestPlugin>(),
+        types::PluginDescription {
+            name: "test-plugin".to_owned(),
+            rules: vec![
+                declared(
+                    "step-name-required",
+                    "steps have names",
+                    SubjectKind::Step,
+                    "unnamed",
+                    Severity::Warning
+                ),
+                declared(
+                    "document-not-empty",
+                    "documents have content",
+                    SubjectKind::DocumentFile,
+                    "empty",
+                    Severity::Error
+                ),
+                declared(
+                    "short-job-ids",
+                    "job ids are short",
+                    SubjectKind::Job,
+                    "long-id",
+                    Severity::Information
+                ),
+            ],
+        }
+    );
+    assert_eq!(PLUGIN_INTERFACE_VERSION, "0.1.0");
+    assert_eq!(
+        check_plugin_rule::<TestPlugin>(
+            "short-job-ids",
+            &document(""),
+            &[Occurrence::DocumentFile]
+        ),
+        Err("rule short-job-ids checks job occurrences and received another subject".to_owned())
+    );
+    assert_eq!(
+        check_plugin_rule::<TestPlugin>("document-not-empty", &document(""), &[job("build")]),
+        Err(
+            "rule document-not-empty checks document-file occurrences and received another subject"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_rule_reports_on_each_occurrence_of_its_subject() {
+    let named = Some(SpannedText {
+        text: "Named".to_owned(),
+        span: span(12, 17),
+    });
+    let reports = check_plugin_rule::<TestPlugin>(
+        "step-name-required",
+        &document("steps"),
+        &[step(named), step(None)],
+    )
+    .unwrap();
+    assert_eq!(
+        reports,
+        [Report {
+            code: "unnamed".to_owned(),
+            origin: span(10, 20),
+            reported_through: Vec::new(),
+            message: "step has no name".to_owned(),
+            fixes: Vec::new(),
+        }]
+    );
+    let reports = check_plugin_rule::<TestPlugin>(
+        "short-job-ids",
+        &document("jobs"),
+        &[job("build"), job("integration-tests")],
+    )
+    .unwrap();
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].origin, span(2, 19));
+}
+
+#[test]
+fn a_document_rule_receives_the_document_and_can_attach_fixes() {
+    let reports = check_plugin_rule::<TestPlugin>(
+        "document-not-empty",
+        &document(""),
+        &[Occurrence::DocumentFile],
+    )
+    .unwrap();
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].code, "empty");
+    assert_eq!(reports[0].fixes[0].title, "Add a trigger");
+    assert_eq!(reports[0].fixes[0].edits[0].replacement, "on: push\n");
+    let reports = check_plugin_rule::<TestPlugin>(
+        "document-not-empty",
+        &document("on: push\n"),
+        &[Occurrence::DocumentFile],
+    )
+    .unwrap();
+    assert_eq!(reports, []);
+}
+
+#[test]
+fn an_unknown_rule_or_a_foreign_subject_is_an_error_for_the_host() {
+    assert_eq!(
+        check_plugin_rule::<TestPlugin>("missing-rule", &document(""), &[]),
+        Err("plugin test-plugin declares no rule missing-rule".to_owned())
+    );
+    assert_eq!(
+        check_plugin_rule::<TestPlugin>("step-name-required", &document(""), &[job("build")]),
+        Err(
+            "rule step-name-required checks step occurrences and received another subject"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn each_subject_accepts_only_its_own_occurrences() {
+    let text = document("text");
+    let occurrences = [Occurrence::DocumentFile, job("build"), step(None)];
+    let accepted = |view_of: fn(&Occurrence, &Document) -> bool| -> Vec<bool> {
+        occurrences
+            .iter()
+            .map(|occurrence| view_of(occurrence, &text))
+            .collect()
+    };
+    assert_eq!(
+        accepted(|occurrence, document| DocumentFile::view_of(occurrence, document).is_some()),
+        [true, false, false]
+    );
+    assert_eq!(
+        accepted(|occurrence, document| Job::view_of(occurrence, document).is_some()),
+        [false, true, false]
+    );
+    assert_eq!(
+        accepted(|occurrence, document| Step::view_of(occurrence, document).is_some()),
+        [false, false, true]
+    );
+    assert_eq!(DocumentFile::KIND, SubjectKind::DocumentFile);
+    assert_eq!(Job::KIND, SubjectKind::Job);
+    assert_eq!(Step::KIND, SubjectKind::Step);
+}

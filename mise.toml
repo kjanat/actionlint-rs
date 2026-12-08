@@ -8,7 +8,7 @@ wasm-bindgen = "0.2.130"
 [tools.rust]
 version    = "nightly"
 components = ["rustfmt", "clippy"]
-targets    = ["wasm32-unknown-unknown"]
+targets    = ["wasm32-unknown-unknown", "wasm32-wasip2"]
 
 [tool_alias]
 wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
@@ -56,8 +56,12 @@ run = [
   "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
 
+[tasks."plugins:examples"]
+run = "cargo build --release --target wasm32-wasip2 -p actionlint-example-step-name-required-plugin -p actionlint-example-misbehaving-plugin"
+
 [tasks.test]
-run = "cargo test --workspace"
+depends = ["plugins:examples"]
+run     = "cargo test --workspace"
 
 [tasks.wasm]
 run = ["pnpm run build:wasm", "kprint fmt pkg"]

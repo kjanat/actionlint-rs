@@ -1,0 +1,9 @@
+# plugin-trap
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Named step
+        run: echo named

@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::{Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, InvalidIdentifier, Location, RuleId, Severity,
+};
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
@@ -15,7 +17,7 @@ pub enum InvalidRuleDeclaration {
     InvalidRuleId(InvalidIdentifier),
     InvalidCode(InvalidIdentifier),
     DuplicateRuleId(RuleId),
-    DuplicateCode { rule: RuleId, code: &'static str },
+    DuplicateCode { rule: RuleId, code: DiagnosticCode },
 }
 
 impl fmt::Display for InvalidRuleDeclaration {
@@ -32,10 +34,85 @@ impl fmt::Display for InvalidRuleDeclaration {
 
 impl Error for InvalidRuleDeclaration {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredCode {
+    pub code: DiagnosticCode,
+    pub default_severity: Severity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleDeclaration {
-    pub metadata: RuleMetadata,
-    pub subject: &'static str,
+    id: RuleId,
+    description: String,
+    subject: &'static str,
+    codes: Vec<DeclaredCode>,
+}
+
+impl RuleDeclaration {
+    pub fn new(
+        id: RuleId,
+        description: impl Into<String>,
+        subject: &'static str,
+        codes: Vec<DeclaredCode>,
+    ) -> Result<Self, InvalidRuleDeclaration> {
+        let mut seen_codes = BTreeSet::new();
+        for declared in &codes {
+            if !seen_codes.insert(&declared.code) {
+                return Err(InvalidRuleDeclaration::DuplicateCode {
+                    rule: id,
+                    code: declared.code.clone(),
+                });
+            }
+        }
+        Ok(Self {
+            id,
+            description: description.into(),
+            subject,
+            codes,
+        })
+    }
+
+    fn from_metadata(
+        metadata: &RuleMetadata,
+        subject: &'static str,
+    ) -> Result<Self, InvalidRuleDeclaration> {
+        let id = RuleId::new(metadata.id).map_err(InvalidRuleDeclaration::InvalidRuleId)?;
+        let codes = metadata
+            .codes
+            .iter()
+            .map(|code| {
+                DiagnosticCode::new(code.name)
+                    .map(|name| DeclaredCode {
+                        code: name,
+                        default_severity: code.default_severity,
+                    })
+                    .map_err(InvalidRuleDeclaration::InvalidCode)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::new(id, metadata.description, subject, codes)
+    }
+
+    pub fn id(&self) -> &RuleId {
+        &self.id
+    }
+
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    pub fn subject(&self) -> &'static str {
+        self.subject
+    }
+
+    pub fn codes(&self) -> &[DeclaredCode] {
+        &self.codes
+    }
+
+    pub fn declared_code(&self, name: &str) -> Option<&DeclaredCode> {
+        self.codes
+            .iter()
+            .find(|declared| declared.code.as_str() == name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -45,19 +122,10 @@ pub struct RuleRun {
 }
 
 trait RegisteredRule {
-    fn declaration(&self) -> RuleDeclaration;
-
     fn run(&self, rule: &RuleId, facts: &SemanticFacts<'_>, output: &mut RuleRun);
 }
 
 impl<R: Rule> RegisteredRule for R {
-    fn declaration(&self) -> RuleDeclaration {
-        RuleDeclaration {
-            metadata: R::METADATA,
-            subject: R::Subject::NAME,
-        }
-    }
-
     fn run(&self, rule: &RuleId, facts: &SemanticFacts<'_>, output: &mut RuleRun) {
         for occurrence in R::Subject::occurrences(facts) {
             let source = occurrence.scope.document.id().source();
@@ -73,7 +141,7 @@ impl<R: Rule> RegisteredRule for R {
 }
 
 struct ValidatedRule {
-    id: RuleId,
+    declaration: RuleDeclaration,
     rule: Box<dyn RegisteredRule>,
 }
 
@@ -88,22 +156,16 @@ impl RuleSet {
     }
 
     pub fn with_rule<R: Rule + 'static>(mut self, rule: R) -> Result<Self, InvalidRuleDeclaration> {
-        let id = RuleId::new(R::METADATA.id).map_err(InvalidRuleDeclaration::InvalidRuleId)?;
-        if self.rules.iter().any(|registered| registered.id == id) {
-            return Err(InvalidRuleDeclaration::DuplicateRuleId(id));
-        }
-        let mut seen_codes = BTreeSet::new();
-        for code in R::METADATA.codes {
-            DiagnosticCode::new(code.name).map_err(InvalidRuleDeclaration::InvalidCode)?;
-            if !seen_codes.insert(code.name) {
-                return Err(InvalidRuleDeclaration::DuplicateCode {
-                    rule: id,
-                    code: code.name,
-                });
-            }
+        let declaration = RuleDeclaration::from_metadata(&R::METADATA, R::Subject::NAME)?;
+        if self
+            .rules
+            .iter()
+            .any(|registered| registered.declaration.id == declaration.id)
+        {
+            return Err(InvalidRuleDeclaration::DuplicateRuleId(declaration.id));
         }
         self.rules.push(ValidatedRule {
-            id,
+            declaration,
             rule: Box::new(rule),
         });
         Ok(self)
@@ -112,14 +174,16 @@ impl RuleSet {
     pub fn declarations(&self) -> Vec<RuleDeclaration> {
         self.rules
             .iter()
-            .map(|registered| registered.rule.declaration())
+            .map(|registered| registered.declaration.clone())
             .collect()
     }
 
     pub fn run(&self, facts: &SemanticFacts<'_>) -> RuleRun {
         let mut output = RuleRun::default();
         for registered in &self.rules {
-            registered.rule.run(&registered.id, facts, &mut output);
+            registered
+                .rule
+                .run(&registered.declaration.id, facts, &mut output);
         }
         output.diagnostics = merged_by_origin(output.diagnostics);
         output

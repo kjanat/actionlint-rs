@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Named step
+        run: echo named
+      - run: echo unnamed
+      # actionlint-ignore-next-line example:step-name-required -- the example suppresses its own finding
+      - run: echo suppressed

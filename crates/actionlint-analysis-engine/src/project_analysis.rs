@@ -20,14 +20,7 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
         .into_iter()
         .filter(|diagnostic| originates_in_project_file(project, diagnostic))
         .collect();
-    diagnostics.sort_by(|left, right| {
-        (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
-            right.origin(),
-            right.rule(),
-            right.code(),
-            right.message(),
-        ))
-    });
+    sort_diagnostics(&mut diagnostics);
     let mut unavailability_reasons: Vec<String> = Vec::new();
     for reason in project
         .unavailable_references()
@@ -54,6 +47,17 @@ pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
         completeness,
         rule_defects: run.defects,
     }
+}
+
+pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
+    diagnostics.sort_by(|left, right| {
+        (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
+            right.origin(),
+            right.rule(),
+            right.code(),
+            right.message(),
+        ))
+    });
 }
 
 fn originates_in_project_file(project: &Project, diagnostic: &Diagnostic) -> bool {

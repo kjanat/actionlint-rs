@@ -1,9 +1,9 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
-    Reporter, Rule, RuleCode, RuleContext, RuleDeclaration, RuleDefect, RuleMetadata, RuleSet,
-    ScopeOwner,
+    DeclaredCode, DocumentFile, InvalidRuleDeclaration, NotACallSite, NothingInherited,
+    NothingPrecedes, Reporter, Rule, RuleCode, RuleContext, RuleDeclaration, RuleDefect,
+    RuleMetadata, RuleSet, ScopeOwner,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
@@ -96,13 +96,24 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
     }
     let project = builder.build();
     let rules = RuleSet::new().with_rule(ReportsEveryFile).unwrap();
+    let declarations = rules.declarations();
+    assert_eq!(declarations.len(), 1);
+    let declaration = &declarations[0];
+    assert_eq!(declaration.id().as_str(), "reports-every-file");
+    assert_eq!(declaration.description(), "test rule");
+    assert_eq!(declaration.subject(), "DocumentFile");
     assert_eq!(
-        rules.declarations(),
-        [RuleDeclaration {
-            metadata: ReportsEveryFile::METADATA,
-            subject: "DocumentFile",
+        declaration.codes(),
+        [DeclaredCode {
+            code: DiagnosticCode::new("first-code").unwrap(),
+            default_severity: Severity::Warning,
         }]
     );
+    assert_eq!(
+        declaration.declared_code("first-code"),
+        declaration.codes().first()
+    );
+    assert_eq!(declaration.declared_code("undeclared-code"), None);
     let run = rules.run(&SemanticFacts::new(&project));
     let messages: Vec<&str> = run
         .diagnostics
@@ -120,7 +131,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         project.documents()[1].id().source()
     );
     let undeclared = RuleDefect::UndeclaredCode {
-        rule: actionlint_diagnostic::RuleId::new("reports-every-file").unwrap(),
+        rule: RuleId::new("reports-every-file").unwrap(),
         code: "undeclared-code",
     };
     assert_eq!(run.defects, [undeclared.clone(), undeclared]);
@@ -148,5 +159,26 @@ fn rule_sets_reject_invalid_declarations() {
     assert_eq!(
         error.to_string(),
         "rule reports-every-file is declared twice"
+    );
+}
+
+#[test]
+fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
+    let id = RuleId::new("built-at-run-time").unwrap();
+    let code = DeclaredCode {
+        code: DiagnosticCode::new("only-code").unwrap(),
+        default_severity: Severity::Error,
+    };
+    let declaration =
+        RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone()]).unwrap();
+    assert_eq!(declaration.subject(), "Step");
+    let error = RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone(), code])
+        .unwrap_err();
+    assert_eq!(
+        error,
+        InvalidRuleDeclaration::DuplicateCode {
+            rule: id,
+            code: DiagnosticCode::new("only-code").unwrap(),
+        }
     );
 }

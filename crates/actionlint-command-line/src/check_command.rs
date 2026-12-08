@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use actionlint::{
-    CheckVerdict, GitCommandLine, NativeFileSystem, NetworkAccess, ProjectAnalysis, TerminalColors,
-    check_paths, check_verdict, default_cache_directory, github_remote_files, render_json_report,
+    CheckVerdict, GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginReference,
+    ProjectAnalysis, TerminalColors, check_paths_with_plugins, check_verdict,
+    default_cache_directory, github_remote_files, load_plugins, render_json_report,
     render_pretty_report, render_summary_line,
 };
-use fujo::{CliError, Command, arg, flag};
+use fujo::{CliError, Command, arg, flag, value};
 
 use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure};
 
@@ -47,7 +48,7 @@ pub fn exit_status_of(verdict: CheckVerdict) -> i32 {
     match verdict {
         CheckVerdict::NoErrorDiagnostics => 0,
         CheckVerdict::ErrorDiagnostics => 1,
-        CheckVerdict::RuleDefects => OPERATIONAL_FAILURE_EXIT_STATUS,
+        CheckVerdict::RuleDefects | CheckVerdict::PluginFailures => OPERATIONAL_FAILURE_EXIT_STATUS,
     }
 }
 
@@ -97,41 +98,56 @@ pub fn check_command() -> Command {
         .optional()
         .describe("Directory for cached remote action manifests and reusable workflows")
         .default_description("the actionlint directory in the platform cache directory");
+    let plugin_components = flag::array("plugin", value::path())
+        .describe("WebAssembly component file of a plugin to run; repeat the flag for each plugin");
     Command::new("check")
         .describe("Lint the workflows and action manifests of a repository")
-        .inputs((paths, format, offline, cache_directory))
-        .action(|context, (paths, format, offline, cache_directory), ()| {
-            let paths = paths.map_or(&[][..], Vec::as_slice);
-            let cache_directory =
-                chosen_cache_directory(cache_directory.cloned(), default_cache_directory())?;
-            let remote =
-                github_remote_files(network_access_for(*offline), &cache_directory, |name| {
-                    env::var(name).ok()
-                });
-            let checked = check_paths(
-                &NativeFileSystem,
-                &GitCommandLine::new(GIT_PROGRAM),
-                &remote,
-                paths,
-            )
-            .map_err(|error| operational_failure("CHECK_FAILED", error))?;
-            let analyses: Vec<ProjectAnalysis<'_>> =
-                checked.iter().map(|checked| checked.view()).collect();
-            let report = match format {
-                ReportFormat::Pretty => render_pretty_report(
-                    &analyses,
-                    terminal_colors_for(context.out.options().color),
-                ),
-                ReportFormat::Json => render_json_report(&analyses)
-                    .map_err(|error| operational_failure("REPORT_FAILED", error))?,
-            };
-            context.out.raw_stdout(&report);
-            context.out.raw_stderr(&render_summary_line(&analyses));
-            context
-                .out
-                .set_exit_code(exit_status_of(check_verdict(&checked)));
-            Ok(())
-        })
+        .inputs((paths, format, offline, cache_directory, plugin_components))
+        .action(
+            |context, (paths, format, offline, cache_directory, plugin_components), ()| {
+                let paths = paths.map_or(&[][..], Vec::as_slice);
+                let cache_directory =
+                    chosen_cache_directory(cache_directory.cloned(), default_cache_directory())?;
+                let plugin_references: Vec<PluginReference> = plugin_components
+                    .iter()
+                    .map(|path| PluginReference::LocalComponentFile { path: path.clone() })
+                    .collect();
+                let plugins = load_plugins(
+                    &plugin_references,
+                    &cache_directory,
+                    PluginLimits::default(),
+                )
+                .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
+                let remote =
+                    github_remote_files(network_access_for(*offline), &cache_directory, |name| {
+                        env::var(name).ok()
+                    });
+                let checked = check_paths_with_plugins(
+                    &NativeFileSystem,
+                    &GitCommandLine::new(GIT_PROGRAM),
+                    &remote,
+                    paths,
+                    &plugins,
+                )
+                .map_err(|error| operational_failure("CHECK_FAILED", error))?;
+                let analyses: Vec<ProjectAnalysis<'_>> =
+                    checked.iter().map(|checked| checked.view()).collect();
+                let report = match format {
+                    ReportFormat::Pretty => render_pretty_report(
+                        &analyses,
+                        terminal_colors_for(context.out.options().color),
+                    ),
+                    ReportFormat::Json => render_json_report(&analyses)
+                        .map_err(|error| operational_failure("REPORT_FAILED", error))?,
+                };
+                context.out.raw_stdout(&report);
+                context.out.raw_stderr(&render_summary_line(&analyses));
+                context
+                    .out
+                    .set_exit_code(exit_status_of(check_verdict(&checked)));
+                Ok(())
+            },
+        )
 }
 
 #[cfg(test)]
@@ -143,6 +159,7 @@ mod tests {
         assert_eq!(exit_status_of(CheckVerdict::NoErrorDiagnostics), 0);
         assert_eq!(exit_status_of(CheckVerdict::ErrorDiagnostics), 1);
         assert_eq!(exit_status_of(CheckVerdict::RuleDefects), 2);
+        assert_eq!(exit_status_of(CheckVerdict::PluginFailures), 2);
     }
 
     #[test]
