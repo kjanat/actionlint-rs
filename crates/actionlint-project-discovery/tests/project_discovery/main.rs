@@ -20,6 +20,7 @@ use actionlint_project_model::{
 
 mod discovery_cancellation;
 mod project_roots;
+mod workflow_name_inventory;
 
 struct FixedGitListing(Result<GitWorkingTreeListing, GitError>);
 

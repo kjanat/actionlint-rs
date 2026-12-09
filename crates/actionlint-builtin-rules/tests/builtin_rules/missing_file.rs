@@ -141,9 +141,9 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
     assert_eq!(
         notes(manifest, &presences),
         [
-            "rule missing-file skips runs.main \"index.js\", a file outside the supplied files in repo/action.yml",
-            "rule missing-file skips runs.pre \"pre.js\", whose file entry could not be read: pre.js: permission denied in repo/action.yml",
-            "rule missing-file skips runs.post \"post.js\", an absent file whose .gitignore match failed: git failed in repo/action.yml",
+            "rule missing-file cannot check runs.main \"index.js\", a file outside the supplied files in repo/action.yml",
+            "rule missing-file cannot check runs.pre \"pre.js\", whose file entry could not be read: pre.js: permission denied in repo/action.yml",
+            "rule missing-file cannot check runs.post \"post.js\", an absent file whose .gitignore match failed: git failed in repo/action.yml",
         ]
     );
     assert_eq!(
@@ -156,7 +156,7 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
             &[]
         ),
         [
-            "rule missing-file skips runs.main \"index.js\", whose presence the check did not inspect in repo/action.yml"
+            "rule missing-file cannot check runs.main \"index.js\", whose presence the check did not inspect in repo/action.yml"
         ]
     );
 }

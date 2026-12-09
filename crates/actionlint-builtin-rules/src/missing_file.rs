@@ -76,22 +76,21 @@ impl Rule for MissingFile {
                 ),
                 RepositoryPathPresence::Present => {}
                 RepositoryPathPresence::Unknown(unknown) => {
-                    let rule = MissingFile::METADATA.id;
                     let named = format!("runs.{key} \"{}\"", file.path);
                     report.report_skipped_analysis(
                         file.span,
                         match unknown {
                             UnknownRepositoryPathPresence::NotInspected => format!(
-                                "rule {rule} skips {named}, whose presence the check did not inspect"
+                                "cannot check {named}, whose presence the check did not inspect"
                             ),
                             UnknownRepositoryPathPresence::OutsideSuppliedFiles => {
-                                format!("rule {rule} skips {named}, a file outside the supplied files")
+                                format!("cannot check {named}, a file outside the supplied files")
                             }
                             UnknownRepositoryPathPresence::EntryUnreadable { detail } => format!(
-                                "rule {rule} skips {named}, whose file entry could not be read: {detail}"
+                                "cannot check {named}, whose file entry could not be read: {detail}"
                             ),
                             UnknownRepositoryPathPresence::GitIgnoreCheckFailed { detail } => format!(
-                                "rule {rule} skips {named}, an absent file whose .gitignore match failed: {detail}"
+                                "cannot check {named}, an absent file whose .gitignore match failed: {detail}"
                             ),
                         },
                     );

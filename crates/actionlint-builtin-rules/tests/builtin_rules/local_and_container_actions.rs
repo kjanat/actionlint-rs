@@ -1,4 +1,6 @@
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, ProjectBuilder, ReferenceUnavailability,
+};
 use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
@@ -300,6 +302,79 @@ fn missing_local_action_follows_the_workspace_checkout() {
     assert_eq!(
         findings[2].message,
         "\"./other-missing\" names directory \"other-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository"
+    );
+}
+
+#[test]
+fn a_local_action_directory_spelled_in_another_case_follows_the_runner_platform() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./Probe-Case-Action
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./Probe-Case-Action
+              macos:
+                runs-on: macos-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./Probe-Case-Action
+              self-hosted:
+                runs-on: self-hosted
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./Probe-Case-Action
+              before-checkout:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./Probe-Case-Action
+        "#},
+    );
+    fixture.record_unavailable(
+        "./Probe-Case-Action",
+        &ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+            directory_in_repository: "probe-case-action".to_owned(),
+        },
+    );
+    let reported: Vec<(String, String, Option<String>)> =
+        findings(&fixture.build(), "missing-local-action")
+            .into_iter()
+            .map(|finding| (finding.code, finding.message, finding.help))
+            .collect();
+    let help = Some("spell the directory \"probe-case-action\" as the repository does".to_owned());
+    assert_eq!(
+        reported,
+        [
+            (
+                "local-action-directory-case-differs".to_owned(),
+                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", and a Linux runner finds no action there".to_owned(),
+                help.clone(),
+            ),
+            (
+                "local-action-directory-case-differs-on-an-undetermined-platform".to_owned(),
+                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", so a Linux runner finds no action there and a Windows runner runs it".to_owned(),
+                help.clone(),
+            ),
+            (
+                "local-action-directory-case-differs-on-an-undetermined-platform".to_owned(),
+                "\"./Probe-Case-Action\" names directory \"Probe-Case-Action\", which this repository spells \"probe-case-action\", so a Linux runner finds no action there and a Windows runner runs it".to_owned(),
+                help,
+            ),
+            (
+                "local-action-before-checkout".to_owned(),
+                "\"./Probe-Case-Action\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there".to_owned(),
+                Some("check out the repository first".to_owned()),
+            ),
+        ]
     );
 }
 

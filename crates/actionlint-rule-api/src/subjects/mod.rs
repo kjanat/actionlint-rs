@@ -1,4 +1,5 @@
 pub(crate) mod action_manifest;
+pub(crate) mod cache_modes;
 pub(crate) mod call_sites;
 pub(crate) mod document_file;
 pub(crate) mod document_iteration;

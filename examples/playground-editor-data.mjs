@@ -1,95 +1,23 @@
-import { locationText, placedEdits } from './playground-text-edits.mjs';
-
-/** The numbers of `monaco.MarkerSeverity`. */
-export const MARKER_SEVERITY = { information: 2, warning: 4, error: 8 };
-
-const START_OF_FILE = { line: 1, column: 1 };
-
-function rangeOf(location) {
-	const start = location.start ?? START_OF_FILE;
-	const end = location.end ?? start;
-	return {
-		startLineNumber: start.line,
-		startColumn: start.column,
-		endLineNumber: end.line,
-		endColumn: end.column,
-	};
-}
-
-const codeOf = diagnostic => `${diagnostic.rule}/${diagnostic.code}`;
-
-const markerMessageOf = diagnostic =>
-	diagnostic.help === null ? diagnostic.message : `${diagnostic.message}\n\nhelp: ${diagnostic.help}`;
-
-export function markersOf(diagnostics, path) {
-	return diagnostics
-		.filter(diagnostic => diagnostic.location.file === path)
-		.map(diagnostic => ({
-			...rangeOf(diagnostic.location),
-			severity: MARKER_SEVERITY[diagnostic.severity],
-			message: markerMessageOf(diagnostic),
-			code: codeOf(diagnostic),
-			source: 'actionlint',
-			relatedLocations: diagnostic.reportedThrough
-				.filter(location => location.file !== null)
-				.map(location => ({
-					path: location.file,
-					message: `reported through ${locationText(location)}`,
-					...rangeOf(location),
-				})),
-		}));
-}
-
-function intersects(range, other) {
-	const startsAfterTheEnd = (left, right) =>
-		left.startLineNumber > right.endLineNumber
-		|| (left.startLineNumber === right.endLineNumber && left.startColumn > right.endColumn);
-	return !startsAfterTheEnd(range, other) && !startsAfterTheEnd(other, range);
-}
-
-export function quickFixesAt(diagnostics, path, range) {
-	return diagnostics
-		.filter(diagnostic => diagnostic.location.file === path && intersects(rangeOf(diagnostic.location), range))
-		.flatMap(diagnostic =>
-			diagnostic.fixes
-				.filter(fix => placedEdits(fix) !== null)
-				.map(fix => ({
-					title: fix.applicability === 'safe' ? fix.title : `${fix.title} (review)`,
-					preferred: fix.applicability === 'safe',
-					code: codeOf(diagnostic),
-					edits: fix.edits.map(edit => ({
-						path: edit.location.file,
-						range: rangeOf(edit.location),
-						text: edit.replacement,
-					})),
-				}))
-		);
-}
-
-/**
- * A fix holds positions in the text the check read. After an edit to one of its files those
- * positions name other characters, so the fix is offered only while every file it edits still
- * holds the checked text.
- */
-export function quickFixesForTheCheckedText(fixes, holdsTheCheckedText) {
-	return fixes.filter(fix => fix.edits.every(edit => holdsTheCheckedText(edit.path)));
-}
+import { codeOf, monacoRangeOf, severityNameOf } from './playground-language-client.mjs';
 
 const SEVERITY_ORDER = ['error', 'warning', 'information'];
+/** The number of `monaco.MarkerSeverity.Info`. */
+const INFORMATION_MARKER_SEVERITY = 2;
 
-export function problemsOf(diagnostics) {
-	const position = diagnostic => diagnostic.location.start ?? START_OF_FILE;
-	return diagnostics
-		.map(diagnostic => ({
-			path: diagnostic.location.file,
-			line: position(diagnostic).line,
-			column: position(diagnostic).column,
-			severity: diagnostic.severity,
-			message: diagnostic.message,
-			help: diagnostic.help,
-			code: codeOf(diagnostic),
-			range: rangeOf(diagnostic.location),
-		}))
+export function problemsOf(diagnosticsByUri, pathOfUri) {
+	return [...diagnosticsByUri]
+		.flatMap(([uri, diagnostics]) =>
+			diagnostics.map(diagnostic => ({
+				path: pathOfUri(uri),
+				line: diagnostic.range.start.line + 1,
+				column: diagnostic.range.start.character + 1,
+				severity: severityNameOf(diagnostic),
+				message: diagnostic.data?.statement ?? diagnostic.message,
+				help: diagnostic.data?.help ?? null,
+				code: codeOf(diagnostic),
+				range: monacoRangeOf(diagnostic.range),
+			}))
+		)
 		.sort((left, right) =>
 			(left.path ?? '').localeCompare(right.path ?? '')
 			|| left.line - right.line
@@ -98,19 +26,18 @@ export function problemsOf(diagnostics) {
 		);
 }
 
-export function summaryOf(result, retrieving) {
-	const count = severity => result.diagnostics.filter(diagnostic => diagnostic.severity === severity).length;
-	const analysisNotes = result.incompleteness.length;
+export function summaryOf(problems, notes, retrieving) {
+	const count = severity => problems.filter(problem => problem.severity === severity).length;
 	const lookups = retrieving === 0
 		? ''
 		: retrieving === 1
 		? 'retrieving 1 remote answer'
 		: `retrieving ${retrieving} remote answers`;
-	const completeness = analysisNotes === 0
+	const completeness = notes.length === 0
 		? 'analysis complete'
-		: analysisNotes === 1
+		: notes.length === 1
 		? 'analysis incomplete: 1 note'
-		: `analysis incomplete: ${analysisNotes} notes`;
+		: `analysis incomplete: ${notes.length} notes`;
 	return {
 		errors: count('error'),
 		warnings: count('warning'),
@@ -118,4 +45,45 @@ export function summaryOf(result, retrieving) {
 		completeness,
 		lookups,
 	};
+}
+
+function ruleNamesInASentence(rules) {
+	return rules.length === 1
+		? `rule ${rules[0]}`
+		: `rules ${rules.slice(0, -1).join(', ')} and ${rules.at(-1)}`;
+}
+
+export function noteMarkersByUri(notes) {
+	const markers = new Map();
+	for (const note of notes) {
+		for (const location of note.locations ?? []) {
+			markers.set(location.uri, [
+				...(markers.get(location.uri) ?? []),
+				{
+					...monacoRangeOf(location.range),
+					severity: INFORMATION_MARKER_SEVERITY,
+					message: noteText(note),
+					code: 'analysis-incomplete',
+					source: 'actionlint',
+				},
+			]);
+		}
+	}
+	return markers;
+}
+
+export function noteText(note) {
+	switch (note.kind) {
+		case 'analysis-incomplete':
+			return note.reason;
+		case 'rule-skipped':
+			return `${ruleNamesInASentence(note.rules)} ${note.reason}`;
+		case 'rule-not-available-here':
+			return `rule ${note.rule} does not run in the browser (${note.reason})`;
+		case 'rule-limited-here':
+			return `rule ${note.rule} reports less in the browser (${note.reason})`;
+		case 'plugin-not-available-here':
+			return `plugin ${note.plugin} does not run in the browser`;
+	}
+	throw new Error(`unknown incompleteness note kind ${note.kind}`);
 }

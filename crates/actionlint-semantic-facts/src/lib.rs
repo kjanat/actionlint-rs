@@ -16,8 +16,9 @@ mod step_sites;
 mod taint;
 
 pub use crate::call_graph::{
-    CallableContract, CallableInput, CallableSecret, PermissionGrant, WorkflowCallSite,
-    WorkflowCallTrigger, WorkflowInvocation, workflow_call_configuration, workflow_call_sites_of,
+    CacheModeGrant, CallableContract, CallableInput, CallableSecret, CallerGrants, PermissionGrant,
+    WorkflowCallSite, WorkflowCallTrigger, WorkflowInvocation, workflow_call_configuration,
+    workflow_call_sites_of,
 };
 pub use crate::event_payload_typing::{
     EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,

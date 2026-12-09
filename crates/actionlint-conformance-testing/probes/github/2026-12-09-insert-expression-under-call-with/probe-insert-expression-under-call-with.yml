@@ -1,0 +1,10 @@
+name: probe insert expression under call with
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  call:
+    uses: ./.github/workflows/reusable-greeting.yml
+    with:
+      ${{ insert }}: ${{ fromJSON('{"greeting":"x"}') }}

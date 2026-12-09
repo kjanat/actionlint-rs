@@ -1,6 +1,7 @@
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind,
+    DocumentKind, ExpectedShape, ExpressionUsage, FoundShape, InsertedCollection,
+    LooseMappingDefinition, LoweringProblemKind,
 };
 use actionlint_workflow_model::{
     ComputedKey, Condition, ExpressionDelimiters, InterpolatedSegment, MappingKey, RawValueKind,
@@ -24,7 +25,7 @@ fn span_in(text: &str, part: &str) -> Span {
 
 #[test]
 fn insert_directives_and_expression_keys_stay_in_environment_mappings() {
-    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+    let fixture = Fixture::new(indoc! {r#"
             on: push
             env:
               ${{ insert }}: ${{ fromJSON(inputs.first) }}
@@ -35,6 +36,19 @@ fn insert_directives_and_expression_keys_stay_in_environment_mappings() {
               PLAIN: value
             jobs: {}
         "#});
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [(
+            "LITERAL: mapping",
+            LoweringProblemKind::InsertedCollectionNotExpected {
+                collection: InsertedCollection::Mapping,
+                definition: LooseMappingDefinition::WorkflowEnv,
+                document: DocumentKind::Workflow,
+            }
+        )]
+    );
+    let workflow = lowered.value.unwrap();
     let environment = literal(workflow.environment_variables.as_ref().unwrap());
     let TemplatedMappingEntry::Inserted {
         directive_span,

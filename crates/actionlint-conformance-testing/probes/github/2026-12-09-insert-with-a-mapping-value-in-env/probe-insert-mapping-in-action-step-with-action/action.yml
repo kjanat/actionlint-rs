@@ -1,0 +1,9 @@
+name: insert mapping in step with
+description: An action manifest with an insert key whose value is a mapping under with
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/workflows/probe-insert-expression-in-action-step-env-action
+      with:
+        ${{ insert }}:
+          A: b

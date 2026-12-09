@@ -4,8 +4,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
     ConcurrencyGroup, ContainerImage, ContextAvailability, CronSchedule, Events, ExpressionCall,
-    ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps,
-    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, UsesReferenceCheck,
+    ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, NumericValues,
+    ParallelSteps, Permissions, ReusableWorkflowPath, RunnerLabel, StepId, UsesReferenceCheck,
     WorkflowCallInterfaceCheck, WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
@@ -61,7 +61,7 @@ pub enum RustVerdictError {
 fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
     RuleSet::new()
         .with_rule(ExpressionSyntax)?
-        .with_rule(ExpressionReference)?
+        .with_rule(ExpressionReference::default())?
         .with_rule(ExpressionCall)?
         .with_rule(ContextAvailability)?
         .with_rule(JobId)?
@@ -79,7 +79,8 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(Permissions)?
         .with_rule(ParallelSteps)?
         .with_rule(WorkflowCallInterfaceCheck)?
-        .with_rule(UsesReferenceCheck)
+        .with_rule(UsesReferenceCheck)?
+        .with_rule(NumericValues)
 }
 
 fn rejecting_rule_problems(
@@ -369,6 +370,9 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
         LoweringProblemKind::EmptyString => rejecting("empty-string"),
         LoweringProblemKind::ExpressionNotAllowed { .. } => rejecting("expression-not-allowed"),
         LoweringProblemKind::DuplicateKey { .. } => rejecting("duplicate-key"),
+        LoweringProblemKind::InsertedKeyRepeatsAKey { .. } => {
+            rejecting("inserted-key-repeats-a-key")
+        }
         LoweringProblemKind::DisallowedValue { .. } => rejecting("disallowed-value"),
         LoweringProblemKind::InvalidUsesReference { .. } => rejecting("invalid-uses-reference"),
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
@@ -383,6 +387,9 @@ fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<
         } => rejecting("additional-yaml-document"),
         LoweringProblemKind::UnknownEvent { .. } => rejecting("unknown-event"),
         LoweringProblemKind::DialectViolation { .. } => rejecting("dialect-violation"),
+        LoweringProblemKind::InsertedCollectionNotExpected { .. } => {
+            rejecting("inserted-collection-not-expected")
+        }
     }
 }
 

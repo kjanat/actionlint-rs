@@ -126,33 +126,9 @@ pub fn shell_variable_uses(
     dialect: ShellDialect,
 ) -> Result<ShellVariableUses, ShellParseFailure> {
     let masked = text_with_masked_templates(text);
-    let shell = match dialect {
-        ShellDialect::Bash => Shell::Bash,
-        ShellDialect::Sh => Shell::Sh,
-    };
-    let parsed = parse_script_with("", &masked, true, Some(shell));
-    let failure = parsed
-        .notes
-        .iter()
-        .find(|note| note.severity == Severity::ErrorC);
-    let Some(root) = parsed.root.filter(|_| failure.is_none()) else {
-        let note = failure.or(parsed.notes.first());
-        let start = note
-            .and_then(|note| byte_offset_of(&masked, &note.start))
-            .unwrap_or_default();
-        let end = note
-            .and_then(|note| byte_offset_of(&masked, &note.end))
-            .unwrap_or(start)
-            .max(start);
-        return Err(ShellParseFailure {
-            byte_range: start..end,
-            code: note
-                .and_then(|note| u32::try_from(note.code).ok())
-                .unwrap_or_default(),
-            description: note.map(|note| note.message.clone()).unwrap_or_default(),
-        });
-    };
-    let parameters = make_parameters_ext(root, parsed.positions, Some(shell), None, Some(false));
+    let shell = shell_of(dialect);
+    let (root, positions) = parsed_shell_script(&masked, shell)?;
+    let parameters = make_parameters_ext(root, positions, Some(shell), None, Some(false));
     let positions = &parameters.token_positions;
     let mut uses = ShellVariableUses::default();
     for event in &parameters.variable_flow {
@@ -268,6 +244,42 @@ fn command_effects(words: &[Token]) -> Vec<CommandEffect<'_>> {
             None => CommandEffect::UnsetsAComputedName { word },
         })
         .collect()
+}
+
+pub(crate) fn parsed_shell_script(
+    text: &str,
+    shell: Shell,
+) -> Result<(Token, PositionMap), ShellParseFailure> {
+    let parsed = parse_script_with("", text, true, Some(shell));
+    let failure = parsed
+        .notes
+        .iter()
+        .find(|note| note.severity == Severity::ErrorC);
+    let Some(root) = parsed.root.filter(|_| failure.is_none()) else {
+        let note = failure.or(parsed.notes.first());
+        let start = note
+            .and_then(|note| byte_offset_of(text, &note.start))
+            .unwrap_or_default();
+        let end = note
+            .and_then(|note| byte_offset_of(text, &note.end))
+            .unwrap_or(start)
+            .max(start);
+        return Err(ShellParseFailure {
+            byte_range: start..end,
+            code: note
+                .and_then(|note| u32::try_from(note.code).ok())
+                .unwrap_or_default(),
+            description: note.map(|note| note.message.clone()).unwrap_or_default(),
+        });
+    };
+    Ok((root, parsed.positions))
+}
+
+pub(crate) fn shell_of(dialect: ShellDialect) -> Shell {
+    match dialect {
+        ShellDialect::Bash => Shell::Bash,
+        ShellDialect::Sh => Shell::Sh,
+    }
 }
 
 fn byte_range_of(text: &str, positions: &PositionMap, token: &Token) -> Option<Range<usize>> {

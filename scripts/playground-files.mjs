@@ -1,8 +1,9 @@
 export const PLAYGROUND_MODULES = [
 	'playground-workbench.mjs',
 	'playground-editor-data.mjs',
+	'playground-language-client.mjs',
+	'playground-language-server-worker.mjs',
 	'playground-remote-retrieval.mjs',
-	'playground-text-edits.mjs',
 	'playground-workspace.mjs',
 ];
 

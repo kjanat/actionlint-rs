@@ -86,7 +86,11 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
     );
     assert_eq!(
         codes_and_texts(&fractions),
-        [("non-positive", "0.5"), ("truncated", "0.5")]
+        [
+            ("non-positive", "0.5"),
+            ("truncated", "0.5"),
+            ("max-parallel-out-of-range", ".nan"),
+        ]
     );
 }
 
@@ -176,5 +180,123 @@ fn reusable_workflow_inputs_are_checked_only_when_the_callee_reads_a_string() {
     assert_eq!(
         texts(&findings(&fixture.build(), RULE)),
         [(".github/workflows/call.yaml", TRAILING, "3.10")]
+    );
+}
+
+#[test]
+fn max_parallel_outside_the_range_github_loads_is_rejected_at_load() {
+    let found = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              largest-loaded:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: 2147483647
+                steps:
+                  - run: echo
+              above-31-bits:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: 2147483648
+                steps:
+                  - run: echo
+              hexadecimal:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: 0x1FFFFFFFF
+                steps:
+                  - run: echo
+              infinite:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: .inf
+                steps:
+                  - run: echo
+              negative-infinite:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: -.inf
+                steps:
+                  - run: echo
+              not-a-number:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: .nan
+                steps:
+                  - run: echo
+              negative-above-32-bits:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: -4294967296
+                steps:
+                  - run: echo
+              negative-inside-32-bits:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: -3000000000
+                steps:
+                  - run: echo
+        "#},
+        RULE,
+    );
+    let wordings: Vec<(&str, &str, &str, Option<&str>)> = found
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect();
+    let help = Some("write a whole number from 1 to 2147483647");
+    assert_eq!(
+        wordings,
+        [
+            (
+                "max-parallel-out-of-range",
+                "2147483648",
+                "max-parallel 2147483648 is above 2147483647, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "max-parallel-out-of-range",
+                "0x1FFFFFFFF",
+                "max-parallel 0x1FFFFFFFF is above 2147483647, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "max-parallel-out-of-range",
+                ".inf",
+                "max-parallel .inf is infinite, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "max-parallel-out-of-range",
+                "-.inf",
+                "max-parallel -.inf is infinite, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "max-parallel-out-of-range",
+                ".nan",
+                "max-parallel .nan is not a number, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "max-parallel-out-of-range",
+                "-4294967296",
+                "max-parallel -4294967296 does not fit in 32 bits, and GitHub rejects the workflow file",
+                help,
+            ),
+            (
+                "non-positive",
+                "-3000000000",
+                "max-parallel -3000000000 is not greater than zero, so GitHub runs every combination at once",
+                None,
+            ),
+        ]
     );
 }

@@ -7,7 +7,8 @@ use actionlint_rule_api::{
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
     AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
-    FoundShape, GithubAcceptance, LoweringProblem, LoweringProblemKind, ValueDomain,
+    FoundShape, GithubAcceptance, InsertedCollection, LoweringProblem, LoweringProblemKind,
+    ValueDomain,
 };
 use actionlint_workflow_model::UnknownUsesReason;
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
@@ -89,6 +90,9 @@ pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github(
         github_probe_runs::EXPRESSION_AS_SCHEDULE_ENTRY_PROBE,
         github_probe_runs::EXPRESSION_AS_STEP_PROBE,
         github_probe_runs::EXPRESSION_AS_WORKFLOW_DISPATCH_INPUT_PROBE,
+        github_probe_runs::INSERT_A_NEW_KEY_UNDER_CALL_WITH_PROBE,
+        github_probe_runs::INSERT_REPEATING_A_LITERAL_KEY_UNDER_CALL_WITH_PROBE,
+        github_probe_runs::INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE,
     ]),
 );
 pub const DUPLICATE_KEY: RuleCode = rejected_by_github(
@@ -168,6 +172,109 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github(
         371,
     ),
 );
+/// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
+/// fails the run at startup when it expands the insert:
+/// [`TemplateEvaluator.cs`, line 191][evaluator].
+///
+/// - `strategy.matrix` inserts `os` next to `os`: the run failed at startup
+///   ([probe file][matrix-repeat], [run][matrix-repeat-run])
+/// - `strategy.matrix` inserts `arch` next to `os`: the workflow ran
+///   ([probe file][matrix-new-axis], [run][matrix-new-axis-run])
+/// - `strategy` inserts `fail-fast` next to `fail-fast`: the run failed at startup
+///   ([probe file][strategy-repeat], [run][strategy-repeat-run])
+/// - `strategy` inserts `max-parallel` next to `fail-fast`: the workflow ran
+///   ([probe file][strategy-new-key], [run][strategy-new-key-run])
+///
+/// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
+/// [matrix-repeat]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-matrix-insert-repeating-an-axis.yml
+/// [matrix-repeat-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007202
+/// [matrix-new-axis]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-matrix-insert-a-new-axis.yml
+/// [matrix-new-axis-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007198
+/// [strategy-repeat]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-strategy-insert-repeating-fail-fast.yml
+/// [strategy-repeat-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331007052
+/// [strategy-new-key]: https://github.com/kjanat/action-ref-lab/blob/b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18/.github/workflows/probe-strategy-insert-max-parallel.yml
+/// [strategy-new-key-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48331006818
+pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode = rejected_by_github(
+    "inserted-key-repeats-a-key",
+    measured_on_github(&[
+        github_probe_runs::MATRIX_INSERT_REPEATING_AN_AXIS_PROBE,
+        github_probe_runs::STRATEGY_INSERT_REPEATING_FAIL_FAST_PROBE,
+    ]),
+);
+/// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
+/// strings.
+///
+/// - step `env`: GitHub rejected the workflow file at load ([probe file][step-env],
+///   [run][step-env-run])
+/// - job `env`: GitHub rejected the workflow file at load ([probe file][job-env],
+///   [run][job-env-run])
+/// - workflow `env`: GitHub rejected the workflow file at load ([probe file][workflow-env],
+///   [run][workflow-env-run])
+/// - step `with`: GitHub rejected the workflow file at load ([probe file][step-with],
+///   [run][step-with-run])
+/// - job container `env`: GitHub rejected the workflow file at load
+///   ([probe file][container-env], [run][container-env-run])
+/// - service `env`: GitHub rejected the workflow file at load ([probe file][service-env],
+///   [run][service-env-run])
+/// - a sequence in step `env`: GitHub rejected the workflow file at load
+///   ([probe file][sequence-step-env], [run][sequence-step-env-run])
+///
+/// [step-env]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-workflow-step-env.yml
+/// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326963030
+/// [job-env]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-job-env.yml
+/// [job-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326959648
+/// [workflow-env]: https://github.com/kjanat/action-ref-lab/blob/57635faa340be0d1f903895a4a53c89cd7aa8d61/.github/workflows/probe-insert-mapping-in-workflow-env.yml
+/// [workflow-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48333671664
+/// [step-with]: https://github.com/kjanat/action-ref-lab/blob/57635faa340be0d1f903895a4a53c89cd7aa8d61/.github/workflows/probe-insert-mapping-in-workflow-step-with.yml
+/// [step-with-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48333668132
+/// [container-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-job-container-env.yml
+/// [container-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330744547
+/// [service-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-service-env.yml
+/// [service-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330748685
+/// [sequence-step-env]: https://github.com/kjanat/action-ref-lab/blob/c095d0e67b02c9fb8c04b7364e041e3280f82c10/.github/workflows/probe-insert-sequence-in-workflow-step-env.yml
+/// [sequence-step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48334683746
+pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode = rejected_by_github(
+    "inserted-collection-not-expected",
+    measured_on_github(&[
+        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_STEP_ENV_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_JOB_ENV_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_ENV_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_WORKFLOW_STEP_WITH_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_JOB_CONTAINER_ENV_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_SERVICE_ENV_PROBE,
+        github_probe_runs::INSERT_SEQUENCE_IN_WORKFLOW_STEP_ENV_PROBE,
+    ]),
+);
+/// The runner fails the step that uses an action manifest with a mapping or sequence under
+/// `${{ insert }}` in a mapping of strings.
+///
+/// - composite step `with`: the step failed, and GitHub said "A mapping was not expected"
+///   ([probe file][step-with], [run][step-with-run])
+/// - composite step `env`: the step failed, and GitHub said "A mapping was not expected"
+///   ([probe file][step-env], [run][step-env-run])
+/// - Docker container action `runs.env`: the step failed, and GitHub said "A mapping was not
+///   expected" ([probe file][runs-env], [run][runs-env-run])
+/// - a sequence in composite step `env`: the step failed, and GitHub said "A sequence was not
+///   expected" ([probe file][sequence-step-env], [run][sequence-step-env-run])
+///
+/// [step-with]: https://github.com/kjanat/action-ref-lab/blob/15a9a9b36bf4a0525314e9b156f311df71a30b1e/.github/workflows/probe-insert-mapping-in-action-step-with.yml
+/// [step-with-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326967721
+/// [step-env]: https://github.com/kjanat/action-ref-lab/blob/9dc5c2f2a3bb2939db2fa28826826928b214df3a/.github/workflows/probe-action-manifest-nested-6-levels.yml
+/// [step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323976074
+/// [runs-env]: https://github.com/kjanat/action-ref-lab/blob/96171f1a5f5d2fa14e7fecf3cff5f4df3b239948/.github/workflows/probe-insert-mapping-in-container-action-env.yml
+/// [runs-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330753408
+/// [sequence-step-env]: https://github.com/kjanat/action-ref-lab/blob/c095d0e67b02c9fb8c04b7364e041e3280f82c10/.github/workflows/probe-insert-sequence-in-action-step-env.yml
+/// [sequence-step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48334686377
+pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCode {
+    name: "inserted-collection-not-expected-in-action-manifest",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+        github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE,
+        github_probe_runs::INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE,
+        github_probe_runs::INSERT_SEQUENCE_IN_ACTION_STEP_ENV_PROBE,
+    ])),
+};
 pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github(
     "invalid-scalar-tag",
     actions_runner_source(WORKFLOW_YAML_READER, 72),
@@ -189,6 +296,7 @@ impl Rule for SyntaxCheck {
             &EMPTY_STRING,
             &EXPRESSION_NOT_ALLOWED,
             &DUPLICATE_KEY,
+            &INSERTED_KEY_REPEATS_A_KEY,
             &DISALLOWED_VALUE,
             &INVALID_USES_REFERENCE,
             &INVALID_CONTAINER_IMAGE,
@@ -201,6 +309,8 @@ impl Rule for SyntaxCheck {
             &INVALID_TEMPLATE,
             &TEMPLATE_LIMIT_EXCEEDED,
             &INVALID_SCALAR_TAG,
+            &INSERTED_COLLECTION_NOT_EXPECTED,
+            &INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST,
             &yaml_syntax_codes::UNTERMINATED_QUOTED_SCALAR,
             &yaml_syntax_codes::INVALID_ESCAPE,
             &yaml_syntax_codes::TAB_IN_INDENTATION,
@@ -376,12 +486,18 @@ pub(crate) fn lowering_problem(
         | LoweringProblemKind::EmptyString
         | LoweringProblemKind::ExpressionNotAllowed { .. }
         | LoweringProblemKind::DuplicateKey { .. }
+        | LoweringProblemKind::InsertedKeyRepeatsAKey { .. }
         | LoweringProblemKind::DisallowedValue { .. }
         | LoweringProblemKind::InvalidUsesReference { .. }
         | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
         | LoweringProblemKind::NoYamlDocument
         | LoweringProblemKind::UnknownEvent { .. }
         | LoweringProblemKind::DialectViolation { .. } => wording,
+        LoweringProblemKind::InsertedCollectionNotExpected { definition, .. } => wording
+            .with_help(format!(
+                "write the entries under \"{}\" without ${{{{ insert }}}}, or insert them from an expression such as ${{{{ fromJSON('{{\"A\":\"b\"}}') }}}}",
+                definition.schema_name()
+            )),
     };
     (code, wording)
 }
@@ -462,6 +578,12 @@ fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, 
             &DUPLICATE_KEY,
             format!("key \"{key}\" appears earlier in this mapping"),
         ),
+        LoweringProblemKind::InsertedKeyRepeatsAKey { key, .. } => (
+            &INSERTED_KEY_REPEATS_A_KEY,
+            format!(
+                "inserted key \"{key}\" appears earlier in the mapping it is inserted into, and GitHub fails the run at startup"
+            ),
+        ),
         LoweringProblemKind::DisallowedValue {
             domain,
             found,
@@ -521,6 +643,33 @@ fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, 
             (
                 &FILE_DIALECT_VIOLATION,
                 format!("GitHub Actions rejects {feature} in {document}"),
+            )
+        }
+        LoweringProblemKind::InsertedCollectionNotExpected {
+            collection,
+            definition,
+            document,
+        } => {
+            let collection = match collection {
+                InsertedCollection::Mapping => "a mapping",
+                InsertedCollection::Sequence => "a sequence",
+            };
+            let (code, consequence) = match document {
+                DocumentKind::Workflow => (
+                    &INSERTED_COLLECTION_NOT_EXPECTED,
+                    "GitHub Actions rejects the file",
+                ),
+                DocumentKind::ActionManifest => (
+                    &INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST,
+                    "the runner fails the step",
+                ),
+            };
+            (
+                code,
+                format!(
+                    "the value of ${{{{ insert }}}} is {collection} in \"{}\", and {consequence}",
+                    definition.schema_name()
+                ),
             )
         }
     }

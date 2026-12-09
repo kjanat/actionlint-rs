@@ -1,0 +1,8 @@
+name: insert mapping in container action env
+description: A Docker action with a mapping under insert in runs.env
+runs:
+  using: docker
+  image: docker://alpine:3
+  env:
+    ${{ insert }}:
+      A: b

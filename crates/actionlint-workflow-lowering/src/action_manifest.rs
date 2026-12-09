@@ -7,6 +7,7 @@ use actionlint_workflow_model::{
 
 use crate::alias_use_sites::alias_uses_of;
 use crate::dialects::{ACTION_MANIFEST_DIALECT, check_anchors_and_aliases};
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::problems::{Lowered, LoweringProblemKind, ValueDomain};
 
@@ -313,9 +314,13 @@ impl Lowerer {
                     })
                 })
             }),
-            environment_variables: fields
-                .value("env")
-                .and_then(|value| self.environment_variables(value, Expressions::Allowed)),
+            environment_variables: fields.value("env").and_then(|value| {
+                self.environment_variables(
+                    value,
+                    Expressions::Allowed,
+                    LooseMappingDefinition::ContainerRunsEnv,
+                )
+            }),
             pre_entrypoint: self.optional_text(fields, "pre-entrypoint"),
             pre_condition: self.lifecycle_condition(fields, "pre-if"),
             post_entrypoint: self.optional_text(fields, "post-entrypoint"),

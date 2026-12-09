@@ -2,12 +2,69 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{Job as JobDeclaration, JobKind};
+use actionlint_source_text::Span;
+use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Templated};
 
-pub struct JobTimeout;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct JobTimeout {
+    pub limits: JobTimeoutLimits,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeoutMinutes(f64);
+
+impl Eq for TimeoutMinutes {}
+
+impl TimeoutMinutes {
+    pub fn new(minutes: f64) -> Option<Self> {
+        (minutes.is_finite() && minutes > 0.0).then_some(Self(minutes))
+    }
+
+    pub fn minutes(self) -> f64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct JobTimeoutLimits {
+    minimum: Option<TimeoutMinutes>,
+    maximum: Option<TimeoutMinutes>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeoutMinimumAboveMaximum {
+    pub minimum: TimeoutMinutes,
+    pub maximum: TimeoutMinutes,
+}
+
+impl JobTimeoutLimits {
+    pub fn new(
+        minimum: Option<TimeoutMinutes>,
+        maximum: Option<TimeoutMinutes>,
+    ) -> Result<Self, TimeoutMinimumAboveMaximum> {
+        match (minimum, maximum) {
+            (Some(minimum), Some(maximum)) if minimum.minutes() > maximum.minutes() => {
+                Err(TimeoutMinimumAboveMaximum { minimum, maximum })
+            }
+            (Some(_) | None, Some(_) | None) => Ok(Self { minimum, maximum }),
+        }
+    }
+}
 
 pub const JOB_WITHOUT_TIMEOUT: RuleCode = RuleCode {
     name: "job-without-timeout",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+pub const TIMEOUT_BELOW_CONFIGURED_MINIMUM: RuleCode = RuleCode {
+    name: "timeout-below-configured-minimum",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+pub const TIMEOUT_ABOVE_CONFIGURED_MAXIMUM: RuleCode = RuleCode {
+    name: "timeout-above-configured-maximum",
     default_severity: Severity::Error,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
@@ -17,8 +74,12 @@ impl Rule for JobTimeout {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "job-timeout",
-        description: "Require timeout-minutes on every job that runs steps",
-        codes: &[&JOB_WITHOUT_TIMEOUT],
+        description: "Require timeout-minutes on every job that runs steps, within configured bounds",
+        codes: &[
+            &JOB_WITHOUT_TIMEOUT,
+            &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
+            &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
+        ],
     };
 
     /// A job without timeout-minutes runs for up to 360 minutes:
@@ -32,8 +93,21 @@ impl Rule for JobTimeout {
         let JobKind::StepRunning(job) = &subject.kind else {
             return;
         };
-        if job.timeout_minutes.is_some() || job.steps.is_none() {
+        if job.steps.is_none() {
             return;
+        }
+        match &job.timeout_minutes {
+            None => {}
+            Some(Templated::Literal(timeout)) => {
+                self.report_timeout_outside_the_limits(
+                    subject,
+                    timeout.value,
+                    timeout.span,
+                    report,
+                );
+                return;
+            }
+            Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) => return,
         }
         report.report(
             &JOB_WITHOUT_TIMEOUT,
@@ -44,5 +118,43 @@ impl Rule for JobTimeout {
             ))
             .with_help("set timeout-minutes on the job"),
         );
+    }
+}
+
+impl JobTimeout {
+    fn report_timeout_outside_the_limits(
+        &self,
+        job: &JobDeclaration,
+        timeout: f64,
+        span: Span,
+        report: &mut Reporter,
+    ) {
+        let job_name = &job.id.value;
+        if let Some(minimum) = self.limits.minimum
+            && timeout < minimum.minutes()
+        {
+            let minimum = minimum.minutes();
+            report.report(
+                &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
+                span,
+                DiagnosticWording::stating(format!(
+                    "job \"{job_name}\" sets timeout-minutes to {timeout}, below the configured min-minutes of {minimum}"
+                ))
+                .with_help(format!("raise timeout-minutes to at least {minimum}")),
+            );
+        }
+        if let Some(maximum) = self.limits.maximum
+            && timeout > maximum.minutes()
+        {
+            let maximum = maximum.minutes();
+            report.report(
+                &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
+                span,
+                DiagnosticWording::stating(format!(
+                    "job \"{job_name}\" sets timeout-minutes to {timeout}, above the configured max-minutes of {maximum}"
+                ))
+                .with_help(format!("lower timeout-minutes to at most {maximum}")),
+            );
+        }
     }
 }

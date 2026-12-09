@@ -1,0 +1,9 @@
+name: probe caller read cache mode calls a saving workflow
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  call:
+    cache-mode: read
+    uses: ./.github/workflows/reusable-cache-save-without-cache-mode.yml

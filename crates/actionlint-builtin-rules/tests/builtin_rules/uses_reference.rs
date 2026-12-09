@@ -146,3 +146,133 @@ fn a_builtin_name_without_a_ref_is_an_invalid_uses_reference() {
     );
     assert_eq!(findings[0].message, "repository reference has no @ref");
 }
+
+#[test]
+fn a_docker_image_with_an_empty_tag_or_a_character_outside_image_names_is_reported() {
+    let findings = crate::common::workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: 'docker://alpine:'
+                  - uses: docker://alpine%zz
+                  - uses: docker://ghcr.io/owner/image:1.2@sha256:abcd
+              call:
+                uses: 'docker://alpine:'
+        "#},
+        RULE,
+    );
+    let wordings: Vec<(&str, &str, &str, Option<&str>)> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        wordings,
+        [
+            (
+                "empty-docker-image-tag",
+                "'docker://alpine:'",
+                "image \"alpine:\" ends in \":\" without a tag, and the job fails while it pulls the image, before its first step",
+                Some("write the tag after \":\", or remove \":\""),
+            ),
+            (
+                "character-not-allowed-in-docker-image",
+                "docker://alpine%zz",
+                "image \"alpine%zz\" holds \"%\", and the job fails while it pulls the image, before its first step",
+                Some("write the image name without \"%\""),
+            ),
+        ]
+    );
+    let composite: Vec<(String, String)> = crate::common::manifest_findings(
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: 'docker://alpine:'
+        "#},
+        RULE,
+    )
+    .into_iter()
+    .map(|finding| (finding.code, finding.message))
+    .collect();
+    assert_eq!(
+        composite,
+        [(
+            "empty-docker-image-tag".to_owned(),
+            "image \"alpine:\" ends in \":\" without a tag, and the job fails while it pulls the image".to_owned(),
+        )]
+    );
+}
+
+#[test]
+fn a_step_that_names_a_workflow_file_finds_no_action() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo-org/repo/.github/workflows/ci.yaml@v1
+                  - uses: octo-org/repo/actions/setup@v1
+              call:
+                uses: octo-org/repo/.github/workflows/ci.yml@v1
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: Example
+            description: Example action
+            runs:
+              using: composite
+              steps:
+                - uses: octo-org/repo/.github/workflows/ci.yml@v1
+        "#},
+    );
+    let found = findings(&fixture.build(), RULE);
+    let wordings: Vec<(&str, &str, &str, &str, Option<&str>)> = found
+        .iter()
+        .map(|finding| {
+            (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        wordings,
+        [
+            (
+                "workflow.yml",
+                "step-uses-names-a-workflow-file",
+                "octo-org/repo/.github/workflows/ci.yaml@v1",
+                "path \".github/workflows/ci.yaml\" names a workflow file, and a step runs only an action",
+                Some("call the reusable workflow from jobs.<job_id>.uses"),
+            ),
+            (
+                "action.yml",
+                "step-uses-names-a-workflow-file",
+                "octo-org/repo/.github/workflows/ci.yml@v1",
+                "path \".github/workflows/ci.yml\" names a workflow file, and a step runs only an action",
+                Some("call the reusable workflow from jobs.<job_id>.uses"),
+            ),
+        ]
+    );
+}

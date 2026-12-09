@@ -1,0 +1,164 @@
+use actionlint_script_analysis::{
+    LiteralStandardOutput, ShellDialect, StandardOutputRest, WorkflowCommandLineProblem,
+    WorkflowCommandReader, literal_standard_output,
+};
+use serde_json::Value;
+
+/// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture
+/// records whether it parsed a command.
+///
+/// - the capture: [`runner-reference.jsonl`][capture]
+/// - the driver and how to repeat it: [`README.md`][readme]
+///
+/// [capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/runner-reference.jsonl
+/// [readme]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/README.md
+const RUNNER_COMMAND_PARSES: &str = include_str!("testdata/runner-command-parses.jsonl");
+
+/// Bash 5.3 ran each script of this capture with the runner's Bash options, and the capture
+/// records its standard output and the number of malformed command lines in it.
+///
+/// - the capture: [`reference.jsonl`][capture]
+/// - the environment and how to repeat it: [`README.md`][readme]
+///
+/// [capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/stdout-stream/reference.jsonl
+/// [readme]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/stdout-stream/README.md
+const BASH_STANDARD_OUTPUT: &str = include_str!("testdata/bash-standard-output.jsonl");
+
+fn records(capture: &str) -> Vec<Value> {
+    capture
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn text_field<'record>(record: &'record Value, field: &str) -> &'record str {
+    record[field].as_str().unwrap()
+}
+
+#[test]
+fn a_line_the_runner_parses_is_no_problem_and_the_malformed_lines_are() {
+    let unclosed = |name: &str| {
+        Some(WorkflowCommandLineProblem::CommandWithoutClosingSeparator {
+            name: name.to_owned(),
+        })
+    };
+    let read: Vec<(String, bool, Option<WorkflowCommandLineProblem>)> =
+        records(RUNNER_COMMAND_PARSES)
+            .iter()
+            .map(|record| {
+                let input = text_field(record, "input");
+                (
+                    input.to_owned(),
+                    record["parsed"].as_bool().unwrap(),
+                    WorkflowCommandReader::default().read_line(input),
+                )
+            })
+            .collect();
+    let expected = [
+        ("::notice:Up to date", false, unclosed("notice")),
+        ("::error:msg", false, unclosed("error")),
+        ("::warning single-colon", false, unclosed("warning")),
+        ("::group unterminated", false, unclosed("group")),
+        (
+            "::notic::msg",
+            false,
+            Some(WorkflowCommandLineProblem::UnknownCommand {
+                name: "notic".to_owned(),
+            }),
+        ),
+        ("::notice::Up to date", true, None),
+        ("::NOTICE::ok", true, None),
+        ("  ::warning file=a,line=2::msg", true, None),
+        ("[System.IO.Path]::GetTempPath()", false, None),
+        ("example ::notic::msg", false, None),
+        ("::debug ignored-property::ok", true, None),
+        ("::add-matcher::matcher.json", true, None),
+    ];
+    assert_eq!(
+        read,
+        expected
+            .into_iter()
+            .map(|(input, parsed, problem)| (input.to_owned(), parsed, problem))
+            .collect::<Vec<_>>()
+    );
+}
+
+fn recorded_lines(standard_output: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut characters = standard_output.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '\r' | '\n' => {
+                if character == '\r' && characters.peek() == Some(&'\n') {
+                    characters.next();
+                }
+                lines.push(std::mem::take(&mut line));
+            }
+            other => line.push(other),
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+#[test]
+fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
+    let mut fewer_findings_than_recorded = Vec::new();
+    for record in records(BASH_STANDARD_OUTPUT) {
+        let name = text_field(&record, "name");
+        let recorded = recorded_lines(text_field(&record, "stdout"));
+        let recorded_findings = record["findings"].as_u64().unwrap();
+        let LiteralStandardOutput::Lines { lines, rest } =
+            literal_standard_output(text_field(&record, "script"), ShellDialect::Bash).unwrap()
+        else {
+            panic!("{name}: the script holds no template");
+        };
+        let modeled: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        match rest {
+            StandardOutputRest::Nothing => assert_eq!(modeled, recorded, "{name}"),
+            StandardOutputRest::OutputOutsideTheLiteralForms => {
+                assert!(
+                    recorded.starts_with(
+                        &modeled
+                            .iter()
+                            .map(|line| (*line).to_owned())
+                            .collect::<Vec<_>>()
+                    ),
+                    "{name}: {modeled:?} {recorded:?}"
+                );
+            }
+        }
+        let mut reader = WorkflowCommandReader::default();
+        let findings = u64::try_from(
+            modeled
+                .iter()
+                .filter_map(|line| reader.read_line(line))
+                .count(),
+        )
+        .unwrap();
+        match rest {
+            StandardOutputRest::Nothing => assert_eq!(findings, recorded_findings, "{name}"),
+            StandardOutputRest::OutputOutsideTheLiteralForms => {
+                assert!(findings <= recorded_findings, "{name}");
+                if findings < recorded_findings {
+                    fewer_findings_than_recorded.push(name.to_owned());
+                }
+            }
+        }
+    }
+    assert_eq!(
+        fewer_findings_than_recorded,
+        [
+            "disabled errexit",
+            "invocation disabled errexit",
+            "ignored group",
+            "negated group",
+            "condition list",
+            "partial final line",
+            "last substitution succeeds",
+        ]
+    );
+}

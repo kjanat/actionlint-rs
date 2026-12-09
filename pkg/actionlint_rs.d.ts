@@ -73,7 +73,8 @@ export type DiagnosticSeverity = 'information' | 'warning' | 'error';
 export type FixSafety = 'safe' | 'needs-review';
 
 export type IncompletenessNote =
-	| { kind: 'analysis-incomplete'; reason: string }
+	| { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] }
+	| { kind: 'rule-skipped'; rules: string[]; reason: string; locations: SourceLocation[] }
 	| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }
 	| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }
 	| { kind: 'plugin-not-available-here'; plugin: string };
@@ -111,6 +112,15 @@ export type RuleDefectReport = { kind: 'undeclared-code'; rule: string; code: st
 
 export type RuleUnavailabilityReason = 'links-gpl-licensed-shell-check' | 'needs-git-file-modes';
 
+export class LanguageServer {
+	free(): void;
+	[Symbol.dispose](): void;
+	handleMessage(jsonText: string): string[];
+	hasScheduledAnalysis(): boolean;
+	constructor();
+	runScheduledAnalysis(): string[];
+}
+
 export function lintFiles(
 	files: ProjectFile[],
 	configuration?: ProjectFile | null,
@@ -121,6 +131,11 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
 	readonly memory: WebAssembly.Memory;
+	readonly __wbg_languageserver_free: (a: number, b: number) => void;
+	readonly languageserver_handleMessage: (a: number, b: number, c: number) => [number, number, number, number];
+	readonly languageserver_hasScheduledAnalysis: (a: number) => number;
+	readonly languageserver_new: () => [number, number, number];
+	readonly languageserver_runScheduledAnalysis: (a: number) => [number, number, number, number];
 	readonly lintFiles: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 	readonly __wbindgen_malloc: (a: number, b: number) => number;
 	readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
@@ -128,8 +143,8 @@ export interface InitOutput {
 	readonly __wbindgen_exn_store: (a: number) => void;
 	readonly __externref_table_alloc: () => number;
 	readonly __wbindgen_externrefs: WebAssembly.Table;
-	readonly __externref_drop_slice: (a: number, b: number) => void;
 	readonly __externref_table_dealloc: (a: number) => void;
+	readonly __externref_drop_slice: (a: number, b: number) => void;
 	readonly __wbindgen_start: () => void;
 }
 

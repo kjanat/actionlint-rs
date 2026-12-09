@@ -1,14 +1,19 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
+use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
-    ActionExecution, Container, Document, EnvironmentVariables, Job, JobKind, Matrix, RawValue,
-    RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem, Templated,
-    TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
+    ActionExecution, Container, Document, EmbeddedExpression, EnvironmentVariables, Job, JobKind,
+    Matrix, RawValue, RawValueKind, ReusableWorkflowCallJob, Step, StepExecution, StepSequenceItem,
+    Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
 };
+
+use crate::github_probe_runs;
 
 pub struct NumericValues;
 
@@ -24,6 +29,51 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
+/// GitHub loads `max-parallel` up to 2147483647 and rejects a larger value, an infinity and NaN.
+///
+/// - `2147483647`: the workflow ran ([probe file][largest-loaded], [run][largest-loaded-run])
+/// - `2147483648`: GitHub rejected the workflow file at load
+///   ([probe file][above-31-bits], [run][above-31-bits-run])
+/// - `4294967295`: GitHub rejected the workflow file at load
+///   ([probe file][largest-32-bit-value], [run][largest-32-bit-value-run])
+/// - `-4294967296`: GitHub rejected the workflow file at load
+///   ([probe file][negative-above-32-bits], [run][negative-above-32-bits-run])
+/// - `-.inf`: GitHub rejected the workflow file at load
+///   ([probe file][negative-infinity], [run][negative-infinity-run])
+/// - `.nan`: GitHub rejected the workflow file at load
+///   ([probe file][not-a-number], [run][not-a-number-run])
+///
+/// [largest-loaded]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-control.yml
+/// [largest-loaded-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326249637
+/// [above-31-bits]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-above-31-bits.yml
+/// [above-31-bits-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326243455
+/// [largest-32-bit-value]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-largest-32-bit-value.yml
+/// [largest-32-bit-value-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326246574
+/// [negative-above-32-bits]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-negative-above-32-bits.yml
+/// [negative-above-32-bits-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326234283
+/// [negative-infinity]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-negative-infinity.yml
+/// [negative-infinity-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326237300
+/// [not-a-number]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-not-a-number.yml
+/// [not-a-number-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326240551
+pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode {
+    name: "max-parallel-out-of-range",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::MAX_PARALLEL_ABOVE_32_BITS_PROBE,
+                github_probe_runs::MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE,
+                github_probe_runs::MAX_PARALLEL_INFINITY_PROBE,
+                github_probe_runs::MAX_PARALLEL_ABOVE_31_BITS_PROBE,
+                github_probe_runs::MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE,
+                github_probe_runs::MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE,
+                github_probe_runs::MAX_PARALLEL_NEGATIVE_INFINITY_PROBE,
+                github_probe_runs::MAX_PARALLEL_NOT_A_NUMBER_PROBE,
+            ],
+        },
+    ),
+};
+
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode {
     name: "trailing-zero-float",
     default_severity: Severity::Warning,
@@ -31,6 +81,31 @@ pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode {
 };
 
 const SIGNIFICANT_DIGITS: usize = 15;
+
+const LARGEST_LOADED_MAX_PARALLEL: f64 = 2_147_483_647.0;
+
+const NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED: f64 = -4_294_967_296.0;
+
+enum MaxParallelGithubRejects {
+    AboveTheLargestLoadedValue,
+    NegativeBeyond32Bits,
+    Infinite,
+    NotANumber,
+}
+
+fn max_parallel_github_rejects(value: f64) -> Option<MaxParallelGithubRejects> {
+    if value.is_nan() {
+        Some(MaxParallelGithubRejects::NotANumber)
+    } else if value.is_infinite() {
+        Some(MaxParallelGithubRejects::Infinite)
+    } else if value > LARGEST_LOADED_MAX_PARALLEL {
+        Some(MaxParallelGithubRejects::AboveTheLargestLoadedValue)
+    } else if value <= NEGATIVE_MAX_PARALLEL_MEASURED_AS_REJECTED {
+        Some(MaxParallelGithubRejects::NegativeBeyond32Bits)
+    } else {
+        None
+    }
+}
 
 impl Rule for NumericValues {
     type Subject = DocumentFile;
@@ -41,6 +116,7 @@ impl Rule for NumericValues {
         codes: &[
             &MAX_PARALLEL_TRUNCATED,
             &MAX_PARALLEL_NOT_POSITIVE,
+            &MAX_PARALLEL_OUT_OF_RANGE,
             &TRAILING_ZERO_FLOAT,
         ],
     };
@@ -92,8 +168,14 @@ struct NumberWalk<'walk, 'project> {
 impl NumberWalk<'_, '_> {
     fn job(&mut self, job: &Job) {
         if let Some(Templated::Literal(strategy)) = &job.strategy {
-            if let Some(Templated::Literal(max_parallel)) = &strategy.value.max_parallel {
-                self.max_parallel(max_parallel.value, max_parallel.span);
+            match &strategy.value.max_parallel {
+                Some(Templated::Literal(max_parallel)) => {
+                    self.max_parallel(max_parallel.value, max_parallel.span);
+                }
+                Some(Templated::SingleExpression(expression)) => {
+                    self.max_parallel_from_expression(expression);
+                }
+                Some(Templated::Interpolated(_)) | None => {}
             }
             if let Some(Templated::Literal(matrix)) = &strategy.value.matrix {
                 self.matrix(&matrix.value);
@@ -128,12 +210,46 @@ impl NumberWalk<'_, '_> {
     /// [cast]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L908
     /// [positive]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1026
     fn max_parallel(&mut self, value: f64, span: Span) {
+        if let Some(rejected) = max_parallel_github_rejects(value) {
+            let spelling = self.text(span).unwrap_or_default();
+            let problem = match rejected {
+                MaxParallelGithubRejects::AboveTheLargestLoadedValue => "is above 2147483647",
+                MaxParallelGithubRejects::NegativeBeyond32Bits => "does not fit in 32 bits",
+                MaxParallelGithubRejects::Infinite => "is infinite",
+                MaxParallelGithubRejects::NotANumber => "is not a number",
+            };
+            self.report.report(
+                &MAX_PARALLEL_OUT_OF_RANGE,
+                span,
+                DiagnosticWording::stating(format!(
+                    "max-parallel {spelling} {problem}, and GitHub rejects the workflow file"
+                ))
+                .with_help("write a whole number from 1 to 2147483647"),
+            );
+            return;
+        }
+        let spelling = self.text(span).unwrap_or_default().to_owned();
+        self.max_parallel_after_truncation(value, &spelling, span);
+    }
+
+    fn max_parallel_from_expression(&mut self, expression: &EmbeddedExpression) {
+        if let ConstantValue::Known(LooseJsonValue::Number(value)) =
+            evaluate_constant(&expression.expression)
+        {
+            self.max_parallel_after_truncation(
+                value,
+                &value.to_string(),
+                expression.delimited_span,
+            );
+        }
+    }
+
+    fn max_parallel_after_truncation(&mut self, value: f64, spelling: &str, span: Span) {
         if !value.is_finite() {
             return;
         }
         let truncated = value.trunc();
         if truncated != value {
-            let spelling = self.text(span).unwrap_or_default();
             self.report.report(
                 &MAX_PARALLEL_TRUNCATED,
                 span,

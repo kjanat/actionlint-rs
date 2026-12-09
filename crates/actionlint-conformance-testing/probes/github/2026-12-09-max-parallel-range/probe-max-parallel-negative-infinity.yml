@@ -1,0 +1,14 @@
+name: probe max-parallel negative-infinity
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      max-parallel: -.inf
+      matrix:
+        value: [1]
+    steps:
+      - run: echo reached

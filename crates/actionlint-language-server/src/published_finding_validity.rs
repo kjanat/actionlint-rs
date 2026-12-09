@@ -245,6 +245,8 @@ mod tests {
                 diagnostics: vec![PublishedDiagnostic {
                     rule: "rule".to_owned(),
                     code: "code".to_owned(),
+                    statement: "bad".to_owned(),
+                    help: None,
                     diagnostic: lsp_types::Diagnostic {
                         range: range(1, 5, 8),
                         message: "bad".to_owned(),
@@ -268,6 +270,7 @@ mod tests {
                 }],
             }],
             unplaced: Vec::new(),
+            notes: Vec::new(),
         }
     }
 

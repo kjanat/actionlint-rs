@@ -1,4 +1,6 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, FixApplicability, Location, Severity};
+use actionlint_diagnostic::{
+    Blocking, Diagnostic, Fix, FixApplicability, IncompletenessNote, Location, Severity,
+};
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::LineColumn;
@@ -97,10 +99,51 @@ pub enum JsonRuleDefect {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum JsonIncompletenessNote {
+    Reason {
+        reason: String,
+        locations: Vec<JsonLocation>,
+    },
+    RulesSkipped {
+        rules: Vec<String>,
+        reason: String,
+        locations: Vec<JsonLocation>,
+    },
+}
+
+pub(crate) fn json_incompleteness_note(
+    project: &Project,
+    note: IncompletenessNote<'_>,
+) -> JsonIncompletenessNote {
+    match note {
+        IncompletenessNote::Reason { reason, locations } => JsonIncompletenessNote::Reason {
+            reason: reason.to_owned(),
+            locations: locations
+                .iter()
+                .map(|location| json_location(project, *location))
+                .collect(),
+        },
+        IncompletenessNote::RulesSkipped {
+            rules,
+            reason,
+            locations,
+        } => JsonIncompletenessNote::RulesSkipped {
+            rules: rules.iter().map(ToString::to_string).collect(),
+            reason: reason.to_owned(),
+            locations: locations
+                .iter()
+                .map(|location| json_location(project, *location))
+                .collect(),
+        },
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JsonReport {
     pub column_unit: JsonColumnUnit,
     pub complete: bool,
-    pub reasons_for_incompleteness: Vec<String>,
+    pub reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
     pub diagnostics: Vec<JsonDiagnostic>,
     pub rule_defects: Vec<JsonRuleDefect>,
 }
@@ -190,10 +233,16 @@ pub(crate) fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
 }
 
 pub fn json_report(projects: &[ProjectAnalysis<'_>]) -> JsonReport {
-    let reasons_for_incompleteness: Vec<String> = projects
+    let reasons_for_incompleteness: Vec<JsonIncompletenessNote> = projects
         .iter()
-        .flat_map(|checked| checked.analysis.completeness.reasons_for_incompleteness())
-        .cloned()
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .completeness
+                .notes()
+                .into_iter()
+                .map(|note| json_incompleteness_note(checked.project, note))
+        })
         .collect();
     JsonReport {
         column_unit: JsonColumnUnit::UnicodeScalarValues,

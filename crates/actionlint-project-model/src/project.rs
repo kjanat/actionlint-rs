@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 
-use actionlint_diagnostic::Completeness;
-use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
+use actionlint_diagnostic::{Completeness, Location};
+use actionlint_source_text::{ByteOffset, SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
@@ -21,6 +21,7 @@ use crate::repository_files::{
 };
 use crate::unavailable_references::{CachedAnswerAfterRefetchFailure, UnavailableReference};
 use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
+use crate::workflow_names::{DeclaredWorkflowName, WorkflowNameDeclaration, WorkflowNameInventory};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Project {
@@ -28,6 +29,7 @@ pub struct Project {
     other_sources: Vec<SourceText>,
     actions: Vec<Action>,
     uses_resolutions: BTreeMap<UsesSiteId, UsesResolution>,
+    resolved_commits: BTreeMap<UsesSiteId, String>,
     unavailable_references: Vec<UnavailableReference>,
     cached_answers_after_refetch_failure: BTreeSet<CachedAnswerAfterRefetchFailure>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
@@ -36,6 +38,7 @@ pub struct Project {
     repository_path_presences: BTreeMap<String, RepositoryPathPresence>,
     document_repository_paths: BTreeMap<DocumentId, String>,
     local_action_sources: BTreeMap<String, String>,
+    workflow_name_inventory: WorkflowNameInventory,
 }
 
 impl Project {
@@ -61,6 +64,10 @@ impl Project {
 
     pub fn uses_resolution(&self, site: UsesSiteId) -> Option<UsesResolution> {
         self.uses_resolutions.get(&site).copied()
+    }
+
+    pub fn resolved_commit(&self, site: UsesSiteId) -> Option<&str> {
+        self.resolved_commits.get(&site).map(String::as_str)
     }
 
     pub fn unavailable_reference(&self, site: UsesSiteId) -> Option<&UnavailableReference> {
@@ -118,6 +125,10 @@ impl Project {
         self.local_action_sources
             .get(action_directory)
             .map(String::as_str)
+    }
+
+    pub fn workflow_name_inventory(&self) -> &WorkflowNameInventory {
+        &self.workflow_name_inventory
     }
 
     pub fn action_contract(&self, action: &Action) -> ActionContract<'_> {
@@ -280,6 +291,16 @@ impl ProjectBuilder {
         Ok(())
     }
 
+    pub fn record_resolved_commit(
+        &mut self,
+        site: UsesSiteId,
+        commit: impl Into<String>,
+    ) -> Result<(), ProjectBuilderError> {
+        self.require_uses_site(site)?;
+        self.project.resolved_commits.insert(site, commit.into());
+        Ok(())
+    }
+
     pub fn record_unavailable_reference(
         &mut self,
         unavailable: UnavailableReference,
@@ -292,10 +313,12 @@ impl ProjectBuilder {
     pub fn record_cached_answer_after_refetch_failure(
         &mut self,
         cached_answer: CachedAnswerAfterRefetchFailure,
-    ) {
+    ) -> Result<(), ProjectBuilderError> {
+        self.require_uses_site(cached_answer.site)?;
         self.project
             .cached_answers_after_refetch_failure
             .insert(cached_answer);
+        Ok(())
     }
 
     fn require_uses_site(&self, site: UsesSiteId) -> Result<(), ProjectBuilderError> {
@@ -369,6 +392,44 @@ impl ProjectBuilder {
         self.project.local_action_source(action_directory)
     }
 
+    pub fn workflow_name_declaration(
+        &mut self,
+        repository_path: &str,
+        name: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Result<WorkflowNameDeclaration, ProjectBuilderError> {
+        let document = self
+            .project
+            .document_repository_paths
+            .iter()
+            .find(|(_, path)| path.as_str() == repository_path)
+            .and_then(|(document, _)| self.project.document(*document));
+        if let Some(document) = document {
+            return Ok(WorkflowNameDeclaration::Read {
+                source: document.source().id(),
+                name: DeclaredWorkflowName::of_document(document),
+            });
+        }
+        let source = SourceText::new(self.next_source_id()?, name, text)
+            .map_err(ProjectBuilderError::SourceTextTooLarge)?;
+        let document = parse_and_lower(
+            source,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+            DocumentOrigin::ProjectFile,
+        );
+        let declaration = WorkflowNameDeclaration::Read {
+            source: document.source().id(),
+            name: DeclaredWorkflowName::of_document(&document),
+        };
+        self.project.other_sources.push(document.source().clone());
+        Ok(declaration)
+    }
+
+    pub fn record_workflow_name_inventory(&mut self, inventory: WorkflowNameInventory) {
+        self.project.workflow_name_inventory = inventory;
+    }
+
     pub fn build(self) -> Project {
         self.project
     }
@@ -406,7 +467,15 @@ fn parse_and_lower(
         completeness: stream
             .reasons_for_incompleteness
             .iter()
-            .map(|reason| Completeness::incomplete(incompleteness_reason_text(*reason)))
+            .map(|reason| {
+                Completeness::incomplete_at(
+                    incompleteness_reason_text(*reason),
+                    Location {
+                        source: source.id(),
+                        span: Span::empty_at(ByteOffset::new(0)),
+                    },
+                )
+            })
             .fold(Completeness::complete(), Completeness::combined_with),
     };
     let Some(yaml_document) = stream.documents.first() else {

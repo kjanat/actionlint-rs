@@ -7,6 +7,7 @@ use actionlint_workflow_model::{
     Snapshot, Spanned, Strategy, Templated, TemplatedMappingEntry,
 };
 
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::mapping_reading::OrderedEntry;
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
@@ -78,11 +79,16 @@ impl Lowerer {
         &mut self,
         node: &TemplateNode<'_>,
         expressions: Expressions,
+        definition: LooseMappingDefinition,
     ) -> Option<Templated<EnvironmentVariables>> {
         self.templated(node, expressions, |lowerer, node| {
-            lowerer.templated_mapping(node, expressions, Emptiness::Forbidden, |lowerer, value| {
-                lowerer.templated_text(value, expressions, Emptiness::Allowed)
-            })
+            lowerer.templated_mapping(
+                node,
+                expressions,
+                Emptiness::Forbidden,
+                definition,
+                |lowerer, value| lowerer.templated_text(value, expressions, Emptiness::Allowed),
+            )
         })
     }
 
@@ -318,9 +324,13 @@ impl Lowerer {
             lowerer.sequence(node, |lowerer, item| {
                 lowerer.templated(item, allowed, |lowerer, item| {
                     lowerer
-                        .templated_mapping(item, allowed, Emptiness::Forbidden, |lowerer, value| {
-                            Some(lowerer.raw_value(value, allowed))
-                        })
+                        .templated_mapping(
+                            item,
+                            allowed,
+                            Emptiness::Forbidden,
+                            LooseMappingDefinition::MatrixFilterItem,
+                            |lowerer, value| Some(lowerer.raw_value(value, allowed)),
+                        )
                         .map(|mapping| mapping.entries)
                 })
             })
@@ -412,9 +422,13 @@ impl Lowerer {
             Some(Container::Configured(Box::new(ContainerConfiguration {
                 image: text(lowerer, "image", Emptiness::Forbidden),
                 options: text(lowerer, "options", Emptiness::Allowed),
-                environment_variables: fields
-                    .value("env")
-                    .and_then(|value| lowerer.environment_variables(value, allowed)),
+                environment_variables: fields.value("env").and_then(|value| {
+                    lowerer.environment_variables(
+                        value,
+                        allowed,
+                        LooseMappingDefinition::ContainerEnv,
+                    )
+                }),
                 ports: strings(lowerer, "ports"),
                 volumes: strings(lowerer, "volumes"),
                 credentials: fields.value("credentials").and_then(|value| {
@@ -443,13 +457,19 @@ impl Lowerer {
     pub(crate) fn services(&mut self, node: &TemplateNode<'_>) -> Option<Templated<Services>> {
         let allowed = Expressions::Allowed;
         self.templated(node, allowed, |lowerer, node| {
-            lowerer.templated_mapping(node, allowed, Emptiness::Forbidden, |lowerer, value| {
-                lowerer.container(
-                    value,
-                    MappingPosition::ServiceContainer,
-                    Emptiness::Forbidden,
-                )
-            })
+            lowerer.templated_mapping(
+                node,
+                allowed,
+                Emptiness::Forbidden,
+                LooseMappingDefinition::Services,
+                |lowerer, value| {
+                    lowerer.container(
+                        value,
+                        MappingPosition::ServiceContainer,
+                        Emptiness::Forbidden,
+                    )
+                },
+            )
         })
     }
 

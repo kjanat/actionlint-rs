@@ -1,0 +1,16 @@
+name: probe insert mapping in service env
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    services:
+      cache:
+        image: redis:7
+        env:
+          ${{ insert }}:
+            A: b
+    steps:
+      - run: echo reached

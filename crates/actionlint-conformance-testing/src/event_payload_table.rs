@@ -774,7 +774,7 @@ fn unformatted_source(
     Ok(text)
 }
 
-fn formatted_with_rustfmt(source: &str) -> Result<String, EventPayloadTableError> {
+pub(crate) fn formatted_with_rustfmt(source: &str) -> Result<String, EventPayloadTableError> {
     let mut child = Command::new("rustfmt")
         .args(["--edition", "2024", "--emit", "stdout"])
         .stdin(Stdio::piped())

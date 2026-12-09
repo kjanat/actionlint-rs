@@ -1,0 +1,12 @@
+name: probe empty inserted key in step env
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached
+        env:
+          ${{ insert }}: ${{ fromJSON('{"":"x"}') }}

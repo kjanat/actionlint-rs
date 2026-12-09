@@ -1,10 +1,10 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use std::path::{Path, PathBuf};
 
 use actionlint::{
     CheckError, InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem,
-    InMemoryRemoteRepositoryFiles, PluginReference, RemoteFileCachePolicy, RemoteRepositoryFiles,
-    check_in_memory_files,
+    InMemoryRemoteRepositoryFiles, JsonIncompletenessNote, PluginReference, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, check_in_memory_files, json_report,
 };
 use actionlint_host_interfaces::{
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
@@ -262,8 +262,185 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
     );
 }
 
+const POWERSHELL_STEP: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo $1
+            shell: pwsh
+"#};
+
+type JsonNote = (Vec<String>, String, Vec<String>);
+
+fn notes_in_the_json_report(workflow: &str, configuration: Option<&str>) -> (bool, Vec<JsonNote>) {
+    let files = [file(".github/workflows/ci.yml", workflow)];
+    let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
+    let checked =
+        check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout).unwrap();
+    let views: Vec<_> = checked.iter().map(|checked| checked.view()).collect();
+    let report = json_report(&views);
+    let notes = report
+        .reasons_for_incompleteness
+        .into_iter()
+        .map(|note| match note {
+            JsonIncompletenessNote::Reason { reason, .. } => (Vec::new(), reason, Vec::new()),
+            JsonIncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } => (
+                rules,
+                reason,
+                locations
+                    .into_iter()
+                    .map(|location| {
+                        let start = location.start.unwrap();
+                        format!("{}:{}:{}", location.file.unwrap(), start.line, start.column)
+                    })
+                    .collect(),
+            ),
+        })
+        .collect();
+    (report.complete, notes)
+}
+
+fn pwsh_note(rules: &[&str], places: &[&str]) -> JsonNote {
+    (
+        rules.iter().map(|rule| (*rule).to_owned()).collect(),
+        PWSH_REASON.to_owned(),
+        places.iter().map(|place| (*place).to_owned()).collect(),
+    )
+}
+
+const PWSH_REASON: &str = "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh in .github/workflows/ci.yml";
+
 #[test]
-fn a_skipped_script_is_noted_and_keeps_its_suppression_from_being_reported_unused() {
+fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() {
+    assert_eq!(
+        notes_in_the_json_report(POWERSHELL_STEP, None),
+        (
+            false,
+            vec![pwsh_note(
+                &["invalid-output-file", "shellcheck"],
+                &[".github/workflows/ci.yml:7:9"]
+            )]
+        )
+    );
+    assert_eq!(
+        notes_in_the_json_report(
+            POWERSHELL_STEP,
+            Some(indoc! {r#"
+                lint:
+                  rules:
+                    suspicious:
+                      workflow-command-syntax: warn
+                      errexit-status: warn
+            "#})
+        ),
+        (
+            false,
+            vec![pwsh_note(
+                &[
+                    "errexit-status",
+                    "invalid-output-file",
+                    "shellcheck",
+                    "workflow-command-syntax"
+                ],
+                &[".github/workflows/ci.yml:7:9"]
+            )]
+        )
+    );
+}
+
+#[test]
+fn two_skipped_scripts_with_one_reason_are_one_note_with_both_places() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo $1
+                shell: pwsh
+              - run: echo $2
+                shell: pwsh
+    "#};
+    assert_eq!(
+        notes_in_the_json_report(workflow, None),
+        (
+            false,
+            vec![pwsh_note(
+                &["invalid-output-file", "shellcheck"],
+                &[
+                    ".github/workflows/ci.yml:7:9",
+                    ".github/workflows/ci.yml:9:9"
+                ]
+            )]
+        )
+    );
+    let checked = check_in_memory_files(
+        &[file(".github/workflows/ci.yml", workflow)],
+        None,
+        &remote_with_checkout,
+    )
+    .unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [format!(
+            "rules invalid-output-file and shellcheck {PWSH_REASON}"
+        )]
+    );
+}
+
+#[test]
+fn a_disabled_rule_leaves_no_note() {
+    assert_eq!(
+        notes_in_the_json_report(
+            POWERSHELL_STEP,
+            Some(indoc! {r#"
+                lint:
+                  rules:
+                    disable: [shellcheck]
+            "#})
+        ),
+        (
+            false,
+            vec![pwsh_note(
+                &["invalid-output-file"],
+                &[".github/workflows/ci.yml:7:9"]
+            )]
+        )
+    );
+    for configuration in [
+        indoc! {r#"
+            lint:
+              rules:
+                disable: [shellcheck, invalid-output-file]
+        "#},
+        indoc! {r#"
+            lint:
+              rules:
+                preset: none
+        "#},
+    ] {
+        assert_eq!(
+            notes_in_the_json_report(POWERSHELL_STEP, Some(configuration)),
+            (true, Vec::new()),
+            "{configuration}"
+        );
+    }
+}
+
+#[test]
+fn a_skipped_script_keeps_the_suppression_of_each_rule_that_skipped_it_from_being_reported_unused()
+{
     let files = [file(
         ".github/workflows/ci.yml",
         indoc! {r#"
@@ -275,6 +452,8 @@ fn a_skipped_script_is_noted_and_keeps_its_suppression_from_being_reported_unuse
                 steps:
                   - run: echo $1 # actionlint:ignore shellcheck
                     shell: pwsh
+                  - run: echo $2 # actionlint:ignore invalid-output-file
+                    shell: pwsh
                   - run: echo "$1" # actionlint:ignore shellcheck
         "#},
     )];
@@ -284,16 +463,6 @@ fn a_skipped_script_is_noted_and_keeps_its_suppression_from_being_reported_unuse
             ".github/workflows/ci.yml unused-suppression/unused-suppression-selector: suppression of shellcheck matches no diagnostic on this line".to_owned(),
             Some("remove it".to_owned())
         )]
-    );
-    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"pwsh\" in .github/workflows/ci.yml"
-        ]
     );
 }
 
@@ -431,7 +600,52 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
             .completeness
             .reasons_for_incompleteness(),
         [
-            "rule missing-file skips runs.main \"dist/index.js\", a file outside the supplied files in action.yml"
+            "rule missing-file cannot check runs.main \"dist/index.js\", a file outside the supplied files in action.yml"
+        ]
+    );
+}
+
+#[test]
+fn workflow_names_outside_the_supplied_files_are_noted() {
+    let named = |name: &str| {
+        formatdoc! {r#"
+            name: {name}
+            on: push
+            permissions: {{}}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+        "#}
+    };
+    let files = [file(".github/workflows/ci.yml", &named("CI"))];
+    assert_eq!(findings(&files, None), []);
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "rule duplicate-workflow-name can compare the workflow name \"CI\" with the supplied workflow files only in .github/workflows/ci.yml"
+        ]
+    );
+    let files = [
+        file(".github/workflows/ci.yml", &named("CI")),
+        file(".github/workflows/nightly.yml", &named("ci")),
+    ];
+    assert_eq!(
+        findings(&files, None),
+        [
+            (
+                ".github/workflows/ci.yml duplicate-workflow-name/workflow-name-used-twice: workflow name \"CI\" is also used by \".github/workflows/nightly.yml\" (as \"ci\"), and the Actions tab and workflow_run filters cannot tell these workflows apart".to_owned(),
+                Some("give each workflow its own name".to_owned())
+            ),
+            (
+                ".github/workflows/nightly.yml duplicate-workflow-name/workflow-name-used-twice: workflow name \"ci\" is also used by \".github/workflows/ci.yml\" (as \"CI\"), and the Actions tab and workflow_run filters cannot tell these workflows apart".to_owned(),
+                Some("give each workflow its own name".to_owned())
+            ),
         ]
     );
 }

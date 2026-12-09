@@ -3,7 +3,6 @@ export const GITHUB_RAW_FILE_ORIGIN = 'https://raw.githubusercontent.com';
 export const COMMIT_ID_MEDIA_TYPE = 'application/vnd.github.sha';
 export const FILE_SIZE_LIMIT_IN_BYTES = 1 << 20;
 export const FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS = 60_000;
-export const MOST_ROUNDS_OF_RETRIEVAL_FOR_ONE_LINT = 12;
 
 const RAW_FILE_MEDIA_TYPE = 'text/plain';
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -88,25 +87,14 @@ export function createRetrievedRemoteDataStore({ fetch, now }) {
 	const isCurrent = entry =>
 		entry.data.retrieved.kind !== 'retrieval-failed'
 		|| now() - entry.retrievedAt < FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
-	return {
-		retrievedRemoteData() {
-			return [...entries.values()].filter(isCurrent).map(entry => entry.data);
-		},
-		async retrieve(requests) {
-			const retrieved = await Promise.all(requests.map(request => retrieveRemoteData(request, fetch)));
-			for (const data of retrieved) entries.set(keyOf(data), { data, retrievedAt: now() });
-		},
-	};
-}
-
-export async function lintUntilRemoteDataIsRetrieved({ lint, store, onResult, isSuperseded }) {
-	for (let round = 0; round < MOST_ROUNDS_OF_RETRIEVAL_FOR_ONE_LINT; round += 1) {
-		const result = lint(store.retrievedRemoteData());
-		const requests = result.unansweredRemoteRequests;
-		onResult(result, { retrieving: requests.length });
-		if (requests.length === 0) return;
-		await store.retrieve(requests);
-		if (isSuperseded()) return;
+	async function answerTo(request) {
+		const entry = entries.get(keyOf(request));
+		if (entry !== undefined && isCurrent(entry)) return entry.data;
+		const data = await retrieveRemoteData(request, fetch);
+		entries.set(keyOf(request), { data, retrievedAt: now() });
+		return data;
 	}
-	onResult(lint(store.retrievedRemoteData()), { retrieving: 0 });
+	return {
+		answer: requests => Promise.all(requests.map(answerTo)),
+	};
 }

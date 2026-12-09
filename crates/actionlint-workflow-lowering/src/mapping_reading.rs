@@ -12,8 +12,12 @@ use actionlint_yaml_syntax::ScalarStyle;
 use crate::dialects::DialectViolation;
 use crate::embedded_values::{delimited_expression, interpolated_text, literal_text};
 use crate::key_table::{recognised_keys, required_keys};
+use crate::loose_mapping_definitions::LooseMappingDefinition;
+use crate::loose_mappings::{Acceptance, loose_mapping_value};
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
-use crate::problems::{ExpectedShape, ExpressionUsage, GithubAcceptance, LoweringProblemKind};
+use crate::problems::{
+    ExpectedShape, ExpressionUsage, GithubAcceptance, InsertedCollection, LoweringProblemKind,
+};
 
 pub(crate) struct LiteralEntry<'tree, 'yaml> {
     order: usize,
@@ -214,7 +218,46 @@ impl Lowerer {
                 KeyClass::NotScalar => {}
             }
         }
+        self.report_inserted_keys_that_repeat_a_literal_key(&classified);
         classified
+    }
+
+    /// The runner expands an inserted mapping into the keys of its parent mapping, and rejects a
+    /// key that is already defined: [`TemplateEvaluator.cs`, line 191][evaluator].
+    ///
+    /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
+    fn report_inserted_keys_that_repeat_a_literal_key(
+        &mut self,
+        classified: &ClassifiedMapping<'_, '_>,
+    ) {
+        let comparison = self.dialect.key_case.value.duplicate_detection;
+        for computed in &classified.computed_entries {
+            let ComputedEntryKey::InsertDirective { .. } = computed.key else {
+                continue;
+            };
+            let Some(inserted) = computed.value.as_mapping() else {
+                continue;
+            };
+            for entry in &inserted.entries {
+                let key = match classify_key(entry) {
+                    KeyClass::Literal(key) => key,
+                    KeyClass::MergeKey | KeyClass::Computed(..) | KeyClass::NotScalar => continue,
+                };
+                let first = classified
+                    .literal_entries
+                    .iter()
+                    .find(|literal| comparison.matches(&literal.key.value, &key.value));
+                if let Some(first) = first {
+                    self.report(
+                        entry.key.problem_span(),
+                        LoweringProblemKind::InsertedKeyRepeatsAKey {
+                            key: key.value,
+                            first_occurrence: first.key.span,
+                        },
+                    );
+                }
+            }
+        }
     }
 
     pub(crate) fn fields<'tree, 'yaml>(
@@ -396,6 +439,7 @@ impl Lowerer {
         node: &'tree TemplateNode<'yaml>,
         expressions: Expressions,
         key_emptiness: Emptiness,
+        definition: LooseMappingDefinition,
         mut value: impl FnMut(&mut Self, &'tree TemplateNode<'yaml>) -> Option<V>,
     ) -> Option<TemplatedMapping<V>> {
         let classified = self.classified(node, expressions)?;
@@ -412,6 +456,7 @@ impl Lowerer {
                 OrderedEntry::Computed(name, node) => value(self, node)
                     .map(|value| TemplatedMappingEntry::ComputedName { name, value }),
                 OrderedEntry::InsertDirective(directive_span, node) => {
+                    self.report_inserted_collection(node, definition);
                     Some(TemplatedMappingEntry::Inserted {
                         directive_span,
                         value: self.raw_value(node, expressions),
@@ -421,6 +466,34 @@ impl Lowerer {
             entries.extend(lowered);
         }
         Some(TemplatedMapping { span, entries })
+    }
+
+    fn report_inserted_collection(
+        &mut self,
+        node: &TemplateNode<'_>,
+        definition: LooseMappingDefinition,
+    ) {
+        let document = self.dialect.document;
+        let Some(accepted) = loose_mapping_value(document, definition) else {
+            return;
+        };
+        let (collection, acceptance) = if node.as_mapping().is_some() {
+            (InsertedCollection::Mapping, accepted.mapping)
+        } else if node.as_sequence().is_some() {
+            (InsertedCollection::Sequence, accepted.sequence)
+        } else {
+            return;
+        };
+        if acceptance == Acceptance::NotExpected {
+            self.report(
+                node.problem_span(),
+                LoweringProblemKind::InsertedCollectionNotExpected {
+                    collection,
+                    definition,
+                    document,
+                },
+            );
+        }
     }
 
     pub(crate) fn raw_mapping_entries(

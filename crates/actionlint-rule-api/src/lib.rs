@@ -24,6 +24,9 @@ pub use crate::subjects::action_manifest::{
     ActionBranding, ActionExecution, ActionInputDeclaration, ActionManifestFile,
     ActionOutputDeclaration,
 };
+pub use crate::subjects::cache_modes::{
+    CallerCacheMode, JobCacheMode, StepCacheMode, WorkflowCallGrants,
+};
 pub use crate::subjects::document_file::DocumentFile;
 pub use crate::subjects::expressions::{Condition, Expression, ExpressionSettings};
 pub use crate::subjects::jobs::{

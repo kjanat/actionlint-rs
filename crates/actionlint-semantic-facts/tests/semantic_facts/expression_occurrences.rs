@@ -355,7 +355,7 @@ fn every_expression_site_of_workflows_and_manifests_is_collected() {
     );
     assert_eq!(
         placement_of("github.s47"),
-        Some(ExpressionPlacement::WholeValue)
+        Some(ExpressionPlacement::InsertedMappingValue)
     );
     let conditions: Vec<ExpressionSite> = facts
         .condition_occurrences()

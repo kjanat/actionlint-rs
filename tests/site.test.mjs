@@ -23,7 +23,9 @@ test('Pages artifact contains linked rustdoc and a runnable WASM package', async
 
 async function importedPaths(modulePath) {
 	const source = await readFile(new URL(modulePath, site), 'utf8');
-	return [...source.matchAll(/from '(\.[^']+)'/g)].map(match => new URL(match[1], new URL(modulePath, site)).href);
+	return [...source.matchAll(/(?:from '|new URL\(')(\.[^']+)'/g)].map(match =>
+		new URL(match[1], new URL(modulePath, site)).href
+	);
 }
 
 test('the playground page and every module it loads resolve inside root and project Pages deployments', async () => {
@@ -32,18 +34,25 @@ test('the playground page and every module it loads resolve inside root and proj
 	assert.equal(entry, './playground-workbench.mjs');
 	const modules = (await importedPaths('playground-workbench.mjs')).map(href => href.slice(site.href.length));
 	assert.deepEqual(modules, [
-		'pkg/actionlint_rs.js',
 		'playground-editor-data.mjs',
+		'playground-language-client.mjs',
 		'playground-remote-retrieval.mjs',
-		'playground-text-edits.mjs',
 		'playground-workspace.mjs',
+		'playground-language-server-worker.mjs',
 	]);
-	for (const module of modules.slice(1)) {
+	assert.deepEqual(
+		(await importedPaths('playground-language-server-worker.mjs')).map(href => href.slice(site.href.length)),
+		['pkg/actionlint_rs.js'],
+	);
+	for (const module of modules) {
 		for (const imported of await importedPaths(module)) await readFile(new URL(imported));
 	}
 	const links = [...html.matchAll(/href="(\.[^"#]+)"/g)].map(match => match[1]);
 	assert.deepEqual(links, ['./api/actionlint/index.html']);
-	assert.match(html, /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="data:image\/svg\+xml,[^"]+"\s*>/);
+	assert.match(
+		html,
+		/<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="https:\/\/cdn\.jsdelivr\.net\/gh\/kjanat\/actionlint@[0-9a-f]{40}\/docs\/assets\/brand\/actionlint-mark\.svg"\s*>/,
+	);
 	for (const base of ['https://example.test/', 'https://example.test/actionlint-rs/']) {
 		for (const path of [entry, ...links, ...modules]) {
 			const url = new URL(path, base);

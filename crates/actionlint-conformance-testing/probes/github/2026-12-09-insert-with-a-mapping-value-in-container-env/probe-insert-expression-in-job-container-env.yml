@@ -1,0 +1,14 @@
+name: probe insert expression in job container env
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    container:
+      image: alpine:3
+      env:
+        ${{ insert }}: ${{ fromJSON('{"A":"x"}') }}
+    steps:
+      - run: echo reached

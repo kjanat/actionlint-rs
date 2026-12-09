@@ -1,5 +1,5 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{IncompletenessNote, Severity};
 use actionlint_project_model::{
     CachedAnswerAfterRefetchFailure, DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesSiteId,
@@ -128,6 +128,7 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
                       - uses: octo/broken@v1
                       - uses: example.com/octo/act@v1
                       - uses: ./../outside
+                      - uses: ./Setup
             "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
@@ -148,6 +149,9 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
             detail: "the server answered with status 503".to_owned(),
         },
         ReferenceUnavailability::PathLeavesTheRepository,
+        ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+            directory_in_repository: "setup".to_owned(),
+        },
         ReferenceUnavailability::HostNotSupported,
     ];
     let sites: Vec<(UsesSiteId, String)> = builder
@@ -177,7 +181,7 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
         })
         .unwrap();
     let project = builder.build();
-    assert_eq!(project.unavailable_references().len(), 6);
+    assert_eq!(project.unavailable_references().len(), 7);
     let rules = RuleSet::new().with_rule(ReportsFilesBackwards).unwrap();
     let report = analyze(&project, &rules);
     let sources: Vec<(u32, &str, usize)> = report
@@ -207,23 +211,71 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
             "\"octo/broken@v1\" is not in the cache and the check runs offline, so its contract is unknown",
             "\"example.com/octo/act@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
             "\"./../outside\" names a path outside the repository checkout, so its contract is unknown",
+            "\"./Setup\" names a directory that this repository spells \"setup\", so its contract is unknown",
             "\"octo/missing/.github/workflows/w.yml@v1\" names a host other than github.com, so its contract is unknown",
         ]
     );
 }
 
 #[test]
-fn a_cached_answer_after_a_failed_refetch_leaves_a_note() {
+fn a_cached_answer_after_a_failed_refetch_leaves_one_note_at_each_uses_site() {
     let mut builder = ProjectBuilder::new();
-    builder.record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
-        remote: "octo/act@v1".to_owned(),
-        refetch_failure: "the server answered with status 503".to_owned(),
-    });
-    let report = analyze(&builder.build(), &RuleSet::new());
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: octo/act@v1
+              - uses: octo/act@v1
+    "#};
+    let source = builder
+        .add_document(
+            "ci.yml",
+            text,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let sites: Vec<UsesSiteId> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| site.id)
+        .collect();
+    for site in &sites {
+        builder
+            .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
+                site: *site,
+                remote: "octo/act@v1".to_owned(),
+                refetch_failure: "the server answered with status 503".to_owned(),
+            })
+            .unwrap();
+    }
+    let project = builder.build();
+    let report = analyze(&project, &RuleSet::new());
+    let reason = "\"octo/act@v1\" was refetched online and failed (the server answered with status 503), so the check read the cached answer";
+    let notes = report.completeness.notes();
+    let [
+        IncompletenessNote::Reason {
+            reason: noted,
+            locations,
+        },
+    ] = notes.as_slice()
+    else {
+        panic!("{notes:?}");
+    };
+    assert_eq!(*noted, reason);
+    let document = project
+        .documents()
+        .iter()
+        .find(|document| document.id() == source)
+        .unwrap();
     assert_eq!(
-        report.completeness.reasons_for_incompleteness(),
-        [
-            "\"octo/act@v1\" was refetched online and failed (the server answered with status 503), so the check read the cached answer"
-        ]
+        locations
+            .iter()
+            .map(|location| document.source().slice(location.span).unwrap())
+            .collect::<Vec<_>>(),
+        ["octo/act@v1", "octo/act@v1"]
     );
+    assert_ne!(locations[0], locations[1]);
 }

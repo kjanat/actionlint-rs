@@ -1,8 +1,8 @@
 use actionlint_template_tree::KeyComparison;
 use actionlint_workflow_lowering::{
     ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind, Evidence,
-    FILE_DIALECTS, GithubAcceptance, LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect,
-    recognised_keys,
+    FILE_DIALECTS, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
+    LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect, recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
 use indoc::indoc;
@@ -256,5 +256,51 @@ fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
     assert_eq!(
         input.deprecation_message.as_ref().unwrap().value,
         "use another"
+    );
+}
+
+#[test]
+fn a_key_inside_an_inserted_mapping_that_repeats_a_literal_key_is_reported() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            env:
+              A: x
+              ${{ insert }}:
+                a: y
+                B: z
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo hi
+        "#});
+    let lowered = fixture.workflow();
+    let first_occurrence = {
+        let start = fixture.source.text().find("A: x").unwrap();
+        actionlint_source_text::Span::new(
+            actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
+            actionlint_source_text::ByteOffset::from_usize(start + 1).unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "a",
+                LoweringProblemKind::InsertedKeyRepeatsAKey {
+                    key: "a".to_owned(),
+                    first_occurrence,
+                }
+            ),
+            (
+                "a: y\n    B: z",
+                LoweringProblemKind::InsertedCollectionNotExpected {
+                    collection: InsertedCollection::Mapping,
+                    definition: LooseMappingDefinition::WorkflowEnv,
+                    document: DocumentKind::Workflow,
+                }
+            ),
+        ]
     );
 }

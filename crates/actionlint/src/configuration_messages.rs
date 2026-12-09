@@ -38,6 +38,8 @@ fn expected_description(expected: ExpectedValue) -> &'static str {
         ExpectedValue::Text => "a string",
         ExpectedValue::Boolean => "a boolean",
         ExpectedValue::TextOrMapping => "a string or a mapping",
+        ExpectedValue::TextOrNull => "a string or null",
+        ExpectedValue::Number => "a number",
         ExpectedValue::RuleLevel => {
             "a rule level: default, off, on, info, warn, error, true, false or null"
         }
@@ -85,6 +87,9 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         ConfigurationProblemKind::DuplicateLocalActionDirectory { .. } => {
             Some("keep one mapping".to_owned())
         }
+        ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. } => {
+            Some("lower min-minutes or raise max-minutes".to_owned())
+        }
         ConfigurationProblemKind::InvalidJsonSyntax { .. }
         | ConfigurationProblemKind::InvalidTomlSyntax { .. }
         | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
@@ -101,7 +106,8 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::UnknownRule { .. }
         | ConfigurationProblemKind::UnknownRuleCode { .. }
         | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
-        | ConfigurationProblemKind::InvalidLocalActionDirectory { .. } => None,
+        | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
+        | ConfigurationProblemKind::InvalidTimeoutMinutes { .. } => None,
     }
 }
 
@@ -208,6 +214,18 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
         ConfigurationProblemKind::DuplicateLocalActionDirectory { path, directory } => {
             format!("setting \"{path}\" maps the action directory \"./{directory}\" a second time")
         }
+        ConfigurationProblemKind::InvalidTimeoutMinutes { path, text } => format!(
+            "setting \"{path}\" is \"{text}\", and it must be a finite number of minutes above zero"
+        ),
+        ConfigurationProblemKind::TimeoutMinimumAboveMaximum {
+            path,
+            minimum,
+            maximum,
+        } => format!(
+            "setting \"{path}\" is {}, above max-minutes {}, so no timeout can satisfy both",
+            minimum.minutes(),
+            maximum.minutes()
+        ),
         ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"

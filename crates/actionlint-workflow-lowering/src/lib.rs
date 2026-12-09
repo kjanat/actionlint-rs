@@ -5,6 +5,8 @@ mod embedded_values;
 mod execution_settings;
 mod jobs;
 mod key_table;
+mod loose_mapping_definitions;
+mod loose_mappings;
 mod lowerer;
 mod mapping_reading;
 mod problems;
@@ -25,9 +27,11 @@ pub use crate::execution_settings::{
 pub use crate::key_table::{
     activity_types_of, configuration_keys_of, recognised_keys, required_keys,
 };
+pub use crate::loose_mapping_definitions::LooseMappingDefinition;
+pub use crate::loose_mappings::{Acceptance, LooseMappingValue, loose_mapping_value};
 pub use crate::problems::{
-    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, Lowered, LoweringProblem,
-    LoweringProblemKind, ValueDomain,
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, InsertedCollection, Lowered,
+    LoweringProblem, LoweringProblemKind, ValueDomain,
 };
 pub use crate::schema_positions::{SCHEMA_DEFINITION_POSITIONS, SchemaDefinitionPosition};
 pub use crate::triggers::filter_pattern_kind;

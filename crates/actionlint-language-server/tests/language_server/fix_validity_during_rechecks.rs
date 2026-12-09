@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use crate::{
     ACTION_WITHOUT_INPUTS, Client, GIT_DIRECTORY_ENTRY, RECEIVE_DEADLINE, RemoteFilesForCheck,
-    ReplaceableFileSystem, ServerExit, WORKFLOW_URI, WORKFLOW_WITH_SWAPPED_ARGUMENTS, range,
-    run_server_with_remote_files, swapped_arguments_diagnostic,
+    ReplaceableFileSystem, ServerExit, WORKFLOW_URI, WORKFLOW_WITH_SWAPPED_ARGUMENTS,
+    checkout_note_diagnostic, range, run_server_with_remote_files, swapped_arguments_diagnostic,
 };
 
 const OTHER_URI: &str = "file:///repository/.github/workflows/other.yml";
@@ -240,7 +240,7 @@ impl Client {
         self.expect_diagnostics(
             WORKFLOW_URI,
             Some(1),
-            json!([swapped_arguments_diagnostic()]),
+            json!([swapped_arguments_diagnostic(), checkout_note_diagnostic(6)]),
         );
     }
 }
@@ -269,7 +269,7 @@ fn an_edit_of_an_unrelated_document_keeps_the_fix_while_the_recheck_waits_for_a_
         );
         client.replace_text(WORKFLOW_URI, 2, &fixed);
         lookups.release();
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(2), json!([checkout_note_diagnostic(6)]));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
@@ -296,7 +296,7 @@ fn an_edit_of_a_called_action_withholds_the_fix_until_the_recheck_offers_it_agai
         client.expect_diagnostics(
             WORKFLOW_URI,
             Some(1),
-            json!([swapped_arguments_diagnostic()]),
+            json!([swapped_arguments_diagnostic(), checkout_note_diagnostic(6)]),
         );
         let fixed = client.apply_the_offered_fix(WORKFLOW_URI, 1, &workflow);
         assert_eq!(fixed, workflow.replace(SWAPPED_LINE, FIXED_LINE));
@@ -326,7 +326,7 @@ fn a_comment_below_the_warning_keeps_the_fix_at_its_line() {
         assert_eq!(fixed, commented.replace(SWAPPED_LINE, FIXED_LINE));
         client.replace_text(WORKFLOW_URI, 3, &fixed);
         lookups.release();
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(3), json!([checkout_note_diagnostic(6)]));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
@@ -354,7 +354,7 @@ fn a_line_inserted_above_the_warning_moves_the_fix_to_the_new_line() {
         assert_eq!(fixed, moved.replace(SWAPPED_LINE, FIXED_LINE));
         client.replace_text(WORKFLOW_URI, 3, &fixed);
         lookups.release();
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(3), json!([checkout_note_diagnostic(7)]));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
@@ -454,7 +454,11 @@ impl Client {
     fn publish_the_finding_of(&mut self, workflow: &str, diagnostic: Value) {
         self.initialize(versioned_workspace_parameters());
         self.open(WORKFLOW_URI, 1, workflow);
-        self.expect_diagnostics(WORKFLOW_URI, Some(1), json!([diagnostic]));
+        self.expect_diagnostics(
+            WORKFLOW_URI,
+            Some(1),
+            json!([diagnostic, checkout_note_diagnostic(6)]),
+        );
     }
 
     fn published_codes_of(&self, uri: &str, version: Option<i32>) -> Vec<String> {
@@ -494,13 +498,8 @@ fn an_edit_of_the_context_withholds_the_finding_until_the_recheck(
         );
         client.expect_response(&hover, Value::Null);
         lookups.release();
-        let version = if codes_after_the_recheck.is_empty() {
-            None
-        } else {
-            Some(2)
-        };
         assert_eq!(
-            client.published_codes_of(WORKFLOW_URI, version),
+            client.published_codes_of(WORKFLOW_URI, Some(2)),
             codes_after_the_recheck
         );
         assert_eq!(client.offered_fixes(WORKFLOW_URI), Vec::<Value>::new());
@@ -522,7 +521,7 @@ fn a_condition_turned_into_a_step_name_withholds_the_swap_fix_until_the_recheck(
                     .replace("      - if: startsWith(", "      - name: startsWith("),
             );
         },
-        &[],
+        &["analysis-incomplete"],
     );
 }
 
@@ -532,7 +531,7 @@ fn a_key_renamed_on_the_line_of_the_finding_withholds_the_swap_fix_until_the_rec
         WORKFLOW_WITH_SWAPPED_ARGUMENTS,
         swapped_arguments_diagnostic(),
         |client| client.change_range(WORKFLOW_URI, 2, (7, 8), (7, 10), "id"),
-        &["invalid-step-id"],
+        &["invalid-step-id", "analysis-incomplete"],
     );
 }
 
@@ -542,7 +541,7 @@ fn a_condition_indented_under_another_key_withholds_the_swap_fix_until_the_reche
         WORKFLOW_WITH_THE_CONDITION_AFTER_THE_INPUTS,
         swapped_arguments_diagnostic_at(9, 12),
         |client| client.change_range(WORKFLOW_URI, 2, (9, 0), (9, 0), "  "),
-        &[],
+        &["analysis-incomplete"],
     );
 }
 
@@ -552,7 +551,7 @@ fn removing_the_expression_opening_withholds_the_swap_fix_until_the_recheck() {
         WORKFLOW_WITH_THE_EXPRESSION_IN_A_STEP_NAME,
         swapped_arguments_diagnostic_at(7, 22),
         |client| client.change_range(WORKFLOW_URI, 2, (7, 18), (7, 22), ""),
-        &[],
+        &["analysis-incomplete"],
     );
 }
 
@@ -577,7 +576,7 @@ fn a_comment_after_the_condition_on_its_line_keeps_the_fix() {
         );
         client.replace_text(WORKFLOW_URI, 3, &fixed);
         lookups.release();
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(3), json!([checkout_note_diagnostic(6)]));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
@@ -756,8 +755,8 @@ fn an_edit_of_a_workflow_that_shares_the_name_withholds_the_duplicate_name_findi
         );
         assert_eq!(client.hovered_range(WORKFLOW_URI, 0, 7), Value::Null);
         lookups.release();
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
         client.expect_diagnostics(OTHER_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), json!([checkout_note_diagnostic(7)]));
         client.shut_down();
     });
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);

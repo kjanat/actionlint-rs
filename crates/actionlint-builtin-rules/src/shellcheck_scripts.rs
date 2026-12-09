@@ -6,13 +6,13 @@ use actionlint_rule_api::{
 use actionlint_script_analysis::{
     ReportedWhen, ScriptDiagnosisCompleteness, ScriptFindingCode, ScriptFindingSeverity,
     ShellCheck, ShellScript, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding,
-    UndeterminedShellArguments, UnsupportedShellInvocation,
 };
 use actionlint_semantic_facts::{RunnerPlatform, UndeterminedShell};
 use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
 
 use crate::run_script_source_span::source_span_of_run_script_bytes;
 use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
+use crate::skipped_script_explanation::skipped_script_explanation;
 
 pub trait RunScriptDiagnostics {
     fn diagnose_run_script(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis;
@@ -219,56 +219,8 @@ impl<Backend: RunScriptDiagnostics + 'static> Rule for ShellCheckScripts<Backend
 
 fn dataflow_stop_explanation(internal_error: &str) -> String {
     format!(
-        "rule {} reports no dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\"",
-        crate::SHELLCHECK_RULE_ID
+        "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\""
     )
-}
-
-fn skipped_script_explanation(unchecked: &UncheckedScriptShell) -> String {
-    let rule = crate::SHELLCHECK_RULE_ID;
-    match unchecked {
-        UncheckedScriptShell::UnsupportedInvocation { command, reason } => match reason {
-            UnsupportedShellInvocation::UnrecognizedInterpreter => format!(
-                "rule {rule} checks only bash and sh, and skips the run scripts under shell \"{command}\""
-            ),
-            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile => format!(
-                "rule {rule} skips the run scripts under shell \"{command}\", where the shell reads no script file from {{0}}"
-            ),
-            UnsupportedShellInvocation::UndeterminedArguments(
-                UndeterminedShellArguments::TemplateExpression,
-            ) => format!(
-                "rule {rule} skips the run scripts under shell \"{command}\", whose arguments hold an expression"
-            ),
-            UnsupportedShellInvocation::UndeterminedArguments(
-                UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules,
-            ) => format!(
-                "rule {rule} skips the run scripts under shell \"{command}\" outside Linux and macOS runners, where the program decides the meaning of single quotes"
-            ),
-            UnsupportedShellInvocation::UndeterminedArguments(
-                UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
-            ) => format!(
-                "rule {rule} skips the run scripts under shell \"{command}\", whose options lie outside the options it knows for that shell"
-            ),
-        },
-        UncheckedScriptShell::SelectedByExpression => {
-            format!("rule {rule} skips the run scripts whose shell holds an expression")
-        }
-        UncheckedScriptShell::RunnerDefaultOnWindows => format!(
-            "rule {rule} skips the run scripts without a shell on Windows runners, which run them in PowerShell"
-        ),
-        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform => format!(
-            "rule {rule} skips the run scripts without a shell on runners of unknown platform"
-        ),
-        UncheckedScriptShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
-            format!("rule {rule} skips the run scripts under run defaults written as an expression")
-        }
-        UncheckedScriptShell::Undetermined(UndeterminedShell::JobContainerUndetermined) => format!(
-            "rule {rule} skips the run scripts without a shell in a job whose container image is an expression or missing"
-        ),
-        UncheckedScriptShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell) => {
-            format!("rule {rule} skips the run scripts without a shell in a composite action")
-        }
-    }
 }
 
 fn code_for(severity: ScriptFindingSeverity) -> &'static RuleCode {

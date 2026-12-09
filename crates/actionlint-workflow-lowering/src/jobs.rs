@@ -5,6 +5,7 @@ use actionlint_workflow_model::{
 };
 
 use crate::alias_use_sites::alias_uses_of;
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Fields, Lowerer};
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
 use crate::uses_references::UsesOwner;
@@ -91,9 +92,9 @@ impl Lowerer {
             services: fields
                 .value("services")
                 .and_then(|value| self.services(value)),
-            environment_variables: fields
-                .value("env")
-                .and_then(|value| self.environment_variables(value, allowed)),
+            environment_variables: fields.value("env").and_then(|value| {
+                self.environment_variables(value, allowed, LooseMappingDefinition::JobEnv)
+            }),
             deployment_environment: fields
                 .value("environment")
                 .and_then(|value| self.deployment_environment(value)),
@@ -102,6 +103,7 @@ impl Lowerer {
                     value,
                     Expressions::Forbidden,
                     Emptiness::Forbidden,
+                    LooseMappingDefinition::JobOutputs,
                     |lowerer, value| lowerer.templated_text(value, allowed, Emptiness::Allowed),
                 )
             }),
@@ -127,6 +129,7 @@ impl Lowerer {
                     value,
                     Expressions::Forbidden,
                     Emptiness::Forbidden,
+                    LooseMappingDefinition::WorkflowJobWith,
                     Self::templated_scalar_keeping_null,
                 )
             }),
@@ -157,6 +160,7 @@ impl Lowerer {
                     node,
                     Expressions::Forbidden,
                     Emptiness::Forbidden,
+                    LooseMappingDefinition::WorkflowJobSecretsMapping,
                     Self::templated_scalar,
                 )
                 .map(CalledWorkflowSecrets::Passed);

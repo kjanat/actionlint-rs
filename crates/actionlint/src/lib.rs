@@ -60,6 +60,6 @@ pub use actionlint_reference_resolution::{
     RemoteFileCachePolicy, default_cache_directory,
 };
 pub use actionlint_report_rendering::{
-    JsonReport, ProjectAnalysis, TerminalColors, json_report, render_check_summary,
-    render_json_report, render_pretty_report,
+    JsonIncompletenessNote, JsonReport, ProjectAnalysis, TerminalColors, json_report,
+    render_check_summary, render_json_report, render_pretty_report,
 };

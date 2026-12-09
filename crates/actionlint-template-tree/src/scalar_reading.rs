@@ -211,6 +211,10 @@ fn read_string_template<'yaml>(
     }))
 }
 
+/// The runner reads a whole value that is one string literal expression, such as
+/// `${{ 'max' }}`, as the string it holds: [`TemplateReader.cs`, line 586][reader].
+///
+/// [reader]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L586
 fn whole_value_expression(expression: TemplateExpression<'_>) -> TemplateScalar<'_> {
     match &expression.expression.kind {
         ExpressionKind::StringLiteral(value) if expression.syntax_errors.is_empty() => {

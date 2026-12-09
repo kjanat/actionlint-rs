@@ -561,3 +561,43 @@ fn action_manifest_rules_accept_current_manifests() {
         assert_eq!(manifest_findings(manifest, rule), [], "{rule}");
     }
 }
+
+#[test]
+fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
+    let found = manifest_findings(
+        indoc! {r#"
+            name: Example
+            description: Example action
+            inputs:
+              token:
+                descripton: Token
+              other:
+                description: Other
+                descripton: Other
+            runs:
+              using: composite
+              steps: []
+        "#},
+        "misspelled-action-metadata-key",
+    );
+    let wordings: Vec<(&str, &str, &str, Option<&str>)> = found
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        wordings,
+        [(
+            "key-one-edit-from-documented-key",
+            "descripton",
+            "key \"descripton\" of input \"token\" is one edit away from \"description\", which the input lacks, and GitHub Actions ignores \"descripton\"",
+            Some("rename it to \"description\""),
+        )]
+    );
+}

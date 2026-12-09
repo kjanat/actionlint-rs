@@ -3,6 +3,7 @@ use actionlint_workflow_model::{MappingPosition, Workflow};
 
 use crate::alias_use_sites::alias_uses_of;
 use crate::dialects::{WORKFLOW_DIALECT, check_anchors_and_aliases};
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::problems::Lowered;
 
@@ -43,9 +44,13 @@ impl Lowerer {
             defaults: fields
                 .value("defaults")
                 .and_then(|value| self.defaults(value, forbidden)),
-            environment_variables: fields
-                .value("env")
-                .and_then(|value| self.environment_variables(value, Expressions::Allowed)),
+            environment_variables: fields.value("env").and_then(|value| {
+                self.environment_variables(
+                    value,
+                    Expressions::Allowed,
+                    LooseMappingDefinition::WorkflowEnv,
+                )
+            }),
             permissions: fields
                 .value("permissions")
                 .and_then(|value| self.permissions(value)),

@@ -42,9 +42,9 @@
 			"code": "metadata-read",
 			"message": "action %q was not prepared for this step",
 			"source": "internal/input/references/actions/localactions/prepared.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
-			"note": "Internal preparation mismatch inside the Go resolver; needs a project directory. Rust has no counterpart."
+			"note": "A Go preparation step that has no Rust counterpart: Rust resolves every uses site before analysis."
 		},
 		{
 			"rule": "action-metadata-read",
@@ -78,18 +78,21 @@
 			"code": "metadata-read",
 			"message": "could not read local action Dockerfile %q: %w",
 			"source": "internal/input/references/actions/localactions/cache.go",
-			"classification": "missing",
-			"rust": [],
-			"note": "Unreadable Dockerfile of a local action; needs a project directory. Rust turns the read failure into RetrievalFailed (reference_resolver.rs read_if_present) and reports no diagnostic."
+			"classification": "covered-without-fixture",
+			"rust": [
+				"unreadable-local-file/local-action-unreadable",
+				"unreadable-local-file/local-workflow-unreadable"
+			],
+			"note": "Go fixtures cannot make a committed file unreadable. Rust records a local read failure as ReferenceUnavailability::LocalFileUnreadable and warns at the uses; GitHub reads the committed file, so the failure belongs to the checking machine."
 		},
 		{
 			"rule": "action-metadata-read",
 			"code": "metadata-read",
 			"message": "inspect action execution file %q: %w",
 			"source": "internal/input/references/actions/localactions/inspect.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
-			"note": "Permission error or cancellation while checking a file named by runs (inspect.go:39); git cannot record file permissions that make a path unreadable, so no fixture. Rust turns read failures into RetrievalFailed (reference_resolver.rs read_if_present) without a diagnostic."
+			"note": "Rust records the unreadable entry as UnknownRepositoryPathPresence::EntryUnreadable, and missing-file prints a note at the runs field that it skipped the file (crates/actionlint-builtin-rules/src/missing_file.rs)."
 		},
 		{
 			"rule": "action-metadata-read",
@@ -141,9 +144,12 @@
 			"code": "metadata-read",
 			"message": "resolve local action %q: %w",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "missing",
-			"rust": [],
-			"note": "Reported at action.go:136. Needs a project directory. Rust records ReferenceUnavailability::RetrievalFailed in reference_resolver.rs read_if_present and drops it into a completeness reason (project_analysis.rs unavailability_reason) without a diagnostic."
+			"classification": "covered-without-fixture",
+			"rust": [
+				"unreadable-local-file/local-action-unreadable",
+				"unreadable-local-file/local-workflow-unreadable"
+			],
+			"note": "Go fixtures cannot make a committed file unreadable. Rust records a local read failure as ReferenceUnavailability::LocalFileUnreadable and warns at the uses; GitHub reads the committed file, so the failure belongs to the checking machine."
 		},
 		{
 			"rule": "action-metadata-read",
@@ -168,28 +174,28 @@
 			"code": "metadata-read",
 			"message": "source mapping for local action %q is ambiguous under case-insensitive lookup",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
 			"fixture": "tests/fixtures/go-codes/action-metadata-read/source-mapping-ambiguous-case/.github/workflows/test.yml",
-			"note": "Two local-actions keys differing in case, called from a windows-latest job (Go looks up paths without case there). Rust matches mapped paths exactly and reports nothing."
+			"note": "Go looks up a local-actions source mapping without case on a windows-latest job, a setting of the Go configuration that no runner source or GitHub measurement backs. Rust matches mapping paths exactly."
 		},
 		{
 			"rule": "action-metadata-read",
 			"code": "metadata-read",
 			"message": "source mapping for local action %q: %w",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
-			"note": "local-actions mapping failure; needs a project directory and configuration."
+			"note": "The Rust mapping lookup has no failure state: configuration decoding rejects a local-actions mapping it cannot use."
 		},
 		{
 			"rule": "action-metadata-read",
 			"code": "metadata-read",
 			"message": "source mapping for local action %q: cannot resolve source %q under case-insensitive lookup: %w",
 			"source": "internal/input/references/actions/localactions/resolver.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
-			"note": "Needs two source directories that differ only in case on a windows-latest job; a fixture would put a case collision into the repository and break checkouts on case-insensitive file systems. Rust matches paths exactly and reports nothing."
+			"note": "Go looks up a local-actions source mapping without case on a windows-latest job, a setting of the Go configuration that no runner source or GitHub measurement backs. Rust matches mapping paths exactly."
 		},
 		{
 			"rule": "action-runtime",
@@ -282,19 +288,23 @@
 			"rule": "cache-operation",
 			"message": "%q cannot %s with effective cache-mode %q. GitHub skips the operation; remove this cache step or select an action and mode that match the job's intended cache access",
 			"source": "internal/checking/cachepolicy/operations.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"cache-operation/cache-operation-blocked-by-cache-mode"
+			],
 			"fixture": "tests/fixtures/go-codes/cache-operation/step-cannot-operate-with-effective-cache-mode.yml",
-			"note": "Rust has no cache-operation rule. Rust lowers cache_mode on the workflow and the job (actionlint-workflow-model/src/document.rs:31, jobs.rs:29); a rule needs to compare actions/cache, actions/cache/save and actions/cache/restore steps with the effective mode. The %s is \"save caches\", \"restore caches\" or \"restore or save caches\" (operations.go:106)."
+			"note": "The run effect comes from Go until the probe 2026-12-09-cache-mode-operations is measured."
 		},
 		{
 			"rule": "cache-operation",
 			"message": "%q in job %q of %q cannot %s with caller-imposed cache-mode %q. GitHub skips the operation; select an action and mode that match the intended cache access, or document a reviewed exception at this call",
 			"source": "internal/checking/cachepolicy/operations.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"cache-operation/cache-operation-blocked-by-cache-mode"
+			],
 			"fixture": "tests/fixtures/go-codes/cache-operation/call-cannot-operate-with-caller-imposed-cache-mode/.github/workflows/caller.yml",
-			"note": "Project fixture: the caller sets cache-mode: read and the callee job saves a cache without its own cache-mode. Rust has no cache-operation rule; it needs the call-site variant over the callee's cache steps."
+			"note": "Rust reports the cache step of the called workflow through the call; Go reports the uses of the calling job."
 		},
 		{
 			"rule": "cache-write-untrusted",
@@ -312,40 +322,48 @@
 			"code": "case-insensitive-conditions",
 			"message": "string operation in condition ignores case; case variants of this ref, identity, label or environment also match",
 			"source": "internal/checking/rules/suspicious/case-insensitive-conditions.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"case-insensitive-conditions/case-insensitive-identity-comparison"
+			],
 			"fixture": "tests/fixtures/go-codes/case-insensitive-conditions/case-insensitive-conditions.yml",
-			"note": "Rust has no case-insensitive-conditions rule and rejects the setting with configuration/unknown-configured-rule; a rule on if expressions needs == / != / contains / startsWith / endsWith between an identity reference (github.ref, github.actor, ...) and a string literal"
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "coercion",
 			"code": "coercion",
 			"message": "%s argument of %s() %s %s to a string; check whether a string value was intended",
 			"source": "internal/checking/rules/suspicious/coercion.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"coercion/argument-converted-to-string"
+			],
 			"fixture": "tests/fixtures/go-codes/coercion/coercion-string-argument.yml",
-			"note": "Rust has no coercion rule and rejects the setting with configuration/unknown-configured-rule; a rule needs the argument type of each string-converting builtin parameter, which Rust's type inference holds per subexpression and drops"
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "coercion",
 			"code": "coercion",
 			"message": "comparison of %s and %s with %s uses Actions coercion or NaN; check whether these operand types were intended",
 			"source": "internal/checking/rules/suspicious/coercion.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"coercion/comparison-relies-on-coercion"
+			],
 			"fixture": "tests/fixtures/go-codes/coercion/coercion-in-action-manifest/action.yml",
-			"note": "Rust has no coercion rule (it reports configuration/unknown-configured-rule for the config); if-cond fires here only because both operands are constants. Wrapper check.go:333."
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "coercion",
 			"code": "coercion",
 			"message": "comparison of %s and %s with %s uses Actions coercion or NaN; check whether these operand types were intended",
 			"source": "internal/checking/rules/suspicious/coercion.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"coercion/comparison-relies-on-coercion"
+			],
 			"fixture": "tests/fixtures/go-codes/coercion/coercion-comparison.yml",
-			"note": "Rust has no coercion rule and rejects the setting with configuration/unknown-configured-rule; Rust computes operand types (ExpressionAnalysis::type_of_subexpression) and collection_comparison.rs CollectionComparison::check drops comparisons whose kinds differ"
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "collection-comparison",
@@ -623,7 +641,7 @@
 				"duplicate-workflow-name/workflow-name-used-twice"
 			],
 			"fixture": "tests/fixtures/go-codes/duplicate-workflow-name/workflow-name-used-twice/.github/workflows/ci.yml",
-			"note": "Rust reports the code when it checks the project directory. Given only .github/workflows/ci.yml, Rust loads no other workflow of the project and reports nothing. Go reads the names of every project workflow for a single file (duplicate-workflow-name.go line 76). go_differences.json records this as an actionlint-gap."
+			"note": "project fixture; discovery reads the name of every workflow file in .github/workflows into the workflow-name inventory, also when the check names one file."
 		},
 		{
 			"rule": "empty-job",
@@ -673,10 +691,12 @@
 			"rule": "errexit-status",
 			"message": "Bash errexit exits if the preceding command fails, so this status read cannot capture that failure. Use an explicit condition or an OR handler if the script must continue",
 			"source": "internal/checking/rules/suspicious/errexit-status.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"errexit-status/status-read-after-errexit-command"
+			],
 			"fixture": "tests/fixtures/go-codes/errexit-status/status-read-after-errexit-command.yml",
-			"note": "Nursery rule, enabled by the config; Rust reports only configuration/unknown-configured-rule. Rust computes the errexit startup setting (ShellStartup in actionlint-script-analysis/src/shell_startup.rs, built at shell_invocation.rs:386) and uses it only for ShellCheck; it needs a scan for $? reads after a simple command under errexit."
+			"note": ""
 		},
 		{
 			"rule": "event-payload",
@@ -1122,10 +1142,12 @@
 			"rule": "expression",
 			"message": " has an empty property name",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-empty-property-name.yml",
-			"note": "Reached through fields.go:538. Rust needs the evaluated fromJSON object keys of a whole-value env/mapping expression; expression_type.rs check_result_type checks only the value kind."
+			"note": "Rust reports the constant expression result at the same value: an env object with an empty key, against non-empty-string (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1151,19 +1173,23 @@
 			"rule": "expression",
 			"message": " must be an integer",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "deliberately-different",
+			"rust": [
+				"numeric-values/truncated"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/max-parallel-fraction.yml",
-			"note": "Reached through checkMaxParallel (fields.go:456). Rust numeric_values.rs reports max-parallel truncation for a literal only (line 95); it needs the constant value of a SingleExpression."
+			"note": "Go calls a fraction an error. The runner casts max-parallel to Int32 (WorkflowTemplateConverter.cs:908), so 1.5 runs as 1, and Rust warns about the truncation at the same value."
 		},
 		{
 			"rule": "expression",
 			"message": " must be greater than zero",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "deliberately-different",
+			"rust": [
+				"numeric-values/non-positive"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/max-parallel-zero.yml",
-			"note": "Reached through checkMaxParallel (fields.go:456). Rust numeric_values.rs job() checks max-parallel only as Templated::Literal (line 95); it needs the constant value of a SingleExpression."
+			"note": "Go calls 0 an error. The runner keeps max-parallel only above 0 (WorkflowTemplateConverter.cs:1026) and runs every combination at once, and Rust warns about that at the same value."
 		},
 		{
 			"rule": "expression",
@@ -1180,10 +1206,12 @@
 			"rule": "expression",
 			"message": " must contain at least one value",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-label/empty-runner-label-list"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-empty-label-list.yml",
-			"note": "Reached through fields.go:538. Rust runner_label.rs reports empty-runner-label-list for a literal sequence only (line 190); it needs the constant value of a whole runs-on expression."
+			"note": "Rust warns at the same value. GitHub loaded runs-on: [] and the job waited for a runner until it was cancelled (run https://github.com/kjanat/action-ref-lab/actions/runs/48074542907)."
 		},
 		{
 			"rule": "expression",
@@ -1197,10 +1225,12 @@
 			"rule": "expression",
 			"message": "\"queue: max\" cannot be combined with \"cancel-in-progress: true\" in \"concurrency\" section",
 			"source": "internal/checking/expressions/fields.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"concurrency-group/queue-maximum-with-cancel-in-progress-in-expression"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/queue-max-with-cancel-in-progress-expression.yml",
-			"note": "Rust concurrency_group.rs check_queue_with_cancel_in_progress (line 126) only matches Templated::Literal queue and cancel-in-progress; it needs the constant value of a SingleExpression cancel-in-progress or queue."
+			"note": "Rust reports it at the cancel-in-progress value; Go reports it at the queue value."
 		},
 		{
 			"rule": "expression",
@@ -1214,37 +1244,45 @@
 			"rule": "expression",
 			"message": "%s has unknown property %q",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-unknown-property.yml",
-			"note": "Reached through fields.go:538. Rust checks unknown object keys only for runs-on (expression_type.rs:254); defaults.run and other mapping expressions are UncheckedValue."
+			"note": "Rust reports the constant expression result at the same value: an unknown key of job-defaults-run (TemplateEvaluator.cs:223). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "%s has unsupported expression type %s",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-union-unsupported-type.yml",
-			"note": "Reached through fields.go:538. Rust fills environment with UncheckedValue in expression_occurrences.rs; needs a string-or-mapping shape check."
+			"note": "Rust reports the constant expression result at the same value: a sequence where job-environment is a string or a mapping (TemplateEvaluator.cs:103). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "%s must be %s but found %s",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-scalar-wrong-type.yml",
-			"note": "Reached through fields.go:538. Rust computes the value type and drops it: concurrency.group is UncheckedValue in expression_occurrences.rs; needs a string/bool/positive-integer shape check of whole-value expressions."
+			"note": "Rust reports the constant expression result at the same value: a sequence where concurrency.group is a string (TemplateEvaluator.cs:103). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "%s must be array but found %s",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-not-array.yml",
-			"note": "Reached through fields.go:538. Rust fills container ports with UncheckedValue in expression_occurrences.rs; needs an array filled-value definition."
+			"note": "Rust reports the constant expression result at the same value: a string where ports is sequence-of-non-empty-string (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1261,19 +1299,23 @@
 			"rule": "expression",
 			"message": "%s requires property %q",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-required-property.yml",
-			"note": "Reached through fields.go:538. Rust needs required-key checks on strict object results of concurrency, environment, snapshot and container expressions."
+			"note": "Rust reports the constant expression result at the same value: an object without group where concurrency-mapping requires it (TemplateEvaluator.cs:267). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "concurrency.queue max cannot be combined with cancel-in-progress true",
 			"source": "internal/model/workflows/schema/values.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"concurrency-group/queue-maximum-with-cancel-in-progress-in-expression"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/schema-queue-max-with-cancel-in-progress.yml",
-			"note": "Reached through fields.go:538. Rust concurrency_group.rs checks only literal queue and cancel-in-progress (line 126); it needs the constant object of a whole concurrency expression."
+			"note": "Rust reports it at the concurrency expression, as Go does."
 		},
 		{
 			"rule": "expression",
@@ -1311,28 +1353,34 @@
 			"rule": "expression",
 			"message": "matrix combination in %s at inserted array index %d must be an object but got %s",
 			"source": "internal/checking/expressions/matrix.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-include-element-not-object.yml",
-			"note": "Rust fills matrix include expressions with UncheckedValue (expression_occurrences.rs) and matrix.rs reads only literal combinations; it needs the constant value of an include/exclude expression checked per element."
+			"note": "Rust reports the constant expression result at the same value: a scalar where matrix-filter-item is a mapping (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "matrix combination in %s must be an object or an array of objects but got %s",
 			"source": "internal/checking/expressions/matrix.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-include-not-object.yml",
-			"note": "Rust computes the value type and drops it: matrix include expression is UncheckedValue in expression_occurrences.rs; needs an object-or-array-of-objects result check."
+			"note": "Rust reports the constant expression result at the same value: a value that is no array of objects (TemplateEvaluator.cs:360). The runner also rejects a single object, which Go accepts. The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
 			"message": "object and array values should not be evaluated in template with ${{ }} but evaluating the value of type %s",
 			"source": "internal/checking/expressions/fields.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/object-in-template.yml",
-			"note": "Rust object_rendered_as_text.rs (line 44) only checks ExpressionPlacement::PartOfInterpolatedText; a whole-value ${{ }} filling a string field (step env value) is UncheckedValue in expression_occurrences.rs, so Rust needs a string filled-value check for whole-value expressions."
+			"note": "Rust reports the constant expression result at the same value: a mapping where a step-env value is a string (TemplateEvaluator.cs:139). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1346,10 +1394,12 @@
 			"rule": "expression",
 			"message": "runs-on.labels must contain at least one value",
 			"source": "internal/checking/expressions/workflow.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"runner-label/empty-runner-label-list"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/runs-on-labels-empty-array.yml",
-			"note": "Rust runner_label.rs reports empty-runner-label-list only for a literal label sequence (line 190) and skips SingleExpression labels (line 205); it needs the constant value of the labels expression."
+			"note": "Rust warns at the same value when runs-on has no group. GitHub loaded runs-on: [] and the job waited for a runner until it was cancelled (run https://github.com/kjanat/action-ref-lab/actions/runs/48074542907)."
 		},
 		{
 			"rule": "expression",
@@ -1366,10 +1416,12 @@
 			"rule": "expression",
 			"message": "type of expression at %q must be array but found type %s",
 			"source": "internal/checking/expressions/fields.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-row-not-array.yml",
-			"note": "Rust computes the value type and drops it: expression_occurrences.rs fills a matrix row expression with UncheckedValue; expression_type.rs needs an array filled-value definition for matrix rows and exclude."
+			"note": "Rust reports the constant expression result at the same value: a string where a matrix axis is a sequence (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1386,10 +1438,12 @@
 			"rule": "expression",
 			"message": "type of expression at %q must be object but found type %s",
 			"source": "internal/checking/expressions/fields.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-type/result-type"
+			],
 			"fixture": "tests/fixtures/go-codes/expression/matrix-expression-not-object.yml",
-			"note": "Rust computes the value type (ExpressionAnalysis.value_type) and drops it: expression_occurrences.rs fills strategy.matrix with FilledValueDefinition::UncheckedValue, and expression_type.rs check_result_type has no object shape for it."
+			"note": "Rust reports the constant expression result at the same value: a string where matrix is a mapping (TemplateEvaluator.cs:360). The runner fails the step or job when it evaluates the value."
 		},
 		{
 			"rule": "expression",
@@ -1774,20 +1828,24 @@
 			"code": "unknown-config-variable",
 			"message": "no configuration variable is allowed since the variables list is empty in actionlint.yaml. you may forget adding the variable %q to the list",
 			"source": "internal/languages/expressions/typecheck/checker.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-reference/unknown-configuration-variable"
+			],
 			"fixture": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.yml",
-			"note": "Rust needs repository.variables decoded into a name set and a vars.<name> membership check; configuration_file.rs decode_repository marks variables unsupported and keeps nothing"
+			"note": "Rust reads the variables list of the configuration and names the empty list in the statement."
 		},
 		{
 			"rule": "expression-reference",
 			"code": "unknown-config-variable",
 			"message": "undefined configuration variable %q. defined configuration variables in actionlint.yaml are %s",
 			"source": "internal/languages/expressions/typecheck/checker.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-reference/unknown-configuration-variable"
+			],
 			"fixture": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.yml",
-			"note": "Rust needs repository.variables decoded into a name set and a vars.<name> membership check; configuration_file.rs decode_repository marks variables unsupported and keeps nothing"
+			"note": "Rust reads the variables list of the configuration and names the listed variables."
 		},
 		{
 			"rule": "expression-reference",
@@ -1878,20 +1936,24 @@
 			"code": "unknown-secret",
 			"message": "no secret is allowed since the secrets list is empty in actionlint.yaml. you may forget adding the secret %q to the list",
 			"source": "internal/languages/expressions/typecheck/checker.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-reference/unknown-secret"
+			],
 			"fixture": "tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.yml",
-			"note": "Rust needs repository.secrets decoded into a name set and a secrets.<name> membership check; configuration_file.rs decode_repository marks secrets unsupported and keeps nothing"
+			"note": "Rust reads the secrets list of the configuration and names the empty list in the statement."
 		},
 		{
 			"rule": "expression-reference",
 			"code": "unknown-secret",
 			"message": "undefined secret %q. defined secrets in actionlint.yaml are %s",
 			"source": "internal/languages/expressions/typecheck/checker.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"expression-reference/unknown-secret"
+			],
 			"fixture": "tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.yml",
-			"note": "Rust needs repository.secrets decoded into a name set and a secrets.<name> membership check; configuration_file.rs decode_repository marks secrets unsupported and keeps nothing"
+			"note": "Rust reads the secrets list of the configuration and names the listed secrets."
 		},
 		{
 			"rule": "expression-reference",
@@ -3084,20 +3146,24 @@
 			"code": "invalid-reference",
 			"message": "tag of Docker action should not be empty: %q",
 			"source": "internal/checking/rules/correctness/actioncheck/references.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"uses-reference/empty-docker-image-tag"
+			],
 			"fixture": "tests/fixtures/go-codes/invalid-action-reference/invalid-reference-docker-empty-tag.yml",
-			"note": "Rust needs an empty-tag check on docker:// uses; uses_references.rs classify stores UsesReference::ContainerImage with image \"alpine:\" and no rule reads the tag."
+			"note": "Rust warns at the same value. The run effect comes from Go until the probe 2026-12-09-docker-image-reference is measured."
 		},
 		{
 			"rule": "invalid-action-reference",
 			"code": "invalid-reference",
 			"message": "URI for Docker container %q is invalid: %s (tag=%s)",
 			"source": "internal/checking/rules/correctness/actioncheck/references.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"uses-reference/character-not-allowed-in-docker-image"
+			],
 			"fixture": "tests/fixtures/go-codes/invalid-action-reference/invalid-reference-docker-uri.yml",
-			"note": "Rust needs a container image reference check on docker:// uses; uses_references.rs classify keeps the image text unchecked (the runner accepts it at load time per WorkflowTemplateConverter.cs 1761-1782, and the pull fails when the step runs)."
+			"note": "Rust warns about any character outside letters, digits and ._-/:@ in the image. The run effect comes from Go until the probe 2026-12-09-docker-image-reference is measured."
 		},
 		{
 			"rule": "invalid-dockerfile",
@@ -3115,28 +3181,34 @@
 			"rule": "invalid-output-file",
 			"message": "a multiline record has an empty name or delimiter",
 			"source": "internal/model/scripts/output_file.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"invalid-output-file/delimited-record-without-name-or-delimiter"
+			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml",
-			"note": "Wrapped by invalid-output-file.go:62. Rust needs the GITHUB_OUTPUT record check."
+			"note": ""
 		},
 		{
 			"rule": "invalid-output-file",
 			"message": "line %q is neither NAME=value nor NAME<<delimiter",
 			"source": "internal/model/scripts/output_file.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"invalid-output-file/line-without-a-record-form"
+			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml",
-			"note": "Wrapped by \"GITHUB_OUTPUT contents are invalid: %s. Write named outputs using NAME=value or NAME<<delimiter\" (invalid-output-file.go:62). Rust has no rule; ScriptWrite in actionlint-script-analysis/src/script_facts.rs models file writes, but nothing implements ScriptFacts. Rust needs to resolve literal writes to GITHUB_OUTPUT and validate the record format."
+			"note": ""
 		},
 		{
 			"rule": "invalid-output-file",
 			"message": "multiline record %q has no matching delimiter %q",
 			"source": "internal/model/scripts/output_file.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"invalid-output-file/delimited-record-without-closing-delimiter"
+			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml",
-			"note": "Wrapped by invalid-output-file.go:62. Rust needs the GITHUB_OUTPUT record check."
+			"note": ""
 		},
 		{
 			"rule": "job-needs",
@@ -3181,19 +3253,23 @@
 			"rule": "job-timeout",
 			"message": "%q is %v in job %q, above the configured max-minutes of %v",
 			"source": "internal/checking/rules/conventions/job-timeout.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"job-timeout/timeout-above-configured-maximum"
+			],
 			"fixture": "tests/fixtures/go-codes/job-timeout/timeout-above-maximum.yml",
-			"note": "Rust job_timeout.rs only checks that timeout-minutes is present; it needs the max-minutes option and a code for a literal timeout above it. Rust reads lint.rules.conventions.job-timeout.options and ignores it (crates/actionlint-configuration/src/configuration_file.rs:963 RuleOptionsNotImplemented); crates/actionlint/src/configured_check.rs:481 turns that into an incompleteness reason, not a diagnostic, so the check prints a note, reports complete: false in JSON and exits 0 with no finding"
+			"note": ""
 		},
 		{
 			"rule": "job-timeout",
 			"message": "%q is %v in job %q, below the configured min-minutes of %v",
 			"source": "internal/checking/rules/conventions/job-timeout.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"job-timeout/timeout-below-configured-minimum"
+			],
 			"fixture": "tests/fixtures/go-codes/job-timeout/timeout-below-minimum.yml",
-			"note": "Rust job_timeout.rs only checks that timeout-minutes is present; it needs the min-minutes option and a code for a literal timeout below it. Rust reads lint.rules.conventions.job-timeout.options and ignores it (crates/actionlint-configuration/src/configuration_file.rs:963 RuleOptionsNotImplemented); crates/actionlint/src/configured_check.rs:481 turns that into an incompleteness reason, not a diagnostic, so the check prints a note, reports complete: false in JSON and exits 0 with no finding"
+			"note": ""
 		},
 		{
 			"rule": "job-timeout",
@@ -3451,19 +3527,23 @@
 			"code": "mixed-type-comparisons",
 			"message": "condition compares a string to a number or boolean using Actions numeric coercion; compare strings explicitly or parse and validate the value with fromJSON()",
 			"source": "internal/checking/rules/suspicious/condition-values-check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"mixed-type-comparisons/string-compared-with-number-or-boolean"
+			],
 			"fixture": "tests/fixtures/go-codes/mixed-type-comparisons/mixed-type-comparisons.yml",
-			"note": "Rust has no mixed-type-comparisons rule and rejects the setting with configuration/unknown-configured-rule; a rule on if expressions needs the string type of a static reference compared with a number or boolean literal, which Rust's type inference holds and drops"
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "mixed-type-matrix-filters",
 			"message": "matrix filter for %q compares different or unknown scalar types using Actions loose equality; validate axis types before filtering",
 			"source": "internal/checking/rules/correctness/matrixcheck/check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"mixed-type-matrix-filters/matrix-filter-compares-different-types"
+			],
 			"fixture": "tests/fixtures/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.yml",
-			"note": "Go emits it through the matrix rule's appendFinding without a code (matrixcheck/check.go:21); Rust rejects the setting with configuration/unknown-configured-rule; Rust computes both scalar kinds in matrix.rs leaf_equals and compares them with loose equality, then drops the type mismatch"
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "numeric-values",
@@ -3606,27 +3686,33 @@
 			"code": "pin-available",
 			"message": "%s resolves to commit %s (observed %s)",
 			"source": "internal/checking/rules/security/resolved-reference.go",
-			"classification": "missing",
-			"rust": [],
-			"note": "Needs a resolver provider result. Rust resolves refs to commits (actionlint-host-interfaces/src/github_raw_files.rs resolve_revision) and drops the commit without a pin finding."
+			"classification": "covered-without-fixture",
+			"rust": [
+				"unpinned-reference/action-not-pinned-to-commit",
+				"unpinned-reference/reusable-workflow-not-pinned-to-commit"
+			],
+			"note": "Needs a resolver result. When the resolver recorded the commit of a ref, the help names it and a fix replaces the ref with the commit. Rust records no repository ID, so the message carries only the commit."
 		},
 		{
 			"rule": "remote-resolution",
 			"code": "pin-available",
 			"message": "%s resolves to commit %s (repository ID %d, observed %s)",
 			"source": "internal/checking/rules/security/resolved-reference.go",
-			"classification": "missing",
-			"rust": [],
-			"note": "Variant with a known repository ID; needs a resolver provider result."
+			"classification": "covered-without-fixture",
+			"rust": [
+				"unpinned-reference/action-not-pinned-to-commit",
+				"unpinned-reference/reusable-workflow-not-pinned-to-commit"
+			],
+			"note": "Needs a resolver result. When the resolver recorded the commit of a ref, the help names it and a fix replaces the ref with the commit. Rust records no repository ID, so the message carries only the commit."
 		},
 		{
 			"rule": "remote-resolution",
 			"code": "pin-withheld",
 			"message": ". The fetched metadata was rejected.",
 			"source": "internal/checking/rules/security/resolved-reference.go",
-			"classification": "missing",
+			"classification": "deliberately-different",
 			"rust": [],
-			"note": "Suffix when the resolved metadata was rejected; needs a resolver provider result."
+			"note": "Rust has no state for rejected metadata: it analyses a remote manifest at the resolved commit and reports its problems as remote findings."
 		},
 		{
 			"rule": "required-input",
@@ -3963,10 +4049,12 @@
 			"code": "step-local-env-reference",
 			"message": "%q is declared only at line %d, in the env of an earlier step. The runner scopes a step's env to that step. %s is empty here unless an earlier step writes %s to GITHUB_ENV",
 			"source": "internal/checking/rules/suspicious/step-local-env-reference.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"step-local-env-reference/env-declared-only-by-an-earlier-step"
+			],
 			"fixture": "tests/fixtures/go-codes/step-local-env-reference/step-local-env-reference.yml",
-			"note": "recommended in Go; Rust needs an Expression rule that resolves env.<name> against the env of earlier steps in the job (through preceding()) when no job, workflow or own-step env declares it and no earlier step writes GITHUB_ENV"
+			"note": "On by default, as the Go rule is recommended."
 		},
 		{
 			"rule": "step-name-truncated-in-job-log",
@@ -3984,20 +4072,24 @@
 			"code": "string-conditions",
 			"message": "bare string condition is truthy for every non-empty value, including 'false' and '0'; compare the string explicitly or use fromJSON() to parse a boolean value",
 			"source": "internal/checking/rules/suspicious/condition-values-check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"string-conditions/bare-string-condition"
+			],
 			"fixture": "tests/fixtures/go-codes/string-conditions/string-conditions-in-action-manifest/action.yml",
-			"note": "Rust has no string-conditions rule (configuration/unknown-configured-rule for the config). Step if only (expression-semantics.go:49-50); wrapper check.go:333."
+			"note": "Off by default; the Go fixture configuration enables it."
 		},
 		{
 			"rule": "string-conditions",
 			"code": "string-conditions",
 			"message": "bare string condition is truthy for every non-empty value, including 'false' and '0'; compare the string explicitly or use fromJSON() to parse a boolean value",
 			"source": "internal/checking/rules/suspicious/condition-values-check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"string-conditions/bare-string-condition"
+			],
 			"fixture": "tests/fixtures/go-codes/string-conditions/string-conditions.yml",
-			"note": "Rust has no string-conditions rule and rejects the setting with configuration/unknown-configured-rule; a rule needs the root type of an if expression that is a static context reference, which Rust's type inference holds and drops"
+			"note": "Off by default; the Go fixture configuration enables it. Rust checks only an if that is one whole expression or an implicit expression; Go also checks each ${{ }} inside an if with text around it."
 		},
 		{
 			"rule": "swapped-startswith-endswith-arguments",
@@ -4228,10 +4320,12 @@
 			"code_dropped_from_output": "duplicate-key",
 			"message": "key %q is duplicated in %s. previously defined at %s. note that this key is case insensitive",
 			"source": "internal/model/workflows/parser/parse.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"syntax-check/inserted-key-repeats-a-key"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/duplicate-key-inserted-key.yml",
-			"note": "GitHub rejected an inserted key that repeats a literal key at load (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-insert-repeating-a-literal-key.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-insert-repeating-a-literal-key.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311696500). Rust keeps ${{ insert }} entries as TemplatedMappingEntry::Inserted (crates/actionlint-workflow-lowering/src/mapping_reading.rs:334) and never compares inserted keys with literal keys."
+			"note": "GitHub rejected an inserted key that repeats a literal key (run https://github.com/kjanat/action-ref-lab/actions/runs/48311696500). Rust reports the key of the inserted literal mapping that repeats a key of the enclosing mapping. In this workflow env it also reports the mapping under ${{ insert }} as inserted-collection-not-expected."
 		},
 		{
 			"rule": "syntax-check",
@@ -4304,10 +4398,12 @@
 			"code_dropped_from_output": "empty-value",
 			"message": "string should not be empty",
 			"source": "internal/model/workflows/parser/parse.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"inserted-mapping/empty-key-in-inserted-mapping"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/empty-value-empty-inserted-key.yml",
-			"note": "GitHub loads the file and fails the job in Set up job with \"The template is not valid. ... Unexpected value ''\" (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-insert-with-empty-key.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-insert-with-empty-key.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311699329). Go also reports expression \"env has an empty property name\" on the same value, so the fixture carries both findings. Rust does not evaluate the literal fromJSON() of an ${{ insert }} value; it needs inserted-mapping key resolution."
+			"note": "GitHub loaded the file and failed the job in Set up job with \"Unexpected value ''\" (run https://github.com/kjanat/action-ref-lab/actions/runs/48311699329). Rust reports the empty key once; Go also reports expression \"env has an empty property name\" on the same value."
 		},
 		{
 			"rule": "syntax-check",
@@ -4532,20 +4628,24 @@
 			"code_dropped_from_output": "invalid-value",
 			"message": "invalid integer value: %q",
 			"source": "internal/model/workflows/parser/parse.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"numeric-values/max-parallel-out-of-range"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-integer-out-of-range-float.yml",
-			"note": "GitHub rejected max-parallel: .inf at load (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-max-parallel-infinity.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-max-parallel-infinity.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311694364). Rust computes the f64 in Lowerer::number (crates/actionlint-workflow-lowering/src/lowerer.rs:162) and drops it: it needs a finite 32-bit integer check on max-parallel. GitHub also rejected max-parallel: 4294967296 (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-max-parallel-above-32-bits.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-max-parallel-above-32-bits.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311689649), which neither Go nor Rust reports."
+			"note": "GitHub rejected max-parallel: .inf at load (run https://github.com/kjanat/action-ref-lab/actions/runs/48311694364)."
 		},
 		{
 			"rule": "syntax-check",
 			"code_dropped_from_output": "invalid-value",
 			"message": "invalid integer value: %q: %s",
 			"source": "internal/model/workflows/parser/parse.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"numeric-values/max-parallel-out-of-range"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/invalid-value-integer-overflow.yml",
-			"note": "GitHub rejected max-parallel: 0x1FFFFFFFF at load (probe https://github.com/kjanat/action-ref-lab/blob/710867e949c53a4be9422d90a302bf08f3f1f057/.github/workflows/probe-max-parallel-hexadecimal-above-32-bits.yml (crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-max-parallel-hexadecimal-above-32-bits.yml), run https://github.com/kjanat/action-ref-lab/actions/runs/48311692154). Rust computes the value in Lowerer::number (crates/actionlint-workflow-lowering/src/lowerer.rs:162) and drops it: it needs a 32-bit range check on max-parallel."
+			"note": "GitHub rejected max-parallel: 0x1FFFFFFFF at load (run https://github.com/kjanat/action-ref-lab/actions/runs/48311692154) and max-parallel: 4294967296 (run https://github.com/kjanat/action-ref-lab/actions/runs/48311689649). Rust reports both under numeric-values; Go reports only the first."
 		},
 		{
 			"rule": "syntax-check",
@@ -4675,20 +4775,24 @@
 			"code": "missing-field",
 			"message": "\"post\" is required when \"post-if\" is specified in \"runs\" section in %q action. the action is defined at %q",
 			"source": "internal/checking/rules/correctness/actioncheck/check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "deliberately-different",
+			"rust": [
+				"action-lifecycle-condition/post-if-without-post"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-field-post/.github/workflows/test.yml",
-			"note": "Project fixture with greet/index.js present. Rust computes post_condition in actionlint-workflow-lowering/src/action_manifest.rs (line 262) and drops it when runs.post is absent."
+			"note": "Go calls post-if without post an error. The runner reads post-if (ActionManifestManager.cs:418-419) and adds a post step only for an action with a post script (ActionRunner.cs:113), so the step runs and the condition does nothing. Rust warns at the condition in the action manifest."
 		},
 		{
 			"rule": "syntax-check",
 			"code": "missing-field",
 			"message": "\"pre\" is required when \"pre-if\" is specified in \"runs\" section in %q action. the action is defined at %q",
 			"source": "internal/checking/rules/correctness/actioncheck/check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "deliberately-different",
+			"rust": [
+				"action-lifecycle-condition/pre-if-without-pre"
+			],
 			"fixture": "tests/fixtures/go-codes/syntax-check/missing-field-pre/.github/workflows/test.yml",
-			"note": "Project fixture with greet/index.js present. Rust computes pre_condition in actionlint-workflow-lowering/src/action_manifest.rs (line 260) and drops it when runs.pre is absent; it needs a check for pre-if without pre."
+			"note": "Go calls pre-if without pre an error. The runner reads pre-if (ActionManifestManager.cs:427-428) and runs a pre step only for an action with a pre script (ActionManager.cs:378), so the step runs and the condition does nothing. Rust warns at the condition in the action manifest."
 		},
 		{
 			"rule": "syntax-check",
@@ -5654,10 +5758,12 @@
 			"rule": "workflow-call",
 			"message": "nested job %q of %q requests cache-mode %q but the calling job allows %q",
 			"source": "internal/checking/cachepolicy/ceiling.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"workflow-call/called-workflow-requests-more-cache-access"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-call/nested-job-requests-more-cache-access/.github/workflows/caller.yml",
-			"note": "Project fixture. Rust lowers cache_mode on the callee's jobs (actionlint-workflow-model/src/jobs.rs:29), but check_permissions in workflow_call.rs compares only permissions; Rust needs the same ceiling check for cache-mode through nested local calls."
+			"note": "The run effect comes from Go until the probe 2026-12-09-cache-mode-operations is measured."
 		},
 		{
 			"rule": "workflow-call",
@@ -5716,46 +5822,56 @@
 			"code": "reusable-workflow",
 			"message": "cannot call reusable workflow %q at \"uses\" key",
 			"source": "internal/checking/rules/correctness/actioncheck/check.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"uses-reference/step-uses-names-a-workflow-file"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-call/reusable-workflow/action.yml",
-			"note": "Rust needs a check that a composite step uses names a .yml or .yaml file; uses_references.rs classify_repository lowers it as a repository action with a subpath and reports nothing."
+			"note": "Rust reports a step of a composite action or a workflow that names a workflow file. The runner fails the step: it finds no action.yml (ActionManager.cs:1544)."
 		},
 		{
 			"rule": "workflow-command-syntax",
 			"message": "The runner does not recognize workflow command %q and prints it as text.",
 			"source": "internal/model/commands/workflow.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"workflow-command-syntax/unknown-workflow-command"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/unknown-workflow-command.yml",
-			"note": "Nursery rule, enabled by the config. Rust reports only configuration/unknown-configured-rule for the config. Rust needs the literal stdout paths of a script (ScriptWriteTarget::StandardOutput in script_facts.rs has no producer) and the runner's command-name check."
+			"note": ""
 		},
 		{
 			"rule": "workflow-command-syntax",
 			"message": "Workflow command %q has no closing :: separator, so the runner prints it as text.",
 			"source": "internal/model/commands/workflow.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"workflow-command-syntax/workflow-command-without-closing-separator"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml",
-			"note": "Nursery rule, enabled by the config. Rust reports only configuration/unknown-configured-rule for the config."
+			"note": ""
 		},
 		{
 			"rule": "workflow-run-names",
 			"message": "workflow_run references workflow pattern %q, but no workflow name matches it in this repository",
 			"source": "internal/checking/rules/correctness/workflow-run-names.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"workflow-run-names/workflow-pattern-matches-no-workflow"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-run-names/unknown-workflow-pattern/.github/workflows/consumer.yml",
-			"note": "project fixture; build.yml names the only other workflow \"Build\". Rust needs a rule that matches workflow_run workflows patterns against the literal names of the other WorkflowInWorkflowsDirectory documents; crates/actionlint-builtin-rules/src/duplicate_workflow_name.rs already reads those names"
+			"note": "project fixture; build.yml names the only other workflow \"Build\"."
 		},
 		{
 			"rule": "workflow-run-names",
 			"message": "workflow_run workflow-name filters exclude every matching workflow in this repository",
 			"source": "internal/checking/rules/correctness/workflow-run-names.go",
-			"classification": "missing",
-			"rust": [],
+			"classification": "covered",
+			"rust": [
+				"workflow-run-names/workflow-patterns-exclude-every-workflow"
+			],
 			"fixture": "tests/fixtures/go-codes/workflow-run-names/filters-exclude-every-workflow/.github/workflows/consumer.yml",
-			"note": "project fixture; workflows ['B*', '!Build'] and the only matching workflow is build.yml \"Build\". Rust needs the same name inventory plus negated-pattern evaluation (actionlint-glob-matching) to find filters that exclude every existing workflow"
+			"note": "project fixture; the patterns ['B*', '!Build'] include and then exclude build.yml \"Build\"."
 		}
 	]
 }

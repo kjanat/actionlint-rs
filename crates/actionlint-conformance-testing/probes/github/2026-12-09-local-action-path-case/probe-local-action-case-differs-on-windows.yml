@@ -1,0 +1,12 @@
+name: probe local action case differs on windows
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./Probe-Case-Action

@@ -1,8 +1,10 @@
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
-use actionlint_diagnostic::{Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId};
+use actionlint_diagnostic::{
+    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, SkippedRuleNote,
+};
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
-    ReferenceUnavailability, UnavailableReference, UsesResolution,
+    ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
     Condition, Expression, RuleDefect, RuleSet, SkippedRuleAnalysis, Subject,
@@ -40,42 +42,44 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
         .map(|diagnostic| with_calls_into_dependency(&facts, diagnostic))
         .collect();
     sort_diagnostics(&mut diagnostics);
-    let mut unavailability_reasons: Vec<String> = Vec::new();
-    for reason in project
+    let unavailability_notes = project
         .unavailable_references()
         .iter()
-        .map(unavailability_reason)
+        .map(|unavailable| {
+            located_reason(
+                project,
+                unavailability_reason(unavailable),
+                unavailable.site,
+            )
+        })
         .chain(unparsed_dependency_reasons(project))
         .chain(
             project
                 .cached_answers_after_refetch_failure()
                 .map(|cached_answer| {
-                    format!(
-                        "\"{}\" was refetched online and failed ({}), so the check read the cached answer",
-                        cached_answer.remote, cached_answer.refetch_failure
+                    located_reason(
+                        project,
+                        format!(
+                            "\"{}\" was refetched online and failed ({}), so the check read the cached answer",
+                            cached_answer.remote, cached_answer.refetch_failure
+                        ),
+                        cached_answer.site,
                     )
                 }),
-        )
-        .chain(skipped_analysis_reasons(project, &run.skipped_analyses))
-    {
-        if !unavailability_reasons.contains(&reason) {
-            unavailability_reasons.push(reason);
-        }
-    }
+        );
     let completeness = project
         .documents()
         .iter()
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
         .map(|document| document.problems().completeness.clone())
-        .chain(
-            unavailability_reasons
-                .into_iter()
-                .map(Completeness::incomplete),
-        )
+        .chain(unavailability_notes)
         .fold(Completeness::complete(), Completeness::combined_with);
     let completeness = incomplete_rule_analyses
         .into_iter()
         .fold(completeness, Completeness::with_incomplete_rule_analysis);
+    let completeness = skipped_analysis_reasons(project, &run.skipped_analyses)
+        .into_iter()
+        .fold(completeness, Completeness::with_skipped_rule_note);
     Ok(AnalysisReport {
         diagnostics,
         completeness,
@@ -156,7 +160,20 @@ fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic)
         .fold(diagnostic, Diagnostic::with_reported_through)
 }
 
-fn unparsed_dependency_reasons(project: &Project) -> Vec<String> {
+fn located_reason(project: &Project, reason: String, site: UsesSiteId) -> Completeness {
+    match project.uses_site(site) {
+        Some(site) => Completeness::incomplete_at(
+            reason,
+            Location {
+                source: site.location.document.source(),
+                span: site.location.span,
+            },
+        ),
+        None => Completeness::incomplete(reason),
+    }
+}
+
+fn unparsed_dependency_reasons(project: &Project) -> Vec<Completeness> {
     let unparsed: Vec<DocumentId> = project
         .documents()
         .iter()
@@ -191,15 +208,24 @@ fn unparsed_dependency_reasons(project: &Project) -> Vec<String> {
             callee.is_some_and(|callee| unparsed.contains(&callee))
         })
         .map(|site| {
-            format!(
-                "\"{}\" names a file that fails to parse, and its contract is unknown",
-                site.specification.text.value
+            Completeness::incomplete_at(
+                format!(
+                    "\"{}\" names a file that fails to parse, and its contract is unknown",
+                    site.specification.text.value
+                ),
+                Location {
+                    source: site.location.document.source(),
+                    span: site.location.span,
+                },
             )
         })
         .collect()
 }
 
-fn skipped_analysis_reasons(project: &Project, skipped: &[SkippedRuleAnalysis]) -> Vec<String> {
+fn skipped_analysis_reasons(
+    project: &Project,
+    skipped: &[SkippedRuleAnalysis],
+) -> Vec<SkippedRuleNote> {
     skipped
         .iter()
         .filter_map(|skipped| {
@@ -208,11 +234,11 @@ fn skipped_analysis_reasons(project: &Project, skipped: &[SkippedRuleAnalysis]) 
                 .iter()
                 .find(|document| document.source().id() == skipped.location.source)?;
             match document.origin() {
-                DocumentOrigin::ProjectFile => Some(format!(
-                    "{} in {}",
-                    skipped.explanation,
-                    document.source().name()
-                )),
+                DocumentOrigin::ProjectFile => Some(SkippedRuleNote {
+                    rule: skipped.rule.clone(),
+                    reason: format!("{} in {}", skipped.explanation, document.source().name()),
+                    location: skipped.location,
+                }),
                 DocumentOrigin::RemoteRepositoryFile => None,
             }
         })
@@ -234,6 +260,14 @@ fn unavailability_reason(unavailable: &UnavailableReference) -> String {
         ReferenceUnavailability::RetrievalFailed { detail } => {
             format!("\"{reference}\" could not be retrieved, so its contract is unknown: {detail}")
         }
+        ReferenceUnavailability::LocalFileUnreadable { detail } => {
+            format!("\"{reference}\" could not be read, so its contract is unknown: {detail}")
+        }
+        ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+            directory_in_repository,
+        } => format!(
+            "\"{reference}\" names a directory that this repository spells \"{directory_in_repository}\", so its contract is unknown"
+        ),
         ReferenceUnavailability::HostNotSupported => format!(
             "\"{reference}\" names a host other than github.com, so its contract is unknown"
         ),

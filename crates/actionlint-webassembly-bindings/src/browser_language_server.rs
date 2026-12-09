@@ -1,0 +1,735 @@
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use actionlint::builtin_rules::ExecutableBit;
+use actionlint::rule_api::Rule;
+use actionlint::{
+    CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, RepositoryFileScope,
+};
+use actionlint_host_interfaces::{
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+};
+use actionlint_language_server::{
+    self as language_server, AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage,
+    JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, LanguageServerSession,
+    LanguageServerSessionError, RequestId, ResponseOutcome, analyze_snapshot,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::lint_result::{
+    RemoteRequest, RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile,
+};
+use crate::project_file_linting::{RemoteDataRetrievedByTheCaller, RetrievedRemoteDataByRequest};
+
+pub const RETRIEVE_REMOTE_DATA_METHOD: &str = "actionlint/retrieveRemoteData";
+const RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX: &str = "actionlint/retrieveRemoteData/";
+const NOT_RETRIEVED_BY_THE_CLIENT: &str = "the client has not retrieved it";
+const IN_MEMORY_CACHE_DIRECTORY: &str = "/in-memory-cache";
+const LOG_MESSAGE_METHOD: &str = "window/logMessage";
+const ERROR_MESSAGE_TYPE: i32 = 1;
+
+#[derive(Debug)]
+pub enum BrowserLanguageServerError {
+    Session(LanguageServerSessionError),
+    MessageSerialization(serde_json::Error),
+}
+
+impl fmt::Display for BrowserLanguageServerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Session(error) => error.fmt(formatter),
+            Self::MessageSerialization(error) => {
+                write!(formatter, "a message could not be serialized: {error}")
+            }
+        }
+    }
+}
+
+impl Error for BrowserLanguageServerError {}
+
+impl From<LanguageServerSessionError> for BrowserLanguageServerError {
+    fn from(error: LanguageServerSessionError) -> Self {
+        Self::Session(error)
+    }
+}
+
+#[derive(Serialize)]
+struct RetrieveRemoteDataParams<'requests> {
+    requests: &'requests [RemoteRequest],
+}
+
+#[derive(Deserialize)]
+struct RetrievedRemoteDataResult {
+    retrieved: Vec<RetrievedRemoteData>,
+}
+
+#[derive(Serialize)]
+struct LogMessageParams {
+    #[serde(rename = "type")]
+    kind: i32,
+    message: String,
+}
+
+struct NoGitRepository;
+
+impl GitRepository for NoGitRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+    }
+}
+
+fn notes_of_the_browser() -> Vec<AnalysisNote> {
+    vec![AnalysisNote::RuleLimitedHere {
+        rule: ExecutableBit::METADATA.id.to_owned(),
+        reason: language_server::RuleUnavailabilityReason::NeedsGitFileModes,
+    }]
+}
+
+struct EmptyWorkspaceFolders<'roots> {
+    roots: &'roots [PathBuf],
+}
+
+impl EmptyWorkspaceFolders<'_> {
+    fn is_root(&self, path: &Path) -> bool {
+        self.roots.iter().any(|root| root == path)
+    }
+}
+
+impl FileSystem for EmptyWorkspaceFolders<'_> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+        Ok(self
+            .is_root(path)
+            .then_some(EntryKindAfterFollowingLinks::Directory))
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        if self.is_root(path) {
+            Ok(Vec::new())
+        } else {
+            Err(FileSystemError::new(
+                path,
+                FileSystemFailure::Io(io::ErrorKind::NotFound),
+            ))
+        }
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        let kind = if self.is_root(path) {
+            io::ErrorKind::IsADirectory
+        } else {
+            io::ErrorKind::NotFound
+        };
+        Err(FileSystemError::new(path, FileSystemFailure::Io(kind)))
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        Ok(path.to_path_buf())
+    }
+}
+
+fn retrieval_failed(data: &RetrievedRemoteData) -> bool {
+    matches!(
+        data,
+        RetrievedRemoteData::CommitOfRevision {
+            retrieved: RetrievedCommitOfRevision::RetrievalFailed { .. },
+            ..
+        } | RetrievedRemoteData::TextOfFile {
+            retrieved: RetrievedTextOfFile::RetrievalFailed { .. },
+            ..
+        }
+    )
+}
+
+fn is_retrieval_request_id(id: &RequestId) -> bool {
+    matches!(id, RequestId::Text(text) if text.starts_with(RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX))
+}
+
+fn log_message(message: String) -> Result<JsonRpcMessage, BrowserLanguageServerError> {
+    Ok(JsonRpcMessage::Notification(JsonRpcNotification {
+        method: LOG_MESSAGE_METHOD.to_owned(),
+        params: serde_json::to_value(LogMessageParams {
+            kind: ERROR_MESSAGE_TYPE,
+            message,
+        })
+        .map_err(BrowserLanguageServerError::MessageSerialization)?,
+    }))
+}
+
+pub struct BrowserLanguageServer {
+    session: LanguageServerSession,
+    notes_of_the_host: Vec<AnalysisNote>,
+    scheduled_analysis: Option<AnalysisSnapshot>,
+    retrieved: Rc<RetrievedRemoteDataByRequest>,
+    asked: BTreeSet<RemoteRequest>,
+    sent_retrieval_requests: u64,
+    outgoing_messages: Vec<JsonRpcMessage>,
+}
+
+impl BrowserLanguageServer {
+    pub fn new() -> Result<Self, BrowserLanguageServerError> {
+        Ok(Self {
+            session: LanguageServerSession::new(None)?,
+            notes_of_the_host: notes_of_the_browser(),
+            scheduled_analysis: None,
+            retrieved: Rc::default(),
+            asked: BTreeSet::new(),
+            sent_retrieval_requests: 0,
+            outgoing_messages: Vec::new(),
+        })
+    }
+
+    pub fn has_scheduled_analysis(&self) -> bool {
+        self.scheduled_analysis.is_some()
+    }
+
+    pub fn handle_message(
+        &mut self,
+        text: &str,
+    ) -> Result<Vec<String>, BrowserLanguageServerError> {
+        match JsonRpcMessage::from_json_text(text) {
+            Err(error) => {
+                let logged = log_message(format!("a message is not JSON-RPC: {error}"))?;
+                self.outgoing_messages.push(logged);
+            }
+            Ok(JsonRpcMessage::Response(response)) if is_retrieval_request_id(&response.id) => {
+                self.remote_data_retrieved(response)?;
+            }
+            Ok(message) => {
+                if let ClientMessageOutcome::Exit(_) =
+                    self.session.handle_client_message(message)?
+                {
+                    self.scheduled_analysis = None;
+                }
+                if let Some(newest) = self.session.take_analyses_to_start().pop() {
+                    Rc::make_mut(&mut self.retrieved).retain(|_, data| !retrieval_failed(data));
+                    self.asked.clear();
+                    self.scheduled_analysis = Some(newest);
+                }
+            }
+        }
+        self.outgoing_texts()
+    }
+
+    pub fn run_scheduled_analysis(&mut self) -> Result<Vec<String>, BrowserLanguageServerError> {
+        let Some(snapshot) = self.scheduled_analysis.take() else {
+            return Ok(Vec::new());
+        };
+        let unanswered = Rc::new(RefCell::new(BTreeSet::new()));
+        let remote_files = |_policy: RemoteFileCachePolicy,
+                            _cache_directory: &Path|
+         -> Box<dyn RemoteRepositoryFiles> {
+            Box::new(RemoteDataRetrievedByTheCaller::new(
+                Rc::clone(&self.retrieved),
+                Rc::clone(&unanswered),
+                NOT_RETRIEVED_BY_THE_CLIENT,
+            ))
+        };
+        let file_system = EmptyWorkspaceFolders {
+            roots: self.session.workspace_roots(),
+        };
+        let environment = CheckEnvironment {
+            file_system: &file_system,
+            git: &NoGitRepository,
+            platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
+            remote_files: &remote_files,
+            plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
+            repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
+        };
+        let completed = analyze_snapshot(
+            &environment,
+            &CommandLineSettings::default(),
+            &snapshot,
+            &self.notes_of_the_host,
+        );
+        self.session.complete_analysis(completed)?;
+        let requests: Vec<RemoteRequest> = unanswered
+            .take()
+            .into_iter()
+            .filter(|request| !self.asked.contains(request))
+            .collect();
+        if !requests.is_empty() {
+            self.sent_retrieval_requests += 1;
+            let params = serde_json::to_value(RetrieveRemoteDataParams {
+                requests: &requests,
+            })
+            .map_err(BrowserLanguageServerError::MessageSerialization)?;
+            self.asked.extend(requests);
+            self.outgoing_messages
+                .push(JsonRpcMessage::Request(JsonRpcRequest {
+                    id: RequestId::Text(format!(
+                        "{RETRIEVE_REMOTE_DATA_REQUEST_ID_PREFIX}{}",
+                        self.sent_retrieval_requests
+                    )),
+                    method: RETRIEVE_REMOTE_DATA_METHOD.to_owned(),
+                    params,
+                }));
+        }
+        self.outgoing_texts()
+    }
+
+    fn remote_data_retrieved(
+        &mut self,
+        response: JsonRpcResponse,
+    ) -> Result<(), BrowserLanguageServerError> {
+        let retrieved = match response.outcome {
+            ResponseOutcome::Result(result) => {
+                serde_json::from_value::<RetrievedRemoteDataResult>(result)
+                    .map_err(|error| format!("the retrieved remote data is invalid: {error}"))
+            }
+            ResponseOutcome::Error(error) => Err(format!(
+                "the client did not retrieve the remote data: {}",
+                error.message
+            )),
+        };
+        match retrieved {
+            Ok(retrieved) => {
+                Rc::make_mut(&mut self.retrieved).extend(
+                    retrieved
+                        .retrieved
+                        .into_iter()
+                        .map(|data| (data.request(), data)),
+                );
+                self.session.schedule_recheck_of_unchanged_documents();
+                if let Some(newest) = self.session.take_analyses_to_start().pop() {
+                    self.scheduled_analysis = Some(newest);
+                }
+            }
+            Err(message) => {
+                let logged = log_message(message)?;
+                self.outgoing_messages.push(logged);
+            }
+        }
+        Ok(())
+    }
+
+    fn outgoing_texts(&mut self) -> Result<Vec<String>, BrowserLanguageServerError> {
+        self.session
+            .take_outgoing_messages()
+            .into_iter()
+            .chain(std::mem::take(&mut self.outgoing_messages))
+            .map(|message| {
+                message
+                    .to_json_text()
+                    .map_err(BrowserLanguageServerError::MessageSerialization)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use indoc::indoc;
+    use serde_json::{Value, json};
+
+    const WORKFLOW_WITHOUT_JOBS: &str = indoc! {r#"
+        on: push
+        jobs: {}
+    "#};
+
+    const WORKFLOW_URI: &str = "file:///workspace/.github/workflows/ci.yml";
+    const SETUP_NODE_COMMIT: &str = "49933ea5288caeca8642d1e84afbd3f7d6820020";
+    const WORKFLOW_THAT_CALLS_SETUP_NODE: &str =
+        include_str!("../../../tests/fixtures/browser-remote-action/ci.yml");
+    const SETUP_NODE_MANIFEST: &str =
+        include_str!("../../../tests/fixtures/browser-remote-action/setup-node-action.yml");
+
+    fn handled(server: &mut BrowserLanguageServer, message: &Value) -> Vec<Value> {
+        parsed(server.handle_message(&message.to_string()).unwrap())
+    }
+
+    fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
+        parsed(server.run_scheduled_analysis().unwrap())
+    }
+
+    fn parsed(texts: Vec<String>) -> Vec<Value> {
+        texts
+            .iter()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect()
+    }
+
+    fn methods(messages: &[Value]) -> Vec<&str> {
+        messages
+            .iter()
+            .map(|message| message["method"].as_str().unwrap_or("response"))
+            .collect()
+    }
+
+    fn server_with_the_workflow_open() -> BrowserLanguageServer {
+        let mut server = BrowserLanguageServer::new().unwrap();
+        let initialized = handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "processId": null,
+                    "workspaceFolders": [{ "uri": "file:///workspace", "name": "workspace" }],
+                    "capabilities": { "experimental": { "actionlint/analysisNotes": true } }
+                }
+            }),
+        );
+        assert_eq!(initialized[0]["id"], 1);
+        assert!(!server.has_scheduled_analysis());
+        handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": WORKFLOW_URI,
+                    "languageId": "yaml",
+                    "version": 1,
+                    "text": WORKFLOW_THAT_CALLS_SETUP_NODE
+                } }
+            }),
+        );
+        assert!(server.has_scheduled_analysis());
+        server
+    }
+
+    fn commit_of_setup_node() -> Value {
+        json!({ "kind": "commit-of-revision", "owner": "actions", "repository": "setup-node", "gitRef": "v4" })
+    }
+
+    fn manifest_of_setup_node() -> Value {
+        json!({
+            "kind": "text-of-file",
+            "owner": "actions",
+            "repository": "setup-node",
+            "commit": SETUP_NODE_COMMIT,
+            "path": "action.yml"
+        })
+    }
+
+    fn answer(request: &Value, retrieved: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "retrieved": [retrieved] } })
+    }
+
+    fn with_retrieved(request: Value, retrieved: Value) -> Value {
+        let mut data = request;
+        data["retrieved"] = retrieved;
+        data
+    }
+
+    const EXECUTABLE_BIT_NOTE: &str = "executable-bit";
+
+    #[test]
+    fn the_server_asks_the_client_for_remote_data_and_checks_again_with_each_answer() {
+        let mut server = server_with_the_workflow_open();
+        let first = analyzed(&mut server);
+        assert_eq!(
+            methods(&first),
+            ["actionlint/analysisNotes", RETRIEVE_REMOTE_DATA_METHOD]
+        );
+        assert_eq!(
+            first[0]["params"]["notes"][0]["reason"],
+            "\"actions/setup-node@v4\" could not be retrieved, so its contract is unknown: the request failed: the client has not retrieved it"
+        );
+        assert_eq!(
+            first[1]["params"],
+            json!({ "requests": [commit_of_setup_node()] })
+        );
+        assert!(!server.has_scheduled_analysis());
+
+        let commit = with_retrieved(
+            commit_of_setup_node(),
+            json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
+        );
+        assert_eq!(
+            handled(&mut server, &answer(&first[1], commit)),
+            Vec::<Value>::new()
+        );
+        let second = analyzed(&mut server);
+        assert_eq!(
+            second[1]["params"],
+            json!({ "requests": [manifest_of_setup_node()] })
+        );
+        assert_ne!(second[1]["id"], first[1]["id"]);
+
+        let manifest = with_retrieved(
+            manifest_of_setup_node(),
+            json!({ "kind": "text", "text": SETUP_NODE_MANIFEST }),
+        );
+        handled(&mut server, &answer(&second[1], manifest));
+        let complete = analyzed(&mut server);
+        assert_eq!(
+            methods(&complete),
+            [
+                "textDocument/publishDiagnostics",
+                "actionlint/analysisNotes"
+            ]
+        );
+        assert_eq!(
+            complete[0]["params"]["diagnostics"][0]["code"],
+            "input-not-declared-by-action"
+        );
+        assert_eq!(
+            complete[1]["params"]["notes"],
+            json!([{ "kind": "rule-limited-here", "rule": EXECUTABLE_BIT_NOTE, "reason": "needs-git-file-modes" }])
+        );
+    }
+
+    #[test]
+    fn a_failed_retrieval_is_asked_for_again_after_an_edit_and_not_before() {
+        let mut server = server_with_the_workflow_open();
+        let first = analyzed(&mut server);
+        let failed = with_retrieved(
+            commit_of_setup_node(),
+            json!({ "kind": "retrieval-failed", "detail": "GitHub answered with status 403" }),
+        );
+        handled(&mut server, &answer(&first[1], failed));
+        let after_the_failure = analyzed(&mut server);
+        assert_eq!(methods(&after_the_failure), ["actionlint/analysisNotes"]);
+        assert_eq!(
+            after_the_failure[0]["params"]["notes"][0]["reason"],
+            "\"actions/setup-node@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403"
+        );
+        handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
+                    "contentChanges": [{ "text": WORKFLOW_THAT_CALLS_SETUP_NODE }]
+                }
+            }),
+        );
+        let after_the_edit = analyzed(&mut server);
+        assert_eq!(
+            after_the_edit[1]["params"],
+            json!({ "requests": [commit_of_setup_node()] })
+        );
+    }
+
+    #[test]
+    fn a_change_before_the_analysis_runs_replaces_it() {
+        let mut server = server_with_the_workflow_open();
+        handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": WORKFLOW_URI, "version": 2 },
+                    "contentChanges": [{ "text": WORKFLOW_WITHOUT_JOBS }]
+                }
+            }),
+        );
+        let published = analyzed(&mut server);
+        assert_eq!(published[0]["params"]["version"], 2);
+        assert!(!server.has_scheduled_analysis());
+        assert_eq!(analyzed(&mut server), Vec::<Value>::new());
+    }
+
+    #[test]
+    fn an_unreadable_message_and_a_refused_retrieval_are_logged() {
+        let mut server = server_with_the_workflow_open();
+        let first = analyzed(&mut server);
+        let logged = parsed(server.handle_message("{").unwrap());
+        assert_eq!(methods(&logged), [LOG_MESSAGE_METHOD]);
+        assert!(
+            logged[0]["params"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("a message is not JSON-RPC: ")
+        );
+        let refused = handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": first[1]["id"],
+                "error": { "code": -32603, "message": "the page closed" }
+            }),
+        );
+        assert_eq!(
+            refused[0]["params"],
+            json!({ "type": 1, "message": "the client did not retrieve the remote data: the page closed" })
+        );
+        let invalid = handled(
+            &mut server,
+            &json!({ "jsonrpc": "2.0", "id": first[1]["id"], "result": { "retrieved": 3 } }),
+        );
+        assert!(
+            invalid[0]["params"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("the retrieved remote data is invalid: ")
+        );
+        assert!(!server.has_scheduled_analysis());
+    }
+}
+
+#[cfg(test)]
+mod workspace_shapes {
+    use super::*;
+    use indoc::indoc;
+    use serde_json::{Value, json};
+
+    const WORKFLOW_WITHOUT_JOBS: &str = indoc! {r#"
+        on: push
+        jobs: {}
+    "#};
+
+    fn handled(server: &mut BrowserLanguageServer, message: &Value) -> Vec<Value> {
+        parsed(server.handle_message(&message.to_string()).unwrap())
+    }
+
+    fn analyzed(server: &mut BrowserLanguageServer) -> Vec<Value> {
+        parsed(server.run_scheduled_analysis().unwrap())
+    }
+
+    fn parsed(texts: Vec<String>) -> Vec<Value> {
+        texts
+            .iter()
+            .map(|text| serde_json::from_str(text).unwrap())
+            .collect()
+    }
+
+    fn initialized() -> BrowserLanguageServer {
+        let mut server = BrowserLanguageServer::new().unwrap();
+        handled(
+            &mut server,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "workspaceFolders": [{ "uri": "file:///workspace", "name": "workspace" }],
+                    "capabilities": { "experimental": { "actionlint/analysisNotes": true } }
+                }
+            }),
+        );
+        server
+    }
+
+    fn uri_of(path: &str) -> String {
+        format!("file:///workspace/{path}")
+    }
+
+    fn open(server: &mut BrowserLanguageServer, path: &str, text: &str) {
+        handled(
+            server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri_of(path), "languageId": "yaml", "version": 1, "text": text
+                } }
+            }),
+        );
+    }
+
+    fn close(server: &mut BrowserLanguageServer, path: &str) {
+        handled(
+            server,
+            &json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didClose",
+                "params": { "textDocument": { "uri": uri_of(path) } }
+            }),
+        );
+    }
+
+    fn methods(messages: &[Value]) -> Vec<&str> {
+        messages
+            .iter()
+            .map(|message| message["method"].as_str().unwrap_or("response"))
+            .collect()
+    }
+
+    #[test]
+    fn an_emptied_workspace_withdraws_its_findings_and_a_workspace_without_github_is_checked() {
+        let mut server = initialized();
+        open(
+            &mut server,
+            ".github/workflows/ci.yml",
+            WORKFLOW_WITHOUT_JOBS,
+        );
+        assert_eq!(
+            methods(&analyzed(&mut server)),
+            [
+                "textDocument/publishDiagnostics",
+                "actionlint/analysisNotes"
+            ]
+        );
+        close(&mut server, ".github/workflows/ci.yml");
+        let emptied = analyzed(&mut server);
+        assert_eq!(
+            methods(&emptied),
+            [
+                "textDocument/publishDiagnostics",
+                "actionlint/analysisNotes"
+            ]
+        );
+        assert_eq!(
+            emptied[0]["params"],
+            json!({ "uri": uri_of(".github/workflows/ci.yml"), "diagnostics": [] })
+        );
+        open(
+            &mut server,
+            "actions/setup/action.yml",
+            indoc! {r#"
+                name: Setup
+                description: Set up
+                runs:
+                  using: composite
+                  steps: []
+            "#},
+        );
+        assert_eq!(
+            methods(&analyzed(&mut server)),
+            ["actionlint/analysisNotes"]
+        );
+    }
+
+    #[test]
+    fn a_workspace_folder_is_an_empty_directory_and_nothing_else_exists() {
+        let roots = [PathBuf::from("/workspace")];
+        let folders = EmptyWorkspaceFolders { roots: &roots };
+        let root = Path::new("/workspace");
+        let inside = Path::new("/workspace/action.yml");
+        assert_eq!(
+            folders.entry_kind(root),
+            Ok(Some(EntryKindAfterFollowingLinks::Directory))
+        );
+        assert_eq!(folders.entry_kind(inside), Ok(None));
+        assert_eq!(folders.read_directory(root), Ok(Vec::new()));
+        assert!(folders.read_directory(inside).unwrap_err().is_not_found());
+        assert_eq!(
+            folders.read_text_file(root).unwrap_err().failure,
+            FileSystemFailure::Io(io::ErrorKind::IsADirectory)
+        );
+        assert!(folders.read_text_file(inside).unwrap_err().is_not_found());
+        assert_eq!(folders.working_directory(), None);
+        assert_eq!(
+            folders.path_with_symbolic_links_resolved(inside),
+            Ok(inside.to_path_buf())
+        );
+    }
+}

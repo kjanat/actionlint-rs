@@ -6,6 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use actionlint::builtin_rules::{ExecutableBit, SHELLCHECK_RULE_ID};
+use actionlint::diagnostic::IncompletenessNote as CompletenessNote;
 use actionlint::rule_api::{InvalidRuleDeclaration, Rule};
 use actionlint::{
     CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError, InMemoryFile,
@@ -16,7 +17,7 @@ use actionlint::{
 use crate::lint_result::{
     ColumnUnitName, IncompletenessNote, LintResult, ProjectFile, RemoteRequest,
     RetrievedCommitOfRevision, RetrievedRemoteData, RetrievedTextOfFile, RuleUnavailabilityReason,
-    lint_diagnostic, rule_defect_report,
+    lint_diagnostic, rule_defect_report, source_location,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,21 +48,37 @@ impl ProjectFileLintError {
 
 impl Error for ProjectFileLintError {}
 
-const NOT_RETRIEVED_BY_THE_CALLER: &str = "the caller of lintFiles has not retrieved it";
+const NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES: &str =
+    "the caller of lintFiles has not retrieved it";
+
+pub type RetrievedRemoteDataByRequest = BTreeMap<RemoteRequest, RetrievedRemoteData>;
 
 /// Answers the check from the data its caller retrieved, and records each question that has no
 /// answer. The browser reads the network through asynchronous calls only, so the caller retrieves
-/// the recorded questions and lints again.
-struct RemoteDataRetrievedByTheCaller {
-    retrieved: Rc<BTreeMap<RemoteRequest, RetrievedRemoteData>>,
+/// the recorded questions and checks again.
+pub struct RemoteDataRetrievedByTheCaller {
+    retrieved: Rc<RetrievedRemoteDataByRequest>,
     unanswered: Rc<RefCell<BTreeSet<RemoteRequest>>>,
+    unanswered_detail: &'static str,
 }
 
 impl RemoteDataRetrievedByTheCaller {
+    pub fn new(
+        retrieved: Rc<RetrievedRemoteDataByRequest>,
+        unanswered: Rc<RefCell<BTreeSet<RemoteRequest>>>,
+        unanswered_detail: &'static str,
+    ) -> Self {
+        Self {
+            retrieved,
+            unanswered,
+            unanswered_detail,
+        }
+    }
+
     fn unanswered(&self, request: RemoteRequest) -> RemoteRetrievalFailure {
         self.unanswered.borrow_mut().insert(request);
         RemoteRetrievalFailure::Transport {
-            detail: NOT_RETRIEVED_BY_THE_CALLER.to_owned(),
+            detail: self.unanswered_detail.to_owned(),
         }
     }
 }
@@ -160,9 +177,36 @@ fn lint_result(
 ) -> Result<LintResult, ProjectFileLintError> {
     let mut incompleteness: Vec<IncompletenessNote> = checked
         .iter()
-        .flat_map(|project| project.analysis.completeness.reasons_for_incompleteness())
-        .map(|reason| IncompletenessNote::AnalysisIncomplete {
-            reason: reason.clone(),
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .completeness
+                .notes()
+                .into_iter()
+                .map(|note| match note {
+                    CompletenessNote::Reason { reason, locations } => {
+                        IncompletenessNote::AnalysisIncomplete {
+                            reason: reason.to_owned(),
+                            locations: locations
+                                .iter()
+                                .map(|location| source_location(&checked.project, *location))
+                                .collect(),
+                        }
+                    }
+                    CompletenessNote::RulesSkipped {
+                        rules,
+                        reason,
+                        locations,
+                    } => IncompletenessNote::RuleSkipped {
+                        rules: rules.iter().map(ToString::to_string).collect(),
+                        reason: reason.to_owned(),
+                        locations: locations
+                            .iter()
+                            .map(|location| source_location(&checked.project, *location))
+                            .collect(),
+                    },
+                })
+                .collect::<Vec<_>>()
         })
         .collect();
     incompleteness.extend(rule_notes()?);
@@ -203,7 +247,7 @@ pub fn lint_project_files(
 ) -> Result<LintResult, ProjectFileLintError> {
     let files: Vec<InMemoryFile> = files.iter().map(in_memory_file).collect();
     let configuration = configuration.map(in_memory_file);
-    let retrieved: Rc<BTreeMap<RemoteRequest, RetrievedRemoteData>> = Rc::new(
+    let retrieved: Rc<RetrievedRemoteDataByRequest> = Rc::new(
         retrieved
             .iter()
             .map(|data| (data.request(), data.clone()))
@@ -213,10 +257,11 @@ pub fn lint_project_files(
     let remote_files = |_policy: RemoteFileCachePolicy,
                         _cache_directory: &Path|
      -> Box<dyn RemoteRepositoryFiles> {
-        Box::new(RemoteDataRetrievedByTheCaller {
-            retrieved: Rc::clone(&retrieved),
-            unanswered: Rc::clone(&unanswered),
-        })
+        Box::new(RemoteDataRetrievedByTheCaller::new(
+            Rc::clone(&retrieved),
+            Rc::clone(&unanswered),
+            NOT_RETRIEVED_BY_THE_CALLER_OF_LINT_FILES,
+        ))
     };
     let checked = check_in_memory_files(&files, configuration.as_ref(), &remote_files)
         .map_err(ProjectFileLintError::Check)?;
@@ -227,6 +272,7 @@ pub fn lint_project_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lint_result::{ByteSpan, SourceLocation, SourcePosition};
     use actionlint::diagnostic::RuleId;
     use indoc::indoc;
 
@@ -281,7 +327,13 @@ mod tests {
         .unwrap();
         assert_eq!(rules_of(&result), ["unknown-input"]);
         assert_eq!(result.incompleteness[0], IncompletenessNote::AnalysisIncomplete {
-            reason: "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it".to_owned()
+            reason: "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it".to_owned(),
+            locations: vec![SourceLocation {
+                file: Some(".github/workflows/ci.yml".to_owned()),
+                byte_span: ByteSpan { start: 91, end: 110 },
+                start: Some(SourcePosition { line: 7, column: 15 }),
+                end: Some(SourcePosition { line: 7, column: 34 }),
+            }],
         });
         assert_eq!(
             result.incompleteness.last(),
@@ -438,8 +490,9 @@ mod remote_data_retrieved_by_the_caller {
             .incompleteness
             .iter()
             .filter_map(|note| match note {
-                IncompletenessNote::AnalysisIncomplete { reason } => Some(reason.as_str()),
-                IncompletenessNote::RuleNotAvailableHere { .. }
+                IncompletenessNote::AnalysisIncomplete { reason, .. } => Some(reason.as_str()),
+                IncompletenessNote::RuleSkipped { .. }
+                | IncompletenessNote::RuleNotAvailableHere { .. }
                 | IncompletenessNote::RuleLimitedHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })

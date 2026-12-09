@@ -22,14 +22,17 @@ const MEDIA_TYPES = new Map([
 	['wasm', 'application/wasm'],
 ]);
 
-async function openPlayground(browser) {
+async function openPlayground(browser, { missingPaths = [] } = {}) {
 	const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
 	const page = await context.newPage();
 	const requestsToGitHub = [];
 	const pageErrors = [];
+	const consoleMessages = [];
 	page.on('pageerror', error => pageErrors.push(error.message));
+	page.on('console', message => consoleMessages.push([message.type(), message.text()]));
 	await context.route(`${PLAYGROUND_ORIGIN}/**`, async route => {
 		const path = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+		if (missingPaths.includes(path)) return route.fulfill({ status: 404 });
 		const body = await readFile(new URL(path, site));
 		await route.fulfill({ body, contentType: MEDIA_TYPES.get(path.slice(path.lastIndexOf('.') + 1)) });
 	});
@@ -46,7 +49,7 @@ async function openPlayground(browser) {
 		answerFromGitHub(SETUP_NODE_MANIFEST, 'text/plain; charset=utf-8'),
 	);
 	await page.goto(`${PLAYGROUND_ORIGIN}/`);
-	return { page, requestsToGitHub, pageErrors };
+	return { page, requestsToGitHub, pageErrors, consoleMessages };
 }
 
 const problemCodes = page => page.locator('#problems .problem-row .code').allTextContents();
@@ -197,4 +200,87 @@ test('files are created, renamed, deleted and kept across a reload', async () =>
 		await page.locator('#restore-sample').click();
 		assert.deepEqual(await fileNames(page), ['.github/', 'workflows/', 'ci.yml', 'actions/', 'setup/', 'action.yml']);
 	});
+});
+
+const renameWorkflow = await readFile(new URL('./fixtures/browser-rename/rename.yml', import.meta.url), 'utf8');
+
+async function placeTheCursor(page, lineNumber, column) {
+	await page.evaluate(([line, character]) => {
+		const editor = globalThis.monaco.editor.getEditors()[0];
+		editor.setPosition({ lineNumber: line, column: character });
+		editor.focus();
+	}, [lineNumber, column]);
+}
+
+test('F2 renames an environment variable at each use, and a refused rename shows its reason', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.locator('#new-file').click();
+		const pathEntry = page.locator('.path-entry input');
+		await pathEntry.fill('.github/workflows/rename.yml');
+		await pathEntry.press('Enter');
+		await page.evaluate(
+			text => globalThis.monaco.editor.getEditors()[0].getModel().setValue(text),
+			renameWorkflow,
+		);
+
+		await placeTheCursor(page, 8, 8);
+		await page.keyboard.press('F2');
+		const renameInput = page.locator('.rename-box input');
+		await renameInput.waitFor();
+		assert.equal(await renameInput.inputValue(), 'GREETING');
+		await renameInput.fill('SALUTATION');
+		await renameInput.press('Enter');
+		await page.waitForFunction(() =>
+			globalThis.monaco.editor.getEditors()[0].getModel().getValue().includes('echo "$SALUTATION"')
+		);
+		assert.equal(await editorText(page), renameWorkflow.replaceAll('GREETING', 'SALUTATION'));
+
+		await placeTheCursor(page, 1, 2);
+		await page.keyboard.press('F2');
+		await page.locator('.monaco-editor-overlaymessage').filter({ hasText: 'nothing at the cursor can be renamed' })
+			.waitFor();
+	});
+});
+
+test('a hover on a finding names its rule and explains it', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.locator('#problems .problem-row').first().click();
+		await page.evaluate(() => globalThis.monaco.editor.getEditors()[0].trigger('test', 'editor.action.showHover', {}));
+		const explanation = page.locator('.monaco-hover').filter({
+			hasText: 'Report uses references that name a repository by URL',
+		});
+		await explanation.first().waitFor();
+		assert.ok((await explanation.first().textContent()).includes('vendor-lock-in'));
+	});
+});
+
+const statusCounts = page => page.locator('#status-counts').textContent();
+
+test('a failed check shows its message in the status bar and the console until a check succeeds', async () => {
+	await withPlayground(async ({ page, consoleMessages }) => {
+		await page.locator('#new-file').click();
+		const pathEntry = page.locator('.path-entry input');
+		await pathEntry.fill('.github/actionlint.yaml/inside');
+		await pathEntry.press('Enter');
+		const failure =
+			'the check failed: /workspace/.github/actionlint.yaml: the configuration file is not a regular file';
+		await page.waitForFunction(text => document.getElementById('status-counts').textContent === text, failure);
+		assert.deepEqual(consoleMessages.filter(([type]) => type === 'error'), [['error', failure]]);
+
+		await page.getByLabel('Delete .github/actionlint.yaml/inside').click();
+		await page.waitForFunction(() => document.getElementById('status-counts').textContent.includes('errors'));
+		assert.equal(await statusCounts(page), '3 errors, 3 warnings, 2 information');
+	});
+});
+
+test('a language server that cannot start is named in the status bar', async () => {
+	const browser = await chromium.launch({ channel: 'chrome' });
+	try {
+		const { page } = await openPlayground(browser, { missingPaths: ['pkg/actionlint_rs_bg.wasm'] });
+		await page.waitForFunction(() =>
+			document.getElementById('status-counts').textContent.startsWith('The language server stopped: ')
+		);
+	} finally {
+		await browser.close();
+	}
 });

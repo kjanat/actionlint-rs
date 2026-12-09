@@ -5,8 +5,8 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_workflow_model::{
-    Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration, TriggerEvent,
-    TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
+    CacheMode, Job, JobKind, Permissions, Spanned, StepExecution, TriggerConfiguration,
+    TriggerEvent, TriggerEventName, UsesSpecification, Workflow, WorkflowCallConfiguration,
     WorkflowCallInputType,
 };
 
@@ -39,9 +39,21 @@ pub enum PermissionGrant<'project> {
     Undetermined,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CacheModeGrant<'project> {
+    Declared(&'project Spanned<CacheMode>),
+    Unrestricted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CallerGrants<'project> {
+    pub permissions: PermissionGrant<'project>,
+    pub cache_mode: CacheModeGrant<'project>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkflowInvocation<'project> {
-    pub granted_permissions: PermissionGrant<'project>,
+    pub granted: CallerGrants<'project>,
     pub called_through: Vec<UsesLocation>,
 }
 
@@ -284,7 +296,7 @@ pub(crate) fn starts_from_events(workflow: &Workflow) -> bool {
         .any(|trigger| trigger.event.value != TriggerEventName::Known(TriggerEvent::WorkflowCall))
 }
 
-pub(crate) fn effective_permissions<'project>(
+fn effective_permissions<'project>(
     workflow: &'project Workflow,
     job: &'project Job,
     invocation: PermissionGrant<'project>,
@@ -293,6 +305,21 @@ pub(crate) fn effective_permissions<'project>(
         .as_ref()
         .or(workflow.permissions.as_ref())
         .map_or(invocation, PermissionGrant::Declared)
+}
+
+pub(crate) fn effective_caller_grants<'project>(
+    workflow: &'project Workflow,
+    job: &'project Job,
+    invocation: CallerGrants<'project>,
+) -> CallerGrants<'project> {
+    CallerGrants {
+        permissions: effective_permissions(workflow, job, invocation.permissions),
+        cache_mode: job
+            .cache_mode
+            .as_ref()
+            .or(workflow.cache_mode.as_ref())
+            .map_or(invocation.cache_mode, CacheModeGrant::Declared),
+    }
 }
 
 pub(crate) fn merge_invocation<Facts: PartialEq>(

@@ -1,0 +1,11 @@
+name: probe whole concurrency expression with queue max and cancel-in-progress true
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+concurrency: ${{ fromJSON('{"group":"probe-whole-concurrency-expression","queue":"max","cancel-in-progress":true}') }}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

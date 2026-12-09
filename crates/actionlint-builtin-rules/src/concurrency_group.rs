@@ -1,12 +1,15 @@
 use crate::github_probe_runs;
 use crate::pinned_sources;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
+use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, RunEffectEvidence,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
-    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Templated,
+    Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, EmbeddedExpression, Templated,
 };
 
 pub struct ConcurrencyGroup;
@@ -51,6 +54,35 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
     ),
 };
 
+/// GitHub loads a workflow whose expression gives `queue: max` together with
+/// `cancel-in-progress: true`, and fails the run at startup before any job.
+///
+/// - `cancel-in-progress: ${{ true }}` next to `queue: max`: the run failed at startup
+///   ([probe file][cancel-from-an-expression], [run][cancel-from-an-expression-run])
+/// - the whole `concurrency` value as one expression: the run failed at startup
+///   ([probe file][whole-expression], [run][whole-expression-run])
+/// - `cancel-in-progress: ${{ false }}` next to `queue: max`: the workflow ran
+///   ([probe file][control], [run][control-run])
+///
+/// [cancel-from-an-expression]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml
+/// [cancel-from-an-expression-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965210
+/// [whole-expression]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml
+/// [whole-expression-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965175
+/// [control]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml
+/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965177
+pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode {
+    name: "queue-maximum-with-cancel-in-progress-in-expression",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::CANCEL_IN_PROGRESS_TRUE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE,
+                github_probe_runs::WHOLE_CONCURRENCY_EXPRESSION_WITH_QUEUE_MAX_AND_CANCEL_IN_PROGRESS_TRUE_PROBE,
+            ],
+        },
+    ),
+};
+
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 
 impl Rule for ConcurrencyGroup {
@@ -63,6 +95,7 @@ impl Rule for ConcurrencyGroup {
             &MISSING_CONCURRENCY_GROUP,
             &CONCURRENCY_GROUP_TOO_LONG,
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
+            &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
         ],
     };
 
@@ -79,7 +112,12 @@ impl Rule for ConcurrencyGroup {
         //
         // [concurrency-group-required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L2298
         let group = match subject.block {
-            Concurrency::Group(group) => group,
+            Concurrency::Group(group) => {
+                if let Templated::SingleExpression(expression) = group {
+                    check_whole_expression_queue_with_cancel_in_progress(expression, report);
+                }
+                group
+            }
             Concurrency::Configured(configuration) => {
                 check_queue_with_cancel_in_progress(configuration, report);
                 match &configuration.group {
@@ -119,20 +157,100 @@ impl Rule for ConcurrencyGroup {
     }
 }
 
+/// Where a `queue` or `cancel-in-progress` setting takes its value from.
+enum SettingSource {
+    Written(Span),
+    Expression(Span),
+}
+
 fn check_queue_with_cancel_in_progress(
     configuration: &ConcurrencyConfiguration,
     report: &mut Reporter,
 ) {
-    let (Some(Templated::Literal(queue)), Some(Templated::Literal(cancel_in_progress))) =
+    let (Some(queue), Some(cancel_in_progress)) =
         (&configuration.queue, &configuration.cancel_in_progress)
     else {
         return;
     };
-    if queue.value == ConcurrencyQueue::Maximum && cancel_in_progress.value {
-        report.report(
+    let (Some(queue), Some(cancel_in_progress)) = (
+        queue_maximum_source(queue),
+        cancel_in_progress_true_source(cancel_in_progress),
+    ) else {
+        return;
+    };
+    match (queue, cancel_in_progress) {
+        (SettingSource::Written(_), SettingSource::Written(span)) => report.report(
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
-            cancel_in_progress.span,
+            span,
             "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together",
+        ),
+        (SettingSource::Written(_) | SettingSource::Expression(_), SettingSource::Expression(span))
+        | (SettingSource::Expression(span), SettingSource::Written(_)) => {
+            report_queue_maximum_with_cancel_in_progress_in_expression(span, report);
+        }
+    }
+}
+
+fn queue_maximum_source(queue: &Templated<ConcurrencyQueue>) -> Option<SettingSource> {
+    match queue {
+        Templated::Literal(queue) => {
+            (queue.value == ConcurrencyQueue::Maximum).then_some(SettingSource::Written(queue.span))
+        }
+        Templated::SingleExpression(expression) => matches!(
+            evaluate_constant(&expression.expression),
+            ConstantValue::Known(LooseJsonValue::String(text)) if text == "max"
+        )
+        .then_some(SettingSource::Expression(expression.delimited_span)),
+        Templated::Interpolated(_) => None,
+    }
+}
+
+fn cancel_in_progress_true_source(cancel_in_progress: &Templated<bool>) -> Option<SettingSource> {
+    match cancel_in_progress {
+        Templated::Literal(cancel_in_progress) => cancel_in_progress
+            .value
+            .then_some(SettingSource::Written(cancel_in_progress.span)),
+        Templated::SingleExpression(expression) => matches!(
+            evaluate_constant(&expression.expression),
+            ConstantValue::Known(LooseJsonValue::Boolean(true))
+        )
+        .then_some(SettingSource::Expression(expression.delimited_span)),
+        Templated::Interpolated(_) => None,
+    }
+}
+
+fn check_whole_expression_queue_with_cancel_in_progress(
+    expression: &EmbeddedExpression,
+    report: &mut Reporter,
+) {
+    let ConstantValue::Known(LooseJsonValue::Object(properties)) =
+        evaluate_constant(&expression.expression)
+    else {
+        return;
+    };
+    let queue_is_maximum = matches!(
+        properties.get("queue"),
+        Some(LooseJsonValue::String(text)) if text == "max"
+    );
+    let cancels_in_progress = matches!(
+        properties.get("cancel-in-progress"),
+        Some(LooseJsonValue::Boolean(true))
+    );
+    if queue_is_maximum && cancels_in_progress {
+        report_queue_maximum_with_cancel_in_progress_in_expression(
+            expression.delimited_span,
+            report,
         );
     }
+}
+
+fn report_queue_maximum_with_cancel_in_progress_in_expression(span: Span, report: &mut Reporter) {
+    report.report(
+        &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
+        span,
+        DiagnosticWording::stating(
+            "concurrency sets queue: max together with cancel-in-progress: true through an expression, and GitHub fails the run at startup",
+        )
+        .with_help("remove cancel-in-progress or use queue: single"),
+    );
 }

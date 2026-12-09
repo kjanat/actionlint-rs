@@ -3,6 +3,7 @@ use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesRea
 use actionlint_yaml_syntax::YamlStream;
 
 use crate::dialects::{AdditionalYamlDocuments, DialectViolation, DocumentKind, file_dialect};
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered<T> {
@@ -98,6 +99,21 @@ pub enum LoweringProblemKind {
         violation: DialectViolation,
         document: DocumentKind,
     },
+    InsertedCollectionNotExpected {
+        collection: InsertedCollection,
+        definition: LooseMappingDefinition,
+        document: DocumentKind,
+    },
+    InsertedKeyRepeatsAKey {
+        key: String,
+        first_occurrence: Span,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InsertedCollection {
+    Mapping,
+    Sequence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

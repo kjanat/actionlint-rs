@@ -1,0 +1,13 @@
+name: probe insert sequence in workflow step env
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "A is $A"
+        env:
+          ${{ insert }}:
+            - A

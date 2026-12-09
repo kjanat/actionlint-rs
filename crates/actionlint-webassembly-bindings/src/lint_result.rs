@@ -106,6 +106,12 @@ pub enum RuleUnavailabilityReason {
 pub enum IncompletenessNote {
     AnalysisIncomplete {
         reason: String,
+        locations: Vec<SourceLocation>,
+    },
+    RuleSkipped {
+        rules: Vec<String>,
+        reason: String,
+        locations: Vec<SourceLocation>,
     },
     RuleNotAvailableHere {
         rule: String,

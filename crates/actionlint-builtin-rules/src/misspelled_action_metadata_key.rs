@@ -3,7 +3,7 @@ use actionlint_rule_api::{
     ActionManifestFile, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
 };
-use actionlint_workflow_model::{ActionManifest, MappingPosition};
+use actionlint_workflow_model::{ActionInput, ActionManifest, MappingPosition, UnknownKey};
 
 pub struct MisspelledActionMetadataKey;
 
@@ -18,7 +18,7 @@ impl Rule for MisspelledActionMetadataKey {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "misspelled-action-metadata-key",
-        description: "Report an extra top-level action manifest key one edit away from a documented key the manifest lacks",
+        description: "Report an extra action manifest or input key one edit away from a documented key it lacks",
         codes: &[&KEY_ONE_EDIT_FROM_DOCUMENTED_KEY],
     };
 
@@ -37,36 +37,77 @@ impl Rule for MisspelledActionMetadataKey {
             ("runs", subject.runs.is_some()),
             ("branding", subject.branding.is_some()),
         ];
-        let extra_keys = subject
-            .unrecognized
-            .unknown_keys
+        let inputs = subject
+            .inputs
             .iter()
-            .filter(|key| key.position == MappingPosition::ActionManifestRoot);
-        for key in extra_keys {
-            let suggestion = documented
-                .iter()
-                .find(|(name, present)| !present && within_one_edit(&key.key.value, name));
-            if let Some((name, _)) = suggestion {
-                report.report_with_fix(
-                    &KEY_ONE_EDIT_FROM_DOCUMENTED_KEY,
-                    key.key.span,
-                    DiagnosticWording::stating(format!(
-                        "key \"{}\" is one edit away from \"{name}\", which the manifest lacks, and GitHub Actions ignores \"{}\"",
-                        key.key.value, key.key.value
-                    ))
-                    .with_help(format!("rename it to \"{name}\"")),
-                    ProposedFix {
-                        title: format!("Rename \"{}\" to \"{name}\"", key.key.value),
-                        applicability: FixApplicability::NeedsReview,
-                        edits: vec![ProposedEdit {
-                            span: key.key.span,
-                            replacement: (*name).to_owned(),
-                        }],
-                    },
+            .flat_map(|section| &section.declarations);
+        for key in &subject.unrecognized.unknown_keys {
+            if key.position == MappingPosition::ActionManifestRoot {
+                report_misspelling(report, key, &documented, KeyOwner::Manifest);
+            } else if key.position == MappingPosition::ActionInput
+                && let Some(input) = inputs
+                    .clone()
+                    .find(|input| input.span.contains_span(key.key.span))
+            {
+                report_misspelling(
+                    report,
+                    key,
+                    &documented_input_keys(input),
+                    KeyOwner::Input(&input.id.value),
                 );
             }
         }
     }
+}
+
+fn documented_input_keys(input: &ActionInput) -> [(&'static str, bool); 4] {
+    [
+        ("description", input.description.is_some()),
+        ("required", input.required.is_some()),
+        ("default", input.default.is_some()),
+        ("deprecationMessage", input.deprecation_message.is_some()),
+    ]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyOwner<'manifest> {
+    Manifest,
+    Input(&'manifest str),
+}
+
+fn report_misspelling(
+    report: &mut Reporter,
+    key: &UnknownKey,
+    documented: &[(&'static str, bool)],
+    owner: KeyOwner<'_>,
+) {
+    let suggestion = documented
+        .iter()
+        .find(|(name, present)| !present && within_one_edit(&key.key.value, name));
+    let Some((name, _)) = suggestion else {
+        return;
+    };
+    let (subject, lacking) = match owner {
+        KeyOwner::Manifest => (String::new(), "the manifest"),
+        KeyOwner::Input(input) => (format!(" of input \"{input}\""), "the input"),
+    };
+    report.report_with_fix(
+        &KEY_ONE_EDIT_FROM_DOCUMENTED_KEY,
+        key.key.span,
+        DiagnosticWording::stating(format!(
+            "key \"{}\"{subject} is one edit away from \"{name}\", which {lacking} lacks, and GitHub Actions ignores \"{}\"",
+            key.key.value, key.key.value
+        ))
+        .with_help(format!("rename it to \"{name}\"")),
+        ProposedFix {
+            title: format!("Rename \"{}\" to \"{name}\"", key.key.value),
+            applicability: FixApplicability::NeedsReview,
+            edits: vec![ProposedEdit {
+                span: key.key.span,
+                replacement: (*name).to_owned(),
+            }],
+        },
+    );
 }
 
 fn within_one_edit(left: &str, right: &str) -> bool {

@@ -1,0 +1,15 @@
+name: probe cache save without cache mode
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: mkdir -p cache && echo saved > cache/file
+      - uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: probe-save-without-cache-mode-${{ github.run_id }}
+      - run: echo after-save

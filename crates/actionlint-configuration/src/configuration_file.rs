@@ -1,7 +1,11 @@
 use std::time::Duration;
 
-use actionlint_builtin_rules::{RepositoryRunnerLabels, parse_runner_label_pattern};
+use actionlint_builtin_rules::{
+    JobTimeout, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
+    parse_runner_label_pattern,
+};
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
+use actionlint_rule_api::Rule;
 use actionlint_source_text::{SourceText, Span};
 use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
 
@@ -121,7 +125,13 @@ pub struct RuleSettingDeclaration {
     pub path: SettingPath,
     pub rule: Spanned<String>,
     pub level: Spanned<RuleLevel>,
-    pub forbidden_suppression_options: Option<ForbiddenSuppressionOptions>,
+    pub options: Option<RuleOptions>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuleOptions {
+    ForbiddenSuppression(ForbiddenSuppressionOptions),
+    JobTimeout(JobTimeoutLimits),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +194,8 @@ pub struct NetworkSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RepositorySettings {
     pub runner_labels: RepositoryRunnerLabels,
+    pub variables: RepositoryNames,
+    pub secrets: RepositoryNames,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -544,15 +556,67 @@ impl Decoder {
                 "runners" => {
                     repository.runner_labels = self.decode_runner_labels(&entry.value, &entry_path);
                 }
-                "service"
-                | "variables"
-                | "secrets"
-                | "default-workflow-permissions"
-                | "environments" => self.unsupported(entry, &entry_path),
+                "variables" => {
+                    repository.variables =
+                        self.decode_repository_variables(&entry.value, &entry_path);
+                }
+                "secrets" => {
+                    repository.secrets = match &entry.value.value {
+                        ConfigurationNodeValue::Null => RepositoryNames::Undeclared,
+                        ConfigurationNodeValue::Boolean(_)
+                        | ConfigurationNodeValue::Number(_)
+                        | ConfigurationNodeValue::Text(_)
+                        | ConfigurationNodeValue::Sequence(_)
+                        | ConfigurationNodeValue::Mapping(_)
+                        | ConfigurationNodeValue::DateTime(_) => RepositoryNames::Declared(
+                            self.text_list(&entry.value, &entry_path)
+                                .into_iter()
+                                .map(|name| name.value)
+                                .collect(),
+                        ),
+                    };
+                }
+                "service" | "default-workflow-permissions" | "environments" => {
+                    self.unsupported(entry, &entry_path);
+                }
                 _ => self.unknown(entry, &entry_path),
             }
         }
         repository
+    }
+
+    /// A variable maps its name to a string value or to null.
+    ///
+    /// - [`repository.go`, line 21][variables-shape]
+    ///
+    /// [variables-shape]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/repository.go#L21
+    fn decode_repository_variables(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> RepositoryNames {
+        let Some(entries) = self.mapping(node, path) else {
+            return RepositoryNames::Undeclared;
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            match &entry.value.value {
+                ConfigurationNodeValue::Null | ConfigurationNodeValue::Text(_) => {}
+                ConfigurationNodeValue::Boolean(_)
+                | ConfigurationNodeValue::Number(_)
+                | ConfigurationNodeValue::Sequence(_)
+                | ConfigurationNodeValue::Mapping(_)
+                | ConfigurationNodeValue::DateTime(_) => {
+                    self.unexpected(
+                        &entry.value,
+                        &path.key(&entry.key),
+                        ExpectedValue::TextOrNull,
+                    );
+                }
+            }
+            names.push(entry.key.clone());
+        }
+        RepositoryNames::Declared(names)
     }
 
     fn decode_runner_labels(
@@ -943,12 +1007,12 @@ impl Decoder {
                 path: path.clone(),
                 rule,
                 level,
-                forbidden_suppression_options: None,
+                options: None,
             });
         };
         let mut level = None;
         let mut level_present = false;
-        let mut forbidden_suppression_options = None;
+        let mut options = None;
         for field in fields {
             let field_path = path.key(&field.key);
             match field.key.as_str() {
@@ -957,8 +1021,14 @@ impl Decoder {
                     level = self.rule_level(&field.value, &field_path);
                 }
                 "options" if entry.key == FORBIDDEN_SUPPRESSION_RULE => {
-                    forbidden_suppression_options =
-                        self.decode_forbidden_suppression_options(&field.value, &field_path);
+                    options = self
+                        .decode_forbidden_suppression_options(&field.value, &field_path)
+                        .map(RuleOptions::ForbiddenSuppression);
+                }
+                "options" if entry.key == <JobTimeout as Rule>::METADATA.id => {
+                    options = self
+                        .decode_job_timeout_limits(&field.value, &field_path)
+                        .map(RuleOptions::JobTimeout);
                 }
                 "options" => self.unsupported_because(
                     field,
@@ -981,8 +1051,76 @@ impl Decoder {
             path: path.clone(),
             rule,
             level: level?,
-            forbidden_suppression_options,
+            options,
         })
+    }
+
+    /// The bounds follow the job timeout policy of the Go implementation.
+    ///
+    /// - [`config.go`, line 205][job-timeout-options]
+    ///
+    /// [job-timeout-options]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/config.go#L205
+    fn decode_job_timeout_limits(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<JobTimeoutLimits> {
+        let entries = self.mapping(node, path)?;
+        let mut minimum = None;
+        let mut maximum = None;
+        for entry in entries {
+            let entry_path = path.key(&entry.key);
+            match entry.key.as_str() {
+                "min-minutes" => minimum = self.timeout_minutes(&entry.value, &entry_path),
+                "max-minutes" => maximum = self.timeout_minutes(&entry.value, &entry_path),
+                _ => self.unknown(entry, &entry_path),
+            }
+        }
+        match JobTimeoutLimits::new(
+            minimum.as_ref().map(|minimum| minimum.value),
+            maximum.as_ref().map(|maximum| maximum.value),
+        ) {
+            Ok(limits) => Some(limits),
+            Err(problem) => {
+                let span = minimum.map_or(node.span, |minimum| minimum.span);
+                self.report(
+                    span,
+                    ConfigurationProblemKind::TimeoutMinimumAboveMaximum {
+                        path: path.key("min-minutes"),
+                        minimum: problem.minimum,
+                        maximum: problem.maximum,
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    fn timeout_minutes(
+        &mut self,
+        node: &ConfigurationNode,
+        path: &SettingPath,
+    ) -> Option<Spanned<TimeoutMinutes>> {
+        let ConfigurationNodeValue::Number(text) = &node.value else {
+            self.unexpected(node, path, ExpectedValue::Number);
+            return None;
+        };
+        match text.parse::<f64>().ok().and_then(TimeoutMinutes::new) {
+            Some(minutes) => Some(Spanned {
+                value: minutes,
+                span: node.span,
+            }),
+            None => {
+                self.report(
+                    node.span,
+                    ConfigurationProblemKind::InvalidTimeoutMinutes {
+                        path: path.clone(),
+                        text: text.clone(),
+                    },
+                );
+                None
+            }
+        }
     }
 
     fn decode_forbidden_suppression_options(

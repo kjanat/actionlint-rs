@@ -4,6 +4,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, ReferenceUnavailability, RepositoryFileMode, RepositoryFileModes,
     RepositoryPathPresence, StepReference, UnavailableReference, UsesCaller, UsesResolution,
+    UsesSiteId, WorkflowNameCoverage, WorkflowNameEntry, WorkflowNameInventory,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +145,30 @@ impl ProjectFixture {
     }
 
     pub fn record_nothing_found(&mut self, uses: &str) {
+        self.record_unavailable(uses, &ReferenceUnavailability::NothingFoundAtReference);
+    }
+
+    pub fn record_unavailable(&mut self, uses: &str, reason: &ReferenceUnavailability) {
+        for location in self.sites_of(uses) {
+            self.builder
+                .record_unavailable_reference(UnavailableReference {
+                    site: location,
+                    reference: uses.to_owned(),
+                    reason: reason.clone(),
+                })
+                .unwrap();
+        }
+    }
+
+    pub fn record_resolved_commit(&mut self, uses: &str, commit: &str) {
+        for location in self.sites_of(uses) {
+            self.builder
+                .record_resolved_commit(location, commit)
+                .unwrap();
+        }
+    }
+
+    fn sites_of(&self, uses: &str) -> Vec<UsesSiteId> {
         let locations: Vec<_> = self
             .builder
             .uses_sites()
@@ -152,15 +177,7 @@ impl ProjectFixture {
             .map(|site| site.id)
             .collect();
         assert!(!locations.is_empty(), "no uses site {uses}");
-        for location in locations {
-            self.builder
-                .record_unavailable_reference(UnavailableReference {
-                    site: location,
-                    reference: uses.to_owned(),
-                    reason: ReferenceUnavailability::NothingFoundAtReference,
-                })
-                .unwrap();
-        }
+        locations
     }
 
     pub fn document_repository_path(&mut self, document: DocumentId, path: &str) {
@@ -179,6 +196,25 @@ impl ProjectFixture {
 
     pub fn repository_file(&mut self, path: &str, mode: RepositoryFileMode) {
         self.builder.add_repository_file(path, mode);
+    }
+
+    pub fn workflow_names(&mut self, files: &[(&str, &str)], coverage: WorkflowNameCoverage) {
+        let entries = files
+            .iter()
+            .map(|(path, text)| WorkflowNameEntry {
+                repository_path: (*path).to_owned(),
+                declaration: self
+                    .builder
+                    .workflow_name_declaration(path, *path, *text)
+                    .unwrap(),
+            })
+            .collect();
+        self.builder
+            .record_workflow_name_inventory(WorkflowNameInventory::Read { entries, coverage });
+    }
+
+    pub fn workflow_name_inventory(&mut self, inventory: WorkflowNameInventory) {
+        self.builder.record_workflow_name_inventory(inventory);
     }
 
     pub fn build(self) -> Project {

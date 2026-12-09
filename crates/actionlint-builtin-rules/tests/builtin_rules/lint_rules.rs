@@ -143,98 +143,6 @@ fn missing_permissions_follows_the_go_cases() {
 }
 
 #[test]
-fn duplicate_workflow_name_reports_each_workflow_that_shares_a_name() {
-    let mut fixture = ProjectFixture::new();
-    let body = indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps: [{run: echo ok}]
-        "#};
-    fixture.workflow(
-        ".github/workflows/checked.yml",
-        &formatdoc!(
-            r#"
-            name: Publish packages
-            {body}"#
-        ),
-    );
-    fixture.workflow(
-        ".github/workflows/release-go.yml",
-        &formatdoc!(
-            r#"
-            name: Publish packages
-            {body}"#
-        ),
-    );
-    fixture.workflow(
-        ".github/workflows/publish-crates.yml",
-        &formatdoc!(
-            r#"
-            name: publish packages
-            {body}"#
-        ),
-    );
-    fixture.workflow(
-        ".github/workflows/bench.yml",
-        &formatdoc!(
-            r#"
-            name: Bench
-            {body}"#
-        ),
-    );
-    fixture.workflow(
-        ".github/workflows/expression.yml",
-        &formatdoc!(
-            r#"
-            name: ${{{{ 'Bench' }}}}
-            {body}"#
-        ),
-    );
-    fixture.workflow(".github/workflows/unnamed.yml", body);
-    fixture.manifest(
-        "action.yml",
-        indoc! {r#"
-            name: Bench
-            description: d
-            runs:
-              using: composite
-              steps: []
-        "#},
-    );
-    let findings = findings(&fixture.build(), "duplicate-workflow-name");
-    assert_eq!(
-        texts(&findings),
-        [
-            (
-                ".github/workflows/checked.yml",
-                "workflow-name-used-twice",
-                "Publish packages"
-            ),
-            (
-                ".github/workflows/release-go.yml",
-                "workflow-name-used-twice",
-                "Publish packages"
-            ),
-            (
-                ".github/workflows/publish-crates.yml",
-                "workflow-name-used-twice",
-                "publish packages"
-            ),
-        ]
-    );
-    assert_eq!(
-        findings[0].message,
-        "workflow name \"Publish packages\" is also used by \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart"
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("give each workflow its own name")
-    );
-}
-
-#[test]
 fn job_timeout_reports_step_running_jobs_without_timeout() {
     let findings = workflow_findings(
         &formatdoc!(
@@ -431,6 +339,8 @@ fn the_default_enablement_follows_the_go_defaults() {
         "unpinned-reference",
         "job-timeout",
         "step-name-truncated-in-job-log",
+        "workflow-command-syntax",
+        "errexit-status",
     ] {
         assert_eq!(state(rule), RuleState::Disabled, "{rule}");
     }

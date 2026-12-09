@@ -102,12 +102,14 @@ impl Rule for Permissions {
                 | LoweringProblemKind::EmptyString
                 | LoweringProblemKind::ExpressionNotAllowed { .. }
                 | LoweringProblemKind::DuplicateKey { .. }
+                | LoweringProblemKind::InsertedKeyRepeatsAKey { .. }
                 | LoweringProblemKind::InvalidUsesReference { .. }
                 | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
                 | LoweringProblemKind::NoYamlDocument
                 | LoweringProblemKind::AdditionalYamlDocument { .. }
                 | LoweringProblemKind::UnknownEvent { .. }
-                | LoweringProblemKind::DialectViolation { .. } => {}
+                | LoweringProblemKind::DialectViolation { .. }
+                | LoweringProblemKind::InsertedCollectionNotExpected { .. } => {}
             }
         }
     }

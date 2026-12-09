@@ -3,16 +3,20 @@ use actionlint_expression_semantics::ValueType;
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
+use actionlint_project_model::UsesLocation;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
+    GithubRunEffect, JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
     ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
-use actionlint_semantic_facts::{CallableContract, ExpressionInputValue, PermissionGrant};
+use actionlint_semantic_facts::{
+    CacheModeGrant, CallableContract, ExpressionInputValue, PermissionGrant,
+};
 use actionlint_workflow_model::{
-    CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated, TemplatedMapping,
-    TemplatedMappingEntry, Workflow, WorkflowCallInputType,
+    CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
+    TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
 };
 
+use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::github_probe_runs;
 use crate::permission_levels::{access_of, all_permission_scopes};
 use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
@@ -103,6 +107,31 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::PERMISSIONS_THROUGH_INTERMEDIATE_PROBE],
+        },
+    ),
+};
+
+/// GitHub fails the run at startup when a called job asks for more cache access than the caller
+/// grants, also through a nested call.
+///
+/// - a `cache-mode: read` caller calls a job with `cache-mode: write`: the run failed at startup
+///   ([probe file][direct], [run][direct-run])
+/// - a `cache-mode: read` caller calls a job that calls a `cache-mode: write` job: the run failed
+///   at startup ([probe file][nested], [run][nested-run])
+///
+/// [direct]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml
+/// [direct-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279366
+/// [nested]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml
+/// [nested-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279348
+pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode {
+    name: "called-workflow-requests-more-cache-access",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_WRITE_CACHE_MODE_JOB_PROBE,
+                github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_JOB_CALLING_A_WRITE_CACHE_MODE_JOB_PROBE,
+            ],
         },
     ),
 };
@@ -224,6 +253,7 @@ impl Rule for WorkflowCall {
             &REQUIRED_SECRET_NOT_SUPPLIED,
             &SECRET_NOT_DECLARED_BY_WORKFLOW,
             &CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS,
+            &CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS,
             &REUSABLE_WORKFLOW_FILE_NOT_FOUND,
             &CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER,
             &REUSABLE_WORKFLOW_CALL_CYCLE,
@@ -322,8 +352,27 @@ impl Rule for WorkflowCall {
                 ),
             );
         }
-        if let PermissionGrant::Declared(allowed) = context.inherited() {
+        if let PermissionGrant::Declared(allowed) = context.inherited().permissions {
             check_permissions(report, uses, allowed, called);
+        }
+        match &context.inherited().cache_mode {
+            JobCacheMode::DeclaredByTheJob(allowed)
+            | JobCacheMode::DeclaredByTheWorkflow(allowed) => {
+                check_cache_mode_ceiling(report, uses, allowed.value, &[], called);
+            }
+            JobCacheMode::InheritedFromCallers(callers) => {
+                for caller in callers {
+                    if let CacheModeGrant::Declared(allowed) = caller.grant {
+                        check_cache_mode_ceiling(
+                            report,
+                            uses,
+                            allowed.value,
+                            &caller.called_through,
+                            called,
+                        );
+                    }
+                }
+            }
         }
         let contract = trigger.contract();
         check_input_types(report, uses, &contract, subject.call.inputs.as_ref());
@@ -629,6 +678,40 @@ fn check_parameters(
                     name.value
                 ))
                 .with_help(declared_list.as_str()),
+            );
+        }
+    }
+}
+
+fn check_cache_mode_ceiling(
+    report: &mut Reporter,
+    uses: &Spanned<String>,
+    allowed: CacheMode,
+    called_through: &[UsesLocation],
+    called: &Workflow,
+) {
+    let granted = cache_access(allowed);
+    for job in called.jobs.iter().flat_map(|jobs| &jobs.jobs) {
+        let Some(requested) = job.cache_mode.as_ref().or(called.cache_mode.as_ref()) else {
+            continue;
+        };
+        let wanted = cache_access(requested.value);
+        if (wanted.reads && !granted.reads) || (wanted.writes && !granted.writes) {
+            report.report_through_calls(
+                &CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS,
+                uses.span,
+                called_through,
+                DiagnosticWording::stating(format!(
+                    "reusable workflow \"{}\" sets cache-mode \"{}\" on its job \"{}\", more cache access than cache-mode \"{}\" of this job",
+                    uses.value,
+                    cache_mode_spelling(requested.value),
+                    job.id.value,
+                    cache_mode_spelling(allowed)
+                ))
+                .with_help(format!(
+                    "lower the cache-mode of job \"{}\", or raise the cache-mode of this job",
+                    job.id.value
+                )),
             );
         }
     }

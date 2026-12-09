@@ -40,6 +40,7 @@ pub enum ExpressionPlacement {
     PartOfInterpolatedText,
     ImplicitCondition,
     MappingKey,
+    InsertedMappingValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,7 +48,24 @@ pub enum FilledValueDefinition {
     UncheckedValue,
     Number,
     Boolean,
+    String {
+        field: &'static str,
+    },
     MappingOfStrings,
+    StringOrObjectWithRequiredProperty {
+        field: &'static str,
+        required_property: &'static str,
+    },
+    ObjectWithProperties {
+        field: &'static str,
+        properties: &'static [&'static str],
+    },
+    ListOfStrings {
+        field: &'static str,
+    },
+    MatrixAxes,
+    MatrixAxisValues,
+    MatrixCombinations,
     BooleanInputDefault,
     NumberInputDefault,
 }
@@ -399,6 +417,19 @@ impl<'project> Collector<'project, '_> {
         }
     }
 
+    fn inserted_mapping_value(&mut self, site: ExpressionSite, value: &'project RawValue) {
+        match &value.kind {
+            RawValueKind::SingleExpression(expression) => {
+                self.embedded(site, ExpressionPlacement::InsertedMappingValue, expression);
+            }
+            RawValueKind::Scalar(_)
+            | RawValueKind::Interpolated(_)
+            | RawValueKind::Sequence(_)
+            | RawValueKind::Mapping(_)
+            | RawValueKind::Unavailable => self.raw_value(site, value),
+        }
+    }
+
     fn mapping_entries<V>(
         &mut self,
         site: ExpressionSite,
@@ -420,7 +451,7 @@ impl<'project> Collector<'project, '_> {
                 TemplatedMappingEntry::Inserted {
                     value: inserted, ..
                 } => {
-                    self.raw_value(site, inserted);
+                    self.inserted_mapping_value(site, inserted);
                 }
             }
         }
@@ -446,19 +477,26 @@ impl<'project> Collector<'project, '_> {
         };
         self.templated_filling(site, FilledValueDefinition::MappingOfStrings, environment);
         if let Templated::Literal(mapping) = environment {
-            self.string_mapping(site, &mapping.value);
+            self.mapping_entries(site, &mapping.value.entries, |collector, value| {
+                collector.templated_filling(
+                    site,
+                    FilledValueDefinition::String { field: "env" },
+                    value,
+                );
+            });
         }
     }
 
     fn templated_list(
         &mut self,
         site: ExpressionSite,
+        fills: FilledValueDefinition,
         list: Option<&'project Templated<Vec<Templated<String>>>>,
     ) {
         let Some(list) = list else {
             return;
         };
-        self.templated(site, list);
+        self.templated_filling(site, fills, list);
         if let Templated::Literal(items) = list {
             for item in &items.value {
                 self.templated(site, item);
@@ -536,9 +574,24 @@ impl<'project> Collector<'project, '_> {
     fn concurrency(&mut self, site: ExpressionSite, concurrency: Option<&'project Concurrency>) {
         match concurrency {
             None => {}
-            Some(Concurrency::Group(group)) => self.templated(site, group),
+            Some(Concurrency::Group(group)) => self.templated_filling(
+                site,
+                FilledValueDefinition::StringOrObjectWithRequiredProperty {
+                    field: "concurrency",
+                    required_property: "group",
+                },
+                group,
+            ),
             Some(Concurrency::Configured(configured)) => {
-                self.optional_templated(site, configured.group.as_ref());
+                if let Some(group) = &configured.group {
+                    self.templated_filling(
+                        site,
+                        FilledValueDefinition::String {
+                            field: "concurrency.group",
+                        },
+                        group,
+                    );
+                }
                 self.optional_templated(site, configured.cancel_in_progress.as_ref());
                 self.optional_templated(site, configured.queue.as_ref());
             }
@@ -612,7 +665,7 @@ impl<'project> Collector<'project, '_> {
         let Some(matrix) = &strategy.value.matrix else {
             return;
         };
-        self.templated(site, matrix);
+        self.templated_filling(site, FilledValueDefinition::MatrixAxes, matrix);
         if let Templated::Literal(matrix) = matrix {
             self.matrix(&matrix.value);
         }
@@ -621,7 +674,7 @@ impl<'project> Collector<'project, '_> {
     fn matrix(&mut self, matrix: &'project Matrix) {
         let site = ExpressionSite::JobStrategy;
         self.mapping_entries(site, &matrix.axes, |collector, values| {
-            collector.templated(site, values);
+            collector.templated_filling(site, FilledValueDefinition::MatrixAxisValues, values);
             if let Templated::Literal(values) = values {
                 for value in &values.value {
                     collector.raw_value(site, value);
@@ -629,7 +682,11 @@ impl<'project> Collector<'project, '_> {
             }
         });
         for combinations in [&matrix.include, &matrix.exclude].into_iter().flatten() {
-            self.templated(site, combinations);
+            self.templated_filling(
+                site,
+                FilledValueDefinition::MatrixCombinations,
+                combinations,
+            );
             let Templated::Literal(combinations) = combinations else {
                 continue;
             };
@@ -663,7 +720,7 @@ impl<'project> Collector<'project, '_> {
             }
             RunsOn::Group { group, labels } => {
                 self.optional_templated(site, group.as_ref());
-                self.templated_list(site, labels.as_ref());
+                self.templated_list(site, FilledValueDefinition::UncheckedValue, labels.as_ref());
             }
         }
     }
@@ -688,8 +745,16 @@ impl<'project> Collector<'project, '_> {
             sites.environment_variables,
             configured.environment_variables.as_ref(),
         );
-        self.templated_list(sites.container, configured.ports.as_ref());
-        self.templated_list(sites.container, configured.volumes.as_ref());
+        self.templated_list(
+            sites.container,
+            FilledValueDefinition::ListOfStrings { field: "ports" },
+            configured.ports.as_ref(),
+        );
+        self.templated_list(
+            sites.container,
+            FilledValueDefinition::ListOfStrings { field: "volumes" },
+            configured.volumes.as_ref(),
+        );
         if let Some(credentials) = &configured.credentials {
             self.credentials(sites.credentials, credentials);
         }
@@ -719,7 +784,14 @@ impl<'project> Collector<'project, '_> {
     }
 
     fn deployment_environment(&mut self, environment: &'project Templated<DeploymentEnvironment>) {
-        self.templated(ExpressionSite::JobDeploymentEnvironment, environment);
+        self.templated_filling(
+            ExpressionSite::JobDeploymentEnvironment,
+            FilledValueDefinition::StringOrObjectWithRequiredProperty {
+                field: "environment",
+                required_property: "name",
+            },
+            environment,
+        );
         let Templated::Literal(environment) = environment else {
             return;
         };
@@ -743,7 +815,14 @@ impl<'project> Collector<'project, '_> {
             return;
         };
         let site = ExpressionSite::JobDefaultsRun;
-        self.templated(site, run);
+        self.templated_filling(
+            site,
+            FilledValueDefinition::ObjectWithProperties {
+                field: "defaults.run",
+                properties: &["shell", "working-directory"],
+            },
+            run,
+        );
         if let Templated::Literal(run) = run {
             self.optional_templated(site, run.value.shell.as_ref());
             self.optional_templated(site, run.value.working_directory.as_ref());

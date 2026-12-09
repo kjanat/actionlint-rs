@@ -14,7 +14,7 @@ use actionlint_host_interfaces::{
     RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
 };
 use actionlint_project_discovery::discover_directory_selecting;
-use actionlint_project_model::CachedAnswerAfterRefetchFailure;
+use actionlint_project_model::{CachedAnswerAfterRefetchFailure, UsesSiteId};
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness,
     NetworkAccess, RemoteFileCachePolicy, default_cache_directory, resolve_references,
@@ -414,6 +414,7 @@ fn a_reference_read_from_the_cache_after_a_failed_refetch_is_resolved_and_record
                 runs-on: ubuntu-latest
                 steps:
                   - uses: octo/act@v1
+                  - uses: octo/act@v1
         "#},
     );
     let discovered =
@@ -427,15 +428,25 @@ fn a_reference_read_from_the_cache_after_a_failed_refetch_is_resolved_and_record
             .iter()
             .any(|document| document.source().name() == "github.com/octo/act/action.yml@v1")
     );
+    let sites: Vec<UsesSiteId> = project
+        .uses_sites()
+        .into_iter()
+        .map(|site| site.id)
+        .collect();
+    assert_eq!(sites.len(), 2);
     assert_eq!(
         project
             .cached_answers_after_refetch_failure()
             .cloned()
             .collect::<Vec<_>>(),
-        [CachedAnswerAfterRefetchFailure {
-            remote: "octo/act@v1".to_owned(),
-            refetch_failure: "the server answered with status 503".to_owned(),
-        }]
+        sites
+            .into_iter()
+            .map(|site| CachedAnswerAfterRefetchFailure {
+                site,
+                remote: "octo/act@v1".to_owned(),
+                refetch_failure: "the server answered with status 503".to_owned(),
+            })
+            .collect::<Vec<_>>()
     );
 }
 

@@ -1,0 +1,7 @@
+name: reusable calling a write cache mode job
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  nested:
+    uses: ./.github/workflows/reusable-write-cache-mode-job.yml

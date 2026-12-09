@@ -1,0 +1,18 @@
+name: reusable greeting
+on:
+  workflow_call:
+    inputs:
+      greeting:
+        type: string
+        required: false
+      other:
+        type: string
+        required: false
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "${GREETING}"
+        env:
+          GREETING: ${{ inputs.greeting }}

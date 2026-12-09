@@ -3536,37 +3536,6 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "Go reports docker://image without a tag. The runner accepts docker://image[:tag] with the tag optional and pulls the image as written.",
-					"evidence": [
-						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1467-L1479"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/examples/invalid_action_format.yaml": {
-					"only_go": [
-						{
-							"line": 11,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						}
-					]
-				},
-				"internal/development/tests/integration/workflow/testdata/projects/require_commit_hash/workflows/docker.yaml": {
-					"only_go": [
-						{
-							"line": 18,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "reference-gap",
 					"rationale": "GitHub rejected an expression in background in run 48078554717, so this implementation is right to reject it, and the references to that step follow from the rejected value. Go accepts the expression. GitHub loaded an expression in wait in run 48074542905, and this implementation accepts it.",
 					"evidence": [
 						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-expression-in-background.yml",
@@ -4266,8 +4235,8 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "contract-difference",
+					"rationale": "Go looks up a local-actions source mapping without case on a windows-latest job and reports a lookup that matches two mappings. That case folding is a setting of the Go configuration, and no runner source or GitHub measurement backs it. This implementation matches mapping paths exactly, so the lookup finds one mapping.",
 					"evidence": [
 						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/resolver.go#L233"
 					]
@@ -4402,11 +4371,11 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a cache action in a called workflow that cannot operate under the cache-mode of the calling job. Go reports it at the uses of the calling job. This implementation reports cache-operation-blocked-by-cache-mode at the cache step of the called workflow, through the call.",
 					"evidence": [
 						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/cachepolicy/operations.go#L80",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/cachepolicy/operations.go#L101"
+						"crates/actionlint-builtin-rules/src/cache_operation.rs"
 					]
 				}
 			],
@@ -4417,37 +4386,6 @@
 							"line": 6,
 							"column": 11,
 							"rule": "cache-operation"
-						}
-					]
-				},
-				"bounded/go-codes/cache-operation/step-cannot-operate-with-effective-cache-mode.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 15,
-							"rule": "cache-operation"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/case-insensitive-conditions.go#L27"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/case-insensitive-conditions/case-insensitive-conditions.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 13,
-							"rule": "case-insensitive-conditions"
 						}
 					]
 				}
@@ -4464,56 +4402,6 @@
 				}
 			],
 			"differences": {
-				"bounded/go-codes/case-insensitive-conditions/case-insensitive-conditions.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/coercion/coercion-comparison.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/coercion/coercion-in-action-manifest/action.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/coercion/coercion-string-argument.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/errexit-status/status-read-after-errexit-command.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
 				"bounded/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml": {
 					"only_rust": [
 						{
@@ -4531,129 +4419,6 @@
 							"line": 5,
 							"column": 7,
 							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/mixed-type-comparisons/mixed-type-comparisons.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/string-conditions/string-conditions-in-action-manifest/action.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/string-conditions/string-conditions.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-command-syntax/unknown-workflow-command.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml": {
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 5,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/coercion.go#L41",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/coercion.go#L56"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/coercion/coercion-comparison.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "coercion"
-						}
-					]
-				},
-				"bounded/go-codes/coercion/coercion-in-action-manifest/action.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 11,
-							"rule": "coercion"
-						}
-					]
-				},
-				"bounded/go-codes/coercion/coercion-string-argument.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 33,
-							"rule": "coercion"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "extra-lint",
-					"rationale": "The composite step condition compares two constants. This implementation reports it as always false in if-cond; Go reports the comparison in coercion, enabled by the fixture configuration, and no if-cond finding.",
-					"evidence": [
-						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/coercion/coercion-in-action-manifest/action.yml": {
-					"only_rust": [
-						{
-							"line": 8,
-							"column": 11,
-							"rule": "if-cond"
 						}
 					]
 				}
@@ -4729,28 +4494,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "The workflows of the project fixture are named CI and ci. Go reads the names of every workflow of the project when it checks one file. This implementation reports duplicate-workflow-name when it checks the project directory and loads no other workflow when it checks one file.",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/duplicate-workflow-name.go#L76"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/duplicate-workflow-name/workflow-name-used-twice/.github/workflows/ci.yml": {
-					"only_go": [
-						{
-							"line": 1,
-							"column": 7,
-							"rule": "duplicate-workflow-name"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report the defect of each listed fixture of the Go rule empty-run. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
 					"evidence": [
@@ -4801,28 +4544,6 @@
 							"line": 1,
 							"column": 5,
 							"rule": "empty-triggers"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/errexit-status.go#L33"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/errexit-status/status-read-after-errexit-command.yml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 17,
-							"rule": "errexit-status"
 						}
 					]
 				}
@@ -5155,58 +4876,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/checker.go#L288",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/checker.go#L302",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/checker.go#L315",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/checker.go#L327"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/expression-reference/unknown-config-variable-empty-list.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				},
-				"bounded/go-codes/expression-reference/unknown-config-variable-undefined.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				},
-				"bounded/go-codes/expression-reference/unknown-secret-empty-list.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				},
-				"bounded/go-codes/expression-reference/unknown-secret-undefined.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 22,
-							"rule": "expression-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report the defect of each listed fixture of the Go rule expression-syntax. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
 					"evidence": [
@@ -5488,198 +5157,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/fields.go#L54",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/matrix.go#L158",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/matrix.go#L170",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/fields.go#L62",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L209",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L207",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/fields.go#L373",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/fields.go#L225",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/workflow.go#L171",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L227",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L96",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L75",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L245",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L117",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L45",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L148",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/schema/values.go#L109",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L478"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/expression/matrix-expression-not-object.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/matrix-include-element-not-object.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/matrix-include-not-object.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/matrix-row-not-array.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 13,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/max-parallel-fraction.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 21,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/max-parallel-zero.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 21,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/object-in-template.yml": {
-					"only_go": [
-						{
-							"line": 9,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/queue-max-with-cancel-in-progress-expression.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 10,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/runs-on-labels-empty-array.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 15,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-empty-label-list.yml": {
-					"only_go": [
-						{
-							"line": 5,
-							"column": 14,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-empty-property-name.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 10,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-not-array.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 14,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-queue-max-with-cancel-in-progress.yml": {
-					"only_go": [
-						{
-							"line": 3,
-							"column": 14,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-required-property.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-scalar-wrong-type.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 14,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-union-unsupported-type.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/expression/schema-unknown-property.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 12,
-							"rule": "expression"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/empty-value-empty-inserted-key.yml": {
-					"only_go": [
-						{
-							"line": 4,
-							"column": 18,
-							"rule": "expression"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "extra-lint",
 					"rationale": "Both report the empty concurrency group. This implementation also reports the empty string in syntax-check.",
 					"evidence": [
@@ -5841,38 +5318,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/references.go#L135",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/references.go#L127"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/invalid-action-reference/invalid-reference-docker-empty-tag.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-action-reference/invalid-reference-docker-uri.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 15,
-							"rule": "invalid-action-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "same-finding-different-rule-or-position",
 					"rationale": "Both report the defect of each listed fixture of the Go rule invalid-action-reference. The two implementations report it at different positions of the same construct or under different rules. The row of go_diagnostic_inventory.json that a fixture is named after names in rust the rule and code of this implementation.",
 					"evidence": [
@@ -5947,48 +5392,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/output_file.go#L61",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/output_file.go#L49",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/output_file.go#L54"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 34,
-							"rule": "invalid-output-file"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 31,
-							"rule": "invalid-output-file"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 34,
-							"rule": "invalid-output-file"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "reference-gap",
 					"rationale": "Go rejects a needs entry that repeats another in other case. GitHub loaded needs: [build, BUILD] and ran both jobs.",
 					"evidence": [
@@ -6004,38 +5407,6 @@
 							"line": 9,
 							"column": 20,
 							"rule": "job-needs"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/conventions/job-timeout.go#L87",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/conventions/job-timeout.go#L83"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/job-timeout/timeout-above-maximum.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 22,
-							"rule": "job-timeout"
-						}
-					]
-				},
-				"bounded/go-codes/job-timeout/timeout-below-minimum.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 22,
-							"rule": "job-timeout"
 						}
 					]
 				}
@@ -6425,22 +5796,6 @@
 						}
 					]
 				},
-				"bounded/go-codes/syntax-check/nesting-depth/action.yml": {
-					"only_go": [
-						{
-							"line": 106,
-							"column": 203,
-							"rule": "syntax-check"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 105,
-							"column": 201,
-							"rule": "syntax-check"
-						}
-					]
-				},
 				"bounded/go-codes/syntax-check/output-duplicated/action.yml": {
 					"only_go": [
 						{
@@ -6536,50 +5891,6 @@
 							"line": 3,
 							"column": 1,
 							"rule": "syntax-check"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/condition-values-check.go#L32"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/mixed-type-comparisons/mixed-type-comparisons.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 13,
-							"rule": "mixed-type-comparisons"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/matrixcheck/check.go#L86"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.yml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 22,
-							"rule": "mixed-type-matrix-filters"
 						}
 					]
 				}
@@ -6811,59 +6122,6 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/step-local-env-reference.go#L54"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/step-local-env-reference/step-local-env-reference.yml": {
-					"only_go": [
-						{
-							"line": 10,
-							"column": 24,
-							"rule": "step-local-env-reference"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/condition-values-check.go#L11"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/string-conditions/string-conditions-in-action-manifest/action.yml": {
-					"only_go": [
-						{
-							"line": 11,
-							"column": 11,
-							"rule": "string-conditions"
-						}
-					]
-				},
-				"bounded/go-codes/string-conditions/string-conditions.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 17,
-							"rule": "string-conditions"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
 					"category": "reference-gap",
 					"rationale": "Go reports a leading byte order mark as making GitHub read the first key with a U+FEFF prefix. GitHub skipped the mark: it ran the probe and named the run after the name key that follows the mark.",
 					"evidence": [
@@ -6887,55 +6145,17 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "reference-gap",
+					"rationale": "Go rejects pre-if without pre and post-if without post as missing fields. The runner reads both conditions and evaluates pre-if only for an action with a pre script and post-if only for an action with a post script, so the condition has no effect and the step runs. This implementation warns under action-lifecycle-condition at the condition in the action manifest.",
 					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L486",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L478",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L332",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/parser/parse.go#L344",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/check.go#L383",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/check.go#L377"
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L418-L428",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L378",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L113",
+						"crates/actionlint-builtin-rules/src/action_lifecycle_condition.rs"
 					]
 				}
 			],
 			"differences": {
-				"bounded/go-codes/syntax-check/duplicate-key-inserted-key.yml": {
-					"only_go": [
-						{
-							"line": 6,
-							"column": 5,
-							"rule": "syntax-check"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/empty-value-empty-inserted-key.yml": {
-					"only_go": [
-						{
-							"line": 4,
-							"column": 18,
-							"rule": "syntax-check"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/invalid-value-integer-out-of-range-float.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 21,
-							"rule": "syntax-check"
-						}
-					]
-				},
-				"bounded/go-codes/syntax-check/invalid-value-integer-overflow.yml": {
-					"only_go": [
-						{
-							"line": 7,
-							"column": 21,
-							"rule": "syntax-check"
-						}
-					]
-				},
 				"bounded/go-codes/syntax-check/missing-field-post/.github/workflows/test.yml": {
 					"only_go": [
 						{
@@ -7029,7 +6249,7 @@
 			"findings": [
 				{
 					"category": "reference-gap",
-					"rationale": "Go rejects timeout-minutes: .inf. GitHub loaded it and ran the job. GitHub rejects max-parallel: .inf, which this implementation misses: that is the actionlint-gap difference of invalid-value-integer-out-of-range-float.yml.",
+					"rationale": "Go rejects timeout-minutes: .inf. GitHub loaded it and ran the job. GitHub rejects max-parallel: .inf, and both implementations report it.",
 					"evidence": [
 						"crates/actionlint-conformance-testing/probes/github/2026-12-09-go-syntax-findings-without-a-rust-counterpart/probe-timeout-minutes-infinity.yml",
 						"https://github.com/kjanat/action-ref-lab/actions/runs/48311699330"
@@ -7128,24 +6348,106 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "reference-gap",
+					"rationale": "Go rejects a max-parallel of 1.5 or 0. The runner casts max-parallel to Int32, which truncates 1.5 to 1, and keeps it only above 0, so the workflow runs. This implementation warns under numeric-values at the same value.",
 					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/cachepolicy/ceiling.go#L69",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/check.go#L309"
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L908",
+						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1026"
 					]
 				}
 			],
 			"differences": {
-				"bounded/go-codes/workflow-call/nested-job-requests-more-cache-access/.github/workflows/caller.yml": {
+				"bounded/go-codes/expression/max-parallel-fraction.yml": {
 					"only_go": [
 						{
-							"line": 6,
-							"column": 11,
-							"rule": "workflow-call"
+							"line": 7,
+							"column": 21,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 21,
+							"rule": "numeric-values"
 						}
 					]
 				},
+				"bounded/go-codes/expression/max-parallel-zero.yml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 21,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 21,
+							"rule": "numeric-values"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report queue: max together with cancel-in-progress: true. Go reports it under expression at the concurrency mapping, and this implementation under concurrency-group at the value that the expression yields. GitHub fails the run at startup.",
+					"evidence": [
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48323965210",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48323965175"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/expression/queue-max-with-cancel-in-progress-expression.yml": {
+					"only_go": [
+						{
+							"line": 5,
+							"column": 10,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 23,
+							"rule": "concurrency-group"
+						}
+					]
+				},
+				"bounded/go-codes/expression/schema-queue-max-with-cancel-in-progress.yml": {
+					"only_go": [
+						{
+							"line": 3,
+							"column": 14,
+							"rule": "expression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 3,
+							"column": 14,
+							"rule": "concurrency-group"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Both report a step uses that names a reusable workflow. Go reports it under workflow-call at the step, and this implementation under uses-reference at the path.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
+					]
+				}
+			],
+			"differences": {
 				"bounded/go-codes/workflow-call/reusable-workflow/action.yml": {
 					"only_go": [
 						{
@@ -7153,37 +6455,12 @@
 							"column": 7,
 							"rule": "workflow-call"
 						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
-					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/commands/workflow.go#L52",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/commands/workflow.go#L54"
-					]
-				}
-			],
-			"differences": {
-				"bounded/go-codes/workflow-command-syntax/unknown-workflow-command.yml": {
-					"only_go": [
+					],
+					"only_rust": [
 						{
-							"line": 8,
-							"column": 19,
-							"rule": "workflow-command-syntax"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 19,
-							"rule": "workflow-command-syntax"
+							"line": 6,
+							"column": 13,
+							"rule": "uses-reference"
 						}
 					]
 				}
@@ -7192,30 +6469,154 @@
 		{
 			"findings": [
 				{
-					"category": "actionlint-gap",
-					"rationale": "not implemented",
+					"category": "extra-lint",
+					"rationale": "Both report the misspelled input key descripton under misspelled-action-metadata-key. This implementation also reports the unknown key under syntax-check as ignored-unknown-key, a warning that GitHub ignores the key.",
 					"evidence": [
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/workflow-run-names.go#L82",
-						"https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/workflow-run-names.go#L78"
+						"crates/actionlint-conformance-testing/go_diagnostic_inventory.json"
 					]
 				}
 			],
 			"differences": {
-				"bounded/go-codes/workflow-run-names/filters-exclude-every-workflow/.github/workflows/consumer.yml": {
-					"only_go": [
+				"bounded/go-codes/misspelled-action-metadata-key/misspelled-action-metadata-key-input/action.yml": {
+					"only_rust": [
 						{
-							"line": 4,
-							"column": 17,
-							"rule": "workflow-run-names"
+							"line": 5,
+							"column": 5,
+							"rule": "syntax-check"
 						}
 					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "Both report the repeated key A. This implementation also reports the mapping under ${{ insert }} in the workflow env, which GitHub rejects at load whatever its keys are.",
+					"evidence": [
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48326963030",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48326959648"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/syntax-check/duplicate-key-inserted-key.yml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 5,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation reports a matrix include expression that yields an object where the runner expects a sequence of mappings, a value the runner rejects when it evaluates the matrix. Go reports nothing at this expression.",
+					"evidence": [
+						"crates/actionlint-builtin-rules/src/expression_type.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/assign_expression.yaml": {
+					"only_rust": [
+						{
+							"line": 33,
+							"column": 18,
+							"rule": "expression-type"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "extra-lint",
+					"rationale": "Both report the comparison under coercion. This implementation also reports under if-cond that the condition is always false.",
+					"evidence": [
+						"crates/actionlint-builtin-rules/src/if_condition.rs"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/coercion/coercion-in-action-manifest/action.yml": {
+					"only_rust": [
+						{
+							"line": 8,
+							"column": 11,
+							"rule": "if-cond"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "Both reject the action manifest at its nesting depth. GitHub ran a manifest whose deepest mapping is level 100 and failed one whose deepest mapping is level 101 with \"Maximum object depth exceeded\". This implementation reports the mapping that opens level 101. Go reports a node one level deeper.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-09-action-manifest-nesting-depth-under-an-unknown-key/probe-unknown-key-nested-100-levels-action/action.yml",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48324322961",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-09-action-manifest-nesting-depth-under-an-unknown-key/probe-unknown-key-nested-101-levels-action/action.yml",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48324323085"
+					]
 				},
-				"bounded/go-codes/workflow-run-names/unknown-workflow-pattern/.github/workflows/consumer.yml": {
+				{
+					"category": "extra-lint",
+					"rationale": "This implementation also reports the mapping under ${{ insert }} in the composite step env, where the runner fails the step with \"A mapping was not expected\". Go reports nothing there.",
+					"evidence": [
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48323976074",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48326967721"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/syntax-check/nesting-depth/action.yml": {
+					"only_go": [
+						{
+							"line": 106,
+							"column": 203,
+							"rule": "syntax-check"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 11,
+							"rule": "syntax-check"
+						},
+						{
+							"line": 105,
+							"column": 201,
+							"rule": "syntax-check"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "same-finding-different-rule-or-position",
+					"rationale": "Go reports the empty key of the inserted mapping twice, under expression and syntax-check. This implementation reports it once, under inserted-mapping. GitHub fails the job when it sets the job up.",
+					"evidence": [
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48311699329"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/syntax-check/empty-value-empty-inserted-key.yml": {
 					"only_go": [
 						{
 							"line": 4,
-							"column": 17,
-							"rule": "workflow-run-names"
+							"column": 18,
+							"rule": "syntax-check"
 						}
 					]
 				}

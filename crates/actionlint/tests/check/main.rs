@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use actionlint::diagnostic::Blocking;
 use actionlint::{
     AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, check_paths, check_verdict,
+    InMemoryRemoteRepositoryFiles, JsonIncompletenessNote, check_paths, check_verdict, json_report,
 };
 use actionlint_host_interfaces::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
@@ -256,6 +256,20 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
         &[PathBuf::from("loose.yml")],
     )
     .unwrap();
+    let unreadable: Vec<(&str, &str)> = unreadable_manifest[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "unreadable-local-file")
+        .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.message()))
+        .collect();
+    assert_eq!(
+        unreadable,
+        [(
+            "local-action-unreadable",
+            "the check could not read local action \"./actions/setup\": ./actions/setup/action.yml: permission denied"
+        )]
+    );
     assert_eq!(
         unreadable_manifest[0]
             .analysis
@@ -263,8 +277,8 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
             .reasons_for_incompleteness(),
         [
             "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown",
-            "\"./actions/setup\" could not be retrieved, so its contract is unknown: ./actions/setup/action.yml: permission denied",
-            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"fish\" in loose.yml"
+            "\"./actions/setup\" could not be read, so its contract is unknown: ./actions/setup/action.yml: permission denied",
+            "rules invalid-output-file and shellcheck cannot check the run scripts under shell \"fish\", a shell other than bash and sh in loose.yml",
         ]
     );
 }
@@ -774,6 +788,89 @@ fn a_symbolic_link_in_the_workflows_directory_is_reported_from_the_git_listing()
             .reasons_for_incompleteness(),
         [
             "\"repo/.github/workflows/dangling.yml\" is a symbolic link that the check cannot read, and the check skipped it: repo/.github/workflows/dangling.yml: entity not found"
+        ]
+    );
+}
+
+#[test]
+fn an_offline_reference_used_by_two_steps_is_one_note_with_both_places() {
+    let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("offline-two-steps-check");
+    match std::fs::remove_dir_all(&cache_directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: actions/checkout@v4
+                    with:
+                      path: second
+        "#},
+    );
+    let offline = cache_over(
+        InMemoryRemoteRepositoryFiles::new(),
+        &cache_directory,
+        NetworkAccess::Offline,
+    );
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &offline,
+        &[PathBuf::from("repo")],
+    )
+    .unwrap();
+    let views: Vec<_> = checked.iter().map(CheckedProject::view).collect();
+    let notes: Vec<(String, Vec<String>)> = json_report(&views)
+        .reasons_for_incompleteness
+        .into_iter()
+        .map(|note| match note {
+            JsonIncompletenessNote::Reason { reason, locations }
+            | JsonIncompletenessNote::RulesSkipped {
+                reason, locations, ..
+            } => (
+                reason,
+                locations
+                    .into_iter()
+                    .map(|location| {
+                        let start = location.start.unwrap();
+                        let end = location.end.unwrap();
+                        format!(
+                            "{}:{}:{}-{}:{}",
+                            location.file.unwrap(),
+                            start.line,
+                            start.column,
+                            end.line,
+                            end.column
+                        )
+                    })
+                    .collect(),
+            ),
+        })
+        .collect();
+    assert_eq!(
+        notes,
+        [(
+            "\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown".to_owned(),
+            vec![
+                "repo/.github/workflows/ci.yml:7:15-7:34".to_owned(),
+                "repo/.github/workflows/ci.yml:8:15-8:34".to_owned(),
+            ]
+        )]
+    );
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"
         ]
     );
 }

@@ -1,0 +1,9 @@
+name: probe caller read cache mode calls a job calling a write cache mode job
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  call:
+    cache-mode: read
+    uses: ./.github/workflows/reusable-calling-a-write-cache-mode-job.yml

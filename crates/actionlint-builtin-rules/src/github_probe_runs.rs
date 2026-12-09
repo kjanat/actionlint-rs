@@ -1685,7 +1685,581 @@ pub(crate) const BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE: GithubProbeMeasurem
         github_message: Some("invalid option name"),
     };
 
+const GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "710867e949c53a4be9422d90a302bf08f3f1f057",
+};
+
+pub(crate) const MAX_PARALLEL_ABOVE_32_BITS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-above-32-bits.yml",
+        run: 48311689649,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-hexadecimal-above-32-bits.yml",
+        run: 48311692154,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_INFINITY_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-max-parallel-infinity.yml",
+    run: 48311694364,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const INSERT_WITH_EMPTY_KEY_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-insert-with-empty-key.yml",
+    run: 48311699329,
+    outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+    github_message: Some("Unexpected value ''"),
+};
+
+const MAX_PARALLEL_RANGE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201",
+};
+
+const EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "ebd49028a3cf050282143658d522c355b572fc3f",
+};
+
+const DOCKER_IMAGE_REFERENCE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "5b3e95cf8e2794a32a10706d42bd858991668fa6",
+};
+
+const CACHE_MODE_OPERATIONS_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "36ad02dd929489005fc13dfdb5ce5a5c30a423be",
+};
+
+const MAX_PARALLEL_RANGE_CONTROL_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-control.yml",
+    run: 48326249637,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+pub(crate) const MAX_PARALLEL_ABOVE_31_BITS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-above-31-bits.yml",
+        run: 48326243455,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-largest-32-bit-value.yml",
+        run: 48326246574,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-negative-above-32-bits.yml",
+        run: 48326234283,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_NEGATIVE_INFINITY_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-max-parallel-negative-infinity.yml",
+        run: 48326237300,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const MAX_PARALLEL_NOT_A_NUMBER_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: MAX_PARALLEL_RANGE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-max-parallel-not-a-number.yml",
+    run: 48326240551,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+const EMPTY_INSERTED_KEY_CONTROL_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-control.yml",
+    run: 48326232650,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+pub(crate) const EMPTY_INSERTED_KEY_IN_JOB_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-empty-inserted-key-in-job-env.yml",
+        run: 48326233042,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some("Unexpected value ''"),
+    };
+
+pub(crate) const EMPTY_INSERTED_KEY_IN_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-empty-inserted-key-in-step-env.yml",
+        run: 48326233111,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("Unexpected value ''"),
+    };
+
+const DOCKER_IMAGE_REFERENCE_CONTROL_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: DOCKER_IMAGE_REFERENCE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-control.yml",
+    run: 48326236496,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+pub(crate) const DOCKER_IMAGE_EMPTY_TAG_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: DOCKER_IMAGE_REFERENCE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-empty-tag.yml",
+    run: 48326236515,
+    outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+    github_message: Some("Docker pull failed with exit code 1"),
+};
+
+pub(crate) const DOCKER_IMAGE_PERCENT_IN_NAME_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: DOCKER_IMAGE_REFERENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-percent-in-image-name.yml",
+        run: 48326236505,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some("Docker pull failed with exit code 1"),
+    };
+
+const CACHE_SAVE_WITHOUT_CACHE_MODE_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-cache-save-without-cache-mode.yml",
+    run: 48326279506,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+pub(crate) const CACHE_SAVE_UNDER_READ_CACHE_MODE_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-cache-save-under-read-cache-mode.yml",
+        run: 48326279161,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: Some(
+            "Cache reservation failed: cache write denied: token has no writable scopes",
+        ),
+    };
+
+pub(crate) const CACHE_RESTORE_UNDER_WRITE_ONLY_CACHE_MODE_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-cache-restore-under-write-only-cache-mode.yml",
+        run: 48326279487,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: Some("cache read denied: token has no readable scopes"),
+    };
+
+pub(crate) const CACHE_UNDER_NONE_CACHE_MODE_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-cache-under-none-cache-mode.yml",
+        run: 48326279226,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+pub(crate) const CALLER_READ_CACHE_MODE_CALLS_A_SAVING_WORKFLOW_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-caller-read-cache-mode-calls-a-saving-workflow.yml",
+        run: 48326279522,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: Some("cache write denied: token has no writable scopes"),
+    };
+
+pub(crate) const CALLER_READ_CACHE_MODE_CALLS_A_WRITE_CACHE_MODE_JOB_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml",
+        run: 48326279366,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        github_message: None,
+    };
+
+pub(crate) const CALLER_READ_CACHE_MODE_CALLS_A_JOB_CALLING_A_WRITE_CACHE_MODE_JOB_PROBE:
+    GithubProbeMeasurement = GithubProbeMeasurement {
+    push: CACHE_MODE_OPERATIONS_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml",
+    run: 48326279348,
+    outcome: GithubProbeOutcome::RunFailedAtStartup,
+    github_message: None,
+};
+
+const INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "b6b5ad2ec5a3bcf9afb2426f7f8531035c0daf18",
+};
+
+pub(crate) const MATRIX_INSERT_REPEATING_AN_AXIS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-matrix-insert-repeating-an-axis.yml",
+        run: 48331007202,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        github_message: None,
+    };
+
+const MATRIX_INSERT_A_NEW_AXIS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-matrix-insert-a-new-axis.yml",
+    run: 48331007198,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+pub(crate) const STRATEGY_INSERT_REPEATING_FAIL_FAST_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-strategy-insert-repeating-fail-fast.yml",
+        run: 48331007052,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        github_message: None,
+    };
+
+const STRATEGY_INSERT_MAX_PARALLEL_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-strategy-insert-max-parallel.yml",
+    run: 48331006818,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const LOCAL_ACTION_PATH_CASE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "faab2cac367d8848c4d95cc92d84ba42b08d2fdf",
+};
+
+pub(crate) const LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: LOCAL_ACTION_PATH_CASE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-local-action-case-differs-on-ubuntu.yml",
+        run: 48324342250,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under"),
+    };
+
+const LOCAL_ACTION_CASE_DIFFERS_ON_WINDOWS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: LOCAL_ACTION_PATH_CASE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-local-action-case-differs-on-windows.yml",
+    run: 48324341975,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const LOCAL_ACTION_CASE_MATCHES_ON_UBUNTU_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: LOCAL_ACTION_PATH_CASE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-local-action-case-matches-on-ubuntu.yml",
+    run: 48324342242,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const LOCAL_ACTION_CASE_MATCHES_ON_WINDOWS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: LOCAL_ACTION_PATH_CASE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-local-action-case-matches-on-windows.yml",
+    run: 48324342254,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const CONCURRENCY_FROM_AN_EXPRESSION_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "2eeb8588d813b2be2c6f5f9739b17518d2415844",
+};
+
+pub(crate) const CANCEL_IN_PROGRESS_TRUE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE:
+    GithubProbeMeasurement = GithubProbeMeasurement {
+    push: CONCURRENCY_FROM_AN_EXPRESSION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml",
+    run: 48323965210,
+    outcome: GithubProbeOutcome::RunFailedAtStartup,
+    github_message: None,
+};
+
+pub(crate) const WHOLE_CONCURRENCY_EXPRESSION_WITH_QUEUE_MAX_AND_CANCEL_IN_PROGRESS_TRUE_PROBE:
+    GithubProbeMeasurement = GithubProbeMeasurement {
+    push: CONCURRENCY_FROM_AN_EXPRESSION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml",
+    run: 48323965175,
+    outcome: GithubProbeOutcome::RunFailedAtStartup,
+    github_message: None,
+};
+
+const CONTROL_CANCEL_IN_PROGRESS_FALSE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE:
+    GithubProbeMeasurement = GithubProbeMeasurement {
+    push: CONCURRENCY_FROM_AN_EXPRESSION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml",
+    run: 48323965177,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "54c1ea05b0e338bcaccd33bfa19aded292234413",
+};
+
+const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-workflow-name-from-a-literal-expression.yml",
+        run: 48326958374,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "15a9a9b36bf4a0525314e9b156f311df71a30b1e",
+};
+
+const ACTION_MANIFEST_NESTING_DEPTH_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "9dc5c2f2a3bb2939db2fa28826826928b214df3a",
+};
+
+pub(crate) const INSERT_MAPPING_IN_WORKFLOW_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-workflow-step-env.yml",
+        run: 48326963030,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_MAPPING_IN_JOB_ENV_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-insert-mapping-in-job-env.yml",
+    run: 48326959648,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-action-step-with.yml",
+        run: 48326967721,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("A mapping was not expected"),
+    };
+
+pub(crate) const INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: ACTION_MANIFEST_NESTING_DEPTH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-action-manifest-nested-6-levels.yml",
+        run: 48323976074,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("A mapping was not expected"),
+    };
+
+const INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-insert-expression-in-action-step-env.yml",
+    run: 48326967661,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "96171f1a5f5d2fa14e7fecf3cff5f4df3b239948",
+};
+
+pub(crate) const INSERT_MAPPING_IN_JOB_CONTAINER_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-job-container-env.yml",
+        run: 48330744547,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_MAPPING_IN_SERVICE_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-service-env.yml",
+        run: 48330748685,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-container-action-env.yml",
+        run: 48330753408,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("A mapping was not expected"),
+    };
+
+const INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "495ff52fab5ccf9d3cdb69062f067fa6c9c5f6a7",
+};
+
+pub(crate) const INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-expression-under-call-with.yml",
+        run: 48335243017,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "c095d0e67b02c9fb8c04b7364e041e3280f82c10",
+};
+
+pub(crate) const INSERT_SEQUENCE_IN_WORKFLOW_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-sequence-in-workflow-step-env.yml",
+        run: 48334683746,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_SEQUENCE_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-sequence-in-action-step-env.yml",
+        run: 48334686377,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("A sequence was not expected"),
+    };
+
+const CONTROL_INSERT_EXPRESSION_IN_WORKFLOW_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-control-insert-expression-in-workflow-step-env.yml",
+        run: 48334686527,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+const CONTROL_INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-control-insert-expression-in-action-step-env.yml",
+        run: 48334686414,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+const INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBE_PUSH: GithubProbePush =
+    GithubProbePush {
+        repository: "kjanat/action-ref-lab",
+        commit: "0b872ad34590c563cc45ea40aa1150c4a97409e9",
+    };
+
+pub(crate) const INSERT_A_NEW_KEY_UNDER_CALL_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-control-insert-a-new-with-key.yml",
+        run: 48330164755,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_REPEATING_A_LITERAL_KEY_UNDER_CALL_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-repeating-a-literal-with-key.yml",
+        run: 48330161331,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBE_PUSH: GithubProbePush =
+    GithubProbePush {
+        repository: "kjanat/action-ref-lab",
+        commit: "57635faa340be0d1f903895a4a53c89cd7aa8d61",
+    };
+
+pub(crate) const INSERT_MAPPING_IN_WORKFLOW_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-workflow-env.yml",
+        run: 48333671664,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const INSERT_MAPPING_IN_WORKFLOW_STEP_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-mapping-in-workflow-step-with.yml",
+        run: 48333668132,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+const INSERT_EXPRESSION_IN_WORKFLOW_ENV_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-insert-expression-in-workflow-env.yml",
+    run: 48333675181,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
+const INSERT_EXPRESSION_IN_WORKFLOW_STEP_WITH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-expression-in-workflow-step-with.yml",
+        run: 48333675223,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
 pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
+    WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBE,
+    INSERT_MAPPING_IN_WORKFLOW_STEP_ENV_PROBE,
+    INSERT_MAPPING_IN_JOB_ENV_PROBE,
+    INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE,
+    INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE,
+    INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE,
+    INSERT_MAPPING_IN_JOB_CONTAINER_ENV_PROBE,
+    INSERT_MAPPING_IN_SERVICE_ENV_PROBE,
+    INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE,
+    INSERT_MAPPING_IN_WORKFLOW_ENV_PROBE,
+    INSERT_MAPPING_IN_WORKFLOW_STEP_WITH_PROBE,
+    INSERT_EXPRESSION_IN_WORKFLOW_ENV_PROBE,
+    INSERT_EXPRESSION_IN_WORKFLOW_STEP_WITH_PROBE,
+    INSERT_A_NEW_KEY_UNDER_CALL_WITH_PROBE,
+    INSERT_REPEATING_A_LITERAL_KEY_UNDER_CALL_WITH_PROBE,
+    INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE,
+    INSERT_SEQUENCE_IN_WORKFLOW_STEP_ENV_PROBE,
+    INSERT_SEQUENCE_IN_ACTION_STEP_ENV_PROBE,
+    CONTROL_INSERT_EXPRESSION_IN_WORKFLOW_STEP_ENV_PROBE,
+    CONTROL_INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE,
     TAB_AFTER_SEQUENCE_DASH_PROBE,
     TAB_BEFORE_COMMENT_LINE_PROBE,
     UNKNOWN_DIRECTIVE_PROBE,
@@ -1861,4 +2435,38 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
     BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE,
     BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE,
+    CANCEL_IN_PROGRESS_TRUE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE,
+    WHOLE_CONCURRENCY_EXPRESSION_WITH_QUEUE_MAX_AND_CANCEL_IN_PROGRESS_TRUE_PROBE,
+    CONTROL_CANCEL_IN_PROGRESS_FALSE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE,
+    LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE,
+    LOCAL_ACTION_CASE_DIFFERS_ON_WINDOWS_PROBE,
+    LOCAL_ACTION_CASE_MATCHES_ON_UBUNTU_PROBE,
+    LOCAL_ACTION_CASE_MATCHES_ON_WINDOWS_PROBE,
+    MATRIX_INSERT_REPEATING_AN_AXIS_PROBE,
+    MATRIX_INSERT_A_NEW_AXIS_PROBE,
+    STRATEGY_INSERT_REPEATING_FAIL_FAST_PROBE,
+    STRATEGY_INSERT_MAX_PARALLEL_PROBE,
+    MAX_PARALLEL_RANGE_CONTROL_PROBE,
+    MAX_PARALLEL_ABOVE_31_BITS_PROBE,
+    MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE,
+    MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE,
+    MAX_PARALLEL_NEGATIVE_INFINITY_PROBE,
+    MAX_PARALLEL_NOT_A_NUMBER_PROBE,
+    EMPTY_INSERTED_KEY_CONTROL_PROBE,
+    EMPTY_INSERTED_KEY_IN_JOB_ENV_PROBE,
+    EMPTY_INSERTED_KEY_IN_STEP_ENV_PROBE,
+    DOCKER_IMAGE_REFERENCE_CONTROL_PROBE,
+    DOCKER_IMAGE_EMPTY_TAG_PROBE,
+    DOCKER_IMAGE_PERCENT_IN_NAME_PROBE,
+    CACHE_SAVE_WITHOUT_CACHE_MODE_PROBE,
+    CACHE_SAVE_UNDER_READ_CACHE_MODE_PROBE,
+    CACHE_RESTORE_UNDER_WRITE_ONLY_CACHE_MODE_PROBE,
+    CACHE_UNDER_NONE_CACHE_MODE_PROBE,
+    CALLER_READ_CACHE_MODE_CALLS_A_SAVING_WORKFLOW_PROBE,
+    CALLER_READ_CACHE_MODE_CALLS_A_WRITE_CACHE_MODE_JOB_PROBE,
+    CALLER_READ_CACHE_MODE_CALLS_A_JOB_CALLING_A_WRITE_CACHE_MODE_JOB_PROBE,
+    MAX_PARALLEL_ABOVE_32_BITS_PROBE,
+    MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE,
+    MAX_PARALLEL_INFINITY_PROBE,
+    INSERT_WITH_EMPTY_KEY_PROBE,
 ];

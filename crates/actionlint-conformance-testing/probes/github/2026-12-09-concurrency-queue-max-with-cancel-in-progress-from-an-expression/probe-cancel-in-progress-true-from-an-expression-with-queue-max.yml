@@ -1,0 +1,14 @@
+name: probe cancel-in-progress true from an expression with queue max
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+concurrency:
+  group: probe-cancel-in-progress-from-an-expression
+  queue: max
+  cancel-in-progress: ${{ true }}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

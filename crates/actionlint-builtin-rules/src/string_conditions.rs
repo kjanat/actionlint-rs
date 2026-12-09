@@ -1,0 +1,88 @@
+use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_expression_semantics::{ExpressionAnalysis, ValueType};
+use actionlint_expression_syntax::Expression as ExpressionTree;
+use actionlint_rule_api::{
+    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+};
+use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, ExpressionPlacement};
+
+use crate::expression_rule_support::source_span;
+use crate::suspicious_expression_support::{
+    ConditionField, condition_field, static_reference_path, subexpression_type,
+};
+
+pub struct StringConditions;
+
+pub const BARE_STRING_CONDITION: RuleCode = RuleCode {
+    name: "bare-string-condition",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+/// Webhook payloads hold these text fields even where no event schema types them.
+///
+/// - [`condition-values-check.go`, lines 48 to 53][documented-text-fields]
+///
+/// [documented-text-fields]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/condition-values-check.go#L48-L53
+pub(crate) const DOCUMENTED_EVENT_TEXT_FIELDS: [&str; 7] = [
+    "github.event.comment.body",
+    "github.event.issue.title",
+    "github.event.issue.body",
+    "github.event.pull_request.title",
+    "github.event.pull_request.body",
+    "github.event.deployment.environment",
+    "github.event.label.name",
+];
+
+impl Rule for StringConditions {
+    type Subject = Expression;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "string-conditions",
+        description: "Report an if condition that is a bare string reference",
+        codes: &[&BARE_STRING_CONDITION],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &ExpressionOccurrence<'project>,
+        _context: &RuleContext<'project, Expression>,
+        report: &mut Reporter,
+    ) {
+        match condition_field(subject.site) {
+            ConditionField::WorkflowCondition | ConditionField::CompositeStepCondition => {}
+            ConditionField::OtherField => return,
+        }
+        match subject.placement {
+            ExpressionPlacement::WholeValue | ExpressionPlacement::ImplicitCondition => {}
+            ExpressionPlacement::PartOfInterpolatedText
+            | ExpressionPlacement::MappingKey
+            | ExpressionPlacement::InsertedMappingValue => return,
+        }
+        let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
+            return;
+        };
+        let root = &subject.expression.expression;
+        if is_string_reference(analysis, root) {
+            report.report(
+                &BARE_STRING_CONDITION,
+                source_span(subject.expression, root.span),
+                DiagnosticWording::stating(
+                    "a bare string condition is true for every non-empty string, \"false\" and \"0\" included",
+                )
+                .with_help("compare the string explicitly, or parse a boolean with fromJSON()"),
+            );
+        }
+    }
+}
+
+pub(crate) fn is_string_reference(
+    analysis: &ExpressionAnalysis,
+    expression: &ExpressionTree,
+) -> bool {
+    let Some(path) = static_reference_path(expression) else {
+        return false;
+    };
+    matches!(subexpression_type(analysis, expression), ValueType::String)
+        || DOCUMENTED_EVENT_TEXT_FIELDS.contains(&path.as_str())
+}

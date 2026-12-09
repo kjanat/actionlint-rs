@@ -1,0 +1,16 @@
+name: probe cache under none cache mode
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    cache-mode: none
+    steps:
+      - run: mkdir -p cache && echo saved > cache/file
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: probe-cache-under-none-${{ github.run_id }}
+      - run: echo after-cache

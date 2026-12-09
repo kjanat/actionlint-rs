@@ -1,5 +1,6 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{RunScriptDiagnostics, ShellCheckScripts, builtin_rule_set};
+use actionlint_diagnostic::IncompletenessNote;
 use actionlint_rule_api::RuleSet;
 use actionlint_script_analysis::{
     ReportedWhen, ScriptDiagnosisCompleteness, ScriptFinding, ScriptFindingCode,
@@ -314,19 +315,31 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
     let project = fixture.build();
     let report = analyze(&project, &builtin_rule_set().unwrap());
     assert_eq!(
-        report.completeness.reasons_for_incompleteness(),
+        report
+            .completeness
+            .notes()
+            .into_iter()
+            .filter_map(|note| match note {
+                IncompletenessNote::RulesSkipped { rules, reason, .. }
+                    if rules.iter().any(|rule| rule.as_str() == "shellcheck") =>
+                {
+                    Some(reason)
+                }
+                IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+            })
+            .collect::<Vec<_>>(),
         [
-            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"pwsh\" in workflow.yml",
-            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"perl {0}\" in workflow.yml",
-            "rule shellcheck skips the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0} in workflow.yml",
-            "rule shellcheck skips the run scripts whose shell holds an expression in workflow.yml",
-            "rule shellcheck skips the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the options it knows for that shell in workflow.yml",
-            "rule shellcheck skips the run scripts without a shell on Windows runners, which run them in PowerShell in workflow.yml",
-            "rule shellcheck skips the run scripts under shell \"bash -o 'pipefail' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes in workflow.yml",
-            "rule shellcheck skips the run scripts without a shell on runners of unknown platform in workflow.yml",
-            "rule shellcheck skips the run scripts under run defaults written as an expression in workflow.yml",
-            "rule shellcheck skips the run scripts without a shell in a job whose container image is an expression or missing in workflow.yml",
-            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"python\" in action.yml",
+            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh in workflow.yml",
+            "cannot check the run scripts under shell \"perl {0}\", a shell other than bash and sh in workflow.yml",
+            "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0} in workflow.yml",
+            "cannot check the run scripts whose shell holds an expression in workflow.yml",
+            "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell in workflow.yml",
+            "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell in workflow.yml",
+            "cannot check the run scripts under shell \"bash -o 'pipefail' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes in workflow.yml",
+            "cannot check the run scripts without a shell on runners of unknown platform in workflow.yml",
+            "cannot check the run scripts under run defaults written as an expression in workflow.yml",
+            "cannot check the run scripts without a shell in a job whose container image is an expression or missing in workflow.yml",
+            "cannot check the run scripts under shell \"python\", a shell other than bash and sh in action.yml",
         ]
     );
 }
@@ -864,7 +877,7 @@ fn a_stopped_dataflow_analysis_is_noted_and_an_unplaced_finding_lands_on_the_scr
     assert_eq!(
         report.completeness.reasons_for_incompleteness(),
         [
-            "rule shellcheck reports no dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\" in workflow.yml"
+            "rule shellcheck cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\" in workflow.yml"
         ]
     );
 }

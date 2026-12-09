@@ -144,10 +144,7 @@ impl Rule for ExecutableBit {
 }
 
 fn skipped(word: &str, reason: &str) -> String {
-    format!(
-        "rule {} skips the script \"{word}\", {reason}",
-        ExecutableBit::METADATA.id
-    )
+    format!("cannot check the script \"{word}\", {reason}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

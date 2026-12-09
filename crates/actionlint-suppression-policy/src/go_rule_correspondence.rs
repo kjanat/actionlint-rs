@@ -131,8 +131,16 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 rule: "expression-type",
                 code: "result-type",
             },
+            CorrespondingCheck::OneCode {
+                rule: "inserted-mapping",
+                code: "empty-key-in-inserted-mapping",
+            },
             CorrespondingCheck::WholeRule {
                 rule: "object-rendered-as-text",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "runner-label",
+                code: "empty-runner-label-list",
             },
             CorrespondingCheck::OneCode {
                 rule: "syntax-check",
@@ -190,10 +198,20 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     },
     GoRuleCorrespondence {
         go_rule: "invalid-action-reference",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "syntax-check",
-            code: "invalid-uses-reference",
-        }],
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "invalid-uses-reference",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "uses-reference",
+                code: "character-not-allowed-in-docker-image",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "uses-reference",
+                code: "empty-docker-image-tag",
+            },
+        ],
     },
     GoRuleCorrespondence {
         go_rule: "job-needs",
@@ -257,8 +275,16 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "result-type",
             },
             CorrespondingCheck::OneCode {
+                rule: "inserted-mapping",
+                code: "empty-key-in-inserted-mapping",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "matrix",
                 code: "empty-matrix-vector",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "numeric-values",
+                code: "max-parallel-out-of-range",
             },
             CorrespondingCheck::OneCode {
                 rule: "parallel-steps",
@@ -279,6 +305,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             CorrespondingCheck::OneCode {
                 rule: "syntax-check",
                 code: "invalid-uses-reference",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "uses-reference",
+                code: "step-uses-names-a-workflow-file",
             },
         ],
     },

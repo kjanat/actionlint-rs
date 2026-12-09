@@ -6,7 +6,8 @@ use serde::Serialize;
 use crate::ProjectAnalysis;
 use crate::github_annotations_report::render_github_annotations_report;
 use crate::json_report::{
-    JsonColumnUnit, JsonDiagnostic, JsonRuleDefect, json_diagnostic, json_report, json_rule_defect,
+    JsonColumnUnit, JsonDiagnostic, JsonIncompletenessNote, JsonRuleDefect, json_diagnostic,
+    json_report, json_rule_defect,
 };
 use crate::line_report::{LineReportKind, render_line_report};
 use crate::pretty_report::{TerminalColors, render_pretty_report};
@@ -113,7 +114,7 @@ enum JsonLinesRecord {
     Summary {
         column_unit: JsonColumnUnit,
         complete: bool,
-        reasons_for_incompleteness: Vec<String>,
+        reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
         rule_defects: Vec<JsonRuleDefect>,
     },
 }

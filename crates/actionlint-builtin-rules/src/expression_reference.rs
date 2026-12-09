@@ -8,8 +8,8 @@ use actionlint_rule_api::{
     RunEffectEvidence,
 };
 use actionlint_semantic_facts::{
-    EventPayloadCoverage, ExpressionOccurrence, ExpressionOwner, StepSite, UntypedEventPayload,
-    declared_event_names, event_payload_coverage,
+    EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, StepSite,
+    UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
 use actionlint_workflow_lowering::activity_types_of;
 use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
@@ -17,8 +17,16 @@ use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
 use crate::github_probe_runs;
 use crate::pinned_sources;
+use crate::repository_name_references::{
+    RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
+    unlisted_repository_names,
+};
 
-pub struct ExpressionReference;
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ExpressionReference {
+    pub repository_variables: RepositoryNames,
+    pub repository_secrets: RepositoryNames,
+}
 
 pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
     name: "unknown-variable",
@@ -56,6 +64,18 @@ pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
+pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode {
+    name: "unknown-configuration-variable",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+pub const UNKNOWN_SECRET: RuleCode = RuleCode {
+    name: "unknown-secret",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
 impl Rule for ExpressionReference {
     type Subject = Expression;
 
@@ -68,6 +88,8 @@ impl Rule for ExpressionReference {
             &UNDOCUMENTED_EVENT_PROPERTY,
             &UNKNOWN_FUNCTION,
             &INVALID_CONFIGURATION_VARIABLE_NAME,
+            &UNKNOWN_CONFIGURATION_VARIABLE,
+            &UNKNOWN_SECRET,
         ],
     };
 
@@ -152,6 +174,47 @@ impl Rule for ExpressionReference {
             report.report(code, source_span(subject.expression, problem.span), message);
         }
         report_unchecked_event_properties(subject, report);
+        self.report_unlisted_repository_names(subject, report);
+    }
+}
+
+impl ExpressionReference {
+    fn report_unlisted_repository_names(
+        &self,
+        subject: &ExpressionOccurrence<'_>,
+        report: &mut Reporter,
+    ) {
+        let analysis = match &subject.meaning {
+            ExpressionMeaning::Analyzed(analysis) => analysis,
+            ExpressionMeaning::NotAnalyzedBecauseOfSyntaxErrors => return,
+        };
+        let unlisted = match unlisted_repository_names(
+            subject,
+            analysis,
+            &self.repository_variables,
+            &self.repository_secrets,
+        ) {
+            RepositoryNameCheck::Checked(unlisted) => unlisted,
+            RepositoryNameCheck::UnlistedNamesInADeploymentEnvironmentJob => {
+                report.report_skipped_analysis(
+                    subject.expression.delimited_span,
+                    "cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list",
+                );
+                return;
+            }
+        };
+        for UnlistedRepositoryName {
+            kind,
+            source_span,
+            wording,
+        } in unlisted
+        {
+            let code = match kind {
+                RepositoryNameKind::ConfigurationVariable => &UNKNOWN_CONFIGURATION_VARIABLE,
+                RepositoryNameKind::Secret => &UNKNOWN_SECRET,
+            };
+            report.report(code, source_span, wording);
+        }
     }
 }
 
@@ -177,13 +240,12 @@ fn untyped_event_payload_explanation(
     untyped: &UntypedEventPayload,
     supported_activity_types: fn(TriggerEvent) -> &'static [&'static str],
 ) -> Option<String> {
-    let rule = <ExpressionReference as Rule>::METADATA.id;
     match untyped {
         UntypedEventPayload::NoTriggers
         | UntypedEventPayload::UnrecognizedEvent
         | UntypedEventPayload::CallersEvent => None,
         UntypedEventPayload::EventOutsideTheCatalogue { name, .. } => Some(format!(
-            "rule {rule} checks no github.event property under event \"{name}\", whose payload the webhook payload catalogue lacks"
+            "cannot check github.event properties under event \"{name}\", whose payload the webhook payload catalogue lacks"
         )),
         UntypedEventPayload::ActivityOutsideTheCatalogue {
             event,
@@ -193,7 +255,7 @@ fn untyped_event_payload_explanation(
             .contains(&activity.as_str())
             .then(|| {
                 format!(
-                    "rule {rule} checks no github.event property under event \"{name}\" with activity type \"{activity}\", whose payload the webhook payload catalogue lacks"
+                    "cannot check github.event properties under event \"{name}\" with activity type \"{activity}\", whose payload the webhook payload catalogue lacks"
                 )
             }),
     }
@@ -297,7 +359,7 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "rule expression-reference checks no github.event property under event \"image_version\" with activity type \"ready\", whose payload the webhook payload catalogue lacks"
+                "cannot check github.event properties under event \"image_version\" with activity type \"ready\", whose payload the webhook payload catalogue lacks"
             )
         );
         assert_eq!(

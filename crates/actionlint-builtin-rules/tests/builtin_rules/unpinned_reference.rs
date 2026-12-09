@@ -1,3 +1,6 @@
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::builtin_rule_set;
+
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
 use indoc::{formatdoc, indoc};
 
@@ -220,4 +223,123 @@ fn full_commit_ids_and_digests_pass() {
             "{unpinned}"
         );
     }
+}
+
+#[derive(Debug, PartialEq)]
+struct ReportedPin {
+    message: String,
+    help: Option<String>,
+    replaced_texts: Vec<(String, String)>,
+}
+
+#[test]
+fn a_ref_the_resolver_resolved_offers_its_commit_as_a_pin() {
+    let step_commit = "08c6903cd8c0fde910a37f88322edcfb5dd907a8";
+    let workflow_commit = "1f1b2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8";
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/setup-node@v4
+                  - uses: "actions/cache@v4"
+              call:
+                uses: o/r/.github/workflows/w.yml@main
+        "#},
+    );
+    fixture.record_resolved_commit("actions/setup-node@v4", step_commit);
+    fixture.record_resolved_commit("actions/cache@v4", step_commit);
+    fixture.record_resolved_commit("o/r/.github/workflows/w.yml@main", workflow_commit);
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    let pins: Vec<ReportedPin> = report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            let replaced_texts = diagnostic
+                .fixes()
+                .iter()
+                .flat_map(|fix| fix.edits())
+                .map(|edit| {
+                    (
+                        source.slice(edit.location.span).unwrap().to_owned(),
+                        edit.replacement.clone(),
+                    )
+                })
+                .collect();
+            ReportedPin {
+                message: diagnostic.message().to_owned(),
+                help: diagnostic.help().map(str::to_owned),
+                replaced_texts,
+            }
+        })
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ReportedPin {
+                message: "action \"actions/setup-node@v4\" uses ref \"v4\"".to_owned(),
+                help: Some(format!(
+                    "pin it to commit {step_commit}, which \"v4\" resolved to when the check ran"
+                )),
+                replaced_texts: vec![("v4".to_owned(), step_commit.to_owned())],
+            },
+            ReportedPin {
+                message: "action \"actions/cache@v4\" uses ref \"v4\"".to_owned(),
+                help: Some(format!(
+                    "pin it to commit {step_commit}, which \"v4\" resolved to when the check ran"
+                )),
+                replaced_texts: vec![("v4".to_owned(), step_commit.to_owned())],
+            },
+            ReportedPin {
+                message: "reusable workflow \"o/r/.github/workflows/w.yml@main\" uses ref \"main\""
+                    .to_owned(),
+                help: Some(format!(
+                    "pin it to commit {workflow_commit}, which \"main\" resolved to when the check ran"
+                )),
+                replaced_texts: vec![("main".to_owned(), workflow_commit.to_owned())],
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_ref_written_with_an_escape_names_its_commit_without_a_fix() {
+    let commit = "08c6903cd8c0fde910a37f88322edcfb5dd907a8";
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: "o/r@v\x34"
+        "#},
+    );
+    fixture.record_resolved_commit("o/r@v4", commit);
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    let pins: Vec<(Option<&str>, usize)> = report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
+        .map(|diagnostic| (diagnostic.help(), diagnostic.fixes().len()))
+        .collect();
+    assert_eq!(
+        pins,
+        [(
+            Some(
+                "pin it to commit 08c6903cd8c0fde910a37f88322edcfb5dd907a8, which \"v4\" resolved to when the check ran"
+            ),
+            0
+        )]
+    );
 }

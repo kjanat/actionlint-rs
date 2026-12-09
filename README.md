@@ -49,7 +49,18 @@ from Git and skips ignored files. `--format` selects `pretty` (the default) or
 `json`. The command exits 0 without error diagnostics, 1 with error diagnostics
 and 2 on an operational failure.
 
-`actionlint lsp` runs the language server on standard input and output.
+`actionlint lsp` runs the language server on standard input and output. It
+publishes diagnostics, offers their fixes as code actions, explains the rule of
+a finding on hover, and renames an environment variable at its declaration and
+its uses. Each analysis runs on its own thread, and a newer edit cancels it.
+
+Two extensions of the protocol reach only a client that asks for them:
+
+- `actionlint/analysisNotes`, a notification after each published analysis
+  with `{ "notes": [...] }`, the parts the analysis left out. A client asks
+  for it with `capabilities.experimental["actionlint/analysisNotes"]: true`.
+- `data: { "rule", "statement", "help" }` on each diagnostic, for a client that
+  declares `textDocument.publishDiagnostics.dataSupport`.
 
 ## Browser
 
@@ -80,13 +91,38 @@ does this with `fetch`.
 remote data the caller has yet to retrieve. `pkg/` includes TypeScript
 definitions. `mise run wasm` rebuilds `pkg/`.
 
-`pkg/` links `rshellcheck-core` for the `shellcheck` rule, so the built package
-is distributed under GPL-3.0-or-later. A build of
-`actionlint-webassembly-bindings` without the `shellcheck` feature leaves the
-rule out and stays under the MIT license.
+`LanguageServer` is the language server of `actionlint lsp`, compiled to
+WebAssembly. It speaks the same protocol through strings of JSON-RPC:
+
+```js
+import init, { LanguageServer } from './pkg/actionlint_rs.js';
+
+await init();
+const server = new LanguageServer();
+const sent = server.handleMessage(JSON.stringify(message));
+if (server.hasScheduledAnalysis()) sent.push(...server.runScheduledAnalysis());
+```
+
+`handleMessage` takes one client message and returns the messages the server
+sends. An edit schedules an analysis, and `runScheduledAnalysis` runs the newest
+one. An edit that arrives before the run replaces the scheduled analysis. The
+open documents are the files of the workspace folder. For remote data the
+server sends the request `actionlint/retrieveRemoteData` with
+`{ "requests": [...] }`, the same requests as `unansweredRemoteRequests`. The
+client answers `{ "retrieved": [...] }` in the form of `retrievedRemoteData`,
+and the server checks again. The notes name plugins as unavailable.
+
+`pkg/` links `rshellcheck-core` for the `shellcheck` rule and for the rename of
+environment variables in scripts, so the built package is distributed under
+GPL-3.0-or-later. A build of `actionlint-webassembly-bindings` without the
+`shellcheck` feature leaves the rule and `LanguageServer` out and stays under
+the MIT license.
 
 `pnpm run playground` serves the playground at <http://127.0.0.1:4173>. It is
-an editor with a file explorer, tabs, a problems panel and quick fixes. It
+an editor with a file explorer, tabs, a problems panel, quick fixes, hovers and
+rename (F2). It runs `LanguageServer` in a Web Worker
+(`examples/playground-language-server-worker.mjs`), and
+`examples/playground-language-client.mjs` connects it to the Monaco editor. It
 loads the Monaco editor from jsDelivr, keeps its files in the browser's local
 storage, and asks api.github.com and raw.githubusercontent.com for remote
 actions and reusable workflows.

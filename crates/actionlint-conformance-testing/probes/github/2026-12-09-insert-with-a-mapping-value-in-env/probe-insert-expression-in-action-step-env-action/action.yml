@@ -1,0 +1,9 @@
+name: insert expression in step env
+description: An action manifest with an insert key whose value is an expression
+runs:
+  using: composite
+  steps:
+    - run: echo "A is $A"
+      shell: bash
+      env:
+        ${{ insert }}: ${{ fromJSON('{"A":"x"}') }}

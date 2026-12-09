@@ -405,7 +405,7 @@ fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
 }
 
 #[test]
-fn a_manifest_that_cannot_be_read_is_an_unavailable_reference() {
+fn a_manifest_that_cannot_be_read_is_an_unreadable_local_file() {
     let file_system = repository();
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
@@ -414,15 +414,91 @@ fn a_manifest_that_cannot_be_read_is_an_unavailable_reference() {
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    let retrieval_failed = ReferenceUnavailability::RetrievalFailed {
+    let unreadable = ReferenceUnavailability::LocalFileUnreadable {
         detail: "repo/actions/setup/action.yml: permission denied".to_owned(),
     };
     assert!(
-        unavailable(&project).contains(&("./actions/setup".to_owned(), retrieval_failed.clone())),
+        unavailable(&project).contains(&("./actions/setup".to_owned(), unreadable.clone())),
         "{:?}",
         unavailable(&project)
     );
-    assert!(unavailable(&project).contains(&("$/actions/setup/".to_owned(), retrieval_failed)));
+    assert!(unavailable(&project).contains(&("$/actions/setup/".to_owned(), unreadable)));
+}
+
+struct FileSystemIgnoringCase(InMemoryFileSystem);
+
+impl FileSystem for FileSystemIgnoringCase {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+        self.0.entry_kind(&lowercase(path))
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        self.0.read_directory(&lowercase(path))
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        self.0.read_text_file(&lowercase(path))
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.0.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.0.path_with_symbolic_links_resolved(path)
+    }
+}
+
+fn lowercase(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+#[test]
+fn a_local_action_directory_in_another_case_resolves_on_no_host_file_system() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+              - uses: ./Actions/Setup
+              - uses: ./actions/setup
+    "#};
+    let files = InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/actions/setup/action.yml", COMPOSITE_MANIFEST);
+    let case_differs = (
+        "./Actions/Setup".to_owned(),
+        ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+            directory_in_repository: "actions/setup".to_owned(),
+        },
+    );
+    let discovered = discover_named_workflow(&files, Path::new("repo")).unwrap();
+    let project =
+        resolve_references(discovered, &files, &InMemoryRemoteRepositoryFiles::new()).unwrap();
+    let setup_references = |project: &Project| -> Vec<(String, ReferenceUnavailability)> {
+        unavailable(project)
+            .into_iter()
+            .filter(|(reference, _)| reference.to_lowercase() == "./actions/setup")
+            .collect()
+    };
+    assert_eq!(
+        setup_references(&project),
+        std::slice::from_ref(&case_differs)
+    );
+    let ignoring_case = FileSystemIgnoringCase(files);
+    let discovered = discover_named_workflow(&ignoring_case, Path::new("repo")).unwrap();
+    let project = resolve_references(
+        discovered,
+        &ignoring_case,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    assert_eq!(setup_references(&project), [case_differs]);
 }
 
 const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
@@ -499,7 +575,7 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
     )
     .unwrap();
     let nothing = ReferenceUnavailability::NothingFoundAtReference;
-    let not_utf8 = |path: &str| ReferenceUnavailability::RetrievalFailed {
+    let not_utf8 = |path: &str| ReferenceUnavailability::LocalFileUnreadable {
         detail: format!("{path}: the file is not UTF-8 text"),
     };
     assert_eq!(
@@ -570,7 +646,7 @@ fn native_paths_with_a_nul_or_a_symbolic_link_loop_never_stop_resolution() {
     assert_eq!(reasons[1].0, "./loop");
     assert!(matches!(
         reasons[1].1,
-        ReferenceUnavailability::RetrievalFailed { .. }
+        ReferenceUnavailability::LocalFileUnreadable { .. }
     ));
     std::fs::remove_dir_all(&root).unwrap();
 }

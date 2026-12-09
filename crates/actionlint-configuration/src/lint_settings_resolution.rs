@@ -10,7 +10,7 @@ use actionlint_suppression_policy::{
 };
 
 use crate::configuration_file::{
-    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RulePreset, Spanned,
+    ConfigurationFile, ForbiddenSuppressionReport, RuleLevel, RuleOptions, RulePreset, Spanned,
 };
 use crate::configuration_problems::{ConfigurationProblem, ConfigurationProblemKind, SettingPath};
 
@@ -189,7 +189,10 @@ pub fn resolve_lint_settings(
             permission = match setting.level.value {
                 RuleLevel::Default | RuleLevel::Off => SuppressionPermission::Allowed,
                 RuleLevel::On | RuleLevel::Information | RuleLevel::Warning | RuleLevel::Error => {
-                    let options = setting.forbidden_suppression_options.as_ref();
+                    let options = match &setting.options {
+                        Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
+                        Some(RuleOptions::JobTimeout(_)) | None => None,
+                    };
                     let rules = match options.and_then(|options| options.rules.as_ref()) {
                         Some(names) => {
                             let path = setting.path.key("options").key("rules");

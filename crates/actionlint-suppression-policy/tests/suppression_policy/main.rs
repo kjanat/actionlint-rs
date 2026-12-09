@@ -741,7 +741,7 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
         r#"
             on: push
             jobs:
-              test: # actionlint:ignore coercion
+              test: # actionlint:ignore ruff
             {CLEAN_JOB}  other: # actionlint:ignore idd
             {CLEAN_JOB}"#
     ));
@@ -749,7 +749,7 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
     assert_eq!(
         messages(&outcome),
         [
-            ("suppression names the unknown rule \"coercion\"", None),
+            ("suppression names the unknown rule \"ruff\"", None),
             (
                 "suppression names the unknown rule \"idd\"",
                 Some("write \"id\" instead")
@@ -791,14 +791,15 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
         ],
         enablement: builtin_rule_enablement()
             .unwrap()
-            .with_state(RuleId::new("syntax-check").unwrap(), RuleState::Disabled),
+            .with_state(RuleId::new("syntax-check").unwrap(), RuleState::Disabled)
+            .with_state(RuleId::new("uses-reference").unwrap(), RuleState::Disabled),
         unused_configured_ignores: UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores,
         ..SuppressionPolicy::default()
     };
     let outcome = outcome(&project, &policy);
     assert_eq!(outcome.suppressed.len(), 1);
     assert_eq!(reported(&project, &outcome), []);
-    assert_eq!(go_rule_selector("coercion", &rules.declarations()), None);
+    assert_eq!(go_rule_selector("ruff", &rules.declarations()), None);
     assert_eq!(go_rule_selector("id", &[]), None);
 }
 

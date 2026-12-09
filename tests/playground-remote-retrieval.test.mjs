@@ -4,7 +4,6 @@ import {
 	createRetrievedRemoteDataStore,
 	FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS,
 	FILE_SIZE_LIMIT_IN_BYTES,
-	lintUntilRemoteDataIsRetrieved,
 	retrieveRemoteData,
 	urlOfRemoteRequest,
 } from '../examples/playground-remote-retrieval.mjs';
@@ -117,83 +116,29 @@ test('a request the network refuses is a failed retrieval with the cause', async
 	});
 });
 
-test('the store keeps an answer and repeats a failed retrieval after a minute', async () => {
+test('the store answers from what it retrieved and repeats a failed retrieval after a minute', async () => {
 	let time = 0;
 	let status = 500;
+	let fetched = 0;
 	const store = createRetrievedRemoteDataStore({
-		fetch: async () => new Response(COMMIT, { status }),
+		fetch: async () => {
+			fetched += 1;
+			return new Response(COMMIT, { status });
+		},
 		now: () => time,
 	});
-	await store.retrieve([commitOfCheckoutV4]);
-	assert.deepEqual(store.retrievedRemoteData().map(data => data.retrieved.kind), ['retrieval-failed']);
+	const kinds = async () => (await store.answer([commitOfCheckoutV4])).map(data => data.retrieved.kind);
+	assert.deepEqual(await kinds(), ['retrieval-failed']);
 	time = FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS - 1;
-	assert.equal(store.retrievedRemoteData().length, 1);
+	assert.deepEqual(await kinds(), ['retrieval-failed']);
+	assert.equal(fetched, 1);
 	time = FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
-	assert.deepEqual(store.retrievedRemoteData(), []);
 	status = 200;
-	await store.retrieve([commitOfCheckoutV4]);
-	time += 10 * FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
-	assert.deepEqual(store.retrievedRemoteData(), [{
+	assert.deepEqual(await store.answer([commitOfCheckoutV4]), [{
 		...commitOfCheckoutV4,
 		retrieved: { kind: 'commit', commit: COMMIT },
 	}]);
-});
-
-function lintThatNeeds(requestsInOrder) {
-	return retrieved => ({
-		answered: retrieved.length,
-		unansweredRemoteRequests: requestsInOrder.slice(retrieved.length, retrieved.length + 1),
-	});
-}
-
-test('linting repeats until the check has every answer, and reports each result', async () => {
-	const store = createRetrievedRemoteDataStore({
-		fetch: async url =>
-			url.startsWith('https://api.github.com/')
-				? new Response(COMMIT, { status: 200 })
-				: new Response('name: Checkout\n', { status: 200, headers: { 'content-type': 'text/plain' } }),
-		now: () => 0,
-	});
-	const reported = [];
-	await lintUntilRemoteDataIsRetrieved({
-		lint: lintThatNeeds([commitOfCheckoutV4, manifestOfCheckout]),
-		store,
-		onResult: (result, progress) => reported.push([result.answered, progress.retrieving]),
-		isSuperseded: () => false,
-	});
-	assert.deepEqual(reported, [[0, 1], [1, 1], [2, 0]]);
-});
-
-test('a superseded lint stops after the retrieval it waited for', async () => {
-	const store = createRetrievedRemoteDataStore({
-		fetch: async () => new Response(COMMIT, { status: 200 }),
-		now: () => 0,
-	});
-	const reported = [];
-	await lintUntilRemoteDataIsRetrieved({
-		lint: lintThatNeeds([commitOfCheckoutV4, manifestOfCheckout]),
-		store,
-		onResult: result => reported.push(result.answered),
-		isSuperseded: () => true,
-	});
-	assert.deepEqual(reported, [0]);
-	assert.equal(store.retrievedRemoteData().length, 1);
-});
-
-test('linting ends after twelve rounds when the check keeps asking', async () => {
-	let asked = 0;
-	const store = createRetrievedRemoteDataStore({
-		fetch: async () => new Response(COMMIT, { status: 200 }),
-		now: () => 0,
-	});
-	const reported = [];
-	await lintUntilRemoteDataIsRetrieved({
-		lint: () => ({
-			unansweredRemoteRequests: [{ ...commitOfCheckoutV4, gitRef: `v${asked += 1}` }],
-		}),
-		store,
-		onResult: (_result, progress) => reported.push(progress.retrieving),
-		isSuperseded: () => false,
-	});
-	assert.deepEqual(reported, [...Array(12).fill(1), 0]);
+	time += 10 * FAILED_RETRIEVAL_IS_REPEATED_AFTER_MILLISECONDS;
+	assert.deepEqual(await kinds(), ['commit']);
+	assert.equal(fetched, 2);
 });

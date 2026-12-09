@@ -1,0 +1,14 @@
+name: probe control
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      max-parallel: 2147483647
+      matrix:
+        value: [1]
+    steps:
+      - run: echo reached

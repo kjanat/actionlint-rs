@@ -1,6 +1,7 @@
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 
 use crate::alias_use_sites::alias_uses_of;
+use crate::loose_mapping_definitions::LooseMappingDefinition;
 use actionlint_workflow_model::{
     CancelBackgroundStep, MappingPosition, ParallelSteps, RunScriptStep, Step, StepExecution,
     StepExecutionCandidate, StepList, StepSequenceItem, TextWithSourceMap, UsesActionStep,
@@ -254,9 +255,9 @@ impl Lowerer {
                 .and_then(|value| lowerer.templated_number(value, allowed))
         };
         let environment_variables = |lowerer: &mut Self| {
-            fields
-                .value("env")
-                .and_then(|value| lowerer.environment_variables(value, allowed))
+            fields.value("env").and_then(|value| {
+                lowerer.environment_variables(value, allowed, LooseMappingDefinition::StepEnv)
+            })
         };
         let background = |lowerer: &mut Self| {
             fields
@@ -299,6 +300,7 @@ impl Lowerer {
                             value,
                             allowed,
                             Emptiness::Forbidden,
+                            LooseMappingDefinition::StepWith,
                             |lowerer, value| {
                                 lowerer.templated_text(value, allowed, Emptiness::Allowed)
                             },

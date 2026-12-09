@@ -5,13 +5,13 @@ on:
     branches: [master]
     paths:
       - crates/**
-      - examples/playground.html
-      - examples/playground-text-edits.mjs
+      - examples/playground*
       - scripts/build-site.mjs
       - scripts/build-wasm.mjs
+      - scripts/playground-files.mjs
       - tests/site.test.mjs
       - tests/wasm.test.mjs
-      - tests/playground.test.mjs
+      - tests/playground*.test.mjs
       - tests/fixtures/**
       - Cargo.*
       - .cargo/**

@@ -30,7 +30,7 @@ use actionlint_plugin_registry::resolve_plugin;
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, SkippedRepositoryEntry, discover_requested_paths,
-    inspect_action_execution_files, location_name,
+    inspect_action_execution_files, location_name, read_workflow_name_inventory,
 };
 use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 #[cfg(not(target_arch = "wasm32"))]
@@ -512,6 +512,12 @@ pub(crate) fn analyze_discovered_project(
     )
     .map_err(CheckError::of_resolution)?;
     inspect_action_execution_files(&mut project, hosts.file_system, hosts.git);
+    read_workflow_name_inventory(&mut project, hosts.file_system).map_err(|error| {
+        CheckError::Discovery(DiscoveryError::Project {
+            path: project.file_location(".github/workflows"),
+            error,
+        })
+    })?;
     let project = project.into_builder().build();
     let mut analysis =
         analyze_until_cancelled(&project, rules, cancellation).map_err(CheckError::Cancelled)?;
@@ -532,7 +538,10 @@ pub(crate) fn analyze_discovered_project(
         );
     }
     analysis.completeness = skipped_entries.into_iter().fold(
-        std::mem::take(&mut analysis.completeness).combined_with(configuration_completeness),
+        policy
+            .enablement
+            .completeness_of_enabled_rules(std::mem::take(&mut analysis.completeness))
+            .combined_with(configuration_completeness),
         Completeness::combined_with,
     );
     let policy = SuppressionPolicy {

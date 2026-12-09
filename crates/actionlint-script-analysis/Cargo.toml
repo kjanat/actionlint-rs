@@ -21,7 +21,8 @@ actionlint-github-runner-compatibility = { workspace = true }
 rshellcheck-core                       = { workspace = true, optional = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc      = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

@@ -188,7 +188,7 @@ fn json_report_states_spans_positions_and_the_column_unit() {
     let fixture = fixture();
     let expected = concat!(
         r#"{"column_unit":"unicode-scalar-values","complete":false,"#,
-        r#""reasons_for_incompleteness":["the plugin timed out"],"diagnostics":["#,
+        r#""reasons_for_incompleteness":[{"kind":"reason","reason":"the plugin timed out","locations":[]}],"diagnostics":["#,
         r#"{"rule":"sample-rule","code":"sample-error","severity":"error","message":"value is wrong","#,
         r#""location":{"file":"notes.txt","byte_span":{"start":21,"end":26},"start":{"line":2,"column":7},"end":{"line":2,"column":12}},"reported_through":[],"fixes":[]},"#,
         r#"{"rule":"sample-rule","code":"sample-warning","severity":"warning","message":"spans lines","#,
@@ -294,7 +294,7 @@ mod report_formats {
     use actionlint_analysis_engine::AnalysisReport;
     use actionlint_diagnostic::{
         Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
-        Location, RuleId, Severity, TextEdit,
+        Location, RuleId, Severity, SkippedRuleNote, TextEdit,
     };
     use actionlint_project_model::{Project, ProjectBuilder};
     use actionlint_report_rendering::{
@@ -304,6 +304,7 @@ mod report_formats {
     use actionlint_rule_api::RuleDefect;
     use actionlint_source_text::{ByteOffset, SourceId, Span};
     use indoc::indoc;
+    use serde_json::{Value, json};
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {
@@ -384,6 +385,104 @@ mod report_formats {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn one_skipped_reason_of_two_rules_is_one_note_with_both_places_in_every_format() {
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_source(
+                "ci.yml",
+                indoc! {r#"
+                    steps:
+                      - run: a
+                      - run: b
+                "#},
+            )
+            .unwrap();
+        let project = builder.build();
+        let first_step = location(source, 11, 17);
+        let second_step = location(source, 22, 28);
+        let reason = "cannot check the run scripts under shell \"pwsh\" in ci.yml";
+        let note = |rule: &str, place: Location| SkippedRuleNote {
+            rule: RuleId::new(rule).unwrap(),
+            reason: reason.to_owned(),
+            location: place,
+        };
+        let report = AnalysisReport {
+            diagnostics: Vec::new(),
+            completeness: Completeness::complete()
+                .with_skipped_rule_note(note("shellcheck", first_step))
+                .with_skipped_rule_note(note("invalid-output-file", first_step))
+                .with_skipped_rule_note(note("shellcheck", second_step)),
+            rule_defects: Vec::new(),
+        };
+        let render = |format: ReportFormat| {
+            render_report(
+                format,
+                &[ProjectAnalysis {
+                    project: &project,
+                    analysis: &report,
+                }],
+                ReportOptions {
+                    colors: TerminalColors::Disabled,
+                    tool_version: "9.8.7",
+                },
+            )
+            .unwrap()
+        };
+        let json: Value = serde_json::from_str(&render(ReportFormat::Json)).unwrap();
+        assert_eq!(
+            json["reasons_for_incompleteness"],
+            json!([{
+                "kind": "rules-skipped",
+                "rules": ["invalid-output-file", "shellcheck"],
+                "reason": reason,
+                "locations": [
+                    {
+                        "file": "ci.yml",
+                        "byte_span": { "start": 11, "end": 17 },
+                        "start": { "line": 2, "column": 5 },
+                        "end": { "line": 2, "column": 11 },
+                    },
+                    {
+                        "file": "ci.yml",
+                        "byte_span": { "start": 22, "end": 28 },
+                        "start": { "line": 3, "column": 5 },
+                        "end": { "line": 3, "column": 11 },
+                    },
+                ],
+            }])
+        );
+        let sarif: Value = serde_json::from_str(&render(ReportFormat::Sarif)).unwrap();
+        assert_eq!(
+            sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"],
+            json!([{
+                "level": "note",
+                "message": {
+                    "text": "rules invalid-output-file and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml",
+                },
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": "ci.yml" },
+                            "region": { "startLine": 2, "startColumn": 5, "endLine": 2, "endColumn": 11 },
+                        },
+                    },
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": "ci.yml" },
+                            "region": { "startLine": 3, "startColumn": 5, "endLine": 3, "endColumn": 11 },
+                        },
+                    },
+                ],
+                "properties": { "rules": ["invalid-output-file", "shellcheck"] },
+            }])
+        );
+        assert_eq!(
+            render(ReportFormat::Pretty),
+            "note: the analysis is incomplete: rules invalid-output-file and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml\n"
+        );
     }
 
     #[test]
@@ -707,7 +806,7 @@ mod report_formats {
                 {"type":"diagnostic","rule":"sample-rule","code":"sample-error","severity":"error","message":"value 50% wrong:\nsecond line","location":{"file":"ci,1.yml","byte_span":{"start":15,"end":20},"start":{"line":2,"column":7},"end":{"line":2,"column":12}},"reported_through":[{"file":"ci,1.yml","byte_span":{"start":0,"end":2},"start":{"line":1,"column":1},"end":{"line":1,"column":3}}],"fixes":[{"title":"Write \"b\"","applicability":"safe","edits":[{"location":{"file":"ci,1.yml","byte_span":{"start":16,"end":19},"start":{"line":2,"column":8},"end":{"line":2,"column":11}},"replacement":"b"}]}]}
                 {"type":"diagnostic","rule":"other-rule","code":"other-warning","severity":"warning","message":"push","location":{"file":"ci,1.yml","byte_span":{"start":4,"end":8},"start":{"line":1,"column":5},"end":{"line":1,"column":9}},"reported_through":[],"fixes":[]}
                 {"type":"diagnostic","rule":"sample-rule","code":"sample-information","severity":"information","message":"unknown source","location":{"file":null,"byte_span":{"start":0,"end":1},"start":null,"end":null},"reported_through":[],"fixes":[]}
-                {"type":"summary","column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["the plugin timed out"],"rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}]}
+                {"type":"summary","column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":[{"kind":"reason","reason":"the plugin timed out","locations":[]}],"rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}]}
             "#}
         );
     }
@@ -724,7 +823,7 @@ mod report_formats {
     fn json_reports_carry_fixes() {
         assert_eq!(
             rendered(ReportFormat::Json),
-            "{\"column_unit\":\"unicode-scalar-values\",\"complete\":false,\"reasons_for_incompleteness\":[\"the plugin timed out\"],\"diagnostics\":[{\"rule\":\"sample-rule\",\"code\":\"sample-error\",\"severity\":\"error\",\"message\":\"value 50% wrong:\\nsecond line\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":15,\"end\":20},\"start\":{\"line\":2,\"column\":7},\"end\":{\"line\":2,\"column\":12}},\"reported_through\":[{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":0,\"end\":2},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":3}}],\"fixes\":[{\"title\":\"Write \\\"b\\\"\",\"applicability\":\"safe\",\"edits\":[{\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":16,\"end\":19},\"start\":{\"line\":2,\"column\":8},\"end\":{\"line\":2,\"column\":11}},\"replacement\":\"b\"}]}]},{\"rule\":\"other-rule\",\"code\":\"other-warning\",\"severity\":\"warning\",\"message\":\"push\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":4,\"end\":8},\"start\":{\"line\":1,\"column\":5},\"end\":{\"line\":1,\"column\":9}},\"reported_through\":[],\"fixes\":[]},{\"rule\":\"sample-rule\",\"code\":\"sample-information\",\"severity\":\"information\",\"message\":\"unknown source\",\"location\":{\"file\":null,\"byte_span\":{\"start\":0,\"end\":1},\"start\":null,\"end\":null},\"reported_through\":[],\"fixes\":[]}],\"rule_defects\":[{\"kind\":\"undeclared-code\",\"rule\":\"sample-rule\",\"code\":\"missing-code\"}]}\n"
+            "{\"column_unit\":\"unicode-scalar-values\",\"complete\":false,\"reasons_for_incompleteness\":[{\"kind\":\"reason\",\"reason\":\"the plugin timed out\",\"locations\":[]}],\"diagnostics\":[{\"rule\":\"sample-rule\",\"code\":\"sample-error\",\"severity\":\"error\",\"message\":\"value 50% wrong:\\nsecond line\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":15,\"end\":20},\"start\":{\"line\":2,\"column\":7},\"end\":{\"line\":2,\"column\":12}},\"reported_through\":[{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":0,\"end\":2},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":3}}],\"fixes\":[{\"title\":\"Write \\\"b\\\"\",\"applicability\":\"safe\",\"edits\":[{\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":16,\"end\":19},\"start\":{\"line\":2,\"column\":8},\"end\":{\"line\":2,\"column\":11}},\"replacement\":\"b\"}]}]},{\"rule\":\"other-rule\",\"code\":\"other-warning\",\"severity\":\"warning\",\"message\":\"push\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":4,\"end\":8},\"start\":{\"line\":1,\"column\":5},\"end\":{\"line\":1,\"column\":9}},\"reported_through\":[],\"fixes\":[]},{\"rule\":\"sample-rule\",\"code\":\"sample-information\",\"severity\":\"information\",\"message\":\"unknown source\",\"location\":{\"file\":null,\"byte_span\":{\"start\":0,\"end\":1},\"start\":null,\"end\":null},\"reported_through\":[],\"fixes\":[]}],\"rule_defects\":[{\"kind\":\"undeclared-code\",\"rule\":\"sample-rule\",\"code\":\"missing-code\"}]}\n"
         );
     }
 

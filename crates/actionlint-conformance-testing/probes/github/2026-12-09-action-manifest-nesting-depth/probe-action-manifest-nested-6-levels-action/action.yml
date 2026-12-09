@@ -1,0 +1,10 @@
+name: nested 6 levels
+description: An action manifest whose deepest mapping is level 6
+runs:
+  using: composite
+  steps:
+    - run: echo "A is $A"
+      shell: bash
+      env:
+        ${{ insert }}:
+          A: b

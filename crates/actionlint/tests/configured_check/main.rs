@@ -764,8 +764,7 @@ fn invalid_repository_settings_are_configuration_errors() {
             .completeness
             .reasons_for_incompleteness(),
         [
-            "rule shellcheck skips the run scripts without a shell on runners of unknown platform in repo/.github/workflows/ci.yml",
-            "setting \"repository.secrets\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
+            "rules invalid-output-file and shellcheck cannot check the run scripts without a shell on runners of unknown platform in repo/.github/workflows/ci.yml",
         ]
     );
 }
@@ -1120,4 +1119,583 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
         ]
     );
     assert_eq!(reasons(None), Vec::<String>::new());
+}
+
+fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    findings(&check(&file_system, &CommandLineSettings::default()).unwrap())
+}
+
+fn fixture_wordings(workflow: &str, configuration: &str) -> Vec<(String, Option<String>)> {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    wordings(&check(&file_system, &CommandLineSettings::default()).unwrap())
+}
+
+#[test]
+fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_name() {
+    let variable = finding(
+        CI,
+        "expression-reference",
+        "unknown-configuration-variable",
+        Severity::Error,
+    );
+    let secret = finding(
+        CI,
+        "expression-reference",
+        "unknown-secret",
+        Severity::Error,
+    );
+    for (workflow, configuration, expected) in [
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.config.yml"
+            ),
+            variable.clone(),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.config.yml"
+            ),
+            variable.clone(),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.config.yml"
+            ),
+            secret.clone(),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.config.yml"
+            ),
+            secret.clone(),
+        ),
+    ] {
+        assert_eq!(
+            fixture_findings(workflow, configuration),
+            [expected],
+            "{configuration}"
+        );
+    }
+}
+
+const VARIABLE_AND_SECRET_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+            env:
+              A: ${{ vars.BAR }}
+              B: ${{ secrets.BAR }}
+"#};
+
+#[test]
+fn unlisted_variables_and_secrets_name_the_list_in_the_statement() {
+    assert_eq!(
+        fixture_wordings(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            "repository: {variables: {}, secrets: []}\n",
+        ),
+        [
+            (
+                "configuration variable \"BAR\" is not in repository.variables, which lists no variable".to_owned(),
+                Some("add BAR to repository.variables in the configuration file".to_owned()),
+            ),
+            (
+                "secret \"BAR\" is not in repository.secrets, which lists no secret".to_owned(),
+                Some("add BAR to repository.secrets in the configuration file".to_owned()),
+            ),
+        ]
+    );
+    assert_eq!(
+        fixture_wordings(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            "repository: {variables: {FOO: null, BAZ: x}, secrets: [FOO, BAZ]}\n",
+        ),
+        [
+            (
+                "configuration variable \"BAR\" is not in repository.variables, which lists \"BAZ\", \"FOO\"".to_owned(),
+                Some("fix the name, or add BAR to repository.variables in the configuration file".to_owned()),
+            ),
+            (
+                "secret \"BAR\" is not in repository.secrets, which lists \"BAZ\", \"FOO\"".to_owned(),
+                Some("fix the name, or add BAR to repository.secrets in the configuration file".to_owned()),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn listed_builtin_declared_and_environment_names_are_not_reported() {
+    let reported = |workflow: &str, configuration: &str| -> Vec<String> {
+        fixture_findings(workflow, configuration)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "expression-reference")
+            .map(|(_, rule, code, _)| format!("{rule}/{code}"))
+            .collect()
+    };
+    let empty_lists = "repository: {variables: {}, secrets: []}\n";
+    assert_eq!(
+        reported(VARIABLE_AND_SECRET_WORKFLOW, "{}\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reported(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            "repository: {variables: {bar: null}, secrets: [bar]}\n",
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars['BAR'] }}
+                          B: ${{ secrets['BAR'] }}
+            "#},
+            empty_lists,
+        ),
+        [
+            "expression-reference/unknown-configuration-variable",
+            "expression-reference/unknown-secret",
+        ]
+    );
+    assert_eq!(
+        reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars[env.NAME] }}
+                          B: ${{ vars.BAR + }}
+            "#},
+            empty_lists,
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/callee.yml
+                    secrets:
+                      TOKEN: ${{ secrets.BAR }}
+            "#},
+            empty_lists,
+        ),
+        ["expression-reference/unknown-secret"]
+    );
+    assert_eq!(
+        reported(
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    secrets:
+                      DEPLOY_KEY:
+                        required: true
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ secrets.GITHUB_TOKEN }}
+                          B: ${{ secrets.deploy_key }}
+            "#},
+            empty_lists,
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  deploy:
+                    runs-on: ubuntu-latest
+                    environment: production
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars.BAR }}
+                          B: ${{ secrets.BAR }}
+            "#},
+            empty_lists,
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn unlisted_names_in_a_deployment_environment_job_leave_a_note() {
+    let reasons = |configuration: &str| -> Vec<String> {
+        let file_system = InMemoryFileSystem::new()
+            .with_file("repo/.git/HEAD", "")
+            .with_file(
+                "repo/.github/workflows/ci.yml",
+                indoc! {r#"
+                    on: push
+                    permissions: {}
+                    jobs:
+                      deploy:
+                        runs-on: ubuntu-latest
+                        environment: production
+                        steps:
+                          - run: echo
+                            env:
+                              A: ${{ vars.BAR }}
+                "#},
+            )
+            .with_file("repo/.github/actionlint.yaml", configuration);
+        check(&file_system, &CommandLineSettings::default()).unwrap()[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness()
+            .to_vec()
+    };
+    assert_eq!(
+        reasons("repository: {variables: {}}\n"),
+        [
+            "rule expression-reference cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list in repo/.github/workflows/ci.yml"
+        ]
+    );
+    assert_eq!(
+        reasons("repository: {variables: {BAR: null}}\n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_composite_action_reports_only_that_its_variables_are_unavailable() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/action.yml",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo
+                      shell: bash
+                      env:
+                        A: ${{ vars.BAR }}
+            "#},
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            "repository: {variables: {FOO: null}}\n",
+        );
+    assert_eq!(
+        findings(&check(&file_system, &CommandLineSettings::default()).unwrap()),
+        [finding(
+            "repo/action.yml",
+            "context-availability",
+            "unavailable-context",
+            Severity::Error
+        )]
+    );
+}
+
+#[test]
+fn invalid_repository_variables_and_secrets_are_configuration_errors() {
+    assert_eq!(
+        fixture_wordings(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            "repository: {variables: {BAR: 1}, secrets: {BAR: x}}\n",
+        ),
+        [
+            (
+                "secret \"BAR\" is not in repository.secrets, which lists no secret".to_owned(),
+                Some("add BAR to repository.secrets in the configuration file".to_owned()),
+            ),
+            (
+                "setting \"repository.variables.BAR\" is a number, and it must be a string or null"
+                    .to_owned(),
+                None,
+            ),
+            (
+                "setting \"repository.secrets\" is a mapping, and it must be a list".to_owned(),
+                None,
+            ),
+        ]
+    );
+    assert_eq!(
+        fixture_wordings(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            "repository: {variables: null, secrets: null}\n",
+        ),
+        []
+    );
+}
+
+#[test]
+fn the_go_fixtures_for_job_timeout_bounds_report_the_timeout_outside_them() {
+    for (workflow, configuration, code) in [
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-above-maximum.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-above-maximum.config.yml"
+            ),
+            "timeout-above-configured-maximum",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-below-minimum.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-below-minimum.config.yml"
+            ),
+            "timeout-below-configured-minimum",
+        ),
+    ] {
+        assert_eq!(
+            fixture_findings(workflow, configuration),
+            [finding(CI, "job-timeout", code, Severity::Error)],
+            "{configuration}"
+        );
+    }
+}
+
+const TIMEOUT_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      short:
+        runs-on: ubuntu-latest
+        timeout-minutes: 1
+        steps:
+          - run: echo
+      long:
+        runs-on: ubuntu-latest
+        timeout-minutes: 120
+        steps:
+          - run: echo
+      inside:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+          - run: echo
+      computed:
+        runs-on: ubuntu-latest
+        timeout-minutes: ${{ fromJSON(vars.TIMEOUT) }}
+        steps:
+          - run: echo
+"#};
+
+#[test]
+fn job_timeout_bounds_report_literal_timeouts_outside_them() {
+    assert_eq!(
+        fixture_wordings(
+            TIMEOUT_WORKFLOW,
+            indoc! {r#"
+                lint:
+                  rules:
+                    disable: [shellcheck]
+                    conventions:
+                      forbidden-suppression:
+                        level: on
+                        options: { report: suppression }
+                      job-timeout:
+                        level: on
+                        options: { min-minutes: 5, max-minutes: 60 }
+            "#},
+        ),
+        [
+            (
+                "job \"short\" sets timeout-minutes to 1, below the configured min-minutes of 5"
+                    .to_owned(),
+                Some("raise timeout-minutes to at least 5".to_owned()),
+            ),
+            (
+                "job \"long\" sets timeout-minutes to 120, above the configured max-minutes of 60"
+                    .to_owned(),
+                Some("lower timeout-minutes to at most 60".to_owned()),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn invalid_job_timeout_bounds_are_configuration_errors() {
+    let wordings_of = |options: &str| -> Vec<String> {
+        fixture_wordings(
+            TIMEOUT_WORKFLOW,
+            &formatdoc!(
+                r#"
+                    lint:
+                      rules:
+                        disable: [shellcheck]
+                        conventions:
+                          job-timeout:
+                            level: on
+                            options: {options}
+                "#
+            ),
+        )
+        .into_iter()
+        .map(|(statement, _)| statement)
+        .collect()
+    };
+    assert_eq!(
+        wordings_of("{ min-minutes: 0 }"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is \"0\", and it must be a finite number of minutes above zero"
+        ]
+    );
+    assert_eq!(
+        wordings_of("{ max-minutes: .inf }"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is \".inf\", and it must be a finite number of minutes above zero"
+        ]
+    );
+    assert_eq!(
+        wordings_of("{ max-minutes: soon }"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is a string, and it must be a number"
+        ]
+    );
+    assert_eq!(
+        wordings_of("{ min-minutes: 90, max-minutes: 60 }"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is 90, above max-minutes 60, so no timeout can satisfy both"
+        ]
+    );
+    assert_eq!(
+        wordings_of("5"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options\" is a number, and it must be a mapping"
+        ]
+    );
+    assert_eq!(
+        wordings_of("{ minutes: 5 }"),
+        [
+            "setting \"lint.rules.conventions.job-timeout.options.minutes\" is not a configuration setting"
+        ]
+    );
+}
+
+#[test]
+fn the_suspicious_expression_rules_of_the_go_fixtures_report_only_when_their_configuration_enables_them()
+ {
+    let cases = [
+        (
+            include_str!("../../../../tests/fixtures/go-codes/coercion/coercion-comparison.yml"),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/coercion/coercion-comparison.config.yml"
+            ),
+            "coercion",
+            "comparison-relies-on-coercion",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/coercion/coercion-string-argument.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/coercion/coercion-string-argument.config.yml"
+            ),
+            "coercion",
+            "argument-converted-to-string",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/string-conditions/string-conditions.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/string-conditions/string-conditions.config.yml"
+            ),
+            "string-conditions",
+            "bare-string-condition",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/case-insensitive-conditions/case-insensitive-conditions.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/case-insensitive-conditions/case-insensitive-conditions.config.yml"
+            ),
+            "case-insensitive-conditions",
+            "case-insensitive-identity-comparison",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/mixed-type-comparisons/mixed-type-comparisons.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/mixed-type-comparisons/mixed-type-comparisons.config.yml"
+            ),
+            "mixed-type-comparisons",
+            "string-compared-with-number-or-boolean",
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.yml"
+            ),
+            include_str!(
+                "../../../../tests/fixtures/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.config.yml"
+            ),
+            "mixed-type-matrix-filters",
+            "matrix-filter-compares-different-types",
+        ),
+    ];
+    for (workflow, configuration, rule, code) in cases {
+        let of_rule = |configuration: &str| -> Vec<Finding> {
+            fixture_findings(workflow, configuration)
+                .into_iter()
+                .filter(|finding| finding.1 == rule || finding.1 == "configuration")
+                .collect()
+        };
+        assert_eq!(
+            of_rule(configuration),
+            [finding(CI, rule, code, Severity::Warning)],
+            "{rule}"
+        );
+        let without_the_rule = indoc! {r#"
+            lint:
+              rules:
+                disable: [shellcheck]
+        "#};
+        assert_eq!(of_rule(without_the_rule), [], "{rule}");
+    }
 }

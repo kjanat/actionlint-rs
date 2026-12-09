@@ -73,6 +73,8 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 
 - `action.yml` rejects YAML anchors and aliases. Workflow files accept them.
 - A mapping can repeat the key `${{ insert }}`. YAML calls that a duplicate key, and GitHub Actions accepts it.
+- An `${{ insert }}` that repeats a key of the mapping it inserts into, such as `os` in `strategy.matrix` or `fail-fast` in `strategy`, loads, and the run fails at startup.
+- A mapping or sequence under `${{ insert }}` in `env`, `with` or another mapping of string values fails a workflow file at load and the step that uses an action manifest.
 - `uses: ./path` on a step resolves against the runner workspace. Inside an action from another repository, that is the caller's checkout.
 - `uses: $/path` resolves against the declaring repository at the same revision.
 - A directory with a `Dockerfile` and without `action.yml` is an action. `action.yml` can also name a Dockerfile in `runs.image`.
@@ -84,6 +86,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A job container mapping needs a non-empty `image`. `container: ''` runs the job without a container. A service needs an image.
 - `background` takes no expression. `wait` and `cancel` take one. `wait-all: false` fails the file.
 - `concurrency` rejects `queue: max` together with `cancel-in-progress: true`.
+- An expression that gives `queue: max` together with `cancel-in-progress: true` loads, and the run fails at startup.
 - A job calls a local reusable workflow as `./.github/workflows/<file>` or `$/.github/workflows/<file>`. Both prefixes resolve to the repository that declares the job, at the revision it was called with. The file must lie directly in `.github/workflows`. GitHub rejects a local path in a subdirectory or outside it, and the outside case fails with "invalid value workflow reference: no version specified".
 - `cache-mode` is a key of the workflow root and of a job.
 - A `workflow_call` input default reads every `inputs` value as empty. A literal default of another type than the input fails the run at startup.
@@ -100,6 +103,12 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `background` on a step inside a `parallel` group loads and changes nothing.
 - A `./path` action with `runs.image: alpine:3` and without `docker://` pulls and runs the registry image.
 - The `ubuntu-slim` runner has the `docker` command and no Docker daemon at `/var/run/docker.sock`. A Docker container action there fails with "Docker pull failed with exit code 1".
+- `max-parallel` takes at most 2147483647. GitHub rejects 2147483648 and above, -4294967296, `.nan`, `.inf` and `-.inf` at load.
+- An inserted mapping with an empty key fails the job at set-up in a workflow or job `env`, and fails the step in a step `env`.
+- A `docker://` image with an empty tag or a `%` in its name fails the job while it pulls the image, before the first step.
+- A cache action that the cache-mode forbids logs a warning, and its step succeeds.
+- A called job that asks for more cache access than its caller grants fails the run at startup, also through a nested call.
+- A local `uses` path that matches its directory only without case fails the step on Linux and runs on Windows.
 - GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
 - GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
 
@@ -109,18 +118,19 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap`
 also applies the machine setup of the global mise configuration.
 
-| Command                          | What it does                                                                           |
-| -------------------------------- | -------------------------------------------------------------------------------------- |
-| `mise run format`                | Formats the repository with kprint.                                                    |
-| `mise run lint`                  | Checks formatting and runs Clippy for the host and for WebAssembly.                    |
-| `mise run test`                  | Runs the Rust tests.                                                                   |
-| `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                        |
-| `mise run test:js`               | Builds the site and runs the Node.js tests.                                            |
-| `mise run test:compatibility`    | Checks each recording against its `upstream/` pin. The Compatibility workflow runs it. |
-| `mise run check`                 | Runs `test:js`, `test` and `lint` in that order.                                       |
-| `mise run plugins:examples`      | Builds the example plugins for `wasm32-wasip2`. `test` runs it first.                  |
-| `mise run record:go-findings`    | Rebuilds `go_findings.json` from the Go checkout. It needs Go.                         |
-| `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue.    |
+| Command                          | What it does                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `mise run format`                | Formats the repository with kprint.                                                     |
+| `mise run lint`                  | Checks formatting and runs Clippy for the host and for WebAssembly.                     |
+| `mise run test`                  | Runs the Rust tests.                                                                    |
+| `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                         |
+| `mise run test:js`               | Builds the site and runs the Node.js tests.                                             |
+| `mise run test:compatibility`    | Checks each recording against its `upstream/` pin. The Compatibility workflow runs it.  |
+| `mise run check`                 | Runs `test:js`, `test` and `lint` in that order.                                        |
+| `mise run plugins:examples`      | Builds the example plugins for `wasm32-wasip2`. `test` runs it first.                   |
+| `mise run record:go-findings`    | Rebuilds `go_findings.json` from the Go checkout. It needs Go.                          |
+| `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue.     |
+| `mise run record:loose-mappings` | Rebuilds the table of mappings without properties from the workflow and action schemas. |
 
 Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`,
 and commit `pkg/`.

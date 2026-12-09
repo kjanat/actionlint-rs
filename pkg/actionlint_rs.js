@@ -1,5 +1,62 @@
 /* @ts-self-types="./actionlint_rs.d.ts" */
 
+export class LanguageServer {
+	__destroy_into_raw() {
+		const ptr = this.__wbg_ptr;
+		this.__wbg_ptr = 0;
+		LanguageServerFinalization.unregister(this);
+		return ptr;
+	}
+	free() {
+		const ptr = this.__destroy_into_raw();
+		wasm.__wbg_languageserver_free(ptr, 0);
+	}
+	/**
+	 * @param {string} jsonText
+	 * @returns {string[]}
+	 */
+	handleMessage(jsonText) {
+		const ptr0 = passStringToWasm0(jsonText, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+		const len0 = WASM_VECTOR_LEN;
+		const ret = wasm.languageserver_handleMessage(this.__wbg_ptr, ptr0, len0);
+		if (ret[3]) {
+			throw takeFromExternrefTable0(ret[2]);
+		}
+		var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+		wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+		return v2;
+	}
+	/**
+	 * @returns {boolean}
+	 */
+	hasScheduledAnalysis() {
+		const ret = wasm.languageserver_hasScheduledAnalysis(this.__wbg_ptr);
+		return ret !== 0;
+	}
+	constructor() {
+		const ret = wasm.languageserver_new();
+		if (ret[2]) {
+			throw takeFromExternrefTable0(ret[1]);
+		}
+		this.__wbg_ptr = ret[0];
+		LanguageServerFinalization.register(this, this.__wbg_ptr, this);
+		return this;
+	}
+	/**
+	 * @returns {string[]}
+	 */
+	runScheduledAnalysis() {
+		const ret = wasm.languageserver_runScheduledAnalysis(this.__wbg_ptr);
+		if (ret[3]) {
+			throw takeFromExternrefTable0(ret[2]);
+		}
+		var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+		wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+		return v1;
+	}
+}
+if (Symbol.dispose) LanguageServer.prototype[Symbol.dispose] = LanguageServer.prototype.free;
+
 /**
  * @param {ProjectFile[]} files
  * @param {ProjectFile | null} [configuration]
@@ -276,6 +333,10 @@ function __wbg_get_imports() {
 	};
 }
 
+const LanguageServerFinalization = (typeof FinalizationRegistry === 'undefined')
+	? { register: () => {}, unregister: () => {} }
+	: new FinalizationRegistry(ptr => wasm.__wbg_languageserver_free(ptr, 1));
+
 function addToExternrefTable0(obj) {
 	const idx = wasm.__externref_table_alloc();
 	wasm.__wbindgen_externrefs.set(idx, obj);
@@ -338,6 +399,17 @@ function debugString(val) {
 			// Per MDN: 'This list of values is exhaustive.'
 			// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
 	}
+}
+
+function getArrayJsValueFromWasm0(ptr, len) {
+	ptr = ptr >>> 0;
+	const mem = getDataViewMemory0();
+	const result = [];
+	for (let i = ptr; i < ptr + 4 * len; i += 4) {
+		result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+	}
+	wasm.__externref_drop_slice(ptr, len);
+	return result;
 }
 
 function getArrayU8FromWasm0(ptr, len) {

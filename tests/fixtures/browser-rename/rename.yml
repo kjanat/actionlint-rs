@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GREETING: hello
+    steps:
+      - run: echo "$GREETING"

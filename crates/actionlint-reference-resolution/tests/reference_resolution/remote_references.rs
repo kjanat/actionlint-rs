@@ -2,8 +2,8 @@ use indoc::indoc;
 use std::path::Path;
 
 use actionlint_host_interfaces::{
-    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileLocation, RemoteRepository,
-    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+    CommitId, InMemoryFileSystem, InMemoryRemoteRepositoryFiles, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
 };
 use actionlint_project_discovery::discover_directory_selecting;
 use actionlint_project_model::{
@@ -591,6 +591,46 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
             location("octo", "act", "v1", "").revision,
             location("octo", "flows", "v1", "").revision,
             location("octo", "suite", "v3", "").revision,
+        ]
+    );
+}
+
+#[test]
+fn the_commit_a_remote_ref_resolves_to_is_recorded_for_its_uses_site() {
+    let tag_commit = "08c6903cd8c0fde910a37f88322edcfb5dd907a8";
+    let pinned_commit = "1f1b2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c";
+    let tagged = location("octo", "act", "v1", "action.yml");
+    let pinned = location("octo", "act", pinned_commit, "action.yml");
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_revision(&tagged.revision, CommitId::parse(tag_commit).unwrap())
+        .with_file(&tagged, MANIFEST)
+        .with_file(&pinned, MANIFEST);
+    let project = resolved(
+        &workflow_with_steps(&[
+            "octo/act@v1",
+            &format!("octo/act@{pinned_commit}"),
+            "octo/missing@v1",
+            "./local",
+        ]),
+        &remote,
+    );
+    let commits: Vec<(String, Option<&str>)> = project
+        .uses_sites()
+        .into_iter()
+        .map(|site| {
+            (
+                site.specification.text.value.clone(),
+                project.resolved_commit(site.id),
+            )
+        })
+        .collect();
+    assert_eq!(
+        commits,
+        [
+            ("octo/act@v1".to_owned(), Some(tag_commit)),
+            (format!("octo/act@{pinned_commit}"), Some(pinned_commit)),
+            ("octo/missing@v1".to_owned(), None),
+            ("./local".to_owned(), None),
         ]
     );
 }

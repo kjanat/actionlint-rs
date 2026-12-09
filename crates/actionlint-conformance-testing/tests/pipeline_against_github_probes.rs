@@ -692,18 +692,8 @@ const PROBES_FROM_2026_12_09: [GithubProbe; 13] = [
 
 const GITHUB_PROBE_RUNS: &str = "https://github.com/kjanat/action-ref-lab/actions/runs/";
 
-/// Probe files whose load verdict the pipeline does not reach yet. GitHub rejected each at load,
-/// and the pipeline loads it. `go_diagnostic_inventory.json` lists each as a missing row of the
-/// Go `syntax-check` rule, except `max-parallel: 4294967296`, which Go also loads.
-const LOAD_VERDICTS_THE_PIPELINE_MISSES: [(&str, u64); 4] = [
-    ("probe-max-parallel-above-32-bits.yml", 48311689649),
-    (
-        "probe-max-parallel-hexadecimal-above-32-bits.yml",
-        48311692154,
-    ),
-    ("probe-max-parallel-infinity.yml", 48311694364),
-    ("probe-insert-repeating-a-literal-key.yml", 48311696500),
-];
+/// Probe files whose load verdict the pipeline does not reach yet.
+const LOAD_VERDICTS_THE_PIPELINE_MISSES: [(&str, u64); 0] = [];
 
 const STRUCTURE_AND_REFERENCE_PROBES_FROM_2026_12_09: [GithubProbe; 17] = [
     github_probe!(
@@ -2187,6 +2177,406 @@ fn the_pipeline_reports_the_shell_options_that_left_bash_without_its_script_on_g
     );
 }
 
+const CONCURRENCY_FROM_AN_EXPRESSION_PROBES_DIRECTORY: &str =
+    "2026-12-09-concurrency-queue-max-with-cancel-in-progress-from-an-expression";
+
+const CONCURRENCY_FROM_AN_EXPRESSION_PROBES: [GithubRunEffectProbe; 3] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml",
+        github_run_id: 48323965210,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml",
+        github_run_id: 48323965177,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml",
+        github_run_id: 48323965175,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_concurrency_expressions_that_failed_the_run_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(CONCURRENCY_FROM_AN_EXPRESSION_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&CONCURRENCY_FROM_AN_EXPRESSION_PROBES)
+    );
+}
+
+const LOCAL_ACTION_PATH_CASE_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-local-action-case-differs-on-ubuntu.yml",
+        github_run_id: 48324342250,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "missing-local-action/local-action-directory-case-differs",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-local-action-case-differs-on-windows.yml",
+        github_run_id: 48324341975,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-local-action-case-matches-on-ubuntu.yml",
+        github_run_id: 48324342242,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-local-action-case-matches-on-windows.yml",
+        github_run_id: 48324342254,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_local_action_case_that_failed_the_step_on_github() {
+    let directory = "2026-12-09-local-action-path-case";
+    let repository = "probe-directory-repository";
+    let action_path = "probe-case-action/action.yml";
+    let mut files: Vec<(String, String)> = probe_directory_files_without_subdirectories(directory)
+        .into_iter()
+        .filter(|(name, _)| name.ends_with(".yml"))
+        .map(|(name, text)| (format!(".github/workflows/{name}"), text))
+        .collect();
+    files.push((
+        action_path.to_owned(),
+        include_str!(
+            "../probes/github/2026-12-09-local-action-path-case/probe-case-action/action.yml"
+        )
+        .to_owned(),
+    ));
+    let file_system = files
+        .iter()
+        .fold(InMemoryFileSystem::new(), |file_system, (path, text)| {
+            file_system.with_file(&format!("{repository}/{path}"), text.as_str())
+        });
+    let git = EveryFileTrackedWithoutExecutableBit {
+        paths: files.iter().map(|(path, _)| path.clone()).collect(),
+    };
+    let checked = check_paths(
+        &file_system,
+        &git,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from(repository)],
+    )
+    .unwrap();
+    let prefix = format!("{repository}/.github/workflows/");
+    let mut reported: BTreeMap<String, Vec<(Severity, String)>> = files
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix(".github/workflows/"))
+        .map(|file| (file.to_owned(), Vec::new()))
+        .collect();
+    for checked in &checked {
+        for diagnostic in &checked.analysis.diagnostics {
+            let source = checked.project.source(diagnostic.origin().source).unwrap();
+            let file = source
+                .name()
+                .strip_prefix(prefix.as_str())
+                .unwrap()
+                .to_owned();
+            reported.entry(file).or_default().push((
+                diagnostic.severity(),
+                format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+            ));
+        }
+    }
+    assert_eq!(
+        reported,
+        recorded_run_effect_findings(&LOCAL_ACTION_PATH_CASE_PROBES)
+    );
+}
+
+fn probe_directory_files_without_subdirectories(directory: &str) -> Vec<(String, String)> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("probes/github")
+        .join(directory);
+    let mut files: Vec<(String, String)> = std::fs::read_dir(&path)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_type().unwrap().is_file())
+        .map(|entry| {
+            (
+                entry.file_name().into_string().unwrap(),
+                std::fs::read_to_string(entry.path()).unwrap(),
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+const MAX_PARALLEL_RANGE_PROBES_DIRECTORY: &str = "2026-12-09-max-parallel-range";
+
+const MAX_PARALLEL_RANGE_PROBES: [GithubRunEffectProbe; 6] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control.yml",
+        github_run_id: 48326249637,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-max-parallel-above-31-bits.yml",
+        github_run_id: 48326243455,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-max-parallel-largest-32-bit-value.yml",
+        github_run_id: 48326246574,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-max-parallel-negative-above-32-bits.yml",
+        github_run_id: 48326234283,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-max-parallel-negative-infinity.yml",
+        github_run_id: 48326237300,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-max-parallel-not-a-number.yml",
+        github_run_id: 48326240551,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
+    },
+];
+
+#[test]
+fn the_pipeline_rejects_the_max_parallel_values_github_rejected() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(MAX_PARALLEL_RANGE_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&MAX_PARALLEL_RANGE_PROBES)
+    );
+}
+
+const EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBES_DIRECTORY: &str =
+    "2026-12-09-empty-inserted-key-outside-the-workflow-env";
+
+const EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBES: [GithubRunEffectProbe; 3] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control.yml",
+        github_run_id: 48326232650,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-empty-inserted-key-in-job-env.yml",
+        github_run_id: 48326233042,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "inserted-mapping/empty-key-in-inserted-mapping",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-empty-inserted-key-in-step-env.yml",
+        github_run_id: 48326233111,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "inserted-mapping/empty-key-in-inserted-mapping",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_empty_inserted_keys_that_failed_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(
+            EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBES_DIRECTORY
+        ),
+        recorded_run_effect_findings(&EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV_PROBES)
+    );
+}
+
+const DOCKER_IMAGE_REFERENCE_PROBES_DIRECTORY: &str = "2026-12-09-docker-image-reference";
+
+const DOCKER_IMAGE_REFERENCE_PROBES: [GithubRunEffectProbe; 3] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control.yml",
+        github_run_id: 48326236496,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-empty-tag.yml",
+        github_run_id: 48326236515,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(Severity::Error, "uses-reference/empty-docker-image-tag")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-percent-in-image-name.yml",
+        github_run_id: 48326236505,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "uses-reference/character-not-allowed-in-docker-image",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_docker_images_that_failed_the_job_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(DOCKER_IMAGE_REFERENCE_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&DOCKER_IMAGE_REFERENCE_PROBES)
+    );
+}
+
+const CACHE_MODE_OPERATIONS_PROBES_DIRECTORY: &str = "2026-12-09-cache-mode-operations";
+
+const CACHE_MODE_OPERATIONS_PROBES: [GithubRunEffectProbe; 7] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-cache-save-without-cache-mode.yml",
+        github_run_id: 48326279506,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cache-save-under-read-cache-mode.yml",
+        github_run_id: 48326279161,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cache-restore-under-write-only-cache-mode.yml",
+        github_run_id: 48326279487,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cache-under-none-cache-mode.yml",
+        github_run_id: 48326279226,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-caller-read-cache-mode-calls-a-saving-workflow.yml",
+        github_run_id: 48326279522,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml",
+        github_run_id: 48326279366,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "workflow-call/called-workflow-requests-more-cache-access",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml",
+        github_run_id: 48326279348,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_cache_modes_github_measured() {
+    let mut reported =
+        run_effect_findings_of_probe_directory(CACHE_MODE_OPERATIONS_PROBES_DIRECTORY);
+    let called_workflows: Vec<(String, Vec<(Severity, String)>)> = reported
+        .extract_if(.., |file, _| file.starts_with("reusable-"))
+        .collect();
+    assert_eq!(
+        reported,
+        recorded_run_effect_findings(&CACHE_MODE_OPERATIONS_PROBES)
+    );
+    assert_eq!(
+        called_workflows,
+        [
+            (
+                "reusable-cache-save-without-cache-mode.yml".to_owned(),
+                vec![(
+                    Severity::Warning,
+                    "cache-operation/cache-operation-blocked-by-cache-mode".to_owned()
+                )]
+            ),
+            (
+                "reusable-calling-a-write-cache-mode-job.yml".to_owned(),
+                vec![(
+                    Severity::Error,
+                    "workflow-call/called-workflow-requests-more-cache-access".to_owned()
+                )]
+            ),
+            ("reusable-write-cache-mode-job.yml".to_owned(), Vec::new()),
+        ]
+    );
+}
+
+const INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-repeating-a-literal-key-where-the-value-is-any";
+
+const INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-matrix-insert-a-new-axis.yml",
+        github_run_id: 48331007198,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-matrix-insert-repeating-an-axis.yml",
+        github_run_id: 48331007202,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-strategy-insert-max-parallel.yml",
+        github_run_id: 48331006818,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-strategy-insert-repeating-fail-fast.yml",
+        github_run_id: 48331007052,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_inserted_keys_that_failed_the_run_at_startup_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(
+            INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBES_DIRECTORY
+        ),
+        recorded_run_effect_findings(&INSERT_REPEATING_A_KEY_WHERE_THE_VALUE_IS_ANY_PROBES)
+    );
+}
+
 const UNRESOLVABLE_REPOSITORY_REFERENCE_PROBES_DIRECTORY: &str =
     "2026-12-09-unresolvable-repository-references";
 
@@ -2360,4 +2750,520 @@ fn the_pipeline_reports_the_symbolic_link_github_rejected_in_the_workflows_direc
         })
         .collect();
     assert_eq!(reported, expected);
+}
+
+const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES_DIRECTORY: &str =
+    "2026-12-09-action-manifest-nesting-depth-under-an-unknown-key";
+
+const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-key-nested-6-levels.yml",
+        github_run_id: 48324322895,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-key-nested-99-levels.yml",
+        github_run_id: 48324322780,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-key-nested-100-levels.yml",
+        github_run_id: 48324322961,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-key-nested-101-levels.yml",
+        github_run_id: 48324323085,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[
+            (Severity::Error, "syntax-check/template-limit-exceeded"),
+            (Severity::Warning, "syntax-check/ignored-unknown-key"),
+        ],
+    },
+];
+
+const ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES_DIRECTORY: &str =
+    "2026-12-09-action-manifest-nesting-depth";
+
+const ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-action-manifest-nested-6-levels.yml",
+        github_run_id: 48323976074,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-action-manifest-nested-99-levels.yml",
+        github_run_id: 48323975987,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-action-manifest-nested-100-levels.yml",
+        github_run_id: 48323975955,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-action-manifest-nested-101-levels.yml",
+        github_run_id: 48323976711,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[
+            (
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected-in-action-manifest",
+            ),
+            (Severity::Error, "syntax-check/template-limit-exceeded"),
+        ],
+    },
+];
+
+const INSERTED_MAPPING_IN_AN_ACTION_MANIFEST: &[(Severity, &str)] = &[(
+    Severity::Error,
+    "syntax-check/inserted-collection-not-expected-in-action-manifest",
+)];
+
+fn findings_of_probe_workflows_and_their_actions(
+    directory: &str,
+    probes: &[GithubRunEffectProbe],
+) -> BTreeMap<String, Vec<(Severity, String)>> {
+    let repository = "probe-directory-repository";
+    let mut files = Vec::new();
+    probe_files_below(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("probes/github")
+            .join(directory),
+        ".github/workflows/",
+        &mut files,
+    );
+    let file_system = files
+        .iter()
+        .fold(InMemoryFileSystem::new(), |file_system, (path, text)| {
+            file_system.with_file(&format!("{repository}/{path}"), text.as_str())
+        });
+    let git = EveryFileTrackedWithoutExecutableBit {
+        paths: files.iter().map(|(path, _)| path.clone()).collect(),
+    };
+    let checked = check_paths(
+        &file_system,
+        &git,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from(repository)],
+    )
+    .unwrap();
+    let manifest_of = |workflow_file: &str| {
+        format!(
+            "{repository}/.github/workflows/{}-action/action.yml",
+            workflow_file.trim_end_matches(".yml")
+        )
+    };
+    let mut reported: BTreeMap<String, Vec<(Severity, String)>> = probes
+        .iter()
+        .map(|probe| (probe.workflow_file.to_owned(), Vec::new()))
+        .collect();
+    for checked in &checked {
+        for diagnostic in &checked.analysis.diagnostics {
+            let source = checked.project.source(diagnostic.origin().source).unwrap();
+            let Some(probe) = probes.iter().find(|probe| {
+                manifest_of(probe.workflow_file) == source.name()
+                    || format!("{repository}/.github/workflows/{}", probe.workflow_file)
+                        == source.name()
+            }) else {
+                continue;
+            };
+            reported
+                .entry(probe.workflow_file.to_owned())
+                .or_default()
+                .push((
+                    diagnostic.severity(),
+                    format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                ));
+        }
+    }
+    for findings in reported.values_mut() {
+        findings.sort();
+    }
+    reported
+}
+
+fn probes_whose_failure_the_pipeline_misses(
+    probes: &[GithubRunEffectProbe],
+) -> BTreeSet<(&'static str, u64)> {
+    probes
+        .iter()
+        .filter(|probe| {
+            let reports_an_error = probe
+                .findings
+                .iter()
+                .any(|(severity, _)| *severity == Severity::Error);
+            let failed = matches!(
+                probe.outcome,
+                GithubProbeOutcome::StepFailed | GithubProbeOutcome::WorkflowFileRejectedAtLoad
+            );
+            failed != reports_an_error
+        })
+        .map(|probe| (probe.workflow_file, probe.github_run_id))
+        .collect()
+}
+
+#[test]
+fn the_pipeline_fails_an_action_manifest_past_one_hundred_levels_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES_DIRECTORY,
+            &ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES
+        ),
+        recorded_run_effect_findings(&ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(
+            &ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBES
+        ),
+        BTreeSet::new()
+    );
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES_DIRECTORY,
+            &ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES
+        ),
+        recorded_run_effect_findings(&ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(
+            &ACTION_MANIFEST_NESTING_DEPTH_WITH_INSERTS_PROBES
+        ),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-with-a-mapping-value-in-env";
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-in-action-step-env.yml",
+        github_run_id: 48326967661,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-action-step-with.yml",
+        github_run_id: 48326967721,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-job-env.yml",
+        github_run_id: 48326959648,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-workflow-step-env.yml",
+        github_run_id: 48326963030,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_fails_a_mapping_under_insert_in_a_mapping_of_strings_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES_DIRECTORY,
+            &INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES
+        ),
+        recorded_run_effect_findings(&INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(&INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBES),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-with-a-mapping-value-in-container-env";
+
+const CONTAINER_ACTION_ON_UBUNTU_SLIM: (Severity, &str) = (
+    Severity::Error,
+    "container-action-runner/container-action-on-runner-without-docker-daemon",
+);
+
+const CONTAINER_ON_UBUNTU_SLIM: (Severity, &str) = (
+    Severity::Warning,
+    "container-runner/container-on-runner-without-docker-daemon",
+);
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES: [GithubRunEffectProbe; 5] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-in-container-action-env.yml",
+        github_run_id: 48330753229,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[CONTAINER_ACTION_ON_UBUNTU_SLIM],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-in-job-container-env.yml",
+        github_run_id: 48330753680,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[CONTAINER_ON_UBUNTU_SLIM],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-container-action-env.yml",
+        github_run_id: 48330753408,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[
+            CONTAINER_ACTION_ON_UBUNTU_SLIM,
+            (
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected-in-action-manifest",
+            ),
+        ],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-job-container-env.yml",
+        github_run_id: 48330744547,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[
+            (
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected",
+            ),
+            CONTAINER_ON_UBUNTU_SLIM,
+        ],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-service-env.yml",
+        github_run_id: 48330748685,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[
+            (
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected",
+            ),
+            CONTAINER_ON_UBUNTU_SLIM,
+        ],
+    },
+];
+
+#[test]
+fn the_pipeline_fails_a_mapping_under_insert_in_a_container_env_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES_DIRECTORY,
+            &INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES
+        ),
+        recorded_run_effect_findings(&INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(
+            &INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBES
+        ),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-with-a-mapping-value-in-workflow-env-and-step-with";
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-in-workflow-env.yml",
+        github_run_id: 48333675181,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-in-workflow-step-with.yml",
+        github_run_id: 48333675223,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-workflow-env.yml",
+        github_run_id: 48333671664,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-mapping-in-workflow-step-with.yml",
+        github_run_id: 48333668132,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_fails_a_mapping_under_insert_in_the_workflow_env_and_a_step_with_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES_DIRECTORY,
+            &INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES
+        ),
+        recorded_run_effect_findings(
+            &INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES
+        )
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(
+            &INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH_PROBES
+        ),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-expression-under-call-with";
+
+const INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES: [GithubRunEffectProbe; 1] =
+    [GithubRunEffectProbe {
+        workflow_file: "probe-insert-expression-under-call-with.yml",
+        github_run_id: 48335243017,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/expression-not-allowed")],
+    }];
+
+#[test]
+fn the_pipeline_rejects_an_expression_under_insert_in_the_with_of_a_call_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES_DIRECTORY,
+            &INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES
+        ),
+        recorded_run_effect_findings(&INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(&INSERT_EXPRESSION_UNDER_CALL_WITH_PROBES),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-with-a-sequence-value-in-env";
+
+const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES: [GithubRunEffectProbe; 4] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control-insert-expression-in-action-step-env.yml",
+        github_run_id: 48334686414,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-control-insert-expression-in-workflow-step-env.yml",
+        github_run_id: 48334686527,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-sequence-in-action-step-env.yml",
+        github_run_id: 48334686377,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected-in-action-manifest",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-sequence-in-workflow-step-env.yml",
+        github_run_id: 48334683746,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_fails_a_sequence_under_insert_in_a_step_env_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES_DIRECTORY,
+            &INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES
+        ),
+        recorded_run_effect_findings(&INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES)
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(&INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV_PROBES),
+        BTreeSet::new()
+    );
+}
+
+const INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES_DIRECTORY: &str =
+    "2026-12-09-insert-repeating-a-literal-key-where-a-mapping-is-allowed";
+
+const INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES: [GithubRunEffectProbe; 2] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control-insert-a-new-with-key.yml",
+        github_run_id: 48330164755,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/expression-not-allowed")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-insert-repeating-a-literal-with-key.yml",
+        github_run_id: 48330161331,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/expression-not-allowed")],
+    },
+];
+
+#[test]
+fn the_pipeline_rejects_insert_under_the_with_of_a_reusable_workflow_call_as_github_did() {
+    assert_eq!(
+        findings_of_probe_workflows_and_their_actions(
+            INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES_DIRECTORY,
+            &INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES
+        ),
+        recorded_run_effect_findings(
+            &INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES
+        )
+    );
+    assert_eq!(
+        probes_whose_failure_the_pipeline_misses(
+            &INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED_PROBES
+        ),
+        BTreeSet::new()
+    );
+}
+
+const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBES_DIRECTORY: &str =
+    "2026-12-09-workflow-name-from-a-literal-expression";
+
+const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBES: [GithubRunEffectProbe; 2] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control.yml",
+        github_run_id: 48326958169,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-workflow-name-from-a-literal-expression.yml",
+        github_run_id: 48326958374,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+];
+
+#[test]
+fn the_pipeline_loads_a_workflow_named_by_a_literal_expression_as_github_did() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(
+            WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBES_DIRECTORY
+        ),
+        recorded_run_effect_findings(&WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION_PROBES)
+    );
 }

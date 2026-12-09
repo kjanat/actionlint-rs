@@ -62,11 +62,11 @@ format = { alias = ["fmt", "f"], run = "kprint fmt" }
 [tasks.lint]
 run = [
   "kprint check",
-  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
   "pnpm run check:layers",
   "node scripts/check-readable-string-literals.mjs",
   "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
-  "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry --lib --target wasm32-unknown-unknown -- -D warnings",
+  "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
 
 [tasks."plugins:examples"]
@@ -79,12 +79,15 @@ run = "cargo run -p actionlint-conformance-testing --example record_event_payloa
 tools = { go = "1.27.5" }
 run   = "node scripts/record-go-findings.mjs"
 
+[tasks."record:loose-mappings"]
+run = "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions"
+
 [tasks.test]
 depends = ["plugins:examples"]
-run     = "cargo test --workspace"
+run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
 
 [tasks."test:compatibility"]
-run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory -- --ignored"
+run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions -- --ignored"
 
 [tasks."test:js"]
 run = [

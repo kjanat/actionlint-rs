@@ -1,5 +1,8 @@
 use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
-use actionlint_project_model::{DocumentRole, ProjectDocument};
+use actionlint_project_model::{
+    DeclaredWorkflowName, DocumentRole, WorkflowNameCoverage, WorkflowNameDeclaration,
+    WorkflowNameInventory,
+};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
 };
@@ -34,35 +37,93 @@ impl Rule for DuplicateWorkflowName {
         if own_document.role() != DocumentRole::WorkflowInWorkflowsDirectory {
             return;
         }
-        let Some(name) = literal_name(own_document, subject) else {
+        let Some(name) = literal_name(subject) else {
             return;
         };
-        let mut others: Vec<(String, Location)> = context
-            .project()
-            .documents()
-            .iter()
-            .filter(|document| {
-                document.id() != own_document.id()
-                    && document.role() == DocumentRole::WorkflowInWorkflowsDirectory
-            })
-            .filter_map(|document| {
-                let other = literal_name(document, document.workflow()?)?;
-                if !other.value.to_lowercase().eq(&name.value.to_lowercase()) {
-                    return None;
+        let project = context.project();
+        let (entries, coverage) = match project.workflow_name_inventory() {
+            WorkflowNameInventory::Read { entries, coverage } => (entries, *coverage),
+            WorkflowNameInventory::NotRead => {
+                report.report_skipped_analysis(
+                    name.span,
+                    format!(
+                        "cannot check the workflow name \"{}\", and the check did not read the workflows directory",
+                        name.value
+                    ),
+                );
+                return;
+            }
+            WorkflowNameInventory::DirectoryUnreadable { detail } => {
+                report.report_skipped_analysis(
+                    name.span,
+                    format!(
+                        "cannot check the workflow name \"{}\", and the workflows directory could not be read: {detail}",
+                        name.value
+                    ),
+                );
+                return;
+            }
+        };
+        let own_path = project.document_repository_path(own_document.id());
+        let own_source = own_document.source().id();
+        let mut others: Vec<(String, Location)> = Vec::new();
+        let mut undetermined: Vec<String> = Vec::new();
+        for entry in entries {
+            let path = entry.repository_path.as_str();
+            match &entry.declaration {
+                WorkflowNameDeclaration::Read { source, .. }
+                    if *source == own_source || own_path == Some(path) => {}
+                WorkflowNameDeclaration::Read {
+                    source,
+                    name: DeclaredWorkflowName::Literal { value, span },
+                } => {
+                    if value.to_lowercase() != name.value.to_lowercase() {
+                        continue;
+                    }
+                    let description = if *value == name.value {
+                        format!("\"{path}\"")
+                    } else {
+                        format!("\"{path}\" (as \"{value}\")")
+                    };
+                    let location = Location {
+                        source: *source,
+                        span: *span,
+                    };
+                    others.push((description, location));
                 }
-                let file = document.source().name();
-                let description = if other.value == name.value {
-                    format!("\"{file}\"")
-                } else {
-                    format!("\"{file}\" (as \"{}\")", other.value)
-                };
-                let location = Location {
-                    source: document.source().id(),
-                    span: other.span,
-                };
-                Some((description, location))
-            })
-            .collect();
+                WorkflowNameDeclaration::Read {
+                    name: DeclaredWorkflowName::WithoutName,
+                    ..
+                } => {}
+                WorkflowNameDeclaration::Read {
+                    name: DeclaredWorkflowName::NotParsed,
+                    ..
+                } => undetermined.push(format!("\"{path}\", which the check could not parse")),
+                WorkflowNameDeclaration::FileUnreadable { .. } if own_path == Some(path) => {}
+                WorkflowNameDeclaration::FileUnreadable { detail } => {
+                    undetermined.push(format!("\"{path}\", which could not be read: {detail}"));
+                }
+            }
+        }
+        if !undetermined.is_empty() {
+            report.report_skipped_analysis(
+                name.span,
+                format!(
+                    "cannot compare the workflow name \"{}\" with the name of {}",
+                    name.value,
+                    undetermined.join(", ")
+                ),
+            );
+        }
+        if coverage == WorkflowNameCoverage::SuppliedFilesOnly {
+            report.report_skipped_analysis(
+                name.span,
+                format!(
+                    "can compare the workflow name \"{}\" with the supplied workflow files only",
+                    name.value
+                ),
+            );
+        }
         if others.is_empty() {
             return;
         }
@@ -87,14 +148,6 @@ impl Rule for DuplicateWorkflowName {
     }
 }
 
-fn literal_name<'project>(
-    document: &ProjectDocument,
-    workflow: &'project Workflow,
-) -> Option<&'project Spanned<String>> {
-    let name = workflow.name.as_ref()?;
-    let written_with_expression = document
-        .source()
-        .slice(name.span)
-        .is_none_or(|text| text.contains("${{"));
-    (!written_with_expression).then_some(name)
+fn literal_name(workflow: &Workflow) -> Option<&Spanned<String>> {
+    workflow.name.as_ref().filter(|name| !name.value.is_empty())
 }

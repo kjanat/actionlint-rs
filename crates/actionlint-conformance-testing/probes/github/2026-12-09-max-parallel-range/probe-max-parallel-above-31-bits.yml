@@ -1,0 +1,14 @@
+name: probe max-parallel above-31-bits
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      max-parallel: 2147483648
+      matrix:
+        value: [1]
+    steps:
+      - run: echo reached

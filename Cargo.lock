@@ -340,6 +340,7 @@ dependencies = [
  "actionlint-github-runner-compatibility",
  "indoc",
  "rshellcheck-core",
+ "serde_json",
 ]
 
 [[package]]
@@ -395,9 +396,12 @@ name = "actionlint-webassembly-bindings"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-host-interfaces",
+ "actionlint-language-server",
  "indoc",
  "js-sys",
  "serde",
+ "serde_json",
  "tsify",
  "wasm-bindgen",
 ]

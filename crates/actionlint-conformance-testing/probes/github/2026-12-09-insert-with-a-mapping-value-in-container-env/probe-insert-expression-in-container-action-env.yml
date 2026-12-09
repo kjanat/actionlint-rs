@@ -1,0 +1,12 @@
+name: probe insert expression in container action env
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/workflows/probe-insert-expression-in-container-action-env-action

@@ -392,9 +392,94 @@ pub struct IncompleteRuleAnalysis {
     pub location_lacking_facts: Location,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedRuleNote {
+    pub rule: RuleId,
+    pub reason: String,
+    pub location: Location,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RulesSkippedReason {
+    rules: Vec<RuleId>,
+    reason: String,
+    locations: Vec<Location>,
+}
+
+fn rules_skipped_reasons(notes: &[SkippedRuleNote]) -> Vec<RulesSkippedReason> {
+    let mut merged: Vec<RulesSkippedReason> = Vec::new();
+    for note in notes {
+        let index = match merged
+            .iter()
+            .position(|skipped| skipped.reason == note.reason)
+        {
+            Some(index) => index,
+            None => {
+                merged.push(RulesSkippedReason {
+                    rules: Vec::new(),
+                    reason: note.reason.clone(),
+                    locations: Vec::new(),
+                });
+                merged.len() - 1
+            }
+        };
+        let skipped = &mut merged[index];
+        if let Err(position) = skipped.rules.binary_search(&note.rule) {
+            skipped.rules.insert(position, note.rule.clone());
+        }
+        if let Err(position) = skipped.locations.binary_search(&note.location) {
+            skipped.locations.insert(position, note.location);
+        }
+    }
+    merged
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocatedReason {
+    reason: String,
+    locations: Vec<Location>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncompletenessNote<'completeness> {
+    Reason {
+        reason: &'completeness str,
+        locations: &'completeness [Location],
+    },
+    RulesSkipped {
+        rules: &'completeness [RuleId],
+        reason: &'completeness str,
+        locations: &'completeness [Location],
+    },
+}
+
+impl fmt::Display for IncompletenessNote<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Reason { reason, .. } => formatter.write_str(reason),
+            Self::RulesSkipped { rules, reason, .. } => match rules {
+                [] => formatter.write_str(reason),
+                [rule] => write!(formatter, "rule {rule} {reason}"),
+                [earlier @ .., last] => {
+                    formatter.write_str("rules ")?;
+                    for (index, rule) in earlier.iter().enumerate() {
+                        if index > 0 {
+                            formatter.write_str(", ")?;
+                        }
+                        write!(formatter, "{rule}")?;
+                    }
+                    write!(formatter, " and {last} {reason}")
+                }
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Completeness {
-    reasons_for_incompleteness: Vec<String>,
+    reasons_for_incompleteness: Vec<LocatedReason>,
+    skipped_rule_notes: Vec<SkippedRuleNote>,
+    rules_skipped_reasons: Vec<RulesSkippedReason>,
     incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
 }
 
@@ -404,10 +489,51 @@ impl Completeness {
     }
 
     pub fn incomplete(reason: impl Into<String>) -> Self {
-        Self {
-            reasons_for_incompleteness: vec![reason.into()],
-            incomplete_rule_analyses: Vec::new(),
+        Self::complete().with_reason(reason.into(), &[])
+    }
+
+    pub fn incomplete_at(reason: impl Into<String>, location: Location) -> Self {
+        Self::complete().with_reason(reason.into(), &[location])
+    }
+
+    fn with_reason(mut self, reason: String, locations: &[Location]) -> Self {
+        let index = match self
+            .reasons_for_incompleteness
+            .iter()
+            .position(|located| located.reason == reason)
+        {
+            Some(index) => index,
+            None => {
+                self.reasons_for_incompleteness.push(LocatedReason {
+                    reason,
+                    locations: Vec::new(),
+                });
+                self.reasons_for_incompleteness.len() - 1
+            }
+        };
+        let located = &mut self.reasons_for_incompleteness[index];
+        for location in locations {
+            if let Err(position) = located.locations.binary_search(location) {
+                located.locations.insert(position, *location);
+            }
         }
+        self
+    }
+
+    pub fn with_skipped_rule_note(mut self, note: SkippedRuleNote) -> Self {
+        if !self.skipped_rule_notes.contains(&note) {
+            self.skipped_rule_notes.push(note);
+            self.rules_skipped_reasons = rules_skipped_reasons(&self.skipped_rule_notes);
+        }
+        self
+    }
+
+    pub fn retaining_rules(mut self, keeps: impl Fn(&RuleId) -> bool) -> Self {
+        self.skipped_rule_notes.retain(|note| keeps(&note.rule));
+        self.rules_skipped_reasons = rules_skipped_reasons(&self.skipped_rule_notes);
+        self.incomplete_rule_analyses
+            .retain(|analysis| keeps(&analysis.rule));
+        self
     }
 
     pub fn with_incomplete_rule_analysis(mut self, analysis: IncompleteRuleAnalysis) -> Self {
@@ -418,24 +544,51 @@ impl Completeness {
     }
 
     pub fn is_complete(&self) -> bool {
-        self.reasons_for_incompleteness.is_empty() && self.incomplete_rule_analyses.is_empty()
+        self.reasons_for_incompleteness.is_empty()
+            && self.rules_skipped_reasons.is_empty()
+            && self.incomplete_rule_analyses.is_empty()
     }
 
-    pub fn reasons_for_incompleteness(&self) -> &[String] {
-        &self.reasons_for_incompleteness
+    pub fn notes(&self) -> Vec<IncompletenessNote<'_>> {
+        self.reasons_for_incompleteness
+            .iter()
+            .map(|located| IncompletenessNote::Reason {
+                reason: &located.reason,
+                locations: &located.locations,
+            })
+            .chain(self.rules_skipped_reasons.iter().map(|skipped| {
+                IncompletenessNote::RulesSkipped {
+                    rules: &skipped.rules,
+                    reason: &skipped.reason,
+                    locations: &skipped.locations,
+                }
+            }))
+            .collect()
+    }
+
+    pub fn reasons_for_incompleteness(&self) -> Vec<String> {
+        self.notes().iter().map(ToString::to_string).collect()
     }
 
     pub fn incomplete_rule_analyses(&self) -> &[IncompleteRuleAnalysis] {
         &self.incomplete_rule_analyses
     }
 
-    pub fn combined_with(mut self, other: Self) -> Self {
-        self.reasons_for_incompleteness
-            .extend(other.reasons_for_incompleteness);
+    pub fn combined_with(self, other: Self) -> Self {
+        let with_reasons = other
+            .reasons_for_incompleteness
+            .into_iter()
+            .fold(self, |completeness, located| {
+                completeness.with_reason(located.reason, &located.locations)
+            });
+        let combined = other
+            .skipped_rule_notes
+            .into_iter()
+            .fold(with_reasons, Self::with_skipped_rule_note);
         other
             .incomplete_rule_analyses
             .into_iter()
-            .fold(self, Self::with_incomplete_rule_analysis)
+            .fold(combined, Self::with_incomplete_rule_analysis)
     }
 }
 
@@ -695,6 +848,124 @@ mod tests {
             combined.reasons_for_incompleteness(),
             ["remote action unavailable", "plugin timed out"]
         );
+    }
+
+    #[test]
+    fn reasons_with_one_text_become_one_note_with_every_place_in_source_order() {
+        let checkout = "\"actions/checkout@v4\" names no action or workflow file at its ref";
+        let later_use = location(0, 40, 59);
+        let earlier_use = location(0, 10, 29);
+        let other_file = location(1, 5, 24);
+        let completeness = Completeness::incomplete_at(checkout, later_use)
+            .combined_with(Completeness::incomplete("plugin timed out"))
+            .combined_with(Completeness::incomplete_at(checkout, other_file))
+            .combined_with(Completeness::incomplete_at(checkout, earlier_use))
+            .combined_with(Completeness::incomplete_at(checkout, later_use));
+        assert_eq!(
+            completeness.notes(),
+            [
+                IncompletenessNote::Reason {
+                    reason: checkout,
+                    locations: &[earlier_use, later_use, other_file],
+                },
+                IncompletenessNote::Reason {
+                    reason: "plugin timed out",
+                    locations: &[],
+                },
+            ]
+        );
+        assert_eq!(
+            completeness.reasons_for_incompleteness(),
+            [checkout, "plugin timed out"]
+        );
+    }
+
+    #[test]
+    fn skipped_rule_notes_with_one_reason_become_one_note_with_the_rules_and_every_place() {
+        let note = |rule: &str, reason: &str, place: Location| SkippedRuleNote {
+            rule: RuleId::new(rule).unwrap(),
+            reason: reason.to_owned(),
+            location: place,
+        };
+        let pwsh = "cannot check the run scripts under shell \"pwsh\" in ci.yml";
+        let first_step = location(0, 10, 20);
+        let second_step = location(0, 30, 40);
+        let manifest = location(1, 5, 9);
+        let completeness = Completeness::incomplete("plugin timed out")
+            .with_skipped_rule_note(note("shellcheck", pwsh, first_step))
+            .combined_with(
+                Completeness::complete()
+                    .with_skipped_rule_note(note("invalid-output-file", pwsh, first_step))
+                    .with_skipped_rule_note(note("shellcheck", pwsh, second_step))
+                    .with_skipped_rule_note(note(
+                        "missing-file",
+                        "cannot check runs.main in a.yml",
+                        manifest,
+                    ))
+                    .with_skipped_rule_note(note("errexit-status", pwsh, second_step)),
+            );
+        assert!(!completeness.is_complete());
+        let rules = |names: &[&str]| -> Vec<RuleId> {
+            names
+                .iter()
+                .map(|name| RuleId::new(name).unwrap())
+                .collect()
+        };
+        let pwsh_rules = rules(&["errexit-status", "invalid-output-file", "shellcheck"]);
+        let missing_file_rules = rules(&["missing-file"]);
+        assert_eq!(
+            completeness.notes(),
+            [
+                IncompletenessNote::Reason {
+                    reason: "plugin timed out",
+                    locations: &[],
+                },
+                IncompletenessNote::RulesSkipped {
+                    rules: &pwsh_rules,
+                    reason: pwsh,
+                    locations: &[first_step, second_step],
+                },
+                IncompletenessNote::RulesSkipped {
+                    rules: &missing_file_rules,
+                    reason: "cannot check runs.main in a.yml",
+                    locations: &[manifest],
+                },
+            ]
+        );
+        assert_eq!(
+            completeness.reasons_for_incompleteness(),
+            [
+                "plugin timed out",
+                "rules errexit-status, invalid-output-file and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml",
+                "rule missing-file cannot check runs.main in a.yml",
+            ]
+        );
+        let only_invalid_output_file = completeness
+            .retaining_rules(|rule| !["shellcheck", "errexit-status"].contains(&rule.as_str()));
+        let invalid_output_file_rules = rules(&["invalid-output-file"]);
+        assert_eq!(
+            only_invalid_output_file.notes(),
+            [
+                IncompletenessNote::Reason {
+                    reason: "plugin timed out",
+                    locations: &[],
+                },
+                IncompletenessNote::RulesSkipped {
+                    rules: &invalid_output_file_rules,
+                    reason: pwsh,
+                    locations: &[first_step],
+                },
+                IncompletenessNote::RulesSkipped {
+                    rules: &missing_file_rules,
+                    reason: "cannot check runs.main in a.yml",
+                    locations: &[manifest],
+                },
+            ]
+        );
+        let only_notes = Completeness::complete()
+            .with_skipped_rule_note(note("shellcheck", pwsh, first_step))
+            .retaining_rules(|rule| rule.as_str() != "shellcheck");
+        assert!(only_notes.is_complete());
     }
 
     #[test]

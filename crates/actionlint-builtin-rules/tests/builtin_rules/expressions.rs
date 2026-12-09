@@ -546,8 +546,8 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
     assert_eq!(
         reasons_for_incompleteness(text),
         [
-            "rule expression-reference checks no github.event property under event \"schedule\", whose payload the webhook payload catalogue lacks in workflow.yml",
-            "rule expression-reference checks no github.event property under event \"image_version\", whose payload the webhook payload catalogue lacks in workflow.yml",
+            "rule expression-reference cannot check github.event properties under event \"schedule\", whose payload the webhook payload catalogue lacks in workflow.yml",
+            "rule expression-reference cannot check github.event properties under event \"image_version\", whose payload the webhook payload catalogue lacks in workflow.yml",
         ]
     );
 }

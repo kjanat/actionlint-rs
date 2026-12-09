@@ -9,6 +9,7 @@ use actionlint_workflow_model::{Job, JobKind, ReusableWorkflowCallJob, UsesSpeci
 
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
+use crate::subjects::cache_modes::{WorkflowCallGrants, job_cache_mode};
 
 pub struct ReusableWorkflowCall;
 
@@ -50,7 +51,7 @@ impl CalleeAvailability for ReusableWorkflowCallee<'_> {
 
 impl Subject for ReusableWorkflowCall {
     type View<'project> = ReusableWorkflowCallView<'project>;
-    type Inherited<'project> = PermissionGrant<'project>;
+    type Inherited<'project> = WorkflowCallGrants<'project>;
     type Preceding<'project> = NothingPrecedes;
     type Callee<'project> = ReusableWorkflowCallee<'project>;
 
@@ -77,9 +78,10 @@ impl Subject for ReusableWorkflowCall {
                 None => facts
                     .workflow_invocations(call.document)
                     .into_iter()
-                    .map(|invocation| (invocation.granted_permissions, invocation.called_through))
+                    .map(|invocation| (invocation.granted.permissions, invocation.called_through))
                     .collect(),
             };
+            let cache_mode = job_cache_mode(facts, call.document, call.workflow, call.job);
             for (grant, called_through) in grants {
                 occurrences.push(Occurrence {
                     view: ReusableWorkflowCallView {
@@ -98,7 +100,10 @@ impl Subject for ReusableWorkflowCall {
                         },
                         alias_uses: &call.job.alias_uses,
                     },
-                    inherited: grant,
+                    inherited: WorkflowCallGrants {
+                        permissions: grant,
+                        cache_mode: cache_mode.clone(),
+                    },
                     preceding: NothingPrecedes,
                     callee,
                     called_through,

@@ -5,8 +5,8 @@ use actionlint_builtin_rules::{RepositoryRunnerLabels, builtin_rule_enablement, 
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
     ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionReport,
-    LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel, RulePreset, SettingPath,
-    UnsupportedSettingReason, default_configuration_file_path, duration_text,
+    LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel, RuleOptions, RulePreset,
+    SettingPath, UnsupportedSettingReason, default_configuration_file_path, duration_text,
     parse_configuration_file, parse_duration, resolve_lint_settings,
 };
 use actionlint_diagnostic::{RuleId, Severity};
@@ -139,7 +139,10 @@ fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
         .rule_settings
         .iter()
         .find(|setting| setting.rule.value == "forbidden-suppression")
-        .and_then(|setting| setting.forbidden_suppression_options.clone())
+        .and_then(|setting| match setting.options.clone() {
+            Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
+            Some(RuleOptions::JobTimeout(_)) | None => None,
+        })
         .unwrap();
     assert_eq!(
         forbidden.report,
@@ -398,7 +401,9 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::UnknownRuleCode { .. }
             | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
+            | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
                 panic!("unexpected {other:?}")
             }
         })
@@ -509,7 +514,9 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::UnknownRuleCode { .. }
             | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. } => None,
+            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
+            | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. } => None,
         })
         .collect();
     let not_implemented = UnsupportedSettingReason::NotImplemented;
@@ -628,7 +635,9 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::UnknownRuleCode { .. }
                 | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
                 | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
+                | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+                | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
                     panic!("unexpected {other:?}")
                 }
             }
@@ -901,7 +910,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
                 disable: [globb]
             ignores:
               - { rule: job-id/no-such-code, job: a }
-              - { rule: coercion, job: a }
+              - { rule: ruff, job: a }
               - { rule: job-id/invalid-job-id, job: a }
               - { rule: nope/code, job: a }
               - { rule: id, job: a }
@@ -951,7 +960,9 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
                 | ConfigurationProblemKind::InvalidDuration { .. }
                 | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
                 | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
+                | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+                | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
                     panic!("unexpected {other:?}")
                 }
             }
@@ -965,7 +976,7 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
             "lint.rules.conventions.forbidden-suppression.options.rules[0] stepid Some(\"step-id\")",
             "lint.rules.disable[0] globb Some(\"glob\")",
             "ignores[0].rule job-id/no-such-code",
-            "ignores[1].rule coercion None",
+            "ignores[1].rule ruff None",
             "ignores[3].rule nope None",
         ]
     );

@@ -1,4 +1,5 @@
 use indoc::{formatdoc, indoc};
+mod analysis_notes_in_editors;
 mod environment_variable_rename;
 mod fix_validity_during_rechecks;
 mod superseded_analyses_during_remote_lookups;
@@ -508,6 +509,16 @@ fn range(start: (u32, u32), end: (u32, u32)) -> Value {
     })
 }
 
+pub(crate) fn checkout_note_diagnostic(line: u32) -> Value {
+    json!({
+        "range": range((line, 14), (line, 33)),
+        "severity": 3,
+        "code": "analysis-incomplete",
+        "source": "actionlint",
+        "message": "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown"
+    })
+}
+
 fn vendor_lock_in_diagnostic() -> Value {
     json!({
         "range": range((6, 14), (6, 52)),
@@ -643,7 +654,7 @@ fn a_session_publishes_diagnostics_explains_rules_offers_fixes_and_shuts_down() 
                 ]
             }),
         );
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(2), json!([checkout_note_diagnostic(6)]));
         let no_actions = client.request(
             "textDocument/codeAction",
             json!({
@@ -679,6 +690,13 @@ fn local_uses_resolve_against_open_buffers_before_the_disk() {
 
                     help: it accepts no inputs"#}
             }]),
+        );
+        client.expect_notification(
+            "window/showMessage",
+            json!({
+                "type": 3,
+                "message": "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown"
+            }),
         );
         client.notify(
             "textDocument/didChange",
@@ -733,7 +751,8 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
             input "version" is not declared by action "./actions/setup"
 
             help: it accepts no inputs"#}
-    }]);
+    }, checkout_note_diagnostic(6)]);
+    let only_the_note = json!([checkout_note_diagnostic(6)]);
     let exit = run_server(&file_system, |client| {
         let mut parameters = workspace_parameters();
         parameters["capabilities"] =
@@ -776,7 +795,7 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
                     disable: [unknown-input]
             "#},
         );
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), only_the_note.clone());
         client.notify(
             "textDocument/didClose",
             json!({ "textDocument": { "uri": CONFIGURATION_URI } }),
@@ -795,7 +814,7 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
             "workspace/didChangeWatchedFiles",
             json!({ "changes": [{ "uri": CONFIGURATION_URI, "type": 1 }] }),
         );
-        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.expect_diagnostics(WORKFLOW_URI, Some(1), only_the_note);
 
         file_system.replace(repository().with_file(CONFIGURATION_PATH, "lint: [\n"));
         client.notify(
@@ -1231,7 +1250,7 @@ fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() 
             client.expect_diagnostics(
                 WORKFLOW_URI,
                 Some(3),
-                json!([swapped_arguments_diagnostic()]),
+                json!([swapped_arguments_diagnostic(), checkout_note_diagnostic(6)]),
             );
 
             client.replace_text(WORKFLOW_URI, 4, FIXABLE_WORKFLOW);
@@ -1289,7 +1308,7 @@ fn a_change_during_a_running_analysis_cancels_it_before_it_reads_a_document() {
             client.expect_diagnostics(
                 WORKFLOW_URI,
                 Some(2),
-                json!([swapped_arguments_diagnostic()]),
+                json!([swapped_arguments_diagnostic(), checkout_note_diagnostic(6)]),
             );
             assert_eq!(reads.text_file_reads(), 1);
             client.shut_down();

@@ -1,0 +1,12 @@
+name: probe control
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    env:
+      ${{ insert }}: ${{ fromJSON('{"A":"x"}') }}
+    steps:
+      - run: echo reached

@@ -673,10 +673,7 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
     let output = invoke_in(&scratch, &["config", "validate"]);
     assert_eq!(
         text(&output.stdout),
-        concat!(
-            ".github/actionlint.yaml:3:13: error: setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\" [configuration/invalid-configuration-value]\n",
-            ".github/actionlint.yaml:6:3: note: setting \"repository.secrets\" belongs to the Go configuration format and has no implementation here, so the check ignores it [configuration/unsupported-configuration-setting]\n",
-        )
+        ".github/actionlint.yaml:3:13: error: setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\" [configuration/invalid-configuration-value]\n"
     );
     assert_eq!(output.status.code(), Some(1));
     fs::write(
@@ -1152,5 +1149,33 @@ fn a_report_that_cannot_be_written_is_an_operational_failure() {
         &["-o", "json=", "configured-repository"],
     );
     assert_eq!(output.status.code(), Some(2));
+    fs::remove_dir_all(scratch).unwrap();
+}
+
+#[test]
+fn a_workflow_named_like_a_sibling_workflow_is_reported_when_only_it_is_checked() {
+    let scratch = scratch_directory("cli-a-workflow-named-like-a-sibling-workflow");
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/go-codes/duplicate-workflow-name/workflow-name-used-twice"),
+        &scratch,
+    );
+    let output = offline_check_in(&scratch, &["-o", "oneline", ".github/workflows/ci.yml"]);
+    assert_eq!(
+        text(&output.stdout),
+        ".github/workflows/ci.yml:1:7: warning: workflow name \"CI\" is also used by \".github/workflows/nightly.yml\" (as \"ci\"), and the Actions tab and workflow_run filters cannot tell these workflows apart [duplicate-workflow-name/workflow-name-used-twice]\n"
+    );
+    assert_eq!(
+        text(&output.stderr),
+        "Checked 1 file: 0 errors, 1 warning, 0 information\n"
+    );
+    let output = offline_check_in(&scratch, &["-o", "oneline"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            ".github/workflows/ci.yml:1:7: warning: workflow name \"CI\" is also used by \".github/workflows/nightly.yml\" (as \"ci\"), and the Actions tab and workflow_run filters cannot tell these workflows apart [duplicate-workflow-name/workflow-name-used-twice]\n",
+            ".github/workflows/nightly.yml:1:7: warning: workflow name \"ci\" is also used by \".github/workflows/ci.yml\" (as \"CI\"), and the Actions tab and workflow_run filters cannot tell these workflows apart [duplicate-workflow-name/workflow-name-used-twice]\n",
+        )
+    );
     fs::remove_dir_all(scratch).unwrap();
 }

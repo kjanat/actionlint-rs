@@ -1,0 +1,13 @@
+name: probe docker image control
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo before
+      - uses: docker://alpine:3
+        with:
+          args: echo reached

@@ -323,7 +323,7 @@ fn report_of(output: &Output) -> Report {
             .as_array()
             .unwrap()
             .iter()
-            .map(|reason| reason.as_str().unwrap().to_owned())
+            .map(|note| note["reason"].as_str().unwrap().to_owned())
             .collect(),
         status: output.status.code(),
     }

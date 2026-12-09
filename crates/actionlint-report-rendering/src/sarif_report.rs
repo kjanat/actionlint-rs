@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use actionlint_diagnostic::{Blocking, Diagnostic, Fix, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
 use serde_json::{Value, json};
 
@@ -167,8 +167,50 @@ pub(crate) fn render_sarif_report(
         .collect();
     let notifications: Vec<Value> = projects
         .iter()
-        .flat_map(|checked| checked.analysis.completeness.reasons_for_incompleteness())
-        .map(|reason| json!({ "level": "note", "message": { "text": reason } }))
+        .flat_map(|checked| {
+            checked
+                .analysis
+                .completeness
+                .notes()
+                .into_iter()
+                .map(|note| {
+                    let (rules, locations) = match note {
+                        IncompletenessNote::Reason { locations, .. } => (None, locations),
+                        IncompletenessNote::RulesSkipped {
+                            rules, locations, ..
+                        } => (Some(rules), locations),
+                    };
+                    let mut notification = json!({
+                        "level": "note",
+                        "message": { "text": note.to_string() },
+                    });
+                    if let Some(object) = notification.as_object_mut() {
+                        if !locations.is_empty() {
+                            object.insert(
+                                "locations".to_owned(),
+                                locations
+                                    .iter()
+                                    .filter_map(|location| {
+                                        physical_location(checked.project, *location)
+                                    })
+                                    .collect(),
+                            );
+                        }
+                        if let Some(rules) = rules {
+                            object.insert(
+                                "properties".to_owned(),
+                                json!({
+                                    "rules": rules
+                                        .iter()
+                                        .map(ToString::to_string)
+                                        .collect::<Vec<_>>(),
+                                }),
+                            );
+                        }
+                    }
+                    notification
+                })
+        })
         .collect();
     let report = json!({
         "$schema": SARIF_SCHEMA,

@@ -1,7 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
-    BuiltinFunction, ExpressionProblemKind, ExpressionSite, ParameterType, ValueType,
+    BuiltinFunction, ConstantValue, ExpressionProblemKind, ExpressionSite, ParameterType,
+    ValueType, evaluate_constant,
 };
+use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -251,6 +253,37 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault,
             ValueType::String,
         ) => input_default_message(subject.fills),
+        (
+            FilledValueDefinition::String { field },
+            ValueType::Array(_) | ValueType::Object(_),
+        ) => evaluated_field_message(field, "a string", found),
+        (
+            FilledValueDefinition::StringOrObjectWithRequiredProperty { field, .. },
+            ValueType::Array(_),
+        ) => evaluated_field_message(field, "a string or an object", found),
+        (
+            FilledValueDefinition::ObjectWithProperties { field, .. },
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
+        ) => evaluated_field_message(field, "an object", found),
+        (
+            FilledValueDefinition::ListOfStrings { field },
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
+        ) => evaluated_field_message(field, "an array of strings", found),
+        (
+            FilledValueDefinition::MatrixAxes,
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Array(_),
+        ) => evaluated_field_message("matrix", "an object of axes", found),
+        (
+            FilledValueDefinition::MatrixAxisValues,
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
+        ) => evaluated_field_message("a matrix axis", "an array of values", found),
+        (
+            FilledValueDefinition::MatrixCombinations,
+            ValueType::String | ValueType::Boolean | ValueType::Number | ValueType::Object(_),
+        ) => DiagnosticWording::stating(format!(
+            "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates matrix include or exclude"
+        ))
+        .with_help("include and exclude need an array of objects"),
         (_, ValueType::Object(object)) if subject.site == ExpressionSite::JobRunsOn => {
             let Some(property) = object.properties().find(|property| {
                 !RUNS_ON_MAPPING_KEYS
@@ -269,17 +302,133 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             FilledValueDefinition::UncheckedValue
             | FilledValueDefinition::Number
             | FilledValueDefinition::Boolean
+            | FilledValueDefinition::String { .. }
             | FilledValueDefinition::MappingOfStrings
+            | FilledValueDefinition::StringOrObjectWithRequiredProperty { .. }
+            | FilledValueDefinition::ObjectWithProperties { .. }
+            | FilledValueDefinition::ListOfStrings { .. }
+            | FilledValueDefinition::MatrixAxes
+            | FilledValueDefinition::MatrixAxisValues
+            | FilledValueDefinition::MatrixCombinations
             | FilledValueDefinition::BooleanInputDefault
             | FilledValueDefinition::NumberInputDefault,
             _,
-        ) => return,
+        ) => match evaluate_constant(&subject.expression.expression) {
+            ConstantValue::Known(value) => match constant_value_message(subject.fills, &value) {
+                Some(message) => message,
+                None => return,
+            },
+            ConstantValue::DependsOnRuntime => return,
+        },
     };
     report.report(
         &RESULT_TYPE_MISMATCH,
         subject.expression.delimited_span,
         message,
     );
+}
+
+fn evaluated_field_message(field: &str, needed: &str, found: &ValueType) -> DiagnosticWording {
+    DiagnosticWording::stating(format!(
+        "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates {field}"
+    ))
+    .with_help(format!("{field} needs {needed}"))
+}
+
+/// The runner validates the keys and items of an evaluated object or array against the workflow
+/// schema and fails the job on a mismatch.
+///
+/// - a key the definition does not list: [`TemplateEvaluator.cs`, line 223][unknown]
+/// - a missing required property: [`TemplateEvaluator.cs`, line 267][required]
+/// - an empty key where the definition asks for a non-empty string:
+///   [`TemplateEvaluator.cs`, line 360][scalar]
+/// - a mapping where the definition has none: [`TemplateEvaluator.cs`, line 139][mapping]
+///
+/// [unknown]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L223
+/// [required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L267
+/// [scalar]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L360
+/// [mapping]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L139
+fn constant_value_message(
+    fills: FilledValueDefinition,
+    value: &LooseJsonValue,
+) -> Option<DiagnosticWording> {
+    match (fills, value) {
+        (FilledValueDefinition::MappingOfStrings, LooseJsonValue::Object(properties)) => {
+            properties.contains_key("").then(|| {
+                DiagnosticWording::stating(
+                    "this ${{ }} yields an object with an empty property name, which the runner rejects when it evaluates env",
+                )
+                .with_help("give every variable a name")
+            })
+        }
+        (
+            FilledValueDefinition::StringOrObjectWithRequiredProperty {
+                field,
+                required_property,
+            },
+            LooseJsonValue::Object(properties),
+        ) => (!properties
+            .keys()
+            .any(|key| key.eq_ignore_ascii_case(required_property)))
+        .then(|| {
+            DiagnosticWording::stating(format!(
+                "this ${{{{ }}}} yields an object without the property \"{required_property}\", which the runner rejects when it evaluates {field}"
+            ))
+            .with_help(format!("add \"{required_property}\" to the object"))
+        }),
+        (
+            FilledValueDefinition::ObjectWithProperties { field, properties },
+            LooseJsonValue::Object(given),
+        ) => {
+            let unknown = given.keys().find(|key| {
+                !properties
+                    .iter()
+                    .any(|property| property.eq_ignore_ascii_case(key))
+            })?;
+            let listed: Vec<String> = properties
+                .iter()
+                .map(|property| format!("\"{property}\""))
+                .collect();
+            Some(
+                DiagnosticWording::stating(format!(
+                    "this ${{{{ }}}} yields an object with the property \"{unknown}\", which the runner rejects when it evaluates {field}"
+                ))
+                .with_help(format!(
+                    "give {field} only the properties {}",
+                    listed.join(" and ")
+                )),
+            )
+        }
+        (FilledValueDefinition::MatrixCombinations, LooseJsonValue::Array(items)) => {
+            let (index, item) = items
+                .iter()
+                .enumerate()
+                .find(|(_, item)| !matches!(item, LooseJsonValue::Object(_)))?;
+            Some(
+                DiagnosticWording::stating(format!(
+                    "this ${{{{ }}}} yields an array whose item {index} is a {}, which the runner rejects when it evaluates matrix include or exclude",
+                    ValueType::of_json_value(item)
+                ))
+                .with_help("give each item of include and exclude as an object of axis values"),
+            )
+        }
+        (
+            FilledValueDefinition::UncheckedValue
+            | FilledValueDefinition::Number
+            | FilledValueDefinition::Boolean
+            | FilledValueDefinition::String { .. }
+            | FilledValueDefinition::MappingOfStrings
+            | FilledValueDefinition::StringOrObjectWithRequiredProperty { .. }
+            | FilledValueDefinition::ObjectWithProperties { .. }
+            | FilledValueDefinition::ListOfStrings { .. }
+            | FilledValueDefinition::MatrixAxes
+            | FilledValueDefinition::MatrixAxisValues
+            | FilledValueDefinition::MatrixCombinations
+            | FilledValueDefinition::BooleanInputDefault
+            | FilledValueDefinition::NumberInputDefault,
+            _,
+        ) => None,
+    }
 }
 
 fn filled_field_message(

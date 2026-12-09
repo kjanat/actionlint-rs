@@ -1,0 +1,10 @@
+name: reusable write cache mode job
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  write:
+    runs-on: ubuntu-slim
+    cache-mode: write
+    steps:
+      - run: echo ran

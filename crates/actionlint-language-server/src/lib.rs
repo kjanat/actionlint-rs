@@ -1,18 +1,31 @@
+mod analysis_notes;
 mod environment_variable_rename;
 mod file_uri;
 mod finding_syntax_context;
+mod json_rpc_message;
+#[cfg(not(target_arch = "wasm32"))]
 mod language_server;
+mod language_server_session;
 mod open_document_overlay;
 mod position_conversion;
 mod published_diagnostics;
 mod published_finding_validity;
 mod rule_explanation;
+mod snapshot_analysis;
 mod text_change_mapping;
 
+pub use crate::analysis_notes::{AnalysisNote, RuleUnavailabilityReason, analysis_notes};
 pub use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
-pub use crate::language_server::{
-    LanguageServerError, LanguageServerHost, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
-    WATCHED_FILES_REGISTRATION_ID, serve,
+pub use crate::json_rpc_message::{
+    JsonRpcErrorCode, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
+    RequestId, ResponseError, ResponseOutcome,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::language_server::{LanguageServerError, LanguageServerHost, serve};
+pub use crate::language_server_session::{
+    ANALYSIS_INCOMPLETE_CODE, ANALYSIS_NOTES_METHOD, ClientMessageOutcome, LanguageServerSession,
+    LanguageServerSessionError, SERVER_NAME, ServerExit, WATCHED_FILE_GLOBS,
+    WATCHED_FILES_REGISTRATION_ID,
 };
 pub use crate::open_document_overlay::OpenDocumentOverlay;
 pub use crate::position_conversion::{
@@ -26,3 +39,4 @@ pub use crate::rule_explanation::{
     builtin_rule_listings, render_rule_listing, render_rules_listing, rule_explanation,
     severity_name,
 };
+pub use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};

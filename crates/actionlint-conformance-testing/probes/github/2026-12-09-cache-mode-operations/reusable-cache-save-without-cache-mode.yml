@@ -1,0 +1,14 @@
+name: reusable cache save without cache mode
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  save:
+    runs-on: ubuntu-slim
+    steps:
+      - run: mkdir -p cache && echo saved > cache/file
+      - uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: probe-save-in-called-workflow-${{ github.run_id }}
+      - run: echo after-save

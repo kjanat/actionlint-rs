@@ -5,7 +5,8 @@ use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
     AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
-    FoundShape, GithubAcceptance, LoweringProblem, LoweringProblemKind, ValueDomain,
+    FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition, LoweringProblem,
+    LoweringProblemKind, ValueDomain,
 };
 use actionlint_workflow_model::{MappingPosition, PermissionScope, UnknownUsesReason};
 use actionlint_yaml_syntax::{
@@ -527,4 +528,32 @@ fn every_mapping_position_has_a_distinct_name() {
 fn an_empty_position_name_capitalizes_to_nothing() {
     assert_eq!(crate::syntax_check::capitalized(""), "");
     assert_eq!(crate::syntax_check::capitalized("a job"), "A job");
+}
+
+#[test]
+fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_document_kind() {
+    assert_eq!(
+        lowering(LoweringProblemKind::InsertedCollectionNotExpected {
+            collection: InsertedCollection::Mapping,
+            definition: LooseMappingDefinition::StepEnv,
+            document: DocumentKind::Workflow,
+        }),
+        stated_with_help(
+            "inserted-collection-not-expected",
+            "the value of ${{ insert }} is a mapping in \"step-env\", and GitHub Actions rejects the file",
+            "write the entries under \"step-env\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
+        )
+    );
+    assert_eq!(
+        lowering(LoweringProblemKind::InsertedCollectionNotExpected {
+            collection: InsertedCollection::Sequence,
+            definition: LooseMappingDefinition::StepWith,
+            document: DocumentKind::ActionManifest,
+        }),
+        stated_with_help(
+            "inserted-collection-not-expected-in-action-manifest",
+            "the value of ${{ insert }} is a sequence in \"step-with\", and the runner fails the step",
+            "write the entries under \"step-with\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
+        )
+    );
 }

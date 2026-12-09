@@ -10,7 +10,7 @@ use actionlint_builtin_rules::{
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
     ConfigurationProblemSeverity, FileSelection, LocalActionSource, ParsedConfigurationFile,
-    ResolvedLintSettings, parse_configuration_file, resolve_lint_settings,
+    ResolvedLintSettings, RuleOptions, parse_configuration_file, resolve_lint_settings,
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_host_interfaces::{
@@ -144,11 +144,22 @@ impl EffectiveSettings {
     }
 
     pub fn builtin_rule_inputs(&self) -> BuiltinRuleInputs {
+        let Some(loaded) = &self.configuration else {
+            return BuiltinRuleInputs::default();
+        };
+        let configuration = &loaded.parsed.configuration;
         BuiltinRuleInputs {
-            repository_runner_labels: self
-                .configuration
-                .as_ref()
-                .map(|loaded| loaded.parsed.configuration.repository.runner_labels.clone())
+            repository_runner_labels: configuration.repository.runner_labels.clone(),
+            repository_variables: configuration.repository.variables.clone(),
+            repository_secrets: configuration.repository.secrets.clone(),
+            job_timeout_limits: configuration
+                .rule_settings
+                .iter()
+                .rev()
+                .find_map(|setting| match &setting.options {
+                    Some(RuleOptions::JobTimeout(limits)) => Some(*limits),
+                    Some(RuleOptions::ForbiddenSuppression(_)) | None => None,
+                })
                 .unwrap_or_default(),
         }
     }
@@ -482,8 +493,13 @@ fn configuration_diagnostics(
         let wording = configuration_problem_wording(&problem.kind);
         let severity = match problem.kind.severity() {
             ConfigurationProblemSeverity::UnsupportedSetting => {
-                completeness = completeness
-                    .combined_with(Completeness::incomplete(wording.statement().to_owned()));
+                completeness = completeness.combined_with(Completeness::incomplete_at(
+                    wording.statement().to_owned(),
+                    Location {
+                        source,
+                        span: problem.span,
+                    },
+                ));
                 continue;
             }
             ConfigurationProblemSeverity::Warning => Severity::Warning,

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use actionlint_builtin_rules::RunnerLabelPatternProblem;
+use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use actionlint_glob_matching::FilterPatternProblems;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
@@ -78,6 +78,8 @@ pub enum ExpectedValue {
     Text,
     Boolean,
     TextOrMapping,
+    TextOrNull,
+    Number,
     RuleLevel,
 }
 
@@ -176,6 +178,15 @@ pub enum ConfigurationProblemKind {
         path: SettingPath,
         directory: String,
     },
+    InvalidTimeoutMinutes {
+        path: SettingPath,
+        text: String,
+    },
+    TimeoutMinimumAboveMaximum {
+        path: SettingPath,
+        minimum: TimeoutMinutes,
+        maximum: TimeoutMinutes,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,7 +235,9 @@ impl ConfigurationProblemKind {
             | Self::InvalidDuration { .. }
             | Self::InvalidRunnerLabelPattern { .. }
             | Self::InvalidLocalActionDirectory { .. }
-            | Self::DuplicateLocalActionDirectory { .. } => ConfigurationProblemSeverity::Error,
+            | Self::DuplicateLocalActionDirectory { .. }
+            | Self::InvalidTimeoutMinutes { .. }
+            | Self::TimeoutMinimumAboveMaximum { .. } => ConfigurationProblemSeverity::Error,
         }
     }
 
@@ -249,7 +262,9 @@ impl ConfigurationProblemKind {
             | Self::InvalidDuration { .. }
             | Self::InvalidRunnerLabelPattern { .. }
             | Self::InvalidLocalActionDirectory { .. }
-            | Self::DuplicateLocalActionDirectory { .. } => "invalid-configuration-value",
+            | Self::DuplicateLocalActionDirectory { .. }
+            | Self::InvalidTimeoutMinutes { .. }
+            | Self::TimeoutMinimumAboveMaximum { .. } => "invalid-configuration-value",
             Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => "unknown-configured-rule",
         }
     }

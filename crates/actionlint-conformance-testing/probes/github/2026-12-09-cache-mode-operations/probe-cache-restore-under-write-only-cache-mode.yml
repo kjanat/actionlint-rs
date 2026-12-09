@@ -1,0 +1,15 @@
+name: probe cache restore under write-only cache mode
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    cache-mode: write-only
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: probe-restore-under-write-only-${{ github.run_id }}
+      - run: echo after-restore

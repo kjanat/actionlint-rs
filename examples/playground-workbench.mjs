@@ -1,13 +1,12 @@
-import init, { lintFiles } from './pkg/actionlint_rs.js';
+import { noteMarkersByUri, noteText, problemsOf, summaryOf } from './playground-editor-data.mjs';
 import {
-	markersOf,
-	problemsOf,
-	quickFixesAt,
-	quickFixesForTheCheckedText,
-	summaryOf,
-} from './playground-editor-data.mjs';
-import { createRetrievedRemoteDataStore, lintUntilRemoteDataIsRetrieved } from './playground-remote-retrieval.mjs';
-import { filesAndConfiguration, noteText } from './playground-text-edits.mjs';
+	createLanguageClient,
+	initializeParams,
+	markerOf,
+	registerLanguageFeatures,
+	RETRIEVE_REMOTE_DATA_METHOD,
+} from './playground-language-client.mjs';
+import { createRetrievedRemoteDataStore } from './playground-remote-retrieval.mjs';
 import {
 	createWorkspace,
 	fileTreeOf,
@@ -25,9 +24,12 @@ import {
 
 const MONACO_EDITOR_FILES = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.58.0/min/vs';
 const WORKSPACE_STORAGE_KEY = 'actionlint-rs-playground-workspace';
-const WORKSPACE_ADDRESS = 'file:///workspace/';
+const WORKSPACE_ROOT_URI = 'file:///workspace';
+const WORKSPACE_ADDRESS = `${WORKSPACE_ROOT_URI}/`;
 const MARKER_OWNER = 'actionlint';
-const MILLISECONDS_OF_QUIET_BEFORE_A_LINT = 200;
+const NOTE_MARKER_OWNER = 'actionlint-analysis-notes';
+const LANGUAGE_SERVER_WORKER = new URL('./playground-language-server-worker.mjs', import.meta.url);
+const CONSOLE_METHOD_OF_MESSAGE_TYPE = new Map([[1, 'error'], [2, 'warn'], [3, 'info'], [4, 'log']]);
 
 const sampleWorkspace = () =>
 	createWorkspace([
@@ -100,20 +102,70 @@ function created(tag, properties = {}, children = []) {
 }
 
 async function start() {
-	const [monaco] = await Promise.all([loadMonacoEditor(), init()]);
 	let workspace = workspaceFromStored(localStorage.getItem(WORKSPACE_STORAGE_KEY), sampleWorkspace());
-	let lastResult = { diagnostics: [], incompleteness: [] };
-	let modelVersionsOfTheLastResult = new Map();
-	let lintGeneration = 0;
-	let pendingLint = 0;
 	const models = new Map();
+	const diagnosticsByUri = new Map();
+	let notes = [];
+	let shownMessage = null;
+	let retrieving = 0;
+	let answersAwaitingTheRecheck = 0;
 	const store = createRetrievedRemoteDataStore({
 		fetch: (url, options) => fetch(url, options),
 		now: () => Date.now(),
 	});
 
-	const uriOf = path => monaco.Uri.parse(WORKSPACE_ADDRESS + path.split('/').map(encodeURIComponent).join('/'));
+	const uriOf = path => WORKSPACE_ADDRESS + path.split('/').map(encodeURIComponent).join('/');
+	const pathOfUri = uri =>
+		uri.startsWith(WORKSPACE_ADDRESS)
+			? uri.slice(WORKSPACE_ADDRESS.length).split('/').map(decodeURIComponent).join('/')
+			: null;
 	const pathOf = model => [...models].find(([, candidate]) => candidate === model)?.[0];
+	const modelOfUri = uri => {
+		const path = pathOfUri(uri);
+		return path === null ? undefined : models.get(path);
+	};
+
+	const worker = new Worker(LANGUAGE_SERVER_WORKER, { type: 'module' });
+	const client = createLanguageClient({
+		send: text => worker.postMessage(text),
+		onNotification: (method, params) => {
+			switch (method) {
+				case 'textDocument/publishDiagnostics':
+					return showDiagnostics(params);
+				case 'actionlint/analysisNotes':
+					return showNotes(params.notes);
+				case 'window/showMessage':
+					return showMessage(params.message);
+				case 'window/logMessage':
+					return console[CONSOLE_METHOD_OF_MESSAGE_TYPE.get(params.type) ?? 'log'](params.message);
+			}
+		},
+		requestHandlers: {
+			[RETRIEVE_REMOTE_DATA_METHOD]: async ({ requests }) => {
+				retrieving += requests.length;
+				renderStatus();
+				try {
+					return { retrieved: await store.answer(requests) };
+				} finally {
+					retrieving -= requests.length;
+					answersAwaitingTheRecheck += requests.length;
+				}
+			},
+		},
+	});
+	worker.addEventListener('message', event => {
+		for (const text of event.data) client.receive(text);
+	});
+	worker.addEventListener('error', event => {
+		statusCounts.textContent = `The language server stopped: ${event.message}`;
+	});
+
+	const [monaco] = await Promise.all([
+		loadMonacoEditor(),
+		client.request('initialize', initializeParams(WORKSPACE_ROOT_URI)),
+	]);
+	client.notify('initialized', {});
+
 	const darkScheme = matchMedia('(prefers-color-scheme: dark)');
 	const themeName = () => darkScheme.matches ? 'vs-dark' : 'vs';
 
@@ -128,21 +180,52 @@ async function start() {
 	});
 	darkScheme.addEventListener('change', () => monaco.editor.setTheme(themeName()));
 
-	function modelOf(path) {
-		let model = models.get(path);
-		if (model === undefined) {
-			const text = workspace.files.find(file => file.path === path).text;
-			model = monaco.editor.createModel(text, languageOfPath(path), uriOf(path));
-			model.onDidChangeContent(() => {
-				const current = pathOf(model);
-				if (current === undefined) return;
-				workspace = withText(workspace, current, model.getValue());
-				save();
-				scheduleLint();
+	registerLanguageFeatures(monaco, client, {
+		uriOf: model => {
+			const path = pathOf(model);
+			return path === undefined ? model.uri.toString() : uriOf(path);
+		},
+		documentOf: uri => {
+			const model = modelOfUri(uri);
+			return model === undefined ? undefined : { resource: model.uri, versionId: model.getVersionId() };
+		},
+	});
+
+	function openDocument(path, text) {
+		const model = monaco.editor.createModel(text, languageOfPath(path), monaco.Uri.parse(uriOf(path)));
+		model.onDidChangeContent(() => {
+			const current = pathOf(model);
+			if (current === undefined) return;
+			client.notify('textDocument/didChange', {
+				textDocument: { uri: uriOf(current), version: model.getVersionId() },
+				contentChanges: [{ text: model.getValue() }],
 			});
-			models.set(path, model);
+			workspace = withText(workspace, current, model.getValue());
+			save();
+		});
+		models.set(path, model);
+		client.notify('textDocument/didOpen', {
+			textDocument: { uri: uriOf(path), languageId: languageOfPath(path), version: model.getVersionId(), text },
+		});
+	}
+
+	function closeDocument(path) {
+		const model = models.get(path);
+		models.delete(path);
+		diagnosticsByUri.delete(uriOf(path));
+		client.notify('textDocument/didClose', { textDocument: { uri: uriOf(path) } });
+		model.dispose();
+	}
+
+	function synchronizeDocuments() {
+		for (const path of [...models.keys()]) {
+			if (!workspace.files.some(file => file.path === path)) closeDocument(path);
 		}
-		return model;
+		for (const file of workspace.files) {
+			const model = models.get(file.path);
+			if (model === undefined) openDocument(file.path, file.text);
+			else if (model.getValue() !== file.text) model.setValue(file.text);
+		}
 	}
 
 	function save() {
@@ -151,15 +234,10 @@ async function start() {
 
 	function change(next) {
 		workspace = next;
-		for (const [path, model] of [...models]) {
-			if (!workspace.files.some(file => file.path === path)) {
-				model.dispose();
-				models.delete(path);
-			}
-		}
+		synchronizeDocuments();
 		save();
 		renderWorkspace();
-		scheduleLint();
+		renderProblems();
 	}
 
 	function reveal(path, range) {
@@ -197,12 +275,7 @@ async function start() {
 	}
 
 	function renameFile(from) {
-		askForPath(from, to => {
-			const model = models.get(from);
-			models.delete(from);
-			model?.dispose();
-			change(withFileRenamed(workspace, from, to));
-		});
+		askForPath(from, to => change(withFileRenamed(workspace, from, to)));
 	}
 
 	function treeEntry(entry, depth) {
@@ -256,7 +329,7 @@ async function start() {
 		tabs.replaceChildren(...workspace.openPaths.map(tabOf));
 		const active = workspace.activePath;
 		editorPlace.classList.toggle('empty', active === null);
-		const model = active === null ? null : modelOf(active);
+		const model = active === null ? null : models.get(active);
 		if (editor.getModel() !== model) editor.setModel(model);
 	}
 
@@ -285,85 +358,61 @@ async function start() {
 		return created('li', { className: 'empty-view', textContent: text });
 	}
 
-	function show(result, progress, checkedModelVersions) {
-		lastResult = result;
-		modelVersionsOfTheLastResult = checkedModelVersions;
-		for (const file of workspace.files) {
-			const markers = markersOf(result.diagnostics, file.path).map(({ relatedLocations, ...marker }) => ({
-				...marker,
-				relatedInformation: relatedLocations
-					.filter(related => workspace.files.some(candidate => candidate.path === related.path))
-					.map(({ path, ...related }) => ({ ...related, resource: uriOf(path) })),
-			}));
-			monaco.editor.setModelMarkers(modelOf(file.path), MARKER_OWNER, markers);
+	function renderStatus() {
+		if (shownMessage !== null) {
+			statusCounts.textContent = shownMessage;
+			statusCompleteness.textContent = '';
+			statusLookups.textContent = '';
+			return;
 		}
-		const problems = problemsOf(result.diagnostics);
-		problemsView.replaceChildren(
-			...(problems.length === 0 ? [emptyView('No problems have been found.')] : problems.map(problemItem)),
-		);
-		const notes = result.incompleteness.map(note => created('li', { textContent: noteText(note) }));
-		notesView.replaceChildren(...(notes.length === 0 ? [emptyView('The analysis is complete.')] : notes));
-		problemsTab.textContent = `Problems (${problems.length})`;
-		notesTab.textContent = `Notes (${notes.length})`;
-		const summary = summaryOf(result, progress.retrieving);
+		const summary = summaryOf(problemsOf(diagnosticsByUri, pathOfUri), notes, retrieving + answersAwaitingTheRecheck);
 		statusCounts.textContent =
 			`${summary.errors} errors, ${summary.warnings} warnings, ${summary.information} information`;
 		statusCompleteness.textContent = summary.completeness;
 		statusLookups.textContent = summary.lookups;
 	}
 
-	function showFailure(error) {
-		statusCounts.textContent = `The check failed: ${error instanceof Error ? error.message : error}`;
-		statusCompleteness.textContent = '';
-		statusLookups.textContent = '';
-	}
-
-	function lint() {
-		const generation = lintGeneration += 1;
-		const { files, configuration } = filesAndConfiguration(workspace.files);
-		const checkedModelVersions = new Map(
-			workspace.files.map(file => [file.path, modelOf(file.path).getVersionId()]),
+	function renderProblems() {
+		const problems = problemsOf(diagnosticsByUri, pathOfUri);
+		problemsView.replaceChildren(
+			...(problems.length === 0 ? [emptyView('No problems have been found.')] : problems.map(problemItem)),
 		);
-		lintUntilRemoteDataIsRetrieved({
-			lint: retrieved => lintFiles(files, configuration, retrieved),
-			store,
-			onResult: (result, progress) => show(result, progress, checkedModelVersions),
-			isSuperseded: () => generation !== lintGeneration,
-		}).catch(showFailure);
+		problemsTab.textContent = `Problems (${problems.length})`;
+		renderStatus();
 	}
 
-	function scheduleLint() {
-		clearTimeout(pendingLint);
-		pendingLint = setTimeout(lint, MILLISECONDS_OF_QUIET_BEFORE_A_LINT);
+	function showDiagnostics({ uri, diagnostics }) {
+		diagnosticsByUri.set(uri, diagnostics);
+		const model = modelOfUri(uri);
+		if (model !== undefined) {
+			monaco.editor.setModelMarkers(
+				model,
+				MARKER_OWNER,
+				diagnostics.map(diagnostic => markerOf(diagnostic, related => modelOfUri(related)?.uri)),
+			);
+		}
+		renderProblems();
 	}
 
-	monaco.languages.registerCodeActionProvider('*', {
-		provideCodeActions(model, range) {
-			const path = pathOf(model);
-			const holdsTheCheckedText = edited =>
-				workspace.files.some(file => file.path === edited)
-				&& modelOf(edited).getVersionId() === modelVersionsOfTheLastResult.get(edited);
-			const fixes = path === undefined || !holdsTheCheckedText(path)
-				? []
-				: quickFixesForTheCheckedText(quickFixesAt(lastResult.diagnostics, path, range), holdsTheCheckedText);
-			return {
-				actions: fixes
-					.map(fix => ({
-						title: fix.title,
-						kind: 'quickfix',
-						isPreferred: fix.preferred,
-						edit: {
-							edits: fix.edits.map(edit => ({
-								resource: modelOf(edit.path).uri,
-								versionId: modelVersionsOfTheLastResult.get(edit.path),
-								textEdit: { range: edit.range, text: edit.text },
-							})),
-						},
-					})),
-				dispose() {},
-			};
-		},
-	});
+	function showNotes(analysisNotes) {
+		notes = analysisNotes;
+		shownMessage = null;
+		answersAwaitingTheRecheck = 0;
+		const markers = noteMarkersByUri(notes);
+		for (const [path, model] of models) {
+			monaco.editor.setModelMarkers(model, NOTE_MARKER_OWNER, markers.get(uriOf(path)) ?? []);
+		}
+		const items = notes.map(note => created('li', { textContent: noteText(note) }));
+		notesView.replaceChildren(...(items.length === 0 ? [emptyView('The analysis is complete.')] : items));
+		notesTab.textContent = `Notes (${items.length})`;
+		renderProblems();
+	}
+
+	function showMessage(message) {
+		shownMessage = message;
+		answersAwaitingTheRecheck = 0;
+		renderStatus();
+	}
 
 	function selectPanel(selected) {
 		for (const [tab, view] of [[problemsTab, problemsView], [notesTab, notesView]]) {
@@ -379,8 +428,8 @@ async function start() {
 	});
 	element('restore-sample').addEventListener('click', () => change(sampleWorkspace()));
 
+	synchronizeDocuments();
 	renderWorkspace();
-	lint();
 }
 
 start().catch(error => {

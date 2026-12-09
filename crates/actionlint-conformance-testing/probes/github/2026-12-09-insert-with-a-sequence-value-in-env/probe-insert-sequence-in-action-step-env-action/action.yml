@@ -1,0 +1,10 @@
+name: insert sequence in step env
+description: An action manifest with an insert key whose value is a sequence
+runs:
+  using: composite
+  steps:
+    - run: echo "A is $A"
+      shell: bash
+      env:
+        ${{ insert }}:
+          - A

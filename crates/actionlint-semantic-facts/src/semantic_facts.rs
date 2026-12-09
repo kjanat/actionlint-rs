@@ -13,8 +13,13 @@ use actionlint_workflow_model::{
 };
 
 use crate::call_graph::{
-    CallGraph, PermissionGrant, WorkflowCallSite, WorkflowInvocation, effective_permissions,
-    merge_invocation, starts_from_events, workflow_call_sites_of,
+    CacheModeGrant, CallGraph, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
+    effective_caller_grants, merge_invocation, starts_from_events, workflow_call_sites_of,
+};
+
+const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGrants {
+    permissions: PermissionGrant::Undetermined,
+    cache_mode: CacheModeGrant::Unrestricted,
 };
 
 use crate::expression_occurrences::{
@@ -304,7 +309,7 @@ impl<'project> SemanticFacts<'project> {
         let mut invocations = self.workflow_invocations_within(document, &mut BTreeSet::new());
         if invocations.is_empty() {
             invocations.push(WorkflowInvocation {
-                granted_permissions: PermissionGrant::Undetermined,
+                granted: GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS,
                 called_through: Vec::new(),
             });
         }
@@ -320,10 +325,10 @@ impl<'project> SemanticFacts<'project> {
         visiting: &mut BTreeSet<DocumentId>,
     ) -> Vec<WorkflowInvocation<'project>> {
         let callers = self.call_graph.workflow_callers(document.id());
-        let mut merged: Vec<(PermissionGrant<'project>, Vec<UsesLocation>)> = Vec::new();
+        let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
         let starts_by_itself = document.workflow().is_none_or(starts_from_events);
         if starts_by_itself || callers.is_empty() {
-            merged.push((PermissionGrant::Undetermined, Vec::new()));
+            merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
         }
         if !callers.is_empty() && visiting.insert(document.id()) {
             for (caller_document, index) in callers {
@@ -336,11 +341,8 @@ impl<'project> SemanticFacts<'project> {
                 };
                 for caller_invocation in self.workflow_invocations_within(caller_document, visiting)
                 {
-                    let grant = effective_permissions(
-                        call.workflow,
-                        call.job,
-                        caller_invocation.granted_permissions,
-                    );
+                    let grant =
+                        effective_caller_grants(call.workflow, call.job, caller_invocation.granted);
                     let mut called_through = caller_invocation.called_through;
                     called_through.push(call.location());
                     merge_invocation(&mut merged, grant, called_through);
@@ -350,8 +352,8 @@ impl<'project> SemanticFacts<'project> {
         }
         merged
             .into_iter()
-            .map(|(granted_permissions, called_through)| WorkflowInvocation {
-                granted_permissions,
+            .map(|(granted, called_through)| WorkflowInvocation {
+                granted,
                 called_through,
             })
             .collect()

@@ -1,0 +1,12 @@
+name: probe insert repeating a literal with key
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  call:
+    uses: ./.github/workflows/reusable-greeting.yml
+    with:
+      greeting: literal
+      ${{ insert }}:
+        greeting: inserted

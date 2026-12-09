@@ -1,5 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
     RunsOn, RunsOnView,
@@ -7,8 +9,10 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
-    Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
+    EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,
+    Templated,
 };
 
 use crate::github_probe_runs;
@@ -175,8 +179,15 @@ impl Rule for RunnerLabel {
         _context: &RuleContext<'project, RunsOn>,
         report: &mut Reporter,
     ) {
-        let Templated::Literal(runs_on) = subject.runs_on else {
-            return;
+        let runs_on = match subject.runs_on {
+            Templated::Literal(runs_on) => runs_on,
+            Templated::SingleExpression(expression) => {
+                if yields_an_empty_array(expression) {
+                    report_empty_label_list(expression.delimited_span, report);
+                }
+                return;
+            }
+            Templated::Interpolated(_) => return,
         };
         let labels: &[Templated<String>] = match &runs_on.value {
             // GitHub loads `runs-on: []`, and the job waits for a runner until the run is
@@ -188,11 +199,7 @@ impl Rule for RunnerLabel {
             // [empty-runs-on-sequence]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-empty-runs-on-sequence.yml
             // [empty-runs-on-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542907
             RunsOnDeclaration::Labels(labels) if labels.is_empty() => {
-                report.report(
-                    &EMPTY_RUNNER_LABEL_LIST,
-                    runs_on.span,
-                    "runs-on lists no label, and the job waits for a runner until it is cancelled",
-                );
+                report_empty_label_list(runs_on.span, report);
                 return;
             }
             RunsOnDeclaration::Labels(labels) => labels,
@@ -202,7 +209,13 @@ impl Rule for RunnerLabel {
                 }
                 match labels {
                     Some(Templated::Literal(labels)) => &labels.value,
-                    Some(Templated::SingleExpression(_) | Templated::Interpolated(_)) | None => &[],
+                    Some(Templated::SingleExpression(expression)) => {
+                        if group.is_none() && yields_an_empty_array(expression) {
+                            report_empty_label_list(expression.delimited_span, report);
+                        }
+                        &[]
+                    }
+                    Some(Templated::Interpolated(_)) | None => &[],
                 }
             }
         };
@@ -211,6 +224,28 @@ impl Rule for RunnerLabel {
         if let RepositoryRunnerLabels::Declared(patterns) = &self.repository_runner_labels {
             check_unknown_labels(labels, patterns, report);
         }
+    }
+}
+
+fn report_empty_label_list(span: Span, report: &mut Reporter) {
+    report.report(
+        &EMPTY_RUNNER_LABEL_LIST,
+        span,
+        "runs-on lists no label, and the job waits for a runner until it is cancelled",
+    );
+}
+
+fn yields_an_empty_array(expression: &EmbeddedExpression) -> bool {
+    match evaluate_constant(&expression.expression) {
+        ConstantValue::Known(LooseJsonValue::Array(items)) => items.is_empty(),
+        ConstantValue::Known(
+            LooseJsonValue::Null
+            | LooseJsonValue::Boolean(_)
+            | LooseJsonValue::Number(_)
+            | LooseJsonValue::String(_)
+            | LooseJsonValue::Object(_),
+        )
+        | ConstantValue::DependsOnRuntime => false,
     }
 }
 

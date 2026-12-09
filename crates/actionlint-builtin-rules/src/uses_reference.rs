@@ -1,11 +1,12 @@
-use crate::github_probe_runs;
+use crate::{github_probe_runs, pinned_sources};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    UsesReference, UsesReferenceSite, UsesReferenceView,
+    ScopeOwner, UsesReference, UsesReferenceSite, UsesReferenceView,
 };
 use actionlint_workflow_model::{
-    RepositoryReferenceDefect, UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
+    RepositoryReference, RepositoryReferenceDefect, StepSequenceOwner,
+    UnresolvableRepositoryReference, UsesReference as UsesReferenceKind,
 };
 
 pub struct UsesReferenceCheck;
@@ -36,6 +37,55 @@ pub const UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE: RuleCode = RuleCode {
     ),
 };
 
+/// A `docker://` image that Docker cannot pull fails the job before its first step.
+///
+/// - `docker://alpine:`: the job failed before its steps ran, and GitHub said
+///   "Docker pull failed with exit code 1" ([probe file][empty-tag], [run][empty-tag-run])
+/// - `docker://alpine%zz`: the job failed before its steps ran, and GitHub said
+///   "Docker pull failed with exit code 1" ([probe file][percent], [run][percent-run])
+/// - `docker://alpine:3`: the workflow ran ([probe file][control], [run][control-run])
+///
+/// [empty-tag]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-empty-tag.yml
+/// [empty-tag-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236515
+/// [percent]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-percent-in-image-name.yml
+/// [percent-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236505
+/// [control]: https://github.com/kjanat/action-ref-lab/blob/5b3e95cf8e2794a32a10706d42bd858991668fa6/.github/workflows/probe-control.yml
+/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326236496
+pub const EMPTY_DOCKER_IMAGE_TAG: RuleCode = RuleCode {
+    name: "empty-docker-image-tag",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::DOCKER_IMAGE_EMPTY_TAG_PROBE],
+        },
+    ),
+};
+
+/// Measured with `%` in the image name; see [`EMPTY_DOCKER_IMAGE_TAG`] for the runs.
+pub const CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE: RuleCode = RuleCode {
+    name: "character-not-allowed-in-docker-image",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::DOCKER_IMAGE_PERCENT_IN_NAME_PROBE],
+        },
+    ),
+};
+
+/// The runner looks for `action.yml`, `action.yaml` or `Dockerfile` in the directory that the
+/// path names, and fails the step without one.
+///
+/// - [`ActionManager.cs`, line 1544][no-action]
+///
+/// [no-action]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1544
+pub const STEP_USES_NAMES_A_WORKFLOW_FILE: RuleCode = RuleCode {
+    name: "step-uses-names-a-workflow-file",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1544),
+    ),
+};
+
 impl Rule for UsesReferenceCheck {
     type Subject = UsesReference;
 
@@ -45,21 +95,54 @@ impl Rule for UsesReferenceCheck {
         codes: &[
             &UNRESOLVABLE_REPOSITORY_REFERENCE,
             &UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE,
+            &EMPTY_DOCKER_IMAGE_TAG,
+            &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
+            &STEP_USES_NAMES_A_WORKFLOW_FILE,
         ],
     };
 
     fn check<'project>(
         &self,
         subject: &UsesReferenceView<'project>,
-        _context: &RuleContext<'project, UsesReference>,
+        context: &RuleContext<'project, UsesReference>,
         report: &mut Reporter,
     ) {
         let unresolvable = match &subject.specification.reference {
             UsesReferenceKind::UnresolvableRepository(unresolvable) => unresolvable,
-            UsesReferenceKind::Repository(_)
-            | UsesReferenceKind::Workspace { .. }
+            UsesReferenceKind::ContainerImage { image } => {
+                match subject.site {
+                    UsesReferenceSite::Step { .. } => {
+                        let consequence = match context.scope().owner {
+                            ScopeOwner::Steps(StepSequenceOwner::Job { .. }) => {
+                                "the job fails while it pulls the image, before its first step"
+                            }
+                            ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. })
+                            | ScopeOwner::DocumentFile
+                            | ScopeOwner::Workflow { .. }
+                            | ScopeOwner::Job { .. }
+                            | ScopeOwner::ActionManifest { .. } => {
+                                "the job fails while it pulls the image"
+                            }
+                        };
+                        if let Some((code, wording)) = docker_image_defect(image, consequence) {
+                            report.report(code, subject.specification.text.span, wording);
+                        }
+                    }
+                    UsesReferenceSite::ReusableWorkflowCall { .. } => {}
+                }
+                return;
+            }
+            UsesReferenceKind::Repository(repository) => {
+                match subject.site {
+                    UsesReferenceSite::Step { .. } => {
+                        report_workflow_file_at_step(report, subject, repository);
+                    }
+                    UsesReferenceSite::ReusableWorkflowCall { .. } => {}
+                }
+                return;
+            }
+            UsesReferenceKind::Workspace { .. }
             | UsesReferenceKind::SelfRepository { .. }
-            | UsesReferenceKind::ContainerImage { .. }
             | UsesReferenceKind::Unknown(_) => return,
         };
         let code =
@@ -80,6 +163,62 @@ impl Rule for UsesReferenceCheck {
             unresolvable_reference_wording(unresolvable),
         );
     }
+}
+
+fn report_workflow_file_at_step(
+    report: &mut Reporter,
+    subject: &UsesReferenceView<'_>,
+    repository: &RepositoryReference,
+) {
+    let Some(subpath) = &repository.subpath else {
+        return;
+    };
+    if !(subpath.ends_with(".yml") || subpath.ends_with(".yaml")) {
+        return;
+    }
+    report.report(
+        &STEP_USES_NAMES_A_WORKFLOW_FILE,
+        subject.specification.text.span,
+        DiagnosticWording::stating(format!(
+            "path \"{subpath}\" names a workflow file, and a step runs only an action"
+        ))
+        .with_help("call the reusable workflow from jobs.<job_id>.uses"),
+    );
+}
+
+fn docker_image_defect(
+    image: &str,
+    consequence: &str,
+) -> Option<(&'static RuleCode, DiagnosticWording)> {
+    let shown = with_unusual_characters_by_code_point(image);
+    if let Some(character) = image
+        .chars()
+        .find(|character| !is_docker_image_reference_character(*character))
+    {
+        let character = character_name(character);
+        return Some((
+            &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
+            DiagnosticWording::stating(format!(
+                "image \"{shown}\" holds {character}, and {consequence}"
+            ))
+            .with_help(format!("write the image name without {character}")),
+        ));
+    }
+    let name = image.split_once('@').map_or(image, |(name, _)| name);
+    let last_component = name.rsplit('/').next().unwrap_or(name);
+    last_component.ends_with(':').then(|| {
+        (
+            &EMPTY_DOCKER_IMAGE_TAG,
+            DiagnosticWording::stating(format!(
+                "image \"{shown}\" ends in \":\" without a tag, and {consequence}"
+            ))
+            .with_help("write the tag after \":\", or remove \":\""),
+        )
+    })
+}
+
+fn is_docker_image_reference_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-' | '/' | ':' | '@')
 }
 
 fn unresolvable_reference_wording(

@@ -1,0 +1,13 @@
+name: probe docker image percent-in-image-name
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo before
+      - uses: docker://alpine%zz
+        with:
+          args: echo reached

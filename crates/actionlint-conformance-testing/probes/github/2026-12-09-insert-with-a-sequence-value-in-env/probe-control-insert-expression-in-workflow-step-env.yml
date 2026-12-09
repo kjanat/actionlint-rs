@@ -1,0 +1,12 @@
+name: probe control insert expression in workflow step env
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "A is $A"
+        env:
+          ${{ insert }}: ${{ fromJSON('{"A":"x"}') }}

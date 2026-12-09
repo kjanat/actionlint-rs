@@ -1,9 +1,13 @@
 mod action_branding;
 mod action_identifiers;
 mod action_input_deprecation;
+mod action_lifecycle_condition;
 mod action_runtime;
 mod cache_call_unrestricted;
+mod cache_operation;
 mod cache_write_untrusted;
+mod case_insensitive_conditions;
+mod coercion;
 mod collection_comparison;
 mod composite_action_output_value;
 mod concurrency_group;
@@ -23,6 +27,8 @@ mod empty_job;
 mod empty_run;
 mod empty_triggers;
 mod environment_variable_names;
+#[cfg(feature = "shellcheck")]
+mod errexit_status;
 mod events;
 mod executable_bit;
 mod expression_call;
@@ -36,6 +42,9 @@ mod glob;
 mod glob_tests;
 mod identifier_validation;
 mod if_condition;
+mod inserted_mapping;
+#[cfg(feature = "shellcheck")]
+mod invalid_output_file;
 mod job_id;
 mod job_needs;
 mod job_timeout;
@@ -47,12 +56,15 @@ mod missing_file;
 mod missing_local_action;
 mod missing_permissions;
 mod misspelled_action_metadata_key;
+mod mixed_type_comparisons;
+mod mixed_type_matrix_filters;
 mod numeric_values;
 mod object_rendered_as_text;
 mod parallel_steps;
 mod permission_levels;
 mod permissions;
 mod pinned_sources;
+mod repository_name_references;
 mod required_input;
 mod reusable_workflow_path;
 mod run_script_source_span;
@@ -64,8 +76,13 @@ mod script_shell;
 mod shell_name;
 #[cfg(feature = "shellcheck")]
 mod shellcheck_scripts;
+#[cfg(feature = "shellcheck")]
+mod skipped_script_explanation;
 mod step_id;
+mod step_local_env_reference;
 mod step_name_truncated_in_job_log;
+mod string_conditions;
+mod suspicious_expression_support;
 mod swapped_starts_with_ends_with_arguments;
 mod symbolic_link_workflow;
 mod syntax_check;
@@ -75,13 +92,17 @@ mod trigger_trust;
 mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
+mod unreadable_local_file;
 mod unsound_ternary;
 mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
+#[cfg(feature = "shellcheck")]
+mod workflow_command_syntax;
 mod workflow_dispatch_input;
 mod workflow_entry_job;
+mod workflow_run_names;
 mod yaml_syntax_codes;
 mod yaml_syntax_problem_wording;
 #[cfg(test)]
@@ -98,11 +119,19 @@ pub use crate::action_identifiers::{
     ActionInputId, ActionOutputId, INVALID_ACTION_INPUT_ID, INVALID_ACTION_OUTPUT_ID,
 };
 pub use crate::action_input_deprecation::{ActionInputDeprecation, EMPTY_DEPRECATION_MESSAGE};
+pub use crate::action_lifecycle_condition::{
+    ActionLifecycleCondition, POST_IF_WITHOUT_POST, PRE_IF_WITHOUT_PRE,
+};
 pub use crate::action_runtime::{ActionRuntime, RUNTIME_REPLACED_BY_NODE24};
 pub use crate::cache_call_unrestricted::{
     CacheCallUnrestricted, REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
 };
+pub use crate::cache_operation::{CACHE_OPERATION_BLOCKED_BY_CACHE_MODE, CacheOperation};
 pub use crate::cache_write_untrusted::{CACHE_WRITES_ON_LOW_TRUST_TRIGGER, CacheWriteUntrusted};
+pub use crate::case_insensitive_conditions::{
+    CASE_INSENSITIVE_IDENTITY_COMPARISON, CaseInsensitiveConditions,
+};
+pub use crate::coercion::{ARGUMENT_CONVERTED_TO_STRING, COMPARISON_RELIES_ON_COERCION, Coercion};
 pub use crate::collection_comparison::{COLLECTION_IDENTITY_COMPARISON, CollectionComparison};
 pub use crate::composite_action_output_value::{
     COMPOSITE_OUTPUT_WITHOUT_VALUE, CompositeActionOutputValue,
@@ -146,6 +175,8 @@ pub use crate::environment_variable_names::{
     EnvironmentVariableNames, INVALID_ENVIRONMENT_VARIABLE_NAME,
     invalid_environment_variable_name_wording,
 };
+#[cfg(feature = "shellcheck")]
+pub use crate::errexit_status::{ErrexitStatus, STATUS_READ_AFTER_ERREXIT_COMMAND};
 pub use crate::events::{
     ACTIVITY_TYPE_NOT_OF_EVENT, EMPTY_WORKFLOWS_FILTER, Events, FILTER_NOT_OF_EVENT,
     FILTER_WITH_ITS_IGNORE_FILTER, SCHEDULE_WITHOUT_ENTRIES, TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
@@ -159,7 +190,8 @@ pub use crate::expression_call::{
 };
 pub use crate::expression_reference::{
     ExpressionReference, INVALID_CONFIGURATION_VARIABLE_NAME, UNDOCUMENTED_EVENT_PROPERTY,
-    UNKNOWN_CONTEXT, UNKNOWN_FUNCTION, UNKNOWN_PROPERTY,
+    UNKNOWN_CONFIGURATION_VARIABLE, UNKNOWN_CONTEXT, UNKNOWN_FUNCTION, UNKNOWN_PROPERTY,
+    UNKNOWN_SECRET,
 };
 pub use crate::expression_syntax::{
     EXPRESSION_EXCEEDS_MAXIMUM_LENGTH, ExpressionSyntax, INVALID_EXPRESSION_SYNTAX,
@@ -175,11 +207,20 @@ pub use crate::glob::{
 pub use crate::if_condition::{
     CONSTANT_FALSE_CONDITION, CONSTANT_TRUE_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION,
 };
+pub use crate::inserted_mapping::{EMPTY_KEY_IN_INSERTED_MAPPING, InsertedMapping};
+#[cfg(feature = "shellcheck")]
+pub use crate::invalid_output_file::{
+    DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER, DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
+    InvalidOutputFile, LINE_WITHOUT_A_RECORD_FORM,
+};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
     JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
 };
-pub use crate::job_timeout::{JOB_WITHOUT_TIMEOUT, JobTimeout};
+pub use crate::job_timeout::{
+    JOB_WITHOUT_TIMEOUT, JobTimeout, JobTimeoutLimits, TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
+    TIMEOUT_BELOW_CONFIGURED_MINIMUM, TimeoutMinimumAboveMaximum, TimeoutMinutes,
+};
 pub use crate::join_literal::{JOIN_OF_STRING_LITERAL, JoinLiteral};
 pub use crate::local_action_pre_hook::{LocalActionPreHook, PRE_HOOK_OF_LOCAL_ACTION_SKIPPED};
 pub use crate::matrix::{
@@ -197,8 +238,15 @@ pub use crate::missing_permissions::{JOB_WITHOUT_PERMISSIONS, MissingPermissions
 pub use crate::misspelled_action_metadata_key::{
     KEY_ONE_EDIT_FROM_DOCUMENTED_KEY, MisspelledActionMetadataKey,
 };
+pub use crate::mixed_type_comparisons::{
+    MixedTypeComparisons, STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN,
+};
+pub use crate::mixed_type_matrix_filters::{
+    MATRIX_FILTER_COMPARES_DIFFERENT_TYPES, MixedTypeMatrixFilters,
+};
 pub use crate::numeric_values::{
-    MAX_PARALLEL_NOT_POSITIVE, MAX_PARALLEL_TRUNCATED, NumericValues, TRAILING_ZERO_FLOAT,
+    MAX_PARALLEL_NOT_POSITIVE, MAX_PARALLEL_OUT_OF_RANGE, MAX_PARALLEL_TRUNCATED, NumericValues,
+    TRAILING_ZERO_FLOAT,
 };
 pub use crate::object_rendered_as_text::{OBJECT_OR_ARRAY_IN_TEXT, ObjectRenderedAsText};
 pub use crate::parallel_steps::{
@@ -207,6 +255,7 @@ pub use crate::parallel_steps::{
     STEP_REFERENCES_ITSELF, WAIT_ALL_SET_TO_FALSE, WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP,
 };
 pub use crate::permissions::{INVALID_PERMISSION_LEVEL, Permissions, UNKNOWN_PERMISSION_SCOPE};
+pub use crate::repository_name_references::RepositoryNames;
 pub use crate::required_input::{REQUIRED_INPUT_NOT_SUPPLIED, RequiredInput};
 pub use crate::reusable_workflow_path::{
     JOB_USES_NAMES_NO_WORKFLOW, REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
@@ -233,9 +282,13 @@ pub use crate::shellcheck_scripts::{
     SHELLCHECK_WARNING, ShellCheckScripts,
 };
 pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
+pub use crate::step_local_env_reference::{
+    ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP, StepLocalEnvReference,
+};
 pub use crate::step_name_truncated_in_job_log::{
     STEP_NAME_WIDER_THAN_JOB_LOG_LINE, StepNameTruncatedInJobLog,
 };
+pub use crate::string_conditions::{BARE_STRING_CONDITION, StringConditions};
 pub use crate::swapped_starts_with_ends_with_arguments::{
     LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, SwappedStartsWithEndsWithArguments,
 };
@@ -246,6 +299,9 @@ pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
 pub use crate::unpinned_reference::{
     ACTION_NOT_PINNED_TO_COMMIT, CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
     REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
+};
+pub use crate::unreadable_local_file::{
+    LOCAL_ACTION_UNREADABLE, LOCAL_WORKFLOW_UNREADABLE, UnreadableLocalFile,
 };
 pub use crate::unsound_ternary::{FALSY_MIDDLE_OPERAND, UnsoundTernary};
 pub use crate::uses_reference::{
@@ -262,11 +318,19 @@ pub use crate::workflow_call_interface::{
     DEFAULT_DOES_NOT_MATCH_INPUT_TYPE, DEFAULT_OF_REQUIRED_INPUT, DEFAULT_READS_UNSET_INPUT,
     WorkflowCallInterfaceCheck,
 };
+#[cfg(feature = "shellcheck")]
+pub use crate::workflow_command_syntax::{
+    UNKNOWN_WORKFLOW_COMMAND, WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR, WorkflowCommandSyntax,
+};
 pub use crate::workflow_dispatch_input::{
     CHOICE_WITHOUT_OPTIONS, DEFAULT_NOT_AMONG_OPTIONS, DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
     DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
 };
 pub use crate::workflow_entry_job::{NO_JOB_WITHOUT_NEEDS, WorkflowEntryJob};
+pub use crate::workflow_run_names::{
+    WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW, WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
+    WorkflowRunNames,
+};
 
 pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> String {
     glob::filter_problem_description(problem)
@@ -279,6 +343,9 @@ pub fn yaml_syntax_problem_wording(kind: &YamlSyntaxProblemKind) -> DiagnosticWo
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuiltinRuleInputs {
     pub repository_runner_labels: RepositoryRunnerLabels,
+    pub repository_variables: RepositoryNames,
+    pub repository_secrets: RepositoryNames,
+    pub job_timeout_limits: JobTimeoutLimits,
 }
 
 pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
@@ -299,15 +366,20 @@ pub fn builtin_rule_set_with_inputs(
     with_shellcheck(rules)?
         .with_rule(ExecutableBit)?
         .with_rule(ExpressionSyntax)?
-        .with_rule(ExpressionReference)?
+        .with_rule(ExpressionReference {
+            repository_variables: inputs.repository_variables,
+            repository_secrets: inputs.repository_secrets,
+        })?
         .with_rule(ContextAvailability)?
         .with_rule(ExpressionCall)?
         .with_rule(ExpressionType)?
         .with_rule(ObjectRenderedAsText)?
         .with_rule(CollectionComparison)?
         .with_rule(IfCondition)?
+        .with_rule(InsertedMapping)?
         .with_rule(JobId)?
         .with_rule(StepId)?
+        .with_rule(StepLocalEnvReference)?
         .with_rule(JobNeedsCheck)?
         .with_rule(WorkflowEntryJob)?
         .with_rule(Glob)?
@@ -332,16 +404,19 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(EmptyTriggers)?
         .with_rule(EmptyDefaults)?
         .with_rule(CacheWriteUntrusted)?
+        .with_rule(CacheOperation)?
         .with_rule(ActionBrandingCheck)?
         .with_rule(ActionInputDeprecation)?
         .with_rule(ActionInputId)?
         .with_rule(ActionOutputId)?
         .with_rule(CompositeActionOutputValue)?
         .with_rule(ActionRuntime)?
+        .with_rule(ActionLifecycleCondition)?
         .with_rule(MisspelledActionMetadataKey)?
         .with_rule(ParallelSteps)?
         .with_rule(VendorLockIn)?
         .with_rule(UsesReferenceCheck)?
+        .with_rule(UnreadableLocalFile)?
         .with_rule(ContainerActionRunner)?
         .with_rule(LocalActionPreHook)?
         .with_rule(MissingLocalAction)?
@@ -350,8 +425,11 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ScriptInterpolation)?
         .with_rule(MissingPermissions)?
         .with_rule(DuplicateWorkflowName)?
+        .with_rule(WorkflowRunNames)?
         .with_rule(SymbolicLinkWorkflow)?
-        .with_rule(JobTimeout)?
+        .with_rule(JobTimeout {
+            limits: inputs.job_timeout_limits,
+        })?
         .with_rule(StepNameTruncatedInJobLog)?
         .with_rule(CacheCallUnrestricted)?
         .with_rule(DeprecatedInput)?
@@ -359,14 +437,26 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(SwappedStartsWithEndsWithArguments)?
         .with_rule(JoinLiteral)?
         .with_rule(UnsoundTernary)?
-        .with_rule(UncancellableCondition)
+        .with_rule(UncancellableCondition)?
+        .with_rule(Coercion)?
+        .with_rule(StringConditions)?
+        .with_rule(CaseInsensitiveConditions)?
+        .with_rule(MixedTypeComparisons)?
+        .with_rule(MixedTypeMatrixFilters)
 }
 
 pub const SHELLCHECK_RULE_ID: &str = "shellcheck";
 
+pub const WORKFLOW_COMMAND_SYNTAX_RULE_ID: &str = "workflow-command-syntax";
+
+pub const ERREXIT_STATUS_RULE_ID: &str = "errexit-status";
 #[cfg(feature = "shellcheck")]
 fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
-    rules.with_rule(ShellCheckScripts::new())
+    rules
+        .with_rule(ShellCheckScripts::new())?
+        .with_rule(InvalidOutputFile)?
+        .with_rule(WorkflowCommandSyntax)?
+        .with_rule(ErrexitStatus)
 }
 
 #[cfg(not(feature = "shellcheck"))]
@@ -381,12 +471,26 @@ fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
 /// - `step-name-truncated-in-job-log`: [`rules.md`, line 1146][step-name-truncated-disabled]
 /// - `join-literal`: [`rules.md`, line 691][join-literal-disabled]
 /// - `uncancellable-condition`: [`rules.md`, line 1232][uncancellable-condition-disabled]
+/// - `case-insensitive-conditions`: [`rules.md`, line 76][case-insensitive-conditions-disabled]
+/// - `coercion`: [`rules.md`, line 85][coercion-disabled]
+/// - `mixed-type-comparisons`: [`rules.md`, line 782][mixed-type-comparisons-disabled]
+/// - `mixed-type-matrix-filters`: [`rules.md`, line 791][mixed-type-matrix-filters-disabled]
+/// - `string-conditions`: [`rules.md`, line 1177][string-conditions-disabled]
+/// - `workflow-command-syntax`: [`rules.md`, line 1318][workflow-command-syntax-disabled]
+/// - `errexit-status`: [`rules.md`, line 386][errexit-status-disabled]
 ///
 /// [unpinned-reference-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1272
 /// [job-timeout-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L681
 /// [step-name-truncated-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1146
 /// [join-literal-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L691
 /// [uncancellable-condition-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1232
+/// [case-insensitive-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L76
+/// [coercion-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L85
+/// [mixed-type-comparisons-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L782
+/// [mixed-type-matrix-filters-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L791
+/// [string-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1177
+/// [workflow-command-syntax-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1318
+/// [errexit-status-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L386
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
     [
         UnpinnedReference::METADATA.id,
@@ -394,6 +498,13 @@ pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
         StepNameTruncatedInJobLog::METADATA.id,
         JoinLiteral::METADATA.id,
         UncancellableCondition::METADATA.id,
+        CaseInsensitiveConditions::METADATA.id,
+        Coercion::METADATA.id,
+        MixedTypeComparisons::METADATA.id,
+        MixedTypeMatrixFilters::METADATA.id,
+        StringConditions::METADATA.id,
+        WORKFLOW_COMMAND_SYNTAX_RULE_ID,
+        ERREXIT_STATUS_RULE_ID,
     ]
     .into_iter()
     .try_fold(RuleEnablement::every_rule_enabled(), |enablement, rule| {

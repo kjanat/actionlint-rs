@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initSync, lintFiles } from '../pkg/actionlint_rs.js';
+import { initSync, LanguageServer, lintFiles } from '../pkg/actionlint_rs.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const binary = fileURLToPath(
@@ -42,6 +42,7 @@ test('lintFiles checks a workflow together with its local action and states its 
 		{
 			kind: 'analysis-incomplete',
 			reason: '"https://github.com/actions/checkout@v4" names a host other than github.com, so its contract is unknown',
+			locations: [location(workflow, 91, 129, [7, 15], [7, 53])],
 		},
 		...browserNotes,
 	]);
@@ -185,6 +186,7 @@ test('lintFiles names the remote data it lacks and checks against the data its c
 		kind: 'analysis-incomplete',
 		reason:
 			'"actions/setup-node@v4" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it',
+		locations: [location('.github/workflows/ci.yml', 91, 112, [7, 15], [7, 36])],
 	});
 
 	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
@@ -240,10 +242,168 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			"export type ColumnUnitName = 'utf-16-code-units';",
 			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
-			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
+			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-skipped'; rules: string[]; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
 		]
 	) {
 		assert.ok(declaration.includes(expected), expected);
 	}
 	assert.ok(!declaration.includes('lintText'));
+	assert.ok(
+		declaration.includes(
+			'export class LanguageServer {\n\tfree(): void;\n\t[Symbol.dispose](): void;\n\thandleMessage(jsonText: string): string[];\n\thasScheduledAnalysis(): boolean;\n\tconstructor();\n\trunScheduledAnalysis(): string[];\n}',
+		),
+	);
+});
+
+const WORKSPACE_ADDRESS = 'file:///workspace/';
+
+function languageServerSession() {
+	const server = new LanguageServer();
+	const received = [];
+	const parsed = texts => received.push(...texts.map(text => JSON.parse(text)));
+	return {
+		server,
+		send: message => parsed(server.handleMessage(JSON.stringify({ jsonrpc: '2.0', ...message }))),
+		analyze: () => parsed(server.runScheduledAnalysis()),
+		received: () => received.splice(0),
+	};
+}
+
+function initializedSession() {
+	const session = languageServerSession();
+	session.send({
+		id: 1,
+		method: 'initialize',
+		params: {
+			processId: null,
+			workspaceFolders: [{ uri: WORKSPACE_ADDRESS.slice(0, -1), name: 'workspace' }],
+			capabilities: {
+				workspace: { workspaceEdit: { documentChanges: true } },
+				textDocument: { publishDiagnostics: { dataSupport: true } },
+				experimental: { 'actionlint/analysisNotes': true },
+			},
+		},
+	});
+	const [initialized] = session.received();
+	assert.deepEqual(initialized.result.capabilities.renameProvider, { prepareProvider: true });
+	session.send({ method: 'initialized', params: {} });
+	return session;
+}
+
+function opened(session, path, text) {
+	session.send({
+		method: 'textDocument/didOpen',
+		params: { textDocument: { uri: WORKSPACE_ADDRESS + path, languageId: 'yaml', version: 1, text } },
+	});
+}
+
+test('the WebAssembly language server publishes the findings and notes lintFiles reports', () => {
+	const session = initializedSession();
+	for (const file of projectFiles()) opened(session, file.path, file.text);
+	assert.equal(session.server.hasScheduledAnalysis(), true);
+	session.analyze();
+	assert.equal(session.server.hasScheduledAnalysis(), false);
+	const messages = session.received();
+	assert.deepEqual(messages.map(message => message.method), [
+		'textDocument/publishDiagnostics',
+		'actionlint/analysisNotes',
+	]);
+	const published = messages[0].params;
+	assert.equal(published.uri, `${WORKSPACE_ADDRESS}.github/workflows/ci.yml`);
+	assert.equal(published.version, 1);
+	const expected = lintFiles(projectFiles());
+	assert.deepEqual(
+		published.diagnostics.map(diagnostic => [diagnostic.data.rule, diagnostic.code, diagnostic.data.help]),
+		expected.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code, diagnostic.help]),
+	);
+	assert.deepEqual(published.diagnostics[0].range, {
+		start: { line: 6, character: 14 },
+		end: { line: 6, character: 52 },
+	});
+	assert.deepEqual(messages[1].params.notes, expected.incompleteness.map(noteOfTheLanguageServer));
+});
+
+function noteOfTheLanguageServer(note) {
+	if (note.locations === undefined) return note;
+	const position = place => ({ line: place.line - 1, character: place.column - 1 });
+	return {
+		...note,
+		reason: note.reason.replace(' in .github/', ' in /workspace/.github/'),
+		locations: note.locations.map(location => ({
+			uri: WORKSPACE_ADDRESS + location.file,
+			range: { start: position(location.start), end: position(location.end) },
+		})),
+	};
+}
+
+test('the WebAssembly language server renames an environment variable and refuses elsewhere', () => {
+	const session = initializedSession();
+	const text = readFileSync(new URL('./fixtures/browser-rename/rename.yml', import.meta.url), 'utf8');
+	const uri = `${WORKSPACE_ADDRESS}.github/workflows/rename.yml`;
+	opened(session, '.github/workflows/rename.yml', text);
+	session.analyze();
+	session.received();
+	const greeting = { line: 7, character: 6 };
+	const greetingRange = { start: greeting, end: { line: 7, character: 14 } };
+	session.send({ id: 2, method: 'textDocument/prepareRename', params: { textDocument: { uri }, position: greeting } });
+	assert.deepEqual(session.received(), [{
+		jsonrpc: '2.0',
+		id: 2,
+		result: { range: greetingRange, placeholder: 'GREETING' },
+	}]);
+	session.send({
+		id: 3,
+		method: 'textDocument/rename',
+		params: { textDocument: { uri }, position: greeting, newName: 'SALUTATION' },
+	});
+	assert.deepEqual(session.received()[0].result.documentChanges, [{
+		textDocument: { uri, version: 1 },
+		edits: [
+			{ range: greetingRange, newText: 'SALUTATION' },
+			{ range: { start: { line: 9, character: 20 }, end: { line: 9, character: 28 } }, newText: 'SALUTATION' },
+		],
+	}]);
+	session.send({
+		id: 4,
+		method: 'textDocument/prepareRename',
+		params: { textDocument: { uri }, position: { line: 0, character: 1 } },
+	});
+	assert.deepEqual(session.received(), [{ jsonrpc: '2.0', id: 4, result: null }]);
+	session.send({
+		id: 5,
+		method: 'textDocument/rename',
+		params: { textDocument: { uri }, position: greeting, newName: 'not a name' },
+	});
+	const [refused] = session.received();
+	assert.equal(refused.error.code, -32803);
+	assert.equal(typeof refused.error.message, 'string');
+});
+
+test('a script under a shell the script rules skip is a rule-skipped note with its rules', () => {
+	const workflow = {
+		path: '.github/workflows/ci.yml',
+		text: readFileSync(new URL('./fixtures/browser-skipped-shell/ci.yml', import.meta.url), 'utf8'),
+	};
+	const skipped = {
+		kind: 'rule-skipped',
+		rules: ['invalid-output-file', 'shellcheck'],
+		reason:
+			'cannot check the run scripts under shell "pwsh", a shell other than bash and sh in .github/workflows/ci.yml',
+		locations: [location(workflow.path, 108, 163, [8, 9], [9, 20])],
+	};
+	assert.deepEqual(lintFiles([workflow]).incompleteness, [skipped, ...browserNotes]);
+	const session = initializedSession();
+	opened(session, workflow.path, workflow.text);
+	session.analyze();
+	const notes = session.received().filter(message => message.method === 'actionlint/analysisNotes');
+	assert.deepEqual(notes.map(message => message.params.notes), [[
+		noteOfTheLanguageServer(skipped),
+		...browserNotes,
+	]]);
+});
+
+test('the WebAssembly language server logs a message that is not JSON-RPC', () => {
+	const session = languageServerSession();
+	assert.deepEqual(session.server.handleMessage('{').map(text => JSON.parse(text).method), ['window/logMessage']);
+	assert.deepEqual(session.server.runScheduledAnalysis(), []);
 });

@@ -68,6 +68,10 @@ impl RuleEnablement {
     pub fn configured_states(&self) -> impl Iterator<Item = (&RuleId, RuleState)> {
         self.states.iter().map(|(rule, state)| (rule, *state))
     }
+
+    pub fn completeness_of_enabled_rules(&self, completeness: Completeness) -> Completeness {
+        completeness.retaining_rules(|rule| self.state_of(rule).is_enabled())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,0 +1,13 @@
+name: probe docker image empty-tag
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo before
+      - uses: 'docker://alpine:'
+        with:
+          args: echo reached

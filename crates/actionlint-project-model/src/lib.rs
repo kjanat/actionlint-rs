@@ -5,6 +5,7 @@ mod repository_files;
 mod step_sequences;
 mod unavailable_references;
 mod uses_sites;
+mod workflow_names;
 
 pub use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId, ActionIdentity};
 pub use crate::documents::{
@@ -23,5 +24,9 @@ pub use crate::unavailable_references::{
 };
 pub use crate::uses_sites::{
     InvocationKind, UsesCaller, UsesLocation, UsesResolution, UsesSite, UsesSiteId,
+};
+pub use crate::workflow_names::{
+    DeclaredWorkflowName, WorkflowNameCoverage, WorkflowNameDeclaration, WorkflowNameEntry,
+    WorkflowNameInventory,
 };
 pub use actionlint_workflow_lowering::DocumentKind;

@@ -8,9 +8,10 @@ use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
 };
 use actionlint_host_interfaces::{
-    CachedRevisionResolution, CommittedFileLocation, FileSystem, FileSystemFailure, RemoteCommit,
-    RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
-    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+    CachedRevisionResolution, CommittedFileLocation, DirectoryEntryKind, FileSystem,
+    FileSystemFailure, RemoteCommit, RemoteFileContent, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
 };
 use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
 use actionlint_project_model::{
@@ -75,14 +76,27 @@ enum RepositoryFileRead {
     Unreadable(ReferenceUnavailability),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AnswerFromCache {
+    remote: String,
+    refetch_failure: String,
+}
+
+#[derive(Debug, Clone)]
+struct Remembered<T> {
+    outcome: RemoteOutcome<T>,
+    answers_from_cache: Vec<AnswerFromCache>,
+}
+
 struct ReferenceResolver<'host> {
     project: DiscoveredProject,
     file_system: &'host dyn FileSystem,
     remote: &'host dyn RemoteRepositoryFiles,
     actions_by_directory: BTreeMap<String, RemoteOutcome<ActionId>>,
-    commits: BTreeMap<RemoteRevision, RemoteOutcome<RemoteCommit>>,
-    remote_actions: BTreeMap<(RemoteCommit, String), RemoteOutcome<ActionId>>,
-    remote_workflows: BTreeMap<CommittedFileLocation, RemoteOutcome<DocumentId>>,
+    commits: BTreeMap<RemoteRevision, Remembered<RemoteCommit>>,
+    remote_actions: BTreeMap<(RemoteCommit, String), Remembered<ActionId>>,
+    remote_workflows: BTreeMap<CommittedFileLocation, Remembered<DocumentId>>,
+    answers_from_cache_for_the_site: Vec<AnswerFromCache>,
     container_actions: BTreeMap<String, ActionId>,
     remote_documents: BTreeMap<DocumentId, RemoteRevision>,
 }
@@ -117,6 +131,7 @@ pub fn resolve_references_in_discovered_project(
         remote_workflows: BTreeMap::new(),
         container_actions: BTreeMap::new(),
         remote_documents: BTreeMap::new(),
+        answers_from_cache_for_the_site: Vec::new(),
     };
     let mut attempted = BTreeSet::new();
     loop {
@@ -147,6 +162,7 @@ pub fn resolve_references_in_discovered_project(
 
 impl ReferenceResolver<'_> {
     fn resolve(&mut self, site: &PendingUsesSite) -> Result<(), ResolutionError> {
+        self.answers_from_cache_for_the_site.clear();
         let declaring_revision = self.remote_documents.get(&site.id.document).cloned();
         let outcome = match (&site.reference, site.caller, declaring_revision) {
             (UsesReference::Workspace { .. }, UsesCaller::Step(_), Some(_)) => {
@@ -225,6 +241,22 @@ impl ReferenceResolver<'_> {
             path: root.clone(),
             error,
         };
+        if let Some(commit) = self.resolved_commit_of(&site.reference) {
+            self.project
+                .builder_mut()
+                .record_resolved_commit(site.id, commit)
+                .map_err(project_error)?;
+        }
+        for answer in std::mem::take(&mut self.answers_from_cache_for_the_site) {
+            self.project
+                .builder_mut()
+                .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
+                    site: site.id,
+                    remote: answer.remote,
+                    refetch_failure: answer.refetch_failure,
+                })
+                .map_err(project_error)?;
+        }
         match outcome {
             Ok(Some(resolution)) => self
                 .project
@@ -241,6 +273,23 @@ impl ReferenceResolver<'_> {
                     reason,
                 })
                 .map_err(project_error),
+        }
+    }
+
+    fn resolved_commit_of(&self, reference: &UsesReference) -> Option<String> {
+        let UsesReference::Repository(reference) = reference else {
+            return None;
+        };
+        let Ok(Some(directory)) = remote_action_directory(reference) else {
+            return None;
+        };
+        match self
+            .commits
+            .get(&directory.revision)
+            .map(|remembered| &remembered.outcome)
+        {
+            Some(Ok(commit)) => Some(commit.commit.as_str().to_owned()),
+            Some(Err(_)) | None => None,
         }
     }
 
@@ -264,7 +313,17 @@ impl ReferenceResolver<'_> {
         if let Some(action) = self.actions_by_directory.get(&directory) {
             return Ok(action.clone());
         }
-        let action = match self.declaration_in(&directory)? {
+        let declaration = match self.directory_spelling_in_repository(&directory) {
+            DirectorySpellingInRepository::DiffersInCase { in_repository } => Ok(Err(
+                ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+                    directory_in_repository: in_repository,
+                },
+            )),
+            DirectorySpellingInRepository::AsWritten | DirectorySpellingInRepository::NotListed => {
+                self.declaration_in(&directory)
+            }
+        };
+        let action = match declaration? {
             Ok(declaration) => Ok(self
                 .project
                 .builder_mut()
@@ -282,6 +341,50 @@ impl ReferenceResolver<'_> {
         };
         self.actions_by_directory.insert(directory, action.clone());
         Ok(action)
+    }
+
+    /// A host file system that ignores case finds a wrongly cased directory, so the spelling is
+    /// compared through directory listings. A Linux runner fails such a step and a Windows runner
+    /// runs it: [probe run 48324342250][linux] and [probe run 48324341975][windows].
+    ///
+    /// [linux]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342250
+    /// [windows]: https://github.com/kjanat/action-ref-lab/actions/runs/48324341975
+    fn directory_spelling_in_repository(&self, directory: &str) -> DirectorySpellingInRepository {
+        let mut in_repository: Vec<String> = Vec::new();
+        let mut differs_in_case = false;
+        for segment in directory.split('/').filter(|segment| !segment.is_empty()) {
+            let parent = self.project.file_location(&in_repository.join("/"));
+            let Ok(entries) = self.file_system.read_directory(&parent) else {
+                return DirectorySpellingInRepository::NotListed;
+            };
+            let directories: Vec<&str> = entries
+                .iter()
+                .filter(|entry| match entry.kind {
+                    DirectoryEntryKind::Directory | DirectoryEntryKind::SymbolicLink => true,
+                    DirectoryEntryKind::File | DirectoryEntryKind::Other => false,
+                })
+                .map(|entry| entry.name.as_str())
+                .collect();
+            let found = if directories.contains(&segment) {
+                segment
+            } else if let Some(spelled) = directories
+                .iter()
+                .find(|name| name.to_lowercase() == segment.to_lowercase())
+            {
+                differs_in_case = true;
+                spelled
+            } else {
+                return DirectorySpellingInRepository::NotListed;
+            };
+            in_repository.push(found.to_owned());
+        }
+        if differs_in_case {
+            DirectorySpellingInRepository::DiffersInCase {
+                in_repository: in_repository.join("/"),
+            }
+        } else {
+            DirectorySpellingInRepository::AsWritten
+        }
     }
 
     fn declaration_in(
@@ -374,9 +477,13 @@ impl ReferenceResolver<'_> {
     }
 
     fn commit_of(&mut self, revision: &RemoteRevision) -> RemoteOutcome<RemoteCommit> {
-        if let Some(outcome) = self.commits.get(revision) {
-            return outcome.clone();
+        if let Some(remembered) = self.commits.get(revision) {
+            let remembered = remembered.clone();
+            self.answers_from_cache_for_the_site
+                .extend(remembered.answers_from_cache);
+            return remembered.outcome;
         }
+        let first_answer = self.answers_from_cache_for_the_site.len();
         let resolution = match self.remote.resolve_revision(revision) {
             Ok(RevisionResolution::Commit(commit)) => Ok(CachedRevisionResolution::Commit(commit)),
             Ok(RevisionResolution::RevisionNotFound) => {
@@ -408,7 +515,7 @@ impl ReferenceResolver<'_> {
             }
             Err(failure) => Err(unavailability_of(failure)),
         };
-        self.commits.insert(revision.clone(), outcome.clone());
+        self.remember_commit(revision, &outcome, first_answer);
         outcome
     }
 
@@ -427,12 +534,31 @@ impl ReferenceResolver<'_> {
     }
 
     fn record_cached_answer(&mut self, remote: String, refetch_failure: &RemoteRetrievalFailure) {
-        self.project
-            .builder_mut()
-            .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
-                remote,
-                refetch_failure: refetch_failure.to_string(),
-            });
+        self.answers_from_cache_for_the_site.push(AnswerFromCache {
+            remote,
+            refetch_failure: refetch_failure.to_string(),
+        });
+    }
+
+    fn remembered<T: Clone>(
+        &self,
+        outcome: &RemoteOutcome<T>,
+        first_answer: usize,
+    ) -> Remembered<T> {
+        Remembered {
+            outcome: outcome.clone(),
+            answers_from_cache: self.answers_from_cache_for_the_site[first_answer..].to_vec(),
+        }
+    }
+
+    fn remember_commit(
+        &mut self,
+        revision: &RemoteRevision,
+        outcome: &RemoteOutcome<RemoteCommit>,
+        first_answer: usize,
+    ) {
+        let remembered = self.remembered(outcome, first_answer);
+        self.commits.insert(revision.clone(), remembered);
     }
 
     fn remote_action(
@@ -444,11 +570,16 @@ impl ReferenceResolver<'_> {
             Err(unavailability) => return Ok(Err(unavailability)),
         };
         let key = (commit, directory.directory.clone());
-        if let Some(outcome) = self.remote_actions.get(&key) {
-            return Ok(outcome.clone());
+        if let Some(remembered) = self.remote_actions.get(&key) {
+            let remembered = remembered.clone();
+            self.answers_from_cache_for_the_site
+                .extend(remembered.answers_from_cache);
+            return Ok(remembered.outcome);
         }
+        let first_answer = self.answers_from_cache_for_the_site.len();
         let outcome = self.fetch_remote_action(&directory, &key.0)?;
-        self.remote_actions.insert(key, outcome.clone());
+        let remembered = self.remembered(&outcome, first_answer);
+        self.remote_actions.insert(key, remembered);
         Ok(outcome)
     }
 
@@ -550,9 +681,13 @@ impl ReferenceResolver<'_> {
             commit,
             path: location.path.clone(),
         };
-        if let Some(outcome) = self.remote_workflows.get(&committed) {
-            return Ok(outcome.clone());
+        if let Some(remembered) = self.remote_workflows.get(&committed) {
+            let remembered = remembered.clone();
+            self.answers_from_cache_for_the_site
+                .extend(remembered.answers_from_cache);
+            return Ok(remembered.outcome);
         }
+        let first_answer = self.answers_from_cache_for_the_site.len();
         let outcome = match self.fetch_remote_file(&committed) {
             Ok(FetchedRemoteFile::Found(text)) => {
                 let workflow = self
@@ -574,7 +709,8 @@ impl ReferenceResolver<'_> {
             }
             Err(failure) => Err(unavailability_of(failure)),
         };
-        self.remote_workflows.insert(committed, outcome.clone());
+        let remembered = self.remembered(&outcome, first_answer);
+        self.remote_workflows.insert(committed, remembered);
         Ok(outcome)
     }
 
@@ -617,7 +753,7 @@ impl ReferenceResolver<'_> {
                 FileSystemFailure::Io(_)
                 | FileSystemFailure::TextIsNotUtf8
                 | FileSystemFailure::EntryNameIsNotUtf8 => {
-                    RepositoryFileRead::Unreadable(ReferenceUnavailability::RetrievalFailed {
+                    RepositoryFileRead::Unreadable(ReferenceUnavailability::LocalFileUnreadable {
                         detail: error.to_string(),
                     })
                 }
@@ -700,6 +836,12 @@ fn repository_path(reference_path: &str) -> Option<String> {
         }
     }
     Some(segments.join("/"))
+}
+
+enum DirectorySpellingInRepository {
+    AsWritten,
+    DiffersInCase { in_repository: String },
+    NotListed,
 }
 
 fn joined(directory: &str, name: &str) -> String {

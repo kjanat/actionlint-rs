@@ -14,6 +14,7 @@ use lsp_types::{
     TextEdit, Uri,
 };
 
+use crate::analysis_notes::AnalysisNote;
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
 use crate::position_conversion::lsp_range;
 
@@ -59,6 +60,8 @@ pub enum FixPreference {
 pub struct PublishedDiagnostic {
     pub rule: String,
     pub code: String,
+    pub statement: String,
+    pub help: Option<String>,
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
@@ -92,6 +95,7 @@ pub struct UnplacedDiagnostic {
 pub struct PublishedAnalysis {
     pub files: Vec<PublishedFile>,
     pub unplaced: Vec<UnplacedDiagnostic>,
+    pub notes: Vec<AnalysisNote>,
 }
 
 struct PlacedLocation {
@@ -362,6 +366,8 @@ fn published_diagnostic(
         PublishedDiagnostic {
             rule,
             code,
+            statement: diagnostic.message().to_owned(),
+            help: diagnostic.help().map(str::to_owned),
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
@@ -405,6 +411,7 @@ pub fn published_analysis(
     PublishedAnalysis {
         files: files.into_values().collect(),
         unplaced,
+        notes: Vec::new(),
     }
 }
 
@@ -511,6 +518,8 @@ mod tests {
                 diagnostics: vec![PublishedDiagnostic {
                     rule: "job-id".to_owned(),
                     code: "invalid-job-id".to_owned(),
+                    statement: "job id is invalid".to_owned(),
+                    help: None,
                     diagnostic: lsp_types::Diagnostic {
                         range: range(0, 1),
                         severity: Some(DiagnosticSeverity::INFORMATION),

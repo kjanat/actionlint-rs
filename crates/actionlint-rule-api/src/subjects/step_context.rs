@@ -5,7 +5,10 @@ use actionlint_semantic_facts::{
     WorkspaceCheckout,
 };
 
+use actionlint_workflow_model::StepSequenceOwner;
+
 use crate::context::{Scope, ScopeOwner};
+use crate::subjects::cache_modes::{StepCacheMode, job_cache_mode};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StepSettings<'project> {
@@ -14,6 +17,7 @@ pub struct StepSettings<'project> {
     pub shell: EffectiveShell<'project>,
     pub working_directory: EffectiveWorkingDirectory<'project>,
     pub environment: InheritedEnvironment<'project>,
+    pub cache_mode: StepCacheMode<'project>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,5 +85,18 @@ fn step_settings<'project>(
         shell: facts.effective_shell(site),
         working_directory: facts.effective_working_directory(site),
         environment: facts.inherited_environment(site, invocation),
+        cache_mode: step_cache_mode(facts, site),
+    }
+}
+
+fn step_cache_mode<'project>(
+    facts: &SemanticFacts<'project>,
+    site: &StepSite<'project>,
+) -> StepCacheMode<'project> {
+    match site.owner {
+        StepSequenceOwner::Job { workflow, job } => {
+            StepCacheMode::StepOfAJob(job_cache_mode(facts, site.document, workflow, job))
+        }
+        StepSequenceOwner::CompositeAction { .. } => StepCacheMode::CompositeActionStep,
     }
 }

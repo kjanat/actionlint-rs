@@ -888,10 +888,10 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
                   - run: ./bad.sh
         "#},
     );
-    let report = analyze(&fixture.build(), &builtin_rule_set().unwrap());
-    let notes: Vec<&str> = report
+    let reasons = analyze(&fixture.build(), &builtin_rule_set().unwrap())
         .completeness
-        .reasons_for_incompleteness()
+        .reasons_for_incompleteness();
+    let notes: Vec<&str> = reasons
         .iter()
         .map(String::as_str)
         .filter(|reason| reason.starts_with("rule executable-bit "))
@@ -899,16 +899,16 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
     assert_eq!(
         notes,
         [
-            "rule executable-bit skips the script \"./bad.sh\", whose command line holds words the rule does not parse in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", whose shell holds an expression in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", under shell \"sh -o pipefail {0}\", whose arguments are undetermined in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", from a working directory written as an expression in workflow.yml",
-            "rule executable-bit skips the script \"./untracked.sh\", whose Git file mode was not recorded in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", whose environment may run shell startup code in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", on a runner of unknown platform in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", whose checkout state before the step is undetermined in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", under run defaults written as an expression in workflow.yml",
-            "rule executable-bit skips the script \"./bad.sh\", in a job whose container image is an expression or missing in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", whose shell holds an expression in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", under shell \"sh -o pipefail {0}\", whose arguments are undetermined in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", from a working directory written as an expression in workflow.yml",
+            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode was not recorded in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", whose environment may run shell startup code in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", on a runner of unknown platform in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", under run defaults written as an expression in workflow.yml",
+            "rule executable-bit cannot check the script \"./bad.sh\", in a job whose container image is an expression or missing in workflow.yml",
         ]
     );
 }
@@ -942,7 +942,7 @@ fn an_untracked_script_is_noted_only_where_git_file_modes_are_missing() {
             UnavailableRepositoryFileModes::OutsideGitWorkingTree
         )),
         [
-            "rule executable-bit skips the script \"./untracked.sh\", whose Git file mode is unknown outside a Git working tree in workflow.yml"
+            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode is unknown outside a Git working tree in workflow.yml"
         ]
     );
     assert_eq!(
@@ -950,7 +950,7 @@ fn an_untracked_script_is_noted_only_where_git_file_modes_are_missing() {
             UnavailableRepositoryFileModes::GitUnavailable
         )),
         [
-            "rule executable-bit skips the script \"./untracked.sh\", whose Git file mode is unknown without git in workflow.yml"
+            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode is unknown without git in workflow.yml"
         ]
     );
 }

@@ -1,0 +1,17 @@
+name: probe matrix insert a new axis
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy:
+      matrix:
+        os: [literal]
+        ${{ insert }}:
+          arch: [inserted]
+    steps:
+      - run: echo "${OS}"
+        env:
+          OS: ${{ matrix.os }}
