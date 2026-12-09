@@ -9,15 +9,17 @@
 		"fmt": "mise run format",
 		"playground": "node scripts/serve.mjs",
 		"site": "node scripts/build-site.mjs",
+		"test:browser": "node --test tests/playground-browser.test.mjs",
 		"test:harness": "node --test scripts/compare.test.mjs scripts/record-go-findings.test.mjs",
 		"test:layers": "node --test scripts/check-crate-layers.test.mjs scripts/check-readable-string-literals.test.mjs",
-		"test:playground": "node --test tests/playground.test.mjs",
+		"test:playground": "node --test tests/playground.test.mjs tests/playground-editor-data.test.mjs tests/playground-remote-retrieval.test.mjs tests/playground-workspace.test.mjs",
 		"test:renovate": "node --test scripts/renovate-upstream-pins.test.mjs",
 		"test:site": "node --test tests/site.test.mjs",
 		"test:wasm": "node --test tests/wasm.test.mjs"
 	},
 	"devDependencies": {
-		"@kprint/kprint": "^0.65.0"
+		"@kprint/kprint": "^0.65.0",
+		"playwright-core": "^1.65.2"
 	},
 	"packageManager": "pnpm@12.28.0",
 	"devEngines": {

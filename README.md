@@ -45,15 +45,32 @@ const result = lintFiles([
 console.log(result.diagnostics, result.incompleteness);
 ```
 
-`lintFiles(files, configuration?)` runs `actionlint check` on the given files,
-read as a repository: workflows in `.github/workflows`, action manifests and the
-local actions that `uses:` names. The optional `configuration` is a
-configuration file with its path. It is synchronous after initialization.
-Columns count UTF-16 code units. `incompleteness` names what the browser leaves
-out: ShellCheck, Git file modes, plugins and remote actions. `pkg/` includes
-TypeScript definitions. `mise run wasm` rebuilds `pkg/`.
+`lintFiles(files, configuration?, retrievedRemoteData?)` runs `actionlint check`
+on the given files, read as a repository: workflows in `.github/workflows`,
+action manifests and the local actions that `uses:` names. The optional
+`configuration` is a configuration file with its path. It is synchronous after
+initialization. Columns count UTF-16 code units.
 
-`pnpm run playground` serves the example at <http://127.0.0.1:4173>.
+The package reads no network. `unansweredRemoteRequests` lists what the check
+needs from github.com: the commit of a revision, then the text of a file at
+that commit. Retrieve each one, pass the answers as `retrievedRemoteData`, and
+lint again until the list is empty. `examples/playground-remote-retrieval.mjs`
+does this with `fetch`.
+
+`incompleteness` names what the result leaves out: Git file modes, plugins and
+remote data the caller has yet to retrieve. `pkg/` includes TypeScript
+definitions. `mise run wasm` rebuilds `pkg/`.
+
+`pkg/` links `rshellcheck-core` for the `shellcheck` rule, so the built package
+is distributed under GPL-3.0-or-later. A build of
+`actionlint-webassembly-bindings` without the `shellcheck` feature leaves the
+rule out and stays under the MIT license.
+
+`pnpm run playground` serves the playground at <http://127.0.0.1:4173>. It is
+an editor with a file explorer, tabs, a problems panel and quick fixes. It
+loads the Monaco editor from jsDelivr, keeps its files in the browser's local
+storage, and asks api.github.com and raw.githubusercontent.com for remote
+actions and reusable workflows.
 
 ## GitHub Pages
 

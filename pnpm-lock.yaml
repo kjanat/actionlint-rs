@@ -188,6 +188,9 @@ importers:
       '@kprint/kprint':
         specifier: ^0.65.0
         version: 0.65.0
+      playwright-core:
+        specifier: ^1.65.2
+        version: 1.65.2
 
 packages:
 
@@ -284,6 +287,11 @@ packages:
     resolution: {integrity: sha512-CDcdovPy/6TxVDj8Gg8ACPhBFeDDH8Z9zuG35amnk55gusGOSh+WIfEj1F5EwrnSdzCLyw8yW0F/Rwv69RF2YA==}
     hasBin: true
 
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
 snapshots:
 
   '@kprint/kprint-android-arm64@0.65.0':
@@ -352,3 +360,5 @@ snapshots:
       '@kprint/kprint-linux-x64-musl': 0.65.0
       '@kprint/kprint-win32-arm64': 0.65.0
       '@kprint/kprint-win32-x64': 0.65.0
+
+  playwright-core@1.65.2: {}

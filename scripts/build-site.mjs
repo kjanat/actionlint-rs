@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { access, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BROWSER_PACKAGE_FILES, PLAYGROUND_MODULES } from './playground-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 function run(command, args) {
@@ -34,10 +35,12 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp(docs, resolve(output, 'api'), { recursive: true, dereference: true });
 await mkdir(resolve(output, 'pkg'));
-for (const name of ['actionlint_rs.js', 'actionlint_rs.d.ts', 'actionlint_rs_bg.wasm', 'actionlint_rs_bg.wasm.d.ts']) {
+for (const name of BROWSER_PACKAGE_FILES) {
 	await cp(resolve(root, 'pkg', name), resolve(output, 'pkg', name));
 }
 await writeFile(resolve(output, 'index.html'), html);
-await cp(resolve(root, 'examples/playground-text-edits.mjs'), resolve(output, 'playground-text-edits.mjs'));
+for (const name of PLAYGROUND_MODULES) {
+	await cp(resolve(root, 'examples', name), resolve(output, name));
+}
 await writeFile(resolve(output, '.nojekyll'), '');
 console.log(`Pages artifact ready: ${output}`);

@@ -19,22 +19,37 @@ test('Pages artifact contains linked rustdoc and a runnable WASM package', async
 	}]);
 	assert.deepEqual(result.diagnostics.map(diagnostic => diagnostic.rule), ['expression-reference']);
 	assert.equal(result.complete, false);
-	await readFile(new URL('playground-text-edits.mjs', site));
 });
 
-test('all playground links resolve inside root and project Pages deployments', async () => {
+async function importedPaths(modulePath) {
+	const source = await readFile(new URL(modulePath, site), 'utf8');
+	return [...source.matchAll(/from '(\.[^']+)'/g)].map(match => new URL(match[1], new URL(modulePath, site)).href);
+}
+
+test('the playground page and every module it loads resolve inside root and project Pages deployments', async () => {
 	const html = await readFile(new URL('index.html', site), 'utf8');
-	const importPath = html.match(/from ['"]([^'"]+)['"]/)?.[1];
-	assert.equal(importPath, './pkg/actionlint_rs.js');
-	const links = [...html.matchAll(/href="([^"#]+)"/g)].map(match => match[1]);
+	const entry = html.match(/<script type="module" src="([^"]+)">/)?.[1];
+	assert.equal(entry, './playground-workbench.mjs');
+	const modules = (await importedPaths('playground-workbench.mjs')).map(href => href.slice(site.href.length));
+	assert.deepEqual(modules, [
+		'pkg/actionlint_rs.js',
+		'playground-editor-data.mjs',
+		'playground-remote-retrieval.mjs',
+		'playground-text-edits.mjs',
+		'playground-workspace.mjs',
+	]);
+	for (const module of modules.slice(1)) {
+		for (const imported of await importedPaths(module)) await readFile(new URL(imported));
+	}
+	const links = [...html.matchAll(/href="(\.[^"#]+)"/g)].map(match => match[1]);
+	assert.deepEqual(links, ['./api/actionlint/index.html']);
 	for (const base of ['https://example.test/', 'https://example.test/actionlint-rs/']) {
-		for (const path of [importPath, ...links]) {
+		for (const path of [entry, ...links, ...modules]) {
 			const url = new URL(path, base);
 			assert.ok(url.href.startsWith(base), `${path} must retain the Pages base path`);
 			await readFile(new URL(url.href.slice(base.length), site));
 		}
-		const moduleUrl = new URL(importPath, base);
-		const wasmUrl = new URL('actionlint_rs_bg.wasm', moduleUrl);
+		const wasmUrl = new URL('actionlint_rs_bg.wasm', new URL('pkg/actionlint_rs.js', base));
 		assert.equal(wasmUrl.href, `${base}pkg/actionlint_rs_bg.wasm`);
 	}
 });

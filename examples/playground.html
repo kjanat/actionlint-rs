@@ -6,243 +6,359 @@
 	<style>
 		:root {
 			color-scheme: light dark;
-			font: 16px/1.5 system-ui, sans-serif;
+			--workbench-background: light-dark(#ffffff, #1e1e1e);
+			--side-bar-background: light-dark(#f3f3f3, #252526);
+			--title-bar-background: light-dark(#dddddd, #323233);
+			--panel-border: light-dark(#d4d4d4, #3c3c3c);
+			--text: light-dark(#1f1f1f, #cccccc);
+			--muted-text: light-dark(#616161, #9d9d9d);
+			--hover-background: light-dark(#e4e6f1, #2a2d2e);
+			--selected-background: light-dark(#d6ebff, #37373d);
+			--status-bar-background: #007acc;
+			--status-bar-text: #ffffff;
+			--error: light-dark(#c72e0f, #f48771);
+			--warning: light-dark(#9b6a00, #cca700);
+			--information: light-dark(#1a85ff, #75beff);
+			font: 13px/1.4 system-ui, sans-serif;
+		}
+		html, body {
+			height: 100%;
+			margin: 0;
 		}
 		body {
-			max-width: 1000px;
-			margin: 2rem auto;
-			padding: 0 1rem;
+			display: grid;
+			grid-template:
+				"title title" 32px "side main" minmax(
+					0,
+					1fr
+				) "status status" 24px / 260px minmax(0, 1fr);
+			color: var(--text);
+			background: var(--workbench-background);
 		}
-		textarea {
+		button {
+			font: inherit;
+			color: inherit;
+			background: none;
+			border: 0;
+			padding: 0;
+			cursor: pointer;
+		}
+		a {
+			color: inherit;
+		}
+		#title-bar {
+			grid-area: title;
+			display: flex;
+			align-items: center;
+			gap: 1rem;
+			padding: 0 12px;
+			background: var(--title-bar-background);
+			border-bottom: 1px solid var(--panel-border);
+		}
+		#title-bar h1 {
+			margin: 0;
+			font-size: 13px;
+			font-weight: 600;
+		}
+		#side-bar {
+			grid-area: side;
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			background: var(--side-bar-background);
+			border-right: 1px solid var(--panel-border);
+		}
+		.section-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 6px 12px;
+			font-size: 11px;
+			font-weight: 600;
+			letter-spacing: 0.04em;
+			text-transform: uppercase;
+			color: var(--muted-text);
+		}
+		.section-header button {
+			padding: 2px 6px;
+			border-radius: 3px;
+			text-transform: none;
+			letter-spacing: 0;
+		}
+		.section-header button:hover,
+		.tree-actions button:hover,
+		.tab .close:hover {
+			background: var(--hover-background);
+		}
+		#file-tree {
+			flex: 1;
+			overflow: auto;
+			padding-bottom: 8px;
+		}
+		#file-tree ul {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+		}
+		.tree-row {
+			display: flex;
+			align-items: center;
+			height: 22px;
+			padding-right: 6px;
+		}
+		.tree-row:hover {
+			background: var(--hover-background);
+		}
+		.tree-row.active {
+			background: var(--selected-background);
+		}
+		.tree-row .name {
+			flex: 1;
+			overflow: hidden;
+			text-align: left;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tree-row.folder .name {
+			cursor: default;
+			color: var(--muted-text);
+		}
+		.tree-actions {
+			display: flex;
+			gap: 2px;
+			opacity: 0;
+		}
+		.tree-row:hover .tree-actions, .tree-row:focus-within .tree-actions {
+			opacity: 1;
+		}
+		.tree-actions button {
+			padding: 0 4px;
+			border-radius: 3px;
+			color: var(--muted-text);
+		}
+		.path-entry {
+			padding: 4px 12px;
+		}
+		.path-entry input {
 			box-sizing: border-box;
 			width: 100%;
-			min-height: 220px;
-			padding: 1rem;
-			font: 14px/1.5 monospace;
+			padding: 2px 4px;
+			font: 12px/1.4 monospace;
+			color: var(--text);
+			background: var(--workbench-background);
+			border: 1px solid var(--status-bar-background);
 		}
-		input[type="text"] {
-			box-sizing: border-box;
-			width: 100%;
-			padding: 0.3rem 0.5rem;
-			font: 14px/1.5 monospace;
+		.path-entry .problem {
+			margin: 2px 0 0;
+			font-size: 11px;
+			color: var(--error);
 		}
-		fieldset {
-			margin: 0 0 1rem;
-			border: 1px solid #888;
+		#main {
+			grid-area: main;
+			display: grid;
+			grid-template-rows: 35px minmax(0, 1fr) 220px;
+			min-width: 0;
+			min-height: 0;
 		}
-		pre, ul {
-			white-space: pre-wrap;
-			overflow-wrap: anywhere;
-			padding: 1rem;
-			border: 1px solid #888;
+		#tabs {
+			display: flex;
+			overflow-x: auto;
+			background: var(--side-bar-background);
+			border-bottom: 1px solid var(--panel-border);
 		}
-		ul {
+		.tab {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 0 6px 0 12px;
+			white-space: nowrap;
+			border-right: 1px solid var(--panel-border);
+			color: var(--muted-text);
+		}
+		.tab.active {
+			color: var(--text);
+			background: var(--workbench-background);
+		}
+		.tab .close {
+			width: 18px;
+			height: 18px;
+			border-radius: 3px;
+		}
+		#editor {
+			min-height: 0;
+		}
+		#editor.empty::after {
+			content: "Open a file from the explorer";
+			display: grid;
+			place-items: center;
+			height: 100%;
+			color: var(--muted-text);
+		}
+		#panel {
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			border-top: 1px solid var(--panel-border);
+		}
+		#panel-tabs {
+			display: flex;
+			gap: 16px;
+			padding: 0 12px;
+		}
+		#panel-tabs button {
+			padding: 6px 0;
+			font-size: 11px;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			color: var(--muted-text);
+			border-bottom: 1px solid transparent;
+		}
+		#panel-tabs button[aria-selected="true"] {
+			color: var(--text);
+			border-bottom-color: var(--text);
+		}
+		.panel-view {
+			flex: 1;
+			overflow: auto;
+			margin: 0;
+			padding: 0 0 8px;
 			list-style: none;
 		}
-		li + li {
-			margin-top: 0.5rem;
+		.panel-view[hidden] {
+			display: none;
 		}
-		.notice {
-			padding: 0.7rem 1rem;
-			border-left: 4px solid #d89d30;
+		.panel-view li {
+			padding: 2px 12px;
 		}
-		.location {
-			font-family: monospace;
+		.problem-row {
+			display: flex;
+			gap: 8px;
+			width: 100%;
+			text-align: left;
+		}
+		.problem-row:hover {
+			background: var(--hover-background);
+		}
+		.problem-row .message {
+			flex: 1;
+		}
+		.problem-row .code, .problem-row .place {
+			color: var(--muted-text);
+			white-space: nowrap;
+		}
+		.severity-error {
+			color: var(--error);
+		}
+		.severity-warning {
+			color: var(--warning);
+		}
+		.severity-information {
+			color: var(--information);
+		}
+		.empty-view {
+			color: var(--muted-text);
+		}
+		#status-bar {
+			grid-area: status;
+			display: flex;
+			align-items: center;
+			gap: 16px;
+			padding: 0 12px;
+			font-size: 12px;
+			color: var(--status-bar-text);
+			background: var(--status-bar-background);
+		}
+		#status-bar .spacer {
+			flex: 1;
+		}
+		@media (max-width: 700px) {
+			body {
+				grid-template:
+					"title" 32px "side" 160px "main" minmax(
+						0,
+						1fr
+					) "status" 24px / minmax(0, 1fr);
+			}
 		}
 	</style>
-	<h1>actionlint-rs playground</h1>
-	<!-- site-navigation -->
-	<p class="notice">
-		Each file is linted together with the others, so a workflow can call a local
-		action. A file at <code>.github/actionlint.yaml</code> configures the check.
-		ShellCheck, Git file modes, plugins and remote actions are not available in
-		the browser; the notes below name what this result leaves out.
-	</p>
-	<div id="files"></div>
-	<p><button type="button" id="add-file">Add file</button></p>
-	<p id="status" role="status">Loading WASM…</p>
-	<ul id="notes" aria-label="What this result leaves out"></ul>
-	<ul id="diagnostics" aria-label="Diagnostics"></ul>
-	<pre id="result" aria-label="Lint result"></pre>
-	<template id="file-template">
-		<fieldset>
-			<legend>File</legend>
-			<label>Path <input type="text" class="path" spellcheck="false"></label>
-			<label>Text <textarea class="text" spellcheck="false"></textarea></label>
-			<button type="button" class="remove">Remove file</button>
-		</fieldset>
+	<header id="title-bar">
+		<h1>actionlint-rs playground</h1>
+		<!-- site-navigation -->
+	</header>
+	<aside id="side-bar" aria-label="Explorer">
+		<div class="section-header">
+			<span>Explorer</span>
+			<span>
+				<button type="button" id="new-file">New file</button>
+				<button type="button" id="restore-sample">Restore sample</button>
+			</span>
+		</div>
+		<div id="path-entry-place"></div>
+		<nav id="file-tree" aria-label="Files"></nav>
+	</aside>
+	<main id="main">
+		<div id="tabs" role="tablist" aria-label="Open files"></div>
+		<div id="editor" class="empty"></div>
+		<section id="panel" aria-label="Panel">
+			<div id="panel-tabs" role="tablist">
+				<button
+					type="button"
+					role="tab"
+					id="problems-tab"
+					aria-controls="problems"
+					aria-selected="true"
+				>
+					Problems
+				</button>
+				<button
+					type="button"
+					role="tab"
+					id="notes-tab"
+					aria-controls="notes"
+					aria-selected="false"
+				>
+					Notes
+				</button>
+			</div>
+			<ul
+				id="problems"
+				class="panel-view"
+				role="tabpanel"
+				aria-labelledby="problems-tab"
+			>
+			</ul>
+			<ul
+				id="notes"
+				class="panel-view"
+				role="tabpanel"
+				aria-labelledby="notes-tab"
+				hidden
+			>
+			</ul>
+		</section>
+	</main>
+	<footer id="status-bar">
+		<span id="status-counts" role="status"
+		>Loading the editor and the linter…</span>
+		<span id="status-completeness"></span>
+		<span id="status-lookups"></span>
+		<span class="spacer"></span>
+		<span>
+			Shell scripts are checked by
+			<a href="https://github.com/kjanat/shellcheck-rs">rshellcheck-core</a>,
+			licensed GPL-3.0-or-later
+		</span>
+	</footer>
+	<template id="path-entry-template">
+		<form class="path-entry">
+			<input
+				type="text"
+				spellcheck="false"
+				autocomplete="off"
+				aria-label="File path"
+			>
+			<p class="problem" role="alert"></p>
+		</form>
 	</template>
-	<script type="module">
-		import init, { lintFiles } from './pkg/actionlint_rs.js';
-		import {
-			editedText,
-			filesAndConfiguration,
-			locationText,
-			noteText,
-			offsetOf,
-			placedEdits,
-		} from './playground-text-edits.mjs';
-
-		const initialFiles = [
-			{
-				path: '.github/workflows/ci.yml',
-				text: `on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: https://github.com/actions/checkout@v4
-      - uses: ./actions/setup
-        with:
-          version: 1
-      - if: startsWith('refs/tags/', github.ref)
-        run: echo \${{ missing.value }}
-`,
-			},
-			{
-				path: 'actions/setup/action.yml',
-				text: `name: Setup
-description: Set up the tools
-runs:
-  using: composite
-  steps:
-    - run: echo setup
-      shell: bash
-`,
-			},
-		];
-
-		const filesElement = document.getElementById('files');
-		const template = document.getElementById('file-template');
-		const status = document.getElementById('status');
-		const notesElement = document.getElementById('notes');
-		const diagnosticsElement = document.getElementById('diagnostics');
-		const output = document.getElementById('result');
-
-		function addFile(file) {
-			const fragment = template.content.cloneNode(true);
-			const fieldset = fragment.querySelector('fieldset');
-			const path = fragment.querySelector('.path');
-			const text = fragment.querySelector('.text');
-			path.value = file.path;
-			text.value = file.text;
-			path.addEventListener('input', render);
-			text.addEventListener('input', render);
-			fragment.querySelector('.remove').addEventListener('click', () => {
-				fieldset.remove();
-				render();
-			});
-			filesElement.append(fragment);
-		}
-
-		function editors() {
-			return [...filesElement.querySelectorAll('fieldset')].map(fieldset => ({
-				path: fieldset.querySelector('.path'),
-				text: fieldset.querySelector('.text'),
-			}));
-		}
-
-		function editorOf(file) {
-			return editors().find(editor => editor.path.value === file);
-		}
-
-		function select(location) {
-			const editor = location.file === null
-				? undefined
-				: editorOf(location.file);
-			if (
-				editor === undefined || location.start === null || location.end === null
-			) return;
-			const text = editor.text.value;
-			editor.text.focus();
-			editor.text.setSelectionRange(
-				offsetOf(text, location.start),
-				offsetOf(text, location.end),
-			);
-		}
-
-		function applyFix(fix) {
-			const editsByFile = placedEdits(fix);
-			if (editsByFile === null) return;
-			const targets = [];
-			for (const [file, edits] of editsByFile) {
-				const editor = editorOf(file);
-				if (editor === undefined) return;
-				targets.push({ editor, edits });
-			}
-			for (const { editor, edits } of targets) {
-				editor.text.value = editedText(editor.text.value, edits);
-			}
-			render();
-		}
-
-		function diagnosticItem(diagnostic) {
-			const item = document.createElement('li');
-			const link = document.createElement('a');
-			link.href = '#';
-			link.className = 'location';
-			link.textContent = locationText(diagnostic.location);
-			link.addEventListener('click', event => {
-				event.preventDefault();
-				select(diagnostic.location);
-			});
-			item.append(
-				link,
-				` ${diagnostic.severity}: ${diagnostic.message} [${diagnostic.rule}/${diagnostic.code}]`,
-			);
-			for (const fix of diagnostic.fixes) {
-				const button = document.createElement('button');
-				button.type = 'button';
-				button.textContent = fix.applicability === 'safe'
-					? fix.title
-					: `${fix.title} (review)`;
-				button.addEventListener('click', () => applyFix(fix));
-				item.append(' ', button);
-			}
-			return item;
-		}
-
-		function render() {
-			const files = editors().map(editor => ({
-				path: editor.path.value,
-				text: editor.text.value,
-			}));
-			try {
-				const { files: projectFiles, configuration } = filesAndConfiguration(
-					files,
-				);
-				const result = lintFiles(projectFiles, configuration);
-				status.textContent = `${result.diagnostics.length} finding(s)${
-					result.complete ? '' : '; the analysis is incomplete'
-				}`;
-				notesElement.replaceChildren(...result.incompleteness.map(note => {
-					const item = document.createElement('li');
-					item.textContent = noteText(note);
-					return item;
-				}));
-				diagnosticsElement.replaceChildren(
-					...result.diagnostics.map(diagnosticItem),
-				);
-				output.textContent = JSON.stringify(result, null, 2);
-			} catch (error) {
-				status.textContent = `Error: ${error}`;
-			}
-		}
-
-		try {
-			await init();
-			for (const file of initialFiles) addFile(file);
-			document.getElementById('add-file').addEventListener('click', () => {
-				addFile({
-					path: `.github/workflows/workflow-${editors().length + 1}.yml`,
-					text: 'on: push\n',
-				});
-				render();
-			});
-			render();
-		} catch (error) {
-			status.textContent = `WASM loading failed: ${error}`;
-		}
-	</script>
+	<script type="module" src="./playground-workbench.mjs"></script>
 </html>

@@ -40,7 +40,7 @@ jobs:
       - name: Format code
         run: kprint fmt pkg
       - name: Verify browser package and site artifact
-        run: run -sK test:wasm test:playground test:site
+        run: run -sK test:wasm test:playground test:site test:browser
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

@@ -91,6 +91,7 @@ run = [
   "pnpm run test:wasm",
   "pnpm run test:playground",
   "pnpm run test:site",
+  "pnpm run test:browser",
   "pnpm run test:harness",
   "pnpm run test:layers",
   "pnpm run test:renovate",

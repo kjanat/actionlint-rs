@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { PLAYGROUND_MODULES } from './playground-files.mjs';
 
 // Serve only the example and generated WASM assets on loopback.
 const files = new Map([
 	['/', ['../examples/playground.html', 'text/html; charset=utf-8']],
-	['/playground-text-edits.mjs', ['../examples/playground-text-edits.mjs', 'text/javascript; charset=utf-8']],
+	...PLAYGROUND_MODULES.map(name => [`/${name}`, [`../examples/${name}`, 'text/javascript; charset=utf-8']]),
 	['/pkg/actionlint_rs.js', ['../pkg/actionlint_rs.js', 'text/javascript; charset=utf-8']],
 	['/pkg/actionlint_rs_bg.wasm', ['../pkg/actionlint_rs_bg.wasm', 'application/wasm']],
 ]);
