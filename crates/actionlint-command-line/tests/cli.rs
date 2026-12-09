@@ -163,7 +163,7 @@ fn check_lints_this_repository_offline_through_discovery_resolution_and_analysis
     }
     assert_eq!(
         text(&output.stderr),
-        "Checked 5 files: 0 errors, 0 warnings, 0 information\n"
+        "Checked 6 files: 0 errors, 0 warnings, 0 information\n"
     );
     assert_eq!(output.status.code(), Some(0));
     let output = offline_check_in(&repository_root(), &["--format", "json"]);

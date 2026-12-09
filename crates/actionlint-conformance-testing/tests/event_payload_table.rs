@@ -20,6 +20,7 @@ fn tables(text: &str) -> &str {
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
     let Ok(catalogue) = std::fs::read_to_string(payload_catalogue_path()) else {
         println!(

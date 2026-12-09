@@ -38,6 +38,7 @@ static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
 });
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
     let unrecorded = &GO_COMPARISON_RUN.report.unrecorded_differences;
     assert!(
@@ -49,6 +50,7 @@ fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_recorded_difference_is_still_observed() {
     let report = &GO_COMPARISON_RUN.report;
     assert!(
@@ -64,6 +66,7 @@ fn every_recorded_difference_is_still_observed() {
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn matching_inputs_and_differences_per_category() {
     let run = &*GO_COMPARISON_RUN;
     println!(
@@ -92,6 +95,7 @@ fn matching_inputs_and_differences_per_category() {
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_recorded_finding_under_another_rule_id_has_a_go_rule_correspondence() {
     let mut missing: Vec<String> = Vec::new();
     for group in &GO_COMPARISON_RUN.recorded.assessment_groups {

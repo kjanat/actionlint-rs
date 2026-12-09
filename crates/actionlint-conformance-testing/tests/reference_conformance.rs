@@ -43,6 +43,7 @@ static CONFORMANCE_RUN: LazyLock<ConformanceRun> = LazyLock::new(|| {
 });
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_reference_case_is_loaded_once() {
     let run = &*CONFORMANCE_RUN;
     assert_eq!(run.report.duplicate_cases, []);

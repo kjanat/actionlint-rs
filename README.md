@@ -1,5 +1,8 @@
 # actionlint-rs
 
+[![CI](https://github.com/kjanat/actionlint-rs/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/kjanat/actionlint-rs/actions/workflows/ci.yml)
+[![Compatibility](https://github.com/kjanat/actionlint-rs/actions/workflows/compatibility.yml/badge.svg?branch=master)](https://github.com/kjanat/actionlint-rs/actions/workflows/compatibility.yml)
+
 actionlint in Rust: a linter for GitHub Actions workflows and actions.
 [PLAN.md](PLAN.md) holds the architecture and the order of work.
 
@@ -13,6 +16,21 @@ mise run check
 
 `mise run check` builds the WebAssembly package and the site, runs the Node.js
 and Rust tests, checks formatting and runs Clippy.
+
+## Compatibility
+
+`mise run test:compatibility` runs the tests that depend on where an `upstream/`
+pin stands:
+
+- the comparison with the findings of the Go implementation,
+- the `github.event` payload table against the payload catalogue,
+- the YamlDotNet verdicts against the inputs they were recorded on,
+- the number of cases in each reference suite.
+
+The Compatibility workflow runs it on every push to `master`. `mise run check`
+and the CI workflow leave these tests out, so a pull request that moves a pin
+passes CI before its recordings are renewed. The tests of our own parser against
+the reference suites, YamlDotNet and yaml-rust2 stay in `mise run check`.
 
 ## Command line
 
@@ -88,8 +106,8 @@ Both sides run offline, with ShellCheck and other external tools off.
 `go_differences.json` assigns every difference between that record and
 `actionlint check` to an assessment group with a category, a rationale and its
 evidence.
-`cargo test -p actionlint-conformance-testing --test comparison_against_go_findings`
-fails on a difference without an assessment and on an assessment whose
+`mise run test:compatibility` fails on a difference without an assessment and on
+an assessment whose
 difference is gone, and prints the counts per category.
 
 After a change to the pin or to `tests/fixtures`, run

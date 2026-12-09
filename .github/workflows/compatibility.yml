@@ -1,0 +1,19 @@
+name: Compatibility
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: compatibility, cancel-in-progress: true }
+env: { "${{ insert }}": "${{ fromjson(vars.CI || '{}') }}" }
+
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: kjanat/mise-action@v6
+        with: { bootstrap: true, bootstrap_args: "--yes --only tools,repos" }
+      - uses: Swatinem/rust-cache@v2
+      - name: Compare with the Go implementation and check each recording against its pin
+        run: mise run test:compatibility

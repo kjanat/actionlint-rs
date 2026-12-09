@@ -83,6 +83,9 @@ run   = "node scripts/record-go-findings.mjs"
 depends = ["plugins:examples"]
 run     = "cargo test --workspace"
 
+[tasks."test:compatibility"]
+run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table -- --ignored"
+
 [tasks."test:js"]
 run = [
   "cargo build --bin actionlint",

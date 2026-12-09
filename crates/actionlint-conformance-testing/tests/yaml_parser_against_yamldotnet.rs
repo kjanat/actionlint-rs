@@ -37,6 +37,7 @@ static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
 });
 
 #[test]
+#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
     let run = &*VERDICT_RUN;
     assert_eq!(
