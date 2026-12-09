@@ -64,7 +64,25 @@ impl Parser<'_> {
                     indentless_sequence_allowed,
                 )
             }
-            _ => {
+            TokenKind::StreamStart
+            | TokenKind::StreamEnd
+            | TokenKind::Directive(_)
+            | TokenKind::DocumentStart
+            | TokenKind::DocumentEnd
+            | TokenKind::BlockSequenceStart
+            | TokenKind::BlockMappingStart
+            | TokenKind::BlockEnd
+            | TokenKind::FlowSequenceStart
+            | TokenKind::FlowSequenceEnd
+            | TokenKind::FlowMappingStart
+            | TokenKind::FlowMappingEnd
+            | TokenKind::BlockEntry
+            | TokenKind::FlowEntry
+            | TokenKind::Value
+            | TokenKind::Alias(_)
+            | TokenKind::Anchor(_)
+            | TokenKind::Tag(_)
+            | TokenKind::Scalar(_) => {
                 let span = self.peek_span();
                 // YamlDotNet 5.3.0 rejects `U+003A` where a key has to start.
                 //
@@ -104,16 +122,32 @@ impl Parser<'_> {
                         entries.extend(nested.entries);
                     }
                 }
-                kind if kind.starts_node() => {
-                    let span = self.peek_span();
-                    self.report(YamlSyntaxProblemKind::MissingMappingValueIndicator, span);
-                    let key = self.parse_node(true);
-                    entries.push(self.parse_mapping_entry_after_key(None, key, true));
-                }
-                kind => {
-                    let found = kind.category();
-                    let span = self.take().span;
-                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_)) => {
+                    if kind.starts_node() {
+                        let span = self.peek_span();
+                        self.report(YamlSyntaxProblemKind::MissingMappingValueIndicator, span);
+                        let key = self.parse_node(true);
+                        entries.push(self.parse_mapping_entry_after_key(None, key, true));
+                    } else {
+                        let found = kind.category();
+                        let span = self.take().span;
+                        self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                    }
                 }
             }
         }
@@ -143,17 +177,35 @@ impl Parser<'_> {
                     end = end.max(item.span.end().to_usize());
                     items.push(item);
                 }
-                kind if kind.starts_node() => {
-                    let span = self.peek_span();
-                    self.report(YamlSyntaxProblemKind::MissingSequenceEntryIndicator, span);
-                    let item = self.parse_node(false);
-                    end = end.max(item.span.end().to_usize());
-                    items.push(item);
-                }
-                kind => {
-                    let found = kind.category();
-                    let span = self.take().span;
-                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::FlowEntry
+                | TokenKind::Key { .. }
+                | TokenKind::Value
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_)) => {
+                    if kind.starts_node() {
+                        let span = self.peek_span();
+                        self.report(YamlSyntaxProblemKind::MissingSequenceEntryIndicator, span);
+                        let item = self.parse_node(false);
+                        end = end.max(item.span.end().to_usize());
+                        items.push(item);
+                    } else {
+                        let found = kind.category();
+                        let span = self.take().span;
+                        self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                    }
                 }
             }
         }
@@ -211,7 +263,25 @@ impl Parser<'_> {
                 FlowEntrySeparator::Present
             }
             kind if kind == closing => FlowEntrySeparator::Present,
-            _ => {
+            TokenKind::StreamStart
+            | TokenKind::StreamEnd
+            | TokenKind::Directive(_)
+            | TokenKind::DocumentStart
+            | TokenKind::DocumentEnd
+            | TokenKind::BlockSequenceStart
+            | TokenKind::BlockMappingStart
+            | TokenKind::BlockEnd
+            | TokenKind::FlowSequenceStart
+            | TokenKind::FlowSequenceEnd
+            | TokenKind::FlowMappingStart
+            | TokenKind::FlowMappingEnd
+            | TokenKind::BlockEntry
+            | TokenKind::Key { .. }
+            | TokenKind::Value
+            | TokenKind::Alias(_)
+            | TokenKind::Anchor(_)
+            | TokenKind::Tag(_)
+            | TokenKind::Scalar(_) => {
                 let span = self.peek_span();
                 self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
                 FlowEntrySeparator::Missing
@@ -232,15 +302,32 @@ impl Parser<'_> {
                     let pair = self.parse_flow_pair();
                     items.push(pair);
                 }
-                kind if kind.starts_node() => {
-                    let item = self.parse_node(false);
-                    items.push(item);
-                }
-                kind => {
-                    let found = kind.category();
-                    let span = self.take().span;
-                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
-                    continue;
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::BlockEnd
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_)) => {
+                    if kind.starts_node() {
+                        let item = self.parse_node(false);
+                        items.push(item);
+                    } else {
+                        let found = kind.category();
+                        let span = self.take().span;
+                        self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                        continue;
+                    }
                 }
             }
             self.expect_flow_entry_separator(&TokenKind::FlowSequenceEnd);
@@ -267,29 +354,46 @@ impl Parser<'_> {
                 TokenKind::Key { .. } | TokenKind::Value => {
                     entries.push(self.parse_mapping_entry(false))
                 }
-                kind if kind.starts_node() => {
-                    let key = self.parse_node(false);
-                    if separator_before_entry == FlowEntrySeparator::Present
-                        && matches!(self.peek(), TokenKind::Value)
-                    {
-                        // YamlDotNet 5.3.0 gives an entry without a key token an empty value, and
-                        // then rejects the `U+003A` that follows for a missing separator.
-                        //
-                        // - The empty value: [`Parser.cs`, lines 911 to 915][empty-value]
-                        // - The missing separator: [`Parser.cs`, lines 883 to 893][separator]
-                        //
-                        // [empty-value]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L911-L915
-                        // [separator]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L883-L893
-                        let span = self.peek_span();
-                        self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::BlockEnd
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_)) => {
+                    if kind.starts_node() {
+                        let key = self.parse_node(false);
+                        if separator_before_entry == FlowEntrySeparator::Present
+                            && matches!(self.peek(), TokenKind::Value)
+                        {
+                            // YamlDotNet 5.3.0 gives an entry without a key token an empty value,
+                            // and then rejects the `U+003A` that follows for a missing separator.
+                            //
+                            // - The empty value: [`Parser.cs`, lines 911 to 915][empty-value]
+                            // - The missing separator: [`Parser.cs`, lines 883 to 893][separator]
+                            //
+                            // [empty-value]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L911-L915
+                            // [separator]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L883-L893
+                            let span = self.peek_span();
+                            self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
+                        }
+                        entries.push(self.parse_mapping_entry_after_key(None, key, false));
+                    } else {
+                        let found = kind.category();
+                        let span = self.take().span;
+                        self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
+                        continue;
                     }
-                    entries.push(self.parse_mapping_entry_after_key(None, key, false));
-                }
-                kind => {
-                    let found = kind.category();
-                    let span = self.take().span;
-                    self.report(YamlSyntaxProblemKind::UnexpectedToken { found }, span);
-                    continue;
                 }
             }
             separator_before_entry = self.expect_flow_entry_separator(&TokenKind::FlowMappingEnd);

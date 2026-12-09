@@ -259,7 +259,12 @@ fn conditions_are_implicit_expressions_or_templates() {
         .iter()
         .map(|step| match &step.execution {
             StepExecution::RunScript(run) => run.condition.as_ref().unwrap(),
-            other => panic!("{other:?}"),
+            other @ StepExecution::UsesAction(_)
+            | other @ StepExecution::WaitForBackgroundSteps(_)
+            | other @ StepExecution::WaitForAllBackgroundSteps(_)
+            | other @ StepExecution::CancelBackgroundStep(_)
+            | other @ StepExecution::Ambiguous(_)
+            | other @ StepExecution::Undetermined => panic!("{other:?}"),
         })
         .collect();
     let implicit = implicit_condition(conditions[0]);

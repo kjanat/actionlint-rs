@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+name: [a]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

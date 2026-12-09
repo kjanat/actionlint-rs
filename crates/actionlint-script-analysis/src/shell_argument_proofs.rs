@@ -164,12 +164,14 @@ impl ArgumentWalk<'_> {
         let [part] = parts else {
             return false;
         };
-        let inner = match part.inner() {
-            InnerToken::T_Literal(_) => argument.clone(),
-            InnerToken::T_SingleQuoted(_) | InnerToken::T_DoubleQuoted(_) => {
+        let inner = match shell_word_part_of(part) {
+            ShellWordPart::UnquotedText(_) => argument.clone(),
+            ShellWordPart::SingleQuotedText | ShellWordPart::DoubleQuotedParts(_) => {
                 argument.start + 1..argument.end.saturating_sub(1)
             }
-            _ => return false,
+            ShellWordPart::GlobText
+            | ShellWordPart::NestedWordParts(_)
+            | ShellWordPart::HidesTheArgument => return false,
         };
         inner == *template
     }
@@ -179,12 +181,17 @@ fn unquoted_literal(word: &Token) -> Option<&str> {
     let InnerToken::T_NormalWord(parts) = word.inner() else {
         return None;
     };
-    match parts.as_slice() {
-        [part] => match part.inner() {
-            InnerToken::T_Literal(text) if !text.is_empty() => Some(text.as_str()),
-            _ => None,
-        },
-        _ => None,
+    let [part] = parts.as_slice() else {
+        return None;
+    };
+    match shell_word_part_of(part) {
+        ShellWordPart::UnquotedText(text) if !text.is_empty() => Some(text),
+        ShellWordPart::UnquotedText(_)
+        | ShellWordPart::SingleQuotedText
+        | ShellWordPart::DoubleQuotedParts(_)
+        | ShellWordPart::GlobText
+        | ShellWordPart::NestedWordParts(_)
+        | ShellWordPart::HidesTheArgument => None,
     }
 }
 
@@ -195,15 +202,133 @@ fn unquoted_literal(word: &Token) -> Option<&str> {
 ///
 /// [literal-script-word]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/script_positions.go#L216
 fn is_literal_part(part: &Token) -> bool {
-    match part.inner() {
-        InnerToken::T_Literal(_) | InnerToken::T_Glob(_) | InnerToken::T_SingleQuoted(_) => true,
-        InnerToken::T_DoubleQuoted(parts) => parts
+    match shell_word_part_of(part) {
+        ShellWordPart::UnquotedText(_)
+        | ShellWordPart::GlobText
+        | ShellWordPart::SingleQuotedText => true,
+        ShellWordPart::DoubleQuotedParts(parts) => parts
             .iter()
-            .all(|part| matches!(part.inner(), InnerToken::T_Literal(_))),
+            .all(|part| matches!(shell_word_part_of(part), ShellWordPart::UnquotedText(_))),
+        ShellWordPart::NestedWordParts(parts) => parts.iter().all(is_literal_part),
+        ShellWordPart::HidesTheArgument => false,
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ShellWordPart<'token> {
+    UnquotedText(&'token str),
+    SingleQuotedText,
+    DoubleQuotedParts(&'token [Token]),
+    GlobText,
+    NestedWordParts(&'token [Token]),
+    HidesTheArgument,
+}
+
+fn shell_word_part_of(part: &Token) -> ShellWordPart<'_> {
+    match part.inner() {
+        InnerToken::T_Literal(text) => ShellWordPart::UnquotedText(text),
+        InnerToken::T_SingleQuoted(_) => ShellWordPart::SingleQuotedText,
+        InnerToken::T_DoubleQuoted(parts) => ShellWordPart::DoubleQuotedParts(parts),
+        InnerToken::T_Glob(_) => ShellWordPart::GlobText,
         InnerToken::T_BraceExpansion(parts) | InnerToken::T_NormalWord(parts) => {
-            parts.iter().all(is_literal_part)
+            ShellWordPart::NestedWordParts(parts)
         }
-        _ => false,
+        InnerToken::TA_Binary { .. }
+        | InnerToken::TA_Assignment { .. }
+        | InnerToken::TA_Variable { .. }
+        | InnerToken::TA_Expansion(_)
+        | InnerToken::TA_Sequence(_)
+        | InnerToken::TA_Parenthesis(_)
+        | InnerToken::TA_Trinary { .. }
+        | InnerToken::TA_Unary { .. }
+        | InnerToken::TC_And { .. }
+        | InnerToken::TC_Binary { .. }
+        | InnerToken::TC_Group { .. }
+        | InnerToken::TC_Nullary { .. }
+        | InnerToken::TC_Or { .. }
+        | InnerToken::TC_Unary { .. }
+        | InnerToken::TC_Empty { .. }
+        | InnerToken::T_AND_IF
+        | InnerToken::T_AndIf { .. }
+        | InnerToken::T_Arithmetic(_)
+        | InnerToken::T_Array(_)
+        | InnerToken::T_IndexedElement { .. }
+        | InnerToken::T_UnparsedIndex { .. }
+        | InnerToken::T_Assignment { .. }
+        | InnerToken::T_Backgrounded(_)
+        | InnerToken::T_Backticked(_)
+        | InnerToken::T_Bang
+        | InnerToken::T_Banged(_)
+        | InnerToken::T_BraceGroup(_)
+        | InnerToken::T_CLOBBER
+        | InnerToken::T_Case
+        | InnerToken::T_CaseExpression { .. }
+        | InnerToken::T_Condition { .. }
+        | InnerToken::T_DGREAT
+        | InnerToken::T_DLESS
+        | InnerToken::T_DLESSDASH
+        | InnerToken::T_DSEMI
+        | InnerToken::T_Do
+        | InnerToken::T_DollarArithmetic(_)
+        | InnerToken::T_DollarBraced { .. }
+        | InnerToken::T_DollarBracket(_)
+        | InnerToken::T_DollarDoubleQuoted(_)
+        | InnerToken::T_DollarExpansion(_)
+        | InnerToken::T_DollarSingleQuoted(_)
+        | InnerToken::T_DollarBraceCommandExpansion { .. }
+        | InnerToken::T_Done
+        | InnerToken::T_EOF
+        | InnerToken::T_Elif
+        | InnerToken::T_Else
+        | InnerToken::T_Esac
+        | InnerToken::T_Extglob { .. }
+        | InnerToken::T_FdRedirect { .. }
+        | InnerToken::T_Fi
+        | InnerToken::T_For
+        | InnerToken::T_ForArithmetic { .. }
+        | InnerToken::T_ForIn { .. }
+        | InnerToken::T_Function { .. }
+        | InnerToken::T_GREATAND
+        | InnerToken::T_Greater
+        | InnerToken::T_HereDoc { .. }
+        | InnerToken::T_HereString(_)
+        | InnerToken::T_If
+        | InnerToken::T_IfExpression { .. }
+        | InnerToken::T_In
+        | InnerToken::T_IoFile { .. }
+        | InnerToken::T_IoDuplicate { .. }
+        | InnerToken::T_LESSAND
+        | InnerToken::T_LESSGREAT
+        | InnerToken::T_Lbrace
+        | InnerToken::T_Less
+        | InnerToken::T_Lparen
+        | InnerToken::T_NEWLINE
+        | InnerToken::T_OR_IF
+        | InnerToken::T_OrIf { .. }
+        | InnerToken::T_ParamSubSpecialChar(_)
+        | InnerToken::T_Pipeline { .. }
+        | InnerToken::T_ProcSub { .. }
+        | InnerToken::T_Rbrace
+        | InnerToken::T_Redirecting { .. }
+        | InnerToken::T_Rparen
+        | InnerToken::T_Script { .. }
+        | InnerToken::T_Select
+        | InnerToken::T_SelectIn { .. }
+        | InnerToken::T_Semi
+        | InnerToken::T_SimpleCommand { .. }
+        | InnerToken::T_Subshell(_)
+        | InnerToken::T_Then
+        | InnerToken::T_Until
+        | InnerToken::T_UntilExpression { .. }
+        | InnerToken::T_While
+        | InnerToken::T_WhileExpression { .. }
+        | InnerToken::T_Annotation { .. }
+        | InnerToken::T_Pipe(_)
+        | InnerToken::T_CoProc { .. }
+        | InnerToken::T_CoProcBody(_)
+        | InnerToken::T_Include(_)
+        | InnerToken::T_SourceCommand { .. }
+        | InnerToken::T_BatsTest { .. } => ShellWordPart::HidesTheArgument,
     }
 }
 

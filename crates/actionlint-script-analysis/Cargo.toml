@@ -22,3 +22,6 @@ rshellcheck-core                       = { workspace = true, optional = true }
 
 [dev-dependencies]
 indoc = { workspace = true }
+
+[lints]
+workspace = true

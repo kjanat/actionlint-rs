@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::script_diagnostics::ShellDialect;
 use crate::shell_startup::{ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup};
 
@@ -19,9 +21,15 @@ pub enum ShellArgumentPlatform {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnsupportedShellInvocation {
     UnrecognizedInterpreter,
-    InvalidArguments,
-    UndeterminedArguments,
+    UndeterminedArguments(UndeterminedShellArguments),
     RunBlockIsNotReadAsScriptFile,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UndeterminedShellArguments {
+    TemplateExpression,
+    SingleQuoteOutsideUnixArgumentRules,
+    OptionOutsideTheInterpreterTable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,15 +38,51 @@ pub enum ShellInvocation {
         dialect: ShellDialect,
         startup: ShellStartup,
     },
+    StopsBeforeTheScript(InvalidShellArguments),
     Unsupported(UnsupportedShellInvocation),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidShellArguments {
+    pub dialect: ShellDialect,
+    pub byte_range_in_command: Range<usize>,
+    pub problem: InvalidShellArgument,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidShellArgument {
+    UnknownShortOption {
+        written: String,
+        known_letters: Vec<char>,
+    },
+    UnknownLongOption {
+        written: String,
+        closest: Option<&'static str>,
+    },
+    InvalidOptionValue {
+        option: String,
+        group: ShellOptionGroup,
+        value: String,
+        closest: Option<&'static str>,
+    },
+    MissingOptionNameListsTheOptions {
+        option: String,
+        group: ShellOptionGroup,
+    },
+    MissingFileName {
+        option: String,
+    },
+    LongOptionAfterShortOption {
+        long_option: String,
+        first_short_option: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OptionBehavior {
     NoEffect,
     FixedSetOption(&'static str),
-    ChosenSetOption(&'static [&'static str]),
-    ChosenShoptOption(&'static [&'static str]),
+    ChosenOption(ShellOptionGroup, &'static [&'static str]),
     ArgumentWithoutEffect,
     ReadsCommandText,
     ReadsStandardInput,
@@ -221,10 +265,13 @@ const BASH_OPTIONS: &[InterpreterOption] = &[
     short('D', OptionBehavior::NoEffect),
     short('c', OptionBehavior::ReadsCommandText),
     short('s', OptionBehavior::ReadsStandardInput),
-    short('o', OptionBehavior::ChosenSetOption(BASH_SET_OPTION_NAMES)),
+    short(
+        'o',
+        OptionBehavior::ChosenOption(ShellOptionGroup::Set, BASH_SET_OPTION_NAMES),
+    ),
     short(
         'O',
-        OptionBehavior::ChosenShoptOption(BASH_SHOPT_OPTION_NAMES),
+        OptionBehavior::ChosenOption(ShellOptionGroup::Shopt, BASH_SHOPT_OPTION_NAMES),
     ),
     long("debug", OptionBehavior::NoEffect),
     long("protected", OptionBehavior::NoEffect),
@@ -258,7 +305,10 @@ const SH_OPTIONS: &[InterpreterOption] = &[
     short('C', OptionBehavior::FixedSetOption("noclobber")),
     short('c', OptionBehavior::ReadsCommandText),
     short('s', OptionBehavior::ReadsStandardInput),
-    short('o', OptionBehavior::ChosenSetOption(POSIX_SET_OPTION_NAMES)),
+    short(
+        'o',
+        OptionBehavior::ChosenOption(ShellOptionGroup::Set, POSIX_SET_OPTION_NAMES),
+    ),
 ];
 
 /// The default argument lists follow the runner, and the implicit `bash` list takes the argument
@@ -311,10 +361,15 @@ pub fn analyze_shell_invocation(
         return ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter);
     };
     if platform != ShellArgumentPlatform::Unix && arguments.contains('\'') {
-        return ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments);
+        return ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments(
+            UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules,
+        ));
     }
-    let arguments: Vec<String> = if has_arguments {
+    let arguments: Vec<ArgumentWord> = if has_arguments {
         split_arguments(arguments)
+            .into_iter()
+            .map(|word| word.shifted_by(program.len() + 1))
+            .collect()
     } else {
         let defaults = match origin {
             ShellCommandOrigin::RunnerDefault => definition.implicit_arguments,
@@ -322,7 +377,11 @@ pub fn analyze_shell_invocation(
         };
         defaults
             .iter()
-            .map(|argument| (*argument).to_owned())
+            .map(|argument| ArgumentWord {
+                text: (*argument).to_owned(),
+                byte_range: 0..program.len(),
+                written_verbatim: false,
+            })
             .collect()
     };
     match read_arguments(definition, &arguments) {
@@ -333,11 +392,41 @@ pub fn analyze_shell_invocation(
         ArgumentOutcome::OtherInput => {
             ShellInvocation::Unsupported(UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile)
         }
-        ArgumentOutcome::Invalid => {
-            ShellInvocation::Unsupported(UnsupportedShellInvocation::InvalidArguments)
+        ArgumentOutcome::Invalid {
+            byte_range_in_command,
+            problem,
+        } => ShellInvocation::StopsBeforeTheScript(InvalidShellArguments {
+            dialect: definition.dialect,
+            byte_range_in_command,
+            problem,
+        }),
+        ArgumentOutcome::Undetermined(reason) => {
+            ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments(reason))
         }
-        ArgumentOutcome::Undetermined => {
-            ShellInvocation::Unsupported(UnsupportedShellInvocation::UndeterminedArguments)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ArgumentWord {
+    text: String,
+    byte_range: Range<usize>,
+    written_verbatim: bool,
+}
+
+impl ArgumentWord {
+    fn shifted_by(self, offset: usize) -> Self {
+        Self {
+            byte_range: self.byte_range.start + offset..self.byte_range.end + offset,
+            ..self
+        }
+    }
+
+    fn byte_range_of_character(&self, byte_index_in_text: usize, character: char) -> Range<usize> {
+        if self.written_verbatim {
+            let start = self.byte_range.start + byte_index_in_text;
+            start..start + character.len_utf8()
+        } else {
+            self.byte_range.clone()
         }
     }
 }
@@ -353,28 +442,35 @@ fn executable_name(program: &str) -> &str {
 /// - [`Process.Unix.cs` of .NET 9.0.0, lines 859 to 951][argument-parsing]
 ///
 /// [argument-parsing]: https://github.com/dotnet/runtime/blob/9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs#L859-L951
-fn split_arguments(text: &str) -> Vec<String> {
-    let characters: Vec<char> = text.chars().collect();
+fn split_arguments(text: &str) -> Vec<ArgumentWord> {
+    let characters: Vec<(usize, char)> = text.char_indices().collect();
+    let byte_offset_of = |index: usize| {
+        characters
+            .get(index)
+            .map_or(text.len(), |(offset, _)| *offset)
+    };
     let mut tokens = Vec::new();
     let mut index = 0;
     while index < characters.len() {
-        while matches!(characters.get(index), Some(' ' | '\t')) {
+        while matches!(characters.get(index), Some((_, ' ' | '\t'))) {
             index += 1;
         }
         if index == characters.len() {
             break;
         }
+        let start = byte_offset_of(index);
         let mut quoted = false;
         let mut value = String::new();
-        while let Some(&character) = characters.get(index) {
+        let character_at = |index: usize| characters.get(index).map(|(_, character)| *character);
+        while let Some(character) = character_at(index) {
             match character {
                 '\\' => {
                     let mut backslashes = 0;
-                    while characters.get(index) == Some(&'\\') {
+                    while character_at(index) == Some('\\') {
                         index += 1;
                         backslashes += 1;
                     }
-                    if characters.get(index) == Some(&'"') {
+                    if character_at(index) == Some('"') {
                         value.push_str(&"\\".repeat(backslashes / 2));
                         if backslashes % 2 != 0 {
                             value.push('"');
@@ -385,7 +481,7 @@ fn split_arguments(text: &str) -> Vec<String> {
                     }
                 }
                 '"' => {
-                    if quoted && characters.get(index + 1) == Some(&'"') {
+                    if quoted && character_at(index + 1) == Some('"') {
                         value.push('"');
                         index += 1;
                     } else {
@@ -400,7 +496,13 @@ fn split_arguments(text: &str) -> Vec<String> {
                 }
             }
         }
-        tokens.push(value);
+        let byte_range = start..byte_offset_of(index);
+        let written_verbatim = text.get(byte_range.clone()) == Some(value.as_str());
+        tokens.push(ArgumentWord {
+            text: value,
+            byte_range,
+            written_verbatim,
+        });
     }
     tokens
 }
@@ -416,8 +518,11 @@ enum InputSource {
 enum ArgumentOutcome {
     ScriptFile(Vec<ShellOptionSetting>),
     OtherInput,
-    Invalid,
-    Undetermined,
+    Invalid {
+        byte_range_in_command: Range<usize>,
+        problem: InvalidShellArgument,
+    },
+    Undetermined(UndeterminedShellArguments),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -433,25 +538,37 @@ impl OptionSign {
             Self::Plus => ShellOptionState::Disabled,
         }
     }
+
+    fn character(self) -> char {
+        match self {
+            Self::Minus => '-',
+            Self::Plus => '+',
+        }
+    }
 }
 
-fn read_arguments(definition: &InterpreterDefinition, arguments: &[String]) -> ArgumentOutcome {
+fn read_arguments(
+    definition: &InterpreterDefinition,
+    arguments: &[ArgumentWord],
+) -> ArgumentOutcome {
     let mut settings = Vec::new();
     let mut input = InputSource::ScriptFile;
-    let mut short_option_seen = false;
+    let mut first_short_option: Option<&str> = None;
     let mut ends_long_options = false;
     let mut index = 0;
-    while let Some(argument) = arguments.get(index) {
+    while let Some(word) = arguments.get(index) {
         index += 1;
+        let argument = word.text.as_str();
         if ends_long_options && (!argument.starts_with("--") || argument == "--") {
             return ArgumentOutcome::OtherInput;
         }
         if argument.contains(TEMPLATE_EXPRESSION_OPENER) {
-            return ArgumentOutcome::Undetermined;
+            return ArgumentOutcome::Undetermined(UndeterminedShellArguments::TemplateExpression);
         }
         if argument == "--" {
             return positional_outcome(
-                arguments.get(index).map(String::as_str) == Some(SCRIPT_PATH_PLACEHOLDER),
+                arguments.get(index).map(|word| word.text.as_str())
+                    == Some(SCRIPT_PATH_PLACEHOLDER),
                 input,
                 settings,
             );
@@ -463,28 +580,43 @@ fn read_arguments(definition: &InterpreterDefinition, arguments: &[String]) -> A
                 return positional_outcome(argument == SCRIPT_PATH_PLACEHOLDER, input, settings);
             }
         };
-        let is_long = argument.starts_with("--");
-        if is_long
-            && short_option_seen
-            && definition.long_option_order == LongOptionOrder::BeforeShortOptions
+        let long_name = argument.strip_prefix("--");
+        if let (Some(_), Some(first_short_option), LongOptionOrder::BeforeShortOptions) =
+            (long_name, first_short_option, definition.long_option_order)
         {
-            return ArgumentOutcome::Invalid;
+            return ArgumentOutcome::Invalid {
+                byte_range_in_command: word.byte_range.clone(),
+                problem: InvalidShellArgument::LongOptionAfterShortOption {
+                    long_option: argument.to_owned(),
+                    first_short_option: first_short_option.to_owned(),
+                },
+            };
         }
-        if !is_long {
-            short_option_seen = true;
+        if long_name.is_none() && first_short_option.is_none() {
+            first_short_option = Some(argument);
         }
-        let names: Vec<OptionName> = if is_long {
-            vec![OptionName::Long(&argument[2..])]
-        } else {
-            argument[1..].chars().map(OptionName::Short).collect()
+        let names: Vec<(usize, OptionName)> = match long_name {
+            Some(name) => vec![(2, OptionName::Long(name))],
+            None => argument
+                .char_indices()
+                .skip(1)
+                .map(|(byte_index, letter)| (byte_index, OptionName::Short(letter)))
+                .collect(),
         };
-        for name in names {
+        for (byte_index, name) in names {
             let Some(option) = definition
                 .options
                 .iter()
                 .find(|candidate| name.names(candidate))
             else {
-                return unknown_option_outcome(definition);
+                return match definition.unknown_options {
+                    UnknownOptionPolicy::Invalid => {
+                        unknown_option(definition, word, sign, byte_index, name)
+                    }
+                    UnknownOptionPolicy::Undetermined => ArgumentOutcome::Undetermined(
+                        UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
+                    ),
+                };
             };
             match option.behavior {
                 OptionBehavior::NoEffect => {}
@@ -493,22 +625,31 @@ fn read_arguments(definition: &InterpreterDefinition, arguments: &[String]) -> A
                     name,
                     state: sign.state(),
                 }),
-                OptionBehavior::ChosenSetOption(choices)
-                | OptionBehavior::ChosenShoptOption(choices) => {
+                OptionBehavior::ChosenOption(group, choices) => {
                     let Some(value) = arguments.get(index) else {
-                        return ArgumentOutcome::Invalid;
+                        return missing_option_name(word, sign, name, group);
                     };
                     index += 1;
-                    if value.contains(TEMPLATE_EXPRESSION_OPENER) {
-                        return ArgumentOutcome::Undetermined;
+                    if value.text.contains(TEMPLATE_EXPRESSION_OPENER) {
+                        return ArgumentOutcome::Undetermined(
+                            UndeterminedShellArguments::TemplateExpression,
+                        );
                     }
-                    let Some(&chosen) = choices.iter().find(|choice| **choice == value) else {
-                        return unknown_option_outcome(definition);
-                    };
-                    let group = if matches!(option.behavior, OptionBehavior::ChosenShoptOption(_)) {
-                        ShellOptionGroup::Shopt
-                    } else {
-                        ShellOptionGroup::Set
+                    let Some(&chosen) = choices.iter().find(|choice| **choice == value.text) else {
+                        return match definition.unknown_options {
+                            UnknownOptionPolicy::Invalid => ArgumentOutcome::Invalid {
+                                byte_range_in_command: value.byte_range.clone(),
+                                problem: InvalidShellArgument::InvalidOptionValue {
+                                    option: name.written(sign),
+                                    group,
+                                    value: value.text.clone(),
+                                    closest: closest_spelling(&value.text, choices),
+                                },
+                            },
+                            UnknownOptionPolicy::Undetermined => ArgumentOutcome::Undetermined(
+                                UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
+                            ),
+                        };
                     };
                     settings.push(ShellOptionSetting {
                         group,
@@ -518,11 +659,13 @@ fn read_arguments(definition: &InterpreterDefinition, arguments: &[String]) -> A
                 }
                 OptionBehavior::ArgumentWithoutEffect => {
                     let Some(value) = arguments.get(index) else {
-                        return ArgumentOutcome::Invalid;
+                        return missing_file_name(word, sign, name);
                     };
                     index += 1;
-                    if value.contains(TEMPLATE_EXPRESSION_OPENER) {
-                        return ArgumentOutcome::Undetermined;
+                    if value.text.contains(TEMPLATE_EXPRESSION_OPENER) {
+                        return ArgumentOutcome::Undetermined(
+                            UndeterminedShellArguments::TemplateExpression,
+                        );
                     }
                 }
                 OptionBehavior::ReadsCommandText => {
@@ -555,13 +698,111 @@ impl OptionName<'_> {
             Self::Long(name) => option.long == Some(name),
         }
     }
+
+    fn written(self, sign: OptionSign) -> String {
+        match self {
+            Self::Short(letter) => format!("{}{letter}", sign.character()),
+            Self::Long(name) => format!("--{name}"),
+        }
+    }
 }
 
-fn unknown_option_outcome(definition: &InterpreterDefinition) -> ArgumentOutcome {
-    match definition.unknown_options {
-        UnknownOptionPolicy::Invalid => ArgumentOutcome::Invalid,
-        UnknownOptionPolicy::Undetermined => ArgumentOutcome::Undetermined,
+fn unknown_option(
+    definition: &InterpreterDefinition,
+    word: &ArgumentWord,
+    sign: OptionSign,
+    byte_index: usize,
+    name: OptionName<'_>,
+) -> ArgumentOutcome {
+    match name {
+        OptionName::Short(letter) => {
+            let mut known_letters: Vec<char> = definition
+                .options
+                .iter()
+                .filter_map(|option| option.short)
+                .collect();
+            known_letters
+                .sort_by_key(|letter| (letter.to_ascii_lowercase(), letter.is_ascii_uppercase()));
+            ArgumentOutcome::Invalid {
+                byte_range_in_command: word.byte_range_of_character(byte_index, letter),
+                problem: InvalidShellArgument::UnknownShortOption {
+                    written: name.written(sign),
+                    known_letters,
+                },
+            }
+        }
+        OptionName::Long(long) => {
+            let known: Vec<&'static str> = definition
+                .options
+                .iter()
+                .filter_map(|option| option.long)
+                .collect();
+            ArgumentOutcome::Invalid {
+                byte_range_in_command: word.byte_range.clone(),
+                problem: InvalidShellArgument::UnknownLongOption {
+                    written: name.written(sign),
+                    closest: closest_spelling(long, &known),
+                },
+            }
+        }
     }
+}
+
+fn missing_option_name(
+    word: &ArgumentWord,
+    sign: OptionSign,
+    name: OptionName<'_>,
+    group: ShellOptionGroup,
+) -> ArgumentOutcome {
+    ArgumentOutcome::Invalid {
+        byte_range_in_command: word.byte_range.clone(),
+        problem: InvalidShellArgument::MissingOptionNameListsTheOptions {
+            option: name.written(sign),
+            group,
+        },
+    }
+}
+
+fn missing_file_name(
+    word: &ArgumentWord,
+    sign: OptionSign,
+    name: OptionName<'_>,
+) -> ArgumentOutcome {
+    ArgumentOutcome::Invalid {
+        byte_range_in_command: word.byte_range.clone(),
+        problem: InvalidShellArgument::MissingFileName {
+            option: name.written(sign),
+        },
+    }
+}
+
+const MOST_EDITS_TO_A_CLOSE_SPELLING: usize = 2;
+
+fn closest_spelling(written: &str, known: &[&'static str]) -> Option<&'static str> {
+    known
+        .iter()
+        .map(|candidate| (edit_distance(written, candidate), *candidate))
+        .filter(|(distance, _)| *distance <= MOST_EDITS_TO_A_CLOSE_SPELLING)
+        .min()
+        .map(|(_, candidate)| candidate)
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_character) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_character) in right.iter().enumerate() {
+            let substitution = previous.get(column).map_or(usize::MAX, |cost| {
+                cost + usize::from(left_character != *right_character)
+            });
+            let deletion = previous.get(column + 1).map_or(usize::MAX, |cost| cost + 1);
+            let insertion = current.get(column).map_or(usize::MAX, |cost| cost + 1);
+            current.push(substitution.min(deletion).min(insertion));
+        }
+        previous = current;
+    }
+    previous.last().copied().unwrap_or(0)
 }
 
 fn positional_outcome(
@@ -585,7 +826,7 @@ mod tests {
             ShellInvocation::ReadsRunBlockAsScriptFile { startup, .. } => {
                 Some(startup.command_line())
             }
-            ShellInvocation::Unsupported(_) => None,
+            ShellInvocation::StopsBeforeTheScript(_) | ShellInvocation::Unsupported(_) => None,
         }
     }
 
@@ -596,8 +837,26 @@ mod tests {
     fn unsupported(command: &str, platform: ShellArgumentPlatform) -> UnsupportedShellInvocation {
         match analyze_shell_invocation(command, ShellCommandOrigin::Selected, platform) {
             ShellInvocation::Unsupported(reason) => reason,
-            ShellInvocation::ReadsRunBlockAsScriptFile { .. } => {
+            ShellInvocation::ReadsRunBlockAsScriptFile { .. }
+            | ShellInvocation::StopsBeforeTheScript(_) => {
                 panic!("{command} was analyzable")
+            }
+        }
+    }
+
+    fn invalid(command: &str) -> (&str, InvalidShellArgument) {
+        match analyze_shell_invocation(
+            command,
+            ShellCommandOrigin::Selected,
+            ShellArgumentPlatform::Unix,
+        ) {
+            ShellInvocation::StopsBeforeTheScript(InvalidShellArguments {
+                byte_range_in_command,
+                problem,
+                ..
+            }) => (&command[byte_range_in_command], problem),
+            ShellInvocation::ReadsRunBlockAsScriptFile { .. } | ShellInvocation::Unsupported(_) => {
+                panic!("{command} starts the shell")
             }
         }
     }
@@ -630,7 +889,7 @@ mod tests {
             ShellArgumentPlatform::Unix,
         ) {
             ShellInvocation::ReadsRunBlockAsScriptFile { dialect, .. } => Some(dialect),
-            ShellInvocation::Unsupported(_) => None,
+            ShellInvocation::StopsBeforeTheScript(_) | ShellInvocation::Unsupported(_) => None,
         };
         assert_eq!(dialect_of("BASH"), Some(ShellDialect::Bash));
         assert_eq!(dialect_of("/usr/bin/bash {0}"), Some(ShellDialect::Bash));
@@ -722,23 +981,123 @@ mod tests {
 
     #[test]
     fn bash_rejects_what_the_real_bash_rejects() {
-        use UnsupportedShellInvocation::{InvalidArguments, RunBlockIsNotReadAsScriptFile};
-        let unix = ShellArgumentPlatform::Unix;
-        for command in [
-            "bash -euo -pipefail {0}",
-            "bash -o 'pipefail' {0}",
-            "bash -o future-option {0}",
-            "bash -O definitely_not_a_shopt {0}",
-            "bash --help --invalid-after-help {0}",
-            "bash -e --noprofile {0}",
-            "bash --bogus {0}",
-            "bash -z {0}",
-            "bash -e -o",
-            "bash -e -O",
-            "bash --rcfile",
-            "bash +z {0}",
-        ] {
-            assert_eq!(unsupported(command, unix), InvalidArguments, "{command}");
+        let unknown_short = |written: &str| InvalidShellArgument::UnknownShortOption {
+            written: written.to_owned(),
+            known_letters: "abBcCDeEfhHiklmnoOpPrstTuvx".chars().collect(),
+        };
+        let cases = [
+            (
+                "bash -euo -pipefail {0}",
+                "-pipefail",
+                InvalidShellArgument::InvalidOptionValue {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                    value: "-pipefail".to_owned(),
+                    closest: Some("pipefail"),
+                },
+            ),
+            (
+                "bash -o 'pipefail' {0}",
+                "'pipefail'",
+                InvalidShellArgument::InvalidOptionValue {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                    value: "'pipefail'".to_owned(),
+                    closest: Some("pipefail"),
+                },
+            ),
+            (
+                "bash -o future-option {0}",
+                "future-option",
+                InvalidShellArgument::InvalidOptionValue {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                    value: "future-option".to_owned(),
+                    closest: None,
+                },
+            ),
+            (
+                "bash +O definitely_not_a_shopt {0}",
+                "definitely_not_a_shopt",
+                InvalidShellArgument::InvalidOptionValue {
+                    option: "+O".to_owned(),
+                    group: ShellOptionGroup::Shopt,
+                    value: "definitely_not_a_shopt".to_owned(),
+                    closest: None,
+                },
+            ),
+            (
+                "bash -o \"pipefial\" {0}",
+                "\"pipefial\"",
+                InvalidShellArgument::InvalidOptionValue {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                    value: "pipefial".to_owned(),
+                    closest: Some("pipefail"),
+                },
+            ),
+            (
+                "bash --help --invalid-after-help {0}",
+                "--invalid-after-help",
+                InvalidShellArgument::UnknownLongOption {
+                    written: "--invalid-after-help".to_owned(),
+                    closest: None,
+                },
+            ),
+            (
+                "bash --bogus {0}",
+                "--bogus",
+                InvalidShellArgument::UnknownLongOption {
+                    written: "--bogus".to_owned(),
+                    closest: None,
+                },
+            ),
+            (
+                "bash --nrc {0}",
+                "--nrc",
+                InvalidShellArgument::UnknownLongOption {
+                    written: "--nrc".to_owned(),
+                    closest: Some("norc"),
+                },
+            ),
+            (
+                "bash -e --noprofile {0}",
+                "--noprofile",
+                InvalidShellArgument::LongOptionAfterShortOption {
+                    long_option: "--noprofile".to_owned(),
+                    first_short_option: "-e".to_owned(),
+                },
+            ),
+            ("bash -z {0}", "z", unknown_short("-z")),
+            ("bash -eqx {0}", "q", unknown_short("-q")),
+            ("bash +z {0}", "z", unknown_short("+z")),
+            ("bash \"-ez\" {0}", "\"-ez\"", unknown_short("-z")),
+            (
+                "bash -e -o",
+                "-o",
+                InvalidShellArgument::MissingOptionNameListsTheOptions {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                },
+            ),
+            (
+                "bash -e -O",
+                "-O",
+                InvalidShellArgument::MissingOptionNameListsTheOptions {
+                    option: "-O".to_owned(),
+                    group: ShellOptionGroup::Shopt,
+                },
+            ),
+            (
+                "bash --rcfile",
+                "--rcfile",
+                InvalidShellArgument::MissingFileName {
+                    option: "--rcfile".to_owned(),
+                },
+            ),
+        ];
+        for (command, word, problem) in cases {
+            assert_eq!(invalid(command), (word, problem), "{command}");
         }
         for command in [
             "bash --help -z {0}",
@@ -753,8 +1112,8 @@ mod tests {
             "bash -e 'x' {0}",
         ] {
             assert_eq!(
-                unsupported(command, unix),
-                RunBlockIsNotReadAsScriptFile,
+                unsupported(command, ShellArgumentPlatform::Unix),
+                UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
                 "{command}"
             );
         }
@@ -769,30 +1128,42 @@ mod tests {
 
     #[test]
     fn unresolved_expressions_and_unknown_posix_options_leave_the_arguments_undetermined() {
-        use UnsupportedShellInvocation::{InvalidArguments, UndeterminedArguments};
+        use UndeterminedShellArguments::{
+            OptionOutsideTheInterpreterTable, SingleQuoteOutsideUnixArgumentRules,
+            TemplateExpression,
+        };
         let unix = ShellArgumentPlatform::Unix;
-        for command in [
-            "bash ${{ vars.FLAGS }} {0}",
-            "bash -o ${{ vars.OPTION }} {0}",
-            "bash -O ${{ vars.OPTION }} {0}",
-            "bash --rcfile ${{ vars.RC }} {0}",
-            "sh --posix {0}",
-            "sh -z {0}",
-            "sh -o pipefail {0}",
+        for (command, reason) in [
+            ("bash ${{ vars.FLAGS }} {0}", TemplateExpression),
+            ("bash -o ${{ vars.OPTION }} {0}", TemplateExpression),
+            ("bash -O ${{ vars.OPTION }} {0}", TemplateExpression),
+            ("bash --rcfile ${{ vars.RC }} {0}", TemplateExpression),
+            ("sh --posix {0}", OptionOutsideTheInterpreterTable),
+            ("sh -z {0}", OptionOutsideTheInterpreterTable),
+            ("sh -o pipefail {0}", OptionOutsideTheInterpreterTable),
         ] {
             assert_eq!(
                 unsupported(command, unix),
-                UndeterminedArguments,
+                UnsupportedShellInvocation::UndeterminedArguments(reason),
                 "{command}"
             );
         }
-        assert_eq!(unsupported("sh -o", unix), InvalidArguments);
+        assert_eq!(
+            invalid("sh -o"),
+            (
+                "-o",
+                InvalidShellArgument::MissingOptionNameListsTheOptions {
+                    option: "-o".to_owned(),
+                    group: ShellOptionGroup::Set,
+                }
+            )
+        );
         assert_eq!(
             unsupported(
                 "bash -e 'x' {0}",
                 ShellArgumentPlatform::WindowsOrUndetermined
             ),
-            UndeterminedArguments
+            UnsupportedShellInvocation::UndeterminedArguments(SingleQuoteOutsideUnixArgumentRules)
         );
         assert!(matches!(
             analyze_shell_invocation(
@@ -817,7 +1188,11 @@ mod tests {
             ("  ", &[]),
         ];
         for (text, expected) in cases {
-            assert_eq!(split_arguments(text), expected, "{text}");
+            let words: Vec<String> = split_arguments(text)
+                .into_iter()
+                .map(|word| word.text)
+                .collect();
+            assert_eq!(words, expected, "{text}");
         }
     }
 }

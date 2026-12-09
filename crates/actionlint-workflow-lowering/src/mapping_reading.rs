@@ -247,7 +247,51 @@ impl Lowerer {
         let valid_keys = recognised_keys(position);
         let comparison = match position {
             MappingPosition::ActionInput => self.dialect.key_case.value.action_input_metadata,
-            _ => self.dialect.key_case.value.property_names,
+            MappingPosition::WorkflowRoot
+            | MappingPosition::Triggers
+            | MappingPosition::EventConfiguration
+            | MappingPosition::ScheduleEntry
+            | MappingPosition::WorkflowCallTrigger
+            | MappingPosition::WorkflowCallInput
+            | MappingPosition::WorkflowCallSecret
+            | MappingPosition::WorkflowCallOutput
+            | MappingPosition::WorkflowDispatchTrigger
+            | MappingPosition::WorkflowDispatchInput
+            | MappingPosition::RepositoryDispatchTrigger
+            | MappingPosition::Permissions
+            | MappingPosition::Defaults
+            | MappingPosition::RunDefaults
+            | MappingPosition::Concurrency
+            | MappingPosition::StepRunningJob
+            | MappingPosition::ReusableWorkflowCallJob
+            | MappingPosition::Strategy
+            | MappingPosition::Matrix
+            | MappingPosition::RunsOn
+            | MappingPosition::DeploymentEnvironment
+            | MappingPosition::JobContainer
+            | MappingPosition::ServiceContainer
+            | MappingPosition::ContainerCredentials
+            | MappingPosition::Snapshot
+            | MappingPosition::RunScriptStep
+            | MappingPosition::UsesActionStep
+            | MappingPosition::WaitStep
+            | MappingPosition::WaitAllStep
+            | MappingPosition::CancelStep
+            | MappingPosition::ParallelSteps
+            | MappingPosition::UndeterminedStep
+            | MappingPosition::ActionManifestRoot
+            | MappingPosition::ActionOutput
+            | MappingPosition::ContainerActionRuns
+            | MappingPosition::JavaScriptActionRuns
+            | MappingPosition::CompositeActionRuns
+            | MappingPosition::PluginActionRuns
+            | MappingPosition::UndeterminedActionRuns
+            | MappingPosition::Branding
+            | MappingPosition::CompositeRunScriptStep
+            | MappingPosition::CompositeUsesActionStep
+            | MappingPosition::UndeterminedCompositeStep => {
+                self.dialect.key_case.value.property_names
+            }
         };
         let acceptance = match position {
             MappingPosition::ActionManifestRoot
@@ -257,7 +301,43 @@ impl Lowerer {
             | MappingPosition::WorkflowDispatchTrigger
             | MappingPosition::WorkflowDispatchInput
             | MappingPosition::RepositoryDispatchTrigger => GithubAcceptance::Ignored,
-            _ => GithubAcceptance::Rejected,
+            MappingPosition::WorkflowRoot
+            | MappingPosition::Triggers
+            | MappingPosition::WorkflowCallTrigger
+            | MappingPosition::WorkflowCallInput
+            | MappingPosition::WorkflowCallSecret
+            | MappingPosition::WorkflowCallOutput
+            | MappingPosition::Permissions
+            | MappingPosition::Defaults
+            | MappingPosition::RunDefaults
+            | MappingPosition::Concurrency
+            | MappingPosition::StepRunningJob
+            | MappingPosition::ReusableWorkflowCallJob
+            | MappingPosition::Strategy
+            | MappingPosition::Matrix
+            | MappingPosition::RunsOn
+            | MappingPosition::DeploymentEnvironment
+            | MappingPosition::JobContainer
+            | MappingPosition::ServiceContainer
+            | MappingPosition::ContainerCredentials
+            | MappingPosition::Snapshot
+            | MappingPosition::RunScriptStep
+            | MappingPosition::UsesActionStep
+            | MappingPosition::WaitStep
+            | MappingPosition::WaitAllStep
+            | MappingPosition::CancelStep
+            | MappingPosition::ParallelSteps
+            | MappingPosition::UndeterminedStep
+            | MappingPosition::ActionOutput
+            | MappingPosition::ContainerActionRuns
+            | MappingPosition::JavaScriptActionRuns
+            | MappingPosition::CompositeActionRuns
+            | MappingPosition::PluginActionRuns
+            | MappingPosition::UndeterminedActionRuns
+            | MappingPosition::Branding
+            | MappingPosition::CompositeRunScriptStep
+            | MappingPosition::CompositeUsesActionStep
+            | MappingPosition::UndeterminedCompositeStep => GithubAcceptance::Rejected,
         };
         let mut fields = Fields {
             span: classified.span,

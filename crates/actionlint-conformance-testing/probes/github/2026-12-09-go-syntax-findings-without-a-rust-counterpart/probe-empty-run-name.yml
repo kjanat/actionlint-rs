@@ -1,0 +1,11 @@
+name: probe empty run-name
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+run-name: ''
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

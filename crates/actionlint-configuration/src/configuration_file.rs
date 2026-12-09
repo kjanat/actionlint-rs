@@ -364,7 +364,11 @@ impl Decoder {
         match &node.value {
             ConfigurationNodeValue::Mapping(entries) => Some(entries),
             ConfigurationNodeValue::Null => None,
-            _ => {
+            ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Text(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::DateTime(_) => {
                 self.unexpected(node, path, ExpectedValue::Mapping);
                 None
             }
@@ -379,7 +383,11 @@ impl Decoder {
         match &node.value {
             ConfigurationNodeValue::Sequence(items) => Some(items),
             ConfigurationNodeValue::Null => None,
-            _ => {
+            ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Text(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => {
                 self.unexpected(node, path, ExpectedValue::List);
                 None
             }
@@ -399,7 +407,12 @@ impl Decoder {
                 value: text.clone(),
                 span: node.span,
             }),
-            _ => {
+            ConfigurationNodeValue::Null
+            | ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => {
                 self.unexpected(node, path, ExpectedValue::Text);
                 None
             }
@@ -664,7 +677,11 @@ impl Decoder {
                     continue;
                 }
                 ConfigurationNodeValue::Mapping(entries) => entries,
-                _ => {
+                ConfigurationNodeValue::Null
+                | ConfigurationNodeValue::Boolean(_)
+                | ConfigurationNodeValue::Number(_)
+                | ConfigurationNodeValue::Sequence(_)
+                | ConfigurationNodeValue::DateTime(_) => {
                     self.unexpected(item, &path, ExpectedValue::TextOrMapping);
                     continue;
                 }
@@ -859,7 +876,9 @@ impl Decoder {
                 );
                 return;
             }
-            _ => {
+            ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::DateTime(_) => {
                 self.unexpected(&group.value, path, ExpectedValue::Mapping);
                 return;
             }
@@ -895,7 +914,10 @@ impl Decoder {
             ConfigurationNodeValue::Text(_) => {
                 return self.choice(node, path, RULE_LEVEL_NAMES, RuleLevel::parse);
             }
-            _ => {
+            ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => {
                 self.unexpected(node, path, ExpectedValue::RuleLevel);
                 return None;
             }
@@ -1092,7 +1114,13 @@ impl Decoder {
                         });
                     }
                     ConfigurationNodeValue::Null => {}
-                    _ => self.unexpected(&entry.value, &entry_path, ExpectedValue::Boolean),
+                    ConfigurationNodeValue::Number(_)
+                    | ConfigurationNodeValue::Text(_)
+                    | ConfigurationNodeValue::Sequence(_)
+                    | ConfigurationNodeValue::Mapping(_)
+                    | ConfigurationNodeValue::DateTime(_) => {
+                        self.unexpected(&entry.value, &entry_path, ExpectedValue::Boolean)
+                    }
                 },
                 "cache-directory" => {
                     network.cache_directory = self.text(&entry.value, &entry_path);

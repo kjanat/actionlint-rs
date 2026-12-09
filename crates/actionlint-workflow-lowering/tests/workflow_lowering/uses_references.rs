@@ -137,12 +137,7 @@ fn step_uses_forms_match_the_go_uses_reference_table() {
                 image: "ghcr.io/owner/image:tag@sha256:abcd".to_owned(),
             },
         ),
-        (
-            "builtin:checkout",
-            UsesReference::Builtin {
-                name: "checkout".to_owned(),
-            },
-        ),
+        ("builtin:checkout", unknown(UnknownUsesReason::MissingRef)),
         ("owner/repo", unknown(UnknownUsesReason::MissingRef)),
         (
             "owner/repo@",
@@ -233,7 +228,12 @@ fn default_host_forms_match_the_go_repository_uses_table() {
             UsesReference::Repository(reference) if reference.host == ActionHost::DefaultHost => {
                 Some(reference)
             }
-            _ => None,
+            UsesReference::Repository(_)
+            | UsesReference::UnresolvableRepository(_)
+            | UsesReference::Workspace { .. }
+            | UsesReference::SelfRepository { .. }
+            | UsesReference::ContainerImage { .. }
+            | UsesReference::Unknown(_) => None,
         };
         let expected = expected.map(|(owner, name, subpath, git_ref)| RepositoryReference {
             host: ActionHost::DefaultHost,
@@ -450,7 +450,7 @@ fn explicit_host_urls_reject_what_a_reference_cannot_identify() {
             "self:https://forge.example/o/r@v",
             unknown(UnknownUsesReason::UnusableHostUrl),
         ),
-        ("builtin:", unknown(UnknownUsesReason::EmptyBuiltinName)),
+        ("builtin:", unknown(UnknownUsesReason::MissingRef)),
         (
             "o/r@v ",
             unresolvable_default_host(
@@ -527,7 +527,12 @@ fn lowering_reports_invalid_and_expression_uses_values() {
             StepExecution::UsesAction(uses) => {
                 uses.uses.as_ref().map(|uses| uses.reference.clone())
             }
-            other => panic!("{other:?}"),
+            other @ StepExecution::RunScript(_)
+            | other @ StepExecution::WaitForBackgroundSteps(_)
+            | other @ StepExecution::WaitForAllBackgroundSteps(_)
+            | other @ StepExecution::CancelBackgroundStep(_)
+            | other @ StepExecution::Ambiguous(_)
+            | other @ StepExecution::Undetermined => panic!("{other:?}"),
         })
         .collect();
     assert_eq!(
@@ -566,7 +571,12 @@ fn each_uses_occurrence_gets_its_own_index_and_an_alias_keeps_its_own_span() {
         .into_iter()
         .filter_map(|step| match &step.execution {
             StepExecution::UsesAction(uses_step) => uses_step.uses.as_ref(),
-            _ => None,
+            StepExecution::RunScript(_)
+            | StepExecution::WaitForBackgroundSteps(_)
+            | StepExecution::WaitForAllBackgroundSteps(_)
+            | StepExecution::CancelBackgroundStep(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => None,
         })
         .collect();
     let job_uses = workflow

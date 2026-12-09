@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        run: echo
+        background: true
+      - wait: build
+        wait-all: true

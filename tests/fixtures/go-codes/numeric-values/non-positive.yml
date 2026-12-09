@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 0
+      matrix:
+        n: [1, 2]
+    steps:
+      - run: echo

@@ -1,11 +1,10 @@
 use actionlint_template_tree::{
-    MappingKey, RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT, RUNNER_YAML_EVENT_LIMIT, TemplateNodeKind,
-    TemplateProblemKind, UnavailableReason,
+    MappingKey, RUNNER_YAML_EVENT_LIMIT, TemplateNodeKind, TemplateProblemKind, UnavailableReason,
 };
 use actionlint_yaml_syntax::{OmissionReason, ParseLimits};
 use indoc::formatdoc;
 
-use crate::common::{Fixture, value};
+use crate::common::{Fixture, NESTING_DEPTH_LIMIT, value};
 
 fn flow_sequence_of(item_count: usize) -> String {
     format!("[{}]\n", vec!["x"; item_count].join(","))
@@ -111,7 +110,7 @@ fn alias_expansion_depth_is_bounded() {
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
         [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
-            limit: RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT
+            limit: NESTING_DEPTH_LIMIT
         }]
     );
     assert_eq!(fixture.slice(tree.problems[0].span), "*a10");
@@ -121,10 +120,10 @@ fn alias_expansion_depth_is_bounded() {
 #[test]
 fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_first() {
     let nested_sequences = |depth: usize| format!("{}x{}\n", "[".repeat(depth), "]".repeat(depth));
-    let fitting = Fixture::new(&nested_sequences(RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT));
+    let fitting = Fixture::new(&nested_sequences(NESTING_DEPTH_LIMIT));
     assert!(fitting.tree().problems.is_empty());
 
-    let text = nested_sequences(RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT + 1);
+    let text = nested_sequences(NESTING_DEPTH_LIMIT + 1);
     let overflowing = Fixture::new(&text);
     let tree = overflowing.tree();
     assert_eq!(
@@ -133,10 +132,10 @@ fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
         [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
-            limit: RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT
+            limit: NESTING_DEPTH_LIMIT
         }]
     );
-    let innermost_collection_start = RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT;
+    let innermost_collection_start = NESTING_DEPTH_LIMIT;
     assert_eq!(
         overflowing.slice(tree.problems[0].span),
         &text[innermost_collection_start..innermost_collection_start + 3]
@@ -146,13 +145,10 @@ fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_
 #[test]
 fn the_runner_depth_limit_counts_mappings_like_the_matrix_fixture() {
     let mut text = String::new();
-    for level in 0..RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT {
+    for level in 0..NESTING_DEPTH_LIMIT {
         text.push_str(&format!("{}level-{level}:\n", "  ".repeat(level)));
     }
-    text.push_str(&format!(
-        "{}leaf: x\n",
-        "  ".repeat(RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT)
-    ));
+    text.push_str(&format!("{}leaf: x\n", "  ".repeat(NESTING_DEPTH_LIMIT)));
     let fixture = Fixture::new(&text);
     let tree = fixture.tree();
     assert_eq!(
@@ -161,7 +157,7 @@ fn the_runner_depth_limit_counts_mappings_like_the_matrix_fixture() {
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
         [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
-            limit: RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT
+            limit: NESTING_DEPTH_LIMIT
         }]
     );
     assert_eq!(fixture.slice(tree.problems[0].span), "leaf: x");

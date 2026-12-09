@@ -37,7 +37,6 @@ pub enum UsesReference {
     Workspace { path: String },
     SelfRepository { path: String },
     ContainerImage { image: String },
-    Builtin { name: String },
     Unknown(UnknownUsesReason),
 }
 
@@ -86,7 +85,6 @@ pub enum UnknownUsesReason {
     Empty,
     ContainsExpression,
     SelfRepositoryPathWithRef,
-    EmptyBuiltinName,
     MissingRef,
     RepeatedAtSign,
     MissingOwner,

@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+        env:
+          FILE: artifact.txt
+      - name: Show ${{ env.FILE }}
+        run: echo hi

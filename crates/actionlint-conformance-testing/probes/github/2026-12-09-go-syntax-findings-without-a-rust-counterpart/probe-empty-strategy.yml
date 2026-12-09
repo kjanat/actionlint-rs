@@ -1,0 +1,11 @@
+name: probe empty strategy
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    strategy: {}
+    steps:
+      - run: echo reached

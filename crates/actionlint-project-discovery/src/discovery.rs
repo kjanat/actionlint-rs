@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -6,14 +7,15 @@ use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
 };
 use actionlint_host_interfaces::{
-    FileSystem, FileSystemEntryKind, FileSystemError, GitError, GitFileMode, GitRecordedMode,
-    GitRepository, GitWorkingTreeListing,
+    DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
+    GitFileMode, GitRecordedMode, GitRepository, GitWorkingTreeListing,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilderError, RepositoryFileMode,
+    DocumentKind, DocumentRole, ProjectBuilderError, RepositoryFileMode, RepositoryFileModes,
+    UnavailableRepositoryFileModes,
 };
 
-use crate::discovered_project::DiscoveredProject;
+use crate::discovered_project::{DiscoveredProject, SkippedRepositoryEntry};
 use crate::document_classification::{
     classify_discovered_file, classify_named_file, location_name,
 };
@@ -90,20 +92,48 @@ fn discover_directory_until_cancelled(
         .entry_kind(directory)
         .map_err(DiscoveryError::FileSystem)?
     {
-        Some(FileSystemEntryKind::Directory) => {}
-        Some(FileSystemEntryKind::File | FileSystemEntryKind::Other) => {
+        Some(EntryKindAfterFollowingLinks::Directory) => {}
+        Some(EntryKindAfterFollowingLinks::File | EntryKindAfterFollowingLinks::Other) => {
             return Err(DiscoveryError::ExpectedDirectory(directory.to_path_buf()));
         }
         None => return Err(DiscoveryError::PathNotFound(directory.to_path_buf())),
     }
     let mut project = DiscoveredProject::new(directory);
-    let repository_paths = match git.list_files(directory).map_err(DiscoveryError::Git)? {
+    let listing = git.list_files(directory).map_err(DiscoveryError::Git)?;
+    record_file_modes(&mut project, &listing);
+    let (repository_paths, symbolic_links) = match listing {
         GitWorkingTreeListing::Listed(files) => {
-            record_file_modes(&mut project, &files);
-            files.into_iter().map(|file| file.path).collect()
+            let symbolic_links: BTreeSet<String> = files
+                .iter()
+                .filter(|file| {
+                    file.recorded_mode == GitRecordedMode::Tracked(GitFileMode::SymbolicLink)
+                })
+                .map(|file| file.path.clone())
+                .collect();
+            let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
+            (paths, symbolic_links)
         }
         GitWorkingTreeListing::NotInsideWorkingTree | GitWorkingTreeListing::GitUnavailable => {
-            walk_directory(file_system, directory)?
+            let walked = walk_directory(file_system, directory)?;
+            for path in walked.neither_file_nor_directory {
+                if selects_repository_path(&path) && may_hold_a_document(&path) {
+                    project.record_skipped_entry(SkippedRepositoryEntry::NeitherFileNorDirectory {
+                        repository_path: path,
+                    });
+                }
+            }
+            for link in &walked.symbolic_links {
+                project
+                    .builder_mut()
+                    .add_repository_file(link.clone(), RepositoryFileMode::SymbolicLink);
+            }
+            let mut paths: Vec<String> = walked
+                .files
+                .into_iter()
+                .chain(walked.symbolic_links.iter().cloned())
+                .collect();
+            paths.sort();
+            (paths, walked.symbolic_links)
         }
     };
     let candidates = repository_paths.into_iter().filter_map(|repository_path| {
@@ -121,9 +151,42 @@ fn discover_directory_until_cancelled(
     });
     for candidate in candidates {
         stop_when_cancelled(cancellation)?;
-        add_candidate(file_system, &mut project, candidate, SkipWhenMissing::Yes)?;
+        if symbolic_links.contains(&candidate.repository_path) {
+            add_symbolic_link_candidate(file_system, &mut project, candidate)?;
+        } else {
+            add_candidate(file_system, &mut project, candidate, SkipWhenMissing::Yes)?;
+        }
     }
     Ok(project)
+}
+
+fn add_symbolic_link_candidate(
+    file_system: &dyn FileSystem,
+    project: &mut DiscoveredProject,
+    candidate: CandidateFile,
+) -> Result<(), DiscoveryError> {
+    match file_system.read_text_file(&candidate.location) {
+        Ok(text) => project
+            .add_document(
+                &candidate.repository_path,
+                candidate.name,
+                text,
+                candidate.kind,
+                candidate.role,
+            )
+            .map(|_| ())
+            .map_err(|error| DiscoveryError::Project {
+                path: candidate.location,
+                error,
+            }),
+        Err(error) => {
+            project.record_skipped_entry(SkippedRepositoryEntry::UnreadableSymbolicLink {
+                repository_path: candidate.repository_path,
+                error,
+            });
+            Ok(())
+        }
+    }
 }
 
 fn stop_when_cancelled(cancellation: &AnalysisCancellation) -> Result<(), DiscoveryError> {
@@ -166,11 +229,10 @@ pub fn discover_requested_paths(
     stop_when_cancelled(cancellation)?;
     let mut project = if requested.directories.is_empty() {
         let mut project = DiscoveredProject::new(root);
-        if let GitWorkingTreeListing::Listed(listed) =
-            git.list_files(root).map_err(DiscoveryError::Git)?
-        {
-            record_file_modes(&mut project, &listed);
-        }
+        record_file_modes(
+            &mut project,
+            &git.list_files(root).map_err(DiscoveryError::Git)?,
+        );
         project
     } else {
         discover_directory_until_cancelled(
@@ -208,8 +270,8 @@ fn add_named_file(
         .entry_kind(location)
         .map_err(DiscoveryError::FileSystem)?
     {
-        Some(FileSystemEntryKind::File) => {}
-        Some(FileSystemEntryKind::Directory | FileSystemEntryKind::Other) => {
+        Some(EntryKindAfterFollowingLinks::File) => {}
+        Some(EntryKindAfterFollowingLinks::Directory | EntryKindAfterFollowingLinks::Other) => {
             return Err(DiscoveryError::ExpectedFile(location.to_path_buf()));
         }
         None => return Err(DiscoveryError::PathNotFound(location.to_path_buf())),
@@ -262,10 +324,29 @@ fn add_candidate(
     Ok(())
 }
 
-fn record_file_modes(
-    project: &mut DiscoveredProject,
-    files: &[actionlint_host_interfaces::GitListedFile],
-) {
+fn record_file_modes(project: &mut DiscoveredProject, listing: &GitWorkingTreeListing) {
+    let files = match listing {
+        GitWorkingTreeListing::Listed(files) => files,
+        GitWorkingTreeListing::NotInsideWorkingTree => {
+            project
+                .builder_mut()
+                .record_repository_file_modes(RepositoryFileModes::Unavailable(
+                    UnavailableRepositoryFileModes::OutsideGitWorkingTree,
+                ));
+            return;
+        }
+        GitWorkingTreeListing::GitUnavailable => {
+            project
+                .builder_mut()
+                .record_repository_file_modes(RepositoryFileModes::Unavailable(
+                    UnavailableRepositoryFileModes::GitUnavailable,
+                ));
+            return;
+        }
+    };
+    project
+        .builder_mut()
+        .record_repository_file_modes(RepositoryFileModes::RecordedByGit);
     for file in files {
         if let GitRecordedMode::Tracked(mode) = file.recorded_mode {
             let mode = match mode {
@@ -283,11 +364,25 @@ fn record_file_modes(
 
 const GIT_DIRECTORY_NAME: &str = ".git";
 
+struct WalkedDirectory {
+    files: Vec<String>,
+    symbolic_links: BTreeSet<String>,
+    neither_file_nor_directory: Vec<String>,
+}
+
+fn may_hold_a_document(repository_path: &str) -> bool {
+    classify_discovered_file(repository_path).is_some()
+        || repository_path == ".github"
+        || repository_path == ".github/workflows"
+}
+
 fn walk_directory(
     file_system: &dyn FileSystem,
     root: &Path,
-) -> Result<Vec<String>, DiscoveryError> {
+) -> Result<WalkedDirectory, DiscoveryError> {
     let mut files = Vec::new();
+    let mut symbolic_links = BTreeSet::new();
+    let mut neither_file_nor_directory = Vec::new();
     let mut pending = vec![String::new()];
     while let Some(relative_directory) = pending.pop() {
         let location = root.join(&relative_directory);
@@ -301,14 +396,23 @@ fn walk_directory(
                 format!("{relative_directory}/{}", entry.name)
             };
             match entry.kind {
-                FileSystemEntryKind::File => files.push(relative),
-                FileSystemEntryKind::Directory if entry.name != GIT_DIRECTORY_NAME => {
+                DirectoryEntryKind::File => files.push(relative),
+                DirectoryEntryKind::Directory if entry.name != GIT_DIRECTORY_NAME => {
                     pending.push(relative);
                 }
-                FileSystemEntryKind::Directory | FileSystemEntryKind::Other => {}
+                DirectoryEntryKind::Directory => {}
+                DirectoryEntryKind::SymbolicLink => {
+                    symbolic_links.insert(relative);
+                }
+                DirectoryEntryKind::Other => neither_file_nor_directory.push(relative),
             }
         }
     }
     files.sort();
-    Ok(files)
+    neither_file_nor_directory.sort();
+    Ok(WalkedDirectory {
+        files,
+        symbolic_links,
+        neither_file_nor_directory,
+    })
 }

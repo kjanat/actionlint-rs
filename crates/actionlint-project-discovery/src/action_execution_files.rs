@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use actionlint_host_interfaces::{FileSystem, GitIgnoreFileMatches, GitRepository};
 use actionlint_project_model::{
-    DocumentKind, RepositoryPathPresence, action_execution_files,
-    repository_path_in_action_directory,
+    DocumentKind, RepositoryFileScope, RepositoryPathPresence, UnknownRepositoryPathPresence,
+    action_execution_files, repository_path_in_action_directory,
 };
 
 use crate::discovered_project::DiscoveredProject;
@@ -27,15 +27,27 @@ pub fn inspect_action_execution_files(
         })
         .flatten()
         .collect();
+    let scope = project.builder().repository_file_scope();
     let mut absent = Vec::new();
     for path in referenced {
-        let presence = match file_system.entry_kind(&project.file_location(&path)) {
-            Ok(Some(_)) => RepositoryPathPresence::Present,
-            Ok(None) => {
+        let presence = match (file_system.entry_kind(&project.file_location(&path)), scope) {
+            (
+                Ok(Some(_)),
+                RepositoryFileScope::WholeRepository | RepositoryFileScope::SuppliedFilesOnly,
+            ) => RepositoryPathPresence::Present,
+            (Ok(None), RepositoryFileScope::WholeRepository) => {
                 absent.push(path.clone());
                 RepositoryPathPresence::Absent
             }
-            Err(_) => RepositoryPathPresence::Unknown,
+            (Ok(None), RepositoryFileScope::SuppliedFilesOnly) => {
+                RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::OutsideSuppliedFiles)
+            }
+            (
+                Err(error),
+                RepositoryFileScope::WholeRepository | RepositoryFileScope::SuppliedFilesOnly,
+            ) => RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
+                detail: error.to_string(),
+            }),
         };
         project
             .builder_mut()
@@ -55,11 +67,17 @@ pub fn inspect_action_execution_files(
             }
         }
         Ok(GitIgnoreFileMatches::NotInsideWorkingTree | GitIgnoreFileMatches::GitUnavailable) => {}
-        Err(_) => {
+        Err(error) => {
+            let detail = error.to_string();
             for path in absent {
-                project
-                    .builder_mut()
-                    .record_repository_path_presence(path, RepositoryPathPresence::Unknown);
+                project.builder_mut().record_repository_path_presence(
+                    path,
+                    RepositoryPathPresence::Unknown(
+                        UnknownRepositoryPathPresence::GitIgnoreCheckFailed {
+                            detail: detail.clone(),
+                        },
+                    ),
+                );
             }
         }
     }

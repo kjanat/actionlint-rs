@@ -233,16 +233,28 @@ fn input_reference(expression: &Expression) -> Option<&str> {
         ExpressionKind::PropertyDereference { receiver, property } => {
             (receiver, property.spelling.as_str())
         }
-        ExpressionKind::IndexAccess { operand, index } => match &index.kind {
-            ExpressionKind::StringLiteral(name) => (operand, name.as_str()),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    match &receiver.kind {
-        ExpressionKind::ContextAccess(context) if context.case_insensitive_name() == "inputs" => {
-            Some(name)
+        ExpressionKind::IndexAccess { operand, index } => {
+            let ExpressionKind::StringLiteral(name) = &index.kind else {
+                return None;
+            };
+            (operand, name.as_str())
         }
-        _ => None,
-    }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => return None,
+    };
+    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
+        return None;
+    };
+    (context.case_insensitive_name() == "inputs").then_some(name)
 }

@@ -136,10 +136,11 @@ findings-repository/.github/workflows/ci.yml:14:16: error: shell "fish" is not a
    = help: use one of "bash", "pwsh", "python", "sh" or a command with {0} for the script path
 
 note: the analysis is incomplete: "actions/checkout@v4" is not in the cache and the check runs offline, so its contract is unknown
+note: the analysis is incomplete: rule shellcheck checks only bash and sh, and skips the run scripts under shell "fish" in findings-repository/.github/workflows/ci.yml
 "#;
 
 const FINDINGS_JSON_REPORT: &str = concat!(
-    r#"{"column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"],"diagnostics":["#,
+    r#"{"column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown","rule shellcheck checks only bash and sh, and skips the run scripts under shell \"fish\" in findings-repository/.github/workflows/ci.yml"],"diagnostics":["#,
     r#"{"rule":"cron-schedule","code":"schedule-more-frequent-than-five-minutes","severity":"warning","message":"cron expression \"* * * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":36,"end":47},"start":{"line":4,"column":13},"end":{"line":4,"column":24}},"reported_through":[],"fixes":[]},"#,
     r#"{"rule":"unknown-input","code":"input-not-declared-by-action","severity":"warning","message":"input \"versoin\" is not declared by action \"./actions/setup\"","help":"it accepts \"version\"","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":189,"end":196},"start":{"line":12,"column":11},"end":{"line":12,"column":18}},"reported_through":[],"fixes":[]},"#,
     r#"{"rule":"shell-name","code":"unknown-shell-name","severity":"error","message":"shell \"fish\" is not a built-in shell on macOS or Linux","help":"use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":240,"end":244},"start":{"line":14,"column":16},"end":{"line":14,"column":20}},"reported_through":[],"fixes":[]}],"#,
@@ -340,7 +341,7 @@ const EXIT_NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"exit"}"#;
 
 fn initialize_response() -> String {
     format!(
-        r#"{{"jsonrpc":"2.0","id":1,"result":{{"capabilities":{{"codeActionProvider":{{"codeActionKinds":["quickfix","quickfix.needs-review"]}},"hoverProvider":true,"positionEncoding":"utf-16","textDocumentSync":{{"change":2,"openClose":true}}}},"serverInfo":{{"name":"actionlint","version":"{}"}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":1,"result":{{"capabilities":{{"codeActionProvider":{{"codeActionKinds":["quickfix","quickfix.needs-review"]}},"hoverProvider":true,"positionEncoding":"utf-16","renameProvider":{{"prepareProvider":true}},"textDocumentSync":{{"change":2,"openClose":true}}}},"serverInfo":{{"name":"actionlint","version":"{}"}}}}}}"#,
         env!("CARGO_PKG_VERSION")
     )
 }

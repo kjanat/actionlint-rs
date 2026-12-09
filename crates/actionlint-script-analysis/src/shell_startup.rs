@@ -202,7 +202,7 @@ impl ShellStartup {
     }
 }
 
-fn is_shell_variable_name(name: &str) -> bool {
+pub fn is_shell_variable_name(name: &str) -> bool {
     let mut characters = name.chars();
     characters
         .next()

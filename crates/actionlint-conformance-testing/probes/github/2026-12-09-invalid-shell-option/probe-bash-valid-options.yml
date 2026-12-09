@@ -1,0 +1,11 @@
+name: probe bash valid options
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached
+        shell: bash -euo pipefail {0}

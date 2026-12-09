@@ -1,0 +1,6 @@
+name: Setup
+description: Set up
+runs:
+  using: node24
+  pre: pre.js
+  main: main.js

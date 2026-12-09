@@ -1,0 +1,4 @@
+name: Example
+description: Example action
+runs:
+  main: index.js

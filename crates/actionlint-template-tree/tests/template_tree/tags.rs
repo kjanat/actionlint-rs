@@ -14,7 +14,10 @@ fn read(
     let tree = fixture.tree();
     let kind = match scalar(value(&tree.root, "field")) {
         TemplateScalar::Literal(literal) => Some(literal.core_schema_kind),
-        _ => None,
+        TemplateScalar::SingleExpression(_)
+        | TemplateScalar::ExpressionStringLiteral(_)
+        | TemplateScalar::InsertDirective(_)
+        | TemplateScalar::Interpolated(_) => None,
     };
     let problems = tree
         .problems

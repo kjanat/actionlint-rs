@@ -9,11 +9,12 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
-    Clock, CommitId, CommittedFileLocation, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
-    RemoteCommit, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
+    CachedRevisionResolution, Clock, CommitId, CommittedFileLocation, InMemoryFileSystem,
+    InMemoryRemoteRepositoryFiles, RemoteCommit, RemoteFileContent, RemoteFileLocation,
+    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
 };
 use actionlint_project_discovery::discover_directory_selecting;
+use actionlint_project_model::CachedAnswerAfterRefetchFailure;
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness,
     NetworkAccess, RemoteFileCachePolicy, default_cache_directory, resolve_references,
@@ -316,7 +317,13 @@ fn a_failed_resolution_falls_back_to_the_stale_entry() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(pinned(&failing, &file), at_commit);
+    assert_eq!(
+        failing.resolve_revision(&file.revision),
+        Ok(RevisionResolution::ServedFromCacheAfterRefetchFailed {
+            cached: CachedRevisionResolution::Commit(at_commit.commit.commit.clone()),
+            refetch_failure: unreachable.clone(),
+        })
+    );
     assert_eq!(failing.fetch_file(&at_commit), found("stale"));
     assert_eq!(
         failing.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),
@@ -325,6 +332,110 @@ fn a_failed_resolution_falls_back_to_the_stale_entry() {
     assert_eq!(
         failing.fetch_file(&at(&file, &commit(COMMIT))),
         Err(unreachable)
+    );
+}
+
+#[test]
+fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure() {
+    let directory = CacheDirectory::new("missing-file-fallback");
+    let clock = TestClock::new();
+    let at_commit = at(
+        &location("octo", "act", COMMIT, "action.yml"),
+        &commit(COMMIT),
+    );
+    let first = cache(
+        InMemoryRemoteRepositoryFiles::new(),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    assert_eq!(
+        first.fetch_file(&at_commit),
+        Ok(RemoteFileContent::NotFound)
+    );
+    clock.advance(DAY * 2);
+    let unreachable = RemoteRetrievalFailure::Transport {
+        detail: "unreachable".to_owned(),
+    };
+    let failing = cache(
+        FailingRemote(unreachable.clone()),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    assert_eq!(
+        failing.fetch_file(&at_commit),
+        Ok(
+            RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
+                refetch_failure: unreachable
+            }
+        )
+    );
+}
+
+#[test]
+fn a_reference_read_from_the_cache_after_a_failed_refetch_is_resolved_and_recorded() {
+    let directory = CacheDirectory::new("resolution-fallback");
+    let clock = TestClock::new();
+    let file = location("octo", "act", "v1", "action.yml");
+    let first = cache(
+        InMemoryRemoteRepositoryFiles::new().with_file(
+            &file,
+            indoc! {r#"
+                name: Act
+                description: Act
+                runs:
+                  using: node24
+                  main: index.js
+            "#},
+        ),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let at_commit = pinned(&first, &file);
+    assert!(matches!(
+        first.fetch_file(&at_commit),
+        Ok(RemoteFileContent::Found(_))
+    ));
+    clock.advance(DAY * 2);
+    let failing = cache(
+        FailingRemote(RemoteRetrievalFailure::UnexpectedStatus { status: 503 }),
+        &clock,
+        &directory,
+        NetworkAccess::Online,
+    );
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act@v1
+        "#},
+    );
+    let discovered =
+        discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
+            .unwrap();
+    let project = resolve_references(discovered, &file_system, &failing).unwrap();
+    assert_eq!(project.unavailable_references(), []);
+    assert!(
+        project
+            .documents()
+            .iter()
+            .any(|document| document.source().name() == "github.com/octo/act/action.yml@v1")
+    );
+    assert_eq!(
+        project
+            .cached_answers_after_refetch_failure()
+            .cloned()
+            .collect::<Vec<_>>(),
+        [CachedAnswerAfterRefetchFailure {
+            remote: "octo/act@v1".to_owned(),
+            refetch_failure: "the server answered with status 503".to_owned(),
+        }]
     );
 }
 

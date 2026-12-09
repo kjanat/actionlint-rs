@@ -28,7 +28,24 @@ impl Parser<'_> {
                 TokenKind::DocumentEnd => {
                     self.take();
                 }
-                _ => {
+                TokenKind::StreamStart
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::BlockEnd
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Key { .. }
+                | TokenKind::Value
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_) => {
                     let first = documents.is_empty();
                     documents.push(self.parse_document(first));
                 }
@@ -45,7 +62,25 @@ impl Parser<'_> {
             let token = self.take();
             let kind = match token.kind {
                 TokenKind::Directive(kind) => kind,
-                kind => {
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::BlockEnd
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Key { .. }
+                | TokenKind::Value
+                | TokenKind::Alias(_)
+                | TokenKind::Anchor(_)
+                | TokenKind::Tag(_)
+                | TokenKind::Scalar(_)) => {
                     self.put_back(
                         Token {
                             kind,

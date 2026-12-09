@@ -2,7 +2,9 @@ use std::ops::Range;
 
 use actionlint_expression_syntax::scan_template_expressions;
 
-use crate::script_diagnostics::{ScriptDiagnostics, ScriptFinding, ShellScript};
+use crate::script_diagnostics::{
+    ScriptDiagnosisCompleteness, ScriptDiagnostics, ScriptFinding, ShellScript,
+};
 use crate::shellcheck::ShellCheck;
 use crate::template_values::template_string_alternatives;
 
@@ -24,6 +26,12 @@ pub enum ReportedWhen {
 pub struct TemplatedFinding {
     pub finding: ScriptFinding,
     pub reported_when: ReportedWhen,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplatedDiagnosis {
+    pub findings: Vec<TemplatedFinding>,
+    pub completeness: ScriptDiagnosisCompleteness,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +74,7 @@ impl ShellCheck {
     ///
     /// [variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/mask/variants.go#L21
     /// [merge-variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/scriptanalysis/backends/variants.go#L21
-    pub fn diagnose_with_templates(&self, script: &ShellScript<'_>) -> Vec<TemplatedFinding> {
+    pub fn diagnose_with_templates(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis {
         let templates = templates_of(script.text);
         let variant_count = templates
             .iter()
@@ -80,13 +88,15 @@ impl ShellCheck {
             .map(|index| variant_of(script.text, &templates, index))
             .collect();
         let mut merged: Vec<(ScriptFinding, Vec<usize>)> = Vec::new();
+        let mut completeness = ScriptDiagnosisCompleteness::Complete;
         for (index, variant) in variants.iter().enumerate() {
-            let findings = self.diagnose(&ShellScript {
+            let diagnosis = self.diagnose(&ShellScript {
                 text: &variant.text,
                 dialect: script.dialect,
                 startup: script.startup,
             });
-            for mut finding in findings {
+            completeness = completeness.combined_with(diagnosis.completeness);
+            for mut finding in diagnosis.findings {
                 finding.byte_range =
                     original_range(&finding.byte_range, &variant.substitutions, &templates);
                 match merged.iter_mut().find(|(known, _)| *known == finding) {
@@ -99,7 +109,7 @@ impl ShellCheck {
                 }
             }
         }
-        merged
+        let findings = merged
             .into_iter()
             .map(|(finding, reporting)| {
                 let reported_when = if reporting.len() == variants.len() {
@@ -120,7 +130,11 @@ impl ShellCheck {
                     reported_when,
                 }
             })
-            .collect()
+            .collect();
+        TemplatedDiagnosis {
+            findings,
+            completeness,
+        }
     }
 }
 
@@ -294,14 +308,16 @@ mod tests {
     use indoc::{formatdoc, indoc};
 
     fn diagnose(text: &str) -> Vec<TemplatedFinding> {
-        ShellCheck::default().diagnose_with_templates(&ShellScript {
-            text,
-            dialect: ShellDialect::Bash,
-            startup: &ShellStartup::default(),
-        })
+        ShellCheck::default()
+            .diagnose_with_templates(&ShellScript {
+                text,
+                dialect: ShellDialect::Bash,
+                startup: &ShellStartup::default(),
+            })
+            .findings
     }
 
-    fn summary(findings: &[TemplatedFinding]) -> Vec<(u32, Range<usize>, ReportedWhen)> {
+    fn summary(findings: &[TemplatedFinding]) -> Vec<(i64, Range<usize>, ReportedWhen)> {
         findings
             .iter()
             .map(|finding| {

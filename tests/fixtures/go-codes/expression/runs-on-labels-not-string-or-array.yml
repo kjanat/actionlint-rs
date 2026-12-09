@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on:
+      labels: ${{ github.event }}
+    steps:
+      - run: echo hi

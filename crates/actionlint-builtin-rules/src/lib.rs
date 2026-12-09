@@ -55,6 +55,7 @@ mod permissions;
 mod pinned_sources;
 mod required_input;
 mod reusable_workflow_path;
+mod run_script_source_span;
 mod runner_label;
 mod runner_label_patterns;
 mod script_injection;
@@ -66,6 +67,7 @@ mod shellcheck_scripts;
 mod step_id;
 mod step_name_truncated_in_job_log;
 mod swapped_starts_with_ends_with_arguments;
+mod symbolic_link_workflow;
 mod syntax_check;
 #[cfg(test)]
 mod syntax_check_tests;
@@ -74,6 +76,7 @@ mod uncancellable_condition;
 mod unknown_input;
 mod unpinned_reference;
 mod unsound_ternary;
+mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
@@ -141,6 +144,7 @@ pub use crate::empty_run::{EMPTY_RUN_SCRIPT, EmptyRun};
 pub use crate::empty_triggers::{EmptyTriggers, WORKFLOW_WITHOUT_TRIGGERS};
 pub use crate::environment_variable_names::{
     EnvironmentVariableNames, INVALID_ENVIRONMENT_VARIABLE_NAME,
+    invalid_environment_variable_name_wording,
 };
 pub use crate::events::{
     ACTIVITY_TYPE_NOT_OF_EVENT, EMPTY_WORKFLOWS_FILTER, Events, FILTER_NOT_OF_EVENT,
@@ -168,7 +172,9 @@ pub use crate::github_probe_runs::GITHUB_PROBE_MEASUREMENTS;
 pub use crate::glob::{
     FILTER_PATTERN_THAT_MATCHES_NOTHING, Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN,
 };
-pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};
+pub use crate::if_condition::{
+    CONSTANT_FALSE_CONDITION, CONSTANT_TRUE_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION,
+};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
     JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
@@ -203,8 +209,8 @@ pub use crate::parallel_steps::{
 pub use crate::permissions::{INVALID_PERMISSION_LEVEL, Permissions, UNKNOWN_PERMISSION_SCOPE};
 pub use crate::required_input::{REQUIRED_INPUT_NOT_SUPPLIED, RequiredInput};
 pub use crate::reusable_workflow_path::{
-    REUSABLE_WORKFLOW_NOT_A_YAML_FILE, REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
-    ReusableWorkflowPath,
+    JOB_USES_NAMES_NO_WORKFLOW, REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
+    REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY, ReusableWorkflowPath,
 };
 pub use crate::runner_label::{
     CONFLICTING_RUNNER_LABELS, EMPTY_RUNNER_LABEL_LIST, INVALID_RUNNER_GROUP_NAME,
@@ -217,13 +223,14 @@ pub use crate::script_injection::{SECRET_INTERPOLATION, ScriptInjection, UNTRUST
 pub use crate::script_interpolation::{
     SCALAR_OUTSIDE_DATA_ARGUMENT, ScriptInterpolation, VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
 };
+pub use crate::script_shell::{ScriptShell, UncheckedScriptShell, posix_shell_invocation};
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
 #[cfg(feature = "shellcheck")]
 pub use crate::shellcheck_scripts::{
-    SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE, SHELLCHECK_WARNING,
-    ShellCheckScripts,
+    RunScriptDiagnostics, SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE,
+    SHELLCHECK_WARNING, ShellCheckScripts,
 };
 pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
 pub use crate::step_name_truncated_in_job_log::{
@@ -232,6 +239,7 @@ pub use crate::step_name_truncated_in_job_log::{
 pub use crate::swapped_starts_with_ends_with_arguments::{
     LITERAL_SEARCHED_FOR_COMPUTED_AFFIX, SwappedStartsWithEndsWithArguments,
 };
+pub use crate::symbolic_link_workflow::{SymbolicLinkWorkflow, WORKFLOW_FILE_IS_SYMBOLIC_LINK};
 pub use crate::syntax_check::SyntaxCheck;
 pub use crate::uncancellable_condition::{JOB_RUNS_AFTER_CANCELLATION, UncancellableCondition};
 pub use crate::unknown_input::{INPUT_NOT_DECLARED_BY_ACTION, UnknownInput};
@@ -240,6 +248,9 @@ pub use crate::unpinned_reference::{
     REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT, UnpinnedReference,
 };
 pub use crate::unsound_ternary::{FALSY_MIDDLE_OPERAND, UnsoundTernary};
+pub use crate::uses_reference::{
+    UNRESOLVABLE_REPOSITORY_REFERENCE, UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE, UsesReferenceCheck,
+};
 pub use crate::vendor_lock_in::{REPOSITORY_URL_IN_USES, VendorLockIn};
 pub use crate::workflow_call::{
     CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS, INPUT_NOT_DECLARED_BY_WORKFLOW,
@@ -330,6 +341,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MisspelledActionMetadataKey)?
         .with_rule(ParallelSteps)?
         .with_rule(VendorLockIn)?
+        .with_rule(UsesReferenceCheck)?
         .with_rule(ContainerActionRunner)?
         .with_rule(LocalActionPreHook)?
         .with_rule(MissingLocalAction)?
@@ -338,6 +350,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(ScriptInterpolation)?
         .with_rule(MissingPermissions)?
         .with_rule(DuplicateWorkflowName)?
+        .with_rule(SymbolicLinkWorkflow)?
         .with_rule(JobTimeout)?
         .with_rule(StepNameTruncatedInJobLog)?
         .with_rule(CacheCallUnrestricted)?
@@ -353,7 +366,7 @@ pub const SHELLCHECK_RULE_ID: &str = "shellcheck";
 
 #[cfg(feature = "shellcheck")]
 fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
-    rules.with_rule(ShellCheckScripts)
+    rules.with_rule(ShellCheckScripts::new())
 }
 
 #[cfg(not(feature = "shellcheck"))]

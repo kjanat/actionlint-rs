@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 
@@ -6,7 +6,7 @@ use actionlint_diagnostic::Completeness;
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
-    DocumentKind, LoweringProblem, lower_action_manifest, lower_workflow,
+    DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
 use actionlint_workflow_model::Document;
 use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
@@ -15,8 +15,11 @@ use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
-use crate::repository_files::{RepositoryFileMode, RepositoryFileScope, RepositoryPathPresence};
-use crate::unavailable_references::UnavailableReference;
+use crate::repository_files::{
+    RepositoryFileMode, RepositoryFileModes, RepositoryFileScope, RepositoryPathPresence,
+    UnknownRepositoryPathPresence,
+};
+use crate::unavailable_references::{CachedAnswerAfterRefetchFailure, UnavailableReference};
 use crate::uses_sites::{InvocationKind, UsesResolution, UsesSite, UsesSiteId, uses_sites_of};
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -26,8 +29,10 @@ pub struct Project {
     actions: Vec<Action>,
     uses_resolutions: BTreeMap<UsesSiteId, UsesResolution>,
     unavailable_references: Vec<UnavailableReference>,
+    cached_answers_after_refetch_failure: BTreeSet<CachedAnswerAfterRefetchFailure>,
     repository_files: BTreeMap<String, RepositoryFileMode>,
     repository_file_scope: RepositoryFileScope,
+    repository_file_modes: RepositoryFileModes,
     repository_path_presences: BTreeMap<String, RepositoryPathPresence>,
     document_repository_paths: BTreeMap<DocumentId, String>,
     local_action_sources: BTreeMap<String, String>,
@@ -79,6 +84,12 @@ impl Project {
         &self.unavailable_references
     }
 
+    pub fn cached_answers_after_refetch_failure(
+        &self,
+    ) -> impl Iterator<Item = &CachedAnswerAfterRefetchFailure> {
+        self.cached_answers_after_refetch_failure.iter()
+    }
+
     pub fn repository_file_mode(&self, path: &str) -> Option<RepositoryFileMode> {
         self.repository_files.get(path).copied()
     }
@@ -87,11 +98,14 @@ impl Project {
         self.repository_file_scope
     }
 
+    pub fn repository_file_modes(&self) -> RepositoryFileModes {
+        self.repository_file_modes
+    }
+
     pub fn repository_path_presence(&self, path: &str) -> RepositoryPathPresence {
-        self.repository_path_presences
-            .get(path)
-            .copied()
-            .unwrap_or(RepositoryPathPresence::Unknown)
+        self.repository_path_presences.get(path).cloned().unwrap_or(
+            RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected),
+        )
     }
 
     pub fn document_repository_path(&self, document: DocumentId) -> Option<&str> {
@@ -275,6 +289,15 @@ impl ProjectBuilder {
         Ok(())
     }
 
+    pub fn record_cached_answer_after_refetch_failure(
+        &mut self,
+        cached_answer: CachedAnswerAfterRefetchFailure,
+    ) {
+        self.project
+            .cached_answers_after_refetch_failure
+            .insert(cached_answer);
+    }
+
     fn require_uses_site(&self, site: UsesSiteId) -> Result<(), ProjectBuilderError> {
         let known_site = self
             .project
@@ -290,6 +313,10 @@ impl ProjectBuilder {
 
     pub fn record_repository_file_scope(&mut self, scope: RepositoryFileScope) {
         self.project.repository_file_scope = scope;
+    }
+
+    pub fn record_repository_file_modes(&mut self, modes: RepositoryFileModes) {
+        self.project.repository_file_modes = modes;
     }
 
     pub fn repository_file_scope(&self) -> RepositoryFileScope {
@@ -396,7 +423,10 @@ fn parse_and_lower(
         comments: stream.comments.clone(),
         multi_line_scalars,
     };
-    let template = read_template_tree(yaml_document);
+    let template = read_template_tree(
+        yaml_document,
+        file_dialect(kind).template_nesting_depth_limit.value,
+    );
     problems.template_problems = template.problems.clone();
     let model = match kind {
         DocumentKind::Workflow => {

@@ -1,0 +1,6 @@
+name: Example
+description: Example action
+autor: Octocat
+runs:
+  using: composite
+  steps: []

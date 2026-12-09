@@ -19,7 +19,9 @@ pub use crate::call_graph::{
     CallableContract, CallableInput, CallableSecret, PermissionGrant, WorkflowCallSite,
     WorkflowCallTrigger, WorkflowInvocation, workflow_call_configuration, workflow_call_sites_of,
 };
-pub use crate::event_payload_typing::declared_event_names;
+pub use crate::event_payload_typing::{
+    EventPayloadCoverage, UntypedEventPayload, declared_event_names, event_payload_coverage,
+};
 pub use crate::expression_occurrences::{
     ConditionOccurrence, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner,
     ExpressionPlacement, FilledValueDefinition,
@@ -38,7 +40,7 @@ pub use crate::runner_knowledge::{
 };
 pub use crate::semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, ExpressionInputValue, SemanticFacts, SettingOrigin,
-    StepSequenceInvocation, WorkspaceCheckout,
+    StepSequenceInvocation, UndeterminedShell, WorkspaceCheckout,
 };
 pub use crate::static_conditions::{StaticCondition, static_condition};
 pub use crate::step_sites::{StepPosition, StepSite, steps_of_sequence_owner};

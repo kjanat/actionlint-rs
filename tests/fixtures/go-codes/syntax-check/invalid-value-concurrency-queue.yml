@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+concurrency:
+  group: x
+  queue: foo
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

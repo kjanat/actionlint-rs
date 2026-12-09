@@ -45,7 +45,22 @@ pub fn permission_levels_of(scope: PermissionScope) -> &'static [&'static str] {
     match scope {
         PermissionScope::CopilotRequests | PermissionScope::IdToken => &["write", "none"],
         PermissionScope::Models | PermissionScope::VulnerabilityAlerts => &["read", "none"],
-        _ => &["read", "write", "none"],
+        PermissionScope::Actions
+        | PermissionScope::ArtifactMetadata
+        | PermissionScope::Attestations
+        | PermissionScope::Checks
+        | PermissionScope::CodeQuality
+        | PermissionScope::Contents
+        | PermissionScope::Deployments
+        | PermissionScope::Discussions
+        | PermissionScope::Drives
+        | PermissionScope::Issues
+        | PermissionScope::Packages
+        | PermissionScope::Pages
+        | PermissionScope::PullRequests
+        | PermissionScope::RepositoryProjects
+        | PermissionScope::SecurityEvents
+        | PermissionScope::Statuses => &["read", "write", "none"],
     }
 }
 

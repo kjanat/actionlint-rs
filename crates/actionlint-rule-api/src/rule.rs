@@ -106,26 +106,32 @@ impl RunEffectEvidence {
 pub enum GithubRunEffect {
     RunFailsAtLoadOrStartup(RunEffectEvidence),
     StepOrJobFailsWhenReached(RunEffectEvidence),
+    RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence),
     NoEffectOnTheRun,
 }
 
 impl GithubRunEffect {
     pub fn fails_the_run(self) -> bool {
-        self.evidence().is_some()
+        match self {
+            Self::RunFailsAtLoadOrStartup(_) | Self::StepOrJobFailsWhenReached(_) => true,
+            Self::RunSucceedsWhileTheStepOrJobDoesNothing(_) | Self::NoEffectOnTheRun => false,
+        }
     }
 
     pub fn evidence(self) -> Option<RunEffectEvidence> {
         match self {
-            Self::RunFailsAtLoadOrStartup(evidence) | Self::StepOrJobFailsWhenReached(evidence) => {
-                Some(evidence)
-            }
+            Self::RunFailsAtLoadOrStartup(evidence)
+            | Self::StepOrJobFailsWhenReached(evidence)
+            | Self::RunSucceedsWhileTheStepOrJobDoesNothing(evidence) => Some(evidence),
             Self::NoEffectOnTheRun => None,
         }
     }
 
     pub fn fails_the_run_as_measured_on_github(self) -> bool {
-        self.evidence()
-            .is_some_and(RunEffectEvidence::is_measured_on_github)
+        self.fails_the_run()
+            && self
+                .evidence()
+                .is_some_and(RunEffectEvidence::is_measured_on_github)
     }
 }
 

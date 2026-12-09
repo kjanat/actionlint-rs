@@ -190,14 +190,24 @@ fn access_value(expression: &Expression) -> Option<AccessValue> {
         }
         ExpressionKind::IndexAccess { operand, index } => {
             let operand = access_value(operand)?;
-            Some(match &index.kind {
-                ExpressionKind::StringLiteral(key) => property_access(operand, key),
-                _ => element_access(operand),
+            Some(if let ExpressionKind::StringLiteral(key) = &index.kind {
+                property_access(operand, key)
+            } else {
+                element_access(operand)
             })
         }
         ExpressionKind::ObjectFilter { receiver } => Some(object_filter(access_value(receiver)?)),
         ExpressionKind::Grouping { inner } => access_value(inner),
-        _ => None,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }
 
@@ -369,7 +379,15 @@ fn constant_truthiness(expression: &Expression) -> ConstantTruthiness {
         ExpressionKind::StringLiteral(text) if text.is_empty() => ConstantTruthiness::Falsy,
         ExpressionKind::StringLiteral(_) => ConstantTruthiness::Truthy,
         ExpressionKind::Grouping { inner } => constant_truthiness(inner),
-        _ => ConstantTruthiness::Unknown,
+        ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => ConstantTruthiness::Unknown,
     }
 }
 
@@ -500,19 +518,30 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
                 .unwrap_or_default()
         }
         ExpressionKind::Grouping { inner } => tainted_values_reaching_result(inner),
+        ExpressionKind::PropertyDereference { receiver, .. }
+        | ExpressionKind::ObjectFilter { receiver } => computed_receiver_values(receiver),
+        ExpressionKind::IndexAccess { operand, .. } => computed_receiver_values(operand),
         ExpressionKind::NullLiteral
         | ExpressionKind::BooleanLiteral(_)
         | ExpressionKind::IntegerLiteral(_)
         | ExpressionKind::FloatLiteral(_)
         | ExpressionKind::StringLiteral(_)
         | ExpressionKind::ContextAccess(_)
-        | ExpressionKind::PropertyDereference { .. }
-        | ExpressionKind::IndexAccess { .. }
-        | ExpressionKind::ObjectFilter { .. }
         | ExpressionKind::LogicalNot { .. }
         | ExpressionKind::Comparison { .. }
         | ExpressionKind::MissingAfterSyntaxError => Vec::new(),
     }
+}
+
+/// An access into a computed value, such as a property of a `fromJSON()` result, carries the
+/// untrusted inputs of that value, as the Go implementation reports every untrusted access inside
+/// a function call when it leaves the call.
+///
+/// - [`script-injection-inputs.go`, lines 494 to 504][leave-function-call]
+///
+/// [leave-function-call]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/security/script-injection-inputs.go#L494-L504
+fn computed_receiver_values(receiver: &Expression) -> Vec<TaintedValue> {
+    tainted_values_reaching_result(receiver)
 }
 
 pub fn tainted_values_in_rendered_text(expression: &Expression) -> Vec<TaintedValue> {

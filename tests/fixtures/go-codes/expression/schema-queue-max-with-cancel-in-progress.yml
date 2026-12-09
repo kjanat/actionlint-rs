@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+concurrency: ${{ fromJSON('{"group":"g","queue":"max","cancel-in-progress":true}') }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

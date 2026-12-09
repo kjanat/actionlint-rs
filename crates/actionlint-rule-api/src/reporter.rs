@@ -27,6 +27,19 @@ pub struct ProposedFix {
     pub edits: Vec<ProposedEdit>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedRuleAnalysis {
+    pub rule: RuleId,
+    pub location: Location,
+    pub explanation: String,
+}
+
+pub(crate) struct ReporterOutput {
+    pub(crate) diagnostics: Vec<Diagnostic>,
+    pub(crate) defects: Vec<RuleDefect>,
+    pub(crate) skipped_analyses: Vec<SkippedRuleAnalysis>,
+}
+
 pub struct Reporter {
     rule: RuleId,
     declared_codes: &'static [&'static RuleCode],
@@ -34,6 +47,7 @@ pub struct Reporter {
     alias_uses: Vec<AliasUseSite>,
     diagnostics: Vec<Diagnostic>,
     defects: Vec<RuleDefect>,
+    skipped_analyses: Vec<SkippedRuleAnalysis>,
 }
 
 impl Reporter {
@@ -50,6 +64,21 @@ impl Reporter {
             alias_uses,
             diagnostics: Vec::new(),
             defects: Vec::new(),
+            skipped_analyses: Vec::new(),
+        }
+    }
+
+    pub fn report_skipped_analysis(&mut self, span: Span, explanation: impl Into<String>) {
+        let skipped = SkippedRuleAnalysis {
+            rule: self.rule.clone(),
+            location: Location {
+                source: self.source,
+                span,
+            },
+            explanation: explanation.into(),
+        };
+        if !self.skipped_analyses.contains(&skipped) {
+            self.skipped_analyses.push(skipped);
         }
     }
 
@@ -185,7 +214,11 @@ impl Reporter {
             }));
     }
 
-    pub(crate) fn into_parts(self) -> (Vec<Diagnostic>, Vec<RuleDefect>) {
-        (self.diagnostics, self.defects)
+    pub(crate) fn into_output(self) -> ReporterOutput {
+        ReporterOutput {
+            diagnostics: self.diagnostics,
+            defects: self.defects,
+            skipped_analyses: self.skipped_analyses,
+        }
     }
 }

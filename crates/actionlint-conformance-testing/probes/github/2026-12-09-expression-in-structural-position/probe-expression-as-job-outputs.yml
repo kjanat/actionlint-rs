@@ -1,0 +1,11 @@
+name: probe expression as job outputs
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    outputs: ${{ fromJSON('{"value":"x"}') }}
+    steps:
+      - run: echo reached

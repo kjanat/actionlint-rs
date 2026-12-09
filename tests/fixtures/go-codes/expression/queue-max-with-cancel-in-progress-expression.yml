@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+concurrency:
+  group: build
+  queue: max
+  cancel-in-progress: ${{ true }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

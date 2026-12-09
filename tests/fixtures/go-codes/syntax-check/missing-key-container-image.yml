@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      options: --cpus 1
+    steps:
+      - run: echo

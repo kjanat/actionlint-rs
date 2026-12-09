@@ -1,0 +1,5 @@
+lint:
+  rules:
+    disable: [shellcheck]
+    suspicious:
+      join-literal: on

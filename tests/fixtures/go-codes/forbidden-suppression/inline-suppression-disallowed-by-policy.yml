@@ -1,0 +1,6 @@
+on: push
+jobs:
+  test: # actionlint:ignore missing-permissions
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo test

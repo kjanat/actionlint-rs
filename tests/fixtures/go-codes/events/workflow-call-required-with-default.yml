@@ -1,0 +1,13 @@
+on:
+  workflow_call:
+    inputs:
+      name:
+        type: string
+        required: true
+        default: a
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

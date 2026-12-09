@@ -1,0 +1,5 @@
+on: pull_request_target
+permissions: {}
+jobs:
+  call:
+    uses: octo/repo/.github/workflows/callee.yml@v1

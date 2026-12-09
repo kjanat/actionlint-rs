@@ -5,6 +5,8 @@ use actionlint_template_tree::{
 };
 use actionlint_yaml_syntax::{ParseLimits, YamlDocument, YamlStream, parse_yaml_with_limits};
 
+pub const NESTING_DEPTH_LIMIT: usize = 50;
+
 pub struct Fixture {
     pub source: SourceText,
     pub stream: YamlStream,
@@ -26,7 +28,7 @@ impl Fixture {
     }
 
     pub fn tree(&self) -> TemplateDocument<'_> {
-        read_template_tree(self.document())
+        read_template_tree(self.document(), NESTING_DEPTH_LIMIT)
     }
 
     pub fn slice(&self, span: Span) -> &str {

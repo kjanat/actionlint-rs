@@ -84,7 +84,7 @@ depends = ["plugins:examples"]
 run     = "cargo test --workspace"
 
 [tasks."test:compatibility"]
-run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table -- --ignored"
+run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory -- --ignored"
 
 [tasks."test:js"]
 run = [

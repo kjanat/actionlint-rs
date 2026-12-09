@@ -1,0 +1,8 @@
+name: Example
+description: Example action
+inputs:
+  token:
+    descripton: Token
+runs:
+  using: composite
+  steps: []

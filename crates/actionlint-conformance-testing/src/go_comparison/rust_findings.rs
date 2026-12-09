@@ -20,6 +20,8 @@ use super::recorded_go_findings::{
 pub const RUST_CONFIGURATION_FILE_NAME: &str = "actionlint.yaml";
 const GIT_ENTRY_NAME: &str = ".git";
 const PROJECT_FIXTURES_DIRECTORY: &str = "/testdata/projects/";
+const BOUNDED_INPUT_PREFIX: &str = "bounded/";
+const PROJECT_WORKFLOW_DIRECTORY: &str = "/.github/workflows/";
 const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
     ["/testdata/ok", "/testdata/examples", "/testdata/err"];
 const GITHUB_DIRECTORY_NAME: &str = ".github";
@@ -88,10 +90,9 @@ fn offline_with_empty_cache(
 }
 
 pub fn rust_configuration_text(input_configuration: Option<&str>) -> String {
-    format!(
-        "{}{RUST_CONFIGURATION_DISABLING_SHELLCHECK}",
-        input_configuration.unwrap_or_default()
-    )
+    input_configuration
+        .unwrap_or(RUST_CONFIGURATION_DISABLING_SHELLCHECK)
+        .to_owned()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,12 +118,16 @@ pub enum GoTestProject {
 }
 
 /// The Go fixture tests load `testdata/{ok,examples,err}` and `testdata/projects/<name>` as
-/// project directories.
+/// project directories. A bounded fixture under `.github/workflows` of a directory is a project:
+/// the recording writes a `.git` file into that directory, and Go takes the nearest directory
+/// with a `.git` entry above a file as its project root.
 ///
+/// - project root: [`project.go`, line 44][project-root]
 /// - `testdata/ok`: [`fixtures_test.go`, line 105][ok]
 /// - `testdata/examples` and `testdata/err`: [`fixtures_test.go`, line 210][examples-and-err]
 /// - `testdata/projects/<name>`: [`fixtures_test.go`, line 320][projects]
 ///
+/// [project-root]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/workspace/project.go#L44
 /// [ok]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L105
 /// [examples-and-err]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L210
 /// [projects]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L320
@@ -130,6 +135,11 @@ fn go_test_project_directory(
     input: &ComparisonInputIdentifier,
 ) -> Option<(String, Option<&'static str>)> {
     let id = input.as_str();
+    if id.starts_with(BOUNDED_INPUT_PREFIX)
+        && let Some((project, _)) = id.split_once(PROJECT_WORKFLOW_DIRECTORY)
+    {
+        return Some((project.to_owned(), None));
+    }
     if let Some((before, after)) = id.split_once(PROJECT_FIXTURES_DIRECTORY) {
         let (name, _) = after.split_once('/')?;
         return Some((format!("{before}{PROJECT_FIXTURES_DIRECTORY}{name}"), None));
@@ -148,10 +158,19 @@ pub fn go_test_project(
     let Some((directory, subdirectory)) = go_test_project_directory(&input.id) else {
         return Ok(GoTestProject::InputAlone);
     };
-    let Some(checkout) = input.source.strip_suffix(input.id.as_str()) else {
+    let id_in_checkout = input
+        .id
+        .as_str()
+        .strip_prefix(BOUNDED_INPUT_PREFIX)
+        .unwrap_or(input.id.as_str());
+    let Some(checkout) = input.source.strip_suffix(id_in_checkout) else {
         return Ok(GoTestProject::InputAlone);
     };
-    let project_directory = repository_root.join(checkout).join(&directory);
+    let project_directory = repository_root.join(checkout).join(
+        directory
+            .strip_prefix(BOUNDED_INPUT_PREFIX)
+            .unwrap_or(&directory),
+    );
     let mut files = Vec::new();
     let mut pending = vec![match subdirectory {
         Some(subdirectory) => project_directory.join(subdirectory),

@@ -1,0 +1,9 @@
+on:
+  workflow_dispatch:
+    foo: bar
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

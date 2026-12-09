@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+cache-mode: always
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

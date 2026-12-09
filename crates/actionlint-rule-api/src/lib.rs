@@ -7,7 +7,7 @@ mod subject_descriptions;
 mod subjects;
 
 pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
-pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect};
+pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect, SkippedRuleAnalysis};
 pub use crate::rule::{
     GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush, GithubRunEffect, PinnedSourceLine,
     Rule, RuleCode, RuleMetadata, RunEffectEvidence,

@@ -1,0 +1,11 @@
+name: probe bash long option after short option
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached
+        shell: bash -e --norc {0}

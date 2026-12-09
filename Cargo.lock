@@ -210,8 +210,13 @@ name = "actionlint-language-server"
 version = "0.0.0"
 dependencies = [
  "actionlint",
+ "actionlint-expression-semantics",
+ "actionlint-expression-syntax",
  "actionlint-host-interfaces",
+ "actionlint-project-discovery",
  "actionlint-reference-resolution",
+ "actionlint-script-analysis",
+ "actionlint-semantic-facts",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
  "indoc",

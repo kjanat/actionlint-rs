@@ -21,6 +21,7 @@ use actionlint_workflow_model::{
 
 use crate::expression_rule_support::source_span;
 use crate::script_injection::{ScriptPlacement, script_placement};
+use crate::script_shell::ScriptShell;
 
 pub struct ScriptInterpolation;
 
@@ -223,7 +224,10 @@ fn shell_position(
     let StepExecution::RunScript(run) = &site.step.execution else {
         return None;
     };
-    let (dialect, _) = crate::script_shell::shell_invocation_of(settings)?;
+    let dialect = match crate::script_shell::shell_invocation_of(settings) {
+        ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => dialect,
+        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => return None,
+    };
     let Some(script) = &run.script_text else {
         return Some(UNPROVED_POSITION);
     };
@@ -260,7 +264,10 @@ fn shell_position(
     let StepExecution::RunScript(_) = &site.step.execution else {
         return None;
     };
-    crate::script_shell::shell_invocation_of(settings).map(|_| UNPROVED_POSITION)
+    match crate::script_shell::shell_invocation_of(settings) {
+        ScriptShell::ReadsRunBlockAsScriptFile { .. } => Some(UNPROVED_POSITION),
+        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => None,
+    }
 }
 
 #[cfg(feature = "shellcheck")]
@@ -530,13 +537,21 @@ fn ungrouped(mut expression: &Expression) -> &Expression {
 }
 
 fn function_name(expression: &Expression) -> Option<(String, &[Expression])> {
-    match &ungrouped(expression).kind {
-        ExpressionKind::FunctionCall {
-            function,
-            arguments,
-        } => Some((function.case_insensitive_name(), arguments)),
-        _ => None,
-    }
+    let ExpressionKind::FunctionCall {
+        function,
+        arguments,
+    } = &ungrouped(expression).kind
+    else {
+        return None;
+    };
+    Some((function.case_insensitive_name(), arguments))
+}
+
+fn string_literal(expression: &Expression) -> Option<&str> {
+    let ExpressionKind::StringLiteral(text) = &ungrouped(expression).kind else {
+        return None;
+    };
+    Some(text)
 }
 
 fn reference_path(expression: &Expression) -> Option<String> {
@@ -547,45 +562,69 @@ fn reference_path(expression: &Expression) -> Option<String> {
             reference_path(receiver)?,
             property.case_insensitive_name()
         )),
-        ExpressionKind::IndexAccess { operand, index } => match &ungrouped(index).kind {
-            ExpressionKind::StringLiteral(key) => Some(format!(
-                "{}.{}",
-                reference_path(operand)?,
-                key.to_ascii_lowercase()
-            )),
-            _ => None,
-        },
-        _ => None,
+        ExpressionKind::IndexAccess { operand, index } => Some(format!(
+            "{}.{}",
+            reference_path(operand)?,
+            string_literal(index)?.to_ascii_lowercase()
+        )),
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }
 
-fn environment_variable_name(expression: &Expression) -> Option<&str> {
-    let (receiver, name) = match &ungrouped(expression).kind {
+fn selected_property(expression: &Expression) -> Option<(&Expression, &str)> {
+    match &ungrouped(expression).kind {
         ExpressionKind::PropertyDereference { receiver, property } => {
-            (receiver, property.spelling.as_str())
+            Some((receiver, property.spelling.as_str()))
         }
-        ExpressionKind::IndexAccess { operand, index } => match &ungrouped(index).kind {
-            ExpressionKind::StringLiteral(key) => (operand, key.as_str()),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    match &ungrouped(receiver).kind {
-        ExpressionKind::ContextAccess(context) if context.case_insensitive_name() == "env" => {
-            Some(name)
-        }
-        _ => None,
+        ExpressionKind::IndexAccess { operand, index } => Some((operand, string_literal(index)?)),
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
+}
+
+fn context_name(expression: &Expression) -> Option<String> {
+    let ExpressionKind::ContextAccess(context) = &ungrouped(expression).kind else {
+        return None;
+    };
+    Some(context.case_insensitive_name())
+}
+
+fn environment_variable_name(expression: &Expression) -> Option<&str> {
+    let (receiver, name) = selected_property(expression)?;
+    (context_name(receiver).as_deref() == Some("env")).then_some(name)
 }
 
 fn matrix_reference_path(expression: &Expression) -> Option<String> {
     match &ungrouped(expression).kind {
-        ExpressionKind::ContextAccess(context) if context.case_insensitive_name() == "matrix" => {
-            Some("matrix".to_owned())
+        ExpressionKind::ContextAccess(context) => {
+            (context.case_insensitive_name() == "matrix").then(|| "matrix".to_owned())
         }
-        ExpressionKind::PropertyDereference { receiver, property }
-            if is_script_path_name(&property.spelling) =>
-        {
+        ExpressionKind::PropertyDereference { receiver, property } => {
+            if !is_script_path_name(&property.spelling) {
+                return None;
+            }
             Some(format!(
                 "{}.{}",
                 matrix_reference_path(receiver)?,
@@ -594,15 +633,24 @@ fn matrix_reference_path(expression: &Expression) -> Option<String> {
         }
         ExpressionKind::IndexAccess { operand, index } => {
             let base = matrix_reference_path(operand)?;
-            match &ungrouped(index).kind {
-                ExpressionKind::IntegerLiteral(position) => Some(format!("{base}[{position}]")),
-                ExpressionKind::StringLiteral(key) if is_script_path_name(key) => {
-                    Some(format!("{base}.{}", key.to_ascii_lowercase()))
-                }
-                _ => None,
+            if let ExpressionKind::IntegerLiteral(position) = &ungrouped(index).kind {
+                return Some(format!("{base}[{position}]"));
             }
+            let key = string_literal(index).filter(|key| is_script_path_name(key))?;
+            Some(format!("{base}.{}", key.to_ascii_lowercase()))
         }
-        _ => None,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }
 
@@ -617,15 +665,16 @@ enum Operand<'expression> {
 
 impl<'expression> Operand<'expression> {
     fn of(expression: &'expression Expression) -> Self {
-        match &ungrouped(expression).kind {
-            ExpressionKind::LogicalChain { operator, operands } if operands.len() > 1 => {
-                Self::ChainPrefix {
-                    operator: *operator,
-                    operands,
-                }
-            }
-            _ => Self::Whole(ungrouped(expression)),
+        let expression = ungrouped(expression);
+        if let ExpressionKind::LogicalChain { operator, operands } = &expression.kind
+            && operands.len() > 1
+        {
+            return Self::ChainPrefix {
+                operator: *operator,
+                operands,
+            };
         }
+        Self::Whole(expression)
     }
 
     fn split(self) -> Option<(LogicalOperator, Self, &'expression Expression)> {
@@ -768,20 +817,11 @@ impl Judge<'_> {
     }
 
     fn is_known_status_selector(&self, expression: &Expression) -> bool {
-        let receiver = match &ungrouped(expression).kind {
-            ExpressionKind::PropertyDereference { receiver, .. } => receiver,
-            ExpressionKind::IndexAccess { operand, index }
-                if matches!(ungrouped(index).kind, ExpressionKind::StringLiteral(_)) =>
-            {
-                operand
-            }
-            _ => return false,
+        let Some((receiver, _)) = selected_property(expression) else {
+            return false;
         };
-        let names_steps_or_needs = matches!(
-            &ungrouped(receiver).kind,
-            ExpressionKind::ContextAccess(context)
-                if matches!(context.case_insensitive_name().as_str(), "steps" | "needs")
-        );
+        let names_steps_or_needs =
+            matches!(context_name(receiver).as_deref(), Some("steps" | "needs"));
         names_steps_or_needs && matches!(self.type_of(expression), Some(ValueType::Object(_)))
     }
 
@@ -798,7 +838,19 @@ impl Judge<'_> {
         let base = match &ungrouped(expression).kind {
             ExpressionKind::IndexAccess { operand, .. } => matrix_reference_path(operand),
             ExpressionKind::PropertyDereference { receiver, .. } => matrix_reference_path(receiver),
-            _ => None,
+            ExpressionKind::NullLiteral
+            | ExpressionKind::BooleanLiteral(_)
+            | ExpressionKind::IntegerLiteral(_)
+            | ExpressionKind::FloatLiteral(_)
+            | ExpressionKind::StringLiteral(_)
+            | ExpressionKind::ContextAccess(_)
+            | ExpressionKind::ObjectFilter { .. }
+            | ExpressionKind::FunctionCall { .. }
+            | ExpressionKind::LogicalNot { .. }
+            | ExpressionKind::Comparison { .. }
+            | ExpressionKind::LogicalChain { .. }
+            | ExpressionKind::Grouping { .. }
+            | ExpressionKind::MissingAfterSyntaxError => None,
         };
         base.and_then(|base| proofs.get(&format!("{base}[*]")))
             .is_some_and(|proof| proof.holds(Insertion::ShellDataArgument))
@@ -842,7 +894,18 @@ impl Judge<'_> {
         match &expression.kind {
             ExpressionKind::Comparison { .. } | ExpressionKind::LogicalNot { .. } => data_argument,
             ExpressionKind::FunctionCall { .. } => self.is_safe_call(expression),
-            _ => false,
+            ExpressionKind::NullLiteral
+            | ExpressionKind::BooleanLiteral(_)
+            | ExpressionKind::IntegerLiteral(_)
+            | ExpressionKind::FloatLiteral(_)
+            | ExpressionKind::StringLiteral(_)
+            | ExpressionKind::ContextAccess(_)
+            | ExpressionKind::PropertyDereference { .. }
+            | ExpressionKind::IndexAccess { .. }
+            | ExpressionKind::ObjectFilter { .. }
+            | ExpressionKind::LogicalChain { .. }
+            | ExpressionKind::Grouping { .. }
+            | ExpressionKind::MissingAfterSyntaxError => false,
         }
     }
 
@@ -942,28 +1005,33 @@ impl Judge<'_> {
     ///
     /// [safe-script-status-reference]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation.go#L271
     fn is_safe_status_reference(&self, expression: &Expression) -> bool {
-        let (receiver, property) = match &ungrouped(expression).kind {
-            ExpressionKind::PropertyDereference { receiver, property } => {
-                (receiver.as_ref(), property.case_insensitive_name())
-            }
-            ExpressionKind::IndexAccess { operand, index } => match &ungrouped(index).kind {
-                ExpressionKind::StringLiteral(key) => (operand.as_ref(), key.to_ascii_lowercase()),
-                _ => return false,
-            },
-            _ => return false,
-        };
-        let (context, static_selector) = match &ungrouped(receiver).kind {
-            ExpressionKind::PropertyDereference { receiver, .. } => (receiver, true),
-            ExpressionKind::IndexAccess { operand, index } => (
-                operand,
-                matches!(ungrouped(index).kind, ExpressionKind::StringLiteral(_)),
-            ),
-            _ => return false,
-        };
-        let ExpressionKind::ContextAccess(context) = &ungrouped(context).kind else {
+        let Some((receiver, property)) = selected_property(expression) else {
             return false;
         };
-        let status_property = match context.case_insensitive_name().as_str() {
+        let property = property.to_ascii_lowercase();
+        let (context, static_selector) = match &ungrouped(receiver).kind {
+            ExpressionKind::PropertyDereference { receiver, .. } => (receiver, true),
+            ExpressionKind::IndexAccess { operand, index } => {
+                (operand, string_literal(index).is_some())
+            }
+            ExpressionKind::NullLiteral
+            | ExpressionKind::BooleanLiteral(_)
+            | ExpressionKind::IntegerLiteral(_)
+            | ExpressionKind::FloatLiteral(_)
+            | ExpressionKind::StringLiteral(_)
+            | ExpressionKind::ContextAccess(_)
+            | ExpressionKind::ObjectFilter { .. }
+            | ExpressionKind::FunctionCall { .. }
+            | ExpressionKind::LogicalNot { .. }
+            | ExpressionKind::Comparison { .. }
+            | ExpressionKind::LogicalChain { .. }
+            | ExpressionKind::Grouping { .. }
+            | ExpressionKind::MissingAfterSyntaxError => return false,
+        };
+        let Some(context) = context_name(context) else {
+            return false;
+        };
+        let status_property = match context.as_str() {
             "steps" => matches!(property.as_str(), "conclusion" | "outcome"),
             "needs" => property == "result",
             _ => false,

@@ -93,7 +93,53 @@ pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlac
         ExpressionSite::JobStepInputs | ExpressionSite::CompositeStepInputs => {
             github_script_placement(subject)
         }
-        _ => ScriptPlacement::OtherValue,
+        ExpressionSite::WorkflowRunName
+        | ExpressionSite::WorkflowEnvironmentVariables
+        | ExpressionSite::WorkflowConcurrency
+        | ExpressionSite::WorkflowCallInputDefault
+        | ExpressionSite::WorkflowCallOutputValue
+        | ExpressionSite::JobName
+        | ExpressionSite::JobCondition
+        | ExpressionSite::JobStrategy
+        | ExpressionSite::JobRunsOn
+        | ExpressionSite::JobTimeoutMinutes
+        | ExpressionSite::JobCancelTimeoutMinutes
+        | ExpressionSite::JobContinueOnError
+        | ExpressionSite::JobContainer
+        | ExpressionSite::JobContainerEnvironmentVariables
+        | ExpressionSite::JobContainerCredentials
+        | ExpressionSite::JobServices
+        | ExpressionSite::JobServiceEnvironmentVariables
+        | ExpressionSite::JobServiceCredentials
+        | ExpressionSite::JobEnvironmentVariables
+        | ExpressionSite::JobDeploymentEnvironment
+        | ExpressionSite::JobDeploymentEnvironmentName
+        | ExpressionSite::JobDeploymentEnvironmentUrl
+        | ExpressionSite::JobConcurrency
+        | ExpressionSite::JobOutputValue
+        | ExpressionSite::JobDefaultsRun
+        | ExpressionSite::JobSnapshotCondition
+        | ExpressionSite::ReusableWorkflowCallInput
+        | ExpressionSite::ReusableWorkflowCallSecret
+        | ExpressionSite::JobStepName
+        | ExpressionSite::JobStepCondition
+        | ExpressionSite::JobStepContinueOnError
+        | ExpressionSite::JobStepTimeoutMinutes
+        | ExpressionSite::JobStepWorkingDirectory
+        | ExpressionSite::JobStepEnvironmentVariables
+        | ExpressionSite::JobStepWaitTargets
+        | ExpressionSite::JobStepCancelTarget
+        | ExpressionSite::ActionInputDefault
+        | ExpressionSite::ActionOutputValue
+        | ExpressionSite::ContainerActionArgument
+        | ExpressionSite::ContainerActionEnvironmentVariables
+        | ExpressionSite::ActionLifecycleCondition
+        | ExpressionSite::CompositeStepName
+        | ExpressionSite::CompositeStepCondition
+        | ExpressionSite::CompositeStepContinueOnError
+        | ExpressionSite::CompositeStepWorkingDirectory
+        | ExpressionSite::CompositeStepShell
+        | ExpressionSite::CompositeStepEnvironmentVariables => ScriptPlacement::OtherValue,
     }
 }
 

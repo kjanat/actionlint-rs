@@ -173,7 +173,24 @@ impl<'text> Parser<'text> {
                         resolved,
                     });
                 }
-                kind => {
+                kind @ (TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockSequenceStart
+                | TokenKind::BlockMappingStart
+                | TokenKind::BlockEnd
+                | TokenKind::FlowSequenceStart
+                | TokenKind::FlowSequenceEnd
+                | TokenKind::FlowMappingStart
+                | TokenKind::FlowMappingEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Key { .. }
+                | TokenKind::Value
+                | TokenKind::Alias(_)
+                | TokenKind::Scalar(_)) => {
                     self.put_back(
                         Token {
                             kind,
@@ -278,7 +295,22 @@ impl<'text> Parser<'text> {
             TokenKind::BlockEntry if indentless_sequence_allowed => {
                 self.parse_collection(Self::parse_indentless_sequence)
             }
-            _ => self.parse_leaf(properties_span),
+            TokenKind::StreamStart
+            | TokenKind::StreamEnd
+            | TokenKind::Directive(_)
+            | TokenKind::DocumentStart
+            | TokenKind::DocumentEnd
+            | TokenKind::BlockEnd
+            | TokenKind::FlowSequenceEnd
+            | TokenKind::FlowMappingEnd
+            | TokenKind::BlockEntry
+            | TokenKind::FlowEntry
+            | TokenKind::Key { .. }
+            | TokenKind::Value
+            | TokenKind::Alias(_)
+            | TokenKind::Anchor(_)
+            | TokenKind::Tag(_)
+            | TokenKind::Scalar(_) => self.parse_leaf(properties_span),
         };
         let span = properties_span.map_or(content_span, |span| span.cover(content_span));
         if let Some(anchor) = &properties.anchor
@@ -319,7 +351,24 @@ impl<'text> Parser<'text> {
                     token.span,
                 )
             }
-            kind => {
+            kind @ (TokenKind::StreamStart
+            | TokenKind::StreamEnd
+            | TokenKind::Directive(_)
+            | TokenKind::DocumentStart
+            | TokenKind::DocumentEnd
+            | TokenKind::BlockSequenceStart
+            | TokenKind::BlockMappingStart
+            | TokenKind::BlockEnd
+            | TokenKind::FlowSequenceStart
+            | TokenKind::FlowSequenceEnd
+            | TokenKind::FlowMappingStart
+            | TokenKind::FlowMappingEnd
+            | TokenKind::BlockEntry
+            | TokenKind::FlowEntry
+            | TokenKind::Key { .. }
+            | TokenKind::Value
+            | TokenKind::Anchor(_)
+            | TokenKind::Tag(_)) => {
                 self.put_back(
                     Token {
                         kind,
@@ -396,7 +445,25 @@ impl<'text> Parser<'text> {
                         self.take();
                     }
                     kind if kind.starts_node() => self.skip_balanced_tokens(),
-                    _ => break,
+                    TokenKind::StreamStart
+                    | TokenKind::StreamEnd
+                    | TokenKind::Directive(_)
+                    | TokenKind::DocumentStart
+                    | TokenKind::DocumentEnd
+                    | TokenKind::BlockSequenceStart
+                    | TokenKind::BlockMappingStart
+                    | TokenKind::BlockEnd
+                    | TokenKind::FlowSequenceStart
+                    | TokenKind::FlowSequenceEnd
+                    | TokenKind::FlowMappingStart
+                    | TokenKind::FlowMappingEnd
+                    | TokenKind::FlowEntry
+                    | TokenKind::Key { .. }
+                    | TokenKind::Value
+                    | TokenKind::Alias(_)
+                    | TokenKind::Anchor(_)
+                    | TokenKind::Tag(_)
+                    | TokenKind::Scalar(_) => break,
                 }
             }
         } else {
@@ -430,7 +497,17 @@ impl<'text> Parser<'text> {
                     break;
                 }
                 _ if depth == 0 => break,
-                _ => {}
+                TokenKind::StreamStart
+                | TokenKind::StreamEnd
+                | TokenKind::Directive(_)
+                | TokenKind::DocumentStart
+                | TokenKind::DocumentEnd
+                | TokenKind::BlockEntry
+                | TokenKind::FlowEntry
+                | TokenKind::Key { .. }
+                | TokenKind::Value
+                | TokenKind::Alias(_)
+                | TokenKind::Scalar(_) => {}
             }
             self.take();
         }

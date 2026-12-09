@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: [self-hosted, linux, arm]
+    steps:
+      - run: echo ok

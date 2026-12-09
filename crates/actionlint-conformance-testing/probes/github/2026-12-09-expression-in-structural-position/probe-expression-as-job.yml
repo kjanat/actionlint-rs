@@ -1,0 +1,11 @@
+name: probe expression as job
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached
+  computed: ${{ fromJSON('{"runs-on":"ubuntu-slim","steps":[{"run":"echo computed"}]}') }}

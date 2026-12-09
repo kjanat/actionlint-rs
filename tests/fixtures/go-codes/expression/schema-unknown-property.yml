@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run: ${{ fromJSON('{"foo":"x"}') }}
+    steps:
+      - run: echo hi

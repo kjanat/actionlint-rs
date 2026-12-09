@@ -25,7 +25,7 @@ pub enum ScriptFindingSeverity {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScriptFindingCode {
-    ShellCheck(u32),
+    ShellCheck(i64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,8 +36,29 @@ pub struct ScriptFinding {
     pub description: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScriptDiagnosisCompleteness {
+    Complete,
+    DataflowChecksStopped { internal_error: &'static str },
+}
+
+impl ScriptDiagnosisCompleteness {
+    pub fn combined_with(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Complete, other) => other,
+            (stopped @ Self::DataflowChecksStopped { .. }, _) => stopped,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptDiagnosis {
+    pub findings: Vec<ScriptFinding>,
+    pub completeness: ScriptDiagnosisCompleteness,
+}
+
 pub trait ScriptDiagnostics {
     type Script<'text>;
 
-    fn diagnose(&self, script: &Self::Script<'_>) -> Vec<ScriptFinding>;
+    fn diagnose(&self, script: &Self::Script<'_>) -> ScriptDiagnosis;
 }

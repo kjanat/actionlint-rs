@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+env:
+  VERSION: 3.10
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

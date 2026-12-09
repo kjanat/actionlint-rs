@@ -1,0 +1,5 @@
+on: push
+permissions: {}
+jobs:
+  call:
+    uses: octo-org/example/.github/workflows/build.yml@v1

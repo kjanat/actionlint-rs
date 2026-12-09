@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -12,15 +13,19 @@ import {
 	CORPUS_DIRECTORY,
 	discoverCorpus,
 	GO_ASSESSMENT_DATE,
+	goArguments,
 	goEnvironment,
 	inputCommands,
 	inputName,
 	kindTally,
 	parseOptions,
 	parseOutput,
+	projectFixtureDirectory,
 	reportExitCode,
+	resolvedGoArguments,
 	runProcess,
 	rustConfiguration,
+	writeProjectFixture,
 } from './compare.mjs';
 
 const goDiagnostic = { message: 'Go wording', path: 'test.yml', start: { line: 3, column: 4 }, rule: 'expression' };
@@ -133,6 +138,20 @@ test('a Rust help text stays with its statement and leaves the match to file, li
 		output('rust', [{ ...rustDiagnostic, help: 3 }]).outputError,
 		'Invalid diagnostic field types',
 	);
+});
+
+test('a Go diagnostic code stays with the diagnostic and leaves the match to file, line, column and kind', () => {
+	const go = output('go', [{ ...goDiagnostic, code: 'unknown-variable' }]);
+	assert.deepEqual(go.diagnostics, [{
+		filepath: 'test.yml',
+		line: 3,
+		column: 4,
+		kind: 'expression',
+		message: 'Go wording',
+		code: 'unknown-variable',
+	}]);
+	assert.equal(compareResults(go, output('rust')).compatible, true);
+	assert.equal(output('go', [{ ...goDiagnostic, code: 3 }]).outputError, 'Invalid diagnostic field types');
 });
 
 test('a repeated diagnostic counts once per occurrence', () => {
@@ -298,10 +317,8 @@ test('both implementations read the same input name and run offline with externa
 	assert.equal(goEnvironment('/empty').XDG_CONFIG_HOME, '/empty');
 	assert.equal(inputName('bounded/clean.yml'), 'inputs/bounded/clean.yml');
 	assert.equal(rustConfiguration(null), 'lint:\n  rules:\n    disable: [shellcheck]\n');
-	assert.equal(
-		rustConfiguration('self-hosted-runner:\n  labels: [x]\n'),
-		'self-hosted-runner:\n  labels: [x]\nlint:\n  rules:\n    disable: [shellcheck]\n',
-	);
+	const fixtureConfiguration = 'lint:\n  rules:\n    disable: [shellcheck]\n    suspicious:\n      coercion: on\n';
+	assert.equal(rustConfiguration(fixtureConfiguration), fixtureConfiguration);
 });
 
 test('the inputs are the bounded fixtures, and the corpus when asked', () => {
@@ -312,6 +329,43 @@ test('the inputs are the bounded fixtures, and the corpus when asked', () => {
 	const all = comparisonInputs(options.reference, true);
 	assert.equal(all.length, bounded.length + discoverCorpus(options.reference).workflowFileCount);
 	assert.ok(all.slice(bounded.length).every((input) => input.configPath === null));
+});
+
+test('fixture Go arguments come before the standard input name, and a fixture: argument names a fixture file', () => {
+	assert.deepEqual(goArguments(null, 'inputs/a.yml', ['--runner-as-of', '2026-06-01']).slice(-6), [
+		'--no-config',
+		'--runner-as-of',
+		'2026-06-01',
+		'--stdin-filename',
+		'inputs/a.yml',
+		'-',
+	]);
+	const [snapshot, plain] = resolvedGoArguments({ goArguments: ['fixture:go-codes/runner-label/snapshot.json', '-q'] });
+	assert.ok(snapshot.endsWith('/tests/fixtures/go-codes/runner-label/snapshot.json'));
+	assert.equal(plain, '-q');
+	assert.deepEqual(resolvedGoArguments({}), []);
+});
+
+test('a fixture under .github/workflows of a directory brings that directory to the Go run as a project', () => {
+	assert.equal(
+		projectFixtureDirectory('go-codes/workflow-call/call/.github/workflows/caller.yml'),
+		'go-codes/workflow-call/call',
+	);
+	assert.equal(projectFixtureDirectory('go-codes/shell-name/invalid-option-value.yml'), null);
+	const directory = mkdtempSync(join(tmpdir(), 'actionlint-project-fixture-'));
+	try {
+		const project = join(directory, 'fixture');
+		mkdirSync(join(project, '.github/workflows'), { recursive: true });
+		writeFileSync(join(project, '.github/workflows/callee.yml'), 'on: workflow_call\n');
+		const run = join(directory, 'run');
+		writeProjectFixture(run, { project: { id: 'bounded/call', path: project } });
+		const copied = join(run, 'inputs/bounded/call');
+		assert.equal(readFileSync(join(copied, '.github/workflows/callee.yml'), 'utf8'), 'on: workflow_call\n');
+		assert.equal(readFileSync(join(copied, '.git'), 'utf8'), '');
+		writeProjectFixture(run, { id: 'bounded/alone.yml' });
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 test('every input where actionlint check exits with neither 0 nor 1 is listed as a failure', () => {

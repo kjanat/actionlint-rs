@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_template_tree::read_template_tree;
-use actionlint_workflow_lowering::{LoweringProblem, lower_action_manifest, lower_workflow};
+use actionlint_workflow_lowering::{
+    DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
+};
 use actionlint_yaml_syntax::parse_yaml;
 
 fn is_yaml_file(path: &Path) -> bool {
@@ -102,8 +104,16 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         manifests += usize::from(manifest);
         let mut problems = Vec::new();
         let mut debug_output = String::new();
+        let kind = if manifest {
+            DocumentKind::ActionManifest
+        } else {
+            DocumentKind::Workflow
+        };
         for document in &stream.documents {
-            let template = read_template_tree(document);
+            let template = read_template_tree(
+                document,
+                file_dialect(kind).template_nesting_depth_limit.value,
+            );
             if manifest {
                 let lowered = lower_action_manifest(&template);
                 debug_output.push_str(&format!("{:?}", lowered.value));

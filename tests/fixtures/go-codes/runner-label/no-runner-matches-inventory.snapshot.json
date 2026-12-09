@@ -1,0 +1,21 @@
+{
+  "content": {
+    "runners": [
+      {
+        "name": "builder",
+        "hosting": "self-hosted",
+        "labels": [
+          "self-hosted",
+          "linux",
+          "gpu"
+        ],
+        "os": "linux",
+        "architecture": "x64"
+      }
+    ]
+  },
+  "scope": "octo-org/example",
+  "obtained_at": "2026-12-01T00:00:00Z",
+  "freshness": "fresh",
+  "complete": true
+}

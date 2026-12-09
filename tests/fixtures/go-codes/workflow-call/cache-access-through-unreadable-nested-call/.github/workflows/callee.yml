@@ -1,0 +1,6 @@
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  nested:
+    uses: ./.github/workflows/missing.yml

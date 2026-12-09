@@ -208,6 +208,7 @@ pub fn workflow_call_configuration(workflow: &Workflow) -> Option<WorkflowCallTr
             configuration: match &trigger.configuration {
                 TriggerConfiguration::WorkflowCall(configuration) => Some(configuration),
                 TriggerConfiguration::Unconfigured
+                | TriggerConfiguration::Unreadable
                 | TriggerConfiguration::Webhook(_)
                 | TriggerConfiguration::Schedule(_)
                 | TriggerConfiguration::WorkflowDispatch(_)

@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo test
+        shell: bash -e --noprofile {0}

@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+env: &values
+  A: b
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: *values
+    steps:
+      - run: echo

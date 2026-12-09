@@ -215,7 +215,11 @@ impl ShapeInterner {
     fn ensure_object(&mut self, shape: usize) -> usize {
         match &self.shapes[shape] {
             ProjectedShape::Object { .. } => shape,
-            _ => self.intern(ProjectedShape::Object {
+            ProjectedShape::Any
+            | ProjectedShape::Boolean
+            | ProjectedShape::Number
+            | ProjectedShape::String
+            | ProjectedShape::ArrayOf(_) => self.intern(ProjectedShape::Object {
                 properties: BTreeMap::new(),
                 mapped: Some(ANY),
             }),
@@ -227,7 +231,11 @@ impl ShapeInterner {
             ProjectedShape::Object { properties, .. } => {
                 properties.get(key).map(|property| property.shape)
             }
-            _ => None,
+            ProjectedShape::Any
+            | ProjectedShape::Boolean
+            | ProjectedShape::Number
+            | ProjectedShape::String
+            | ProjectedShape::ArrayOf(_) => None,
         }
     }
 }
@@ -411,7 +419,41 @@ fn activities_without_filter(event: TriggerEvent) -> Option<&'static [&'static s
         TriggerEvent::PullRequest | TriggerEvent::PullRequestTarget => {
             Some(&["opened", "synchronize", "reopened"])
         }
-        _ => {
+        TriggerEvent::BranchProtectionRule
+        | TriggerEvent::CheckRun
+        | TriggerEvent::CheckSuite
+        | TriggerEvent::Create
+        | TriggerEvent::Delete
+        | TriggerEvent::Deployment
+        | TriggerEvent::DeploymentStatus
+        | TriggerEvent::Discussion
+        | TriggerEvent::DiscussionComment
+        | TriggerEvent::Fork
+        | TriggerEvent::Gollum
+        | TriggerEvent::ImageVersion
+        | TriggerEvent::IssueComment
+        | TriggerEvent::Issues
+        | TriggerEvent::Label
+        | TriggerEvent::MergeGroup
+        | TriggerEvent::Milestone
+        | TriggerEvent::PageBuild
+        | TriggerEvent::Project
+        | TriggerEvent::ProjectCard
+        | TriggerEvent::ProjectColumn
+        | TriggerEvent::Public
+        | TriggerEvent::PullRequestComment
+        | TriggerEvent::PullRequestReview
+        | TriggerEvent::PullRequestReviewComment
+        | TriggerEvent::Push
+        | TriggerEvent::RegistryPackage
+        | TriggerEvent::Release
+        | TriggerEvent::RepositoryDispatch
+        | TriggerEvent::Schedule
+        | TriggerEvent::Status
+        | TriggerEvent::Watch
+        | TriggerEvent::WorkflowCall
+        | TriggerEvent::WorkflowDispatch
+        | TriggerEvent::WorkflowRun => {
             let activities = activity_types_of(event);
             (!activities.is_empty()).then_some(activities)
         }
@@ -434,7 +476,42 @@ fn event_entries(
     for (event, name) in TRIGGER_EVENT_NAMES {
         let catalogue_name = match event {
             TriggerEvent::PullRequestTarget => "pull_request",
-            _ => name,
+            TriggerEvent::BranchProtectionRule
+            | TriggerEvent::CheckRun
+            | TriggerEvent::CheckSuite
+            | TriggerEvent::Create
+            | TriggerEvent::Delete
+            | TriggerEvent::Deployment
+            | TriggerEvent::DeploymentStatus
+            | TriggerEvent::Discussion
+            | TriggerEvent::DiscussionComment
+            | TriggerEvent::Fork
+            | TriggerEvent::Gollum
+            | TriggerEvent::ImageVersion
+            | TriggerEvent::IssueComment
+            | TriggerEvent::Issues
+            | TriggerEvent::Label
+            | TriggerEvent::MergeGroup
+            | TriggerEvent::Milestone
+            | TriggerEvent::PageBuild
+            | TriggerEvent::Project
+            | TriggerEvent::ProjectCard
+            | TriggerEvent::ProjectColumn
+            | TriggerEvent::Public
+            | TriggerEvent::PullRequest
+            | TriggerEvent::PullRequestComment
+            | TriggerEvent::PullRequestReview
+            | TriggerEvent::PullRequestReviewComment
+            | TriggerEvent::Push
+            | TriggerEvent::RegistryPackage
+            | TriggerEvent::Release
+            | TriggerEvent::RepositoryDispatch
+            | TriggerEvent::Schedule
+            | TriggerEvent::Status
+            | TriggerEvent::Watch
+            | TriggerEvent::WorkflowCall
+            | TriggerEvent::WorkflowDispatch
+            | TriggerEvent::WorkflowRun => name,
         };
         let Some(variants) = events.get(catalogue_name) else {
             continue;
@@ -563,7 +640,11 @@ fn reachable_table(interner: &ShapeInterner, entries: &[EventEntry]) -> Reachabl
                 .values()
                 .map(|property| property.spelling.clone())
                 .collect(),
-            _ => Vec::new(),
+            ProjectedShape::Any
+            | ProjectedShape::Boolean
+            | ProjectedShape::Number
+            | ProjectedShape::String
+            | ProjectedShape::ArrayOf(_) => Vec::new(),
         })
         .collect::<BTreeSet<String>>()
         .into_iter()

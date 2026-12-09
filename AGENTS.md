@@ -88,6 +88,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `cache-mode` is a key of the workflow root and of a job.
 - A `workflow_call` input default reads every `inputs` value as empty. A literal default of another type than the input fails the run at startup.
 - A call fails at startup on a `with` value of the wrong type for a `number` or `boolean` input, `null` included. A `null`, `~` or empty value for a `string` input reads as an empty string.
+- A called workflow receives no `env` of the calling workflow.
 - GitHub rejects a workflow file in a loop of workflow calls. A call chain whose callee job requests more permissions than the caller grants fails at startup.
 - A reusable-workflow input of type `number` takes a number, and one of type `boolean` takes a boolean. A string converts to neither, `'5'` and `'true'` included, as a literal or as an expression result. A `string` input takes a string, a number, a boolean or `null`.
 - A string context value such as `${{ github.run_number }}` fails a `number` input. `${{ fromJSON(github.run_number) }}` passes a number.

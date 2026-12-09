@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - run: echo one
+          - parallel:
+              - run: echo two

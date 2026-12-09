@@ -5,9 +5,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
-    GitCommandLine, GitError, GitFileMode, GitIgnoreFileMatches, GitRecordedMode, GitRepository,
-    GitWorkingTreeListing, InMemoryFileSystem, NativeFileSystem,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure, GitCommandLine, GitError, GitFileMode, GitIgnoreFileMatches,
+    GitRecordedMode, GitRepository, GitWorkingTreeListing, InMemoryFileSystem, NativeFileSystem,
 };
 use std::collections::BTreeSet;
 
@@ -15,7 +15,7 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-fn entry(name: &str, kind: FileSystemEntryKind) -> DirectoryEntry {
+fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
     DirectoryEntry {
         name: name.to_owned(),
         kind,
@@ -29,23 +29,23 @@ fn in_memory_files_imply_their_directories() {
         .with_file("./repo/action.yml", "name: a\n");
     assert_eq!(
         file_system.entry_kind(Path::new("repo")),
-        Ok(Some(FileSystemEntryKind::Directory))
+        Ok(Some(EntryKindAfterFollowingLinks::Directory))
     );
     assert_eq!(
         file_system.entry_kind(Path::new("./repo/action.yml")),
-        Ok(Some(FileSystemEntryKind::File))
+        Ok(Some(EntryKindAfterFollowingLinks::File))
     );
     assert_eq!(file_system.entry_kind(Path::new("repo/missing")), Ok(None));
     assert_eq!(
         file_system.read_directory(Path::new("repo")),
         Ok(vec![
-            entry(".github", FileSystemEntryKind::Directory),
-            entry("action.yml", FileSystemEntryKind::File),
+            entry(".github", DirectoryEntryKind::Directory),
+            entry("action.yml", DirectoryEntryKind::File),
         ])
     );
     assert_eq!(
         file_system.read_directory(Path::new(".")),
-        Ok(vec![entry("repo", FileSystemEntryKind::Directory)])
+        Ok(vec![entry("repo", DirectoryEntryKind::Directory)])
     );
     assert_eq!(
         file_system.read_text_file(Path::new("repo/action.yml")),
@@ -83,23 +83,23 @@ fn native_file_system_reads_kinds_directories_and_text() {
     let fixtures = fixtures();
     assert_eq!(
         file_system.entry_kind(&fixtures),
-        Ok(Some(FileSystemEntryKind::Directory))
+        Ok(Some(EntryKindAfterFollowingLinks::Directory))
     );
     assert_eq!(
         file_system.entry_kind(&fixtures.join("utf8-text.txt")),
-        Ok(Some(FileSystemEntryKind::File))
+        Ok(Some(EntryKindAfterFollowingLinks::File))
     );
     assert_eq!(file_system.entry_kind(&fixtures.join("missing")), Ok(None));
     assert_eq!(
         file_system.read_directory(&fixtures),
         Ok(vec![
-            entry("git-that-fails-to-list-files", FileSystemEntryKind::File),
+            entry("git-that-fails-to-list-files", DirectoryEntryKind::File),
             entry(
                 "git-that-lists-a-path-that-is-not-utf8",
-                FileSystemEntryKind::File
+                DirectoryEntryKind::File
             ),
-            entry("latin1-text.txt", FileSystemEntryKind::File),
-            entry("utf8-text.txt", FileSystemEntryKind::File),
+            entry("latin1-text.txt", DirectoryEntryKind::File),
+            entry("utf8-text.txt", DirectoryEntryKind::File),
         ])
     );
     assert_eq!(
@@ -170,7 +170,7 @@ fn native_directory_listing_rejects_names_that_are_not_utf8() {
 
 #[cfg(unix)]
 #[test]
-fn native_directory_listing_marks_symbolic_links_as_other_entries() {
+fn native_directory_listing_marks_symbolic_links_as_symbolic_links() {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("symbolic-link-listing");
     std::fs::create_dir_all(&directory).unwrap();
     let link = directory.join("link");
@@ -179,7 +179,7 @@ fn native_directory_listing_marks_symbolic_links_as_other_entries() {
     }
     assert_eq!(
         NativeFileSystem.read_directory(&directory),
-        Ok(vec![entry("link", FileSystemEntryKind::Other)])
+        Ok(vec![entry("link", DirectoryEntryKind::SymbolicLink)])
     );
     std::fs::remove_dir_all(&directory).unwrap();
 }

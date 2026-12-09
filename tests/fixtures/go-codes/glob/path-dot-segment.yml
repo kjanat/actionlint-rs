@@ -1,0 +1,9 @@
+on:
+  push:
+    paths: ['docs/../a']
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

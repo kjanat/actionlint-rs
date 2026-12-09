@@ -82,11 +82,11 @@ impl Rule for UnsoundTernary {
     }
 }
 
-fn unwrapped(expression: &ExpressionNode) -> &ExpressionNode {
-    match &expression.kind {
-        ExpressionKind::Grouping { inner } => unwrapped(inner),
-        _ => expression,
+fn unwrapped(mut expression: &ExpressionNode) -> &ExpressionNode {
+    while let ExpressionKind::Grouping { inner } = &expression.kind {
+        expression = inner;
     }
+    expression
 }
 
 fn truthiness(expression: &ExpressionNode) -> Truthiness {
@@ -124,6 +124,12 @@ fn truthiness(expression: &ExpressionNode) -> Truthiness {
             }
             if all_known { last } else { Truthiness::Unknown }
         }
-        _ => Truthiness::Unknown,
+        ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::MissingAfterSyntaxError => Truthiness::Unknown,
     }
 }

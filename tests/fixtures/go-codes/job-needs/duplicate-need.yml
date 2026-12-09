@@ -1,0 +1,12 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+  test:
+    needs: [build, BUILD]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

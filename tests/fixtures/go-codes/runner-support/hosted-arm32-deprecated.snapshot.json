@@ -1,0 +1,19 @@
+{
+  "content": {
+    "runners": [
+      {
+        "name": "hosted-arm32",
+        "hosting": "hosted",
+        "labels": [
+          "linux-arm32"
+        ],
+        "os": "linux",
+        "architecture": "arm32"
+      }
+    ]
+  },
+  "scope": "octo-org/example",
+  "obtained_at": "2026-12-01T00:00:00Z",
+  "freshness": "fresh",
+  "complete": true
+}

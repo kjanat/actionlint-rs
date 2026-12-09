@@ -3,10 +3,12 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use actionlint_diagnostic::Completeness;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
     RemoteRepositoryFiles,
 };
+use actionlint_project_discovery::classify_discovered_file;
 use actionlint_project_model::RepositoryFileScope;
 use actionlint_reference_resolution::RemoteFileCachePolicy;
 
@@ -142,7 +144,7 @@ pub fn check_in_memory_files(
         }
         file_system = file_system.with_file(&file.path, file.text.clone());
     }
-    if files.is_empty() {
+    if files.is_empty() && configuration.is_none() {
         return Ok(Vec::new());
     }
     let environment = CheckEnvironment {
@@ -160,6 +162,29 @@ pub fn check_in_memory_files(
         },
         ..CommandLineSettings::default()
     };
-    check_paths_with_configuration(&environment, &[], &command_line)
-        .map_err(InMemoryCheckError::Check)
+    let mut checked = check_paths_with_configuration(&environment, &[], &command_line)
+        .map_err(InMemoryCheckError::Check)?;
+    let skipped = files
+        .iter()
+        .filter(|file| {
+            YAML_EXTENSIONS
+                .iter()
+                .any(|extension| file.path.ends_with(extension))
+                && classify_discovered_file(&file.path).is_none()
+        })
+        .map(|file| {
+            Completeness::incomplete(format!(
+                "file \"{}\" is neither a workflow in .github/workflows nor an action manifest, and the check skipped it",
+                file.path
+            ))
+        });
+    if let [project] = checked.as_mut_slice() {
+        project.analysis.completeness = skipped.fold(
+            std::mem::take(&mut project.analysis.completeness),
+            Completeness::combined_with,
+        );
+    }
+    Ok(checked)
 }
+
+const YAML_EXTENSIONS: [&str; 2] = [".yml", ".yaml"];

@@ -96,7 +96,8 @@ fn the_repeated_insert_key_probe_keeps_both_inserts() {
             TemplatedMappingEntry::Inserted { directive_span, .. } => {
                 fixture.slice(*directive_span)
             }
-            other => panic!("{other:?}"),
+            other @ TemplatedMappingEntry::Named { .. }
+            | other @ TemplatedMappingEntry::ComputedName { .. } => panic!("{other:?}"),
         })
         .collect();
     assert_eq!(inserted, ["${{ insert }}", "${{ insert }}"]);

@@ -98,12 +98,25 @@ impl fmt::Display for CommittedFileLocation {
 pub enum RevisionResolution {
     Commit(CommitId),
     RevisionNotFound,
+    ServedFromCacheAfterRefetchFailed {
+        cached: CachedRevisionResolution,
+        refetch_failure: RemoteRetrievalFailure,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CachedRevisionResolution {
+    Commit(CommitId),
+    RevisionNotFound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteFileContent {
     Found(String),
     NotFound,
+    NotFoundServedFromCacheAfterRefetchFailed {
+        refetch_failure: RemoteRetrievalFailure,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

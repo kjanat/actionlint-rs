@@ -1,0 +1,9 @@
+on:
+  schedule:
+    - timezone: UTC
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

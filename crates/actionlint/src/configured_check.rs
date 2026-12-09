@@ -14,7 +14,7 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_host_interfaces::{
-    FileSystem, FileSystemEntryKind, FileSystemError, GitRepository, RemoteRepositoryFiles,
+    EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitRepository, RemoteRepositoryFiles,
 };
 use actionlint_plugin_registry::PluginReference;
 use actionlint_project_discovery::{
@@ -269,7 +269,7 @@ pub fn load_configuration(
                     .map_err(ConfigurationLoadError::Unreadable)?
                 {
                     None => {}
-                    Some(FileSystemEntryKind::File) => {
+                    Some(EntryKindAfterFollowingLinks::File) => {
                         return read_configuration(
                             file_system,
                             &path,
@@ -278,7 +278,10 @@ pub fn load_configuration(
                         )
                         .map(Some);
                     }
-                    Some(FileSystemEntryKind::Directory | FileSystemEntryKind::Other) => {
+                    Some(
+                        EntryKindAfterFollowingLinks::Directory
+                        | EntryKindAfterFollowingLinks::Other,
+                    ) => {
                         return Err(ConfigurationLoadError::NotAFile(path));
                     }
                 }
@@ -511,7 +514,7 @@ fn entry_kind_of_input(
     file_system: &dyn FileSystem,
     path: &Path,
     spelled_path: &Path,
-) -> Result<FileSystemEntryKind, CheckError> {
+) -> Result<EntryKindAfterFollowingLinks, CheckError> {
     file_system
         .entry_kind(path)
         .map_err(|error| CheckError::Discovery(DiscoveryError::FileSystem(error)))?
@@ -566,7 +569,7 @@ pub(crate) fn project_inputs_in_located_roots(
     for spelled_path in paths {
         let path = input_path_in_working_directory(working_directory, spelled_path);
         let is_directory = entry_kind_of_input(file_system, &path, spelled_path)?
-            == FileSystemEntryKind::Directory;
+            == EntryKindAfterFollowingLinks::Directory;
         let searched_directory = if is_directory {
             path.as_path()
         } else {

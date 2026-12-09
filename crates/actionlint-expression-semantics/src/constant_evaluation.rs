@@ -150,7 +150,12 @@ fn fold_join(arguments: &[Expression]) -> Option<LooseJsonValue> {
             None => String::new(),
         },
         LooseJsonValue::Object(_) => String::new(),
-        primitive => determined(convert_to_predicate_string(&primitive))?,
+        primitive @ LooseJsonValue::Null
+        | primitive @ LooseJsonValue::Boolean(_)
+        | primitive @ LooseJsonValue::Number(_)
+        | primitive @ LooseJsonValue::String(_) => {
+            determined(convert_to_predicate_string(&primitive))?
+        }
     };
     Some(LooseJsonValue::String(text))
 }
@@ -172,7 +177,10 @@ fn fold_contains(values: &[LooseJsonValue]) -> Option<LooseJsonValue> {
         }
         LooseJsonValue::Object(_) => false,
         _ if right.is_composite() => false,
-        primitive => {
+        primitive @ LooseJsonValue::Null
+        | primitive @ LooseJsonValue::Boolean(_)
+        | primitive @ LooseJsonValue::Number(_)
+        | primitive @ LooseJsonValue::String(_) => {
             let haystack =
                 ordinal_ignore_case_key(&determined(convert_to_predicate_string(primitive))?);
             let needle = ordinal_ignore_case_key(&determined(convert_to_predicate_string(right))?);

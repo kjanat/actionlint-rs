@@ -301,6 +301,7 @@ fn workflow_inputs_type(workflow: &Workflow) -> ValueType {
                 }
             }
             TriggerConfiguration::Unconfigured
+            | TriggerConfiguration::Unreadable
             | TriggerConfiguration::Webhook(_)
             | TriggerConfiguration::Schedule(_)
             | TriggerConfiguration::RepositoryDispatch(_) => {}
@@ -454,7 +455,12 @@ impl MatrixValueTyping<'_> {
                         Templated::SingleExpression(expression) => {
                             match self.expression_type(&expression.expression) {
                                 ValueType::Array(array) => array.element().clone(),
-                                _ => ValueType::Any,
+                                ValueType::Any
+                                | ValueType::Null
+                                | ValueType::Boolean
+                                | ValueType::Number
+                                | ValueType::String
+                                | ValueType::Object(_) => ValueType::Any,
                             }
                         }
                         Templated::Interpolated(_) => ValueType::Any,

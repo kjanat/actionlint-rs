@@ -152,6 +152,37 @@ fn events_requires_workflows_for_workflow_run() {
 }
 
 #[test]
+fn an_unreadable_workflow_run_configuration_is_reported_once_by_syntax_check() {
+    let cases = [
+        (
+            indoc! {r#"
+                on:
+                  workflow_run: x
+            "#},
+            "x",
+            "wrong-value-shape",
+            "value is a string, and a mapping is expected here",
+        ),
+        (
+            indoc! {r#"
+                on:
+                  workflow_run: ${{ fromJSON(vars.CONFIGURATION) }}
+            "#},
+            "${{ fromJSON(vars.CONFIGURATION) }}",
+            "expression-not-allowed",
+            "this value cannot contain an expression",
+        ),
+    ];
+    for (triggers, text, code, message) in cases {
+        let workflow = with_triggers(triggers);
+        let syntax = workflow_findings(&workflow, "syntax-check");
+        assert_eq!(texts(&syntax), [("workflow.yml", code, text)], "{triggers}");
+        assert_eq!(syntax[0].message, message);
+        assert_eq!(workflow_findings(&workflow, "events"), [], "{triggers}");
+    }
+}
+
+#[test]
 fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
     let inputs = |count: usize| {
         (0..count)
@@ -398,6 +429,49 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
         "reusable workflow \"owner/repo/workflows/build.yml@v1\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
     );
     assert_eq!(call("owner/repo/.github/workflows/build.yaml@v1"), []);
+}
+
+#[test]
+fn a_job_cannot_call_a_container_image_or_a_builtin_name() {
+    let call = |uses: &str, rule: &str| {
+        workflow_findings(
+            &formatdoc!(
+                r#"
+                on: push
+                jobs:
+                  call:
+                    uses: {uses}
+            "#
+            ),
+            rule,
+        )
+        .into_iter()
+        .map(|finding| (finding.code, finding.text, finding.message, finding.help))
+        .collect::<Vec<_>>()
+    };
+    let help = Some(
+        "write owner/repo/.github/workflows/FILE.yml@REF, or ./.github/workflows/FILE.yml for a workflow of this repository"
+            .to_owned(),
+    );
+    assert_eq!(
+        call("docker://alpine:3", "reusable-workflow-path"),
+        [(
+            "job-uses-names-no-workflow".to_owned(),
+            "docker://alpine:3".to_owned(),
+            "job uses \"docker://alpine:3\" names a container image, and a job calls only a reusable workflow file".to_owned(),
+            help
+        )]
+    );
+    assert_eq!(call("builtin:checkout", "reusable-workflow-path"), []);
+    assert_eq!(
+        call("builtin:checkout", "syntax-check"),
+        [(
+            "invalid-uses-reference".to_owned(),
+            "builtin:checkout".to_owned(),
+            "repository reference has no @ref".to_owned(),
+            None
+        )]
+    );
 }
 
 #[test]

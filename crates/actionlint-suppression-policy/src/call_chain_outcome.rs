@@ -63,7 +63,9 @@ pub fn caller_establishes_the_failure(
             | CallChainOutcome::CallSkippedByConstantCondition,
         )
         | (
-            GithubRunEffect::StepOrJobFailsWhenReached(_) | GithubRunEffect::NoEffectOnTheRun,
+            GithubRunEffect::StepOrJobFailsWhenReached(_)
+            | GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_)
+            | GithubRunEffect::NoEffectOnTheRun,
             _,
             CallChainOutcome::FailureToleratedByContinueOnErrorOfStep
             | CallChainOutcome::FailureToleratedByContinueOnErrorOfJob

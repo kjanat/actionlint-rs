@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: build
+      queue: ${{ 'all' }}
+    steps:
+      - run: echo hi

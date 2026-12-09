@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    snapshot:
+      version: '1.0'
+    steps:
+      - run: echo

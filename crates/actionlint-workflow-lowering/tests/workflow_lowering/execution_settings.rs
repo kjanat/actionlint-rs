@@ -296,7 +296,11 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
                 "nan".to_owned()
             }
             RawValueKind::Scalar(scalar) => format!("{scalar:?}"),
-            other => panic!("{other:?}"),
+            other @ RawValueKind::SingleExpression(_)
+            | other @ RawValueKind::Interpolated(_)
+            | other @ RawValueKind::Sequence(_)
+            | other @ RawValueKind::Mapping(_)
+            | other @ RawValueKind::Unavailable => panic!("{other:?}"),
         })
         .collect();
     assert_eq!(
@@ -512,7 +516,8 @@ fn environment_variable_values_follow_runner_string_conversion() {
         .iter()
         .map(|entry| match entry {
             TemplatedMappingEntry::Named { value, .. } => text(value).to_owned(),
-            other => panic!("{other:?}"),
+            other @ TemplatedMappingEntry::ComputedName { .. }
+            | other @ TemplatedMappingEntry::Inserted { .. } => panic!("{other:?}"),
         })
         .collect();
     assert_eq!(values, ["", "true", "1.50", "quoted"]);

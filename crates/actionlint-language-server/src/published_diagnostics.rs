@@ -199,7 +199,6 @@ fn local_reference_paths(project: &Project, document: &ProjectDocument) -> Vec<P
             UsesReference::Repository(_)
             | UsesReference::UnresolvableRepository(_)
             | UsesReference::ContainerImage { .. }
-            | UsesReference::Builtin { .. }
             | UsesReference::Unknown(_) => None,
         })
         .collect()

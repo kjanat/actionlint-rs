@@ -204,6 +204,98 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
 }
 
 #[test]
+fn an_expression_where_the_schema_allows_none_is_reported_and_dropped() {
+    let not_allowed = LoweringProblemKind::ExpressionNotAllowed {
+        usage: ExpressionUsage::Value,
+    };
+    let cases = [
+        indoc! {r#"
+            on: push
+            jobs: ${{ fromJSON(vars.JOBS) }}
+        "#},
+        indoc! {r#"
+            on: push
+            jobs:
+              build: ${{ fromJSON(vars.JOB) }}
+        "#},
+        indoc! {r#"
+            on:
+              push: ${{ fromJSON(vars.PUSH) }}
+            jobs: {}
+        "#},
+        indoc! {r#"
+            on:
+              schedule: ${{ fromJSON(vars.SCHEDULE) }}
+            jobs: {}
+        "#},
+        indoc! {r#"
+            on:
+              schedule:
+                - ${{ fromJSON(vars.SCHEDULE) }}
+            jobs: {}
+        "#},
+        indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  name: ${{ fromJSON(vars.INPUT) }}
+            jobs: {}
+        "#},
+        indoc! {r#"
+            on: push
+            defaults: ${{ fromJSON(vars.DEFAULTS) }}
+            jobs: {}
+        "#},
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - ${{ fromJSON(vars.STEP) }}
+        "#},
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                outputs: x-${{ vars.OUTPUTS }}
+                steps:
+                  - run: echo
+        "#},
+    ];
+    for text in cases {
+        let problems = workflow_problems(text);
+        let expression_problems: Vec<&LoweringProblemKind> = problems
+            .iter()
+            .filter(|(slice, _)| slice.contains("${{"))
+            .map(|(_, kind)| kind)
+            .collect();
+        assert_eq!(expression_problems, [&not_allowed], "{text}");
+    }
+    let fixture = Fixture::new(indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          version: ${{ fromJSON(vars.INPUT) }}
+        runs:
+          using: composite
+          steps:
+            - ${{ fromJSON(vars.STEP) }}
+        branding: ${{ fromJSON(vars.BRANDING) }}
+    "#});
+    let lowered = fixture.manifest();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            ("${{ fromJSON(vars.INPUT) }}", not_allowed.clone()),
+            ("${{ fromJSON(vars.STEP) }}", not_allowed.clone()),
+            ("${{ fromJSON(vars.BRANDING) }}", not_allowed),
+        ]
+    );
+}
+
+#[test]
 fn manifest_values_of_the_wrong_shape_are_reported_where_they_occur() {
     let fixture = Fixture::new(indoc! {r#"
         runs:

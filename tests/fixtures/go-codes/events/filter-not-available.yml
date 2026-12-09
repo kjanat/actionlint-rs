@@ -1,0 +1,9 @@
+on:
+  release:
+    tags: [v1]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

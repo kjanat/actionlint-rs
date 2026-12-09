@@ -1,4 +1,5 @@
 use indoc::{formatdoc, indoc};
+mod environment_variable_rename;
 mod fix_validity_during_rechecks;
 mod superseded_analyses_during_remote_lookups;
 
@@ -16,7 +17,7 @@ use actionlint::{
     RemoteFileCachePolicy, RemoteRepositoryFiles,
 };
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, GitError,
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, GitError,
     GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
 use actionlint_language_server::{LanguageServerError, LanguageServerHost, ServerExit, serve};
@@ -112,7 +113,10 @@ impl ReplaceableFileSystem {
 }
 
 impl FileSystem for ReplaceableFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.current.lock().unwrap().entry_kind(path)
     }
 
@@ -544,7 +548,8 @@ fn a_session_publishes_diagnostics_explains_rules_offers_fixes_and_shuts_down() 
                     "positionEncoding": "utf-16",
                     "textDocumentSync": { "openClose": true, "change": 2 },
                     "hoverProvider": true,
-                    "codeActionProvider": { "codeActionKinds": ["quickfix", "quickfix.needs-review"] }
+                    "codeActionProvider": { "codeActionKinds": ["quickfix", "quickfix.needs-review"] },
+                    "renameProvider": { "prepareProvider": true }
                 },
                 "serverInfo": { "name": "actionlint", "version": env!("CARGO_PKG_VERSION") }
             })
@@ -886,6 +891,13 @@ fn protocol_misuse_gets_errors_and_log_messages() {
             1,
             "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
         );
+        client.expect_notification(
+            "window/showMessage",
+            json!({
+                "type": 1,
+                "message": "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file"
+            }),
+        );
         client.notify(
             "textDocument/didChange",
             json!({
@@ -1103,6 +1115,64 @@ fn a_plugin_compiles_once_per_server_and_again_after_its_component_file_changes(
     std::fs::remove_file(&component).unwrap();
 }
 
+fn expect_check_failure(client: &Client, failure_prefix: &str, shown: bool) {
+    let logged = client.receive();
+    assert_eq!(logged["method"], "window/logMessage");
+    assert_eq!(logged["params"]["type"], 1);
+    let message = logged["params"]["message"].as_str().unwrap().to_owned();
+    assert!(message.starts_with(failure_prefix), "{message}");
+    if shown {
+        assert_eq!(
+            client.receive(),
+            json!({
+                "method": "window/showMessage",
+                "params": { "type": 1, "message": message }
+            })
+        );
+    }
+}
+
+#[test]
+fn a_plugin_that_cannot_load_fails_the_check_with_a_log_message_and_one_message_per_failure() {
+    let missing = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "language-server-missing-plugin-{}.wasm",
+        std::process::id()
+    ));
+    let step_name_required =
+        example_plugin_component("actionlint_example_step_name_required_plugin.wasm");
+    let file_system = ReplaceableFileSystem::new(
+        InMemoryFileSystem::new()
+            .with_file(GIT_DIRECTORY_ENTRY, "")
+            .with_file(WORKFLOW_PATH, UNNAMED_STEP_WORKFLOW),
+    );
+    let settings = CommandLineSettings {
+        plugin_components: vec![missing.clone()],
+        ..CommandLineSettings::default()
+    };
+    let failure_prefix = format!(
+        "the check failed: plugin component {} cannot be read: ",
+        missing.display()
+    );
+    let exit = run_server_with_settings(&file_system, &settings, |client| {
+        client.initialize(workspace_parameters());
+        client.open(WORKFLOW_URI, 1, UNNAMED_STEP_WORKFLOW);
+        expect_check_failure(client, &failure_prefix, true);
+        client.replace_text(WORKFLOW_URI, 2, UNNAMED_STEP_WORKFLOW);
+        expect_check_failure(client, &failure_prefix, false);
+        std::fs::copy(&step_name_required, &missing).unwrap();
+        client.replace_text(WORKFLOW_URI, 3, UNNAMED_STEP_WORKFLOW);
+        assert_eq!(
+            client.published_codes(WORKFLOW_URI, 3),
+            ["missing-step-name"]
+        );
+        std::fs::remove_file(&missing).unwrap();
+        client.replace_text(WORKFLOW_URI, 4, UNNAMED_STEP_WORKFLOW);
+        expect_check_failure(client, &failure_prefix, true);
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
 #[test]
 fn the_configuration_choice_of_the_settings_applies_to_every_check() {
     let file_system = ReplaceableFileSystem::new(
@@ -1306,6 +1376,13 @@ fn a_failed_recheck_withdraws_only_the_fixes_whose_inputs_changed() {
         client.expect_log(
             1,
             "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file",
+        );
+        client.expect_notification(
+            "window/showMessage",
+            json!({
+                "type": 1,
+                "message": "the check failed: /repository/.github/actionlint.yaml: the configuration file is not a regular file"
+            }),
         );
         assert_eq!(offered_fixes(client), Some(2));
 

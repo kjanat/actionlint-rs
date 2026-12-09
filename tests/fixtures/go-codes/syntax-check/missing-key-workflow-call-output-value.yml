@@ -1,0 +1,11 @@
+on:
+  workflow_call:
+    outputs:
+      name:
+        description: x
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

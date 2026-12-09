@@ -1,0 +1,12 @@
+on:
+  workflow_call:
+    inputs:
+      count:
+        type: number
+        default: ${{ github.sha }}
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

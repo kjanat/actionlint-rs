@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
+    GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing, InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
@@ -14,7 +14,8 @@ use actionlint_project_discovery::{
     discover_directory_selecting, discover_requested_paths, inspect_action_execution_files,
 };
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryPathPresence,
+    DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryFileModes,
+    RepositoryPathPresence, UnavailableRepositoryFileModes, UnknownRepositoryPathPresence,
 };
 
 mod discovery_cancellation;
@@ -166,17 +167,31 @@ fn git_listing_selects_the_candidates_and_records_their_modes() {
         project.repository_file_mode("actions/setup/action.yaml"),
         None
     );
+    assert_eq!(
+        project.repository_file_modes(),
+        RepositoryFileModes::RecordedByGit
+    );
 }
 
 #[test]
 fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals() {
-    for git in [
-        outside_git(),
-        FixedGitListing(Ok(GitWorkingTreeListing::GitUnavailable)),
+    for (git, unavailable) in [
+        (
+            outside_git(),
+            UnavailableRepositoryFileModes::OutsideGitWorkingTree,
+        ),
+        (
+            FixedGitListing(Ok(GitWorkingTreeListing::GitUnavailable)),
+            UnavailableRepositoryFileModes::GitUnavailable,
+        ),
     ] {
         let project = built(
             discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true)
                 .unwrap(),
+        );
+        assert_eq!(
+            project.repository_file_modes(),
+            RepositoryFileModes::Unavailable(unavailable)
         );
         assert_eq!(
             documents(&project),
@@ -287,6 +302,10 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
     );
     assert_eq!(outside.documents().len(), 1);
     assert_eq!(outside.repository_file_mode("tools/run.sh"), None);
+    assert_eq!(
+        outside.repository_file_modes(),
+        RepositoryFileModes::Unavailable(UnavailableRepositoryFileModes::OutsideGitWorkingTree)
+    );
 }
 
 #[test]
@@ -334,7 +353,10 @@ impl FailingFileSystem {
 }
 
 impl FileSystem for FailingFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.failure(path)?;
         self.inner.entry_kind(path)
     }
@@ -408,8 +430,11 @@ fn file_system_and_git_failures_stop_discovery() {
 struct VanishingFileSystem;
 
 impl FileSystem for VanishingFileSystem {
-    fn entry_kind(&self, _path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
-        Ok(Some(FileSystemEntryKind::File))
+    fn entry_kind(
+        &self,
+        _path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+        Ok(Some(EntryKindAfterFollowingLinks::File))
     }
 
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
@@ -537,7 +562,10 @@ fn execution_files_are_present_absent_or_absent_build_output() {
         presence("actions/container/Dockerfile"),
         RepositoryPathPresence::Absent
     );
-    assert_eq!(presence("elsewhere.js"), RepositoryPathPresence::Unknown);
+    assert_eq!(
+        presence("elsewhere.js"),
+        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
+    );
     let manifest = project
         .documents()
         .iter()
@@ -569,7 +597,9 @@ fn git_failures_and_denied_access_leave_execution_files_unknown() {
     let project = inspected(&action_repository(), &broken_git).unwrap();
     assert_eq!(
         project.repository_path_presence("build.mjs"),
-        RepositoryPathPresence::Unknown
+        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::GitIgnoreCheckFailed {
+            detail: GitError::OutputIsNotUtf8.to_string()
+        })
     );
     assert_eq!(
         project.repository_path_presence("dist/index.js"),
@@ -582,7 +612,9 @@ fn git_failures_and_denied_access_leave_execution_files_unknown() {
     let project = inspected(&denied, &outside_git()).unwrap();
     assert_eq!(
         project.repository_path_presence("setup.js"),
-        RepositoryPathPresence::Unknown
+        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
+            detail: permission_denied("repo/setup.js").to_string()
+        })
     );
     assert_eq!(
         project.repository_path_presence("build.mjs"),
@@ -596,7 +628,10 @@ struct UnreadableEntryFileSystem {
 }
 
 impl FileSystem for UnreadableEntryFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         if path == self.unreadable_path {
             return Err(FileSystemError::new(
                 path,
@@ -632,7 +667,13 @@ fn an_execution_file_that_cannot_be_inspected_has_unknown_presence() {
     let project = inspected(&file_system, &outside_git()).unwrap();
     assert_eq!(
         project.repository_path_presence("setup.js"),
-        RepositoryPathPresence::Unknown
+        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
+            detail: FileSystemError::new(
+                Path::new("repo/setup.js"),
+                FileSystemFailure::Io(io::ErrorKind::NotADirectory)
+            )
+            .to_string()
+        })
     );
     assert_eq!(
         project.repository_path_presence("build.mjs"),

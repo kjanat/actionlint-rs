@@ -1,0 +1,6 @@
+name: Tool
+description: Run a tool
+runs:
+  using: docker
+  image: docker://alpine:3
+  entrypoint: /bin/true

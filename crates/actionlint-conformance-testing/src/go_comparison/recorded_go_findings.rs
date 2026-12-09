@@ -32,6 +32,8 @@ pub struct RecordedGoFinding {
     pub line: u32,
     pub column: u32,
     pub rule: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     pub message: String,
 }
 
@@ -54,6 +56,8 @@ pub struct RecordedGoInput {
     pub source_sha256: String,
     pub configuration: Option<String>,
     pub configuration_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixture_go_arguments: Vec<String>,
     pub findings: Vec<RecordedGoFinding>,
 }
 

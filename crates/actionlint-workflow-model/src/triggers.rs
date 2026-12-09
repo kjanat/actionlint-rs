@@ -226,6 +226,7 @@ pub struct Trigger {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TriggerConfiguration {
     Unconfigured,
+    Unreadable,
     Webhook(WebhookTriggerConfiguration),
     Schedule(Vec<ScheduleEntry>),
     WorkflowCall(WorkflowCallConfiguration),

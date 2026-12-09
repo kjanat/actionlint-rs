@@ -438,10 +438,6 @@ fn uses_reference_problems_have_messages() {
             "a path in this repository is read at the same revision and takes no @ref",
         ),
         (
-            UnknownUsesReason::EmptyBuiltinName,
-            "builtin: reference names no action",
-        ),
-        (
             UnknownUsesReason::MissingRef,
             "repository reference has no @ref",
         ),

@@ -171,7 +171,7 @@ fn values_reach_the_text_through_or_format_case_and_json_functions() {
     );
     assert_eq!(
         rendered_paths("fromJSON(github.event.issue.body).name"),
-        Vec::<String>::new()
+        ["github.event.issue.body"]
     );
     assert_eq!(
         rendered_paths("fromJSON(github.event.issue.body)"),

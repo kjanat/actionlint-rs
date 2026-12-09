@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [a]
+        include: ${{ github.sha }}
+    steps:
+      - run: echo hi

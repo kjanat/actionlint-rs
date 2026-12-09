@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+env:
+  BAD NAME: value
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

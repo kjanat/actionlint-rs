@@ -4,16 +4,47 @@ use actionlint_rule_api::{
     ScopeOwner, StepSettings,
 };
 use actionlint_script_analysis::{
-    ReportedWhen, ScriptFindingCode, ScriptFindingSeverity, ShellCheck, ShellScript,
-    TemplateAssignment, TemplatedFinding,
+    ReportedWhen, ScriptDiagnosisCompleteness, ScriptFindingCode, ScriptFindingSeverity,
+    ShellCheck, ShellScript, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding,
+    UndeterminedShellArguments, UnsupportedShellInvocation,
 };
-use actionlint_semantic_facts::RunnerPlatform;
-use actionlint_source_text::{ByteOffset, Span};
+use actionlint_semantic_facts::{RunnerPlatform, UndeterminedShell};
 use actionlint_workflow_model::{StepSequenceOwner, Templated, TemplatedMappingEntry};
 
-use crate::script_shell::shell_invocation_of;
+use crate::run_script_source_span::source_span_of_run_script_bytes;
+use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
 
-pub struct ShellCheckScripts;
+pub trait RunScriptDiagnostics {
+    fn diagnose_run_script(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis;
+}
+
+impl RunScriptDiagnostics for ShellCheck {
+    fn diagnose_run_script(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis {
+        self.diagnose_with_templates(script)
+    }
+}
+
+pub struct ShellCheckScripts<Backend: RunScriptDiagnostics = ShellCheck> {
+    backend: Backend,
+}
+
+impl ShellCheckScripts {
+    pub fn new() -> Self {
+        Self::with_backend(ShellCheck::excluding(EXCLUDED_CODES))
+    }
+}
+
+impl Default for ShellCheckScripts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<Backend: RunScriptDiagnostics> ShellCheckScripts<Backend> {
+    pub fn with_backend(backend: Backend) -> Self {
+        Self { backend }
+    }
+}
 
 pub const SHELLCHECK_ERROR: RuleCode = RuleCode {
     name: "shellcheck-error",
@@ -99,7 +130,7 @@ const RUNTIME_ENVIRONMENT_NAMES: &[&str] = &[
 
 const COMPOSITE_ONLY_RUNTIME_ENVIRONMENT_NAMES: &[&str] = &["GITHUB_ACTION_PATH"];
 
-impl Rule for ShellCheckScripts {
+impl<Backend: RunScriptDiagnostics + 'static> Rule for ShellCheckScripts<Backend> {
     type Subject = RunStep;
 
     const METADATA: RuleMetadata = RuleMetadata {
@@ -123,8 +154,19 @@ impl Rule for ShellCheckScripts {
             return;
         };
         let settings = context.inherited();
-        let Some((dialect, startup)) = shell_invocation_of(settings) else {
-            return;
+        let (dialect, startup) = match shell_invocation_of(settings) {
+            ScriptShell::ReadsRunBlockAsScriptFile { dialect, startup } => (dialect, startup),
+            ScriptShell::StopsBeforeTheScript
+            | ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
+                UndeterminedShell::CompositeStepWithoutShell,
+            )) => return,
+            ScriptShell::Unchecked(unchecked) => {
+                report.report_skipped_analysis(
+                    subject.step.span,
+                    skipped_script_explanation(&unchecked),
+                );
+                return;
+            }
         };
         let startup = startup.exporting(exported_environment_names(
             settings,
@@ -133,24 +175,31 @@ impl Rule for ShellCheckScripts {
                 ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. })
             ),
         ));
-        let findings =
-            ShellCheck::excluding(EXCLUDED_CODES).diagnose_with_templates(&ShellScript {
-                text: &script.text,
-                dialect,
-                startup: &startup,
-            });
+        let diagnosis = self.backend.diagnose_run_script(&ShellScript {
+            text: &script.text,
+            dialect,
+            startup: &startup,
+        });
+        match diagnosis.completeness {
+            ScriptDiagnosisCompleteness::Complete => {}
+            ScriptDiagnosisCompleteness::DataflowChecksStopped { internal_error } => {
+                report.report_skipped_analysis(
+                    subject.step.span,
+                    dataflow_stop_explanation(internal_error),
+                );
+            }
+        }
         for TemplatedFinding {
             finding,
             reported_when,
-        } in findings
+        } in diagnosis.findings
         {
-            let span_in_script = ByteOffset::from_usize(finding.byte_range.start)
-                .zip(ByteOffset::from_usize(finding.byte_range.end))
-                .and_then(|(start, end)| Span::new(start, end));
-            let Some(span) = span_in_script.and_then(|span| script.source_map.source_span_of(span))
-            else {
-                continue;
-            };
+            let span = source_span_of_run_script_bytes(
+                subject.step,
+                subject.run,
+                script,
+                finding.byte_range,
+            );
             let ScriptFindingCode::ShellCheck(number) = finding.code;
             let description = finding
                 .description
@@ -164,6 +213,60 @@ impl Rule for ShellCheckScripts {
                     condition_suffix(&reported_when)
                 ),
             );
+        }
+    }
+}
+
+fn dataflow_stop_explanation(internal_error: &str) -> String {
+    format!(
+        "rule {} reports no dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"{internal_error}\"",
+        crate::SHELLCHECK_RULE_ID
+    )
+}
+
+fn skipped_script_explanation(unchecked: &UncheckedScriptShell) -> String {
+    let rule = crate::SHELLCHECK_RULE_ID;
+    match unchecked {
+        UncheckedScriptShell::UnsupportedInvocation { command, reason } => match reason {
+            UnsupportedShellInvocation::UnrecognizedInterpreter => format!(
+                "rule {rule} checks only bash and sh, and skips the run scripts under shell \"{command}\""
+            ),
+            UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile => format!(
+                "rule {rule} skips the run scripts under shell \"{command}\", where the shell reads no script file from {{0}}"
+            ),
+            UnsupportedShellInvocation::UndeterminedArguments(
+                UndeterminedShellArguments::TemplateExpression,
+            ) => format!(
+                "rule {rule} skips the run scripts under shell \"{command}\", whose arguments hold an expression"
+            ),
+            UnsupportedShellInvocation::UndeterminedArguments(
+                UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules,
+            ) => format!(
+                "rule {rule} skips the run scripts under shell \"{command}\" outside Linux and macOS runners, where the program decides the meaning of single quotes"
+            ),
+            UnsupportedShellInvocation::UndeterminedArguments(
+                UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
+            ) => format!(
+                "rule {rule} skips the run scripts under shell \"{command}\", whose options lie outside the options it knows for that shell"
+            ),
+        },
+        UncheckedScriptShell::SelectedByExpression => {
+            format!("rule {rule} skips the run scripts whose shell holds an expression")
+        }
+        UncheckedScriptShell::RunnerDefaultOnWindows => format!(
+            "rule {rule} skips the run scripts without a shell on Windows runners, which run them in PowerShell"
+        ),
+        UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform => format!(
+            "rule {rule} skips the run scripts without a shell on runners of unknown platform"
+        ),
+        UncheckedScriptShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
+            format!("rule {rule} skips the run scripts under run defaults written as an expression")
+        }
+        UncheckedScriptShell::Undetermined(UndeterminedShell::JobContainerUndetermined) => format!(
+            "rule {rule} skips the run scripts without a shell in a job whose container image is an expression or missing"
+        ),
+        UncheckedScriptShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell) => {
+            format!("rule {rule} skips the run scripts without a shell in a composite action")
         }
     }
 }

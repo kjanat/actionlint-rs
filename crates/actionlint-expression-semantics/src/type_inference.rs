@@ -176,7 +176,11 @@ impl Inference<'_, '_> {
                         let member = self.object_member(element, property, span);
                         ValueType::filtered_array_of(member)
                     }
-                    element => {
+                    element @ ValueType::Null
+                    | element @ ValueType::Boolean
+                    | element @ ValueType::Number
+                    | element @ ValueType::String
+                    | element @ ValueType::Array(_) => {
                         self.report(
                             ExpressionProblemKind::PropertyFilterOnNonObjectElements {
                                 property: property.to_owned(),

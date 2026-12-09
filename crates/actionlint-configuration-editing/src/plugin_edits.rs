@@ -141,7 +141,12 @@ fn plugin_name(node: &ConfigurationNode) -> Option<&str> {
         .find(|entry| entry.key == "name")
         .and_then(|entry| match &entry.value.value {
             ConfigurationNodeValue::Text(name) => Some(name.as_str()),
-            _ => None,
+            ConfigurationNodeValue::Null
+            | ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::Mapping(_)
+            | ConfigurationNodeValue::DateTime(_) => None,
         })
 }
 
@@ -172,7 +177,12 @@ impl ParsedPlugins {
     fn entries(&self) -> &[ConfigurationMappingEntry] {
         match &self.root.value {
             ConfigurationNodeValue::Mapping(entries) => entries,
-            _ => &[],
+            ConfigurationNodeValue::Null
+            | ConfigurationNodeValue::Boolean(_)
+            | ConfigurationNodeValue::Number(_)
+            | ConfigurationNodeValue::Text(_)
+            | ConfigurationNodeValue::Sequence(_)
+            | ConfigurationNodeValue::DateTime(_) => &[],
         }
     }
 
@@ -238,7 +248,12 @@ fn sequence_items(
 ) -> Result<&[ConfigurationNode], ConfigurationEditError> {
     match &node.value {
         ConfigurationNodeValue::Sequence(items) => Ok(items),
-        _ => Err(ConfigurationEditError::PluginsIsNotAList),
+        ConfigurationNodeValue::Null
+        | ConfigurationNodeValue::Boolean(_)
+        | ConfigurationNodeValue::Number(_)
+        | ConfigurationNodeValue::Text(_)
+        | ConfigurationNodeValue::Mapping(_)
+        | ConfigurationNodeValue::DateTime(_) => Err(ConfigurationEditError::PluginsIsNotAList),
     }
 }
 

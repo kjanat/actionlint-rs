@@ -1,0 +1,9 @@
+name: Example
+description: Example action
+inputs:
+  token:
+    description: Token
+    deprecationMessage: ''
+runs:
+  using: composite
+  steps: []

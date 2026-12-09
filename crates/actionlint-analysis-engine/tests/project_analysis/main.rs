@@ -1,8 +1,8 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{
-    DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument, ReferenceUnavailability,
-    UnavailableReference, UsesSiteId,
+    CachedAnswerAfterRefetchFailure, DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument,
+    ReferenceUnavailability, UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata,
@@ -127,6 +127,7 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
                       - uses: octo/offline@v1
                       - uses: octo/broken@v1
                       - uses: example.com/octo/act@v1
+                      - uses: ./../outside
             "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
@@ -146,6 +147,7 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
         ReferenceUnavailability::RetrievalFailed {
             detail: "the server answered with status 503".to_owned(),
         },
+        ReferenceUnavailability::PathLeavesTheRepository,
         ReferenceUnavailability::HostNotSupported,
     ];
     let sites: Vec<(UsesSiteId, String)> = builder
@@ -175,7 +177,7 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
         })
         .unwrap();
     let project = builder.build();
-    assert_eq!(project.unavailable_references().len(), 5);
+    assert_eq!(project.unavailable_references().len(), 6);
     let rules = RuleSet::new().with_rule(ReportsFilesBackwards).unwrap();
     let report = analyze(&project, &rules);
     let sources: Vec<(u32, &str, usize)> = report
@@ -204,7 +206,24 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
             "\"octo/offline@v1\" names no action or workflow file at its ref, so its contract is unknown",
             "\"octo/broken@v1\" is not in the cache and the check runs offline, so its contract is unknown",
             "\"example.com/octo/act@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
+            "\"./../outside\" names a path outside the repository checkout, so its contract is unknown",
             "\"octo/missing/.github/workflows/w.yml@v1\" names a host other than github.com, so its contract is unknown",
+        ]
+    );
+}
+
+#[test]
+fn a_cached_answer_after_a_failed_refetch_leaves_a_note() {
+    let mut builder = ProjectBuilder::new();
+    builder.record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
+        remote: "octo/act@v1".to_owned(),
+        refetch_failure: "the server answered with status 503".to_owned(),
+    });
+    let report = analyze(&builder.build(), &RuleSet::new());
+    assert_eq!(
+        report.completeness.reasons_for_incompleteness(),
+        [
+            "\"octo/act@v1\" was refetched online and failed (the server answered with status 503), so the check read the cached answer"
         ]
     );
 }

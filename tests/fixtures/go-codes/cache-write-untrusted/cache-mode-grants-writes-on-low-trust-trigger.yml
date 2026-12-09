@@ -1,0 +1,8 @@
+on: pull_request_target
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    cache-mode: write
+    steps:
+      - run: echo test

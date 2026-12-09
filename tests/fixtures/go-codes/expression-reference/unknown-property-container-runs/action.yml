@@ -1,0 +1,10 @@
+name: Example
+description: Example action
+inputs:
+  token:
+    description: Token
+runs:
+  using: docker
+  image: docker://alpine:3
+  args:
+    - ${{ inputs.tokn }}

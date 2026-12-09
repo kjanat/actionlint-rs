@@ -1,10 +1,11 @@
 use std::ops::Range;
 
+use rshellcheck_core::cfg::InternalError;
 use rshellcheck_core::{CheckSpec, Position, Severity, Shell, check_script};
 
 use crate::script_diagnostics::{
-    ScriptDiagnostics, ScriptFinding, ScriptFindingCode, ScriptFindingSeverity, ShellDialect,
-    ShellScript,
+    ScriptDiagnosis, ScriptDiagnosisCompleteness, ScriptDiagnostics, ScriptFinding,
+    ScriptFindingCode, ScriptFindingSeverity, ShellDialect, ShellScript,
 };
 use crate::shell_startup::ShellStartup;
 
@@ -24,7 +25,7 @@ impl ShellCheck {
 impl ScriptDiagnostics for ShellCheck {
     type Script<'text> = ShellScript<'text>;
 
-    fn diagnose(&self, script: &ShellScript<'_>) -> Vec<ScriptFinding> {
+    fn diagnose(&self, script: &ShellScript<'_>) -> ScriptDiagnosis {
         let prepared = PreparedScript::new(script.text, script.startup);
         let spec = CheckSpec {
             script: prepared.text.clone(),
@@ -35,27 +36,43 @@ impl ScriptDiagnostics for ShellCheck {
             }),
             ..CheckSpec::default()
         };
-        check_script(&spec)
+        let result = check_script(&spec);
+        let findings = result
             .comments
             .into_iter()
             .filter_map(|comment| {
-                let start = byte_offset_of(&prepared.text, &comment.start)?;
-                let end = byte_offset_of(&prepared.text, &comment.end)
-                    .unwrap_or(start)
-                    .max(start);
+                let byte_range = match byte_offset_of(&prepared.text, &comment.start) {
+                    Some(start) => {
+                        let end = byte_offset_of(&prepared.text, &comment.end)
+                            .unwrap_or(start)
+                            .max(start);
+                        prepared.original_range(start..end)?
+                    }
+                    None => 0..script.text.len(),
+                };
                 Some(ScriptFinding {
-                    byte_range: prepared.original_range(start..end)?,
+                    byte_range,
                     severity: match comment.comment.severity {
                         Severity::ErrorC => ScriptFindingSeverity::Error,
                         Severity::WarningC => ScriptFindingSeverity::Warning,
                         Severity::InfoC => ScriptFindingSeverity::Information,
                         Severity::StyleC => ScriptFindingSeverity::Style,
                     },
-                    code: ScriptFindingCode::ShellCheck(u32::try_from(comment.comment.code).ok()?),
+                    code: ScriptFindingCode::ShellCheck(comment.comment.code),
                     description: comment.comment.message,
                 })
             })
-            .collect()
+            .collect();
+        let completeness = match result.dataflow_error {
+            None => ScriptDiagnosisCompleteness::Complete,
+            Some(InternalError(internal_error)) => {
+                ScriptDiagnosisCompleteness::DataflowChecksStopped { internal_error }
+            }
+        };
+        ScriptDiagnosis {
+            findings,
+            completeness,
+        }
     }
 }
 
@@ -182,12 +199,15 @@ mod tests {
         });
         assert_eq!(
             findings,
-            [ScriptFinding {
-                byte_range: 5..7,
-                severity: ScriptFindingSeverity::Information,
-                code: ScriptFindingCode::ShellCheck(2086),
-                description: "Double quote to prevent globbing and word splitting.".to_owned(),
-            }]
+            ScriptDiagnosis {
+                findings: vec![ScriptFinding {
+                    byte_range: 5..7,
+                    severity: ScriptFindingSeverity::Information,
+                    code: ScriptFindingCode::ShellCheck(2086),
+                    description: "Double quote to prevent globbing and word splitting.".to_owned(),
+                }],
+                completeness: ScriptDiagnosisCompleteness::Complete,
+            }
         );
     }
 
@@ -202,6 +222,7 @@ mod tests {
                     dialect,
                     startup: &ShellStartup::default(),
                 })
+                .findings
                 .into_iter()
                 .map(|finding| (finding.code, finding.severity))
                 .collect::<Vec<_>>()
@@ -226,6 +247,9 @@ mod tests {
             crate::ShellInvocation::Unsupported(reason) => {
                 panic!("{command} is unsupported: {reason:?}")
             }
+            crate::ShellInvocation::StopsBeforeTheScript(invalid) => {
+                panic!("{command} stops the shell: {invalid:?}")
+            }
         }
     }
 
@@ -233,13 +257,14 @@ mod tests {
         text: &str,
         dialect: ShellDialect,
         startup: &ShellStartup,
-    ) -> Vec<(u32, Range<usize>)> {
+    ) -> Vec<(i64, Range<usize>)> {
         ShellCheck::default()
             .diagnose(&ShellScript {
                 text,
                 dialect,
                 startup,
             })
+            .findings
             .into_iter()
             .map(|finding| {
                 let ScriptFindingCode::ShellCheck(code) = finding.code;

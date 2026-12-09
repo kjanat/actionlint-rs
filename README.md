@@ -23,6 +23,7 @@ and Rust tests, checks formatting and runs Clippy.
 pin stands:
 
 - the comparison with the findings of the Go implementation,
+- the list of every diagnostic of the Go implementation against its source,
 - the `github.event` payload table against the payload catalogue,
 - the YamlDotNet verdicts against the inputs they were recorded on,
 - the number of cases in each reference suite.
@@ -109,6 +110,17 @@ evidence.
 `mise run test:compatibility` fails on a difference without an assessment and on
 an assessment whose
 difference is gone, and prints the counts per category.
+
+`go_diagnostic_inventory.json` lists every diagnostic the Go implementation can
+report: its rule, code and message, whether this implementation reports the
+same defect, and the fixture under `tests/fixtures/go-codes` that makes Go
+report it. A gap of this implementation is a difference in the
+`actionlint-gap` category. `mise run test:compatibility` fails when the pinned
+Go source holds a rule or code the list lacks, when the list holds one the
+source lacks, and when a fixture makes Go report anything other than its row.
+A fixture configuration disables ShellCheck itself. A fixture under
+`.github/workflows` of a directory brings that directory to both runs as a
+project, so a call can resolve its callee.
 
 After a change to the pin or to `tests/fixtures`, run
 `mise run record:go-findings`. It needs Go and the pinned checkout.

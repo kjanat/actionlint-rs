@@ -1,0 +1,13 @@
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        type: string
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+        env:
+          VALUE: ${{ name }}

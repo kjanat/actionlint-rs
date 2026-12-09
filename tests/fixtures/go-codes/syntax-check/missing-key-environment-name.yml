@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    environment:
+      url: https://example.com
+    steps:
+      - run: echo

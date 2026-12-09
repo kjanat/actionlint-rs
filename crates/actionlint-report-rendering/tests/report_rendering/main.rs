@@ -986,7 +986,13 @@ mod findings_reported_without_blocking {
                         .unwrap()
                         .clone()
                 }
-                _ => text
+                ReportFormat::Pretty
+                | ReportFormat::Text
+                | ReportFormat::OneLine
+                | ReportFormat::Gcc
+                | ReportFormat::JsonLines
+                | ReportFormat::Sarif
+                | ReportFormat::GitHubAnnotations => text
                     .lines()
                     .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
                     .filter(|record| record["type"] == "diagnostic")

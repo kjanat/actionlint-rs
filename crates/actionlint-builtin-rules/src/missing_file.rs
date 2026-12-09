@@ -1,7 +1,8 @@
 use crate::github_probe_runs;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
-    RepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
+    RepositoryPathPresence, UnknownRepositoryPathPresence, action_execution_files,
+    repository_path_in_action_directory,
 };
 use actionlint_rule_api::{
     ActionManifestFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -73,7 +74,28 @@ impl Rule for MissingFile {
                         "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use",
                     ),
                 ),
-                RepositoryPathPresence::Present | RepositoryPathPresence::Unknown => {}
+                RepositoryPathPresence::Present => {}
+                RepositoryPathPresence::Unknown(unknown) => {
+                    let rule = MissingFile::METADATA.id;
+                    let named = format!("runs.{key} \"{}\"", file.path);
+                    report.report_skipped_analysis(
+                        file.span,
+                        match unknown {
+                            UnknownRepositoryPathPresence::NotInspected => format!(
+                                "rule {rule} skips {named}, whose presence the check did not inspect"
+                            ),
+                            UnknownRepositoryPathPresence::OutsideSuppliedFiles => {
+                                format!("rule {rule} skips {named}, a file outside the supplied files")
+                            }
+                            UnknownRepositoryPathPresence::EntryUnreadable { detail } => format!(
+                                "rule {rule} skips {named}, whose file entry could not be read: {detail}"
+                            ),
+                            UnknownRepositoryPathPresence::GitIgnoreCheckFailed { detail } => format!(
+                                "rule {rule} skips {named}, an absent file whose .gitignore match failed: {detail}"
+                            ),
+                        },
+                    );
+                }
             }
         }
     }

@@ -1,0 +1,8 @@
+name: Example
+description: Example action
+runs:
+  using: composite
+  steps:
+    - id: ''
+      run: echo hello
+      shell: bash

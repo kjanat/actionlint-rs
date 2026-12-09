@@ -131,7 +131,10 @@ pub const COLON_INSIDE_FLOW_PLAIN_SCALAR: RuleCode = rejected_by_github(
 );
 pub const UNSUPPORTED_ANCHOR_NAME_CHARACTER: RuleCode = rejected_by_github(
     "unsupported-anchor-name-character",
-    measured_on_github(&[github_probe_runs::ANCHOR_NAME_WITH_DOT_PROBE]),
+    measured_on_github(&[
+        github_probe_runs::ANCHOR_NAME_WITH_DOT_PROBE,
+        github_probe_runs::ANCHOR_NAME_WITH_PLUS_PROBE,
+    ]),
 );
 pub const VALUE_INDICATOR_WITHOUT_KEY: RuleCode = rejected_by_github(
     "value-indicator-without-key",

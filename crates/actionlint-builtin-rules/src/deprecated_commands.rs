@@ -2,7 +2,8 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
-use actionlint_source_text::{ByteOffset, Span};
+
+use crate::run_script_source_span::source_span_of_run_script_bytes;
 
 pub struct DeprecatedCommands;
 
@@ -60,16 +61,13 @@ impl Rule for DeprecatedCommands {
         _context: &RuleContext<'project, RunScript>,
         report: &mut Reporter,
     ) {
-        let text = &subject.script.text;
-        for (start, command) in deprecated_commands_in(text) {
-            let end = start + command.name.len();
-            let span = ByteOffset::from_usize(start)
-                .zip(ByteOffset::from_usize(end))
-                .and_then(|(start, end)| Span::new(start, end))
-                .and_then(|span| subject.script.source_map.source_span_of(span));
-            let Some(span) = span else {
-                continue;
-            };
+        for (start, command) in deprecated_commands_in(&subject.script.text) {
+            let span = source_span_of_run_script_bytes(
+                subject.step,
+                subject.run,
+                subject.script,
+                start..start + command.name.len(),
+            );
             report.report(
                 &DEPRECATED_WORKFLOW_COMMAND,
                 span,

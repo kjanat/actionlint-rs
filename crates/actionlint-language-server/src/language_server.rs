@@ -19,10 +19,11 @@ use lsp_server::{
 };
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument, Exit,
-    LogMessage, Notification as _, PublishDiagnostics,
+    LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
-    CodeActionRequest, HoverRequest, RegisterCapability, Request as _, Shutdown,
+    CodeActionRequest, HoverRequest, PrepareRenameRequest, RegisterCapability, Rename,
+    Request as _, Shutdown,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
@@ -31,17 +32,21 @@ use lsp_types::{
     DidOpenTextDocumentParams, DocumentChanges, FileSystemWatcher, GlobPattern, Hover,
     HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InitializeResult,
     LogMessageParams, MarkupContent, MarkupKind, MessageType, OneOf,
-    OptionalVersionedTextDocumentIdentifier, Position, PositionEncodingKind,
-    PublishDiagnosticsParams, Range, Registration, RegistrationParams, ServerCapabilities,
-    ServerInfo, TextDocumentContentChangeEvent, TextDocumentEdit, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri, WorkspaceEdit,
+    OptionalVersionedTextDocumentIdentifier, Position, PositionEncodingKind, PrepareRenameResponse,
+    PublishDiagnosticsParams, Range, Registration, RegistrationParams, RenameOptions, RenameParams,
+    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent,
+    TextDocumentEdit, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextDocumentSyncOptions, TextEdit, Uri, WorkDoneProgressOptions, WorkspaceEdit,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::environment_variable_rename::{
+    EnvironmentVariableRename, RenameRefusal, environment_variable_rename, refusal_message,
+};
 use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
 use crate::open_document_overlay::{OpenDocumentGitOverlay, OpenDocumentOverlay};
-use crate::position_conversion::byte_span_of;
+use crate::position_conversion::{byte_offset_at, byte_span_of, lsp_range};
 use crate::published_diagnostics::{
     FileEdits, FixPreference, NEEDS_REVIEW_FIX_KIND, PublishedAnalysis, PublishedDiagnostic,
     PublishedFix, PublishedValidity, UnplacedDiagnostic, UnplacedLocationReason,
@@ -209,6 +214,7 @@ struct LanguageServer<'server> {
     configuration_file: Option<PathBuf>,
     rules: RulesListing,
     phase: ServerPhase,
+    shown_check_failure: Option<String>,
 }
 
 fn server_capabilities() -> ServerCapabilities {
@@ -228,6 +234,10 @@ fn server_capabilities() -> ServerCapabilities {
                 CodeActionKind::new(NEEDS_REVIEW_FIX_KIND),
             ]),
             ..CodeActionOptions::default()
+        })),
+        rename_provider: Some(OneOf::Right(RenameOptions {
+            prepare_provider: Some(true),
+            work_done_progress_options: WorkDoneProgressOptions::default(),
         })),
         ..ServerCapabilities::default()
     }
@@ -404,6 +414,16 @@ fn unplaced_log_message(unplaced: &UnplacedDiagnostic) -> String {
     )
 }
 
+fn check_failure_message(error: &CheckError) -> String {
+    match error.help() {
+        Some(help) => formatdoc! {r#"
+            the check failed: {error}
+
+            help: {help}"#},
+        None => format!("the check failed: {error}"),
+    }
+}
+
 fn uri_problem(problem: &FileUriProblem) -> &'static str {
     match problem {
         FileUriProblem::NotAFileUri => "it is not a file URI",
@@ -564,10 +584,9 @@ impl<'server> LanguageServer<'server> {
         }
         let analysis = match completed.outcome {
             Ok(analysis) => analysis,
-            Err(error) => {
-                return self.log(MessageType::ERROR, format!("the check failed: {error}"));
-            }
+            Err(error) => return self.report_check_failure(&error),
         };
+        self.shown_check_failure = None;
         for unplaced in &analysis.unplaced {
             self.log(MessageType::WARNING, unplaced_log_message(unplaced))?;
         }
@@ -606,6 +625,23 @@ impl<'server> LanguageServer<'server> {
             )?;
         }
         self.published = analysis;
+        Ok(())
+    }
+
+    fn report_check_failure(&mut self, error: &CheckError) -> Result<(), LanguageServerError> {
+        self.log(MessageType::ERROR, format!("the check failed: {error}"))?;
+        let message = check_failure_message(error);
+        if self.shown_check_failure.as_deref() == Some(message.as_str()) {
+            return Ok(());
+        }
+        self.notify(
+            ShowMessage::METHOD,
+            ShowMessageParams {
+                typ: MessageType::ERROR,
+                message: message.clone(),
+            },
+        )?;
+        self.shown_check_failure = Some(message);
         Ok(())
     }
 
@@ -829,6 +865,93 @@ impl<'server> LanguageServer<'server> {
             .collect()
     }
 
+    fn environment_variable_rename_at(
+        &self,
+        position: &TextDocumentPositionParams,
+        new_name: Option<&str>,
+    ) -> Result<Option<(SourceText, &OpenDocument, EnvironmentVariableRename)>, RenameRefusal> {
+        let Some((path, document)) = path_of_file_uri(&position.text_document.uri)
+            .ok()
+            .and_then(|path| self.open_documents.get_key_value(&path))
+        else {
+            return Ok(None);
+        };
+        let Some((source, cursor)) = SourceText::new(SourceId::new(0), "", document.text.as_str())
+            .ok()
+            .and_then(|source| {
+                let cursor = byte_offset_at(&source, position.position)?;
+                Some((source, cursor))
+            })
+        else {
+            return Ok(None);
+        };
+        let rename = environment_variable_rename(path, &document.text, cursor, new_name)?;
+        Ok(rename.map(|rename| (source, document, rename)))
+    }
+
+    fn prepare_rename(
+        &self,
+        position: &TextDocumentPositionParams,
+    ) -> Result<Option<PrepareRenameResponse>, RenameRefusal> {
+        let found = self.environment_variable_rename_at(position, None)?;
+        Ok(found.and_then(|(source, _, rename)| {
+            Some(PrepareRenameResponse::RangeWithPlaceholder {
+                range: lsp_range(&source, rename.span_at_cursor)?,
+                placeholder: rename.variable,
+            })
+        }))
+    }
+
+    fn rename(&self, parameters: &RenameParams) -> Result<Option<WorkspaceEdit>, RenameRefusal> {
+        let found = self.environment_variable_rename_at(
+            &parameters.text_document_position,
+            Some(&parameters.new_name),
+        )?;
+        let Some((source, document, rename)) = found else {
+            return Ok(None);
+        };
+        let edits: Vec<TextEdit> = rename
+            .edits
+            .iter()
+            .filter_map(|span| {
+                Some(TextEdit {
+                    range: lsp_range(&source, *span)?,
+                    new_text: parameters.new_name.clone(),
+                })
+            })
+            .collect();
+        let uri = document.uri.clone();
+        Ok(Some(match self.workspace_edit_form {
+            WorkspaceEditForm::UnversionedChanges => WorkspaceEdit {
+                changes: Some([(uri, edits)].into_iter().collect()),
+                ..WorkspaceEdit::default()
+            },
+            WorkspaceEditForm::VersionedDocumentChanges => WorkspaceEdit {
+                document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
+                    text_document: OptionalVersionedTextDocumentIdentifier {
+                        uri,
+                        version: Some(document.version),
+                    },
+                    edits: edits.into_iter().map(OneOf::Left).collect(),
+                }])),
+                ..WorkspaceEdit::default()
+            },
+        }))
+    }
+
+    fn respond_with_rename_outcome(
+        &self,
+        id: RequestId,
+        outcome: Result<impl Serialize, RenameRefusal>,
+    ) -> Result<(), LanguageServerError> {
+        match outcome {
+            Ok(result) => self.respond_with(id, result),
+            Err(refusal) => {
+                self.respond_with_error(id, ErrorCode::RequestFailed, refusal_message(&refusal))
+            }
+        }
+    }
+
     fn handle_request(&mut self, request: Request) -> Result<(), LanguageServerError> {
         if self.phase == ServerPhase::ShutdownRequested {
             return self.respond_with_error(
@@ -852,6 +975,25 @@ impl<'server> LanguageServer<'server> {
             },
             CodeActionRequest::METHOD => match parameters_of::<CodeActionParams>(request.params) {
                 Ok(parameters) => self.respond_with(request.id, self.code_actions(&parameters)),
+                Err(error) => {
+                    self.respond_with_error(request.id, ErrorCode::InvalidParams, invalid(error))
+                }
+            },
+            PrepareRenameRequest::METHOD => {
+                match parameters_of::<TextDocumentPositionParams>(request.params) {
+                    Ok(parameters) => self
+                        .respond_with_rename_outcome(request.id, self.prepare_rename(&parameters)),
+                    Err(error) => self.respond_with_error(
+                        request.id,
+                        ErrorCode::InvalidParams,
+                        invalid(error),
+                    ),
+                }
+            }
+            Rename::METHOD => match parameters_of::<RenameParams>(request.params) {
+                Ok(parameters) => {
+                    self.respond_with_rename_outcome(request.id, self.rename(&parameters))
+                }
                 Err(error) => {
                     self.respond_with_error(request.id, ErrorCode::InvalidParams, invalid(error))
                 }
@@ -997,6 +1139,7 @@ pub fn serve(
         configuration_file: configuration_file_of(settings),
         rules: builtin_rule_listings().map_err(LanguageServerError::RuleListing)?,
         phase: ServerPhase::Running,
+        shown_check_failure: None,
     };
     if watched_file_registration(&parameters) == WatchedFileRegistration::ClientRegistersDynamically
     {
@@ -1034,6 +1177,7 @@ mod tests {
             configuration_file: None,
             rules: builtin_rule_listings().unwrap(),
             phase: ServerPhase::Running,
+            shown_check_failure: None,
         }
     }
 
@@ -1254,6 +1398,56 @@ mod tests {
         assert_eq!(
             configuration_file_of(&settings(ConfigurationChoice::NoConfiguration)),
             None
+        );
+    }
+
+    #[test]
+    fn a_failed_check_shows_its_message_with_help_once_until_a_check_succeeds() {
+        let (server_connection, client_connection) = Connection::memory();
+        let (analysis_requests, _snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
+        let mut complete = |outcome| {
+            server
+                .publish_completed_analysis(CompletedAnalysis {
+                    generation: AnalysisGeneration::default(),
+                    outcome,
+                })
+                .unwrap();
+        };
+        complete(Err(CheckError::NoCacheDirectory));
+        complete(Err(CheckError::NoCacheDirectory));
+        complete(Ok(PublishedAnalysis::default()));
+        complete(Err(CheckError::NoCacheDirectory));
+        let methods: Vec<String> = client_connection
+            .receiver
+            .try_iter()
+            .map(|message| match message {
+                Message::Notification(notification) => {
+                    format!("{} {}", notification.method, notification.params["message"])
+                }
+                Message::Request(request) => request.method,
+                Message::Response(response) => format!("response {:?}", response.id),
+            })
+            .collect();
+        let log = format!(
+            "window/logMessage {}",
+            serde_json::json!(format!(
+                "the check failed: {}",
+                CheckError::NoCacheDirectory
+            ))
+        );
+        let shown = format!(
+            "window/showMessage {}",
+            serde_json::json!(formatdoc! {r#"
+                the check failed: {}
+
+                help: pass --cache-directory or set network.cache-directory"#,
+                CheckError::NoCacheDirectory
+            })
+        );
+        assert_eq!(
+            methods,
+            [&log, &shown, &log, &log, &shown].map(String::clone)
         );
     }
 

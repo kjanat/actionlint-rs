@@ -276,7 +276,12 @@ impl NumberWalk<'_, '_> {
             .flat_map(|triggers| &triggers.triggers)
             .filter_map(|trigger| match &trigger.configuration {
                 TriggerConfiguration::WorkflowCall(call) => Some(call),
-                _ => None,
+                TriggerConfiguration::Unconfigured
+                | TriggerConfiguration::Unreadable
+                | TriggerConfiguration::Webhook(_)
+                | TriggerConfiguration::Schedule(_)
+                | TriggerConfiguration::WorkflowDispatch(_)
+                | TriggerConfiguration::RepositoryDispatch(_) => None,
             })
             .flat_map(|call| call.inputs.iter().flat_map(|section| &section.declarations))
             .filter(|input| {

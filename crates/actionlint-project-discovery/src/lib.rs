@@ -5,7 +5,9 @@ mod document_classification;
 mod project_root_location;
 
 pub use crate::action_execution_files::inspect_action_execution_files;
-pub use crate::discovered_project::{DiscoveredDocument, DiscoveredProject};
+pub use crate::discovered_project::{
+    DiscoveredDocument, DiscoveredProject, SkippedRepositoryEntry,
+};
 pub use crate::discovery::{
     DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_directory_selecting, discover_requested_paths,

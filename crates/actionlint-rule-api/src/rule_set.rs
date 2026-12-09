@@ -4,13 +4,13 @@ use std::fmt;
 
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
+    Diagnostic, DiagnosticCode, Fix, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
     Severity,
 };
 use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
-use crate::reporter::{Reporter, RuleDefect};
+use crate::reporter::{Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{GithubRunEffect, Rule, RuleMetadata};
 use crate::subject::Subject;
 
@@ -124,6 +124,7 @@ pub struct RuleRun {
     pub diagnostics: Vec<Diagnostic>,
     pub defects: Vec<RuleDefect>,
     pub incomplete_rule_analyses: Vec<IncompleteRuleAnalysis>,
+    pub skipped_analyses: Vec<SkippedRuleAnalysis>,
 }
 
 trait RegisteredRule {
@@ -175,16 +176,28 @@ impl<R: Rule> RegisteredRule for R {
                     span: call.span,
                 })
                 .collect();
-            let (diagnostics, defects) = reporter.into_parts();
+            let reported = reporter.into_output();
             output
                 .diagnostics
-                .extend(diagnostics.into_iter().map(|diagnostic| {
+                .extend(reported.diagnostics.into_iter().map(|diagnostic| {
                     calls
                         .iter()
                         .copied()
                         .fold(diagnostic, Diagnostic::with_reported_through)
                 }));
-            output.defects.extend(defects);
+            output.defects.extend(reported.defects);
+            for skipped in reported.skipped_analyses {
+                let lacking_facts = IncompleteRuleAnalysis {
+                    rule: skipped.rule.clone(),
+                    location_lacking_facts: skipped.location,
+                };
+                if !output.incomplete_rule_analyses.contains(&lacking_facts) {
+                    output.incomplete_rule_analyses.push(lacking_facts);
+                }
+                if !output.skipped_analyses.contains(&skipped) {
+                    output.skipped_analyses.push(skipped);
+                }
+            }
         }
     }
 }
@@ -284,11 +297,13 @@ fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             earlier.origin(),
             earlier.wording().clone(),
         );
-        let combined = earlier
-            .fixes()
-            .iter()
-            .cloned()
-            .fold(combined, Diagnostic::with_fix);
+        let mut fixes: Vec<Fix> = earlier.fixes().to_vec();
+        for fix in diagnostic.fixes() {
+            if !fixes.contains(fix) {
+                fixes.push(fix.clone());
+            }
+        }
+        let combined = fixes.into_iter().fold(combined, Diagnostic::with_fix);
         let mut related_locations: Vec<Location> = earlier
             .related_locations()
             .iter()
@@ -305,4 +320,52 @@ fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             .fold(combined, Diagnostic::with_reported_through);
     }
     merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actionlint_diagnostic::{FixApplicability, TextEdit};
+    use actionlint_source_text::{ByteOffset, SourceId, Span};
+
+    fn location(start: u32, end: u32) -> Location {
+        Location {
+            source: SourceId::new(0),
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn diagnostic_with_fix(replacement: &str) -> Diagnostic {
+        let fix = Fix::new(
+            format!("Write {replacement}"),
+            FixApplicability::Safe,
+            vec![TextEdit {
+                location: location(0, 1),
+                replacement: replacement.to_owned(),
+            }],
+        )
+        .unwrap();
+        Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Error,
+            location(0, 1),
+            "statement",
+        )
+        .with_fix(fix)
+    }
+
+    #[test]
+    fn equal_diagnostics_at_one_origin_keep_the_fixes_of_both() {
+        let merged = merged_by_origin(vec![
+            diagnostic_with_fix("a"),
+            diagnostic_with_fix("b"),
+            diagnostic_with_fix("a"),
+        ]);
+        let titles: Vec<Vec<&str>> = merged
+            .iter()
+            .map(|diagnostic| diagnostic.fixes().iter().map(Fix::title).collect())
+            .collect();
+        assert_eq!(titles, [["Write a", "Write b"]]);
+    }
 }

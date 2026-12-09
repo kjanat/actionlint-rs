@@ -164,6 +164,7 @@ impl Rule for Events {
                 "schedule lists no cron entry, and GitHub Actions rejects an empty schedule",
             ),
             TriggerConfiguration::Unconfigured
+            | TriggerConfiguration::Unreadable
             | TriggerConfiguration::Schedule(_)
             | TriggerConfiguration::WorkflowCall(_)
             | TriggerConfiguration::RepositoryDispatch(_) => {}

@@ -1,0 +1,7 @@
+lint:
+  rules:
+    disable: [shellcheck]
+    conventions:
+      job-timeout:
+        level: on
+        options: { min-minutes: 5 }

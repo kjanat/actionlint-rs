@@ -15,7 +15,8 @@ use actionlint::{
     configuration_choice_with_variable, effective_settings, load_configuration,
 };
 use actionlint_host_interfaces::{
-    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
+    RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
 
 struct OutsideGit;
@@ -763,6 +764,7 @@ fn invalid_repository_settings_are_configuration_errors() {
             .completeness
             .reasons_for_incompleteness(),
         [
+            "rule shellcheck skips the run scripts without a shell on runners of unknown platform in repo/.github/workflows/ci.yml",
             "setting \"repository.secrets\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
         ]
     );
@@ -1031,4 +1033,91 @@ fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_
         CheckError::Cancelled(AnalysisCancelled).to_string(),
         "the analysis stopped on a cancellation request"
     );
+}
+
+const REMOTE_ACTION_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Use the remote action
+            uses: octo/act@v1
+"#};
+
+const REMOTE_ACTION_WITH_AN_UNNAMED_STEP: &str = indoc! {r#"
+    name: Act
+    description: Act
+    runs:
+      using: composite
+      steps:
+        - run: echo unnamed
+          shell: bash
+"#};
+
+fn remote_action_files(
+    _policy: RemoteFileCachePolicy,
+    _directory: &Path,
+) -> Box<dyn RemoteRepositoryFiles> {
+    Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+        &RemoteFileLocation {
+            revision: RemoteRevision {
+                repository: RemoteRepository {
+                    host: RemoteRepositoryHost::GitHubDotCom,
+                    owner: "octo".to_owned(),
+                    name: "act".to_owned(),
+                },
+                git_ref: "v1".to_owned(),
+            },
+            path: "action.yml".to_owned(),
+        },
+        REMOTE_ACTION_WITH_AN_UNNAMED_STEP,
+    ))
+}
+
+fn step_name_required_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins:examples` builds the example plugin components",
+        path.display()
+    );
+    path
+}
+
+#[test]
+fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_documents() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", REMOTE_ACTION_WORKFLOW);
+    let reasons = |remote_findings: Option<RemoteFindingVisibility>| {
+        let checked = check_paths_with_configuration(
+            &environment(
+                &file_system,
+                &remote_action_files,
+                Some(PathBuf::from("platform-cache")),
+            ),
+            &[PathBuf::from("repo")],
+            &CommandLineSettings {
+                plugin_components: vec![step_name_required_plugin_component()],
+                remote_findings,
+                ..CommandLineSettings::default()
+            },
+        )
+        .unwrap();
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness()
+            .to_vec()
+    };
+    assert_eq!(
+        reasons(Some(RemoteFindingVisibility::EveryFinding)),
+        [
+            "plugin rules run on the project files only, and report nothing in remote actions and reusable workflows"
+        ]
+    );
+    assert_eq!(reasons(None), Vec::<String>::new());
 }

@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: docker://alpine:3

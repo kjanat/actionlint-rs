@@ -1,0 +1,10 @@
+name: Example
+description: Example action
+outputs:
+  result:
+    value: done
+  Result:
+    value: done
+runs:
+  using: composite
+  steps: []

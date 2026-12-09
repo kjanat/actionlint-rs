@@ -86,28 +86,40 @@ impl Node {
     pub fn as_scalar(&self) -> Option<&ScalarNode> {
         match &self.kind {
             NodeKind::Scalar(scalar) => Some(scalar),
-            _ => None,
+            NodeKind::Sequence(_)
+            | NodeKind::Mapping(_)
+            | NodeKind::Alias(_)
+            | NodeKind::Omitted(_) => None,
         }
     }
 
     pub fn as_sequence(&self) -> Option<&SequenceNode> {
         match &self.kind {
             NodeKind::Sequence(sequence) => Some(sequence),
-            _ => None,
+            NodeKind::Scalar(_)
+            | NodeKind::Mapping(_)
+            | NodeKind::Alias(_)
+            | NodeKind::Omitted(_) => None,
         }
     }
 
     pub fn as_mapping(&self) -> Option<&MappingNode> {
         match &self.kind {
             NodeKind::Mapping(mapping) => Some(mapping),
-            _ => None,
+            NodeKind::Scalar(_)
+            | NodeKind::Sequence(_)
+            | NodeKind::Alias(_)
+            | NodeKind::Omitted(_) => None,
         }
     }
 
     pub fn as_alias(&self) -> Option<&AliasNode> {
         match &self.kind {
             NodeKind::Alias(alias) => Some(alias),
-            _ => None,
+            NodeKind::Scalar(_)
+            | NodeKind::Sequence(_)
+            | NodeKind::Mapping(_)
+            | NodeKind::Omitted(_) => None,
         }
     }
 }

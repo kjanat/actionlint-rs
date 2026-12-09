@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - uses: actions/cache/save@v4

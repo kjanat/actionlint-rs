@@ -44,6 +44,20 @@ pub struct GoRuleCorrespondence {
 /// [container-runner]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L152-L159
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
+        go_rule: "action-branding",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "disallowed-value",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "action-runtime",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "disallowed-value",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "container-runner",
         checks: &[CorrespondingCheck::WholeRule {
             rule: "container-action-runner",
@@ -51,10 +65,16 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     },
     GoRuleCorrespondence {
         go_rule: "context-availability",
-        checks: &[CorrespondingCheck::OneCode {
-            rule: "syntax-check",
-            code: "expression-not-allowed",
-        }],
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "expression-reference",
+                code: "unknown-variable",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "expression-not-allowed",
+            },
+        ],
     },
     GoRuleCorrespondence {
         go_rule: "empty-triggers",
@@ -104,6 +124,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         go_rule: "expression",
         checks: &[
             CorrespondingCheck::OneCode {
+                rule: "concurrency-group",
+                code: "missing-concurrency-group",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "expression-type",
                 code: "result-type",
             },
@@ -112,7 +136,28 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
             },
             CorrespondingCheck::OneCode {
                 rule: "syntax-check",
+                code: "disallowed-value",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
+                code: "expression-not-allowed",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "syntax-check",
                 code: "wrong-value-shape",
+            },
+        ],
+    },
+    GoRuleCorrespondence {
+        go_rule: "expression-call",
+        checks: &[
+            CorrespondingCheck::OneCode {
+                rule: "context-availability",
+                code: "unavailable-function",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-reference",
+                code: "unknown-function",
             },
         ],
     },
@@ -124,8 +169,21 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         }],
     },
     GoRuleCorrespondence {
+        go_rule: "expression-syntax",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "invalid-template",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "id",
         checks: &[
+            CorrespondingCheck::WholeRule {
+                rule: "action-input-id",
+            },
+            CorrespondingCheck::WholeRule {
+                rule: "action-output-id",
+            },
             CorrespondingCheck::WholeRule { rule: "job-id" },
             CorrespondingCheck::WholeRule { rule: "step-id" },
         ],
@@ -144,6 +202,13 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         }],
     },
     GoRuleCorrespondence {
+        go_rule: "misspelled-action-metadata-key",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "ignored-unknown-key",
+        }],
+    },
+    GoRuleCorrespondence {
         go_rule: "parallel-steps",
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
@@ -155,6 +220,13 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
             code: "disallowed-value",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "shell-name",
+        checks: &[CorrespondingCheck::OneCode {
+            rule: "syntax-check",
+            code: "missing-required-key",
         }],
     },
     GoRuleCorrespondence {
@@ -173,8 +245,16 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "incomplete-registry-credentials",
             },
             CorrespondingCheck::OneCode {
+                rule: "empty-defaults",
+                code: "defaults-without-setting",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "events",
                 code: "schedule-without-entries",
+            },
+            CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "result-type",
             },
             CorrespondingCheck::OneCode {
                 rule: "matrix",

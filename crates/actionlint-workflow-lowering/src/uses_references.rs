@@ -12,7 +12,6 @@ const WORKSPACE_PREFIX: &str = "./";
 const BACKSLASH_WORKSPACE_PREFIX: &str = ".\\";
 const SELF_REPOSITORY_PREFIX: &str = "$/";
 const CONTAINER_PREFIX: &str = "docker://";
-const BUILTIN_PREFIX: &str = "builtin:";
 const SELF_HOST_PREFIX: &str = "self:";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,14 +64,6 @@ fn classify(raw: &str, owner: UsesOwner) -> UsesReference {
     if let Some(image) = raw.strip_prefix(CONTAINER_PREFIX) {
         return UsesReference::ContainerImage {
             image: image.to_owned(),
-        };
-    }
-    if let Some(name) = raw.strip_prefix(BUILTIN_PREFIX) {
-        if name.is_empty() {
-            return UsesReference::Unknown(UnknownUsesReason::EmptyBuiltinName);
-        }
-        return UsesReference::Builtin {
-            name: name.to_owned(),
         };
     }
     classify_repository(raw).unwrap_or_else(UsesReference::Unknown)

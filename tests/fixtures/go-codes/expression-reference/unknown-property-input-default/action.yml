@@ -1,0 +1,9 @@
+name: Example
+description: Example action
+inputs:
+  ref:
+    description: Ref
+    default: ${{ github.refname }}
+runs:
+  using: composite
+  steps: []

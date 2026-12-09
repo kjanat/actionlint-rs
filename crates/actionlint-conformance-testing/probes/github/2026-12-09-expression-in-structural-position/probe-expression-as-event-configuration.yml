@@ -1,0 +1,11 @@
+name: probe expression as event configuration
+on:
+  push:
+    branches: ['probe/**']
+  pull_request: ${{ fromJSON('{"branches":["probe/**"]}') }}
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

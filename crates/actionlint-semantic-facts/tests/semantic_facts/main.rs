@@ -12,8 +12,8 @@ use actionlint_project_model::{
 use actionlint_semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, InheritedEnvironment, RunnerHosting,
     RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, SemanticFacts, SettingOrigin,
-    StaticCondition, StepPosition, StepSequenceInvocation, StepSite, WorkspaceCheckout,
-    runner_knowledge_of_job, static_condition,
+    StaticCondition, StepPosition, StepSequenceInvocation, StepSite, UndeterminedShell,
+    WorkspaceCheckout, runner_knowledge_of_job, static_condition,
 };
 use actionlint_workflow_model::{JobKind, StepExecution, Templated};
 
@@ -79,7 +79,7 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
             }
             EffectiveShell::RunnerDefault { .. }
             | EffectiveShell::JobContainerDefault
-            | EffectiveShell::Undetermined => (None, None),
+            | EffectiveShell::Undetermined(_) => (None, None),
         })
         .collect();
     assert_eq!(
@@ -93,7 +93,7 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
     );
     assert_eq!(
         facts.effective_shell(&sites[3]),
-        EffectiveShell::Undetermined
+        EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression)
     );
     let directories: Vec<Option<&str>> = sites
         .iter()
@@ -171,9 +171,9 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
             EffectiveShell::JobContainerDefault,
             EffectiveShell::JobContainerDefault,
             host,
-            EffectiveShell::Undetermined,
-            EffectiveShell::Undetermined,
-            EffectiveShell::Undetermined,
+            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
+            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
+            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
             host,
         ]
     );
@@ -200,7 +200,7 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
     let step = sites(&manifest_facts).pop().unwrap();
     assert_eq!(
         manifest_facts.effective_shell(&step),
-        EffectiveShell::Undetermined
+        EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell)
     );
 }
 
@@ -434,7 +434,12 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
         EffectiveShell::Selected {
             selection: match &composite.step.execution {
                 StepExecution::RunScript(run) => run.shell.as_ref().unwrap(),
-                _ => panic!("{:?}", composite.step.execution),
+                StepExecution::UsesAction(_)
+                | StepExecution::WaitForBackgroundSteps(_)
+                | StepExecution::WaitForAllBackgroundSteps(_)
+                | StepExecution::CancelBackgroundStep(_)
+                | StepExecution::Ambiguous(_)
+                | StepExecution::Undetermined => panic!("{:?}", composite.step.execution),
             },
             origin: SettingOrigin::Step,
         }
@@ -732,7 +737,12 @@ fn static_conditions_recognise_boolean_constants() {
         .iter()
         .map(|site| match &site.step.execution {
             StepExecution::RunScript(run) => static_condition(run.condition.as_ref()),
-            _ => panic!("{:?}", site.step.execution),
+            StepExecution::UsesAction(_)
+            | StepExecution::WaitForBackgroundSteps(_)
+            | StepExecution::WaitForAllBackgroundSteps(_)
+            | StepExecution::CancelBackgroundStep(_)
+            | StepExecution::Ambiguous(_)
+            | StepExecution::Undetermined => panic!("{:?}", site.step.execution),
         })
         .collect();
     assert_eq!(

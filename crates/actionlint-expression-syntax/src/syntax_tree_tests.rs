@@ -21,7 +21,19 @@ fn preorder_walk_finds_every_context_access_and_function_call() {
             ExpressionKind::FunctionCall { function, .. } => {
                 functions.push(function.spelling.as_str())
             }
-            _ => {}
+            ExpressionKind::NullLiteral
+            | ExpressionKind::BooleanLiteral(_)
+            | ExpressionKind::IntegerLiteral(_)
+            | ExpressionKind::FloatLiteral(_)
+            | ExpressionKind::StringLiteral(_)
+            | ExpressionKind::PropertyDereference { .. }
+            | ExpressionKind::IndexAccess { .. }
+            | ExpressionKind::ObjectFilter { .. }
+            | ExpressionKind::LogicalNot { .. }
+            | ExpressionKind::Comparison { .. }
+            | ExpressionKind::LogicalChain { .. }
+            | ExpressionKind::Grouping { .. }
+            | ExpressionKind::MissingAfterSyntaxError => {}
         }
     }
     assert_eq!(contexts, ["github", "inputs", "env", "vars"]);

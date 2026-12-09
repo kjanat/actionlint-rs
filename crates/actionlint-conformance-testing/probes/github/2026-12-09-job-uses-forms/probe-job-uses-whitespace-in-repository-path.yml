@@ -1,0 +1,8 @@
+name: probe job uses whitespace in repository path
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: org with space/repo/.github/workflows/called.yml@v1

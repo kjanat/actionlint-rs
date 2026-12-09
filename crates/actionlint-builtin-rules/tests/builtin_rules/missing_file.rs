@@ -1,4 +1,6 @@
-use actionlint_project_model::RepositoryPathPresence;
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_project_model::{RepositoryPathPresence, UnknownRepositoryPathPresence};
 use indoc::indoc;
 
 use crate::common::{ProjectFixture, findings};
@@ -16,7 +18,7 @@ fn findings_for(
         fixture.document_repository_path(manifest, path);
     }
     for (path, presence) in presences {
-        fixture.repository_path_presence(path, *presence);
+        fixture.repository_path_presence(path, presence.clone());
     }
     findings(&fixture.build(), RULE)
         .into_iter()
@@ -99,18 +101,63 @@ fn only_the_absent_entry_point_is_reported() {
 }
 
 #[test]
-fn unknown_availability_is_never_a_finding() {
+fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
+    let manifest = indoc! {r#"
+        name: test
+        description: test
+        runs: {using: node24, main: index.js, pre: pre.js, post: post.js}
+    "#};
+    let presences = [
+        (
+            "pre.js",
+            RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
+                detail: "pre.js: permission denied".to_owned(),
+            }),
+        ),
+        (
+            "post.js",
+            RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::GitIgnoreCheckFailed {
+                detail: "git failed".to_owned(),
+            }),
+        ),
+        (
+            "index.js",
+            RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::OutsideSuppliedFiles),
+        ),
+    ];
+    assert_eq!(findings_for(Some("action.yml"), manifest, &presences), []);
+    let notes = |text: &str, presences: &[(&str, RepositoryPathPresence)]| {
+        let mut fixture = ProjectFixture::new();
+        let document = fixture.manifest("repo/action.yml", text);
+        fixture.document_repository_path(document, "action.yml");
+        for (path, presence) in presences {
+            fixture.repository_path_presence(path, presence.clone());
+        }
+        analyze(&fixture.build(), &builtin_rule_set().unwrap())
+            .completeness
+            .reasons_for_incompleteness()
+            .to_vec()
+    };
     assert_eq!(
-        findings_for(
-            Some("action.yml"),
+        notes(manifest, &presences),
+        [
+            "rule missing-file skips runs.main \"index.js\", a file outside the supplied files in repo/action.yml",
+            "rule missing-file skips runs.pre \"pre.js\", whose file entry could not be read: pre.js: permission denied in repo/action.yml",
+            "rule missing-file skips runs.post \"post.js\", an absent file whose .gitignore match failed: git failed in repo/action.yml",
+        ]
+    );
+    assert_eq!(
+        notes(
             indoc! {r#"
                 name: test
                 description: test
-                runs: {using: node24, main: index.js, post: post.js}
+                runs: {using: node24, main: index.js}
             "#},
-            &[("post.js", RepositoryPathPresence::Unknown)],
+            &[]
         ),
-        []
+        [
+            "rule missing-file skips runs.main \"index.js\", whose presence the check did not inspect in repo/action.yml"
+        ]
     );
 }
 

@@ -1,0 +1,13 @@
+name: Greet
+description: Greet someone
+inputs:
+  who:
+    description: Name
+    deprecationMessage: Use name instead.
+  name:
+    description: Name
+runs:
+  using: composite
+  steps:
+    - run: echo hello
+      shell: bash

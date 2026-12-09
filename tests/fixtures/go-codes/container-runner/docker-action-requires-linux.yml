@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: docker://alpine:3

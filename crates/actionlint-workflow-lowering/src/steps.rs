@@ -111,7 +111,10 @@ fn wait_all_value(lowerer: &mut Lowerer, node: &TemplateNode<'_>) -> Option<Wait
                 literal.value.eq_ignore_ascii_case("true"),
             ))
         }
-        _ => {
+        TemplateNodeKind::Scalar(_)
+        | TemplateNodeKind::Sequence(_)
+        | TemplateNodeKind::Mapping(_)
+        | TemplateNodeKind::Unavailable(_) => {
             lowerer.wrong_shape(node, &[ExpectedShape::Null, ExpectedShape::Boolean]);
             None
         }

@@ -9,3 +9,6 @@ publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 1
+
+[lints]
+workspace = true

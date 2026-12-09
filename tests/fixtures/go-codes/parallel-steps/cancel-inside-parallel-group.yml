@@ -1,0 +1,12 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo one
+        id: one
+        background: true
+      - parallel:
+          - run: echo two
+          - cancel: one

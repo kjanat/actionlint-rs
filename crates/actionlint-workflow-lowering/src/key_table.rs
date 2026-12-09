@@ -352,7 +352,28 @@ pub fn required_keys(position: MappingPosition) -> &'static [&'static str] {
         MappingPosition::CompositeActionRuns => &["using", "steps"],
         MappingPosition::PluginActionRuns => &["plugin"],
         MappingPosition::CompositeRunScriptStep => &["run", "shell"],
-        _ => &[],
+        MappingPosition::Triggers
+        | MappingPosition::EventConfiguration
+        | MappingPosition::WorkflowCallTrigger
+        | MappingPosition::WorkflowCallSecret
+        | MappingPosition::WorkflowDispatchTrigger
+        | MappingPosition::WorkflowDispatchInput
+        | MappingPosition::RepositoryDispatchTrigger
+        | MappingPosition::Permissions
+        | MappingPosition::Defaults
+        | MappingPosition::RunDefaults
+        | MappingPosition::Strategy
+        | MappingPosition::Matrix
+        | MappingPosition::RunsOn
+        | MappingPosition::JobContainer
+        | MappingPosition::ServiceContainer
+        | MappingPosition::ContainerCredentials
+        | MappingPosition::UndeterminedStep
+        | MappingPosition::ActionInput
+        | MappingPosition::ActionOutput
+        | MappingPosition::UndeterminedActionRuns
+        | MappingPosition::Branding
+        | MappingPosition::UndeterminedCompositeStep => &[],
     }
 }
 
@@ -364,7 +385,37 @@ pub fn configuration_keys_of(event: TriggerEvent) -> &'static [&'static str] {
         TriggerEvent::WorkflowRun => WORKFLOW_RUN_KEYS,
         TriggerEvent::ImageVersion => IMAGE_VERSION_KEYS,
         _ if activity_types_of(event).is_empty() => NO_KEYS,
-        _ => TYPES_ONLY_KEYS,
+        TriggerEvent::BranchProtectionRule
+        | TriggerEvent::CheckRun
+        | TriggerEvent::CheckSuite
+        | TriggerEvent::Create
+        | TriggerEvent::Delete
+        | TriggerEvent::Deployment
+        | TriggerEvent::DeploymentStatus
+        | TriggerEvent::Discussion
+        | TriggerEvent::DiscussionComment
+        | TriggerEvent::Fork
+        | TriggerEvent::Gollum
+        | TriggerEvent::IssueComment
+        | TriggerEvent::Issues
+        | TriggerEvent::Label
+        | TriggerEvent::Milestone
+        | TriggerEvent::PageBuild
+        | TriggerEvent::Project
+        | TriggerEvent::ProjectCard
+        | TriggerEvent::ProjectColumn
+        | TriggerEvent::Public
+        | TriggerEvent::PullRequestComment
+        | TriggerEvent::PullRequestReview
+        | TriggerEvent::PullRequestReviewComment
+        | TriggerEvent::RegistryPackage
+        | TriggerEvent::Release
+        | TriggerEvent::RepositoryDispatch
+        | TriggerEvent::Schedule
+        | TriggerEvent::Status
+        | TriggerEvent::Watch
+        | TriggerEvent::WorkflowCall
+        | TriggerEvent::WorkflowDispatch => TYPES_ONLY_KEYS,
     }
 }
 

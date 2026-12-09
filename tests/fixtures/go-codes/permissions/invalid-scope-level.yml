@@ -1,0 +1,8 @@
+on: push
+permissions:
+  contents: execute
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

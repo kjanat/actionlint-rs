@@ -1,0 +1,15 @@
+lint:
+  rules:
+    disable: [shellcheck]
+  lifecycle:
+    policies:
+      - id: notify-early
+        description: Notify before runner support changes.
+        match:
+          subjects: [runners]
+          events: [support-ends]
+        notifications:
+          - starts: { before: 90d }
+            severity: warning
+repository:
+  service: github.com

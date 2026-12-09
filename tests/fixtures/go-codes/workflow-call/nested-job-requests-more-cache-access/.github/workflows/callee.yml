@@ -1,0 +1,9 @@
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    cache-mode: write
+    steps:
+      - run: echo test

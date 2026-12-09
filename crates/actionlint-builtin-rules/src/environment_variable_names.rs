@@ -44,22 +44,22 @@ impl Rule for EnvironmentVariableNames {
             let TemplatedMappingEntry::Named { name, .. } = entry else {
                 continue;
             };
-            if let Some(character) = name
-                .value
-                .chars()
-                .find(|character| REJECTED_CHARACTERS.contains(character))
-            {
-                report.report(
-                    &INVALID_ENVIRONMENT_VARIABLE_NAME,
-                    name.span,
-                    DiagnosticWording::stating(format!(
-                        "environment variable name \"{}\" contains {}",
-                        name.value,
-                        character_name(character)
-                    ))
-                    .with_help("a name cannot contain \"&\", \"=\", U+0020 or U+0009"),
-                );
+            if let Some(wording) = invalid_environment_variable_name_wording(&name.value) {
+                report.report(&INVALID_ENVIRONMENT_VARIABLE_NAME, name.span, wording);
             }
         }
     }
+}
+
+pub fn invalid_environment_variable_name_wording(name: &str) -> Option<DiagnosticWording> {
+    let character = name
+        .chars()
+        .find(|character| REJECTED_CHARACTERS.contains(character))?;
+    Some(
+        DiagnosticWording::stating(format!(
+            "environment variable name \"{name}\" contains {}",
+            character_name(character)
+        ))
+        .with_help("a name cannot contain \"&\", \"=\", U+0020 or U+0009"),
+    )
 }

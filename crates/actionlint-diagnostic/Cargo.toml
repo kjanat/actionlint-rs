@@ -12,3 +12,6 @@ layer = 1
 
 [dependencies]
 actionlint-source-text = { workspace = true }
+
+[lints]
+workspace = true

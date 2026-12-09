@@ -10,7 +10,9 @@ import {
 	goEnvironment,
 	inputName,
 	parseOutput,
+	resolvedGoArguments,
 	runProcess,
+	writeProjectFixture,
 } from './compare.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,17 +35,18 @@ function sha256(text) {
 	return createHash('sha256').update(text).digest('hex');
 }
 
-export function recordedFinding(diagnostic, name) {
+export function recordedFinding(diagnostic, name, runDirectory) {
 	const finding = {
 		line: diagnostic.line,
 		column: diagnostic.column,
 		rule: diagnostic.kind,
-		message: diagnostic.message,
+		...(diagnostic.code === undefined ? {} : { code: diagnostic.code }),
+		message: diagnostic.message.replaceAll(`${runDirectory}/`, ''),
 	};
 	return diagnostic.filepath === name ? finding : { file: diagnostic.filepath, ...finding };
 }
 
-export function recordedInput(input, diagnostics) {
+export function recordedInput(input, diagnostics, runDirectory) {
 	const name = inputName(input.id);
 	const source = readFileSync(input.path, 'utf8');
 	const configuration = input.configPath ? readFileSync(input.configPath, 'utf8') : null;
@@ -53,7 +56,8 @@ export function recordedInput(input, diagnostics) {
 		source_sha256: sha256(source),
 		configuration: input.configPath ? repositoryPath(input.configPath) : null,
 		configuration_sha256: configuration === null ? null : sha256(configuration),
-		findings: diagnostics.map((diagnostic) => recordedFinding(diagnostic, name)),
+		...(input.goArguments?.length ? { fixture_go_arguments: input.goArguments } : {}),
+		findings: diagnostics.map((diagnostic) => recordedFinding(diagnostic, name, runDirectory)),
 	};
 }
 
@@ -76,8 +80,9 @@ export function main() {
 		mkdirSync(emptyDirectory);
 		const inputs = comparisonInputs(reference, true).map((input) => {
 			const name = inputName(input.id);
+			writeProjectFixture(runDirectory, input);
 			const result = parseOutput(
-				runProcess(goBinary, goArguments(input.configPath, name), {
+				runProcess(goBinary, goArguments(input.configPath, name, resolvedGoArguments(input)), {
 					cwd: runDirectory,
 					input: readFileSync(input.path, 'utf8'),
 					env: goEnvironment(emptyDirectory),
@@ -85,7 +90,7 @@ export function main() {
 				'go',
 			);
 			if (result.outputError) throw new Error(`${input.id}: ${result.outputError}\n${result.stderr}`);
-			return recordedInput(input, result.diagnostics);
+			return recordedInput(input, result.diagnostics, runDirectory);
 		});
 		const recording = {
 			upstream_actionlint_commit: commit,

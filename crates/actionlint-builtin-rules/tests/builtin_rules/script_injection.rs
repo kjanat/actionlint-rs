@@ -177,3 +177,22 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
         ]
     );
 }
+
+#[test]
+fn untrusted_input_stays_untrusted_through_a_property_of_a_computed_value() {
+    assert_eq!(
+        injection_texts(indoc! {r#"
+            on: issues
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "${{ fromJSON(github.event.issue.body).title }}"
+                  - run: echo "${{ fromJSON(github.event.issue.body)['title'] }}"
+        "#}),
+        owned(&[
+            ("untrusted-interpolation", "github.event.issue.body"),
+            ("untrusted-interpolation", "github.event.issue.body"),
+        ])
+    );
+}

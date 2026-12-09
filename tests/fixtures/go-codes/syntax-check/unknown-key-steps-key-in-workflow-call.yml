@@ -1,0 +1,6 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    uses: ./.github/workflows/called.yml
+    runs-on: ubuntu-latest

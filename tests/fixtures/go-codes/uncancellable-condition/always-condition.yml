@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

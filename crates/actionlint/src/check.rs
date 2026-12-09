@@ -29,9 +29,10 @@ use actionlint_plugin_host::{
 use actionlint_plugin_registry::resolve_plugin;
 use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 use actionlint_project_discovery::{
-    DiscoveredProject, DiscoveryError, discover_requested_paths, inspect_action_execution_files,
+    DiscoveredProject, DiscoveryError, SkippedRepositoryEntry, discover_requested_paths,
+    inspect_action_execution_files, location_name,
 };
-use actionlint_project_model::{Project, RepositoryFileScope};
+use actionlint_project_model::{DocumentOrigin, Project, RepositoryFileScope};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NetworkAccess,
@@ -41,7 +42,7 @@ use actionlint_reference_resolution::{ResolutionError, resolve_references_in_dis
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
 use actionlint_suppression_policy::{
-    SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
+    RemoteFindingVisibility, SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -156,21 +157,35 @@ impl CheckError {
     pub(crate) fn of_discovery(error: DiscoveryError) -> Self {
         match error {
             DiscoveryError::Cancelled(cancelled) => Self::Cancelled(cancelled),
-            other => Self::Discovery(other),
+            other @ DiscoveryError::PathNotFound(_)
+            | other @ DiscoveryError::ExpectedDirectory(_)
+            | other @ DiscoveryError::ExpectedFile(_)
+            | other @ DiscoveryError::PathIsNotUtf8(_)
+            | other @ DiscoveryError::FileSystem(_)
+            | other @ DiscoveryError::Git(_)
+            | other @ DiscoveryError::Project { .. } => Self::Discovery(other),
         }
     }
 
     fn of_resolution(error: ResolutionError) -> Self {
         match error {
             ResolutionError::Cancelled(cancelled) => Self::Cancelled(cancelled),
-            other => Self::Resolution(other),
+            other @ ResolutionError::Project { .. } => Self::Resolution(other),
         }
     }
 
     pub fn help(&self) -> Option<&'static str> {
         match self {
             Self::NoCacheDirectory => Some("pass --cache-directory or set network.cache-directory"),
-            _ => None,
+            Self::InvalidBuiltinRules(_)
+            | Self::InvalidPolicyIdentifier(_)
+            | Self::Discovery(_)
+            | Self::Resolution(_)
+            | Self::PluginResolution(_)
+            | Self::Configuration(_)
+            | Self::Cancelled(_) => None,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::PluginRuntime(_) | Self::PluginLoad(_) => None,
         }
     }
 }
@@ -467,6 +482,25 @@ pub(crate) fn analyze_discovered_project(
         configuration_completeness,
     } = settings;
     let mut project = project;
+    let skipped_entries: Vec<Completeness> = project
+        .skipped_entries()
+        .iter()
+        .map(|entry| {
+            Completeness::incomplete(match entry {
+                SkippedRepositoryEntry::NeitherFileNorDirectory { repository_path } => format!(
+                    "\"{}\" is neither a regular file nor a directory, and the check skipped it",
+                    location_name(project.root(), repository_path)
+                ),
+                SkippedRepositoryEntry::UnreadableSymbolicLink {
+                    repository_path,
+                    error,
+                } => format!(
+                    "\"{}\" is a symbolic link that the check cannot read, and the check skipped it: {error}",
+                    location_name(project.root(), repository_path)
+                ),
+            })
+        })
+        .collect();
     project
         .builder_mut()
         .record_repository_file_scope(hosts.repository_file_scope);
@@ -483,8 +517,24 @@ pub(crate) fn analyze_discovered_project(
         analyze_until_cancelled(&project, rules, cancellation).map_err(CheckError::Cancelled)?;
     let plugin_failures = run_check_plugins(plugins, &project, &mut analysis);
     let unavailable_plugins = plugins.unavailable_references().to_vec();
-    analysis.completeness =
-        std::mem::take(&mut analysis.completeness).combined_with(configuration_completeness);
+    let plugin_rules_skip_remote_documents = policy.remote_findings
+        == RemoteFindingVisibility::EveryFinding
+        && !plugins.names().is_empty()
+        && project
+            .documents()
+            .iter()
+            .any(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
+    if plugin_rules_skip_remote_documents {
+        analysis.completeness = std::mem::take(&mut analysis.completeness).combined_with(
+            Completeness::incomplete(
+                "plugin rules run on the project files only, and report nothing in remote actions and reusable workflows",
+            ),
+        );
+    }
+    analysis.completeness = skipped_entries.into_iter().fold(
+        std::mem::take(&mut analysis.completeness).combined_with(configuration_completeness),
+        Completeness::combined_with,
+    );
     let policy = SuppressionPolicy {
         unused_configured_ignores: if analysis.completeness.is_complete()
             && unavailable_plugins.is_empty()

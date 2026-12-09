@@ -142,9 +142,32 @@ fn matrix_path<'expression>(
                 operand,
                 MatrixPathStep::Position(usize::try_from(*position).ok()?),
             ),
-            _ => return None,
+            ExpressionKind::NullLiteral
+            | ExpressionKind::BooleanLiteral(_)
+            | ExpressionKind::FloatLiteral(_)
+            | ExpressionKind::ContextAccess(_)
+            | ExpressionKind::PropertyDereference { .. }
+            | ExpressionKind::IndexAccess { .. }
+            | ExpressionKind::ObjectFilter { .. }
+            | ExpressionKind::FunctionCall { .. }
+            | ExpressionKind::LogicalNot { .. }
+            | ExpressionKind::Comparison { .. }
+            | ExpressionKind::LogicalChain { .. }
+            | ExpressionKind::Grouping { .. }
+            | ExpressionKind::MissingAfterSyntaxError => return None,
         },
-        _ => return None,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => return None,
     };
     if let ExpressionKind::ContextAccess(context) = &receiver.kind {
         let MatrixPathStep::Property(key) = step else {

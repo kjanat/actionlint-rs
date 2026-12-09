@@ -8,15 +8,15 @@ use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancelled, CancellationCheckpoint,
 };
 use actionlint_host_interfaces::{
-    CommittedFileLocation, FileSystem, FileSystemFailure, RemoteCommit, RemoteFileContent,
-    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+    CachedRevisionResolution, CommittedFileLocation, FileSystem, FileSystemFailure, RemoteCommit,
+    RemoteFileContent, RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles,
+    RemoteRepositoryHost, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };
 use actionlint_project_discovery::{DiscoveredProject, classify_discovered_file};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionId, ActionIdentity, DocumentId, DocumentKind, DocumentRole,
-    Project, ProjectBuilderError, ReferenceUnavailability, RepositoryFileScope,
-    UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
+    Action, ActionDeclaration, ActionId, ActionIdentity, CachedAnswerAfterRefetchFailure,
+    DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilderError, ReferenceUnavailability,
+    RepositoryFileScope, UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
 };
 use actionlint_workflow_model::{ActionHost, RepositoryReference, UsesReference};
 
@@ -63,6 +63,11 @@ struct RemoteActionDirectory {
 }
 
 type RemoteOutcome<T> = Result<T, ReferenceUnavailability>;
+
+enum FetchedRemoteFile {
+    Found(String),
+    NotFound,
+}
 
 enum RepositoryFileRead {
     Text(String),
@@ -155,7 +160,7 @@ impl ReferenceResolver<'_> {
                 Some(directory) => self
                     .action_in(self.mapped_source(directory))?
                     .map(|action| Some(UsesResolution::Action(action))),
-                None => Ok(None),
+                None => Err(ReferenceUnavailability::PathLeavesTheRepository),
             },
             (UsesReference::SelfRepository { path }, UsesCaller::Step(_), Some(revision)) => {
                 match repository_path(path) {
@@ -165,7 +170,7 @@ impl ReferenceResolver<'_> {
                             directory,
                         })?
                         .map(|action| Some(UsesResolution::Action(action))),
-                    None => Ok(None),
+                    None => Err(ReferenceUnavailability::PathLeavesTheRepository),
                 }
             }
             (UsesReference::SelfRepository { path }, UsesCaller::Job(_), None) => {
@@ -211,13 +216,9 @@ impl ReferenceResolver<'_> {
                 .map(|action| Some(UsesResolution::Action(action))),
             (UsesReference::Workspace { .. }, UsesCaller::Job(_), _)
             | (UsesReference::ContainerImage { .. }, UsesCaller::Job(_), _)
-            | (
-                UsesReference::UnresolvableRepository(_)
-                | UsesReference::Builtin { .. }
-                | UsesReference::Unknown(_),
-                _,
-                _,
-            ) => Ok(None),
+            | (UsesReference::UnresolvableRepository(_) | UsesReference::Unknown(_), _, _) => {
+                Ok(None)
+            }
         };
         let root = self.project.root().to_path_buf();
         let project_error = |error| ResolutionError::Project {
@@ -376,18 +377,62 @@ impl ReferenceResolver<'_> {
         if let Some(outcome) = self.commits.get(revision) {
             return outcome.clone();
         }
-        let outcome = match self.remote.resolve_revision(revision) {
-            Ok(RevisionResolution::Commit(commit)) => Ok(RemoteCommit {
+        let resolution = match self.remote.resolve_revision(revision) {
+            Ok(RevisionResolution::Commit(commit)) => Ok(CachedRevisionResolution::Commit(commit)),
+            Ok(RevisionResolution::RevisionNotFound) => {
+                Ok(CachedRevisionResolution::RevisionNotFound)
+            }
+            Ok(RevisionResolution::ServedFromCacheAfterRefetchFailed {
+                cached,
+                refetch_failure,
+            }) => {
+                let repository = &revision.repository;
+                self.record_cached_answer(
+                    format!(
+                        "{}/{}@{}",
+                        repository.owner, repository.name, revision.git_ref
+                    ),
+                    &refetch_failure,
+                );
+                Ok(cached)
+            }
+            Err(failure) => Err(failure),
+        };
+        let outcome = match resolution {
+            Ok(CachedRevisionResolution::Commit(commit)) => Ok(RemoteCommit {
                 repository: revision.repository.clone(),
                 commit,
             }),
-            Ok(RevisionResolution::RevisionNotFound) => {
+            Ok(CachedRevisionResolution::RevisionNotFound) => {
                 Err(ReferenceUnavailability::NothingFoundAtReference)
             }
             Err(failure) => Err(unavailability_of(failure)),
         };
         self.commits.insert(revision.clone(), outcome.clone());
         outcome
+    }
+
+    fn fetch_remote_file(
+        &mut self,
+        committed: &CommittedFileLocation,
+    ) -> Result<FetchedRemoteFile, RemoteRetrievalFailure> {
+        Ok(match self.remote.fetch_file(committed)? {
+            RemoteFileContent::Found(text) => FetchedRemoteFile::Found(text),
+            RemoteFileContent::NotFound => FetchedRemoteFile::NotFound,
+            RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed { refetch_failure } => {
+                self.record_cached_answer(committed.to_string(), &refetch_failure);
+                FetchedRemoteFile::NotFound
+            }
+        })
+    }
+
+    fn record_cached_answer(&mut self, remote: String, refetch_failure: &RemoteRetrievalFailure) {
+        self.project
+            .builder_mut()
+            .record_cached_answer_after_refetch_failure(CachedAnswerAfterRefetchFailure {
+                remote,
+                refetch_failure: refetch_failure.to_string(),
+            });
     }
 
     fn remote_action(
@@ -422,8 +467,8 @@ impl ReferenceResolver<'_> {
                 commit: commit.clone(),
                 path: location.path.clone(),
             };
-            match self.remote.fetch_file(&committed) {
-                Ok(RemoteFileContent::Found(text)) => {
+            match self.fetch_remote_file(&committed) {
+                Ok(FetchedRemoteFile::Found(text)) => {
                     let manifest = self
                         .project
                         .builder_mut()
@@ -439,7 +484,7 @@ impl ReferenceResolver<'_> {
                     declaration = Some(ActionDeclaration::ManifestFile { manifest });
                     break;
                 }
-                Ok(RemoteFileContent::NotFound) => {}
+                Ok(FetchedRemoteFile::NotFound) => {}
                 Err(failure) => return Ok(Err(unavailability_of(failure))),
             }
         }
@@ -453,8 +498,8 @@ impl ReferenceResolver<'_> {
                     commit: commit.clone(),
                     path: location.path.clone(),
                 };
-                match self.remote.fetch_file(&committed) {
-                    Ok(RemoteFileContent::Found(text)) => {
+                match self.fetch_remote_file(&committed) {
+                    Ok(FetchedRemoteFile::Found(text)) => {
                         let dockerfile = self
                             .project
                             .builder_mut()
@@ -464,7 +509,7 @@ impl ReferenceResolver<'_> {
                             Some(ActionDeclaration::DockerfileWithoutManifest { dockerfile });
                         break;
                     }
-                    Ok(RemoteFileContent::NotFound) => {}
+                    Ok(FetchedRemoteFile::NotFound) => {}
                     Err(failure) => return Ok(Err(unavailability_of(failure))),
                 }
             }
@@ -508,8 +553,8 @@ impl ReferenceResolver<'_> {
         if let Some(outcome) = self.remote_workflows.get(&committed) {
             return Ok(outcome.clone());
         }
-        let outcome = match self.remote.fetch_file(&committed) {
-            Ok(RemoteFileContent::Found(text)) => {
+        let outcome = match self.fetch_remote_file(&committed) {
+            Ok(FetchedRemoteFile::Found(text)) => {
                 let workflow = self
                     .project
                     .builder_mut()
@@ -524,7 +569,7 @@ impl ReferenceResolver<'_> {
                     .insert(workflow, location.revision.clone());
                 Ok(workflow)
             }
-            Ok(RemoteFileContent::NotFound) => {
+            Ok(FetchedRemoteFile::NotFound) => {
                 Err(ReferenceUnavailability::NothingFoundAtReference)
             }
             Err(failure) => Err(unavailability_of(failure)),
@@ -629,9 +674,17 @@ fn unavailability_of(failure: RemoteRetrievalFailure) -> ReferenceUnavailability
         RemoteRetrievalFailure::NotCachedWhileOffline => {
             ReferenceUnavailability::NotCachedWhileOffline
         }
-        other => ReferenceUnavailability::RetrievalFailed {
-            detail: other.to_string(),
-        },
+        other @ RemoteRetrievalFailure::Transport { .. }
+        | other @ RemoteRetrievalFailure::UnexpectedStatus { .. }
+        | other @ RemoteRetrievalFailure::UnexpectedMediaType { .. }
+        | other @ RemoteRetrievalFailure::ResponseExceedsLimit
+        | other @ RemoteRetrievalFailure::TextIsNotUtf8
+        | other @ RemoteRetrievalFailure::AnswerIsNotACommitId
+        | other @ RemoteRetrievalFailure::Cache { .. } => {
+            ReferenceUnavailability::RetrievalFailed {
+                detail: other.to_string(),
+            }
+        }
     }
 }
 

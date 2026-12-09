@@ -14,3 +14,6 @@ layer = 3
 actionlint-configuration = { workspace = true }
 actionlint-source-text   = { workspace = true }
 indoc                    = { workspace = true }
+
+[lints]
+workspace = true

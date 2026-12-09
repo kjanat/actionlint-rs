@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, GitError,
-    GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository, GitWorkingTreeListing,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    GitError, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
+    GitWorkingTreeListing,
 };
 
 pub struct OpenDocumentOverlay<'documents> {
@@ -20,9 +21,9 @@ impl OpenDocumentOverlay<'_> {
                 let mut components = relative.components();
                 let name = components.next()?.as_os_str().to_str()?.to_owned();
                 let kind = if components.next().is_some() {
-                    FileSystemEntryKind::Directory
+                    DirectoryEntryKind::Directory
                 } else {
-                    FileSystemEntryKind::File
+                    DirectoryEntryKind::File
                 };
                 Some(DirectoryEntry { name, kind })
             })
@@ -31,16 +32,17 @@ impl OpenDocumentOverlay<'_> {
 }
 
 impl FileSystem for OpenDocumentOverlay<'_> {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         if self.open_documents.contains_key(path) {
-            return Ok(Some(FileSystemEntryKind::File));
+            return Ok(Some(EntryKindAfterFollowingLinks::File));
         }
         match self.base.entry_kind(path)? {
             Some(kind) => Ok(Some(kind)),
-            None => {
-                Ok((!self.open_children_of(path).is_empty())
-                    .then_some(FileSystemEntryKind::Directory))
-            }
+            None => Ok((!self.open_children_of(path).is_empty())
+                .then_some(EntryKindAfterFollowingLinks::Directory)),
         }
     }
 
@@ -159,7 +161,7 @@ mod tests {
     use super::*;
     use actionlint_host_interfaces::{GitFileMode, InMemoryFileSystem, NativeFileSystem};
 
-    fn entry(name: &str, kind: FileSystemEntryKind) -> DirectoryEntry {
+    fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
         DirectoryEntry {
             name: name.to_owned(),
             kind,
@@ -193,27 +195,27 @@ mod tests {
         assert_eq!(
             overlay.read_directory(Path::new("/repository")),
             Ok(vec![
-                entry("a.yml", FileSystemEntryKind::File),
-                entry("b.yml", FileSystemEntryKind::File),
-                entry("new", FileSystemEntryKind::Directory),
+                entry("a.yml", DirectoryEntryKind::File),
+                entry("b.yml", DirectoryEntryKind::File),
+                entry("new", DirectoryEntryKind::Directory),
             ])
         );
         assert_eq!(
             overlay.read_directory(Path::new("/repository/new")),
-            Ok(vec![entry("action.yml", FileSystemEntryKind::File)])
+            Ok(vec![entry("action.yml", DirectoryEntryKind::File)])
         );
         let kind = |path: &str| overlay.entry_kind(Path::new(path));
         assert_eq!(
             kind("/repository/a.yml"),
-            Ok(Some(FileSystemEntryKind::File))
+            Ok(Some(EntryKindAfterFollowingLinks::File))
         );
         assert_eq!(
             kind("/repository/new"),
-            Ok(Some(FileSystemEntryKind::Directory))
+            Ok(Some(EntryKindAfterFollowingLinks::Directory))
         );
         assert_eq!(
             kind("/repository"),
-            Ok(Some(FileSystemEntryKind::Directory))
+            Ok(Some(EntryKindAfterFollowingLinks::Directory))
         );
         assert_eq!(kind("/elsewhere"), Ok(None));
         assert!(

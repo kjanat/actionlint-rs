@@ -16,7 +16,8 @@ mod remote_repository_files;
 
 pub use crate::clock::{Clock, SystemClock};
 pub use crate::file_system::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure,
 };
 pub use crate::git_repository::{
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
@@ -36,7 +37,7 @@ pub use crate::native_git_repository::GitCommandLine;
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::native_http_client::NativeHttpClient;
 pub use crate::remote_repository_files::{
-    CommitId, CommittedFileLocation, RemoteCommit, RemoteFileContent, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost, RemoteRetrievalFailure,
-    RemoteRevision, RevisionResolution,
+    CachedRevisionResolution, CommitId, CommittedFileLocation, RemoteCommit, RemoteFileContent,
+    RemoteFileLocation, RemoteRepository, RemoteRepositoryFiles, RemoteRepositoryHost,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };

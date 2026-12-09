@@ -54,7 +54,18 @@ impl SyntaxErrorKind {
             Self::UnexpectedInputInEqualityOperator { .. } => Some(ExpectedCharacters::EqualsSign),
             Self::UnexpectedInputInAndOperator { .. } => Some(ExpectedCharacters::Ampersand),
             Self::UnexpectedInputInOrOperator { .. } => Some(ExpectedCharacters::VerticalBar),
-            _ => None,
+            Self::NulCharacter
+            | Self::UnexpectedEndOfInput
+            | Self::UnrecognizedNumber
+            | Self::UnexpectedTokenInsteadOfOperand { .. }
+            | Self::UnexpectedTokenAfterDot { .. }
+            | Self::UnexpectedTokenInsteadOfClosingBracket { .. }
+            | Self::UnexpectedTokenInsteadOfClosingParenthesis { .. }
+            | Self::UnexpectedTokenInFunctionArguments { .. }
+            | Self::TokensAfterExpression { .. }
+            | Self::ExpressionDepthExceedsRunnerLimit { .. }
+            | Self::NestingDepthExceedsParserLimit { .. }
+            | Self::ClosingBracesBeforeEndOfText => None,
         }
     }
 
@@ -76,7 +87,18 @@ impl SyntaxErrorKind {
                 &[TokenKind::Comma, TokenKind::RightParenthesis]
             }
             Self::TokensAfterExpression { .. } => &[TokenKind::EndOfExpression],
-            _ => &[],
+            Self::NulCharacter
+            | Self::UnexpectedEndOfInput
+            | Self::UnexpectedCharacterInExpression { .. }
+            | Self::UnrecognizedNumber
+            | Self::UnterminatedStringLiteral
+            | Self::UnexpectedInputInClosingBraces { .. }
+            | Self::UnexpectedInputInEqualityOperator { .. }
+            | Self::UnexpectedInputInAndOperator { .. }
+            | Self::UnexpectedInputInOrOperator { .. }
+            | Self::ExpressionDepthExceedsRunnerLimit { .. }
+            | Self::NestingDepthExceedsParserLimit { .. }
+            | Self::ClosingBracesBeforeEndOfText => &[],
         }
     }
 }

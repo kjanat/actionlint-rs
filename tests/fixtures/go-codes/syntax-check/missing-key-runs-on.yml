@@ -1,0 +1,6 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    steps:
+      - run: echo

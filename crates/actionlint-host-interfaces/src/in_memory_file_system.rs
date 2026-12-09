@@ -3,7 +3,8 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use crate::file_system::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -33,9 +34,9 @@ impl InMemoryFileSystem {
                     .to_string_lossy()
                     .into_owned();
                 let kind = if components.next().is_some() {
-                    FileSystemEntryKind::Directory
+                    DirectoryEntryKind::Directory
                 } else {
-                    FileSystemEntryKind::File
+                    DirectoryEntryKind::File
                 };
                 Some(DirectoryEntry { name: first, kind })
             })
@@ -54,12 +55,18 @@ fn not_found(path: &Path) -> FileSystemError {
 }
 
 impl FileSystem for InMemoryFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         let path = normalized(path);
         if self.files.contains_key(&path) {
-            return Ok(Some(FileSystemEntryKind::File));
+            return Ok(Some(EntryKindAfterFollowingLinks::File));
         }
-        Ok((!self.children_of(&path).is_empty()).then_some(FileSystemEntryKind::Directory))
+        Ok(
+            (!self.children_of(&path).is_empty())
+                .then_some(EntryKindAfterFollowingLinks::Directory),
+        )
     }
 
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {

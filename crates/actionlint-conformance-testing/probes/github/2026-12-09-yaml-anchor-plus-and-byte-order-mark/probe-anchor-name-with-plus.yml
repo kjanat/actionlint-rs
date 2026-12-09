@@ -1,0 +1,13 @@
+name: probe anchor name with plus
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    env: &shared+env
+      A: one
+    steps:
+      - run: echo "$A"
+        env: *shared+env

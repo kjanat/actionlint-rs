@@ -1,0 +1,11 @@
+name: probe flow mapping key with colon and no value
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+env: {A:}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

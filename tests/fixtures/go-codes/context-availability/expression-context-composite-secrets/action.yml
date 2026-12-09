@@ -1,0 +1,7 @@
+name: Example
+description: Example action
+runs:
+  using: composite
+  steps:
+    - run: echo ${{ secrets.TOKEN }}
+      shell: bash

@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select the checks to run from the build dependencies and the commit trailers of the pull request head
+        run: echo ok

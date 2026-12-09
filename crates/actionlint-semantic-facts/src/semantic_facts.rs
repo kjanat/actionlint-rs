@@ -46,7 +46,14 @@ pub enum EffectiveShell<'project> {
         platform: RunnerPlatform,
     },
     JobContainerDefault,
-    Undetermined,
+    Undetermined(UndeterminedShell),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UndeterminedShell {
+    CompositeStepWithoutShell,
+    RunDefaultsWrittenAsExpression,
+    JobContainerUndetermined,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -423,7 +430,7 @@ impl<'project> SemanticFacts<'project> {
         //
         // [composite-shell-required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json#L136
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
-            return EffectiveShell::Undetermined;
+            return EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell);
         };
         let platform = runner_knowledge_of_job(job).platform;
         let job_defaults = match &job.kind {
@@ -440,7 +447,11 @@ impl<'project> SemanticFacts<'project> {
                 DefaultValue::Selected(selection) => {
                     return EffectiveShell::Selected { selection, origin };
                 }
-                DefaultValue::Undetermined => return EffectiveShell::Undetermined,
+                DefaultValue::Undetermined => {
+                    return EffectiveShell::Undetermined(
+                        UndeterminedShell::RunDefaultsWrittenAsExpression,
+                    );
+                }
             }
         }
         // A job container runs a script without a shell through `sh`.
@@ -453,7 +464,9 @@ impl<'project> SemanticFacts<'project> {
         match job_container_use(job) {
             JobContainerUse::RunsOnTheRunner => EffectiveShell::RunnerDefault { platform },
             JobContainerUse::RunsInAContainer => EffectiveShell::JobContainerDefault,
-            JobContainerUse::Undetermined => EffectiveShell::Undetermined,
+            JobContainerUse::Undetermined => {
+                EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined)
+            }
         }
     }
 

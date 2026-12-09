@@ -5,15 +5,15 @@ use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{
     ConcurrencyGroup, ContainerImage, ContextAvailability, CronSchedule, Events, ExpressionCall,
     ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, ParallelSteps,
-    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, WorkflowCallInterfaceCheck,
-    WorkflowEntryJob,
+    Permissions, ReusableWorkflowPath, RunnerLabel, StepId, UsesReferenceCheck,
+    WorkflowCallInterfaceCheck, WorkflowEntryJob,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
 use actionlint_rule_api::{Expression, GithubRunEffect, InvalidRuleDeclaration, RuleSet, Subject};
 use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
 use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
 use actionlint_workflow_lowering::{
-    AdditionalYamlDocuments, GithubAcceptance, LoweringProblem, LoweringProblemKind,
+    AdditionalYamlDocuments, GithubAcceptance, LoweringProblem, LoweringProblemKind, file_dialect,
     lower_action_manifest, lower_workflow,
 };
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
@@ -78,7 +78,8 @@ fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
         .with_rule(Events)?
         .with_rule(Permissions)?
         .with_rule(ParallelSteps)?
-        .with_rule(WorkflowCallInterfaceCheck)
+        .with_rule(WorkflowCallInterfaceCheck)?
+        .with_rule(UsesReferenceCheck)
 }
 
 fn rejecting_rule_problems(
@@ -411,7 +412,12 @@ fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<Rejecti
         problems.extend(rejecting_lowering_problem(&missing.kind, missing.span));
         return problems;
     };
-    let template = read_template_tree(document);
+    let template = read_template_tree(
+        document,
+        file_dialect(document_kind)
+            .template_nesting_depth_limit
+            .value,
+    );
     problems.extend(
         template
             .problems

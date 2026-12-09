@@ -97,7 +97,6 @@ impl Rule for UnpinnedReference {
             | UsesReferenceKind::UnresolvableRepository(_)
             | UsesReferenceKind::Workspace { .. }
             | UsesReferenceKind::SelfRepository { .. }
-            | UsesReferenceKind::Builtin { .. }
             | UsesReferenceKind::Unknown(_) => {}
         }
     }

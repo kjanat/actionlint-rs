@@ -8,9 +8,10 @@ use actionlint::{
     InMemoryRemoteRepositoryFiles, check_paths, check_verdict,
 };
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
-    RemoteRepository, RemoteRepositoryHost, RemoteRevision, SystemClock,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
+    GitRepository, GitWorkingTreeListing, RemoteFileLocation, RemoteRepository,
+    RemoteRepositoryHost, RemoteRevision, SystemClock,
 };
 use actionlint_project_discovery::DiscoveryError;
 use actionlint_reference_resolution::{
@@ -18,6 +19,7 @@ use actionlint_reference_resolution::{
     RemoteFileCachePolicy, ResolutionError,
 };
 use actionlint_rule_api::InvalidRuleDeclaration;
+use std::collections::BTreeSet;
 
 struct OutsideGit;
 
@@ -195,7 +197,10 @@ impl FailingFileSystem {
 }
 
 impl FileSystem for FailingFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.check(path)?;
         self.inner.entry_kind(path)
     }
@@ -258,7 +263,8 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
             .reasons_for_incompleteness(),
         [
             "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown",
-            "\"./actions/setup\" could not be retrieved, so its contract is unknown: ./actions/setup/action.yml: permission denied"
+            "\"./actions/setup\" could not be retrieved, so its contract is unknown: ./actions/setup/action.yml: permission denied",
+            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"fish\" in loose.yml"
         ]
     );
 }
@@ -617,5 +623,157 @@ fn missing_execution_files_are_inspected_after_resolution() {
     assert_eq!(
         checked_manifest(SUPPRESSED_BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
         []
+    );
+}
+
+const LINKED_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo build
+"#};
+
+struct WorkflowDirectoryWithSymbolicLinks {
+    inner: InMemoryFileSystem,
+}
+
+impl FileSystem for WorkflowDirectoryWithSymbolicLinks {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+        self.inner.entry_kind(path)
+    }
+
+    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+        let mut entries = self.inner.read_directory(path)?;
+        if path == Path::new("repo/.github/workflows") {
+            for (name, kind) in [
+                ("linked.yml", DirectoryEntryKind::SymbolicLink),
+                ("dangling.yml", DirectoryEntryKind::SymbolicLink),
+                ("linked.txt", DirectoryEntryKind::SymbolicLink),
+                ("pipe.yml", DirectoryEntryKind::Other),
+            ] {
+                entries.push(DirectoryEntry {
+                    name: name.to_owned(),
+                    kind,
+                });
+            }
+        }
+        Ok(entries)
+    }
+
+    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+        if path == Path::new("repo/.github/workflows/linked.yml") {
+            return self
+                .inner
+                .read_text_file(Path::new("repo/workflow-sources/target.yml"));
+        }
+        self.inner.read_text_file(path)
+    }
+
+    fn working_directory(&self) -> Option<PathBuf> {
+        self.inner.working_directory()
+    }
+
+    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
+        self.inner.path_with_symbolic_links_resolved(path)
+    }
+}
+
+#[test]
+fn a_symbolic_link_in_the_workflows_directory_is_reported_outside_git() {
+    let file_system = WorkflowDirectoryWithSymbolicLinks {
+        inner: InMemoryFileSystem::new()
+            .with_file("repo/.github/workflows/ci.yml", LINKED_WORKFLOW)
+            .with_file("repo/workflow-sources/target.yml", LINKED_WORKFLOW),
+    };
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo")],
+    )
+    .unwrap();
+    assert_eq!(
+        findings(&checked),
+        [finding(
+            "repo/.github/workflows/linked.yml",
+            "symbolic-link-workflow",
+            "workflow-file-is-symbolic-link"
+        )]
+    );
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"repo/.github/workflows/pipe.yml\" is neither a regular file nor a directory, and the check skipped it",
+            "\"repo/.github/workflows/dangling.yml\" is a symbolic link that the check cannot read, and the check skipped it: repo/.github/workflows/dangling.yml: entity not found"
+        ]
+    );
+}
+
+struct GitListingASymbolicLink;
+
+impl GitRepository for GitListingASymbolicLink {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::Listed(vec![
+            GitListedFile {
+                path: ".github/workflows/ci.yml".to_owned(),
+                recorded_mode: GitRecordedMode::Tracked(GitFileMode::RegularFile),
+            },
+            GitListedFile {
+                path: ".github/workflows/linked.yml".to_owned(),
+                recorded_mode: GitRecordedMode::Tracked(GitFileMode::SymbolicLink),
+            },
+            GitListedFile {
+                path: ".github/workflows/dangling.yml".to_owned(),
+                recorded_mode: GitRecordedMode::Tracked(GitFileMode::SymbolicLink),
+            },
+        ]))
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    }
+}
+
+#[test]
+fn a_symbolic_link_in_the_workflows_directory_is_reported_from_the_git_listing() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", LINKED_WORKFLOW)
+        .with_file("repo/.github/workflows/linked.yml", LINKED_WORKFLOW);
+    let checked = check_paths(
+        &file_system,
+        &GitListingASymbolicLink,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo")],
+    )
+    .unwrap();
+    assert_eq!(
+        findings(&checked),
+        [finding(
+            "repo/.github/workflows/linked.yml",
+            "symbolic-link-workflow",
+            "workflow-file-is-symbolic-link"
+        )]
+    );
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "\"repo/.github/workflows/dangling.yml\" is a symbolic link that the check cannot read, and the check skipped it: repo/.github/workflows/dangling.yml: entity not found"
+        ]
     );
 }

@@ -36,3 +36,6 @@ unicode-width                          = { workspace = true }
 [dev-dependencies]
 actionlint-analysis-engine = { workspace = true }
 indoc                      = { workspace = true }
+
+[lints]
+workspace = true

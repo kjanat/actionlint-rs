@@ -2,10 +2,11 @@ use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
     DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, ProjectBuilder,
     ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
-    RepositoryPathPresence, UnavailableReference, UsesCaller, UsesResolution, UsesSiteId,
-    action_execution_files, repository_path_in_action_directory,
+    RepositoryPathPresence, UnavailableReference, UnknownRepositoryPathPresence, UsesCaller,
+    UsesResolution, UsesSiteId, action_execution_files, repository_path_in_action_directory,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_template_tree::TemplateProblemKind;
 use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
 use indoc::indoc;
@@ -533,7 +534,7 @@ fn repository_path_presence_and_document_paths_are_recorded_facts() {
     );
     assert_eq!(
         project.repository_path_presence("never-inspected.js"),
-        RepositoryPathPresence::Unknown
+        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
     );
 }
 
@@ -640,5 +641,52 @@ fn execution_file_paths_resolve_from_the_action_directory() {
     assert_eq!(
         repository_path_in_action_directory("action.yml", "../outside.js"),
         None
+    );
+}
+
+fn nesting_depth_problems(kind: DocumentKind, levels: usize) -> Vec<TemplateProblemKind> {
+    let (name, role) = match kind {
+        DocumentKind::Workflow => ("ci.yml", DocumentRole::WorkflowInWorkflowsDirectory),
+        DocumentKind::ActionManifest => ("action.yml", DocumentRole::ActionReferencedByUses),
+    };
+    let text = format!("{}x{}\n", "[".repeat(levels), "]".repeat(levels));
+    let mut builder = ProjectBuilder::new();
+    let document = builder.add_document(name, text, kind, role).unwrap();
+    let project = builder.build();
+    project
+        .document(document)
+        .unwrap()
+        .problems()
+        .template_problems
+        .iter()
+        .map(|problem| problem.kind.clone())
+        .collect()
+}
+
+#[test]
+fn a_workflow_nests_fifty_levels_and_an_action_manifest_nests_one_hundred() {
+    let exceeded = |limit| vec![TemplateProblemKind::ExpandedNestingDepthLimitExceeded { limit }];
+    assert_eq!(nesting_depth_problems(DocumentKind::Workflow, 50), []);
+    assert_eq!(
+        nesting_depth_problems(DocumentKind::Workflow, 51),
+        exceeded(50)
+    );
+    assert_eq!(
+        nesting_depth_problems(DocumentKind::Workflow, 100),
+        exceeded(50)
+    );
+    assert_eq!(
+        nesting_depth_problems(DocumentKind::Workflow, 101),
+        exceeded(50)
+    );
+    assert_eq!(nesting_depth_problems(DocumentKind::ActionManifest, 50), []);
+    assert_eq!(nesting_depth_problems(DocumentKind::ActionManifest, 51), []);
+    assert_eq!(
+        nesting_depth_problems(DocumentKind::ActionManifest, 100),
+        []
+    );
+    assert_eq!(
+        nesting_depth_problems(DocumentKind::ActionManifest, 101),
+        exceeded(100)
     );
 }

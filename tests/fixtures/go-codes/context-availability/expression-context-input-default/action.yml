@@ -1,0 +1,9 @@
+name: Example
+description: Example action
+inputs:
+  token:
+    description: Token
+    default: ${{ secrets.TOKEN }}
+runs:
+  using: docker
+  image: docker://alpine:3

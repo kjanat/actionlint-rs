@@ -1,0 +1,7 @@
+on: push
+permissions: {}
+jobs:
+  call:
+    uses: ./.github/workflows/callee.yml
+    with:
+      unknown: value

@@ -1,0 +1,11 @@
+name: Consumer
+on:
+  workflow_run:
+    workflows: ['B*', '!Build']
+    types: [completed]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

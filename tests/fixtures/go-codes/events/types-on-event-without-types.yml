@@ -1,0 +1,9 @@
+on:
+  push:
+    types: [created]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

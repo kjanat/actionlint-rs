@@ -1,2 +1,2 @@
 [files]
-excludes = ["crates/actionlint-conformance-testing/probes/**"]
+excludes = ["crates/actionlint-conformance-testing/probes/**", "tests/fixtures/go-codes/**"]

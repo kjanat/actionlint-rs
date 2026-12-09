@@ -45,6 +45,11 @@ const SECOND_REUSABLE_WORKFLOW_REFERENCE_PREFIX_PROBE_PUSH: GithubProbePush = Gi
     commit: "614a39503c63ffbfa1e57c617aa0ad09ad0e9914",
 };
 
+const YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "8a55014481d9d558cb2a8e447f85598b7ec291eb",
+};
+
 const REUSABLE_WORKFLOW_NESTED_DIRECTORY_PROBE_PUSH: GithubProbePush = GithubProbePush {
     repository: "kjanat/action-ref-lab",
     commit: "ab3db0e6e2f4a309fc7164fcb56e2634ff39feed",
@@ -81,6 +86,11 @@ const RUN_EFFECT_EVIDENCE_PROBE_PUSH: GithubProbePush = GithubProbePush {
     commit: "37da505e99ff57f612573a2c68340f8b2b46a661",
 };
 
+const EVENT_KEYS_AND_CACHE_MODE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/actionlint-rs",
+    commit: "e9b80ecbef6cbb790da4c8463045260d35ce9534",
+};
+
 const FIRST_INPUT_DEFAULT_ORDER_PROBE_PUSH: GithubProbePush = GithubProbePush {
     repository: "kjanat/actionlint-rs",
     commit: "e5d324183b4376aea15bb68a6114701164723a64",
@@ -104,6 +114,11 @@ const ANNOTATION_WORDING_PROBE_PUSH: GithubProbePush = GithubProbePush {
 const ANNOTATION_COUNT_LIMITS_PROBE_PUSH: GithubProbePush = GithubProbePush {
     repository: "kjanat/action-ref-lab",
     commit: "55d0179fc75a01f9e2dfdd0e074ccd1097e091fa",
+};
+
+const WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "2dc393c306c24ac384052f4c22e69f0c7faaad37",
 };
 
 pub(crate) const TAB_AFTER_SEQUENCE_DASH_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
@@ -144,6 +159,22 @@ pub(crate) const ANCHOR_NAME_WITH_DOT_PROBE: GithubProbeMeasurement = GithubProb
     workflow_file: ".github/workflows/probe-anchor-name-with-dot.yml",
     run: 48019660485,
     outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const ANCHOR_NAME_WITH_PLUS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-anchor-name-with-plus.yml",
+    run: 48310606447,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+const BYTE_ORDER_MARK_BEFORE_THE_FIRST_KEY_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-byte-order-mark-before-the-first-key.yml",
+    run: 48310609151,
+    outcome: GithubProbeOutcome::WorkflowRan,
     github_message: None,
 };
 
@@ -1347,6 +1378,15 @@ pub(crate) const ANNOTATION_WORDING_PROBE: GithubProbeMeasurement = GithubProbeM
     github_message: None,
 };
 
+pub(crate) const WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-workflow-env-in-a-called-workflow.yml",
+        run: 48316837617,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
 pub(crate) const ANNOTATION_COUNT_LIMITS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
     push: ANNOTATION_COUNT_LIMITS_PROBE_PUSH,
     workflow_file: ".github/workflows/probe-annotation-count-limits.yml",
@@ -1355,12 +1395,304 @@ pub(crate) const ANNOTATION_COUNT_LIMITS_PROBE: GithubProbeMeasurement = GithubP
     github_message: None,
 };
 
+pub(crate) const USES_WITH_SPACES_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EVENT_KEYS_AND_CACHE_MODE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-uses-with-spaces.yml",
+    run: 48015369409,
+    outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+    github_message: Some(
+        "Unable to resolve action org with space/repo with space, repository not found",
+    ),
+};
+
+const INVALID_SHELL_OPTION_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "34d38d1d9b15e311ff64f16efe66ae1a2c1cc945",
+};
+
+pub(crate) const BASH_SET_OPTION_VALUE_WITH_DASH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INVALID_SHELL_OPTION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-bash-set-option-value-with-dash.yml",
+        run: 48307322294,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some(
+            "/usr/bin/bash: line 0: /usr/bin/bash: -pipefail: invalid option name",
+        ),
+    };
+
+pub(crate) const BASH_SET_OPTION_VALUE_WITH_DASH_IN_DEFAULTS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INVALID_SHELL_OPTION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-bash-set-option-value-with-dash-in-defaults.yml",
+        run: 48307322343,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some(
+            "/usr/bin/bash: line 0: /usr/bin/bash: -pipefail: invalid option name",
+        ),
+    };
+
+pub(crate) const BASH_UNKNOWN_LONG_OPTION_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INVALID_SHELL_OPTION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-bash-unknown-long-option.yml",
+    run: 48307322201,
+    outcome: GithubProbeOutcome::StepFailed,
+    github_message: Some("/usr/bin/bash: --frobnicate: invalid option"),
+};
+
+pub(crate) const BASH_UNKNOWN_SHORT_OPTION_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INVALID_SHELL_OPTION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-bash-unknown-short-option.yml",
+    run: 48307322284,
+    outcome: GithubProbeOutcome::StepFailed,
+    github_message: Some("/usr/bin/bash: -z: invalid option"),
+};
+
+pub(crate) const BASH_UNKNOWN_SHOPT_OPTION_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INVALID_SHELL_OPTION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-bash-unknown-shopt-option.yml",
+    run: 48307322276,
+    outcome: GithubProbeOutcome::StepFailed,
+    github_message: Some("/usr/bin/bash: line 0: extglobb: invalid shell option name"),
+};
+
+pub(crate) const BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INVALID_SHELL_OPTION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-bash-long-option-after-short-option.yml",
+        run: 48307322249,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("/usr/bin/bash: --: invalid option"),
+    };
+
+const EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "4e23ce226e4a1c6e2011243fa57effbab7fa0343",
+};
+
+const UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "d63fb2e4259eaf504983895080cb25a1c96ecb88",
+};
+
+const JOB_USES_FORM_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "5a0937361986db6d95f8535a5da5e7c0fca2a981",
+};
+
+pub(crate) const EXPRESSION_AS_DEFAULTS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-expression-as-defaults.yml",
+    run: 48312775335,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const EXPRESSION_AS_EVENT_CONFIGURATION_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-expression-as-event-configuration.yml",
+        run: 48312757284,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const EXPRESSION_AS_JOB_OUTPUTS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-expression-as-job-outputs.yml",
+    run: 48312760541,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const EXPRESSION_AS_JOB_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-expression-as-job.yml",
+    run: 48312763471,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const EXPRESSION_AS_SCHEDULE_ENTRY_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-expression-as-schedule-entry.yml",
+        run: 48312765860,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const EXPRESSION_AS_STEP_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-expression-as-step.yml",
+    run: 48312768009,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const EXPRESSION_AS_WORKFLOW_DISPATCH_INPUT_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-expression-as-workflow-dispatch-input.yml",
+        run: 48312770602,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const STRING_AS_EVENT_CONFIGURATION_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-string-as-event-configuration.yml",
+        run: 48312773149,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const COLON_IN_REPOSITORY_PATH_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-uses-colon-in-repository-path.yml",
+    run: 48312792220,
+    outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+    github_message: Some("Unable to resolve action own:er/repo, repository not found"),
+};
+
+pub(crate) const DOT_SEGMENT_IN_REPOSITORY_PATH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-uses-dot-segment-in-repository-path.yml",
+        run: 48312792372,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some("Unable to resolve action actions/.., repository not found"),
+    };
+
+pub(crate) const WHITESPACE_IN_GIT_REF_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-uses-whitespace-in-git-ref.yml",
+    run: 48312792196,
+    outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+    github_message: Some(
+        "Unable to resolve action `actions/checkout@v4 x`, unable to find version `v4 x`",
+    ),
+};
+
+pub(crate) const STEP_USES_BUILTIN_NAME_WITH_REF_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-step-uses-builtin-name-with-ref.yml",
+        run: 48312792227,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some(
+            "Unable to resolve action builtin:actions/checkout, repository not found",
+        ),
+    };
+
+pub(crate) const STEP_USES_BUILTIN_NAME_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-step-uses-builtin-name.yml",
+    run: 48312788730,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const STEP_USES_PATH_LEAVING_THE_REPOSITORY_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: UNRESOLVABLE_REPOSITORY_REFERENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-step-uses-path-leaving-the-repository.yml",
+        run: 48312792283,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some(
+            "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under '/home/runner/work/action-ref-lab/outside'. Did you forget to run actions/checkout before running your local action?",
+        ),
+    };
+
+pub(crate) const JOB_USES_CONTAINER_IMAGE_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: JOB_USES_FORM_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-job-uses-container-image.yml",
+    run: 48312820591,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const JOB_USES_BUILTIN_NAME_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: JOB_USES_FORM_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-job-uses-builtin-name.yml",
+    run: 48312818464,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: JOB_USES_FORM_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-job-uses-whitespace-in-repository-path.yml",
+        run: 48312822488,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+const SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "16d9bdc955c4694dee596145932b675e384a6517",
+};
+
+pub(crate) const SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-symbolic-link.yml",
+        run: 48313702754,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: RUN_EFFECT_EVIDENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-docker-action-call-in-skipped-job.yml",
+        run: 48170482504,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+pub(crate) const DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: RUN_EFFECT_EVIDENCE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-docker-action-call-in-skipped-step.yml",
+        run: 48170482314,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+const SHELL_OPTION_WITHOUT_ITS_VALUE_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "10e6465a909a248d9e2a9d3f0be06b81b05dc450",
+};
+
+pub(crate) const BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: SHELL_OPTION_WITHOUT_ITS_VALUE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-bash-set-option-after-the-script-path.yml",
+        run: 48315174988,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+pub(crate) const BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: SHELL_OPTION_WITHOUT_ITS_VALUE_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-bash-script-path-as-set-option-value.yml",
+        run: 48315174975,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: Some("invalid option name"),
+    };
+
 pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     TAB_AFTER_SEQUENCE_DASH_PROBE,
     TAB_BEFORE_COMMENT_LINE_PROBE,
     UNKNOWN_DIRECTIVE_PROBE,
     COLON_AT_FLOW_PLAIN_SCALAR_START_PROBE,
     ANCHOR_NAME_WITH_DOT_PROBE,
+    ANCHOR_NAME_WITH_PLUS_PROBE,
+    BYTE_ORDER_MARK_BEFORE_THE_FIRST_KEY_PROBE,
     ESCAPED_SLASH_IN_DOUBLE_QUOTES_PROBE,
     LEADING_DOCUMENT_END_MARKER_PROBE,
     UNKNOWN_KEY_AT_WORKFLOW_ROOT_PROBE,
@@ -1499,4 +1831,34 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     ANNOTATION_COLUMNS_ON_SEVERAL_LINES_PROBE,
     ANNOTATION_WORDING_PROBE,
     ANNOTATION_COUNT_LIMITS_PROBE,
+    WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBE,
+    USES_WITH_SPACES_PROBE,
+    BASH_SET_OPTION_VALUE_WITH_DASH_PROBE,
+    BASH_SET_OPTION_VALUE_WITH_DASH_IN_DEFAULTS_PROBE,
+    BASH_UNKNOWN_LONG_OPTION_PROBE,
+    BASH_UNKNOWN_SHORT_OPTION_PROBE,
+    BASH_UNKNOWN_SHOPT_OPTION_PROBE,
+    BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE,
+    EXPRESSION_AS_DEFAULTS_PROBE,
+    EXPRESSION_AS_EVENT_CONFIGURATION_PROBE,
+    EXPRESSION_AS_JOB_OUTPUTS_PROBE,
+    EXPRESSION_AS_JOB_PROBE,
+    EXPRESSION_AS_SCHEDULE_ENTRY_PROBE,
+    EXPRESSION_AS_STEP_PROBE,
+    EXPRESSION_AS_WORKFLOW_DISPATCH_INPUT_PROBE,
+    STRING_AS_EVENT_CONFIGURATION_PROBE,
+    COLON_IN_REPOSITORY_PATH_PROBE,
+    DOT_SEGMENT_IN_REPOSITORY_PATH_PROBE,
+    WHITESPACE_IN_GIT_REF_PROBE,
+    STEP_USES_BUILTIN_NAME_WITH_REF_PROBE,
+    STEP_USES_BUILTIN_NAME_PROBE,
+    STEP_USES_PATH_LEAVING_THE_REPOSITORY_PROBE,
+    JOB_USES_CONTAINER_IMAGE_PROBE,
+    JOB_USES_BUILTIN_NAME_PROBE,
+    JOB_USES_WHITESPACE_IN_REPOSITORY_PATH_PROBE,
+    SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE,
+    DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE,
+    DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
+    BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE,
+    BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE,
 ];

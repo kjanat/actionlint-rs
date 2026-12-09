@@ -130,28 +130,37 @@ impl<'yaml> TemplateNode<'yaml> {
     pub fn as_scalar(&self) -> Option<&TemplateScalar<'yaml>> {
         match &self.kind {
             TemplateNodeKind::Scalar(scalar) => Some(scalar),
-            _ => None,
+            TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => None,
         }
     }
 
     pub fn as_sequence(&self) -> Option<&TemplateSequence<'yaml>> {
         match &self.kind {
             TemplateNodeKind::Sequence(sequence) => Some(sequence),
-            _ => None,
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => None,
         }
     }
 
     pub fn as_mapping(&self) -> Option<&TemplateMapping<'yaml>> {
         match &self.kind {
             TemplateNodeKind::Mapping(mapping) => Some(mapping),
-            _ => None,
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Unavailable(_) => None,
         }
     }
 
     pub fn single_expression(&self) -> Option<&TemplateExpression<'yaml>> {
         match self.as_scalar()? {
             TemplateScalar::SingleExpression(expression) => Some(expression),
-            _ => None,
+            TemplateScalar::Literal(_)
+            | TemplateScalar::ExpressionStringLiteral(_)
+            | TemplateScalar::InsertDirective(_)
+            | TemplateScalar::Interpolated(_) => None,
         }
     }
 

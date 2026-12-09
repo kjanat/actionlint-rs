@@ -1,5 +1,10 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
+use actionlint_builtin_rules::{RunScriptDiagnostics, ShellCheckScripts, builtin_rule_set};
+use actionlint_rule_api::RuleSet;
+use actionlint_script_analysis::{
+    ReportedWhen, ScriptDiagnosisCompleteness, ScriptFinding, ScriptFindingCode,
+    ScriptFindingSeverity, ShellScript, TemplatedDiagnosis, TemplatedFinding,
+};
 use actionlint_source_text::ColumnUnit;
 use indoc::{formatdoc, indoc};
 
@@ -241,6 +246,89 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
         RULE,
     );
     assert_eq!(defaults, []);
+}
+
+#[test]
+fn skipped_scripts_are_noted_once_per_file_and_shell() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              unix:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo $1
+                    shell: pwsh
+                  - run: echo $2
+                    shell: pwsh
+                  - run: echo $1
+                    shell: perl {0}
+                  - run: echo $1
+                    shell: bash -c {0}
+                  - run: echo $1
+                    shell: bash ${{ inputs.flags }} {0}
+                  - run: echo $1
+                    shell: sh -o pipefail {0}
+                  - run: echo $1
+                    shell: ${{ inputs.shell }}
+                  - run: echo $1
+                    shell: bash -euo -pipefail {0}
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - run: echo $1
+                  - run: echo $1
+                    shell: bash -o 'pipefail' {0}
+              unknown:
+                runs-on: ${{ inputs.runner }}
+                steps:
+                  - run: echo $1
+              computed-defaults:
+                runs-on: ubuntu-latest
+                defaults:
+                  run: ${{ fromJSON(inputs.defaults) }}
+                steps:
+                  - run: echo $1
+              computed-container:
+                runs-on: ubuntu-latest
+                container: ${{ inputs.image }}
+                steps:
+                  - run: echo $1
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo $1
+                  shell: python
+                - run: echo $1
+        "#},
+    );
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    assert_eq!(
+        report.completeness.reasons_for_incompleteness(),
+        [
+            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"pwsh\" in workflow.yml",
+            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"perl {0}\" in workflow.yml",
+            "rule shellcheck skips the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0} in workflow.yml",
+            "rule shellcheck skips the run scripts whose shell holds an expression in workflow.yml",
+            "rule shellcheck skips the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the options it knows for that shell in workflow.yml",
+            "rule shellcheck skips the run scripts without a shell on Windows runners, which run them in PowerShell in workflow.yml",
+            "rule shellcheck skips the run scripts under shell \"bash -o 'pipefail' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes in workflow.yml",
+            "rule shellcheck skips the run scripts without a shell on runners of unknown platform in workflow.yml",
+            "rule shellcheck skips the run scripts under run defaults written as an expression in workflow.yml",
+            "rule shellcheck skips the run scripts without a shell in a job whose container image is an expression or missing in workflow.yml",
+            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"python\" in action.yml",
+        ]
+    );
 }
 
 #[test]
@@ -724,5 +812,59 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
     assert_eq!(
         codes("    container: ${{ inputs.image }}\n"),
         Vec::<String>::new()
+    );
+}
+
+struct StoppedDataflowWithAFindingOutsideTheScript;
+
+impl RunScriptDiagnostics for StoppedDataflowWithAFindingOutsideTheScript {
+    fn diagnose_run_script(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis {
+        let outside = script.text.len() + 10;
+        TemplatedDiagnosis {
+            findings: vec![TemplatedFinding {
+                finding: ScriptFinding {
+                    byte_range: outside..outside + 5,
+                    severity: ScriptFindingSeverity::Warning,
+                    code: ScriptFindingCode::ShellCheck(2154),
+                    description: "Placed outside the script.".to_owned(),
+                },
+                reported_when: ReportedWhen::Always,
+            }],
+            completeness: ScriptDiagnosisCompleteness::DataflowChecksStopped {
+                internal_error: "Missing root",
+            },
+        }
+    }
+}
+
+#[test]
+fn a_stopped_dataflow_analysis_is_noted_and_an_unplaced_finding_lands_on_the_script() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", &job_with_steps("      - run: echo $1\n"));
+    let project = fixture.build();
+    let rules = RuleSet::new()
+        .with_rule(ShellCheckScripts::with_backend(
+            StoppedDataflowWithAFindingOutsideTheScript,
+        ))
+        .unwrap();
+    let report = analyze(&project, &rules);
+    assert_eq!(report.rule_defects, []);
+    let placed: Vec<(&str, &str)> = report
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            (
+                source.slice(diagnostic.origin().span).unwrap(),
+                diagnostic.message(),
+            )
+        })
+        .collect();
+    assert_eq!(placed, [("echo $1", "SC2154: Placed outside the script")]);
+    assert_eq!(
+        report.completeness.reasons_for_incompleteness(),
+        [
+            "rule shellcheck reports no dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\" in workflow.yml"
+        ]
     );
 }

@@ -1,0 +1,5 @@
+name: !custom Example
+description: Example action
+runs:
+  using: composite
+  steps: []

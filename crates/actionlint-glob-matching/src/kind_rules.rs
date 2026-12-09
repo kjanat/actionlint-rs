@@ -109,7 +109,9 @@ pub(crate) fn report_repository_file_path_problems(
             PatternElement::Literal(literal) => {
                 !literal.atom.escaped && literal.atom.character.is_whitespace()
             }
-            _ => false,
+            PatternElement::Class(_)
+            | PatternElement::SingleSegmentWildcard
+            | PatternElement::AnyCharacterWildcard => false,
         };
         if is_unescaped_space {
             problems.report_at(

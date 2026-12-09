@@ -25,3 +25,6 @@ actionlint-yaml-syntax                 = { workspace = true }
 actionlint-analysis-engine = { workspace = true }
 actionlint-builtin-rules   = { workspace = true }
 indoc                      = { workspace = true }
+
+[lints]
+workspace = true

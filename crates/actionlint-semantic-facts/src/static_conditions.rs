@@ -32,6 +32,18 @@ fn constant_of(expression: &Expression) -> StaticCondition {
         ExpressionKind::BooleanLiteral(true) => StaticCondition::ConstantTrue,
         ExpressionKind::BooleanLiteral(false) => StaticCondition::ConstantFalse,
         ExpressionKind::Grouping { inner } => constant_of(inner),
-        _ => StaticCondition::DependsOnRuntime,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => StaticCondition::DependsOnRuntime,
     }
 }

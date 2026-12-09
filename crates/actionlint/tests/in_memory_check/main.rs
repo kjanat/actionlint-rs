@@ -9,6 +9,7 @@ use actionlint::{
 use actionlint_host_interfaces::{
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
+use actionlint_project_model::DocumentOrigin;
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -257,6 +258,180 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
         [
             "\"./actions/elsewhere\" names a file outside the supplied files, and its contract is unknown",
             "\"./.github/workflows/elsewhere.yml\" names a file outside the supplied files, and its contract is unknown",
+        ]
+    );
+}
+
+#[test]
+fn a_skipped_script_is_noted_and_keeps_its_suppression_from_being_reported_unused() {
+    let files = [file(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo $1 # actionlint:ignore shellcheck
+                    shell: pwsh
+                  - run: echo "$1" # actionlint:ignore shellcheck
+        "#},
+    )];
+    assert_eq!(
+        findings(&files, None),
+        [(
+            ".github/workflows/ci.yml unused-suppression/unused-suppression-selector: suppression of shellcheck matches no diagnostic on this line".to_owned(),
+            Some("remove it".to_owned())
+        )]
+    );
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "rule shellcheck checks only bash and sh, and skips the run scripts under shell \"pwsh\" in .github/workflows/ci.yml"
+        ]
+    );
+}
+
+#[test]
+fn a_skipped_script_in_a_remote_action_leaves_no_note() {
+    let remote_composite =
+        |_policy: RemoteFileCachePolicy, _directory: &Path| -> Box<dyn RemoteRepositoryFiles> {
+            let location = RemoteFileLocation {
+                revision: RemoteRevision {
+                    repository: RemoteRepository {
+                        host: RemoteRepositoryHost::GitHubDotCom,
+                        owner: "owner".to_owned(),
+                        name: "tool".to_owned(),
+                    },
+                    git_ref: "v1".to_owned(),
+                },
+                path: "action.yml".to_owned(),
+            };
+            Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                &location,
+                indoc! {r#"
+                name: Tool
+                description: Run a tool
+                runs:
+                  using: composite
+                  steps:
+                    - run: Write-Output $env:HOME
+                      shell: pwsh
+            "#},
+            ))
+        };
+    let files = [file(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: owner/tool@v1
+        "#},
+    )];
+    let checked = check_in_memory_files(&files, None, &remote_composite).unwrap();
+    let remote_documents: Vec<&str> = checked[0]
+        .project
+        .documents()
+        .iter()
+        .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+        .map(|document| document.source().name())
+        .collect();
+    assert_eq!(remote_documents.len(), 1, "{remote_documents:?}");
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [] as [String; 0]
+    );
+}
+
+#[test]
+fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo build
+    "#};
+    let files = [
+        file("ci.yml", workflow),
+        file(".github/workflows/nested/build.yaml", workflow),
+        file("scripts/build.sh", "echo build\n"),
+        file(".github/workflows/ci.yml", workflow),
+    ];
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "file \"ci.yml\" is neither a workflow in .github/workflows nor an action manifest, and the check skipped it",
+            "file \".github/workflows/nested/build.yaml\" is neither a workflow in .github/workflows nor an action manifest, and the check skipped it",
+        ]
+    );
+}
+
+#[test]
+fn a_configuration_without_files_is_still_validated() {
+    let configuration = file(
+        "config/actionlint.yaml",
+        indoc! {r#"
+            mystery: 1
+        "#},
+    );
+    let checked = check_in_memory_files(&[], Some(&configuration), &remote_with_checkout).unwrap();
+    assert_eq!(checked.len(), 1);
+    let messages: Vec<&str> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message())
+        .collect();
+    assert_eq!(
+        messages,
+        ["setting \"mystery\" is not a configuration setting"]
+    );
+    assert_eq!(
+        check_in_memory_files(&[], None, &remote_with_checkout).unwrap(),
+        []
+    );
+}
+
+#[test]
+fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_missing() {
+    let files = [file(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: node24
+              main: dist/index.js
+        "#},
+    )];
+    assert_eq!(findings(&files, None), []);
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    assert_eq!(
+        checked[0]
+            .analysis
+            .completeness
+            .reasons_for_incompleteness(),
+        [
+            "rule missing-file skips runs.main \"dist/index.js\", a file outside the supplied files in action.yml"
         ]
     );
 }

@@ -24,7 +24,10 @@ impl ParsedElement {
             PatternElement::Literal(literal) if literal.repetition != Repetition::ZeroOrOnce => {
                 Some(literal.atom.character)
             }
-            _ => None,
+            PatternElement::Literal(_)
+            | PatternElement::Class(_)
+            | PatternElement::SingleSegmentWildcard
+            | PatternElement::AnyCharacterWildcard => None,
         }
     }
 
@@ -33,7 +36,10 @@ impl ParsedElement {
             PatternElement::Literal(literal) if literal.repetition == Repetition::ExactlyOnce => {
                 Some(literal.atom.character)
             }
-            _ => None,
+            PatternElement::Literal(_)
+            | PatternElement::Class(_)
+            | PatternElement::SingleSegmentWildcard
+            | PatternElement::AnyCharacterWildcard => None,
         }
     }
 
@@ -300,7 +306,10 @@ impl Parser {
                     class.repetition = repetition;
                     return;
                 }
-                _ => {}
+                PatternElement::Literal(_)
+                | PatternElement::Class(_)
+                | PatternElement::SingleSegmentWildcard
+                | PatternElement::AnyCharacterWildcard => {}
             }
         }
         self.report_unexpected(column, problem);

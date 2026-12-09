@@ -1,0 +1,6 @@
+name: Example
+description: Example action
+${{ github.job }}: hello
+runs:
+  using: composite
+  steps: []

@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine
+      ports: ${{ github.sha }}
+    steps:
+      - run: echo hi

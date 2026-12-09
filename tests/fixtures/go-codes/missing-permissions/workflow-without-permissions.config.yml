@@ -1,0 +1,7 @@
+lint:
+  rules:
+    disable: [shellcheck]
+    security:
+      missing-permissions:
+        level: error
+        options: { require-at: workflow }

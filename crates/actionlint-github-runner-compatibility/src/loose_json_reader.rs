@@ -586,7 +586,11 @@ mod tests {
         }
         match read_value_only("NaN") {
             LooseJsonValue::Number(value) => assert!(value.is_nan(), "{FROM_JSON_VALUE_TABLE}"),
-            other => panic!("{other:?}"),
+            other @ (LooseJsonValue::Null
+            | LooseJsonValue::Boolean(_)
+            | LooseJsonValue::String(_)
+            | LooseJsonValue::Array(_)
+            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
         }
     }
 
@@ -600,7 +604,11 @@ mod tests {
         assert_eq!(read_value_only("-0"), number(0.0));
         match read_value_only("-0") {
             LooseJsonValue::Number(value) => assert!(value.is_sign_positive()),
-            other => panic!("{other:?}"),
+            other @ (LooseJsonValue::Null
+            | LooseJsonValue::Boolean(_)
+            | LooseJsonValue::String(_)
+            | LooseJsonValue::Array(_)
+            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
         }
         for source in ["0", "[0]", "-0.0", "-0e0", "[1,-2]"] {
             let reading = read_loose_json(source).unwrap_or_else(|failure| panic!("{failure:?}"));
@@ -608,7 +616,11 @@ mod tests {
         }
         match read_value_only("-0.0") {
             LooseJsonValue::Number(value) => assert!(value.is_sign_negative()),
-            other => panic!("{other:?}"),
+            other @ (LooseJsonValue::Null
+            | LooseJsonValue::Boolean(_)
+            | LooseJsonValue::String(_)
+            | LooseJsonValue::Array(_)
+            | LooseJsonValue::Object(_)) => panic!("{other:?}"),
         }
     }
 

@@ -74,7 +74,15 @@ fn literal_truthiness(expression: &Expression) -> Option<bool> {
         ExpressionKind::FloatLiteral(value) => Some(*value != 0.0 && !value.is_nan()),
         ExpressionKind::StringLiteral(text) => Some(!text.is_empty()),
         ExpressionKind::Grouping { inner } => literal_truthiness(inner),
-        _ => None,
+        ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }
 
@@ -90,16 +98,15 @@ pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expressi
     let mut visited = Vec::new();
     while let Some(next) = pending.pop() {
         visited.push(next);
-        let children = match &next.kind {
-            ExpressionKind::LogicalChain { operator, operands } => {
-                let deciding = matches!(operator, LogicalOperator::Or);
-                let evaluated = operands
-                    .iter()
-                    .position(|operand| literal_truthiness(operand) == Some(deciding))
-                    .map_or(operands.len(), |index| index + 1);
-                operands.iter().take(evaluated).collect()
-            }
-            _ => next.children(),
+        let children = if let ExpressionKind::LogicalChain { operator, operands } = &next.kind {
+            let deciding = matches!(operator, LogicalOperator::Or);
+            let evaluated = operands
+                .iter()
+                .position(|operand| literal_truthiness(operand) == Some(deciding))
+                .map_or(operands.len(), |index| index + 1);
+            operands.iter().take(evaluated).collect()
+        } else {
+            next.children()
         };
         pending.extend(children.into_iter().rev());
     }

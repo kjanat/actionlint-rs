@@ -3,7 +3,7 @@
 extends            = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/dprint.remote.json"
 # tombi: format.rules.array-values-order = "ascending"
 excludes           = [
-  "crates/actionlint-command-line/tests/fixtures/syntax-error-repository",
+  "crates/actionlint-command-line/tests/fixtures",
   "crates/actionlint-conformance-testing/probes",
   "pnpm-lock.yaml",
   "tests/fixtures",

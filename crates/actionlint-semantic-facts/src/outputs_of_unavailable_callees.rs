@@ -16,11 +16,25 @@ fn output_owner_read_by(expression: &Expression) -> Option<OutputOwner<'_>> {
         ExpressionKind::PropertyDereference { receiver, property } => {
             (receiver, property.spelling.as_str())
         }
-        ExpressionKind::IndexAccess { operand, index } => match &index.kind {
-            ExpressionKind::StringLiteral(name) => (operand, name.as_str()),
-            _ => return None,
-        },
-        _ => return None,
+        ExpressionKind::IndexAccess { operand, index } => {
+            let ExpressionKind::StringLiteral(name) = &index.kind else {
+                return None;
+            };
+            (operand, name.as_str())
+        }
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => return None,
     };
     let ExpressionKind::ContextAccess(context) = &receiver.kind else {
         return None;

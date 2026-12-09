@@ -80,6 +80,9 @@ fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str {
     match effect {
         GithubRunEffect::RunFailsAtLoadOrStartup(_) => "the run fails at load or startup",
         GithubRunEffect::StepOrJobFailsWhenReached(_) => "the step or job fails when reached",
+        GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_) => {
+            "the run succeeds while the step or job does nothing"
+        }
         GithubRunEffect::NoEffectOnTheRun => "the run is unaffected",
     }
 }

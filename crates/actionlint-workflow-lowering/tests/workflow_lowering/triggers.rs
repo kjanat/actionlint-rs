@@ -466,7 +466,54 @@ fn schedule_entries_are_lowered() {
     );
     assert_eq!(
         lowered.value.unwrap().triggers.unwrap().triggers[0].configuration,
-        TriggerConfiguration::Unconfigured
+        TriggerConfiguration::Unreadable
+    );
+}
+
+#[test]
+fn an_absent_configuration_is_unconfigured_and_a_failed_one_is_unreadable() {
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          push:
+          workflow_run: probe
+          pull_request: ${{ fromJSON('{}') }}
+        jobs: {}
+    "#});
+    let lowered = fixture.workflow();
+    assert_eq!(
+        problem_texts(&fixture, &lowered),
+        [
+            (
+                "probe",
+                LoweringProblemKind::WrongValueShape {
+                    expected: &[ExpectedShape::Mapping],
+                    found: FoundShape::String,
+                }
+            ),
+            (
+                "${{ fromJSON('{}') }}",
+                LoweringProblemKind::ExpressionNotAllowed {
+                    usage: ExpressionUsage::Value,
+                }
+            ),
+        ]
+    );
+    let configurations: Vec<TriggerConfiguration> = lowered
+        .value
+        .unwrap()
+        .triggers
+        .unwrap()
+        .triggers
+        .into_iter()
+        .map(|trigger| trigger.configuration)
+        .collect();
+    assert_eq!(
+        configurations,
+        [
+            TriggerConfiguration::Unconfigured,
+            TriggerConfiguration::Unreadable,
+            TriggerConfiguration::Unreadable,
+        ]
     );
 }
 

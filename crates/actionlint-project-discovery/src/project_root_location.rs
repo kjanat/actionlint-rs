@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-use actionlint_host_interfaces::{FileSystem, FileSystemEntryKind, FileSystemError};
+use actionlint_host_interfaces::{EntryKindAfterFollowingLinks, FileSystem, FileSystemError};
 
 const GIT_ENTRY_NAME: &str = ".git";
 const GITHUB_DIRECTORY_NAME: &str = ".github";
@@ -169,7 +169,7 @@ pub fn locate_project_root(
             .is_some();
         if holds_git_entry
             || file_system.entry_kind(&candidate.directory.join(GITHUB_DIRECTORY_NAME))?
-                == Some(FileSystemEntryKind::Directory)
+                == Some(EntryKindAfterFollowingLinks::Directory)
         {
             return Ok(Some(LocatedProjectRoot {
                 root: candidate.directory,

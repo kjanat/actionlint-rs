@@ -1,6 +1,7 @@
 pub mod event_payload_table;
 mod github_template_schema;
 pub mod go_comparison;
+pub mod go_diagnostic_inventory;
 pub mod reference_conformance;
 pub mod upstream_checkouts;
 

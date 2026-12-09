@@ -44,7 +44,9 @@ pub fn convert_to_join_string(value: &LooseJsonValue) -> StringConversion {
 pub fn convert_to_function_string(value: &LooseJsonValue) -> StringConversion {
     match convert_to_predicate_string(value) {
         StringConversion::Undetermined if value.is_composite() => convert_to_join_string(value),
-        conversion => conversion,
+        conversion @ (StringConversion::Determined(_) | StringConversion::Undetermined) => {
+            conversion
+        }
     }
 }
 

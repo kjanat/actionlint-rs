@@ -1,0 +1,11 @@
+name: probe string as event configuration
+on:
+  push:
+    branches: ['probe/**']
+  workflow_run: probe
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

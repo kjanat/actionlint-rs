@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+env:
+  A: b
+  <<: {C: d}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

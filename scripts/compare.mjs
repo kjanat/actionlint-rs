@@ -9,6 +9,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executableSuffix = process.platform === 'win32' ? '.exe' : '';
 const slash = (path) => path.split(sep).join('/');
 export const CORPUS_DIRECTORY = 'internal/development/tests/integration/workflow/testdata';
+export const FIXTURE_FILE_ARGUMENT_PREFIX = 'fixture:';
+export const PROJECT_WORKFLOW_DIRECTORY = '/.github/workflows/';
 export const RUST_CONFIGURATION = 'lint:\n  rules:\n    disable: [shellcheck]\n';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 
@@ -58,15 +60,18 @@ export function parseOutput(result, implementation) {
 		const document = JSON.parse(result.stdout);
 		if (implementation === 'go') {
 			if (!Array.isArray(document?.diagnostics)) throw new Error('Expected the check report with diagnostics');
-			parsed.diagnostics = document.diagnostics.map((diagnostic) =>
-				sharedDiagnostic(
+			parsed.diagnostics = document.diagnostics.map((diagnostic) => {
+				const shared = sharedDiagnostic(
 					diagnostic?.path ?? '',
 					diagnostic?.start?.line,
 					diagnostic?.start?.column,
 					diagnostic?.rule,
 					diagnostic?.message,
-				)
-			);
+				);
+				if (diagnostic.code === undefined) return shared;
+				if (typeof diagnostic.code !== 'string') throw new Error('Invalid diagnostic field types');
+				return { ...shared, code: diagnostic.code };
+			});
 		} else {
 			if (!Array.isArray(document?.diagnostics) || typeof document.complete !== 'boolean') {
 				throw new Error('Expected the check report with diagnostics and complete');
@@ -279,7 +284,7 @@ export function buildCommands(options) {
 	];
 }
 
-export function goArguments(configPath, inputName) {
+export function goArguments(configPath, inputName, fixtureArguments = []) {
 	return [
 		'check',
 		'--offline',
@@ -292,6 +297,7 @@ export function goArguments(configPath, inputName) {
 		'--output-format',
 		'json',
 		...(configPath ? ['--config', configPath] : ['--no-config']),
+		...fixtureArguments,
 		'--stdin-filename',
 		inputName,
 		'-',
@@ -306,15 +312,43 @@ export function inputName(id) {
 	return `inputs/${id}`;
 }
 
+export function projectFixtureDirectory(fixtureFile) {
+	const index = fixtureFile.indexOf(PROJECT_WORKFLOW_DIRECTORY);
+	return index > 0 ? fixtureFile.slice(0, index) : null;
+}
+
+function filesBelow(directory) {
+	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(directory, entry.name);
+		return entry.isDirectory() ? filesBelow(path) : [path];
+	});
+}
+
+export function writeProjectFixture(runDirectory, input) {
+	if (!input.project) return;
+	const target = join(runDirectory, inputName(input.project.id));
+	for (const path of filesBelow(input.project.path)) {
+		const copy = join(target, relative(input.project.path, path));
+		mkdirSync(dirname(copy), { recursive: true });
+		writeFileSync(copy, readFileSync(path));
+	}
+	writeFileSync(join(target, '.git'), '');
+}
+
 export function comparisonInputs(referenceRoot, includeCorpus) {
 	const fixtureDirectory = join(root, 'tests/fixtures');
 	const manifest = JSON.parse(readFileSync(join(fixtureDirectory, 'manifest.json'), 'utf8'));
-	const inputs = manifest.fixtures.map((fixture) => ({
-		id: `bounded/${fixture.id ?? fixture.file}`,
-		focus: fixture.focus,
-		path: join(fixtureDirectory, fixture.file),
-		configPath: fixture.config ? join(fixtureDirectory, fixture.config) : null,
-	}));
+	const inputs = manifest.fixtures.map((fixture) => {
+		const project = projectFixtureDirectory(fixture.file);
+		return {
+			id: `bounded/${fixture.id ?? fixture.file}`,
+			focus: fixture.focus,
+			path: join(fixtureDirectory, fixture.file),
+			configPath: fixture.config ? join(fixtureDirectory, fixture.config) : null,
+			goArguments: fixture.go_arguments ?? [],
+			...(project ? { project: { id: `bounded/${project}`, path: join(fixtureDirectory, project) } } : {}),
+		};
+	});
 	if (includeCorpus) {
 		inputs.push(
 			...discoverCorpus(referenceRoot).workflowFiles.map((path) => ({
@@ -328,8 +362,16 @@ export function comparisonInputs(referenceRoot, includeCorpus) {
 	return inputs;
 }
 
+export function resolvedGoArguments(input) {
+	return (input.goArguments ?? []).map((argument) =>
+		argument.startsWith(FIXTURE_FILE_ARGUMENT_PREFIX)
+			? join(root, 'tests/fixtures', argument.slice(FIXTURE_FILE_ARGUMENT_PREFIX.length))
+			: argument
+	);
+}
+
 export function inputCommands(options, fixture, inputName, rustConfigurationName) {
-	const goArgs = goArguments(fixture.configPath, inputName);
+	const goArgs = goArguments(fixture.configPath, inputName, resolvedGoArguments(fixture));
 	const rustArgs = [
 		'check',
 		'--format',
@@ -345,7 +387,7 @@ export function inputCommands(options, fixture, inputName, rustConfigurationName
 }
 
 export function rustConfiguration(fixtureConfigurationText) {
-	return `${fixtureConfigurationText ?? ''}${RUST_CONFIGURATION}`;
+	return fixtureConfigurationText ?? RUST_CONFIGURATION;
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -380,6 +422,7 @@ export function main(argv = process.argv.slice(2)) {
 	for (const [index, fixture] of fixtures.entries()) {
 		const source = readFileSync(fixture.path, 'utf8');
 		const name = inputName(fixture.id);
+		writeProjectFixture(runDirectory, fixture);
 		mkdirSync(dirname(join(runDirectory, name)), { recursive: true });
 		writeFileSync(join(runDirectory, name), source);
 		const rustConfigurationName = `configurations/${index}.yaml`;

@@ -7,9 +7,9 @@ use actionlint::report_rendering::{
 };
 use actionlint_conformance_testing::go_comparison::{
     CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
-    GoAssessmentGroup, GoTestProject, InputTexts, RecordedGoDifferences,
-    RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings, RecordedGoFindingsError,
-    RecordedGoInput, RustFindingsError, check_recorded_commit_against_pin,
+    GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
+    RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
+    RecordedGoFindingsError, RecordedGoInput, RustFindingsError, check_recorded_commit_against_pin,
     compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
     parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
     read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
@@ -354,6 +354,7 @@ fn input_texts_must_match_the_recorded_hashes() {
         source_sha256: sha256_hexadecimal("on: push\n"),
         configuration: Some("configuration.yml".to_owned()),
         configuration_sha256: Some(sha256_hexadecimal("x: 1\n")),
+        fixture_go_arguments: vec!["--runner-as-of".to_owned(), "2026-06-01".to_owned()],
         findings: Vec::new(),
     };
     let texts = read_input_texts(&directory, &recorded).unwrap();
@@ -410,6 +411,7 @@ fn a_recorded_go_finding_compares_by_file_line_column_and_rule() {
         line: 3,
         column: 4,
         rule: "events".to_owned(),
+        code: Some("unknown-event".to_owned()),
         message: "text".to_owned(),
     };
     assert_eq!(
@@ -425,18 +427,20 @@ fn a_recorded_go_finding_compares_by_file_line_column_and_rule() {
 
 #[test]
 fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
+    let fixture_configuration = indoc! {r#"
+        lint:
+          rules:
+            disable: [shellcheck]
+            suspicious:
+              coercion: on
+    "#};
     assert_eq!(
-        rust_configuration_text(Some(indoc! {r#"
-            self-hosted-runner:
-              labels: [x]
-        "#})),
-        indoc! {r#"
-            self-hosted-runner:
-              labels: [x]
-            lint:
-              rules:
-                disable: [shellcheck]
-        "#}
+        rust_configuration_text(Some(fixture_configuration)),
+        fixture_configuration
+    );
+    assert_eq!(
+        rust_configuration_text(None),
+        RUST_CONFIGURATION_DISABLING_SHELLCHECK
     );
     let texts = InputTexts {
         source: indoc! {r#"
@@ -593,6 +597,7 @@ fn recorded_input(id: &str, source: &str) -> RecordedGoInput {
         source_sha256: String::new(),
         configuration: None,
         configuration_sha256: None,
+        fixture_go_arguments: Vec::new(),
         findings: Vec::new(),
     }
 }
@@ -693,6 +698,46 @@ fn the_comparison_supplies_the_project_directory_the_go_fixture_test_loads() {
             Err(RecordedGoFindingsError::UnreadableFile { .. })
         ));
     }
+}
+
+#[test]
+fn a_bounded_fixture_under_a_workflows_directory_is_a_project_of_that_directory() {
+    let fixture = ProjectFixture::new("bounded-projects");
+    for file in ["caller.yml", "callee.yml"] {
+        fixture.write(
+            &format!("tests/fixtures/go-codes/workflow-call/call/.github/workflows/{file}"),
+            b"on: push\n",
+        );
+    }
+    let project = go_test_project(
+        &fixture.0,
+        &recorded_input(
+            "bounded/go-codes/workflow-call/call/.github/workflows/caller.yml",
+            "tests/fixtures/go-codes/workflow-call/call/.github/workflows/caller.yml",
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        project_paths(&project),
+        (
+            Some("bounded/go-codes/workflow-call/call"),
+            vec![
+                ".github/workflows/callee.yml",
+                ".github/workflows/caller.yml"
+            ]
+        )
+    );
+    assert_eq!(
+        go_test_project(
+            &fixture.0,
+            &recorded_input(
+                "bounded/go-codes/workflow-call/alone.yml",
+                "tests/fixtures/go-codes/workflow-call/alone.yml",
+            ),
+        )
+        .unwrap(),
+        GoTestProject::InputAlone
+    );
 }
 
 #[test]

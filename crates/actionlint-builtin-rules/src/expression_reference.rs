@@ -2,14 +2,17 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
+use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
     RunEffectEvidence,
 };
 use actionlint_semantic_facts::{
-    ExpressionOccurrence, ExpressionOwner, StepSite, declared_event_names,
+    EventPayloadCoverage, ExpressionOccurrence, ExpressionOwner, StepSite, UntypedEventPayload,
+    declared_event_names, event_payload_coverage,
 };
-use actionlint_workflow_model::{StepSequenceOwner, Workflow};
+use actionlint_workflow_lowering::activity_types_of;
+use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
 
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
 use crate::github_probe_runs;
@@ -148,7 +151,89 @@ impl Rule for ExpressionReference {
             };
             report.report(code, source_span(subject.expression, problem.span), message);
         }
+        report_unchecked_event_properties(subject, report);
     }
+}
+
+fn report_unchecked_event_properties(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
+    let Some(workflow) = owning_workflow(subject.owner) else {
+        return;
+    };
+    let EventPayloadCoverage::Untyped(untyped) = event_payload_coverage(workflow) else {
+        return;
+    };
+    let Some(read) = first_event_property_read(&subject.expression.expression) else {
+        return;
+    };
+    for explanation in untyped
+        .iter()
+        .filter_map(|untyped| untyped_event_payload_explanation(untyped, activity_types_of))
+    {
+        report.report_skipped_analysis(source_span(subject.expression, read.span), explanation);
+    }
+}
+
+fn untyped_event_payload_explanation(
+    untyped: &UntypedEventPayload,
+    supported_activity_types: fn(TriggerEvent) -> &'static [&'static str],
+) -> Option<String> {
+    let rule = <ExpressionReference as Rule>::METADATA.id;
+    match untyped {
+        UntypedEventPayload::NoTriggers
+        | UntypedEventPayload::UnrecognizedEvent
+        | UntypedEventPayload::CallersEvent => None,
+        UntypedEventPayload::EventOutsideTheCatalogue { name, .. } => Some(format!(
+            "rule {rule} checks no github.event property under event \"{name}\", whose payload the webhook payload catalogue lacks"
+        )),
+        UntypedEventPayload::ActivityOutsideTheCatalogue {
+            event,
+            name,
+            activity,
+        } => supported_activity_types(*event)
+            .contains(&activity.as_str())
+            .then(|| {
+                format!(
+                    "rule {rule} checks no github.event property under event \"{name}\" with activity type \"{activity}\", whose payload the webhook payload catalogue lacks"
+                )
+            }),
+    }
+}
+
+fn first_event_property_read(expression: &SyntaxExpression) -> Option<&SyntaxExpression> {
+    let receiver = match &expression.kind {
+        ExpressionKind::PropertyDereference { receiver, .. } => Some(receiver),
+        ExpressionKind::IndexAccess { operand, .. } => Some(operand),
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
+    };
+    if receiver.is_some_and(|receiver| is_github_event(receiver)) {
+        return Some(expression);
+    }
+    expression
+        .children()
+        .into_iter()
+        .find_map(first_event_property_read)
+}
+
+fn is_github_event(expression: &SyntaxExpression) -> bool {
+    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
+        return false;
+    };
+    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
+        return false;
+    };
+    context.case_insensitive_name() == "github" && property.case_insensitive_name() == "event"
 }
 
 fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
@@ -188,4 +273,39 @@ fn known_property_names(object: &ObjectType) -> Vec<String> {
         .properties()
         .map(|property| property.spelling.clone())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn supports_activity_types_created_and_ready(_event: TriggerEvent) -> &'static [&'static str] {
+        &["created", "ready"]
+    }
+
+    #[test]
+    fn an_activity_type_outside_the_catalogue_is_noted_only_when_the_event_supports_it() {
+        let untyped = |activity: &str| UntypedEventPayload::ActivityOutsideTheCatalogue {
+            event: TriggerEvent::ImageVersion,
+            name: "image_version",
+            activity: activity.to_owned(),
+        };
+        assert_eq!(
+            untyped_event_payload_explanation(
+                &untyped("ready"),
+                supports_activity_types_created_and_ready
+            )
+            .as_deref(),
+            Some(
+                "rule expression-reference checks no github.event property under event \"image_version\" with activity type \"ready\", whose payload the webhook payload catalogue lacks"
+            )
+        );
+        assert_eq!(
+            untyped_event_payload_explanation(
+                &untyped("bogus"),
+                supports_activity_types_created_and_ready
+            ),
+            None
+        );
+    }
 }

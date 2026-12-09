@@ -9,8 +9,8 @@ use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure, GitError,
-    GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
+    GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, NativeFileSystem,
 };
 use actionlint_project_discovery::{
@@ -279,6 +279,10 @@ fn a_discovered_repository_resolves_its_local_references() {
                 &ReferenceUnavailability::NothingFoundAtReference
             ),
             (
+                "./../outside",
+                &ReferenceUnavailability::PathLeavesTheRepository
+            ),
+            (
                 "actions/checkout@v4",
                 &ReferenceUnavailability::NothingFoundAtReference
             ),
@@ -362,7 +366,10 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
 struct UnreadableManifests(InMemoryFileSystem);
 
 impl FileSystem for UnreadableManifests {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.0.entry_kind(path)
     }
 
@@ -445,7 +452,10 @@ const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
 struct Latin1Files(InMemoryFileSystem);
 
 impl FileSystem for Latin1Files {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.0.entry_kind(path)
     }
 
@@ -501,6 +511,10 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
             ("./actions".to_owned(), nothing.clone()),
             ("./file/action.yml".to_owned(), nothing.clone()),
             ("./file".to_owned(), nothing),
+            (
+                "./../outside".to_owned(),
+                ReferenceUnavailability::PathLeavesTheRepository
+            ),
             ("./latin1".to_owned(), not_utf8("repo/latin1/action.yml")),
             (
                 "./latin1/action.yml".to_owned(),

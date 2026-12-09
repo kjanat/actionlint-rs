@@ -3,7 +3,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::file_system::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, FileSystemFailure,
+    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
+    FileSystemFailure,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -13,20 +14,35 @@ fn input_output_error(path: &Path, error: &io::Error) -> FileSystemError {
     FileSystemError::new(path, FileSystemFailure::Io(error.kind()))
 }
 
-fn kind_of(file_type: fs::FileType) -> FileSystemEntryKind {
-    if file_type.is_file() {
-        FileSystemEntryKind::File
-    } else if file_type.is_dir() {
-        FileSystemEntryKind::Directory
+fn entry_kind_after_following_links(metadata: &fs::Metadata) -> EntryKindAfterFollowingLinks {
+    if metadata.is_file() {
+        EntryKindAfterFollowingLinks::File
+    } else if metadata.is_dir() {
+        EntryKindAfterFollowingLinks::Directory
     } else {
-        FileSystemEntryKind::Other
+        EntryKindAfterFollowingLinks::Other
+    }
+}
+
+fn directory_entry_kind(file_type: fs::FileType) -> DirectoryEntryKind {
+    if file_type.is_file() {
+        DirectoryEntryKind::File
+    } else if file_type.is_dir() {
+        DirectoryEntryKind::Directory
+    } else if file_type.is_symlink() {
+        DirectoryEntryKind::SymbolicLink
+    } else {
+        DirectoryEntryKind::Other
     }
 }
 
 impl FileSystem for NativeFileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         match fs::metadata(path) {
-            Ok(metadata) => Ok(Some(kind_of(metadata.file_type()))),
+            Ok(metadata) => Ok(Some(entry_kind_after_following_links(&metadata))),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(input_output_error(path, &error)),
         }
@@ -45,7 +61,7 @@ impl FileSystem for NativeFileSystem {
                 .map_err(|error| input_output_error(&entry.path(), &error))?;
             entries.push(DirectoryEntry {
                 name,
-                kind: kind_of(file_type),
+                kind: directory_entry_kind(file_type),
             });
         }
         entries.sort();

@@ -609,6 +609,207 @@ const PROBES_FROM_2026_12_08: [GithubProbe; 94] = [
     ),
 ];
 
+const PROBES_FROM_2026_12_09: [GithubProbe; 13] = [
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-control.yml",
+        48311707743,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-empty-run-name.yml",
+        48311706949,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-empty-strategy.yml",
+        48311699471,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-flow-mapping-key-with-colon-and-no-value.yml",
+        48311699240,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-needs-repeating-a-job-in-other-case.yml",
+        48311699174,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-timeout-minutes-infinity.yml",
+        48311699330,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-insert-with-empty-key.yml",
+        48311699329,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-max-parallel-above-32-bits.yml",
+        48311689649,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-max-parallel-hexadecimal-above-32-bits.yml",
+        48311692154,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-max-parallel-infinity.yml",
+        48311694364,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+        "probe-insert-repeating-a-literal-key.yml",
+        48311696500,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-yaml-anchor-plus-and-byte-order-mark",
+        "probe-anchor-name-with-plus.yml",
+        48310606447,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-yaml-anchor-plus-and-byte-order-mark",
+        "probe-byte-order-mark-before-the-first-key.yml",
+        48310609151,
+        LoadedTheWorkflow
+    ),
+];
+
+const GITHUB_PROBE_RUNS: &str = "https://github.com/kjanat/action-ref-lab/actions/runs/";
+
+/// Probe files whose load verdict the pipeline does not reach yet. GitHub rejected each at load,
+/// and the pipeline loads it. `go_diagnostic_inventory.json` lists each as a missing row of the
+/// Go `syntax-check` rule, except `max-parallel: 4294967296`, which Go also loads.
+const LOAD_VERDICTS_THE_PIPELINE_MISSES: [(&str, u64); 4] = [
+    ("probe-max-parallel-above-32-bits.yml", 48311689649),
+    (
+        "probe-max-parallel-hexadecimal-above-32-bits.yml",
+        48311692154,
+    ),
+    ("probe-max-parallel-infinity.yml", 48311694364),
+    ("probe-insert-repeating-a-literal-key.yml", 48311696500),
+];
+
+const STRUCTURE_AND_REFERENCE_PROBES_FROM_2026_12_09: [GithubProbe; 17] = [
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-defaults.yml",
+        48312775335,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-event-configuration.yml",
+        48312757284,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-job-outputs.yml",
+        48312760541,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-job.yml",
+        48312763471,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-schedule-entry.yml",
+        48312765860,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-step.yml",
+        48312768009,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-expression-as-workflow-dispatch-input.yml",
+        48312770602,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-expression-in-structural-position",
+        "probe-string-as-event-configuration.yml",
+        48312773149,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-job-uses-forms",
+        "probe-job-uses-builtin-name.yml",
+        48312818464,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-job-uses-forms",
+        "probe-job-uses-container-image.yml",
+        48312820591,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-job-uses-forms",
+        "probe-job-uses-whitespace-in-repository-path.yml",
+        48312822488,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-step-uses-builtin-name-with-ref.yml",
+        48312792227,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-step-uses-builtin-name.yml",
+        48312788730,
+        RejectedTheWorkflowFile
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-step-uses-path-leaving-the-repository.yml",
+        48312792283,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-uses-colon-in-repository-path.yml",
+        48312792220,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-uses-dot-segment-in-repository-path.yml",
+        48312792372,
+        LoadedTheWorkflow
+    ),
+    github_probe!(
+        "2026-12-09-unresolvable-repository-references",
+        "probe-uses-whitespace-in-git-ref.yml",
+        48312792196,
+        LoadedTheWorkflow
+    ),
+];
+
 fn load_verdict_of_the_pipeline(probe: &GithubProbe) -> GithubLoadVerdict {
     let case = ReferenceCase {
         identifier: CaseIdentifier::new(probe.file_name),
@@ -629,17 +830,26 @@ fn load_verdict_of_the_pipeline(probe: &GithubProbe) -> GithubLoadVerdict {
 
 #[test]
 fn the_pipeline_loads_and_rejects_the_workflows_github_did() {
-    let disagreements: Vec<String> = PROBES_FROM_2026_12_08
+    let disagreements: BTreeSet<(&str, u64)> = PROBES_FROM_2026_12_08
         .iter()
+        .chain(&PROBES_FROM_2026_12_09)
+        .chain(&STRUCTURE_AND_REFERENCE_PROBES_FROM_2026_12_09)
         .filter(|probe| load_verdict_of_the_pipeline(probe) != probe.verdict)
-        .map(|probe| {
-            format!(
-                "{} (GitHub run {}: {:?})",
-                probe.file_name, probe.github_run_id, probe.verdict
-            )
-        })
+        .map(|probe| (probe.file_name, probe.github_run_id))
         .collect();
-    assert_eq!(disagreements, Vec::<String>::new());
+    let known: BTreeSet<(&str, u64)> = LOAD_VERDICTS_THE_PIPELINE_MISSES.into_iter().collect();
+    let run_links = |probes: &BTreeSet<(&str, u64)>| -> Vec<String> {
+        probes
+            .iter()
+            .map(|(file_name, run)| format!("{file_name}: {GITHUB_PROBE_RUNS}{run}"))
+            .collect()
+    };
+    assert!(
+        disagreements == known,
+        "the pipeline misses the GitHub verdict of {:#?}, and these known misses are gone: {:#?}",
+        run_links(&disagreements.difference(&known).copied().collect()),
+        run_links(&known.difference(&disagreements).copied().collect())
+    );
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -926,6 +1136,26 @@ fn the_pipeline_fails_a_context_string_for_a_number_input_as_github_did() {
     );
 }
 
+const WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBES_DIRECTORY: &str =
+    "2026-12-09-workflow-env-in-a-called-workflow";
+
+const WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBES: [GithubCallProbe; 1] = [GithubCallProbe {
+    caller: "probe-workflow-env-in-a-called-workflow.yml",
+    github_run_id: 48316837617,
+    verdict: GithubCallVerdict::RanTheCall,
+}];
+
+#[test]
+fn the_pipeline_runs_the_call_that_shows_a_called_workflow_without_the_caller_env() {
+    assert_eq!(
+        disagreements_with_github(
+            WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBES_DIRECTORY,
+            &WORKFLOW_ENVIRONMENT_IN_A_CALLED_WORKFLOW_PROBES
+        ),
+        Vec::<String>::new()
+    );
+}
+
 const REUSABLE_WORKFLOW_CHAIN_DEPTH_PROBES_DIRECTORY: &str =
     "2026-12-08-reusable-workflow-chain-depth";
 
@@ -1069,7 +1299,7 @@ const RUN_EFFECT_PROBES: [GithubRunEffectProbe; 79] = [
         github_run_id: 48170482504,
         outcome: GithubProbeOutcome::WorkflowRan,
         findings: &[
-            (Severity::Warning, "if-cond/constant-condition"),
+            (Severity::Warning, "if-cond/constant-false-condition"),
             (
                 Severity::Error,
                 "container-action-runner/container-action-on-runner-without-linux",
@@ -1081,7 +1311,7 @@ const RUN_EFFECT_PROBES: [GithubRunEffectProbe; 79] = [
         github_run_id: 48170482314,
         outcome: GithubProbeOutcome::WorkflowRan,
         findings: &[
-            (Severity::Warning, "if-cond/constant-condition"),
+            (Severity::Warning, "if-cond/constant-false-condition"),
             (
                 Severity::Error,
                 "container-action-runner/container-action-on-runner-without-linux",
@@ -1594,7 +1824,7 @@ const RUN_EFFECT_PROBES: [GithubRunEffectProbe; 79] = [
         github_run_id: 48170481755,
         outcome: GithubProbeOutcome::RunFailedAtStartup,
         findings: &[
-            (Severity::Warning, "if-cond/constant-condition"),
+            (Severity::Warning, "if-cond/constant-false-condition"),
             (
                 Severity::Error,
                 "workflow-call/input-value-does-not-match-input-type",
@@ -1805,4 +2035,329 @@ fn every_builtin_measurement_of_a_run_effect_probe_matches_its_recorded_run() {
         })
         .collect();
     assert_eq!(mismatches, Vec::<String>::new());
+}
+
+const INVALID_SHELL_OPTION_PROBES_DIRECTORY: &str = "2026-12-09-invalid-shell-option";
+
+const INVALID_SHELL_OPTION_PROBES: [GithubRunEffectProbe; 7] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-long-option-after-short-option.yml",
+        github_run_id: 48307322249,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "shell-name/long-shell-option-after-short-option",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-set-option-value-with-dash-in-defaults.yml",
+        github_run_id: 48307322343,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-set-option-value-with-dash.yml",
+        github_run_id: 48307322294,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-unknown-long-option.yml",
+        github_run_id: 48307322201,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/unknown-shell-option")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-unknown-shopt-option.yml",
+        github_run_id: 48307322276,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-unknown-short-option.yml",
+        github_run_id: 48307322284,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/unknown-shell-option")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-valid-options.yml",
+        github_run_id: 48307322250,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+];
+
+fn run_effect_findings_of_probe_directory(
+    directory: &str,
+) -> BTreeMap<String, Vec<(Severity, String)>> {
+    let repository = "probe-directory-repository";
+    let files: Vec<(String, String)> = probe_directory_files(directory)
+        .into_iter()
+        .map(|(name, text)| (format!(".github/workflows/{name}"), text))
+        .collect();
+    let file_system = files
+        .iter()
+        .fold(InMemoryFileSystem::new(), |file_system, (path, text)| {
+            file_system.with_file(&format!("{repository}/{path}"), text.as_str())
+        });
+    let git = EveryFileTrackedWithoutExecutableBit {
+        paths: files.iter().map(|(path, _)| path.clone()).collect(),
+    };
+    let checked = check_paths(
+        &file_system,
+        &git,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from(repository)],
+    )
+    .unwrap();
+    let mut reported: BTreeMap<String, Vec<(Severity, String)>> = files
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix(".github/workflows/"))
+        .map(|file| (file.to_owned(), Vec::new()))
+        .collect();
+    let prefix = format!("{repository}/.github/workflows/");
+    for checked in &checked {
+        for diagnostic in &checked.analysis.diagnostics {
+            let file = checked
+                .project
+                .source(diagnostic.origin().source)
+                .and_then(|source| source.name().strip_prefix(prefix.as_str()))
+                .unwrap()
+                .to_owned();
+            reported.entry(file).or_default().push((
+                diagnostic.severity(),
+                format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+            ));
+        }
+    }
+    for findings in reported.values_mut() {
+        findings.sort();
+    }
+    reported
+}
+
+fn recorded_run_effect_findings(
+    probes: &[GithubRunEffectProbe],
+) -> BTreeMap<String, Vec<(Severity, String)>> {
+    probes
+        .iter()
+        .map(|probe| {
+            let mut findings: Vec<(Severity, String)> = probe
+                .findings
+                .iter()
+                .map(|(severity, code)| (*severity, (*code).to_owned()))
+                .collect();
+            findings.sort();
+            (probe.workflow_file.to_owned(), findings)
+        })
+        .collect()
+}
+
+#[test]
+fn the_pipeline_reports_the_shell_options_that_stopped_bash_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(INVALID_SHELL_OPTION_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&INVALID_SHELL_OPTION_PROBES)
+    );
+}
+
+const SHELL_OPTION_WITHOUT_ITS_VALUE_PROBES_DIRECTORY: &str =
+    "2026-12-09-shell-option-without-its-value";
+
+const SHELL_OPTION_WITHOUT_ITS_VALUE_PROBES: [GithubRunEffectProbe; 2] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-script-path-as-set-option-value.yml",
+        github_run_id: 48315174975,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-bash-set-option-after-the-script-path.yml",
+        github_run_id: 48315174988,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(Severity::Error, "shell-name/missing-shell-option-value")],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_shell_options_that_left_bash_without_its_script_on_github() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(SHELL_OPTION_WITHOUT_ITS_VALUE_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&SHELL_OPTION_WITHOUT_ITS_VALUE_PROBES)
+    );
+}
+
+const UNRESOLVABLE_REPOSITORY_REFERENCE_PROBES_DIRECTORY: &str =
+    "2026-12-09-unresolvable-repository-references";
+
+const UNRESOLVABLE_REPOSITORY_REFERENCE_PROBES: [GithubRunEffectProbe; 6] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-step-uses-builtin-name-with-ref.yml",
+        github_run_id: 48312792227,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-step-uses-builtin-name.yml",
+        github_run_id: 48312788730,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/invalid-uses-reference")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-step-uses-path-leaving-the-repository.yml",
+        github_run_id: 48312792283,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-uses-colon-in-repository-path.yml",
+        github_run_id: 48312792220,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-uses-dot-segment-in-repository-path.yml",
+        github_run_id: 48312792372,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-uses-whitespace-in-git-ref.yml",
+        github_run_id: 48312792196,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )],
+    },
+];
+
+#[test]
+fn the_pipeline_reports_the_references_github_could_not_resolve() {
+    assert_eq!(
+        run_effect_findings_of_probe_directory(UNRESOLVABLE_REPOSITORY_REFERENCE_PROBES_DIRECTORY),
+        recorded_run_effect_findings(&UNRESOLVABLE_REPOSITORY_REFERENCE_PROBES)
+    );
+}
+
+const SYMBOLIC_LINK_PROBES: [GithubRunEffectProbe; 2] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-control.yml",
+        github_run_id: 48313705999,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-symbolic-link.yml",
+        github_run_id: 48313702754,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "symbolic-link-workflow/workflow-file-is-symbolic-link",
+        )],
+    },
+];
+
+struct SymbolicLinkProbeRepository;
+
+impl GitRepository for SymbolicLinkProbeRepository {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        let listed = |path: &str, mode: GitFileMode| GitListedFile {
+            path: path.to_owned(),
+            recorded_mode: GitRecordedMode::Tracked(mode),
+        };
+        Ok(GitWorkingTreeListing::Listed(vec![
+            listed(
+                ".github/workflows/probe-control.yml",
+                GitFileMode::RegularFile,
+            ),
+            listed(
+                ".github/workflows/probe-symbolic-link.yml",
+                GitFileMode::SymbolicLink,
+            ),
+            listed(
+                "workflow-sources/target-of-the-symbolic-link.yml",
+                GitFileMode::RegularFile,
+            ),
+        ]))
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    }
+}
+
+#[test]
+fn the_pipeline_reports_the_symbolic_link_github_rejected_in_the_workflows_directory() {
+    let control = include_str!(
+        "../probes/github/2026-12-09-symbolic-link-in-the-workflows-directory/probe-control.yml"
+    );
+    let target = include_str!(
+        "../probes/github/2026-12-09-symbolic-link-in-the-workflows-directory/target-of-the-symbolic-link.yml"
+    );
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repository/.github/workflows/probe-control.yml", control)
+        .with_file(
+            "repository/.github/workflows/probe-symbolic-link.yml",
+            target,
+        )
+        .with_file(
+            "repository/workflow-sources/target-of-the-symbolic-link.yml",
+            target,
+        );
+    let checked = check_paths(
+        &file_system,
+        &SymbolicLinkProbeRepository,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repository")],
+    )
+    .unwrap();
+    let mut reported: BTreeMap<String, Vec<(Severity, String)>> = SYMBOLIC_LINK_PROBES
+        .iter()
+        .map(|probe| (probe.workflow_file.to_owned(), Vec::new()))
+        .collect();
+    for checked in &checked {
+        for diagnostic in &checked.analysis.diagnostics {
+            let file = checked
+                .project
+                .source(diagnostic.origin().source)
+                .and_then(|source| source.name().strip_prefix("repository/.github/workflows/"))
+                .unwrap()
+                .to_owned();
+            reported.entry(file).or_default().push((
+                diagnostic.severity(),
+                format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+            ));
+        }
+    }
+    let expected: BTreeMap<String, Vec<(Severity, String)>> = SYMBOLIC_LINK_PROBES
+        .iter()
+        .map(|probe| {
+            (
+                probe.workflow_file.to_owned(),
+                probe
+                    .findings
+                    .iter()
+                    .map(|(severity, code)| (*severity, (*code).to_owned()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(reported, expected);
 }

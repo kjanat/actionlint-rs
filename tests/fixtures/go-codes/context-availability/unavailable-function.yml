@@ -1,0 +1,9 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      VALUE: ${{ hashFiles('a') }}
+    steps:
+      - run: echo hi

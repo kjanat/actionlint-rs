@@ -1,0 +1,11 @@
+name: probe expression as defaults
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+defaults: ${{ fromJSON('{"run":{"shell":"bash"}}') }}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

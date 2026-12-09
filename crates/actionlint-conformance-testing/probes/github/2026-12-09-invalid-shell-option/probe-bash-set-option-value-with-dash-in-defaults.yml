@@ -1,0 +1,13 @@
+name: probe bash set option value with dash in defaults
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+defaults:
+  run:
+    shell: bash -euo -pipefail {0}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

@@ -71,6 +71,7 @@ pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github(
     measured_on_github(&[
         github_probe_runs::SCHEDULE_WITH_NULL_VALUE_PROBE,
         github_probe_runs::ALIAS_TO_SCALAR_WHERE_MAPPING_IS_EXPECTED_PROBE,
+        github_probe_runs::STRING_AS_EVENT_CONFIGURATION_PROBE,
     ]),
 );
 pub const EMPTY_STRING: RuleCode = rejected_by_github(
@@ -79,7 +80,16 @@ pub const EMPTY_STRING: RuleCode = rejected_by_github(
 );
 pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github(
     "expression-not-allowed",
-    measured_on_github(&[github_probe_runs::EXPRESSION_IN_BACKGROUND_PROBE]),
+    measured_on_github(&[
+        github_probe_runs::EXPRESSION_IN_BACKGROUND_PROBE,
+        github_probe_runs::EXPRESSION_AS_DEFAULTS_PROBE,
+        github_probe_runs::EXPRESSION_AS_EVENT_CONFIGURATION_PROBE,
+        github_probe_runs::EXPRESSION_AS_JOB_OUTPUTS_PROBE,
+        github_probe_runs::EXPRESSION_AS_JOB_PROBE,
+        github_probe_runs::EXPRESSION_AS_SCHEDULE_ENTRY_PROBE,
+        github_probe_runs::EXPRESSION_AS_STEP_PROBE,
+        github_probe_runs::EXPRESSION_AS_WORKFLOW_DISPATCH_INPUT_PROBE,
+    ]),
 );
 pub const DUPLICATE_KEY: RuleCode = rejected_by_github(
     "duplicate-key",
@@ -94,10 +104,10 @@ pub const DISALLOWED_VALUE: RuleCode = rejected_by_github(
 );
 pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github(
     "invalid-uses-reference",
-    actions_runner_source(
-        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-        1781,
-    ),
+    measured_on_github(&[
+        github_probe_runs::STEP_USES_BUILTIN_NAME_PROBE,
+        github_probe_runs::JOB_USES_BUILTIN_NAME_PROBE,
+    ]),
 );
 pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode {
     name: "invalid-container-image",
@@ -358,7 +368,20 @@ pub(crate) fn lowering_problem(
         LoweringProblemKind::AdditionalYamlDocument { .. } => {
             wording.with_help("remove this document or move it to its own file")
         }
-        _ => wording,
+        LoweringProblemKind::UnknownKey { .. }
+        | LoweringProblemKind::MissingRequiredKey { .. }
+        | LoweringProblemKind::MissingOneOfKeys { .. }
+        | LoweringProblemKind::AmbiguousStepKind { .. }
+        | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::EmptyString
+        | LoweringProblemKind::ExpressionNotAllowed { .. }
+        | LoweringProblemKind::DuplicateKey { .. }
+        | LoweringProblemKind::DisallowedValue { .. }
+        | LoweringProblemKind::InvalidUsesReference { .. }
+        | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
+        | LoweringProblemKind::NoYamlDocument
+        | LoweringProblemKind::UnknownEvent { .. }
+        | LoweringProblemKind::DialectViolation { .. } => wording,
     };
     (code, wording)
 }
@@ -562,7 +585,6 @@ fn uses_reason_message(reason: UnknownUsesReason) -> &'static str {
         UnknownUsesReason::SelfRepositoryPathWithRef => {
             "a path in this repository is read at the same revision and takes no @ref"
         }
-        UnknownUsesReason::EmptyBuiltinName => "builtin: reference names no action",
         UnknownUsesReason::MissingRef => "repository reference has no @ref",
         UnknownUsesReason::RepeatedAtSign => "repository reference has more than one @",
         UnknownUsesReason::MissingOwner => {

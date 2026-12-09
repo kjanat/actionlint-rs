@@ -1,0 +1,6 @@
+on: push
+permissions: {}
+jobs:
+  call:
+    cache-mode: read
+    uses: ./.github/workflows/callee.yml

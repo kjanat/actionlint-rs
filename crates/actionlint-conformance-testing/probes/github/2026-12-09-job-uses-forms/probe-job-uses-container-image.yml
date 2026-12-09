@@ -1,0 +1,8 @@
+name: probe job uses container image
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: docker://alpine:3

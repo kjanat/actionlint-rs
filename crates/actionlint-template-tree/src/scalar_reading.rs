@@ -59,7 +59,10 @@ fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> Sca
     let Some(tag) = tag else {
         return ScalarTyping::Typed(match scalar.style {
             ScalarStyle::Plain => classify_plain_scalar(&scalar.value),
-            _ => CoreSchemaScalarKind::String,
+            ScalarStyle::SingleQuoted
+            | ScalarStyle::DoubleQuoted
+            | ScalarStyle::Literal(_)
+            | ScalarStyle::Folded(_) => CoreSchemaScalarKind::String,
         });
     };
     // GitHub ran a workflow with `run: ! echo ran`.
@@ -117,7 +120,10 @@ fn value_matches_tag(value: &str, tag_kind: CoreSchemaScalarKind) -> bool {
                     && !value.starts_with("0x")
                     && !value.starts_with("0o"))
         }
-        _ => value_kind == tag_kind,
+        CoreSchemaScalarKind::Null
+        | CoreSchemaScalarKind::Boolean
+        | CoreSchemaScalarKind::Integer
+        | CoreSchemaScalarKind::String => value_kind == tag_kind,
     }
 }
 
@@ -211,7 +217,21 @@ fn whole_value_expression(expression: TemplateExpression<'_>) -> TemplateScalar<
             let value = value.clone();
             TemplateScalar::ExpressionStringLiteral(ExpressionStringLiteral { expression, value })
         }
-        _ => TemplateScalar::SingleExpression(expression),
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ContextAccess(_)
+        | ExpressionKind::PropertyDereference { .. }
+        | ExpressionKind::IndexAccess { .. }
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::Grouping { .. }
+        | ExpressionKind::MissingAfterSyntaxError => TemplateScalar::SingleExpression(expression),
     }
 }
 

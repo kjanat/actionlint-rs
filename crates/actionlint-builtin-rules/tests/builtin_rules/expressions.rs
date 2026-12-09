@@ -292,9 +292,9 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
                 "text-around-expression",
                 "${{ github.ref }} == 'x'"
             ),
-            ("workflow.yml", "constant-condition", "${{ false }}"),
-            ("action.yml", "constant-condition", "true && 1"),
-            ("action.yml", "constant-condition", "${{ 'text' }}"),
+            ("workflow.yml", "constant-false-condition", "${{ false }}"),
+            ("action.yml", "constant-true-condition", "true && 1"),
+            ("action.yml", "constant-true-condition", "${{ 'text' }}"),
         ]
     );
     assert_eq!(found[2].message, "the condition is always true");
@@ -513,5 +513,100 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
     assert_eq!(
         actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
         actionlint_diagnostic::Severity::Warning
+    );
+}
+
+fn reasons_for_incompleteness(text: &str) -> Vec<String> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    let report = actionlint_analysis_engine::analyze(
+        &fixture.build(),
+        &actionlint_builtin_rules::builtin_rule_set().unwrap(),
+    );
+    report.completeness.reasons_for_incompleteness().to_vec()
+}
+
+#[test]
+fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_per_event() {
+    let text = indoc! {r#"
+        on:
+          push:
+          schedule:
+            - cron: '0 0 * * *'
+          image_version:
+            names: [base]
+        jobs:
+          build:
+            if: github.event.schedule
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ github.event.nope }} ${{ github.event['also_nope'] }} ${{ github.sha }}
+    "#};
+    assert_eq!(workflow_findings(text, "expression-reference"), []);
+    assert_eq!(
+        reasons_for_incompleteness(text),
+        [
+            "rule expression-reference checks no github.event property under event \"schedule\", whose payload the webhook payload catalogue lacks in workflow.yml",
+            "rule expression-reference checks no github.event property under event \"image_version\", whose payload the webhook payload catalogue lacks in workflow.yml",
+        ]
+    );
+}
+
+#[test]
+fn event_properties_without_a_catalogue_gap_leave_no_note() {
+    for text in [
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.event.anything }}
+        "#},
+        indoc! {r#"
+            on:
+              schedule:
+                - cron: '0 0 * * *'
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.sha }}
+        "#},
+        indoc! {r#"
+            on:
+              issues:
+                types: [bogus]
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.event.issue.title }}
+        "#},
+    ] {
+        assert_eq!(
+            reasons_for_incompleteness(text),
+            [] as [String; 0],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_event_without_a_payload_of_its_own_takes_every_activity_payload() {
+    let found = workflow_findings(
+        indoc! {r#"
+            on: project_column
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.event.project_column.name }} ${{ github.event.nope }}
+        "#},
+        "expression-reference",
+    );
+    assert_eq!(
+        texts(&found),
+        [("workflow.yml", "undocumented-event-property", "nope")]
     );
 }

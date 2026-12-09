@@ -1,0 +1,11 @@
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

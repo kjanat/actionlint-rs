@@ -153,7 +153,9 @@ impl Lowerer {
             TriggerEventName::Known(TriggerEvent::Schedule) => self
                 .sequence(node, Self::schedule_entry)
                 .map(TriggerConfiguration::Schedule),
-            _ if is_null(node) => None,
+            TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) if is_null(node) => {
+                return TriggerConfiguration::Unconfigured;
+            }
             TriggerEventName::Known(TriggerEvent::WorkflowCall) => self
                 .workflow_call(node)
                 .map(TriggerConfiguration::WorkflowCall),
@@ -165,7 +167,7 @@ impl Lowerer {
                 .map(TriggerConfiguration::RepositoryDispatch),
             TriggerEventName::Known(_) | TriggerEventName::Unrecognized(_) => self.webhook(node),
         };
-        configuration.unwrap_or(TriggerConfiguration::Unconfigured)
+        configuration.unwrap_or(TriggerConfiguration::Unreadable)
     }
 
     fn webhook(&mut self, node: &TemplateNode<'_>) -> Option<TriggerConfiguration> {
@@ -302,7 +304,9 @@ impl Lowerer {
         self.scalar_value_keeping_null(node)
             .map(|value| match value {
                 ScalarValue::Null => ScalarValue::String(String::new()),
-                value => value,
+                value @ ScalarValue::Boolean(_)
+                | value @ ScalarValue::Number(_)
+                | value @ ScalarValue::String(_) => value,
             })
     }
 
@@ -317,7 +321,10 @@ impl Lowerer {
             TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
                 Some(ScalarValue::String(literal.value.clone()))
             }
-            _ => {
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {
                 self.wrong_shape(
                     node,
                     &[

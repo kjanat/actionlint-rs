@@ -17,3 +17,6 @@ actionlint-yaml-syntax       = { workspace = true }
 
 [dev-dependencies]
 indoc = { workspace = true }
+
+[lints]
+workspace = true

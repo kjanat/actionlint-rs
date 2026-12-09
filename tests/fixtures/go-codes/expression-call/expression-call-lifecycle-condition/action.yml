@@ -1,0 +1,7 @@
+name: Example
+description: Example action
+runs:
+  using: docker
+  image: docker://alpine:3
+  pre-entrypoint: /setup.sh
+  pre-if: frmJSON('1')

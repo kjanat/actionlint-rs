@@ -1,0 +1,8 @@
+name: probe job uses builtin name
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: builtin:checkout

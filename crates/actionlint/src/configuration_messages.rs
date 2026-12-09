@@ -85,7 +85,23 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         ConfigurationProblemKind::DuplicateLocalActionDirectory { .. } => {
             Some("keep one mapping".to_owned())
         }
-        _ => None,
+        ConfigurationProblemKind::InvalidJsonSyntax { .. }
+        | ConfigurationProblemKind::InvalidTomlSyntax { .. }
+        | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
+        | ConfigurationProblemKind::TruncatedYamlTree
+        | ConfigurationProblemKind::KeyIsNotText { .. }
+        | ConfigurationProblemKind::UnknownKey { .. }
+        | ConfigurationProblemKind::UnsupportedSetting { .. }
+        | ConfigurationProblemKind::UnexpectedValueType { .. }
+        | ConfigurationProblemKind::UnknownChoice { .. }
+        | ConfigurationProblemKind::MissingRequiredKey { .. }
+        | ConfigurationProblemKind::EmptyText { .. }
+        | ConfigurationProblemKind::InvalidFilePattern { .. }
+        | ConfigurationProblemKind::InvalidDuration { .. }
+        | ConfigurationProblemKind::UnknownRule { .. }
+        | ConfigurationProblemKind::UnknownRuleCode { .. }
+        | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
+        | ConfigurationProblemKind::InvalidLocalActionDirectory { .. } => None,
     }
 }
 

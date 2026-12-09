@@ -151,7 +151,8 @@ fn a_job_with_uses_calls_a_reusable_workflow() {
         .iter()
         .map(|entry| match entry {
             TemplatedMappingEntry::Named { value, .. } => value.literal().cloned(),
-            other => panic!("{other:?}"),
+            other @ TemplatedMappingEntry::ComputedName { .. }
+            | other @ TemplatedMappingEntry::Inserted { .. } => panic!("{other:?}"),
         })
         .collect();
     assert_eq!(

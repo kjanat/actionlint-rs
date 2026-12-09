@@ -20,17 +20,6 @@ use crate::template_tree::{
 /// [event-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425
 pub const RUNNER_YAML_EVENT_LIMIT: usize = 50_000;
 
-/// The runner enters one depth level per sequence and mapping, and fails past a `MaxDepth` of 50.
-///
-/// - One level per sequence and mapping: [`TemplateReader.cs`, lines 86 to 127][depth-levels]
-/// - The failure: [`TemplateMemory.cs`, lines 354 to 358][depth-failure]
-/// - `MaxDepth`: [`ParseOptions.cs`, line 29][maximum-depth]
-///
-/// [depth-levels]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L86-L127
-/// [depth-failure]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs#L354-L358
-/// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29
-pub const RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT: usize = 50;
-
 const STREAM_AND_DOCUMENT_FRAMING_EVENTS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +34,18 @@ enum LimitState {
     Exceeded,
 }
 
-pub fn read_template_tree(document: &YamlDocument) -> TemplateDocument<'_> {
+/// The runner enters one depth level per sequence and mapping, and fails on the level past its
+/// maximum depth. The maximum depth depends on the kind of file.
+///
+/// - One level per sequence and mapping: [`TemplateReader.cs`, lines 86 to 127][depth-levels]
+/// - The failure: [`TemplateMemory.cs`, lines 354 to 358][depth-failure]
+///
+/// [depth-levels]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L86-L127
+/// [depth-failure]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs#L354-L358
+pub fn read_template_tree(
+    document: &YamlDocument,
+    nesting_depth_limit: usize,
+) -> TemplateDocument<'_> {
     let mut anchored_nodes = HashMap::new();
     index_anchored_nodes(&document.root, &mut anchored_nodes);
     let mut reader = TreeReader {
@@ -55,6 +55,7 @@ pub fn read_template_tree(document: &YamlDocument) -> TemplateDocument<'_> {
         event_count: STREAM_AND_DOCUMENT_FRAMING_EVENTS,
         event_limit: LimitState::WithinLimit,
         depth: 0,
+        nesting_depth_limit,
         depth_limit: LimitState::WithinLimit,
         problems: Vec::new(),
     };
@@ -96,6 +97,7 @@ struct TreeReader<'yaml> {
     event_count: usize,
     event_limit: LimitState,
     depth: usize,
+    nesting_depth_limit: usize,
     depth_limit: LimitState,
     problems: Vec<TemplateProblem>,
 }
@@ -250,13 +252,13 @@ impl<'yaml> TreeReader<'yaml> {
         alias_use: Option<AliasUse<'yaml>>,
     ) -> Result<(), UnavailableReason> {
         self.admit_events(node, alias_use, 2)?;
-        if self.depth >= RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT {
+        if self.depth >= self.nesting_depth_limit {
             if self.depth_limit == LimitState::WithinLimit {
                 self.depth_limit = LimitState::Exceeded;
                 self.problems.push(TemplateProblem {
                     span: usage_span(node, alias_use),
                     kind: TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
-                        limit: RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT,
+                        limit: self.nesting_depth_limit,
                     },
                 });
             }

@@ -1,5 +1,5 @@
 use indoc::indoc;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,44 @@ use actionlint_yaml_syntax::{
 use yaml_rust2::parser::{Event, EventReceiver, Parser};
 
 const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
+
+/// Corpus files on which this parser and yaml-rust2 differ on purpose.
+///
+/// A byte order mark at the start of a stream is not content, and yaml-rust2 reads it into the
+/// first key. YAML allows `+` in an anchor or alias name, and yaml-rust2 accepts it. YamlDotNet
+/// 5.3.0 reads a name from ASCII letters, digits, `-` and `_`.
+///
+/// - YAML: [YAML 1.2.2, section 5.2][byte-order-mark]
+/// - YamlDotNet: [`Scanner.cs`, lines 1158 to 1173][anchor-name]
+/// - `&shared.env`: GitHub rejected the workflow file at load
+///   ([probe file][anchor-name-with-dot], [run][anchor-name-with-dot-run])
+/// - `&shared+env`: GitHub rejected the workflow file at load
+///   ([probe file][anchor-name-with-plus], [run][anchor-name-with-plus-run])
+///
+/// [byte-order-mark]: https://yaml.org/spec/1.2.2/#52-character-encodings
+/// [anchor-name]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173
+/// [anchor-name-with-dot]: https://github.com/kjanat/actionlint-rs/blob/2c1224374f02a962afccc78042d8d9202dcb4f56/.github/workflows/probe-anchor-name-with-dot.yml
+/// [anchor-name-with-dot-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48019660485
+/// [anchor-name-with-plus]: https://github.com/kjanat/action-ref-lab/blob/8a55014481d9d558cb2a8e447f85598b7ec291eb/.github/workflows/probe-anchor-name-with-plus.yml
+/// [anchor-name-with-plus-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48310606447
+const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 4] = [
+    (
+        "tests/fixtures/go-codes/syntax-check/bom.yml",
+        Category::TreeDiffersFromReference,
+    ),
+    (
+        "tests/fixtures/go-codes/syntax-check/alias-alias-name-with-plus.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "tests/fixtures/go-codes/syntax-check/alias-anchor-name-with-plus.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "tests/fixtures/go-codes/workflow-call/reusable-workflow-with-plus-in-anchor-name/.github/workflows/callee.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+];
 const SKIPPED_DIRECTORY_NAMES: [&str; 5] = [".git", ".worktrees", "node_modules", "target", "dist"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,7 +277,10 @@ fn first_difference(path: &str, ours: &NeutralNode, reference: &NeutralNode) -> 
                     NeutralNode::Scalar(key) => {
                         format!("{path}.{}", truncate_for_display(key))
                     }
-                    _ => format!("{path}[entry {index} value]"),
+                    NeutralNode::Sequence(_)
+                    | NeutralNode::Mapping(_)
+                    | NeutralNode::Alias(_)
+                    | NeutralNode::Omitted => format!("{path}[entry {index} value]"),
                 };
                 if let Some(difference) = first_difference(&value_path, ours_value, reference_value)
                 {
@@ -675,6 +716,7 @@ fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
     let mut files_reference_accepted = 0_usize;
     let mut files_reference_rejected = 0_usize;
     let mut files_not_examined: Vec<(PathBuf, String)> = Vec::new();
+    let mut observed_deliberate_differences: BTreeSet<&str> = BTreeSet::new();
 
     for path in &corpus.files {
         let text = match fs::read(path) {
@@ -708,6 +750,13 @@ fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
         }
         let mut seen_categories: BTreeMap<Category, usize> = BTreeMap::new();
         for (category, detail) in outcome.problems {
+            if let Some(deliberate) = DELIBERATE_DIFFERENCES_FROM_YAML_RUST2
+                .iter()
+                .find(|(file, deliberate)| *deliberate == category && path.ends_with(file))
+            {
+                observed_deliberate_differences.insert(deliberate.0);
+                continue;
+            }
             let occurrences = seen_categories.entry(category).or_insert(0);
             *occurrences += 1;
             if *occurrences == 1 {
@@ -758,6 +807,16 @@ fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
         println!("  {count:>5}  {}", category.label());
     }
 
+    let unobserved_deliberate_differences: Vec<&str> = DELIBERATE_DIFFERENCES_FROM_YAML_RUST2
+        .iter()
+        .map(|(file, _)| *file)
+        .filter(|file| !observed_deliberate_differences.contains(file))
+        .collect();
+    assert_eq!(
+        unobserved_deliberate_differences,
+        Vec::<&str>::new(),
+        "these deliberate differences no longer occur"
+    );
     assert!(
         findings.is_empty() && files_not_examined.is_empty(),
         "{} findings in {} files",

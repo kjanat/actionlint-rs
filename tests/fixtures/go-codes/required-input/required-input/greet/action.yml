@@ -1,0 +1,11 @@
+name: Greet
+description: Greet someone
+inputs:
+  name:
+    description: Name
+    required: true
+runs:
+  using: composite
+  steps:
+    - run: echo hello
+      shell: bash

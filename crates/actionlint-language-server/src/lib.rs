@@ -1,3 +1,4 @@
+mod environment_variable_rename;
 mod file_uri;
 mod finding_syntax_context;
 mod language_server;

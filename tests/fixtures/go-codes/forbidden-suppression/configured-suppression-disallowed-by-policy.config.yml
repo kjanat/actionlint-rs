@@ -1,0 +1,11 @@
+lint:
+  rules:
+    disable: [shellcheck]
+    conventions:
+      forbidden-suppression:
+        level: on
+        options:
+          report: suppression
+ignores:
+  - rule: missing-permissions
+    job: test

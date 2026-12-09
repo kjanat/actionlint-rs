@@ -1,0 +1,52 @@
+{
+  "content": {
+    "runners": [
+      {
+        "name": "builder",
+        "hosting": "self-hosted",
+        "labels": [
+          "self-hosted",
+          "linux",
+          "gpu"
+        ],
+        "os": "linux",
+        "architecture": "x64"
+      }
+    ],
+    "support": {
+      "dataset_status": {
+        "dataset_id": "fixture-support",
+        "scope": "octo-org/example",
+        "freshness": "fresh",
+        "complete": true
+      },
+      "policies": [
+        {
+          "id": "gpu-support",
+          "description": "self-hosted GPU runners",
+          "url": "https://example.com/support",
+          "capability": "job-execution",
+          "service": {
+            "kind": ""
+          },
+          "hosting": [
+            "self-hosted"
+          ],
+          "os": [],
+          "architectures": [],
+          "initial": "unsupported",
+          "changes": [
+            {
+              "on": "2027-01-01",
+              "state": "supported"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scope": "octo-org/example",
+  "obtained_at": "2026-12-01T00:00:00Z",
+  "freshness": "fresh",
+  "complete": true
+}

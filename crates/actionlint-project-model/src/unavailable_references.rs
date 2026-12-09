@@ -7,6 +7,13 @@ pub enum ReferenceUnavailability {
     NotCachedWhileOffline,
     RetrievalFailed { detail: String },
     HostNotSupported,
+    PathLeavesTheRepository,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CachedAnswerAfterRefetchFailure {
+    pub remote: String,
+    pub refetch_failure: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

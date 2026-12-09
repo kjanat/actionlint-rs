@@ -11,16 +11,24 @@ publish     = { workspace = true }
 layer = 4
 
 [dependencies]
-actionlint                 = { workspace = true, features = ["shellcheck"] }
-actionlint-host-interfaces = { workspace = true }
-actionlint-workflow-model  = { workspace = true }
-actionlint-yaml-syntax     = { workspace = true }
-indoc                      = { workspace = true }
-lsp-server                 = { workspace = true }
-lsp-types                  = { workspace = true }
-serde                      = { workspace = true }
-serde_json                 = { workspace = true }
+actionlint                      = { workspace = true, features = ["shellcheck"] }
+actionlint-expression-semantics = { workspace = true }
+actionlint-expression-syntax    = { workspace = true }
+actionlint-host-interfaces      = { workspace = true }
+actionlint-project-discovery    = { workspace = true }
+actionlint-script-analysis      = { workspace = true, features = ["shellcheck"] }
+actionlint-semantic-facts       = { workspace = true }
+actionlint-workflow-model       = { workspace = true }
+actionlint-yaml-syntax          = { workspace = true }
+indoc                           = { workspace = true }
+lsp-server                      = { workspace = true }
+lsp-types                       = { workspace = true }
+serde                           = { workspace = true }
+serde_json                      = { workspace = true }
 
 [dev-dependencies]
 actionlint-reference-resolution = { workspace = true }
 serde_json                      = { workspace = true }
+
+[lints]
+workspace = true

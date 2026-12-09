@@ -150,7 +150,9 @@ impl YamlTreeReader<'_, '_> {
                         | ConfigurationNodeValue::Number(text) => text,
                         ConfigurationNodeValue::Boolean(value) => value.to_string(),
                         ConfigurationNodeValue::Null => String::new(),
-                        other => {
+                        other @ (ConfigurationNodeValue::Sequence(_)
+                        | ConfigurationNodeValue::Mapping(_)
+                        | ConfigurationNodeValue::DateTime(_)) => {
                             self.problems.push(ConfigurationProblem {
                                 span: key.span,
                                 kind: ConfigurationProblemKind::KeyIsNotText {

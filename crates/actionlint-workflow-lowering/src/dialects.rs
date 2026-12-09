@@ -52,6 +52,7 @@ pub struct FileDialect {
     pub key_case: Observed<KeyCaseRule>,
     pub expression_in_keys: Observed<Support>,
     pub additional_yaml_documents: Observed<AdditionalYamlDocuments>,
+    pub template_nesting_depth_limit: Observed<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -96,6 +97,34 @@ const MERGE_KEY_EVIDENCE: Evidence = Evidence::GoImplementation {
     line: 448,
 };
 
+/// The runner reads a workflow with a `MaxDepth` of 50.
+///
+/// - [`ParseOptions.cs`, line 29][maximum-depth]
+///
+/// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29
+const WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
+    value: 50,
+    runner_version: RUNNER_SOURCE_VERSION,
+    evidence: Evidence::RunnerSource {
+        file: "src/Sdk/WorkflowParser/ParseOptions.cs",
+        line: 29,
+    },
+};
+
+/// The runner reads an action manifest with a `maxDepth` of 100.
+///
+/// - [`ActionManifestManager.cs`, line 313][maximum-depth]
+///
+/// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L313
+const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
+    value: 100,
+    runner_version: RUNNER_SOURCE_VERSION,
+    evidence: Evidence::RunnerSource {
+        file: "src/Runner.Worker/ActionManifestManager.cs",
+        line: 313,
+    },
+};
+
 pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     document: DocumentKind::Workflow,
     anchors_and_aliases: Observed {
@@ -128,6 +157,7 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
             run_id: 48116403953,
         },
     },
+    template_nesting_depth_limit: WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT,
 };
 
 pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
@@ -160,6 +190,7 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
             line: 176,
         },
     },
+    template_nesting_depth_limit: ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT,
 };
 
 pub const FILE_DIALECTS: [FileDialect; 2] = [WORKFLOW_DIALECT, ACTION_MANIFEST_DIALECT];

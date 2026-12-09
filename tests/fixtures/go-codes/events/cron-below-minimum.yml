@@ -1,0 +1,9 @@
+on:
+  schedule:
+    - cron: '0 0 0 * *'
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

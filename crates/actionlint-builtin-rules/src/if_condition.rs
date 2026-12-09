@@ -3,12 +3,15 @@ use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_rule_api::{
     Condition, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence,
 };
 use actionlint_semantic_facts::ConditionOccurrence;
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     Condition as ConditionValue, EmbeddedExpression, InterpolatedSegment, Templated,
 };
+
+use crate::github_probe_runs;
 
 pub struct IfCondition;
 
@@ -18,10 +21,23 @@ pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-pub const CONSTANT_CONDITION: RuleCode = RuleCode {
-    name: "constant-condition",
+pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode {
+    name: "constant-true-condition",
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode {
+    name: "constant-false-condition",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE,
+                github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
+            ],
+        },
+    ),
 };
 
 impl Rule for IfCondition {
@@ -30,7 +46,11 @@ impl Rule for IfCondition {
     const METADATA: RuleMetadata = RuleMetadata {
         id: "if-cond",
         description: "Report conditions that always evaluate to true or false",
-        codes: &[&TEXT_AROUND_EXPRESSION, &CONSTANT_CONDITION],
+        codes: &[
+            &TEXT_AROUND_EXPRESSION,
+            &CONSTANT_TRUE_CONDITION,
+            &CONSTANT_FALSE_CONDITION,
+        ],
     };
 
     fn check<'project>(
@@ -78,10 +98,19 @@ fn report_constant(expression: &EmbeddedExpression, report: &mut Reporter) {
 }
 
 fn report_constant_value(truthy: bool, span: Span, report: &mut Reporter) {
-    let message = if truthy {
-        DiagnosticWording::stating("the condition is always true").with_help("remove it")
+    if truthy {
+        report.report(
+            &CONSTANT_TRUE_CONDITION,
+            span,
+            DiagnosticWording::stating("the condition is always true").with_help("remove it"),
+        );
     } else {
-        DiagnosticWording::stating("the condition is always false, so what it guards never runs")
-    };
-    report.report(&CONSTANT_CONDITION, span, message);
+        report.report(
+            &CONSTANT_FALSE_CONDITION,
+            span,
+            DiagnosticWording::stating(
+                "the condition is always false, so what it guards never runs",
+            ),
+        );
+    }
 }

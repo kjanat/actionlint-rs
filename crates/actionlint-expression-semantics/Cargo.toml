@@ -14,3 +14,6 @@ layer = 1
 actionlint-expression-syntax           = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
 actionlint-source-text                 = { workspace = true }
+
+[lints]
+workspace = true

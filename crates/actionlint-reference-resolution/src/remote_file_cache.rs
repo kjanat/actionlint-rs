@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
-    Clock, CommitId, CommittedFileLocation, RemoteFileContent, RemoteRepository,
-    RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+    CachedRevisionResolution, Clock, CommitId, CommittedFileLocation, RemoteFileContent,
+    RemoteRepository, RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision,
+    RevisionResolution,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -246,29 +247,46 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
     fn cached<Record: CacheRecord>(
         &self,
         key: Record::Key,
-        fetch: impl FnOnce() -> Result<Record, RemoteRetrievalFailure>,
-    ) -> Result<Record, RemoteRetrievalFailure> {
+        fetch: impl FnOnce() -> Result<CacheAnswer<Record>, RemoteRetrievalFailure>,
+    ) -> Result<CacheAnswer<Record>, RemoteRetrievalFailure> {
         let path = self.entry_path::<Record>(&key);
         let cached = self.read_entry::<Record>(&path, &key);
         let freshness = cached.as_ref().map(|entry| self.freshness_of(entry));
         match (cached, freshness, self.policy.network_access) {
             (Some(entry), Some(EntryFreshness::Immutable | EntryFreshness::Fresh), _)
-            | (Some(entry), _, NetworkAccess::Offline) => Ok(entry.content),
+            | (Some(entry), _, NetworkAccess::Offline) => Ok(CacheAnswer::Current(entry.content)),
             (None, _, NetworkAccess::Offline) => Err(RemoteRetrievalFailure::NotCachedWhileOffline),
             (stale, _, NetworkAccess::Online) => match fetch() {
-                Ok(content) => {
+                Ok(CacheAnswer::Current(content)) => {
                     let entry = CacheEntry {
                         key,
                         retrieved_at_unix_seconds: unix_seconds(self.clock.now()),
                         content,
                     };
                     self.write_entry(&path, &entry)?;
-                    Ok(entry.content)
+                    Ok(CacheAnswer::Current(entry.content))
                 }
-                Err(failure) => stale.map(|entry| entry.content).ok_or(failure),
+                Ok(
+                    served_after_refetch_failure @ CacheAnswer::ServedAfterRefetchFailure { .. },
+                ) => Ok(served_after_refetch_failure),
+                Err(refetch_failure) => match stale {
+                    Some(entry) => Ok(CacheAnswer::ServedAfterRefetchFailure {
+                        content: entry.content,
+                        refetch_failure,
+                    }),
+                    None => Err(refetch_failure),
+                },
             },
         }
     }
+}
+
+enum CacheAnswer<Record> {
+    Current(Record),
+    ServedAfterRefetchFailure {
+        content: Record,
+        refetch_failure: RemoteRetrievalFailure,
+    },
 }
 
 impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryFiles
@@ -288,19 +306,50 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
             repository,
             git_ref: revision.git_ref.clone(),
         };
-        let cached = self.cached(key, || {
+        let answer = self.cached(key, || {
             self.upstream
                 .resolve_revision(revision)
                 .map(|resolution| match resolution {
-                    RevisionResolution::Commit(commit) => CachedRevision::Commit {
-                        commit: CachedCommitId(commit),
+                    RevisionResolution::Commit(commit) => {
+                        CacheAnswer::Current(CachedRevision::Commit {
+                            commit: CachedCommitId(commit),
+                        })
+                    }
+                    RevisionResolution::RevisionNotFound => {
+                        CacheAnswer::Current(CachedRevision::RevisionNotFound)
+                    }
+                    RevisionResolution::ServedFromCacheAfterRefetchFailed {
+                        cached,
+                        refetch_failure,
+                    } => CacheAnswer::ServedAfterRefetchFailure {
+                        content: match cached {
+                            CachedRevisionResolution::Commit(commit) => CachedRevision::Commit {
+                                commit: CachedCommitId(commit),
+                            },
+                            CachedRevisionResolution::RevisionNotFound => {
+                                CachedRevision::RevisionNotFound
+                            }
+                        },
+                        refetch_failure,
                     },
-                    RevisionResolution::RevisionNotFound => CachedRevision::RevisionNotFound,
                 })
         })?;
-        Ok(match cached {
-            CachedRevision::Commit { commit } => RevisionResolution::Commit(commit.0),
-            CachedRevision::RevisionNotFound => RevisionResolution::RevisionNotFound,
+        let cached_resolution = |revision: CachedRevision| match revision {
+            CachedRevision::Commit { commit } => CachedRevisionResolution::Commit(commit.0),
+            CachedRevision::RevisionNotFound => CachedRevisionResolution::RevisionNotFound,
+        };
+        Ok(match answer {
+            CacheAnswer::Current(revision) => match cached_resolution(revision) {
+                CachedRevisionResolution::Commit(commit) => RevisionResolution::Commit(commit),
+                CachedRevisionResolution::RevisionNotFound => RevisionResolution::RevisionNotFound,
+            },
+            CacheAnswer::ServedAfterRefetchFailure {
+                content,
+                refetch_failure,
+            } => RevisionResolution::ServedFromCacheAfterRefetchFailed {
+                cached: cached_resolution(content),
+                refetch_failure,
+            },
         })
     }
 
@@ -316,17 +365,33 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock> RemoteRepositoryF
             commit: location.commit.commit.as_str().to_owned(),
             path: location.path.clone(),
         };
-        let cached = self.cached(key, || {
+        let answer = self.cached(key, || {
             self.upstream
                 .fetch_file(location)
                 .map(|content| match content {
-                    RemoteFileContent::Found(text) => CachedContent::Found { text },
-                    RemoteFileContent::NotFound => CachedContent::NotFound,
+                    RemoteFileContent::Found(text) => {
+                        CacheAnswer::Current(CachedContent::Found { text })
+                    }
+                    RemoteFileContent::NotFound => CacheAnswer::Current(CachedContent::NotFound),
+                    RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
+                        refetch_failure,
+                    } => CacheAnswer::ServedAfterRefetchFailure {
+                        content: CachedContent::NotFound,
+                        refetch_failure,
+                    },
                 })
         })?;
-        Ok(match cached {
-            CachedContent::Found { text } => RemoteFileContent::Found(text),
-            CachedContent::NotFound => RemoteFileContent::NotFound,
+        Ok(match answer {
+            CacheAnswer::Current(CachedContent::Found { text })
+            | CacheAnswer::ServedAfterRefetchFailure {
+                content: CachedContent::Found { text },
+                ..
+            } => RemoteFileContent::Found(text),
+            CacheAnswer::Current(CachedContent::NotFound) => RemoteFileContent::NotFound,
+            CacheAnswer::ServedAfterRefetchFailure {
+                content: CachedContent::NotFound,
+                refetch_failure,
+            } => RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed { refetch_failure },
         })
     }
 }

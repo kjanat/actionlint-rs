@@ -1,0 +1,16 @@
+name: probe workflow env in a called workflow
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+env:
+  DECLARED_BY_THE_CALLER: caller-value
+jobs:
+  reads-it-in-the-caller:
+    runs-on: ubuntu-slim
+    steps:
+      - run: |
+          echo "in the caller: [${DECLARED_BY_THE_CALLER:-unset}]"
+          echo "env context in the caller: [${{ env.DECLARED_BY_THE_CALLER }}]"
+  calls:
+    uses: ./.github/workflows/probe-workflow-env-in-a-called-workflow-callee.yml

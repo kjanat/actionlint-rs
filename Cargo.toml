@@ -90,6 +90,10 @@ yaml-rust2                             = {
   default-features = false,
 }
 
+[workspace.lints.clippy]
+match_wildcard_for_single_variants = "warn"
+wildcard_enum_match_arm            = "warn"
+
 [profile.release]
 opt-level     = "s"
 strip         = true

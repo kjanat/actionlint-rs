@@ -1,0 +1,12 @@
+on:
+  workflow_call:
+    inputs:
+      verbose:
+        type: boolean
+        default: 'yes'
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

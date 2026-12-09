@@ -109,7 +109,12 @@ fn reachable_mapping_definitions(
                 DefinitionShape::Sequence { item_definition } => {
                     pending.push_back(item_definition.clone());
                 }
-                _ => {}
+                DefinitionShape::OneOf { .. }
+                | DefinitionShape::String { .. }
+                | DefinitionShape::Boolean
+                | DefinitionShape::Number
+                | DefinitionShape::Null
+                | DefinitionShape::AllowedValues { .. } => {}
             }
         }
     }
@@ -220,7 +225,14 @@ fn source_names_key(entry: &KeyFromAnotherSource) -> bool {
         serde_json::Value::Object(object) if pointer.ends_with("/properties") => {
             object.contains_key(entry.key)
         }
-        _ => target.get("enum").is_some() && schema_references(&schema, pointer, entry.key),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)
+        | serde_json::Value::Array(_)
+        | serde_json::Value::Object(_) => {
+            target.get("enum").is_some() && schema_references(&schema, pointer, entry.key)
+        }
     }
 }
 
@@ -241,7 +253,10 @@ fn schema_references(schema: &serde_json::Value, pointer: &str, key: &str) -> bo
                 pending.extend(object.values());
             }
             serde_json::Value::Array(items) => pending.extend(items),
-            _ => {}
+            serde_json::Value::Null
+            | serde_json::Value::Bool(_)
+            | serde_json::Value::Number(_)
+            | serde_json::Value::String(_) => {}
         }
     }
     false

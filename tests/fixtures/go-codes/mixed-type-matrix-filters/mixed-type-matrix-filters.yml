@@ -1,0 +1,12 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        version: [1, 2]
+        exclude:
+          - version: '1'
+    steps:
+      - run: echo hi

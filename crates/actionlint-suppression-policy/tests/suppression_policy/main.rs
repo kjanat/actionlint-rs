@@ -776,7 +776,7 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
             .into_iter()
             .map(RuleId::as_str)
             .collect::<Vec<_>>(),
-        ["job-id", "step-id"]
+        ["action-input-id", "action-output-id", "job-id", "step-id"]
     );
     let policy = SuppressionPolicy {
         configured_ignores: vec![
@@ -849,13 +849,18 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     assert_eq!(
         go_rule_ids_selecting("syntax-check"),
         [
+            "action-branding",
+            "action-runtime",
             "context-availability",
             "empty-triggers",
             "events",
             "expression",
+            "expression-syntax",
             "invalid-action-reference",
+            "misspelled-action-metadata-key",
             "parallel-steps",
             "permissions",
+            "shell-name",
             "workflow-call"
         ]
     );

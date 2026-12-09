@@ -42,7 +42,20 @@ fn rejected_by_name_or_arity(expression: &Expression, supplied_contexts: &[Strin
                 ExpressionKind::ContextAccess(name) => !supplied_contexts
                     .iter()
                     .any(|context| context.eq_ignore_ascii_case(&name.spelling)),
-                _ => false,
+                ExpressionKind::NullLiteral
+                | ExpressionKind::BooleanLiteral(_)
+                | ExpressionKind::IntegerLiteral(_)
+                | ExpressionKind::FloatLiteral(_)
+                | ExpressionKind::StringLiteral(_)
+                | ExpressionKind::PropertyDereference { .. }
+                | ExpressionKind::IndexAccess { .. }
+                | ExpressionKind::ObjectFilter { .. }
+                | ExpressionKind::FunctionCall { .. }
+                | ExpressionKind::LogicalNot { .. }
+                | ExpressionKind::Comparison { .. }
+                | ExpressionKind::LogicalChain { .. }
+                | ExpressionKind::Grouping { .. }
+                | ExpressionKind::MissingAfterSyntaxError => false,
             });
     let context_types = ContextTypes::new();
     let analysis = analyze_expression(

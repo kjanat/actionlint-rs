@@ -100,6 +100,12 @@ impl Lowerer {
         self.problems.push(LoweringProblem { span, kind });
     }
 
+    /// A shape reader receives an expression only where the schema allows none, and the template
+    /// reader rejects an expression there.
+    ///
+    /// - [`TemplateReader.cs`, line 475][expression-not-allowed]
+    ///
+    /// [expression-not-allowed]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L475
     pub(crate) fn wrong_shape(
         &mut self,
         node: &TemplateNode<'_>,
@@ -110,6 +116,24 @@ impl Lowerer {
                 node.problem_span(),
                 LoweringProblemKind::WrongValueShape { expected, found },
             );
+            return;
+        }
+        match &node.kind {
+            TemplateNodeKind::Scalar(
+                TemplateScalar::SingleExpression(_) | TemplateScalar::Interpolated(_),
+            ) => self.check_expression(
+                node.problem_span(),
+                Expressions::Forbidden,
+                ExpressionUsage::Value,
+            ),
+            TemplateNodeKind::Scalar(
+                TemplateScalar::Literal(_)
+                | TemplateScalar::ExpressionStringLiteral(_)
+                | TemplateScalar::InsertDirective(_),
+            )
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {}
         }
     }
 
@@ -130,7 +154,10 @@ impl Lowerer {
             TemplateNodeKind::Scalar(TemplateScalar::ExpressionStringLiteral(literal)) => {
                 literal.value.clone()
             }
-            _ => {
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {
                 self.wrong_shape(node, expected);
                 return None;
             }
@@ -152,7 +179,10 @@ impl Lowerer {
             {
                 Some(literal.value.eq_ignore_ascii_case("true"))
             }
-            _ => {
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {
                 self.wrong_shape(node, &[ExpectedShape::Boolean]);
                 None
             }
@@ -169,7 +199,10 @@ impl Lowerer {
             {
                 Some(number_of(literal.value))
             }
-            _ => {
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {
                 self.wrong_shape(node, &[ExpectedShape::Number]);
                 None
             }
@@ -282,7 +315,10 @@ impl Lowerer {
             ) => self
                 .templated_text(node, expressions, Emptiness::Allowed)
                 .map(Condition::Templated),
-            _ => {
+            TemplateNodeKind::Scalar(_)
+            | TemplateNodeKind::Sequence(_)
+            | TemplateNodeKind::Mapping(_)
+            | TemplateNodeKind::Unavailable(_) => {
                 self.wrong_shape(node, &[ExpectedShape::String]);
                 None
             }

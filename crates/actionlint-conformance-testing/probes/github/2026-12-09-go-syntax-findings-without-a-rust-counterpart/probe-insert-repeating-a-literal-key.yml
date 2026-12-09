@@ -1,0 +1,14 @@
+name: probe insert repeating a literal key
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+env:
+  A: x
+  ${{ insert }}:
+    A: y
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

@@ -1,12 +1,16 @@
 use crate::github_probe_runs;
+use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::RepositoryFileMode;
+use actionlint_project_model::{
+    RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
+};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    RunStep, RunStepView,
+    RunStep, RunStepView, StepSettings,
 };
+use actionlint_script_analysis::{ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation};
 use actionlint_semantic_facts::{
-    EffectiveShell, EffectiveWorkingDirectory, RunnerPlatform, WorkspaceCheckout,
+    EffectiveWorkingDirectory, RunnerPlatform, UndeterminedShell, WorkspaceCheckout,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::Templated;
@@ -39,30 +43,85 @@ impl Rule for ExecutableBit {
         report: &mut Reporter,
     ) {
         let settings = context.inherited();
-        if settings.runner.platform != RunnerPlatform::MacOsOrLinux
-            || context.preceding().workspace
-                != WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
-            || !runs_in_bash_or_sh(settings.shell)
-            || settings.environment.may_alter_shell_startup()
-        {
-            return;
-        }
-        let Some(directory) = working_directory(settings.working_directory) else {
-            return;
-        };
         let Some(Templated::Literal(script)) = &subject.run.script else {
             return;
         };
-        let Some(invocation) = first_script_invocation(&script.value) else {
-            return;
+        let invocation = match first_script_invocation(&script.value) {
+            FirstCommand::InvokesPath(invocation) => invocation,
+            FirstCommand::InvokesPathWithUnparsedWords { word } => {
+                report.report_skipped_analysis(
+                    script.span,
+                    skipped(
+                        word,
+                        "whose command line holds words the rule does not parse",
+                    ),
+                );
+                return;
+            }
+            FirstCommand::Other => return,
+        };
+        match preconditions_hold(settings, context) {
+            Ok(()) => {}
+            Err(Skip::RuleDoesNotApply) => return,
+            Err(Skip::WithNote(reason)) => {
+                report.report_skipped_analysis(script.span, skipped(invocation.word, &reason));
+                return;
+            }
+        }
+        let directory = match settings.working_directory {
+            EffectiveWorkingDirectory::Workspace => Vec::new(),
+            EffectiveWorkingDirectory::Selected {
+                directory: Templated::Literal(directory),
+                ..
+            } => match normalized_segments(&[], &directory.value) {
+                Some(segments) => segments,
+                None => return,
+            },
+            EffectiveWorkingDirectory::Selected { .. } => {
+                report.report_skipped_analysis(
+                    script.span,
+                    skipped(
+                        invocation.word,
+                        "from a working directory written as an expression",
+                    ),
+                );
+                return;
+            }
+            EffectiveWorkingDirectory::Undetermined => {
+                report.report_skipped_analysis(
+                    script.span,
+                    skipped(
+                        invocation.word,
+                        "under run defaults written as an expression",
+                    ),
+                );
+                return;
+            }
         };
         let Some(path) = repository_path(&directory, invocation.word) else {
             return;
         };
-        if context.project().repository_file_mode(&path)
-            != Some(RepositoryFileMode::NonExecutableFile)
-        {
-            return;
+        match context.project().repository_file_mode(&path) {
+            Some(RepositoryFileMode::NonExecutableFile) => {}
+            Some(
+                RepositoryFileMode::ExecutableFile
+                | RepositoryFileMode::SymbolicLink
+                | RepositoryFileMode::Submodule,
+            ) => return,
+            None => {
+                let reason = match context.project().repository_file_modes() {
+                    RepositoryFileModes::RecordedByGit => return,
+                    RepositoryFileModes::NotRecorded => "whose Git file mode was not recorded",
+                    RepositoryFileModes::Unavailable(
+                        UnavailableRepositoryFileModes::OutsideGitWorkingTree,
+                    ) => "whose Git file mode is unknown outside a Git working tree",
+                    RepositoryFileModes::Unavailable(
+                        UnavailableRepositoryFileModes::GitUnavailable,
+                    ) => "whose Git file mode is unknown without git",
+                };
+                report.report_skipped_analysis(script.span, skipped(invocation.word, reason));
+                return;
+            }
         }
         let span = context
             .scope()
@@ -84,33 +143,103 @@ impl Rule for ExecutableBit {
     }
 }
 
-fn runs_in_bash_or_sh(shell: EffectiveShell<'_>) -> bool {
-    match shell {
-        EffectiveShell::Selected {
-            selection: Templated::Literal(selection),
-            ..
-        } => matches!(selection.value.to_ascii_lowercase().as_str(), "bash" | "sh"),
-        EffectiveShell::RunnerDefault {
-            platform: RunnerPlatform::MacOsOrLinux,
-        }
-        | EffectiveShell::JobContainerDefault => true,
-        EffectiveShell::Selected { .. }
-        | EffectiveShell::RunnerDefault { .. }
-        | EffectiveShell::Undetermined => false,
-    }
+fn skipped(word: &str, reason: &str) -> String {
+    format!(
+        "rule {} skips the script \"{word}\", {reason}",
+        ExecutableBit::METADATA.id
+    )
 }
 
-fn working_directory(directory: EffectiveWorkingDirectory<'_>) -> Option<Vec<String>> {
-    match directory {
-        EffectiveWorkingDirectory::Workspace => Some(Vec::new()),
-        EffectiveWorkingDirectory::Selected {
-            directory: Templated::Literal(directory),
-            ..
-        } => normalized_segments(&[], &directory.value),
-        EffectiveWorkingDirectory::Selected { .. } | EffectiveWorkingDirectory::Undetermined => {
-            None
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Skip {
+    RuleDoesNotApply,
+    WithNote(String),
+}
+
+/// Every bash or sh that reads the run block as a script file runs `./x.sh` through execve,
+/// whatever options the shell itself started with, and the runner's own shell line carries options
+/// of this kind.
+///
+/// - The shell line of the runner: `shell: /usr/bin/bash -euo pipefail {0}` in the log of
+///   [run 48307322250][control-run]
+///
+/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48307322250
+fn preconditions_hold(
+    settings: &StepSettings<'_>,
+    context: &RuleContext<'_, RunStep>,
+) -> Result<(), Skip> {
+    match settings.runner.platform {
+        RunnerPlatform::MacOsOrLinux => {}
+        RunnerPlatform::Windows => return Err(Skip::RuleDoesNotApply),
+        RunnerPlatform::Undetermined => {
+            return Err(Skip::WithNote("on a runner of unknown platform".to_owned()));
         }
     }
+    match shell_invocation_of(settings) {
+        ScriptShell::ReadsRunBlockAsScriptFile { startup, .. } => {
+            if startup.settings().iter().any(|setting| {
+                setting.group == ShellOptionGroup::Set
+                    && setting.name == "noexec"
+                    && setting.state == ShellOptionState::Enabled
+            }) {
+                return Err(Skip::RuleDoesNotApply);
+            }
+        }
+        ScriptShell::StopsBeforeTheScript
+        | ScriptShell::Unchecked(
+            UncheckedScriptShell::RunnerDefaultOnWindows
+            | UncheckedScriptShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell)
+            | UncheckedScriptShell::UnsupportedInvocation {
+                reason:
+                    UnsupportedShellInvocation::UnrecognizedInterpreter
+                    | UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
+                ..
+            },
+        ) => return Err(Skip::RuleDoesNotApply),
+        ScriptShell::Unchecked(UncheckedScriptShell::UnsupportedInvocation {
+            command,
+            reason: UnsupportedShellInvocation::UndeterminedArguments(_),
+        }) => {
+            return Err(Skip::WithNote(format!(
+                "under shell \"{command}\", whose arguments are undetermined"
+            )));
+        }
+        ScriptShell::Unchecked(UncheckedScriptShell::SelectedByExpression) => {
+            return Err(Skip::WithNote("whose shell holds an expression".to_owned()));
+        }
+        ScriptShell::Unchecked(UncheckedScriptShell::RunnerDefaultOnUndeterminedPlatform) => {
+            return Err(Skip::WithNote("on a runner of unknown platform".to_owned()));
+        }
+        ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
+            UndeterminedShell::RunDefaultsWrittenAsExpression,
+        )) => {
+            return Err(Skip::WithNote(
+                "under run defaults written as an expression".to_owned(),
+            ));
+        }
+        ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
+            UndeterminedShell::JobContainerUndetermined,
+        )) => {
+            return Err(Skip::WithNote(
+                "in a job whose container image is an expression or missing".to_owned(),
+            ));
+        }
+    }
+    match context.preceding().workspace {
+        WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository => {}
+        WorkspaceCheckout::NothingCheckedOut => return Err(Skip::RuleDoesNotApply),
+        WorkspaceCheckout::Undetermined => {
+            return Err(Skip::WithNote(
+                "whose checkout state before the step is undetermined".to_owned(),
+            ));
+        }
+    }
+    if settings.environment.may_alter_shell_startup() {
+        return Err(Skip::WithNote(
+            "whose environment may run shell startup code".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn repository_path(directory: &[String], script: &str) -> Option<String> {
@@ -142,7 +271,14 @@ struct ScriptInvocation<'script> {
 
 const SHELL_COMMANDS_WITHOUT_EFFECT: &[&str] = &["echo", ":", "true"];
 
-fn first_script_invocation(script: &str) -> Option<ScriptInvocation<'_>> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FirstCommand<'script> {
+    InvokesPath(ScriptInvocation<'script>),
+    InvokesPathWithUnparsedWords { word: &'script str },
+    Other,
+}
+
+fn first_script_invocation(script: &str) -> FirstCommand<'_> {
     for (line_index, line) in script.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -151,19 +287,30 @@ fn first_script_invocation(script: &str) -> Option<ScriptInvocation<'_>> {
         let first = line
             .split_once(|character: char| character.is_ascii_whitespace())
             .map_or(line, |(first, _)| first);
+        let invokes_path = is_plain_shell_word(first)
+            && first.contains('/')
+            && !first.starts_with('-')
+            && !first.contains('=');
         if !line.split_ascii_whitespace().all(is_plain_shell_word) {
-            return None;
+            return if invokes_path {
+                FirstCommand::InvokesPathWithUnparsedWords { word: first }
+            } else {
+                FirstCommand::Other
+            };
         }
         if SHELL_COMMANDS_WITHOUT_EFFECT.contains(&first) {
             continue;
         }
-        let invokes_path = first.contains('/') && !first.starts_with('-') && !first.contains('=');
-        return invokes_path.then_some(ScriptInvocation {
-            word: first,
-            line_index,
-        });
+        return if invokes_path {
+            FirstCommand::InvokesPath(ScriptInvocation {
+                word: first,
+                line_index,
+            })
+        } else {
+            FirstCommand::Other
+        };
     }
-    None
+    FirstCommand::Other
 }
 
 fn is_plain_shell_word(word: &str) -> bool {
@@ -192,15 +339,4 @@ fn word_span_in_source(
         cursor = found + line.len();
     }
     None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_default_shell_of_a_job_container_is_sh() {
-        assert!(runs_in_bash_or_sh(EffectiveShell::JobContainerDefault));
-        assert!(!runs_in_bash_or_sh(EffectiveShell::Undetermined));
-    }
 }

@@ -31,7 +31,10 @@ fn domains_of(strategy: &str) -> Vec<(String, Option<Vec<String>>, MatrixKeyPres
                                 RawValueKind::Scalar(ScalarValue::String(text)) => text.clone(),
                                 RawValueKind::SingleExpression(_)
                                 | RawValueKind::Interpolated(_) => "expression".to_owned(),
-                                other => format!("{other:?}"),
+                                other @ RawValueKind::Scalar(_)
+                                | other @ RawValueKind::Sequence(_)
+                                | other @ RawValueKind::Mapping(_)
+                                | other @ RawValueKind::Unavailable => format!("{other:?}"),
                             })
                             .collect(),
                     ),

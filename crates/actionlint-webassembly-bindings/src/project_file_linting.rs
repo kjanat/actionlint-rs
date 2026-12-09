@@ -439,7 +439,9 @@ mod remote_data_retrieved_by_the_caller {
             .iter()
             .filter_map(|note| match note {
                 IncompletenessNote::AnalysisIncomplete { reason } => Some(reason.as_str()),
-                _ => None,
+                IncompletenessNote::RuleNotAvailableHere { .. }
+                | IncompletenessNote::RuleLimitedHere { .. }
+                | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .collect()
     }

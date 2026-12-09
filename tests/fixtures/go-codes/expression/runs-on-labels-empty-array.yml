@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on:
+      labels: ${{ fromJSON('[]') }}
+    steps:
+      - run: echo hi

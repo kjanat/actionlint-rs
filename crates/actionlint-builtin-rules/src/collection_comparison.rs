@@ -95,10 +95,32 @@ fn reference_path(expression: &ExpressionTree) -> Option<Vec<String>> {
             match &index.kind {
                 ExpressionKind::StringLiteral(key) => path.push(key.to_ascii_lowercase()),
                 ExpressionKind::IntegerLiteral(position) => path.push(format!("[{position}]")),
-                _ => return None,
+                ExpressionKind::NullLiteral
+                | ExpressionKind::BooleanLiteral(_)
+                | ExpressionKind::FloatLiteral(_)
+                | ExpressionKind::ContextAccess(_)
+                | ExpressionKind::PropertyDereference { .. }
+                | ExpressionKind::IndexAccess { .. }
+                | ExpressionKind::ObjectFilter { .. }
+                | ExpressionKind::FunctionCall { .. }
+                | ExpressionKind::LogicalNot { .. }
+                | ExpressionKind::Comparison { .. }
+                | ExpressionKind::LogicalChain { .. }
+                | ExpressionKind::Grouping { .. }
+                | ExpressionKind::MissingAfterSyntaxError => return None,
             }
             Some(path)
         }
-        _ => None,
+        ExpressionKind::NullLiteral
+        | ExpressionKind::BooleanLiteral(_)
+        | ExpressionKind::IntegerLiteral(_)
+        | ExpressionKind::FloatLiteral(_)
+        | ExpressionKind::StringLiteral(_)
+        | ExpressionKind::ObjectFilter { .. }
+        | ExpressionKind::FunctionCall { .. }
+        | ExpressionKind::LogicalNot { .. }
+        | ExpressionKind::Comparison { .. }
+        | ExpressionKind::LogicalChain { .. }
+        | ExpressionKind::MissingAfterSyntaxError => None,
     }
 }

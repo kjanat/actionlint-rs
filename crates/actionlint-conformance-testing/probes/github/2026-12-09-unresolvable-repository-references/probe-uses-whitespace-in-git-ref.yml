@@ -1,0 +1,11 @@
+name: probe uses whitespace in git ref
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v4 x
+      - run: echo reached

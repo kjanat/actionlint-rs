@@ -120,7 +120,7 @@ const WORKFLOW_FINDINGS_ONELINE: &str = concat!(
     "configured-repository/.github/workflows/ci.yml:9:23: warning: startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument [swapped-startswith-endswith-arguments/literal-searched-for-computed-affix]\n",
 );
 
-const CONFIGURATION_WARNING_ONELINE: &str = "configured-repository/.github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n";
+const CONFIGURATION_WARNING_ONELINE: &str = "configured-repository/.github/actionlint.toml:11:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n";
 
 #[test]
 fn check_reads_the_configuration_file_of_the_project_root() {
@@ -137,6 +137,28 @@ fn check_reads_the_configuration_file_of_the_project_root() {
     assert_eq!(
         text(&output.stderr),
         "Checked 1 file: 1 error, 3 warnings, 0 information\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_configuration_file_reached_through_a_symbolic_link_applies() {
+    let configured = ConfiguredRepositoryCopy::new(
+        "cli-a-configuration-file-reached-through-a-symbolic-link-applies",
+    );
+    let configuration = configured.repository().join(".github/actionlint.toml");
+    let dotfiles = configured.parent.join("dotfiles");
+    fs::create_dir_all(&dotfiles).unwrap();
+    fs::rename(&configuration, dotfiles.join("actionlint.toml")).unwrap();
+    std::os::unix::fs::symlink(dotfiles.join("actionlint.toml"), &configuration).unwrap();
+    let output = offline_check_in(
+        &configured.parent,
+        &["-o", "oneline", "configured-repository"],
+    );
+    assert_eq!(
+        text(&output.stdout),
+        format!("{WORKFLOW_FINDINGS_ONELINE}{CONFIGURATION_WARNING_ONELINE}")
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -607,9 +629,9 @@ fn config_show_names_the_origin_of_each_value() {
         "#}));
     for line in [
         "network.refetch-named-references-after = 1d (default)\n",
-        "lint.rules.deprecated-commands = warn (.github/actionlint.toml:4:23)\n",
+        "lint.rules.deprecated-commands = warn (.github/actionlint.toml:9:23)\n",
         "lint.rules.join-literal = off (default)\n",
-        "ignores = deprecated-commands (.github/actionlint.toml:8:1)\n",
+        "ignores = deprecated-commands (.github/actionlint.toml:3:1)\n",
     ] {
         assert!(shown.contains(line), "{shown}");
     }
@@ -631,7 +653,7 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
     let output = invoke_in(&configured.repository(), &["config", "validate"]);
     assert_eq!(
         text(&output.stdout),
-        ".github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n"
+        ".github/actionlint.toml:11:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n"
     );
     assert_eq!(output.status.code(), Some(0));
     let scratch = scratch_directory("cli-config-validate");
@@ -761,6 +783,8 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
             "    effect on the run: the run fails at load or startup",
             "  code: reusable-workflow-outside-workflows-directory (error)",
             "    effect on the run: the run fails at load or startup",
+            "  code: job-uses-names-no-workflow (error)",
+            "    effect on the run: the run fails at load or startup",
         ]
     );
     let output = invoke_in(&fixtures(), &["rules", "explain", "step-id"]);
@@ -776,7 +800,7 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
         text(&output.stdout),
         concat!(
             "id (a rule id of the Go implementation)\n",
-            "  a suppression or ignore that names \"id\" also selects what the Go rule reported there: job-id, step-id\n",
+            "  a suppression or ignore that names \"id\" also selects what the Go rule reported there: action-input-id, action-output-id, job-id, step-id\n",
         )
     );
     let output = invoke_in(&fixtures(), &["rules", "explain", "events"]);

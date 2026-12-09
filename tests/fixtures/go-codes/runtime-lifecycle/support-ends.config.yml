@@ -1,0 +1,13 @@
+lint:
+  rules:
+    disable: [shellcheck]
+  lifecycle:
+    policies:
+      - id: notify-early
+        description: Notify before support ends.
+        match:
+          subjects: [language-runtimes]
+          events: [support-ends]
+        notifications:
+          - starts: { before: 600d }
+            severity: warning

@@ -556,7 +556,10 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
                     document: "github.com/octo/suite/inner/action.yml@v3".to_owned()
                 }
             ),
-            ("$/../outside".to_owned(), Outcome::Unresolved),
+            (
+                "$/../outside".to_owned(),
+                Outcome::Unavailable(ReferenceUnavailability::PathLeavesTheRepository)
+            ),
             (
                 "octo/act@v1".to_owned(),
                 Outcome::Manifest {

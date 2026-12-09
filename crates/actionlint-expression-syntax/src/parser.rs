@@ -290,7 +290,25 @@ impl<'text> Parser<'text> {
                         };
                         (kind, name.span.end().to_usize())
                     }
-                    found => {
+                    found @ (TokenKind::EndOfExpression
+                    | TokenKind::StringLiteral
+                    | TokenKind::IntegerLiteral
+                    | TokenKind::FloatLiteral
+                    | TokenKind::LeftParenthesis
+                    | TokenKind::RightParenthesis
+                    | TokenKind::LeftBracket
+                    | TokenKind::RightBracket
+                    | TokenKind::Dot
+                    | TokenKind::Not
+                    | TokenKind::Less
+                    | TokenKind::LessOrEqual
+                    | TokenKind::Greater
+                    | TokenKind::GreaterOrEqual
+                    | TokenKind::Equal
+                    | TokenKind::NotEqual
+                    | TokenKind::And
+                    | TokenKind::Or
+                    | TokenKind::Comma) => {
                         self.fail(SyntaxErrorKind::UnexpectedTokenAfterDot { found });
                         break;
                     }
@@ -366,7 +384,22 @@ impl<'text> Parser<'text> {
                 let value = unescape_string_literal(self.token_text(token));
                 Subtree::leaf(token.span, ExpressionKind::StringLiteral(value))
             }
-            found => {
+            found @ (TokenKind::EndOfExpression
+            | TokenKind::RightParenthesis
+            | TokenKind::LeftBracket
+            | TokenKind::RightBracket
+            | TokenKind::Dot
+            | TokenKind::Not
+            | TokenKind::Less
+            | TokenKind::LessOrEqual
+            | TokenKind::Greater
+            | TokenKind::GreaterOrEqual
+            | TokenKind::Equal
+            | TokenKind::NotEqual
+            | TokenKind::And
+            | TokenKind::Or
+            | TokenKind::Star
+            | TokenKind::Comma) => {
                 self.fail(SyntaxErrorKind::UnexpectedTokenInsteadOfOperand { found });
                 self.missing_operand()
             }
@@ -417,7 +450,25 @@ impl<'text> Parser<'text> {
                     TokenKind::Comma => {
                         self.advance();
                     }
-                    found => {
+                    found @ (TokenKind::EndOfExpression
+                    | TokenKind::Identifier
+                    | TokenKind::StringLiteral
+                    | TokenKind::IntegerLiteral
+                    | TokenKind::FloatLiteral
+                    | TokenKind::LeftParenthesis
+                    | TokenKind::LeftBracket
+                    | TokenKind::RightBracket
+                    | TokenKind::Dot
+                    | TokenKind::Not
+                    | TokenKind::Less
+                    | TokenKind::LessOrEqual
+                    | TokenKind::Greater
+                    | TokenKind::GreaterOrEqual
+                    | TokenKind::Equal
+                    | TokenKind::NotEqual
+                    | TokenKind::And
+                    | TokenKind::Or
+                    | TokenKind::Star) => {
                         self.fail(SyntaxErrorKind::UnexpectedTokenInFunctionArguments { found });
                         break;
                     }

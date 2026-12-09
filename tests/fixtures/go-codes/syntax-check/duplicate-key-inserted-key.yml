@@ -1,0 +1,11 @@
+on: push
+permissions: {}
+env:
+  A: x
+  ${{ insert }}:
+    A: y
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo

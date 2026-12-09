@@ -270,6 +270,10 @@ fn only_a_failing_effect_measured_on_github_counts_as_measured() {
     assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run());
     assert_eq!(GithubRunEffect::NoEffectOnTheRun.evidence(), None);
     assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run_as_measured_on_github());
+    let does_nothing = GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(measured);
+    assert!(!does_nothing.fails_the_run());
+    assert_eq!(does_nothing.evidence(), Some(measured));
+    assert!(!does_nothing.fails_the_run_as_measured_on_github());
 }
 
 struct ReportsWithFixes;

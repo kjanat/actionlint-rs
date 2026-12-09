@@ -1,0 +1,5 @@
+name: Tool
+description: Run a tool
+runs:
+  using: docker
+  image: Containerfile

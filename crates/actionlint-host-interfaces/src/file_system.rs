@@ -4,16 +4,24 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum FileSystemEntryKind {
+pub enum EntryKindAfterFollowingLinks {
     File,
     Directory,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum DirectoryEntryKind {
+    File,
+    Directory,
+    SymbolicLink,
     Other,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DirectoryEntry {
     pub name: String,
-    pub kind: FileSystemEntryKind,
+    pub kind: DirectoryEntryKind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,8 +71,14 @@ impl fmt::Display for FileSystemError {
 impl Error for FileSystemError {}
 
 pub trait FileSystem {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError>;
+    /// Follows symbolic links and returns the kind of the entry at the end of the chain.
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError>;
 
+    /// Does not follow symbolic links, and returns each link as
+    /// [`DirectoryEntryKind::SymbolicLink`].
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError>;
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError>;

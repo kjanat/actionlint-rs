@@ -1,7 +1,8 @@
 use actionlint_source_text::{SourceId, SourceText, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
-    Lowered, LoweringProblemKind, lower_action_manifest, lower_workflow,
+    ACTION_MANIFEST_DIALECT, Lowered, LoweringProblemKind, WORKFLOW_DIALECT, lower_action_manifest,
+    lower_workflow,
 };
 use actionlint_workflow_model::{
     ActionManifest, Condition, EmbeddedExpression, Job, JobKind, ReusableWorkflowCallJob, Step,
@@ -22,11 +23,17 @@ impl Fixture {
     }
 
     pub fn workflow(&self) -> Lowered<Workflow> {
-        lower_workflow(&read_template_tree(&self.stream.documents[0]))
+        lower_workflow(&read_template_tree(
+            &self.stream.documents[0],
+            WORKFLOW_DIALECT.template_nesting_depth_limit.value,
+        ))
     }
 
     pub fn manifest(&self) -> Lowered<ActionManifest> {
-        lower_action_manifest(&read_template_tree(&self.stream.documents[0]))
+        lower_action_manifest(&read_template_tree(
+            &self.stream.documents[0],
+            ACTION_MANIFEST_DIALECT.template_nesting_depth_limit.value,
+        ))
     }
 
     pub fn slice(&self, span: Span) -> &str {

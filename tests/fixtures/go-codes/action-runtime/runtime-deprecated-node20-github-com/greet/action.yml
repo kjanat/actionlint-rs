@@ -1,0 +1,5 @@
+name: Greet
+description: Greet someone
+runs:
+  using: node20
+  main: index.js

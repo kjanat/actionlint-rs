@@ -1,0 +1,9 @@
+name: Example
+description: Example action
+inputs:
+  home:
+    description: Home
+    default: ${{ env.HOME }}
+runs:
+  using: composite
+  steps: []

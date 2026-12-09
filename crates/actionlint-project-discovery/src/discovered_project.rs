@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use actionlint_host_interfaces::FileSystemError;
 use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentRole, ProjectBuilder, ProjectBuilderError,
 };
@@ -14,11 +15,23 @@ pub struct DiscoveredDocument {
     pub kind: DocumentKind,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkippedRepositoryEntry {
+    NeitherFileNorDirectory {
+        repository_path: String,
+    },
+    UnreadableSymbolicLink {
+        repository_path: String,
+        error: FileSystemError,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscoveredProject {
     root: PathBuf,
     builder: ProjectBuilder,
     documents: BTreeMap<String, DiscoveredDocument>,
+    skipped_entries: Vec<SkippedRepositoryEntry>,
 }
 
 impl DiscoveredProject {
@@ -27,7 +40,16 @@ impl DiscoveredProject {
             root: root.to_path_buf(),
             builder: ProjectBuilder::new(),
             documents: BTreeMap::new(),
+            skipped_entries: Vec::new(),
         }
+    }
+
+    pub fn skipped_entries(&self) -> &[SkippedRepositoryEntry] {
+        &self.skipped_entries
+    }
+
+    pub(crate) fn record_skipped_entry(&mut self, entry: SkippedRepositoryEntry) {
+        self.skipped_entries.push(entry);
     }
 
     pub fn root(&self) -> &Path {

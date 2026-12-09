@@ -1,0 +1,8 @@
+on: push
+permissions: {}
+jobs:
+  test:
+    name: ${{ runner.os }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

@@ -184,7 +184,24 @@ fn github_handling(
 fn description_of_a_pattern_that_matches_nothing(problem: FilterPatternProblemKind) -> String {
     match problem {
         FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing => "is only \"+\"".to_owned(),
-        _ => filter_problem_description(problem),
+        FilterPatternProblemKind::EmptyPattern
+        | FilterPatternProblemKind::NothingAfterNegation
+        | FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
+        | FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
+        | FilterPatternProblemKind::LineBreakInPattern { .. }
+        | FilterPatternProblemKind::EmptyCharacterClass
+        | FilterPatternProblemKind::UnterminatedCharacterClass
+        | FilterPatternProblemKind::InvalidCharacterClassMember { .. }
+        | FilterPatternProblemKind::MissingRangeEnd
+        | FilterPatternProblemKind::RangeEndsOfDifferentKinds { .. }
+        | FilterPatternProblemKind::ReversedRange { .. }
+        | FilterPatternProblemKind::SingleCharacterClass
+        | FilterPatternProblemKind::InvalidGitReferenceNameCharacter { .. }
+        | FilterPatternProblemKind::LeadingOrTrailingSpace
+        | FilterPatternProblemKind::DotSegment
+        | FilterPatternProblemKind::LeadingSlash
+        | FilterPatternProblemKind::ConsecutiveSlashes
+        | FilterPatternProblemKind::TrailingSlash => filter_problem_description(problem),
     }
 }
 

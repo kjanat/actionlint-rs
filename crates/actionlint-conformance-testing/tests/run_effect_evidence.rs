@@ -150,13 +150,22 @@ fn recorded_numbers() -> BTreeSet<u64> {
         .collect()
 }
 
+const SYMBOLIC_LINK_PROBES_STORED_AS_THEIR_TARGET: [(&str, &str); 1] =
+    [("probe-symbolic-link.yml", "target-of-the-symbolic-link.yml")];
+
 fn probe_file_names() -> BTreeSet<String> {
     let probes = Path::new(env!("CARGO_MANIFEST_DIR")).join("probes/github");
-    std::fs::read_dir(&probes)
+    let mut names: BTreeSet<String> = std::fs::read_dir(&probes)
         .unwrap()
         .flat_map(|directory| std::fs::read_dir(directory.unwrap().path()).unwrap())
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect()
+        .collect();
+    for (link, target) in SYMBOLIC_LINK_PROBES_STORED_AS_THEIR_TARGET {
+        if names.contains(target) {
+            names.insert(link.to_owned());
+        }
+    }
+    names
 }
 
 fn is_commit_id(text: &str) -> bool {
@@ -174,6 +183,10 @@ fn outcome_matches_effect(effect: GithubRunEffect, outcome: GithubProbeOutcome) 
         | (
             GithubRunEffect::StepOrJobFailsWhenReached(_),
             GithubProbeOutcome::JobFailedBeforeItsSteps | GithubProbeOutcome::StepFailed,
+        )
+        | (
+            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_),
+            GithubProbeOutcome::WorkflowRan,
         ) => true,
         (
             GithubRunEffect::RunFailsAtLoadOrStartup(_),
@@ -189,6 +202,15 @@ fn outcome_matches_effect(effect: GithubRunEffect, outcome: GithubProbeOutcome) 
             | GithubProbeOutcome::RunFailedBeforeAnyJobRan
             | GithubProbeOutcome::RunCancelledWhileItsJobWaitedForARunner
             | GithubProbeOutcome::WorkflowRan,
+        )
+        | (
+            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_),
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad
+            | GithubProbeOutcome::RunFailedAtStartup
+            | GithubProbeOutcome::RunFailedBeforeAnyJobRan
+            | GithubProbeOutcome::JobFailedBeforeItsSteps
+            | GithubProbeOutcome::StepFailed
+            | GithubProbeOutcome::RunCancelledWhileItsJobWaitedForARunner,
         )
         | (GithubRunEffect::NoEffectOnTheRun, _) => false,
     }

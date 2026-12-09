@@ -1,0 +1,10 @@
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-latest
+    services:
+      redis:
+        image: redis
+    steps:
+      - run: echo ok

@@ -5,7 +5,7 @@ use actionlint_analysis_cancellation::{
     AnalysisCancellation, AnalysisCancellationRequester, AnalysisCancelled,
 };
 use actionlint_host_interfaces::{
-    DirectoryEntry, FileSystem, FileSystemEntryKind, FileSystemError, InMemoryFileSystem,
+    DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, InMemoryFileSystem,
 };
 use actionlint_project_discovery::{
     DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
@@ -51,7 +51,10 @@ impl CancelsOnFirstRead {
 }
 
 impl FileSystem for CancelsOnFirstRead {
-    fn entry_kind(&self, path: &Path) -> Result<Option<FileSystemEntryKind>, FileSystemError> {
+    fn entry_kind(
+        &self,
+        path: &Path,
+    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
         self.inner.entry_kind(path)
     }
 

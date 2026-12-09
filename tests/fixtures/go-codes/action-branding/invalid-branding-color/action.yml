@@ -1,0 +1,7 @@
+name: Example
+description: Example action
+branding:
+  color: pink
+runs:
+  using: composite
+  steps: []

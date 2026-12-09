@@ -378,7 +378,29 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             ConfigurationProblemKind::UnknownKey { path } => {
                 (path.to_string(), problem.kind.severity())
             }
-            other => panic!("unexpected {other:?}"),
+            other @ (ConfigurationProblemKind::InvalidYamlSyntax(_)
+            | ConfigurationProblemKind::InvalidJsonSyntax { .. }
+            | ConfigurationProblemKind::InvalidTomlSyntax { .. }
+            | ConfigurationProblemKind::MoreThanOneYamlDocument
+            | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
+            | ConfigurationProblemKind::TruncatedYamlTree
+            | ConfigurationProblemKind::KeyIsNotText { .. }
+            | ConfigurationProblemKind::DuplicateKey { .. }
+            | ConfigurationProblemKind::UnsupportedSetting { .. }
+            | ConfigurationProblemKind::UnexpectedValueType { .. }
+            | ConfigurationProblemKind::UnknownChoice { .. }
+            | ConfigurationProblemKind::MissingRequiredKey { .. }
+            | ConfigurationProblemKind::EmptyText { .. }
+            | ConfigurationProblemKind::InvalidFilePattern { .. }
+            | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
+            | ConfigurationProblemKind::InvalidDuration { .. }
+            | ConfigurationProblemKind::UnknownRule { .. }
+            | ConfigurationProblemKind::UnknownRuleCode { .. }
+            | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
+            | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
+            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+                panic!("unexpected {other:?}")
+            }
         })
         .collect();
     assert_eq!(
@@ -467,7 +489,27 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
                 assert_eq!(problem.kind.code(), "unsupported-configuration-setting");
                 Some((path.to_string(), *reason))
             }
-            _ => None,
+            ConfigurationProblemKind::InvalidYamlSyntax(_)
+            | ConfigurationProblemKind::InvalidJsonSyntax { .. }
+            | ConfigurationProblemKind::InvalidTomlSyntax { .. }
+            | ConfigurationProblemKind::MoreThanOneYamlDocument
+            | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
+            | ConfigurationProblemKind::TruncatedYamlTree
+            | ConfigurationProblemKind::KeyIsNotText { .. }
+            | ConfigurationProblemKind::DuplicateKey { .. }
+            | ConfigurationProblemKind::UnknownKey { .. }
+            | ConfigurationProblemKind::UnexpectedValueType { .. }
+            | ConfigurationProblemKind::UnknownChoice { .. }
+            | ConfigurationProblemKind::MissingRequiredKey { .. }
+            | ConfigurationProblemKind::EmptyText { .. }
+            | ConfigurationProblemKind::InvalidFilePattern { .. }
+            | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
+            | ConfigurationProblemKind::InvalidDuration { .. }
+            | ConfigurationProblemKind::UnknownRule { .. }
+            | ConfigurationProblemKind::UnknownRuleCode { .. }
+            | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
+            | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
+            | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. } => None,
         })
         .collect();
     let not_implemented = UnsupportedSettingReason::NotImplemented;
@@ -572,7 +614,23 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 ConfigurationProblemKind::InvalidDuration { path, text } => {
                     format!("duration {path} {text}")
                 }
-                other => panic!("unexpected {other:?}"),
+                other @ (ConfigurationProblemKind::InvalidYamlSyntax(_)
+                | ConfigurationProblemKind::InvalidJsonSyntax { .. }
+                | ConfigurationProblemKind::InvalidTomlSyntax { .. }
+                | ConfigurationProblemKind::MoreThanOneYamlDocument
+                | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
+                | ConfigurationProblemKind::TruncatedYamlTree
+                | ConfigurationProblemKind::KeyIsNotText { .. }
+                | ConfigurationProblemKind::DuplicateKey { .. }
+                | ConfigurationProblemKind::UnknownKey { .. }
+                | ConfigurationProblemKind::UnsupportedSetting { .. }
+                | ConfigurationProblemKind::UnknownRule { .. }
+                | ConfigurationProblemKind::UnknownRuleCode { .. }
+                | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
+                | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
+                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+                    panic!("unexpected {other:?}")
+                }
             }
         })
         .collect();
@@ -874,7 +932,28 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
                 ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
                     format!("{path} {rule}/{code}")
                 }
-                other => panic!("unexpected {other:?}"),
+                other @ (ConfigurationProblemKind::InvalidYamlSyntax(_)
+                | ConfigurationProblemKind::InvalidJsonSyntax { .. }
+                | ConfigurationProblemKind::InvalidTomlSyntax { .. }
+                | ConfigurationProblemKind::MoreThanOneYamlDocument
+                | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
+                | ConfigurationProblemKind::TruncatedYamlTree
+                | ConfigurationProblemKind::KeyIsNotText { .. }
+                | ConfigurationProblemKind::DuplicateKey { .. }
+                | ConfigurationProblemKind::UnknownKey { .. }
+                | ConfigurationProblemKind::UnsupportedSetting { .. }
+                | ConfigurationProblemKind::UnexpectedValueType { .. }
+                | ConfigurationProblemKind::UnknownChoice { .. }
+                | ConfigurationProblemKind::MissingRequiredKey { .. }
+                | ConfigurationProblemKind::EmptyText { .. }
+                | ConfigurationProblemKind::InvalidFilePattern { .. }
+                | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
+                | ConfigurationProblemKind::InvalidDuration { .. }
+                | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
+                | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
+                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }) => {
+                    panic!("unexpected {other:?}")
+                }
             }
         })
         .collect();

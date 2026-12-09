@@ -529,6 +529,23 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
 }
 
 #[test]
+fn an_event_without_a_payload_without_activity_types_takes_every_activity_payload() {
+    assert_eq!(
+        event_expressions_typed_under(
+            indoc! {r#"
+                on:
+                  project_column:
+            "#},
+            &["github.event.anything", "github.event.project_column.name"]
+        ),
+        owned(&[
+            ("github.event.anything", "any", 1),
+            ("github.event.project_column.name", "string", 0)
+        ])
+    );
+}
+
+#[test]
 fn github_event_stays_loose_without_documented_payloads_for_every_declared_event() {
     for triggers in [
         indoc! {r#"
@@ -543,10 +560,6 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
               workflow_call:
         "#},
         "on: not_an_event\n",
-        indoc! {r#"
-            on:
-              project_column:
-        "#},
         "name: no triggers\n",
     ] {
         assert_eq!(

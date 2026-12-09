@@ -1,0 +1,13 @@
+name: probe expression as workflow dispatch input
+on:
+  push:
+    branches: ['probe/**']
+  workflow_dispatch:
+    inputs:
+      computed: ${{ fromJSON('{"type":"string"}') }}
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo reached

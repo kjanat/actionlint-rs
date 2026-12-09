@@ -36,6 +36,19 @@ pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
     ),
 };
 
+pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode {
+    name: "job-uses-names-no-workflow",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::JOB_USES_CONTAINER_IMAGE_PROBE],
+        },
+    ),
+};
+
+const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
+                                   ./.github/workflows/FILE.yml for a workflow of this repository";
+
 const WORKFLOWS_DIRECTORY: &str = ".github/workflows";
 
 const WORKFLOWS_SUBDIRECTORY_PREFIX: &str = ".github/workflows/";
@@ -56,6 +69,7 @@ impl Rule for ReusableWorkflowPath {
         codes: &[
             &REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
             &REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
+            &JOB_USES_NAMES_NO_WORKFLOW,
         ],
     };
 
@@ -71,10 +85,12 @@ impl Rule for ReusableWorkflowPath {
                 None => ("", ReferenceForm::OtherRepository),
             },
             UsesReference::SelfRepository { path } => (path.as_str(), ReferenceForm::Local),
+            UsesReference::ContainerImage { .. } => {
+                report_job_uses_without_workflow(subject, "names a container image", report);
+                return;
+            }
             UsesReference::UnresolvableRepository(_)
             | UsesReference::Workspace { .. }
-            | UsesReference::ContainerImage { .. }
-            | UsesReference::Builtin { .. }
             | UsesReference::Unknown(_) => return,
         };
         let uses = &subject.uses.text;
@@ -149,4 +165,21 @@ impl Rule for ReusableWorkflowPath {
             message,
         );
     }
+}
+
+fn report_job_uses_without_workflow(
+    subject: &ReusableWorkflowCallView<'_>,
+    what_it_names: &str,
+    report: &mut Reporter,
+) {
+    let uses = &subject.uses.text;
+    report.report(
+        &JOB_USES_NAMES_NO_WORKFLOW,
+        uses.span,
+        DiagnosticWording::stating(format!(
+            "job uses \"{}\" {what_it_names}, and a job calls only a reusable workflow file",
+            uses.value
+        ))
+        .with_help(WORKFLOW_CALL_FORMS),
+    );
 }

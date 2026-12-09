@@ -41,7 +41,51 @@ pub(crate) fn yaml_syntax_problem_wording(
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { .. } => {
             wording.with_help("it reads only ASCII letters, digits, U+002D and U+005F")
         }
-        _ => wording,
+        YamlSyntaxProblemKind::UnterminatedQuotedScalar
+        | YamlSyntaxProblemKind::InvalidEscape { .. }
+        | YamlSyntaxProblemKind::TabInIndentation
+        | YamlSyntaxProblemKind::UnexpectedCharacter { .. }
+        | YamlSyntaxProblemKind::MappingValueNotAllowed
+        | YamlSyntaxProblemKind::MappingKeyNotAllowed
+        | YamlSyntaxProblemKind::SequenceEntryNotAllowed
+        | YamlSyntaxProblemKind::UnterminatedFlowCollection
+        | YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { .. }
+        | YamlSyntaxProblemKind::MismatchedFlowCollectionEnd { .. }
+        | YamlSyntaxProblemKind::InvalidBlockScalarHeader
+        | YamlSyntaxProblemKind::InvalidDirective
+        | YamlSyntaxProblemKind::EmptyAnchorName
+        | YamlSyntaxProblemKind::EmptyAliasName
+        | YamlSyntaxProblemKind::InvalidTag
+        | YamlSyntaxProblemKind::UnterminatedVerbatimTag
+        | YamlSyntaxProblemKind::BadIndentation
+        | YamlSyntaxProblemKind::MissingMappingValueIndicator
+        | YamlSyntaxProblemKind::MissingSequenceEntryIndicator
+        | YamlSyntaxProblemKind::MissingFlowEntrySeparator
+        | YamlSyntaxProblemKind::UnexpectedToken { .. }
+        | YamlSyntaxProblemKind::ContentAfterDocumentRoot
+        | YamlSyntaxProblemKind::UndefinedAlias { .. }
+        | YamlSyntaxProblemKind::DuplicateAnchor { .. }
+        | YamlSyntaxProblemKind::UnusedAnchor { .. }
+        | YamlSyntaxProblemKind::AliasWithProperties
+        | YamlSyntaxProblemKind::DuplicateNodeProperty { .. }
+        | YamlSyntaxProblemKind::DuplicateYamlDirective
+        | YamlSyntaxProblemKind::UnsupportedYamlVersion { .. }
+        | YamlSyntaxProblemKind::DirectiveWithoutDocumentStart
+        | YamlSyntaxProblemKind::UndefinedTagHandle { .. }
+        | YamlSyntaxProblemKind::DuplicateTagDirective { .. }
+        | YamlSyntaxProblemKind::NestingDepthLimitExceeded { .. }
+        | YamlSyntaxProblemKind::NodeCountLimitExceeded { .. }
+        | YamlSyntaxProblemKind::NonSpecificTag
+        | YamlSyntaxProblemKind::ColonInsideFlowPlainScalar
+        | YamlSyntaxProblemKind::ValueIndicatorWithoutKey
+        | YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument
+        | YamlSyntaxProblemKind::MissingDocumentStartMarker
+        | YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace
+        | YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar
+        | YamlSyntaxProblemKind::FlowContentLineNotIndented
+        | YamlSyntaxProblemKind::PlainScalarDashBeforeFlowIndicator
+        | YamlSyntaxProblemKind::TagSuffixCharacterOutsideTheYamlSpecification { .. }
+        | YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument { .. } => wording,
     };
     (code, wording)
 }

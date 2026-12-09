@@ -4,7 +4,9 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesResolution,
 };
-use actionlint_rule_api::{Condition, Expression, RuleDefect, RuleSet, Subject};
+use actionlint_rule_api::{
+    Condition, Expression, RuleDefect, RuleSet, SkippedRuleAnalysis, Subject,
+};
 use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,17 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
         .iter()
         .map(unavailability_reason)
         .chain(unparsed_dependency_reasons(project))
+        .chain(
+            project
+                .cached_answers_after_refetch_failure()
+                .map(|cached_answer| {
+                    format!(
+                        "\"{}\" was refetched online and failed ({}), so the check read the cached answer",
+                        cached_answer.remote, cached_answer.refetch_failure
+                    )
+                }),
+        )
+        .chain(skipped_analysis_reasons(project, &run.skipped_analyses))
     {
         if !unavailability_reasons.contains(&reason) {
             unavailability_reasons.push(reason);
@@ -186,6 +199,26 @@ fn unparsed_dependency_reasons(project: &Project) -> Vec<String> {
         .collect()
 }
 
+fn skipped_analysis_reasons(project: &Project, skipped: &[SkippedRuleAnalysis]) -> Vec<String> {
+    skipped
+        .iter()
+        .filter_map(|skipped| {
+            let document = project
+                .documents()
+                .iter()
+                .find(|document| document.source().id() == skipped.location.source)?;
+            match document.origin() {
+                DocumentOrigin::ProjectFile => Some(format!(
+                    "{} in {}",
+                    skipped.explanation,
+                    document.source().name()
+                )),
+                DocumentOrigin::RemoteRepositoryFile => None,
+            }
+        })
+        .collect()
+}
+
 fn unavailability_reason(unavailable: &UnavailableReference) -> String {
     let reference = &unavailable.reference;
     match &unavailable.reason {
@@ -203,6 +236,9 @@ fn unavailability_reason(unavailable: &UnavailableReference) -> String {
         }
         ReferenceUnavailability::HostNotSupported => format!(
             "\"{reference}\" names a host other than github.com, so its contract is unknown"
+        ),
+        ReferenceUnavailability::PathLeavesTheRepository => format!(
+            "\"{reference}\" names a path outside the repository checkout, so its contract is unknown"
         ),
     }
 }

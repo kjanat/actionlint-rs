@@ -147,6 +147,171 @@ fn arguments_need_the_script_path_placeholder() {
 }
 
 #[test]
+fn a_dash_before_a_set_option_name_is_reported_at_the_word_on_every_shell_site() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: bash -euo -pipefail {0}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: bash -euo -pipefail {0}
+                steps:
+                  - run: echo
+                    shell: "bash -euo -pipefail {0}"
+        "#},
+    );
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash -euo -pipefail {0}
+        "#},
+    );
+    let findings = findings(&fixture.build(), RULE);
+    assert_eq!(
+        texts(&findings),
+        [
+            ("workflow.yml", "invalid-shell-option-value", "-pipefail"),
+            ("workflow.yml", "invalid-shell-option-value", "-pipefail"),
+            ("workflow.yml", "invalid-shell-option-value", "-pipefail"),
+            ("action.yml", "invalid-shell-option-value", "-pipefail"),
+        ]
+    );
+    for finding in &findings {
+        assert_eq!(finding.message, "\"-pipefail\" is not a set option of bash");
+        assert_eq!(finding.help.as_deref(), Some("write -o pipefail"));
+    }
+}
+
+#[test]
+fn bash_arguments_that_stop_bash_before_the_script_are_reported() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    shell: bash --frobnicate {0}
+                  - run: echo
+                    shell: bash --nrc {0}
+                  - run: echo
+                    shell: bash -ez {0}
+                  - run: echo
+                    shell: bash -O extglobb {0}
+                  - run: echo
+                    shell: bash -o made-up-option {0}
+                  - run: echo
+                    shell: bash -e --norc {0}
+                  - run: echo
+                    shell: bash -euo pipefail {0}
+                  - run: echo
+                    shell: sh -o pipefail {0}
+                  - run: echo
+                    shell: bash --rcfile {0} -o
+                  - run: echo
+                    shell: bash --rcfile {0} +O
+                  - run: echo
+                    shell: bash -o {0}
+                  - run: echo
+                    shell: bash --init-file {0} --rcfile
+        "#},
+        RULE,
+    );
+    let wordings: Vec<(&str, &str, &str, Option<&str>)> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        wordings,
+        [
+            (
+                "unknown-shell-option",
+                "--frobnicate",
+                "\"--frobnicate\" is not an option of bash",
+                Some("remove it, or use a long option that bash --help lists"),
+            ),
+            (
+                "unknown-shell-option",
+                "--nrc",
+                "\"--nrc\" is not an option of bash",
+                Some("write --norc"),
+            ),
+            (
+                "unknown-shell-option",
+                "z",
+                "\"-z\" is not an option of bash",
+                Some(
+                    "use one of the single-letter options of bash: a, b, B, c, C, D, e, E, f, h, H, i, k, l, m, n, o, O, p, P, r, s, t, T, u, v, x"
+                ),
+            ),
+            (
+                "invalid-shell-option-value",
+                "extglobb",
+                "\"extglobb\" is not a shopt option of bash",
+                Some("write -O extglob"),
+            ),
+            (
+                "invalid-shell-option-value",
+                "made-up-option",
+                "\"made-up-option\" is not a set option of bash",
+                Some("use a name that set -o lists in bash"),
+            ),
+            (
+                "long-shell-option-after-short-option",
+                "--norc",
+                "bash reads \"--norc\" as an option only before the single-letter options",
+                Some("move --norc before -e"),
+            ),
+            (
+                "missing-shell-option-value",
+                "-o",
+                "bash lists its set options for \"-o\" without an option name and exits with status 0, so the step succeeds without running the script",
+                Some("write a set option name after -o"),
+            ),
+            (
+                "missing-shell-option-value",
+                "+O",
+                "bash lists its shopt options for \"+O\" without an option name and exits with status 0, so the step succeeds without running the script",
+                Some("write a shopt option name after +O"),
+            ),
+            (
+                "invalid-shell-option-value",
+                "{0}",
+                "\"{0}\" is not a set option of bash",
+                Some("use a name that set -o lists in bash"),
+            ),
+            (
+                "shell-option-without-its-file-name",
+                "--rcfile",
+                "option \"--rcfile\" of bash needs a file name",
+                Some("write the file name after --rcfile"),
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_bare_placeholder_is_not_a_shell() {
     let findings = manifest_findings(
         indoc! {r#"

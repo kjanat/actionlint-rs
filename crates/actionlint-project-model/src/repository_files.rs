@@ -16,12 +16,34 @@ pub enum RepositoryFileScope {
     SuppliedFilesOnly,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RepositoryFileModes {
+    #[default]
+    NotRecorded,
+    RecordedByGit,
+    Unavailable(UnavailableRepositoryFileModes),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnavailableRepositoryFileModes {
+    OutsideGitWorkingTree,
+    GitUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RepositoryPathPresence {
     Present,
     Absent,
     AbsentAndMatchedByGitIgnoreFile,
-    Unknown,
+    Unknown(UnknownRepositoryPathPresence),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum UnknownRepositoryPathPresence {
+    NotInspected,
+    OutsideSuppliedFiles,
+    EntryUnreadable { detail: String },
+    GitIgnoreCheckFailed { detail: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
