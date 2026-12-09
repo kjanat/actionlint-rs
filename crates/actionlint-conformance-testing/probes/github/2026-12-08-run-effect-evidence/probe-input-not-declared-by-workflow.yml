@@ -1,0 +1,10 @@
+name: probe input not declared by workflow
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-input-not-declared-by-workflow-callee.yml
+    with:
+      undeclared: value

@@ -6,6 +6,7 @@ use actionlint_fix_application::{
     plan_fixes, unified_diff,
 };
 use actionlint_source_text::{ByteOffset, SourceId, Span};
+use indoc::indoc;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()
@@ -192,7 +193,13 @@ fn unified_diffs_show_changed_lines_with_three_lines_of_context() {
     let after = before
         .replace("line 2\n", "line two\n")
         .replace("line 11\n", "")
-        .replace("line 12\n", "line 12\nline 13\n");
+        .replace(
+            "line 12\n",
+            indoc! {r#"
+            line 12
+            line 13
+        "#},
+        );
     assert_eq!(
         unified_diff("ci.yml", &before, &after),
         concat!(
@@ -217,11 +224,23 @@ fn unified_diffs_show_changed_lines_with_three_lines_of_context() {
     assert_eq!(unified_diff("ci.yml", &before, &before), "");
     assert_eq!(
         unified_diff("a.yml", "old", "new\n"),
-        "--- a/a.yml\n+++ b/a.yml\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n"
+        indoc! {r#"
+            --- a/a.yml
+            +++ b/a.yml
+            @@ -1 +1 @@
+            -old
+            \ No newline at end of file
+            +new
+        "#}
     );
     assert_eq!(
         unified_diff("a.yml", "", "new\n"),
-        "--- a/a.yml\n+++ b/a.yml\n@@ -0,0 +1 @@\n+new\n"
+        indoc! {r#"
+            --- a/a.yml
+            +++ b/a.yml
+            @@ -0,0 +1 @@
+            +new
+        "#}
     );
 }
 

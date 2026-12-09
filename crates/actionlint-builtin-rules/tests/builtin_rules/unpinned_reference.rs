@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "unpinned-reference";
 
@@ -7,11 +8,25 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/setup-node@v4\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/setup-node@v4
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v4\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: actions/setup-node@v4
+        "#},
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(
@@ -102,8 +117,15 @@ fn require_commit_hash_docker_project_from_the_go_implementation() {
 
 fn reported_codes_for_step_uses(uses: &str) -> Vec<String> {
     manifest_findings(
-        &format!(
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: \"{uses}\"\n"
+        &formatdoc!(
+            r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: "{uses}"
+            "#
         ),
         RULE,
     )

@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
@@ -22,8 +23,11 @@ const PROJECT_FIXTURES_DIRECTORY: &str = "/testdata/projects/";
 const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
     ["/testdata/ok", "/testdata/examples", "/testdata/err"];
 const GITHUB_DIRECTORY_NAME: &str = ".github";
-pub const RUST_CONFIGURATION_DISABLING_SHELLCHECK: &str =
-    "lint:\n  rules:\n    disable: [shellcheck]\n";
+pub const RUST_CONFIGURATION_DISABLING_SHELLCHECK: &str = indoc! {r#"
+        lint:
+          rules:
+            disable: [shellcheck]
+    "#};
 const CACHE_DIRECTORY: &str = "cache";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,7 +116,16 @@ pub enum GoTestProject {
     InputAlone,
 }
 
-// The Go fixture tests load testdata/{ok,examples,err} and testdata/projects/<name> as project directories at upstream/actionlint/internal/development/tests/integration/workflow/fixtures_test.go:105, :210 and :320.
+/// The Go fixture tests load `testdata/{ok,examples,err}` and `testdata/projects/<name>` as
+/// project directories.
+///
+/// - `testdata/ok`: [`fixtures_test.go`, line 105][ok]
+/// - `testdata/examples` and `testdata/err`: [`fixtures_test.go`, line 210][examples-and-err]
+/// - `testdata/projects/<name>`: [`fixtures_test.go`, line 320][projects]
+///
+/// [ok]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L105
+/// [examples-and-err]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L210
+/// [projects]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/fixtures_test.go#L320
 fn go_test_project_directory(
     input: &ComparisonInputIdentifier,
 ) -> Option<(String, Option<&'static str>)> {
@@ -224,6 +237,7 @@ pub fn observe_rust_findings(
         network_access: Some(NetworkAccess::Offline),
         cache_directory: Some(PathBuf::from(CACHE_DIRECTORY)),
         plugin_components: Vec::new(),
+        remote_findings: None,
     };
     let checked = check_paths_with_configuration(
         &environment,
@@ -236,7 +250,8 @@ pub fn observe_rust_findings(
     })?;
     let analyses: Vec<ProjectAnalysis<'_>> = checked.iter().map(CheckedProject::view).collect();
     let mut findings = rust_findings_of_report(input, json_report(&analyses))?;
-    // The Go findings come from the input alone on standard input, per go_arguments in go_findings.json.
+    // The Go findings come from the input alone on standard input, per go_arguments in
+    // go_findings.json.
     if let GoTestProject::RepositoryDirectory { directory, .. } = project {
         let other_project_files = format!(
             "{}/",

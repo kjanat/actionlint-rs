@@ -13,7 +13,12 @@ pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// The job log page shows about 73 columns of a step name in a 1012 px window, as measured for StepNameColumnsVisibleInJobLogWithoutTruncation at upstream/actionlint internal/checking/rules/conventions/step-name-truncated-in-job-log.go:15.
+/// The job log page shows about 73 columns of a step name in a 1012 px window, as measured for
+/// `StepNameColumnsVisibleInJobLogWithoutTruncation` in the Go implementation.
+///
+/// - [`step-name-truncated-in-job-log.go`, lines 15 to 16][visible-columns]
+///
+/// [visible-columns]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/conventions/step-name-truncated-in-job-log.go#L15-L16
 const VISIBLE_STEP_NAME_COLUMNS: usize = 73;
 
 impl Rule for StepNameTruncatedInJobLog {

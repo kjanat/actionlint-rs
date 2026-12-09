@@ -61,7 +61,11 @@ impl Rule for UncancellableCondition {
         codes: &[&JOB_RUNS_AFTER_CANCELLATION],
     };
 
-    // The status semantics follow conditionContextTruth in upstream/actionlint internal/model/workflows/conditions/condition.go:119.
+    /// The status semantics follow `conditionContextTruth` in the Go implementation.
+    ///
+    /// - [`condition.go`, line 119][condition-context-truth]
+    ///
+    /// [condition-context-truth]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/conditions/condition.go#L119
     fn check<'project>(
         &self,
         subject: &ConditionOccurrence<'project>,

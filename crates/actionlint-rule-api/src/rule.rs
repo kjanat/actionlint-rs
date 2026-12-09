@@ -5,18 +5,127 @@ use crate::reporter::Reporter;
 use crate::subject::{Subject, SubjectView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PinnedSourceLine {
+    pub repository: &'static str,
+    pub commit: &'static str,
+    pub file: &'static str,
+    pub line: u32,
+}
+
+impl PinnedSourceLine {
+    pub fn permalink(&self) -> String {
+        format!(
+            "https://github.com/{}/blob/{}/{}#L{}",
+            self.repository, self.commit, self.file, self.line
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GithubProbePush {
+    pub repository: &'static str,
+    pub commit: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GithubProbeOutcome {
+    WorkflowFileRejectedAtLoad,
+    RunFailedAtStartup,
+    RunFailedBeforeAnyJobRan,
+    JobFailedBeforeItsSteps,
+    StepFailed,
+    RunCancelledWhileItsJobWaitedForARunner,
+    WorkflowRan,
+}
+
+impl GithubProbeOutcome {
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::WorkflowFileRejectedAtLoad => "GitHub rejected the workflow file at load",
+            Self::RunFailedAtStartup => "the run failed at startup",
+            Self::RunFailedBeforeAnyJobRan => "the run failed before any job ran",
+            Self::JobFailedBeforeItsSteps => "the job failed before its steps ran",
+            Self::StepFailed => "the step failed",
+            Self::RunCancelledWhileItsJobWaitedForARunner => {
+                "the run was cancelled while its job waited for a runner"
+            }
+            Self::WorkflowRan => "the workflow ran",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GithubProbeMeasurement {
+    pub push: GithubProbePush,
+    pub workflow_file: &'static str,
+    pub run: u64,
+    pub outcome: GithubProbeOutcome,
+    pub github_message: Option<&'static str>,
+}
+
+impl GithubProbeMeasurement {
+    pub fn file_permalink(&self) -> String {
+        format!(
+            "https://github.com/{}/blob/{}/{}",
+            self.push.repository, self.push.commit, self.workflow_file
+        )
+    }
+
+    pub fn run_link(&self) -> String {
+        format!(
+            "https://github.com/{}/actions/runs/{}",
+            self.push.repository, self.run
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunEffectEvidence {
+    MeasuredOnGithub {
+        measurements: &'static [GithubProbeMeasurement],
+    },
+    ActionsRunnerSource(PinnedSourceLine),
+    Schema(PinnedSourceLine),
+    GoImplementation(PinnedSourceLine),
+    DeclaredByPlugin,
+}
+
+impl RunEffectEvidence {
+    pub fn is_measured_on_github(self) -> bool {
+        match self {
+            Self::MeasuredOnGithub { .. } => true,
+            Self::ActionsRunnerSource(_)
+            | Self::Schema(_)
+            | Self::GoImplementation(_)
+            | Self::DeclaredByPlugin => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GithubRunEffect {
-    RunFailsAtLoadOrStartup,
-    StepOrJobFailsWhenReached,
+    RunFailsAtLoadOrStartup(RunEffectEvidence),
+    StepOrJobFailsWhenReached(RunEffectEvidence),
     NoEffectOnTheRun,
 }
 
 impl GithubRunEffect {
     pub fn fails_the_run(self) -> bool {
+        self.evidence().is_some()
+    }
+
+    pub fn evidence(self) -> Option<RunEffectEvidence> {
         match self {
-            Self::RunFailsAtLoadOrStartup | Self::StepOrJobFailsWhenReached => true,
-            Self::NoEffectOnTheRun => false,
+            Self::RunFailsAtLoadOrStartup(evidence) | Self::StepOrJobFailsWhenReached(evidence) => {
+                Some(evidence)
+            }
+            Self::NoEffectOnTheRun => None,
         }
+    }
+
+    pub fn fails_the_run_as_measured_on_github(self) -> bool {
+        self.evidence()
+            .is_some_and(RunEffectEvidence::is_measured_on_github)
     }
 }
 

@@ -5,6 +5,7 @@ use actionlint_workflow_model::{
     MappingPosition, StepExecution, StepExecutionCandidate, StepSequenceItem, Templated,
     TemplatedMappingEntry, WaitAllValue,
 };
+use indoc::indoc;
 
 use crate::common::{
     Fixture, first_job, implicit_condition, literal, manifest_without_problems, problem_texts,
@@ -13,35 +14,34 @@ use crate::common::{
 
 #[test]
 fn run_and_uses_steps_lower_every_key() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Compile
-        id: compile
-        if: success()
-        timeout-minutes: 10
-        run: make ${{ matrix.target }}
-        continue-on-error: ${{ matrix.experimental }}
-        env:
-          CC: clang
-        working-directory: src
-        shell: bash
-        background: true
-      - uses: actions/cache@v5
-        id: cache
-        if: ${{ github.ref == 'refs/heads/main' }}
-        timeout-minutes: 2
-        with:
-          path: ~/.cache
-          key: ${{ runner.os }}
-        env:
-          X: y
-        background: false
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: Compile
+                    id: compile
+                    if: success()
+                    timeout-minutes: 10
+                    run: make ${{ matrix.target }}
+                    continue-on-error: ${{ matrix.experimental }}
+                    env:
+                      CC: clang
+                    working-directory: src
+                    shell: bash
+                    background: true
+                  - uses: actions/cache@v5
+                    id: cache
+                    if: ${{ github.ref == 'refs/heads/main' }}
+                    timeout-minutes: 2
+                    with:
+                      path: ~/.cache
+                      key: ${{ runner.os }}
+                    env:
+                      X: y
+                    background: false
+        "#});
     let steps = steps(&workflow);
     let run_step = steps[0];
     assert_eq!(text(run_step.name.as_ref().unwrap()), "Compile");
@@ -80,26 +80,25 @@ jobs:
 
 #[test]
 fn background_steps_wait_cancel_and_parallel_groups() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - wait: server
-        name: Wait
-        id: waiting
-        continue-on-error: true
-      - wait: [server, worker]
-      - wait-all:
-      - wait-all: true
-      - cancel: server
-      - parallel:
-          - run: echo a
-          - parallel:
-              - run: echo b
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - wait: server
+                    name: Wait
+                    id: waiting
+                    continue-on-error: true
+                  - wait: [server, worker]
+                  - wait-all:
+                  - wait-all: true
+                  - cancel: server
+                  - parallel:
+                      - run: echo a
+                      - parallel:
+                          - run: echo b
+        "#});
     let items = &step_running(first_job(&workflow))
         .steps
         .as_ref()
@@ -153,9 +152,19 @@ jobs:
 
 #[test]
 fn wait_and_cancel_keep_their_expressions_and_background_rejects_them() {
-    let fixture = Fixture::new(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: sleep 1\n        background: ${{ github.event_name == 'push' }}\n      - wait: ${{ github.run_id }}\n      - cancel: ${{ github.run_id }}\n      - cancel: step-${{ github.run_id }}\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: server
+                    run: sleep 1
+                    background: ${{ github.event_name == 'push' }}
+                  - wait: ${{ github.run_id }}
+                  - cancel: ${{ github.run_id }}
+                  - cancel: step-${{ github.run_id }}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -203,23 +212,26 @@ fn wait_and_cancel_keep_their_expressions_and_background_rejects_them() {
 
 #[test]
 fn a_step_with_run_and_parallel_keeps_the_parallel_children() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo outer
-        parallel:
-          - run: echo first
-          - uses: actions/checkout@v6
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo outer
+                    parallel:
+                      - run: echo first
+                      - uses: actions/checkout@v6
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
         [(
-            "run: echo outer\n        parallel:\n          - run: echo first\n          - uses: actions/checkout@v6",
+            indoc! {r#"
+                run: echo outer
+                        parallel:
+                          - run: echo first
+                          - uses: actions/checkout@v6"#},
             LoweringProblemKind::AmbiguousStepKind {
                 keys: vec!["run", "parallel"],
                 position: MappingPosition::UndeterminedStep,
@@ -262,25 +274,24 @@ jobs:
 
 #[test]
 fn step_problems() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: nothing to do
-      - run: echo a
-        uses: actions/checkout@v6
-        wait: x
-      - run: echo b
-        shell: ${{ env.SHELL }}
-      - wait-all: maybe
-      - parallel: {}
-      - plain text
-      - run: echo c
-        parallel: []
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: nothing to do
+                  - run: echo a
+                    uses: actions/checkout@v6
+                    wait: x
+                  - run: echo b
+                    shell: ${{ env.SHELL }}
+                  - wait-all: maybe
+                  - parallel: {}
+                  - plain text
+                  - run: echo c
+                    parallel: []
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -293,7 +304,10 @@ jobs:
                 }
             ),
             (
-                "run: echo a\n        uses: actions/checkout@v6\n        wait: x",
+                indoc! {r#"
+                    run: echo a
+                            uses: actions/checkout@v6
+                            wait: x"#},
                 LoweringProblemKind::AmbiguousStepKind {
                     keys: vec!["run", "uses", "wait"],
                     position: MappingPosition::UndeterminedStep,
@@ -327,7 +341,9 @@ jobs:
                 }
             ),
             (
-                "run: echo c\n        parallel: []",
+                indoc! {r#"
+                    run: echo c
+                            parallel: []"#},
                 LoweringProblemKind::AmbiguousStepKind {
                     keys: vec!["run", "parallel"],
                     position: MappingPosition::UndeterminedStep,
@@ -376,9 +392,13 @@ jobs:
         panic!()
     };
     assert!(parallel.steps.is_empty());
-    let fixture = Fixture::new(
-        "on: push\njobs:\n  test:\n    runs-on: x\n    steps: ${{ fromJSON('[]') }}\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: x
+                steps: ${{ fromJSON('[]') }}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -393,19 +413,18 @@ jobs:
 
 #[test]
 fn composite_steps_allow_shell_expressions_and_only_run_or_uses() {
-    let (_, manifest) = manifest_without_problems(
-        "name: composite
-runs:
-  using: composite
-  steps:
-    - run: echo hi
-      shell: ${{ inputs.shell }}
-      id: hi
-    - uses: actions/checkout@v6
-      with:
-        fetch-depth: 0
-",
-    );
+    let (_, manifest) = manifest_without_problems(indoc! {r#"
+            name: composite
+            runs:
+              using: composite
+              steps:
+                - run: echo hi
+                  shell: ${{ inputs.shell }}
+                  id: hi
+                - uses: actions/checkout@v6
+                  with:
+                    fetch-depth: 0
+        "#});
     let actionlint_workflow_model::ActionExecution::Composite(composite) =
         &manifest.runs.as_ref().unwrap().execution
     else {
@@ -417,17 +436,16 @@ runs:
     };
     assert!(matches!(run.shell, Some(Templated::SingleExpression(_))));
     assert!(matches!(steps[1].execution, StepExecution::UsesAction(_)));
-    let fixture = Fixture::new(
-        "runs:
-  using: composite
-  steps:
-    - run: echo
-    - wait: x
-    - run: a
-      uses: b/c@d
-      shell: bash
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                - wait: x
+                - run: a
+                  uses: b/c@d
+                  shell: bash
+        "#});
     let lowered = fixture.manifest();
     let texts = problem_texts(&fixture, &lowered);
     assert!(texts.contains(&(
@@ -445,7 +463,10 @@ runs:
         }
     )));
     assert!(texts.contains(&(
-        "run: a\n      uses: b/c@d\n      shell: bash",
+        indoc! {r#"
+            run: a
+                  uses: b/c@d
+                  shell: bash"#},
         LoweringProblemKind::AmbiguousStepKind {
             keys: vec!["run", "uses"],
             position: MappingPosition::UndeterminedCompositeStep,

@@ -7,6 +7,7 @@ use actionlint_workflow_model::{
     PermissionGrant, PermissionLevel, PermissionScope, RawValueKind, ScalarValue, Snapshot,
     Templated, TemplatedMappingEntry,
 };
+use indoc::indoc;
 
 use crate::common::{
     Fixture, first_job, literal, problem_texts, step_running, text, workflow_without_problems,
@@ -14,19 +15,18 @@ use crate::common::{
 
 #[test]
 fn permissions_accept_shorthands_and_scopes() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-permissions:
-  contents: write
-  id-token: write
-  models: read
-  pull-requests: none
-jobs:
-  a:
-    runs-on: x
-    permissions: write-all
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            permissions:
+              contents: write
+              id-token: write
+              models: read
+              pull-requests: none
+            jobs:
+              a:
+                runs-on: x
+                permissions: write-all
+        "#});
     let PermissionGrant::PerScope(scopes) = &workflow.permissions.as_ref().unwrap().grant else {
         panic!()
     };
@@ -47,21 +47,20 @@ jobs:
         first_job(&workflow).permissions.as_ref().unwrap().grant,
         PermissionGrant::WriteAll
     );
-    let fixture = Fixture::new(
-        "on: push
-permissions:
-  id-token: read
-  contents: admin
-  issues: [read]
-jobs:
-  a:
-    runs-on: x
-    permissions: read
-  b:
-    runs-on: x
-    permissions: [read-all]
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            permissions:
+              id-token: read
+              contents: admin
+              issues: [read]
+            jobs:
+              a:
+                runs-on: x
+                permissions: read
+              b:
+                runs-on: x
+                permissions: [read-all]
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -122,24 +121,23 @@ jobs:
 
 #[test]
 fn concurrency_takes_a_group_or_a_mapping() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-concurrency: ${{ github.workflow }}
-jobs:
-  a:
-    runs-on: x
-    concurrency:
-      group: deploy-${{ github.ref }}
-      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-      queue: max
-  b:
-    runs-on: x
-    concurrency:
-      group: b
-      cancel-in-progress: true
-      queue: single
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            concurrency: ${{ github.workflow }}
+            jobs:
+              a:
+                runs-on: x
+                concurrency:
+                  group: deploy-${{ github.ref }}
+                  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+                  queue: max
+              b:
+                runs-on: x
+                concurrency:
+                  group: b
+                  cancel-in-progress: true
+                  queue: single
+        "#});
     assert!(matches!(
         workflow.concurrency,
         Some(Concurrency::Group(Templated::SingleExpression(_)))
@@ -168,29 +166,30 @@ jobs:
         literal(configured.queue.as_ref().unwrap()),
         &ConcurrencyQueue::Single
     );
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    concurrency:
-      cancel-in-progress: yes
-      queue: all
-  b:
-    runs-on: x
-    concurrency: ''
-  c:
-    runs-on: x
-    concurrency:
-      ${{ insert }}: ${{ fromJSON('{}') }}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                concurrency:
+                  cancel-in-progress: yes
+                  queue: all
+              b:
+                runs-on: x
+                concurrency: ''
+              c:
+                runs-on: x
+                concurrency:
+                  ${{ insert }}: ${{ fromJSON('{}') }}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
         [
             (
-                "cancel-in-progress: yes\n      queue: all",
+                indoc! {r#"
+                    cancel-in-progress: yes
+                          queue: all"#},
                 LoweringProblemKind::MissingRequiredKey {
                     key: "group",
                     position: MappingPosition::Concurrency,
@@ -224,18 +223,17 @@ jobs:
 
 #[test]
 fn defaults_allow_expressions_only_at_job_level() {
-    let fixture = Fixture::new(
-        "on: push
-defaults:
-  run:
-    shell: ${{ inputs.shell }}
-jobs:
-  a:
-    runs-on: x
-    defaults:
-      run: ${{ fromJSON(inputs.defaults) }}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: ${{ inputs.shell }}
+            jobs:
+              a:
+                runs-on: x
+                defaults:
+                  run: ${{ fromJSON(inputs.defaults) }}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -256,33 +254,32 @@ jobs:
 
 #[test]
 fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    strategy:
-      fail-fast: false
-      max-parallel: 0x1F
-      matrix:
-        os: [ubuntu-latest, 1, true, ~, 2.5, .inf, -.inf, 0o17, .nan]
-        version: ${{ fromJSON(inputs.versions) }}
-        ${{ inputs.axis }}: [a]
-        ${{ insert }}: ${{ fromJSON(inputs.extra) }}
-        include:
-          - os: windows-latest
-            experimental: true
-          - ${{ fromJSON(inputs.combination) }}
-        exclude: ${{ fromJSON(inputs.exclusions) }}
-  b:
-    runs-on: x
-    strategy: ${{ fromJSON(inputs.strategy) }}
-  c:
-    runs-on: x
-    strategy:
-      matrix: ${{ fromJSON(inputs.matrix) }}
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                strategy:
+                  fail-fast: false
+                  max-parallel: 0x1F
+                  matrix:
+                    os: [ubuntu-latest, 1, true, ~, 2.5, .inf, -.inf, 0o17, .nan]
+                    version: ${{ fromJSON(inputs.versions) }}
+                    ${{ inputs.axis }}: [a]
+                    ${{ insert }}: ${{ fromJSON(inputs.extra) }}
+                    include:
+                      - os: windows-latest
+                        experimental: true
+                      - ${{ fromJSON(inputs.combination) }}
+                    exclude: ${{ fromJSON(inputs.exclusions) }}
+              b:
+                runs-on: x
+                strategy: ${{ fromJSON(inputs.strategy) }}
+              c:
+                runs-on: x
+                strategy:
+                  matrix: ${{ fromJSON(inputs.matrix) }}
+        "#});
     let jobs = &workflow.jobs.as_ref().unwrap().jobs;
     let strategy = literal(jobs[0].strategy.as_ref().unwrap());
     assert_eq!(literal(strategy.fail_fast.as_ref().unwrap()), &false);
@@ -352,9 +349,16 @@ jobs:
         strategy.matrix,
         Some(Templated::SingleExpression(_))
     ));
-    let fixture = Fixture::new(
-        "on: push\njobs:\n  a:\n    runs-on: x\n    strategy:\n      matrix:\n        '': [a]\n        os: linux\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                strategy:
+                  matrix:
+                    '': [a]
+                    os: linux
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -373,37 +377,36 @@ jobs:
 
 #[test]
 fn containers_services_environments_and_snapshots() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    container:
-      image: node:22
-      options: --cpus 2
-      env:
-        NODE_ENV: test
-      ports: [80, '${{ matrix.port }}']
-      volumes: [/data:/data]
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.TOKEN }}
-    services:
-      db:
-        image: postgres
-        entrypoint: /bin/sh
-        command: -c true
-      cache: ${{ matrix.cache }}
-    environment:
-      name: production
-      url: ${{ steps.deploy.outputs.url }}
-      deployment: false
-    snapshot:
-      image-name: custom
-      if: github.ref == 'refs/heads/main'
-      version: '2'
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                container:
+                  image: node:22
+                  options: --cpus 2
+                  env:
+                    NODE_ENV: test
+                  ports: [80, '${{ matrix.port }}']
+                  volumes: [/data:/data]
+                  credentials:
+                    username: ${{ github.actor }}
+                    password: ${{ secrets.TOKEN }}
+                services:
+                  db:
+                    image: postgres
+                    entrypoint: /bin/sh
+                    command: -c true
+                  cache: ${{ matrix.cache }}
+                environment:
+                  name: production
+                  url: ${{ steps.deploy.outputs.url }}
+                  deployment: false
+                snapshot:
+                  image-name: custom
+                  if: github.ref == 'refs/heads/main'
+                  version: '2'
+        "#});
     let running = step_running(first_job(&workflow));
     let Container::Configured(container) = literal(running.container.as_ref().unwrap()) else {
         panic!()
@@ -451,18 +454,17 @@ jobs:
     assert_eq!(image_name.as_ref().unwrap().value, "custom");
     assert!(condition.is_some());
     assert_eq!(version.as_ref().unwrap().value, "2");
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    container: [node]
-    services:
-      db: ''
-    environment: [prod]
-    snapshot: [image]
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                container: [node]
+                services:
+                  db: ''
+                environment: [prod]
+                snapshot: [image]
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -495,16 +497,15 @@ jobs:
 
 #[test]
 fn environment_variable_values_follow_runner_string_conversion() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-env:
-  NULL_VALUE: ~
-  BOOLEAN_VALUE: True
-  NUMBER_VALUE: 1.50
-  LITERAL_EXPRESSION: ${{ 'quoted' }}
-jobs: {}
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            env:
+              NULL_VALUE: ~
+              BOOLEAN_VALUE: True
+              NUMBER_VALUE: 1.50
+              LITERAL_EXPRESSION: ${{ 'quoted' }}
+            jobs: {}
+        "#});
     let environment = literal(workflow.environment_variables.as_ref().unwrap());
     let values: Vec<_> = environment
         .entries

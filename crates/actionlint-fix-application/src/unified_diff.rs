@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 const CONTEXT_LINES: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +63,10 @@ fn push_line(diff: &mut String, prefix: char, line: &str) {
     diff.push(prefix);
     diff.push_str(line);
     if !line.ends_with('\n') {
-        diff.push_str("\n\\ No newline at end of file\n");
+        diff.push_str(indoc! {r#"
+
+            \ No newline at end of file
+        "#});
     }
 }
 
@@ -88,7 +92,12 @@ pub fn unified_diff(name: &str, before: &str, after: &str) -> String {
             _ => groups.push((start, end)),
         }
     }
-    let mut diff = format!("--- a/{name}\n+++ b/{name}\n");
+    let mut diff = formatdoc!(
+        r#"
+        --- a/{name}
+        +++ b/{name}
+    "#
+    );
     for (start, end) in groups {
         let before_start = changes[..start]
             .iter()

@@ -32,7 +32,11 @@ pub fn lower_job_uses(text: &str) -> UsesReference {
     }
 }
 
-// https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1761-L1782 accepts docker://, ./ and .\ step references without a check.
+/// The runner accepts `docker://`, `./` and `.\` step references without a check.
+///
+/// - [`WorkflowTemplateConverter.cs`, lines 1761 to 1782][step-uses-check]
+///
+/// [step-uses-check]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1761-L1782
 fn classify(raw: &str, owner: UsesOwner) -> UsesReference {
     if raw.is_empty() {
         return UsesReference::Unknown(UnknownUsesReason::Empty);
@@ -128,7 +132,11 @@ fn classify_repository(raw: &str) -> Result<UsesReference, UnknownUsesReason> {
     }))
 }
 
-// actions/runner splits `owner/repo[/path]@ref` this way in src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs.
+/// The runner splits `owner/repo[/path]@ref` this way.
+///
+/// - [`PipelineTemplateConverter.cs`, lines 629 to 641][repository-action-split]
+///
+/// [repository-action-split]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs#L629-L641
 fn parse_repository_action(spec: &str) -> Result<(String, &str), UnknownUsesReason> {
     let Some((location, git_ref)) = spec.split_once('@') else {
         return Err(UnknownUsesReason::MissingRef);

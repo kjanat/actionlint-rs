@@ -78,7 +78,13 @@ fn literal_truthiness(expression: &Expression) -> Option<bool> {
     }
 }
 
-// The runner skips operands after a deciding operand at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/And.cs:41 and Or.cs:41.
+/// The runner skips the operands after a deciding operand.
+///
+/// - `&&`: [`And.cs`, line 41][and]
+/// - `||`: [`Or.cs`, line 41][or]
+///
+/// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
+/// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
 pub(crate) fn evaluated_subexpressions(expression: &Expression) -> Vec<&Expression> {
     let mut pending = vec![expression];
     let mut visited = Vec::new();

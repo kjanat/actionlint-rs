@@ -1,0 +1,15 @@
+name: probe wrong input type call in skipped job
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  marker:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo marker-job-ran
+  probe:
+    if: ${{ false }}
+    uses: ./.github/workflows/probe-wrong-input-type-callee.yml
+    with:
+      qty: bananas

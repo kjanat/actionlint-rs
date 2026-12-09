@@ -83,7 +83,11 @@ impl ParameterType {
     }
 }
 
-// The function table follows upstream/actions-runner src/Sdk/Expressions/ExpressionConstants.cs:13.
+/// The function table follows the functions that the runner registers.
+///
+/// - [`ExpressionConstants.cs`, lines 13 to 20][function-table]
+///
+/// [function-table]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionConstants.cs#L13-L20
 const CASE_ARGUMENTS: ArgumentCountRange = ArgumentCountRange::between(3, 255);
 const FORMAT_ARGUMENTS: ArgumentCountRange = ArgumentCountRange::between(1, 255);
 const JOIN_ARGUMENTS: ArgumentCountRange = ArgumentCountRange::between(1, 2);

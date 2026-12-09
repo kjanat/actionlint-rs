@@ -1,0 +1,12 @@
+on:
+  workflow_call:
+    inputs:
+      value:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  called:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

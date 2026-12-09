@@ -1,0 +1,13 @@
+name: probe invalid json argument
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo before
+      - run: echo "${{ fromJSON('{') }}"
+      - if: ${{ always() }}
+        run: echo after

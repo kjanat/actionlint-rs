@@ -8,7 +8,14 @@ impl Parser<'_> {
         self.take();
         let mut documents = Vec::new();
         if matches!(self.peek(), TokenKind::DocumentEnd) {
-            // YamlDotNet Parser.cs:250-260 and 554-561 at v5.3.0 read a leading document end marker as an implicit document without content.
+            // YamlDotNet 5.3.0 reads a leading document end marker as an implicit document without
+            // content.
+            //
+            // - The implicit document: [`Parser.cs`, lines 250 to 260][implicit-document]
+            // - The missing content: [`Parser.cs`, lines 554 to 561][missing-content]
+            //
+            // [implicit-document]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L250-L260
+            // [missing-content]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L554-L561
             let span = self.peek_span();
             self.report(
                 YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
@@ -56,7 +63,11 @@ impl Parser<'_> {
                     }
                     yaml_directive_seen = true;
                     if (*major, *minor) != (1, 1) {
-                        // YamlDotNet Parser.cs:321-324 at v5.3.0 reads only YAML version 1.1.
+                        // YamlDotNet 5.3.0 reads only YAML version 1.1.
+                        //
+                        // - [`Parser.cs`, lines 321 to 324][yaml-version]
+                        //
+                        // [yaml-version]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L321-L324
                         let (major, minor) = (*major, *minor);
                         self.report(
                             YamlSyntaxProblemKind::UnsupportedYamlVersion { major, minor },
@@ -113,7 +124,12 @@ impl Parser<'_> {
                     last.span,
                 );
             } else if !first {
-                // YamlDotNet Parser.cs:264-274 at v5.3.0 requires a document start marker on every document after the first.
+                // YamlDotNet 5.3.0 requires a document start marker on every document after the
+                // first.
+                //
+                // - [`Parser.cs`, lines 264 to 274][document-start]
+                //
+                // [document-start]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L264-L274
                 let span = self.peek_span();
                 self.report(YamlSyntaxProblemKind::MissingDocumentStartMarker, span);
             }

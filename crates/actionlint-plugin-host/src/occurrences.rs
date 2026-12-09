@@ -173,33 +173,36 @@ fn step_view(source: &SourceText, owner: StepSequenceOwner<'_>, step: &Step) -> 
 #[cfg(test)]
 mod tests {
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use indoc::indoc;
 
     use super::*;
 
-    const WORKFLOW: &str = "on: push
-jobs:
-  build:
-    name: Build ${{ github.ref }}
-    runs-on: ubuntu-latest
-    steps:
-      - id: greet
-        name: Greet
-        run: echo hi
-        shell: bash
-      - uses: actions/checkout@v4
-      - name: Nothing to do
-  call:
-    uses: ./.github/workflows/reusable.yml
-";
+    const WORKFLOW: &str = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            name: Build ${{ github.ref }}
+            runs-on: ubuntu-latest
+            steps:
+              - id: greet
+                name: Greet
+                run: echo hi
+                shell: bash
+              - uses: actions/checkout@v4
+              - name: Nothing to do
+          call:
+            uses: ./.github/workflows/reusable.yml
+    "#};
 
-    const MANIFEST: &str = "name: Composite
-description: d
-runs:
-  using: composite
-  steps:
-    - run: echo composite
-      shell: bash
-";
+    const MANIFEST: &str = indoc! {r#"
+        name: Composite
+        description: d
+        runs:
+          using: composite
+          steps:
+            - run: echo composite
+              shell: bash
+    "#};
 
     fn text(text: &str, start: u32, end: u32) -> types::SpannedText {
         types::SpannedText {

@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint-command-line"
-version.workspace    = true
-edition.workspace    = true
-description          = "The actionlint command"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-command-line"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "The actionlint command"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
@@ -16,13 +16,14 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint                           = { workspace = true, features = ["shellcheck"] }
-actionlint-language-server.workspace = true
-fujo.workspace                       = true
-lsp-server.workspace                 = true
-serde.workspace                      = true
+actionlint                 = { workspace = true, features = ["shellcheck"] }
+actionlint-language-server = { workspace = true }
+fujo                       = { workspace = true }
+indoc                      = { workspace = true }
+lsp-server                 = { workspace = true }
+serde                      = { workspace = true }
 
 [dev-dependencies]
-actionlint-host-interfaces.workspace      = true
-actionlint-reference-resolution.workspace = true
-serde_json.workspace                      = true
+actionlint-host-interfaces      = { workspace = true }
+actionlint-reference-resolution = { workspace = true }
+serde_json                      = { workspace = true }

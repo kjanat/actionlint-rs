@@ -1,7 +1,9 @@
+use crate::github_probe_runs;
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_workflow_model::{
     Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Templated,
@@ -12,20 +14,41 @@ pub struct ConcurrencyGroup;
 pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode {
     name: "missing-concurrency-group",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            681,
+        ),
+    ),
 };
 
 pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
     name: "concurrency-group-too-long",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            686,
+        ),
+    ),
 };
 
-// GitHub rejected queue: max together with cancel-in-progress: true in run 48078557610.
+/// GitHub rejects `queue: max` together with `cancel-in-progress: true`.
+///
+/// - `queue: max` with `cancel-in-progress: true`: GitHub rejected the workflow file at load
+///   ([probe file][concurrency-queue-max-with-cancel-in-progress],
+///   [run][concurrency-queue-max-with-cancel-in-progress-run])
+///
+/// [concurrency-queue-max-with-cancel-in-progress]: https://github.com/kjanat/actionlint-rs/blob/d5f3e0df18c13c7219f7bcbe649f7ab223dd0c2e/.github/workflows/probe-concurrency-queue-max-with-cancel-in-progress.yml
+/// [concurrency-queue-max-with-cancel-in-progress-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48078557610
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
     name: "queue-maximum-with-cancel-in-progress",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE],
+        },
+    ),
 };
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
@@ -49,7 +72,12 @@ impl Rule for ConcurrencyGroup {
         _context: &RuleContext<'project, ConcurrencyBlock>,
         report: &mut Reporter,
     ) {
-        // The schema requires group in concurrency-mapping at upstream/actions-runner src/Sdk/WorkflowParser/workflow-v1.0.json:2298, so syntax-check reports a mapping without one.
+        // The runner schema requires `group` in `concurrency-mapping`, so syntax-check reports a
+        // mapping without one.
+        //
+        // - [`workflow-v1.0.json`, line 2298][concurrency-group-required]
+        //
+        // [concurrency-group-required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L2298
         let group = match subject.block {
             Concurrency::Group(group) => group,
             Concurrency::Configured(configuration) => {
@@ -63,7 +91,15 @@ impl Rule for ConcurrencyGroup {
         let Templated::Literal(group) = group else {
             return;
         };
-        // ConvertToConcurrency rejects an empty group and one longer than 400 characters at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:679.
+        // `ConvertToConcurrency` in the runner rejects an empty group and one longer than 400
+        // characters.
+        //
+        // - empty group: [`WorkflowTemplateConverter.cs`, line 679][concurrency-group-empty]
+        // - longer than 400 characters:
+        //   [`WorkflowTemplateConverter.cs`, line 684][concurrency-group-too-long]
+        //
+        // [concurrency-group-empty]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L679
+        // [concurrency-group-too-long]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L684
         let length = group.value.encode_utf16().count();
         if group.value.is_empty() {
             report.report(

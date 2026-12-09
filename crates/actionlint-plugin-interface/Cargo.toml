@@ -1,11 +1,14 @@
 [package]
-name                 = "actionlint-plugin-interface"
-version.workspace    = true
-edition.workspace    = true
-description          = "The plugin WIT package and its shared types"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-plugin-interface"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "The plugin WIT package and its shared types"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 3
+
+[dev-dependencies]
+sha2 = { workspace = true }

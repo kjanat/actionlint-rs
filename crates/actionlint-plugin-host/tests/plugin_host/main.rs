@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -103,15 +104,16 @@ fn only_failure_cause(run: &PluginRun) -> &PluginFailureCause {
     &failure.cause
 }
 
-const UNNAMED_STEP_WORKFLOW: &str = "on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Named
-        run: echo named
-      - run: echo unnamed
-";
+const UNNAMED_STEP_WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Named
+            run: echo named
+          - run: echo unnamed
+"#};
 
 #[test]
 fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
@@ -213,7 +215,10 @@ fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
     builder
         .add_remote_document(
             "owner/repository/.github/workflows/reusable.yml",
-            "# plugin-trap\non: workflow_call\n",
+            indoc! {r#"
+                # plugin-trap
+                on: workflow_call
+            "#},
             DocumentKind::Workflow,
             DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
         )
@@ -238,7 +243,13 @@ fn a_plugin_report_on_a_document_becomes_a_diagnostic_with_its_declared_severity
 
 #[test]
 fn a_trap_is_a_plugin_failure() {
-    let run = run_misbehaving(PluginLimits::default(), "# plugin-trap\non: push\n");
+    let run = run_misbehaving(
+        PluginLimits::default(),
+        indoc! {r#"
+        # plugin-trap
+        on: push
+    "#},
+    );
     assert_eq!(
         only_failure_cause(&run),
         &PluginFailureCause::Call(PluginCallFailure::Trapped {
@@ -253,7 +264,13 @@ fn a_call_past_its_deadline_is_interrupted() {
         call_deadline: Duration::from_millis(200),
         ..PluginLimits::default()
     };
-    let run = run_misbehaving(limits, "# plugin-endless-loop\non: push\n");
+    let run = run_misbehaving(
+        limits,
+        indoc! {r#"
+        # plugin-endless-loop
+        on: push
+    "#},
+    );
     assert_eq!(
         only_failure_cause(&run),
         &PluginFailureCause::Call(PluginCallFailure::DeadlineExceeded {
@@ -268,7 +285,13 @@ fn a_call_past_its_memory_limit_fails_with_the_limit() {
         memory_bytes: 32 << 20,
         ..PluginLimits::default()
     };
-    let run = run_misbehaving(limits, "# plugin-memory-exhaustion\non: push\n");
+    let run = run_misbehaving(
+        limits,
+        indoc! {r#"
+        # plugin-memory-exhaustion
+        on: push
+    "#},
+    );
     assert_eq!(
         only_failure_cause(&run),
         &PluginFailureCause::Call(PluginCallFailure::MemoryLimitExceeded {
@@ -279,7 +302,13 @@ fn a_call_past_its_memory_limit_fails_with_the_limit() {
 
 #[test]
 fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
-    let run = run_misbehaving(PluginLimits::default(), "# plugin-error\non: push\n");
+    let run = run_misbehaving(
+        PluginLimits::default(),
+        indoc! {r#"
+        # plugin-error
+        on: push
+    "#},
+    );
     assert_eq!(
         only_failure_cause(&run),
         &PluginFailureCause::Call(PluginCallFailure::ReturnedError {
@@ -292,7 +321,10 @@ fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
 fn reports_that_break_the_contract_are_plugin_failures() {
     let run = run_misbehaving(
         PluginLimits::default(),
-        "# plugin-undeclared-code\non: push\n",
+        indoc! {r#"
+            # plugin-undeclared-code
+            on: push
+        "#},
     );
     assert_eq!(
         only_failure_cause(&run),
@@ -300,7 +332,10 @@ fn reports_that_break_the_contract_are_plugin_failures() {
             code: "undeclared-code".to_owned()
         })
     );
-    let text = "# plugin-span-outside-document\non: push\n";
+    let text = indoc! {r#"
+        # plugin-span-outside-document
+        on: push
+    "#};
     let length = u32::try_from(text.len()).unwrap();
     let run = run_misbehaving(PluginLimits::default(), text);
     assert_eq!(
@@ -343,4 +378,58 @@ fn components_that_are_not_plugins_fail_to_load_with_typed_errors() {
             ..
         })
     ));
+}
+
+fn with_plugin_interface_version_renamed(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let mut renamed = bytes.to_vec();
+    for interface in ["rules", "types"] {
+        let old_name = format!("actionlint:plugin/{interface}@{from}");
+        let new_name = format!("actionlint:plugin/{interface}@{to}");
+        let mut start = 0;
+        while let Some(offset) = renamed[start..]
+            .windows(old_name.len())
+            .position(|window| window == old_name.as_bytes())
+        {
+            let position = start + offset;
+            renamed[position..position + old_name.len()].copy_from_slice(new_name.as_bytes());
+            start = position + old_name.len();
+        }
+    }
+    assert_ne!(renamed, bytes);
+    renamed
+}
+
+#[test]
+fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_the_versions_and_the_remedy()
+ {
+    let host = host_with(PluginLimits::default());
+    let bytes = with_plugin_interface_version_renamed(
+        &component_bytes(STEP_NAME_REQUIRED_COMPONENT),
+        "0.0.0",
+        "0.9.0",
+    );
+    let error = host
+        .load(PluginComponent {
+            display_name: "plugins/step-name-required-0.9.0.wasm",
+            bytes: &bytes,
+        })
+        .err()
+        .unwrap();
+    assert_eq!(
+        error,
+        PluginLoadError::UnsupportedInterfaceVersion {
+            component: "plugins/step-name-required-0.9.0.wasm".to_owned(),
+            built_for_versions: vec!["0.9.0".to_owned()],
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "plugin component plugins/step-name-required-0.9.0.wasm was built for the plugin \
+             interface actionlint:plugin@0.9.0. This actionlint supports actionlint:plugin@0.0.0. \
+             Rebuild the plugin with actionlint-plugin-sdk {}.",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
 }

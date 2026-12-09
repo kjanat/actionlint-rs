@@ -1,12 +1,16 @@
 use actionlint_template_tree::{
     ExpressionMappingKey, KeyComparison, MappingKey, TemplateProblemKind,
 };
+use indoc::indoc;
 
 use crate::common::{Fixture, value};
 
 #[test]
 fn expression_keys_are_kept_as_expressions() {
-    let fixture = Fixture::new("${{ matrix.key }}: a\nprefix-${{ x }}: b\n");
+    let fixture = Fixture::new(indoc! {r#"
+        ${{ matrix.key }}: a
+        prefix-${{ x }}: b
+    "#});
     let tree = fixture.tree();
     let mapping = tree.root.as_mapping().unwrap();
     let MappingKey::Expression(ExpressionMappingKey::SingleExpression(single)) =
@@ -44,7 +48,12 @@ fn a_string_literal_expression_key_is_found_by_its_string() {
 
 #[test]
 fn duplicate_keys_are_kept_and_looked_up_with_the_chosen_comparison() {
-    let fixture = Fixture::new("Name: 1\nname: 2\nname: 3\nother: 4\n");
+    let fixture = Fixture::new(indoc! {r#"
+        Name: 1
+        name: 2
+        name: 3
+        other: 4
+    "#});
     let tree = fixture.tree();
     let mapping = tree.root.as_mapping().unwrap();
     let texts: Vec<_> = mapping
@@ -75,7 +84,12 @@ fn duplicate_keys_are_kept_and_looked_up_with_the_chosen_comparison() {
 
 #[test]
 fn a_non_scalar_key_is_kept_and_reported() {
-    let fixture = Fixture::new("? [a, b]\n: sequence\n? {c: d}\n: mapping\n");
+    let fixture = Fixture::new(indoc! {r#"
+        ? [a, b]
+        : sequence
+        ? {c: d}
+        : mapping
+    "#});
     let tree = fixture.tree();
     let mapping = tree.root.as_mapping().unwrap();
     for entry in &mapping.entries {
@@ -101,7 +115,10 @@ fn a_non_scalar_key_is_kept_and_reported() {
 
 #[test]
 fn node_accessors_return_nothing_for_other_kinds() {
-    let fixture = Fixture::new("list: [a]\nmap: {b: c}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        list: [a]
+        map: {b: c}
+    "#});
     let tree = fixture.tree();
     let list = value(&tree.root, "list");
     let map = value(&tree.root, "map");

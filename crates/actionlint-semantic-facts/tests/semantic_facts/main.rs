@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 mod context_typing;
 mod expression_occurrences;
 mod matrix_domains;
@@ -39,9 +40,35 @@ fn literal_text(value: &Templated<String>) -> &str {
 
 #[test]
 fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
-    let project = workflow_project(
-        "on: push\ndefaults:\n  run:\n    shell: sh\n    working-directory: top\njobs:\n  first:\n    runs-on: windows-latest\n    defaults:\n      run:\n        shell: pwsh\n        working-directory: middle\n    steps:\n      - run: a\n        shell: bash\n        working-directory: step\n      - run: b\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - run: c\n  third:\n    runs-on: ubuntu-latest\n    defaults:\n      run: ${{ fromJSON('{}') }}\n    steps:\n      - run: d\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: sh
+                working-directory: top
+            jobs:
+              first:
+                runs-on: windows-latest
+                defaults:
+                  run:
+                    shell: pwsh
+                    working-directory: middle
+                steps:
+                  - run: a
+                    shell: bash
+                    working-directory: step
+                  - run: b
+              second:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: c
+              third:
+                runs-on: ubuntu-latest
+                defaults:
+                  run: ${{ fromJSON('{}') }}
+                steps:
+                  - run: d
+        "#});
     let facts = SemanticFacts::new(&project);
     let sites = sites(&facts);
     let shells: Vec<(Option<&str>, Option<SettingOrigin>)> = sites
@@ -87,9 +114,49 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
 
 #[test]
 fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_need_one() {
-    let project = workflow_project(
-        "on: push\njobs:\n  image:\n    runs-on: ubuntu-latest\n    container: node:22\n    steps:\n      - run: a\n  configured:\n    runs-on: ubuntu-latest\n    container:\n      image: node:22\n    steps:\n      - run: b\n  empty:\n    runs-on: ubuntu-latest\n    container: ''\n    steps:\n      - run: c\n  computed:\n    runs-on: ubuntu-latest\n    container: ${{ inputs.image }}\n    steps:\n      - run: d\n  computed-image:\n    runs-on: ubuntu-latest\n    container:\n      image: ${{ inputs.image }}\n    steps:\n      - run: e\n  without-image:\n    runs-on: ubuntu-latest\n    container:\n      options: --cpus 1\n    steps:\n      - run: f\n  empty-image:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: g\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              image:
+                runs-on: ubuntu-latest
+                container: node:22
+                steps:
+                  - run: a
+              configured:
+                runs-on: ubuntu-latest
+                container:
+                  image: node:22
+                steps:
+                  - run: b
+              empty:
+                runs-on: ubuntu-latest
+                container: ''
+                steps:
+                  - run: c
+              computed:
+                runs-on: ubuntu-latest
+                container: ${{ inputs.image }}
+                steps:
+                  - run: d
+              computed-image:
+                runs-on: ubuntu-latest
+                container:
+                  image: ${{ inputs.image }}
+                steps:
+                  - run: e
+              without-image:
+                runs-on: ubuntu-latest
+                container:
+                  options: --cpus 1
+                steps:
+                  - run: f
+              empty-image:
+                runs-on: ubuntu-latest
+                container:
+                  image: ''
+                steps:
+                  - run: g
+        "#});
     let facts = SemanticFacts::new(&project);
     let host = EffectiveShell::RunnerDefault {
         platform: RunnerPlatform::MacOsOrLinux,
@@ -115,7 +182,14 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
         builder
             .add_document(
                 "action.yml",
-                "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n",
+                indoc! {r#"
+                    name: n
+                    description: d
+                    runs:
+                      using: composite
+                      steps:
+                        - run: echo
+                "#},
                 DocumentKind::ActionManifest,
                 DocumentRole::ActionManifestByFileName,
             )
@@ -132,9 +206,15 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
 
 #[test]
 fn runner_defaults_and_workspace_directories_apply_without_settings() {
-    let project = workflow_project(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: a\n      - uses: actions/checkout@v6\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: a
+                  - uses: actions/checkout@v6
+        "#});
     let facts = SemanticFacts::new(&project);
     let sites = sites(&facts);
     for site in &sites {
@@ -170,9 +250,21 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
 
 #[test]
 fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() {
-    let project = workflow_project(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - parallel:\n          - run: a\n          - parallel:\n              - run: b\n      - run: c\n        uses: actions/checkout@v6\n      - run: d\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - parallel:
+                      - run: a
+                      - parallel:
+                          - run: b
+                  - run: c
+                    uses: actions/checkout@v6
+                  - run: d
+        "#});
     let facts = SemanticFacts::new(&project);
     let sites = sites(&facts);
     let positions: Vec<bool> = sites
@@ -200,7 +292,17 @@ fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() 
     ));
 }
 
-const COMPOSITE_MANIFEST: &str = "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      env:\n        STEP: w\n";
+const COMPOSITE_MANIFEST: &str = indoc! {r#"
+    name: n
+    description: d
+    runs:
+      using: composite
+      steps:
+        - run: echo
+          shell: bash
+          env:
+            STEP: w
+"#};
 
 fn resolve_local_action(builder: &mut ProjectBuilder, uses: &str, manifest: DocumentId) {
     let action = builder
@@ -282,9 +384,22 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
 
 #[test]
 fn composite_steps_inherit_runner_and_environment_from_their_caller() {
-    let project = composite_project(Some(
-        "on: push\nenv:\n  TOP: x\njobs:\n  test:\n    runs-on: macos-15\n    env:\n      JOB: y\n    steps:\n      - uses: actions/checkout@v6\n      - run: echo\n      - uses: ./local\n        env:\n          CALLER: z\n",
-    ));
+    let project = composite_project(Some(indoc! {r#"
+            on: push
+            env:
+              TOP: x
+            jobs:
+              test:
+                runs-on: macos-15
+                env:
+                  JOB: y
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: echo
+                  - uses: ./local
+                    env:
+                      CALLER: z
+        "#}));
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
     let invocation = only_invocation(&facts, &composite);
@@ -332,9 +447,15 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
 
 #[test]
 fn composite_steps_start_in_the_workspace_their_caller_leaves() {
-    let project = composite_project(Some(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./local\n",
-    ));
+    let project = composite_project(Some(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./local
+        "#}));
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
     let invocation = only_invocation(&facts, &composite);
@@ -351,11 +472,18 @@ fn composite_steps_start_in_the_workspace_their_caller_leaves() {
 #[test]
 fn a_skipped_or_background_caller_leaves_the_workspace_undetermined() {
     for caller in [
-        "      - uses: ./local\n        if: false\n",
-        "      - uses: ./local\n        background: true\n",
+        concat!("      - uses: ./local\n", "        if: false\n",),
+        concat!("      - uses: ./local\n", "        background: true\n",),
     ] {
-        let project = composite_project(Some(&format!(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n{caller}"
+        let project = composite_project(Some(&formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                {caller}"#
         )));
         let facts = SemanticFacts::new(&project);
         let composite = sites(&facts).pop().unwrap();
@@ -369,9 +497,22 @@ fn a_skipped_or_background_caller_leaves_the_workspace_undetermined() {
 
 #[test]
 fn callers_with_different_runners_give_one_invocation_each_and_equal_callers_merge() {
-    let project = composite_project(Some(
-        "on: push\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: ./local\n  other-linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
-    ));
+    let project = composite_project(Some(indoc! {r#"
+            on: push
+            jobs:
+              linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+              windows:
+                runs-on: windows-latest
+                steps:
+                  - uses: ./local
+              other-linux:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+        "#}));
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
     let invocations = facts.step_sequence_invocations(composite.document, composite.owner);
@@ -425,7 +566,14 @@ fn composite_actions_that_call_each_other_take_facts_only_from_outside_the_cycle
     builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  test:\n    runs-on: windows-latest\n    steps:\n      - uses: ./first\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: ./first
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -433,7 +581,14 @@ fn composite_actions_that_call_each_other_take_facts_only_from_outside_the_cycle
     let first = builder
         .add_document(
             "first/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./second\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./second
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -441,7 +596,15 @@ fn composite_actions_that_call_each_other_take_facts_only_from_outside_the_cycle
     let second = builder
         .add_document(
             "second/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./first\n    - uses: ./second\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./first
+                    - uses: ./second
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -471,7 +634,16 @@ fn a_composite_action_that_only_calls_itself_has_an_unknown_caller() {
     let manifest = builder
         .add_document(
             "self/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./self\n    - run: echo\n      shell: bash\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./self
+                    - run: echo
+                      shell: bash
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -492,9 +664,22 @@ fn a_composite_action_that_only_calls_itself_has_an_unknown_caller() {
 
 #[test]
 fn runner_knowledge_of_jobs_without_runner_labels() {
-    let project = workflow_project(
-        "on: push\njobs:\n  call:\n    uses: ./.github/workflows/reusable.yml\n  expression:\n    runs-on: ${{ inputs.runner }}\n  group-expression:\n    runs-on:\n      group: g\n      labels: ${{ inputs.labels }}\n  hosted-in-group:\n    runs-on:\n      group: g\n      labels: [ubuntu-latest]\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./.github/workflows/reusable.yml
+              expression:
+                runs-on: ${{ inputs.runner }}
+              group-expression:
+                runs-on:
+                  group: g
+                  labels: ${{ inputs.labels }}
+              hosted-in-group:
+                runs-on:
+                  group: g
+                  labels: [ubuntu-latest]
+        "#});
     let workflow = project.documents()[0].workflow().unwrap();
     let knowledge: Vec<RunnerKnowledge> = workflow
         .jobs
@@ -524,9 +709,24 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
 
 #[test]
 fn static_conditions_recognise_boolean_constants() {
-    let project = workflow_project(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: a\n      - run: b\n        if: true\n      - run: c\n        if: ${{ (false) }}\n      - run: d\n        if: github.ref\n      - run: e\n        if: ${{ github.ref }} and more\n      - run: f\n        if: ''\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: a
+                  - run: b
+                    if: true
+                  - run: c
+                    if: ${{ (false) }}
+                  - run: d
+                    if: github.ref
+                  - run: e
+                    if: ${{ github.ref }} and more
+                  - run: f
+                    if: ''
+        "#});
     let facts = SemanticFacts::new(&project);
     let conditions: Vec<StaticCondition> = sites(&facts)
         .iter()

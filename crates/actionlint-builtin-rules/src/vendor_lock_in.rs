@@ -1,3 +1,4 @@
+use crate::pinned_sources;
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
@@ -13,7 +14,9 @@ pub struct VendorLockIn;
 pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode {
     name: "repository-url-in-uses",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1698),
+    ),
 };
 
 impl Rule for VendorLockIn {
@@ -25,7 +28,12 @@ impl Rule for VendorLockIn {
         codes: &[&REPOSITORY_URL_IN_USES],
     };
 
-    // The runner reads `{owner}/{repo}[/path]@ref` without a host at upstream/actions-runner src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs:629, so a URL names a repository that does not exist.
+    /// The runner reads `{owner}/{repo}[/path]@ref` without a host, so a URL names a repository
+    /// that does not exist.
+    ///
+    /// - [`PipelineTemplateConverter.cs`, lines 629 to 644][uses-segments]
+    ///
+    /// [uses-segments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs#L629-L644
     fn check<'project>(
         &self,
         subject: &UsesReferenceView<'project>,

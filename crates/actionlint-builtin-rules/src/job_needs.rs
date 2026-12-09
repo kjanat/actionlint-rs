@@ -1,3 +1,4 @@
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     GithubRunEffect, JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -9,19 +10,34 @@ pub struct JobNeedsCheck;
 pub const NEEDS_UNKNOWN_JOB: RuleCode = RuleCode {
     name: "needs-unknown-job",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            1326,
+        ),
+    ),
 };
 
 pub const NEEDS_DEPENDENCY_CYCLE: RuleCode = RuleCode {
     name: "needs-dependency-cycle",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            1322,
+        ),
+    ),
 };
 
 pub const NEEDS_JOB_THAT_NEVER_STARTS: RuleCode = RuleCode {
     name: "needs-job-that-never-starts",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            1322,
+        ),
+    ),
 };
 
 impl Rule for JobNeedsCheck {

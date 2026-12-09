@@ -1,5 +1,6 @@
 use actionlint_template_tree::{TemplateProblemKind, TemplateScalar};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use indoc::indoc;
 
 use crate::common::{Fixture, scalar, value};
 
@@ -30,7 +31,9 @@ fn a_string_tag_reads_any_style_as_a_string_with_expressions() {
         (Some(CoreSchemaScalarKind::String), vec![])
     );
     assert_eq!(
-        read("!!str |\n  a"),
+        read(indoc! {r#"
+            !!str |
+              a"#}),
         (Some(CoreSchemaScalarKind::String), vec![])
     );
     assert_eq!(read("!!str ${{ x }}"), (None, vec![]));

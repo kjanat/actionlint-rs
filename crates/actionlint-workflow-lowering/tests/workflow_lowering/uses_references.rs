@@ -3,6 +3,7 @@ use actionlint_workflow_model::{
     ActionHost, HostScheme, JobKind, RepositoryReference, RepositoryReferenceDefect, StepExecution,
     UnknownUsesReason, UnresolvableRepositoryReference, UsesReference,
 };
+use indoc::indoc;
 
 use crate::common::{
     Fixture, first_job, problem_texts, reusable_call, steps, workflow_without_problems,
@@ -363,15 +364,14 @@ fn step_references_the_runner_accepts_lower_without_an_unknown_reason() {
         lower_job_uses(r".\.github\workflows\called.yml"),
         unknown(UnknownUsesReason::MissingRef)
     );
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: org with space/repo with space@v2
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: org with space/repo with space@v2
+        "#});
     let lowered = fixture.workflow();
     assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
 }
@@ -476,20 +476,19 @@ fn explicit_host_urls_reject_what_a_reference_cannot_identify() {
 
 #[test]
 fn lowering_reports_invalid_and_expression_uses_values() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout
-      - uses: ${{ matrix.action }}
-      - uses: [list]
-      - uses: ./local
-  call:
-    uses: ./.github/workflows/called.yml@main
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout
+                  - uses: ${{ matrix.action }}
+                  - uses: [list]
+                  - uses: ./local
+              call:
+                uses: ./.github/workflows/called.yml@main
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -552,9 +551,17 @@ jobs:
 
 #[test]
 fn each_uses_occurrence_gets_its_own_index_and_an_alias_keeps_its_own_span() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &shared ./action\n      - uses: *shared\n  call:\n    uses: ./.github/workflows/called.yml\n",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &shared ./action
+                  - uses: *shared
+              call:
+                uses: ./.github/workflows/called.yml
+        "#});
     let step_uses: Vec<_> = steps(&workflow)
         .into_iter()
         .filter_map(|step| match &step.execution {

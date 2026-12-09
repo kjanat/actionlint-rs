@@ -1,0 +1,8 @@
+name: probe reusable workflow not a yaml file
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-reusable-workflow-not-a-yaml-file-callee.txt

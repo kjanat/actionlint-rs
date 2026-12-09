@@ -239,13 +239,13 @@ fn every_wording_case() -> Vec<WordingCase> {
         WordingCase {
             kind: YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 },
             code: "nesting-depth-limit-exceeded",
-            message: "nesting is deeper than the limit of 2",
+            message: "the linter stopped reading at a nesting depth of 2, the limit of this linter",
             severity: Severity::Error,
         },
         WordingCase {
             kind: YamlSyntaxProblemKind::NodeCountLimitExceeded { limit: 3 },
             code: "node-count-limit-exceeded",
-            message: "document has more nodes than the limit of 3",
+            message: "the linter stopped reading after 3 nodes, the limit of this linter",
             severity: Severity::Error,
         },
         WordingCase {

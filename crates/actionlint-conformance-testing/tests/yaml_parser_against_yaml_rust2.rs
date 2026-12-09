@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -733,7 +734,7 @@ fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
 
     for finding in &findings {
         println!(
-            "FINDING [{}] {}\n    {}",
+            concat!("FINDING [{}] {}\n", "    {}",),
             finding.category.label(),
             finding.file.display(),
             finding.detail
@@ -786,34 +787,124 @@ fn comparison_reports_the_first_differing_path() {
 #[test]
 fn inline_documents_with_duplicates_aliases_and_block_scalars_agree() {
     let documents = [
-        "a: 1\na: 2\n",
-        "base: &b {x: 1}\nuse: *b\nlist: [*b, *b]\n",
-        "&a x: &b y\nz: *a\n*b : w\n",
-        "---\na: 1\n...\n---\nb: 2\n",
-        "run: |\n  echo 1\n\n  echo 2\n\nnext: >-\n  folded\n  text\n\n  para\n",
-        "keep: |+\n  text\n\nstrip: |-\n  text\n",
-        "q: \"a\\tb\\u00e9\\x41\\\n  c\"\ns: 'it''s'\n",
-        "? [a, b]\n: c\n? |\n  block key\n: d\n",
-        "empty:\nnull: ~\n- x\n",
-        "- - a\n  - b\n- c: d\n  e: f\n",
+        indoc! {r#"
+            a: 1
+            a: 2
+        "#},
+        indoc! {r#"
+            base: &b {x: 1}
+            use: *b
+            list: [*b, *b]
+        "#},
+        indoc! {r#"
+            &a x: &b y
+            z: *a
+            *b : w
+        "#},
+        indoc! {r#"
+            ---
+            a: 1
+            ...
+            ---
+            b: 2
+        "#},
+        indoc! {r#"
+            run: |
+              echo 1
+
+              echo 2
+
+            next: >-
+              folded
+              text
+
+              para
+        "#},
+        indoc! {r#"
+            keep: |+
+              text
+
+            strip: |-
+              text
+        "#},
+        indoc! {r#"
+            q: "a\tb\u00e9\x41\
+              c"
+            s: 'it''s'
+        "#},
+        indoc! {r#"
+            ? [a, b]
+            : c
+            ? |
+              block key
+            : d
+        "#},
+        indoc! {r#"
+            empty:
+            null: ~
+            - x
+        "#},
+        indoc! {r#"
+            - - a
+              - b
+            - c: d
+              e: f
+        "#},
         "{a: 1, b: [1, 2], ? c, d: }\n",
-        "plain: multi\n  line\n  scalar\n",
-        "a: 'multi\n\n  line'\n",
+        indoc! {r#"
+            plain: multi
+              line
+              scalar
+        "#},
+        indoc! {r#"
+            a: 'multi
+
+              line'
+        "#},
         "!!str 123: !custom value\n",
-        "%YAML 1.1\n---\na: b\n",
-        "a: b\r\nc: d\r\n",
-        "a: b # comment\n# only\nc: d\n",
-        "a:\n- 1\n- 2\n",
+        indoc! {r#"
+            %YAML 1.1
+            ---
+            a: b
+        "#},
+        concat!("a: b\r\n", "c: d\r\n",),
+        indoc! {r#"
+            a: b # comment
+            # only
+            c: d
+        "#},
+        indoc! {r#"
+            a:
+            - 1
+            - 2
+        "#},
         "a: [1, 2\n",
         "a: *missing\n",
         "a: \"unterminated\n",
-        "a: b\n c: d\n",
-        "key: value\n  bad: indent\n",
+        indoc! {r#"
+            a: b
+             c: d
+        "#},
+        indoc! {r#"
+            key: value
+              bad: indent
+        "#},
         "",
         "# only a comment\n",
-        "---\n---\n",
-        "- !!seq [a]\n- !!map {b: c}\n",
-        "a: &anchor\n  b: c\nd:\n  <<: *anchor\n",
+        indoc! {r#"
+            ---
+            ---
+        "#},
+        indoc! {r#"
+            - !!seq [a]
+            - !!map {b: c}
+        "#},
+        indoc! {r#"
+            a: &anchor
+              b: c
+            d:
+              <<: *anchor
+        "#},
     ];
     let mut failures = Vec::new();
     for (index, text) in documents.iter().enumerate() {

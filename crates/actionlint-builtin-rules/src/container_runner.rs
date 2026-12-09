@@ -1,7 +1,8 @@
+use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata,
+    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::RunnerOperatingSystem;
 
@@ -10,7 +11,15 @@ pub struct ContainerRunner;
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
     name: "container-on-runner-without-linux",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::JOB_CONTAINER_ON_WINDOWS_PROBE,
+                github_probe_runs::SERVICE_CONTAINER_ON_WINDOWS_PROBE,
+                github_probe_runs::JOB_CONTAINER_ON_MACOS_PROBE,
+            ],
+        },
+    ),
 };
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
@@ -47,7 +56,8 @@ impl Rule for ContainerRunner {
             ContainerRole::JobContainer => subject.container.span(),
             ContainerRole::ServiceContainer { name } => name.span,
         };
-        // Container jobs need a Linux runner with Docker: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcontainer
+        // Container jobs need a Linux runner with Docker:
+        // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcontainer
         match context.inherited() {
             RunnerOperatingSystem::MacOs => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
@@ -62,7 +72,7 @@ impl Rule for ContainerRunner {
             RunnerOperatingSystem::LinuxWithoutDockerDaemon => report.report(
                 &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
                 span,
-                format!("{container} needs a Docker daemon, and ubuntu-slim has none unless the job configures a remote one"),
+                format!("{container} needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"),
             ),
             RunnerOperatingSystem::Linux | RunnerOperatingSystem::Undetermined => {}
         }

@@ -1,19 +1,22 @@
 [package]
-name                 = "actionlint-rule-api"
-version.workspace    = true
-edition.workspace    = true
-description          = "Rule, subject, rule context and reporter"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-rule-api"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Rule, subject, rule context and reporter"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 2
 
 [dependencies]
-actionlint-analysis-cancellation.workspace = true
-actionlint-diagnostic.workspace            = true
-actionlint-project-model.workspace         = true
-actionlint-semantic-facts.workspace        = true
-actionlint-source-text.workspace           = true
-actionlint-workflow-model.workspace        = true
+actionlint-analysis-cancellation = { workspace = true }
+actionlint-diagnostic            = { workspace = true }
+actionlint-project-model         = { workspace = true }
+actionlint-semantic-facts        = { workspace = true }
+actionlint-source-text           = { workspace = true }
+actionlint-workflow-model        = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }

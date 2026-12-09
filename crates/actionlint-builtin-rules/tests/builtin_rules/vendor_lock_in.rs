@@ -1,9 +1,17 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn step_uses(uses: &str) -> Vec<(String, String)> {
     workflow_findings(
-        &format!(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: {uses}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: {uses}
+            "#
         ),
         "vendor-lock-in",
     )
@@ -41,11 +49,27 @@ fn vendor_lock_in_reports_job_steps_composite_steps_and_workflow_calls() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/actions/checkout@v6\n  call:\n    uses: https://github.com/example/repo/.github/workflows/build.yml@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: https://github.com/actions/checkout@v6
+              call:
+                uses: https://github.com/example/repo/.github/workflows/build.yml@v1
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: https://gitlab.com/owner/repo@v1\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: https://gitlab.com/owner/repo@v1
+        "#},
     );
     let findings = findings(&fixture.build(), "vendor-lock-in");
     assert_eq!(

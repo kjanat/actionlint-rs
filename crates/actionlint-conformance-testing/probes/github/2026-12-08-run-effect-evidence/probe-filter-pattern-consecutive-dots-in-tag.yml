@@ -1,0 +1,11 @@
+name: probe filter pattern consecutive dots in tag
+on:
+  push:
+    branches: ['probe/**']
+    tags: ['v1..2']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

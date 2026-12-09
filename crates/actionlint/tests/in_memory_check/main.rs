@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
@@ -9,38 +10,41 @@ use actionlint_host_interfaces::{
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
 
-const WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depht: 1
-      - uses: ./actions/setup
-        with:
-          version: 1
-";
+const WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+            with:
+              fetch-depht: 1
+          - uses: ./actions/setup
+            with:
+              version: 1
+"#};
 
-const ACTION: &str = "name: Setup
-description: Set up
-runs:
-  using: composite
-  steps:
-    - run: echo setup
-      shell: bash
-";
+const ACTION: &str = indoc! {r#"
+    name: Setup
+    description: Set up
+    runs:
+      using: composite
+      steps:
+        - run: echo setup
+          shell: bash
+"#};
 
-const CHECKOUT: &str = "name: Checkout
-description: Check out a repository
-inputs:
-  fetch-depth:
-    description: Number of commits
-runs:
-  using: node24
-  main: dist/index.js
-";
+const CHECKOUT: &str = indoc! {r#"
+    name: Checkout
+    description: Check out a repository
+    inputs:
+      fetch-depth:
+        description: Number of commits
+    runs:
+      using: node24
+      main: dist/index.js
+"#};
 
 fn file(path: &str, text: &str) -> InMemoryFile {
     InMemoryFile {
@@ -116,7 +120,14 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
     ];
     let configuration = file(
         "config/actionlint.yaml",
-        "lint:\n  rules:\n    disable: [unknown-input]\nplugins:\n  - name: example\n    component: plugins/example.wasm\n",
+        indoc! {r#"
+            lint:
+              rules:
+                disable: [unknown-input]
+            plugins:
+              - name: example
+                component: plugins/example.wasm
+        "#},
     );
     assert_eq!(findings(&files, Some(&configuration)), Vec::<String>::new());
     let checked =
@@ -200,7 +211,18 @@ fn paths_must_be_relative_repository_paths_given_once() {
 fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
     let files = [file(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/elsewhere\n  call:\n    uses: ./.github/workflows/elsewhere.yml\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - uses: ./actions/elsewhere
+              call:
+                uses: ./.github/workflows/elsewhere.yml
+        "#},
     )];
     assert_eq!(findings(&files, None), Vec::<String>::new());
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();

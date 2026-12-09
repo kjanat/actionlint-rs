@@ -1,3 +1,4 @@
+use indoc::formatdoc;
 use std::error::Error;
 use std::fmt;
 
@@ -90,16 +91,23 @@ fn inline_entry(format: ConfigurationFormat, entry: &PluginEntry) -> String {
 }
 
 fn toml_table(entry: &PluginEntry) -> String {
-    format!(
-        "[[plugins]]\nname      = {}\ncomponent = {}\n",
+    formatdoc!(
+        r#"
+            [[plugins]]
+            name      = {}
+            component = {}
+        "#,
         quoted(&entry.name),
         quoted(&entry.component)
     )
 }
 
 fn yaml_block_item(indentation: &str, entry: &PluginEntry) -> String {
-    format!(
-        "{indentation}- name: {}\n{indentation}  component: {}\n",
+    formatdoc!(
+        r#"
+            {indentation}- name: {}
+            {indentation}  component: {}
+        "#,
         quoted(&entry.name),
         quoted(&entry.component)
     )
@@ -232,15 +240,23 @@ fn add_to_missing_plugins(
             let separator = if body.is_empty() { "" } else { "\n" };
             Ok(format!("{body}{separator}{}", toml_table(entry)))
         }
-        ConfigurationFormat::Yaml => Ok(format!(
-            "{}plugins:\n{}",
+        ConfigurationFormat::Yaml => Ok(formatdoc!(
+            r#"
+                {}plugins:
+                {}"#,
             with_final_line_break(text),
             yaml_block_item("  ", entry)
         )),
         ConfigurationFormat::Json | ConfigurationFormat::JsonWithComments => {
             let Some(parsed) = parsed else {
-                return Ok(format!(
-                    "{{\n  \"plugins\": [\n    {}\n  ]\n}}\n",
+                return Ok(formatdoc!(
+                    r#"
+                        {{
+                          "plugins": [
+                            {}
+                          ]
+                        }}
+                    "#,
                     inline_entry(format, entry)
                 ));
             };
@@ -253,23 +269,31 @@ fn add_to_missing_plugins(
                         .to_owned()
                 },
             );
-            let property = format!(
-                "\"plugins\": [\n{indentation}  {}\n{indentation}]",
+            let property = formatdoc!(
+                r#"
+                    "plugins": [
+                    {indentation}  {}
+                    {indentation}]"#,
                 inline_entry(format, entry)
             );
             match parsed.entries().last() {
                 Some(last) => {
                     let end = last.value.span.end().to_usize();
-                    Ok(format!(
-                        "{},\n{indentation}{property}{}",
+                    Ok(formatdoc!(
+                        r#"
+                            {},
+                            {indentation}{property}{}"#,
                         text.get(..end).unwrap_or_default(),
                         text.get(end..).unwrap_or_default()
                     ))
                 }
                 None => {
                     let close = parsed.root.span.end().to_usize().saturating_sub(1);
-                    Ok(format!(
-                        "{}\n{indentation}{property}\n{}",
+                    Ok(formatdoc!(
+                        r#"
+                            {}
+                            {indentation}{property}
+                            {}"#,
                         text.get(..parsed.root.span.start().to_usize() + 1)
                             .unwrap_or_default(),
                         text.get(close..).unwrap_or_default()
@@ -324,7 +348,11 @@ pub fn add_plugin(
             };
             let end = next_toml_table_start(text, *last);
             let before = with_final_line_break(text.get(..end).unwrap_or_default());
-            let blank = if before.ends_with("\n\n") { "" } else { "\n" };
+            let blank = if before.ends_with(concat!("\n", "\n",)) {
+                ""
+            } else {
+                "\n"
+            };
             let after = text.get(end..).unwrap_or_default();
             let after_separator = if after.is_empty() { "" } else { "\n" };
             Ok(format!(

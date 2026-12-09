@@ -1,3 +1,4 @@
+use indoc::indoc;
 mod remote_repository_files;
 
 use std::io;
@@ -278,7 +279,13 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
     assert!(initialized.success());
     std::fs::write(
         repository.join(".gitignore"),
-        "/action.mjs\ndist/\n!dist/kept.js\n*.gen.js\n!kept.gen.js\n",
+        indoc! {r#"
+            /action.mjs
+            dist/
+            !dist/kept.js
+            *.gen.js
+            !kept.gen.js
+        "#},
     )
     .unwrap();
     std::fs::write(repository.join(".git/info/exclude"), "local.js\n").unwrap();

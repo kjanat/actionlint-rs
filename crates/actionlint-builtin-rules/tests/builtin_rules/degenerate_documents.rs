@@ -1,17 +1,52 @@
 use crate::common::{ProjectFixture, findings};
+use indoc::indoc;
 
 #[test]
 fn degenerate_documents_produce_no_rule_defects() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on:\n  schedule:\n    - cron:\n  push:\ndefaults:\n  run:\njobs:\n  call:\n    uses:\n  steps:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        shell:\n    steps:\n      - uses:\n        with:\n          a: b\n      - run:\n        shell:\n      - with:\n          a: b\n      - uses: ${{ inputs.action }}\n        with: {}\n",
+        indoc! {r#"
+            on:
+              schedule:
+                - cron:
+              push:
+            defaults:
+              run:
+            jobs:
+              call:
+                uses:
+              steps:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell:
+                steps:
+                  - uses:
+                    with:
+                      a: b
+                  - run:
+                    shell:
+                  - with:
+                      a: b
+                  - uses: ${{ inputs.action }}
+                    with: {}
+        "#},
     );
     fixture.manifest("broken.yml", "runs: [\n");
     fixture.manifest("empty.yml", "");
     fixture.manifest(
         "composite.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses:\n    - run:\n    - shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses:
+                - run:
+                - shell: bash
+        "#},
     );
     let project = fixture.build();
     for rule in [

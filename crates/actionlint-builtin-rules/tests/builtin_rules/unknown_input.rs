@@ -2,23 +2,53 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
     UsesResolution,
 };
+use indoc::indoc;
 
 use crate::common::{ProjectFixture, findings, texts};
 
 const RULE: &str = "unknown-input";
 
-const LOCAL_ACTION: &str = "name: Local\ndescription: d\ninputs:\n  name:\n    description: who\n  message:\n    required: true\nruns:\n  using: node24\n  main: index.js\n";
+const LOCAL_ACTION: &str = indoc! {r#"
+    name: Local
+    description: d
+    inputs:
+      name:
+        description: who
+      message:
+        required: true
+    runs:
+      using: node24
+      main: index.js
+"#};
 
 #[test]
 fn one_rule_reports_job_steps_and_composite_action_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n        with:\n          nmae: x\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+                    with:
+                      nmae: x
+        "#},
     );
     fixture.manifest(
         "composite/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./local\n      with:\n        nmae: x\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: ./local
+                  with:
+                    nmae: x
+        "#},
     );
     let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
     fixture.resolve_all_to_manifest("./local", local, "local");
@@ -45,7 +75,17 @@ fn input_names_compare_without_case() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n        with:\n          NAME: x\n          Message: y\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+                    with:
+                      NAME: x
+                      Message: y
+        "#},
     );
     let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
     fixture.resolve_all_to_manifest("./local", local, "local");
@@ -61,7 +101,18 @@ fn local_action_inputs_example_from_the_go_implementation() {
     );
     let action = fixture.manifest(
         ".github/actions/my-action/action.yml",
-        "name: My action\ndescription: d\ninputs:\n  name: {}\n  message:\n    required: true\n  addition: {}\nruns:\n  using: node24\n  main: index.js\n",
+        indoc! {r#"
+            name: My action
+            description: d
+            inputs:
+              name: {}
+              message:
+                required: true
+              addition: {}
+            runs:
+              using: node24
+              main: index.js
+        "#},
     );
     fixture.resolve_all_to_manifest(
         "./.github/actions/my-action",
@@ -159,11 +210,26 @@ fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./container\n        with:\n          entryPoint: caller-executable\n          ARGS: caller arguments\n          other: x\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./container
+                    with:
+                      entryPoint: caller-executable
+                      ARGS: caller arguments
+                      other: x
+        "#},
     );
     let container = fixture.manifest(
         "container/action.yml",
-        "name: fixture\ndescription: fixture\nruns: {using: docker, image: 'docker://alpine'}\n",
+        indoc! {r#"
+            name: fixture
+            description: fixture
+            runs: {using: docker, image: 'docker://alpine'}
+        "#},
     );
     fixture.resolve_all_to_manifest("./container", container, "container");
     let findings = findings(&fixture.build(), RULE);
@@ -183,7 +249,30 @@ fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
     let workflow = builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./dockerfile\n        with:\n          anything: x\n      - uses: docker://alpine@sha256:f3302f1e3ff5f4d94d6a7d3f2e148b2cca81073dc03822b6b16300b6319dd178\n        with:\n          anything: x\n      - uses: ./unresolved\n        with:\n          anything: x\n      - uses: ./caller-checkout\n        with:\n          anything: x\n      - uses: ./missing-manifest\n        with:\n          anything: x\n      - uses: ./expression\n        with: ${{ fromJSON('{}') }}\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./dockerfile
+                        with:
+                          anything: x
+                      - uses: docker://alpine@sha256:f3302f1e3ff5f4d94d6a7d3f2e148b2cca81073dc03822b6b16300b6319dd178
+                        with:
+                          anything: x
+                      - uses: ./unresolved
+                        with:
+                          anything: x
+                      - uses: ./caller-checkout
+                        with:
+                          anything: x
+                      - uses: ./missing-manifest
+                        with:
+                          anything: x
+                      - uses: ./expression
+                        with: ${{ fromJSON('{}') }}
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -202,7 +291,13 @@ fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
     let expression_manifest = builder
         .add_document(
             "expression/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: node24
+                  main: index.js
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -283,11 +378,30 @@ fn computed_input_names_and_declared_container_inputs() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./container\n        with:\n          ${{ inputs.name }}: x\n          ${{ 'Args' }}: y\n          entrypoint: z\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./container
+                    with:
+                      ${{ inputs.name }}: x
+                      ${{ 'Args' }}: y
+                      entrypoint: z
+        "#},
     );
     let container = fixture.manifest(
         "container/action.yml",
-        "name: fixture\ndescription: fixture\ninputs:\n  args: {}\nruns:\n  using: docker\n  image: Dockerfile\n",
+        indoc! {r#"
+            name: fixture
+            description: fixture
+            inputs:
+              args: {}
+            runs:
+              using: docker
+              image: Dockerfile
+        "#},
     );
     fixture.resolve_all_to_manifest("./container", container, "container");
     assert_eq!(findings(&fixture.build(), RULE), []);
@@ -299,7 +413,16 @@ fn a_step_resolved_to_a_reusable_workflow_has_no_action_callee() {
     let workflow = builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./other.yml\n        with:\n          anything: x\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./other.yml
+                        with:
+                          anything: x
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )

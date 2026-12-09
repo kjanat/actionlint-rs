@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -302,7 +303,13 @@ fn help_prints_the_usage_of_the_default_command() {
 fn framed(messages: &[&str]) -> String {
     messages
         .iter()
-        .map(|message| format!("Content-Length: {}\r\n\r\n{message}", message.len()))
+        .map(|message| {
+            format!(
+                concat!("Content-Length: {length}\r\n", "\r\n", "{message}",),
+                length = message.len(),
+                message = message
+            )
+        })
         .collect()
 }
 
@@ -371,7 +378,13 @@ fn lsp_applies_the_configuration_file_that_actionlint_config_names() {
         .join(format!("lsp-actionlint-config-{}.yaml", std::process::id()));
     std::fs::write(
         &configuration,
-        "network:\n  offline: true\nlint:\n  rules:\n    disable: [shell-name]\n",
+        indoc! {r#"
+            network:
+              offline: true
+            lint:
+              rules:
+                disable: [shell-name]
+        "#},
     )
     .unwrap();
     let initialize = format!(
@@ -512,7 +525,16 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
     let warming = CachedRemoteRepositoryFiles::new(
         InMemoryRemoteRepositoryFiles::new().with_file(
             &checkout,
-            "name: Checkout\ndescription: d\ninputs:\n  repository:\n    required: true\nruns:\n  using: node24\n  main: dist/index.js\n",
+            indoc! {r#"
+                name: Checkout
+                description: d
+                inputs:
+                  repository:
+                    required: true
+                runs:
+                  using: node24
+                  main: dist/index.js
+            "#},
         ),
         SystemClock,
         &cache_directory,
@@ -678,7 +700,11 @@ fn a_cache_directory_inside_the_repository_never_supplies_compiled_plugin_code()
     .unwrap();
     std::fs::write(
         repository.join(".github/actionlint.yaml"),
-        "network:\n  offline: true\n  cache-directory: .cache/actionlint\n",
+        indoc! {r#"
+            network:
+              offline: true
+              cache-directory: .cache/actionlint
+        "#},
     )
     .unwrap();
     let configured_cache = repository.join(".cache/actionlint");
@@ -928,5 +954,50 @@ fn plugins_that_cannot_load_are_operational_failures() {
     assert_eq!(
         text(&output.stderr),
         "two plugin components are named example\n"
+    );
+}
+
+#[test]
+fn a_plugin_built_for_an_unsupported_plugin_interface_version_is_an_operational_failure() {
+    let fixtures = FixtureRepositories::for_test(
+        "a-plugin-built-for-an-unsupported-plugin-interface-version-is-an-operational-failure",
+    );
+    let mut component = std::fs::read(example_plugin_component(STEP_NAME_REQUIRED_PLUGIN)).unwrap();
+    for interface in ["rules", "types"] {
+        let working = format!("actionlint:plugin/{interface}@0.0.0");
+        let unsupported = format!("actionlint:plugin/{interface}@0.9.0");
+        while let Some(position) = component
+            .windows(working.len())
+            .position(|window| window == working.as_bytes())
+        {
+            component[position..position + working.len()].copy_from_slice(unsupported.as_bytes());
+        }
+    }
+    let plugin = fixtures.directory.join("step-name-required-0.9.0.wasm");
+    std::fs::write(&plugin, component).unwrap();
+    let output = invoke(
+        &fixtures,
+        &[
+            "check",
+            "--offline",
+            "--cache-directory",
+            &empty_cache_directory(),
+            "--plugin",
+            plugin.to_str().unwrap(),
+            "plugin-repository",
+        ],
+        "",
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(text(&output.stdout), "");
+    assert_eq!(
+        text(&output.stderr),
+        format!(
+            "plugin component {} was built for the plugin interface actionlint:plugin@0.9.0. This \
+             actionlint supports actionlint:plugin@0.0.0. Rebuild the plugin with \
+             actionlint-plugin-sdk {}.\n",
+            plugin.display(),
+            env!("CARGO_PKG_VERSION")
+        )
     );
 }

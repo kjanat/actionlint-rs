@@ -27,7 +27,12 @@ impl Alternative {
     }
 }
 
-// The enumeration follows StringAlternatives in upstream/actionlint internal/languages/expressions/evaluate/string_alternatives.go:19, limited to the constant folding that actionlint-expression-semantics implements.
+/// The enumeration follows `StringAlternatives` in the Go implementation, limited to the constant
+/// folding that `actionlint-expression-semantics` implements.
+///
+/// - [`string_alternatives.go`, line 19][string-alternatives]
+///
+/// [string-alternatives]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/evaluate/string_alternatives.go#L19
 pub fn template_string_alternatives(inner_expression: &str) -> Option<Vec<String>> {
     let parsed = parse_expression(inner_expression);
     if !parsed.errors.is_empty() {

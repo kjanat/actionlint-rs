@@ -8,10 +8,31 @@ use actionlint_project_model::{
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
 use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
+use indoc::indoc;
 
-const WORKFLOW: &str = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n      - parallel:\n          - uses: ./nested\n  call:\n    uses: ./.github/workflows/reusable.yml\n";
+const WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: ./local
+          - parallel:
+              - uses: ./nested
+      call:
+        uses: ./.github/workflows/reusable.yml
+"#};
 
-const MANIFEST: &str = "name: n\ndescription: d\ninputs:\n  who: {}\nruns:\n  using: composite\n  steps:\n    - uses: ./inner\n";
+const MANIFEST: &str = indoc! {r#"
+    name: n
+    description: d
+    inputs:
+      who: {}
+    runs:
+      using: composite
+      steps:
+        - uses: ./inner
+"#};
 
 #[test]
 fn documents_are_parsed_lowered_and_keep_their_role() {
@@ -456,7 +477,11 @@ fn repository_path_presence_and_document_paths_are_recorded_facts() {
     let manifest = builder
         .add_document(
             "repo/actions/build/action.yml",
-            "name: n\ndescription: d\nruns: {using: node24, main: dist/index.js}\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs: {using: node24, main: dist/index.js}
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -537,35 +562,55 @@ fn execution_files_of(manifest: &str) -> Vec<(ActionExecutionFileKey, String)> {
 #[test]
 fn execution_files_are_javascript_entry_points_and_local_dockerfiles() {
     assert_eq!(
-        execution_files_of(
-            "name: n\ndescription: d\nruns: {using: node24, pre: setup.js, main: main.js, post: ''}\n"
-        ),
+        execution_files_of(indoc! {r#"
+                name: n
+                description: d
+                runs: {using: node24, pre: setup.js, main: main.js, post: ''}
+            "#}),
         [
             (ActionExecutionFileKey::Main, "main.js".to_owned()),
             (ActionExecutionFileKey::Pre, "setup.js".to_owned()),
         ]
     );
     assert_eq!(
-        execution_files_of(
-            "name: n\ndescription: d\nruns: {using: docker, image: build/Dockerfile}\n"
-        ),
+        execution_files_of(indoc! {r#"
+                name: n
+                description: d
+                runs: {using: docker, image: build/Dockerfile}
+            "#}),
         [(ActionExecutionFileKey::Image, "build/Dockerfile".to_owned())]
     );
     assert_eq!(
-        execution_files_of(
-            "name: n\ndescription: d\nruns: {using: docker, image: docker://alpine}\n"
-        ),
+        execution_files_of(indoc! {r#"
+                name: n
+                description: d
+                runs: {using: docker, image: docker://alpine}
+            "#}),
         []
     );
     assert_eq!(
-        execution_files_of("name: n\ndescription: d\nruns: {using: docker, image: alpine}\n"),
+        execution_files_of(indoc! {r#"
+            name: n
+            description: d
+            runs: {using: docker, image: alpine}
+        "#}),
         []
     );
     assert_eq!(
-        execution_files_of("name: n\ndescription: d\nruns: {using: composite, steps: []}\n"),
+        execution_files_of(indoc! {r#"
+            name: n
+            description: d
+            runs: {using: composite, steps: []}
+        "#}),
         []
     );
-    assert_eq!(execution_files_of("name: n\ndescription: d\n"), []);
+    assert_eq!(
+        execution_files_of(indoc! {r#"
+        name: n
+        description: d
+    "#}),
+        []
+    );
     assert_eq!(
         ["main", "pre", "post", "image"],
         [

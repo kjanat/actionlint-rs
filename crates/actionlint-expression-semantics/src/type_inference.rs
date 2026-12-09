@@ -278,7 +278,11 @@ impl Inference<'_, '_> {
         }
     }
 
-    // The runner applies an index to each element of a filtered array at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs:83.
+    /// The runner applies an index to each element of a filtered array.
+    ///
+    /// - [`DTExpressions2` `Index.cs`, line 83][filtered-array-index]
+    ///
+    /// [filtered-array-index]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs#L83
     fn infer_index_of_filtered_elements(
         &mut self,
         element: &ValueType,
@@ -344,7 +348,11 @@ impl Inference<'_, '_> {
         if ContextName::from_spelling(&context.spelling) != Some(ContextName::Vars) {
             return;
         }
-        // The naming rules follow https://docs.github.com/en/actions/learn-github-actions/variables#naming-conventions-for-configuration-variables.
+        // The naming rules follow the GitHub documentation.
+        //
+        // - [Naming conventions for configuration variables][variable-naming]
+        //
+        // [variable-naming]: https://docs.github.com/en/actions/learn-github-actions/variables#naming-conventions-for-configuration-variables
         let defect = if name
             .get(..7)
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("github_"))

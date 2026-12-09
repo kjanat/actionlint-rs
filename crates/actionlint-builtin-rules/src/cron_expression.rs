@@ -10,7 +10,6 @@ pub enum CronField {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CronFieldProblem {
     EmptyField,
-    EmptyListItem,
     RangeNeedsStartAndEnd,
     StepNeedsStartAndSize,
     StepSizeIsNotAWholeNumberInRange { size: String },
@@ -77,7 +76,13 @@ struct FieldDomain {
     names: &'static [(&'static str, u32)],
 }
 
-// The field ranges and names follow cron-constants.ts in upstream/actions-languageservices workflow-parser/src/model/converter.
+/// The field ranges and names follow `cron-constants.ts` in the language services.
+///
+/// - names: [`cron-constants.ts`, lines 3 to 26][cron-names]
+/// - field ranges: [`cron-constants.ts`, lines 28 to 32][cron-ranges]
+///
+/// [cron-names]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/cron-constants.ts#L3-L26
+/// [cron-ranges]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/cron-constants.ts#L28-L32
 const MINUTE_DOMAIN: FieldDomain = FieldDomain {
     minimum: 0,
     maximum: 59,
@@ -157,7 +162,14 @@ impl CronField {
     }
 }
 
-// The grammar and operator precedence follow isValidCron and validateCronPart in upstream/actions-languageservices workflow-parser/src/model/converter/cron.ts.
+/// The grammar and operator precedence follow `isValidCron` and `validateCronPart` in the
+/// language services.
+///
+/// - `isValidCron`: [`cron.ts`, line 83][is-valid-cron]
+/// - `validateCronPart`: [`cron.ts`, line 124][validate-cron-part]
+///
+/// [is-valid-cron]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/cron.ts#L83
+/// [validate-cron-part]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/cron.ts#L124
 pub fn parse_cron_expression(text: &str) -> Result<CronSchedule, CronExpressionProblem> {
     let fields = split_fields(text);
     let [minute, hour, day_of_month, month, day_of_week] = fields.as_slice() else {
@@ -211,12 +223,13 @@ fn parse_field(field: CronField, text: &str) -> Result<CronFieldValues, CronFiel
         return Err(CronFieldProblem::EmptyField);
     }
     if text.contains(',') {
+        if text.split(',').all(str::is_empty) {
+            return Err(CronFieldProblem::EmptyField);
+        }
         return text
             .split(',')
+            .filter(|item| !item.is_empty())
             .try_fold(CronFieldValues(0), |values, item| {
-                if item.is_empty() {
-                    return Err(CronFieldProblem::EmptyListItem);
-                }
                 Ok(values.union(parse_field(field, item)?))
             });
     }

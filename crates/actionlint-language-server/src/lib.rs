@@ -1,4 +1,5 @@
 mod file_uri;
+mod finding_syntax_context;
 mod language_server;
 mod open_document_overlay;
 mod position_conversion;
@@ -20,6 +21,7 @@ pub use crate::published_diagnostics::{
     DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, REPORTED_THROUGH_MESSAGE,
 };
 pub use crate::rule_explanation::{
-    RuleCodeListing, RuleListing, RuleListingError, RulesListing, builtin_rule_listings,
-    render_rule_listing, render_rules_listing, rule_explanation, severity_name,
+    RuleCodeDetail, RuleCodeEvidence, RuleCodeListing, RuleListing, RuleListingError, RulesListing,
+    builtin_rule_listings, render_rule_listing, render_rules_listing, rule_explanation,
+    severity_name,
 };

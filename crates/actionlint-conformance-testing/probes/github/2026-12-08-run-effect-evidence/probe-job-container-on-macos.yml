@@ -1,0 +1,11 @@
+name: probe job container on macos
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: macos-latest
+    container: alpine:3
+    steps:
+      - run: echo ran

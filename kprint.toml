@@ -1,10 +1,13 @@
 #:schema https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/schemas/dprint.schema.json
 
-extends           = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/dprint.remote.json"
-excludes          = [
+extends            = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/dprint.remote.json"
+# tombi: format.rules.array-values-order = "ascending"
+excludes           = [
   "crates/actionlint-command-line/tests/fixtures/syntax-error-repository",
   "crates/actionlint-conformance-testing/probes",
   "pnpm-lock.yaml",
   "tests/fixtures",
 ]
-exec.playWithFire = ["rustfmt"]
+exec.playWithFire  = ["rustfmt"]
+markdown.textWrap  = "maintainAndWrap"
+markdown.lineWidth = 80

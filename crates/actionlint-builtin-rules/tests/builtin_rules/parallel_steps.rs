@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::indoc;
 
 fn parallel_findings(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "parallel-steps")
@@ -30,10 +31,40 @@ fn parallel_steps_reports_the_go_reference_fixture() {
             ("wait-or-cancel-inside-parallel-group", "cancel: nope"),
             (
                 "nested-parallel-group",
-                "parallel:\n              - run: echo nested"
+                indoc! {r#"
+                    parallel:
+                                  - run: echo nested"#}
             ),
             ("reference-to-unknown-step", "parallel-child"),
         ])
+    );
+}
+
+#[test]
+fn background_inside_a_parallel_group_is_information_about_a_setting_without_effect() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on: push
+            jobs:
+              probe:
+                runs-on: ubuntu-slim
+                steps:
+                  - parallel:
+                      - run: echo first
+                        background: true
+                      - run: echo second
+        "#},
+        "parallel-steps",
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            "background-inside-parallel-group",
+            "background has no effect on a step in a parallel group; GitHub Actions runs every step of the group in the background"
+        )]
     );
 }
 
@@ -52,7 +83,10 @@ fn parallel_steps_reports_wait_all_false_from_the_go_fixture() {
 fn parallel_steps_accepts_the_reference_fixtures() {
     let language_services =
         include_str!("testdata/parallel_steps/languageservices-background-steps.yml")
-            .split("\n---\n")
+            .split(indoc! {r#"
+
+                ---
+            "#})
             .nth(1)
             .unwrap();
     assert_eq!(parallel_findings(language_services), []);
@@ -76,7 +110,20 @@ fn parallel_steps_accepts_the_reference_fixtures() {
 #[test]
 fn parallel_steps_checks_reserved_and_own_ids() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: plain\n        run: echo a\n      - wait: plain\n      - wait: __internal\n      - id: Self\n        cancel: self\n      - wait-all: true\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: plain
+                    run: echo a
+                  - wait: plain
+                  - wait: __internal
+                  - id: Self
+                    cancel: self
+                  - wait-all: true
+        "#},
         "parallel-steps",
     );
     assert_eq!(
@@ -106,11 +153,35 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - wait: missing\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: echo\n        background: true\n      - cancel: server\n  call:\n    uses: ./.github/workflows/called.yml\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - wait: missing
+              second:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: server
+                    run: echo
+                    background: true
+                  - cancel: server
+              call:
+                uses: ./.github/workflows/called.yml
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+        "#},
     );
     let findings = findings(&fixture.build(), "parallel-steps");
     assert_eq!(
@@ -125,7 +196,22 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
 
 #[test]
 fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
-    let workflow = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: server\n        run: sleep 1\n        background: true\n      - name: ${{ github. }}\n        run: echo\n      - wait: ${{ github. }}\n      - cancel: step-${{ github. }}\n      - wait: ${{ github.run_id }}\n      - cancel: ${{ secrets.STEP }}\n";
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - id: server
+                run: sleep 1
+                background: true
+              - name: ${{ github. }}
+                run: echo
+              - wait: ${{ github. }}
+              - cancel: step-${{ github. }}
+              - wait: ${{ github.run_id }}
+              - cancel: ${{ secrets.STEP }}
+    "#};
     let syntax = workflow_findings(workflow, "expression-syntax");
     assert_eq!(
         texts(&syntax),

@@ -21,55 +21,31 @@ on:
       - .github/workflows/pages.yml
   workflow_dispatch:
 permissions: { contents: read }
-concurrency: { group: pages, cancel-in-progress: false }
-env:
-  CARGO_TERM_COLOR: always
-  RUSTDOCFLAGS: -D warnings
+env: { "${{ insert }}": "${{ fromjson(vars.CI || '{}') }}" }
 
 jobs:
   build:
     runs-on: ubuntu-26.04
+    concurrency: { group: pages-build, cancel-in-progress: true }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - parallel:
-          - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly
-            with: { targets: wasm32-unknown-unknown }
-          - name: Install pnpm and Node.js
-            uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-            # Honor the pnpm pin without prefixing runtime-query JSON with a --global warning.
-            env: { PNPM_CONFIG_PM_ON_FAIL: download }
-            with: { runtime: node@26, cache: true, install: false }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: pnpm install --frozen-lockfile
-      - name: Install matching wasm-bindgen CLI
-        shell: bash
-        env:
-          bindgen: ${{ runner.temp }}/bindgen/bin
-          GH_REPO: wasm-bindgen/wasm-bindgen
-          GH_TOKEN: ${{ github.token }}
-          BINDGEN_VERSION: 0.2.130
-        run: |
-          archive="wasm-bindgen-${BINDGEN_VERSION}-x86_64-unknown-linux-musl"
-          mkdir -p "${bindgen}"
-          gh release download "${BINDGEN_VERSION}" --pattern "${archive}.tar.gz" --output - \
-            | tar -xzf - --directory "${bindgen}" --strip-components=1 "${archive}/wasm-bindgen"
-          "${bindgen}/wasm-bindgen" --version
-          echo "${bindgen}" >> "${GITHUB_PATH}"
+      - uses: actions/checkout@v7
+      - uses: kjanat/mise-action@v6
+      - uses: Swatinem/rust-cache@v2
+      - run: mise deps
       - name: Build playground and Rust API documentation
         run: pnpm run site
+      - name: Build actionlint
+        run: cargo build --bin actionlint --target-dir target
+      - name: Format code
+        run: kprint fmt pkg
       - name: Verify browser package and site artifact
-        run: |
-          cargo build --bin actionlint --target-dir target
-          pnpm exec kprint fmt pkg
-          pnpm run test:wasm
-          pnpm run test:playground
-          pnpm run test:site
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
-        with: { path: _site }
+        run: run -sK test:wasm test:playground test:site
+      - uses: actions/upload-pages-artifact@v5
 
   deploy:
     needs: build
     runs-on: ubuntu-slim
     permissions: { pages: write, id-token: write }
-    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
-    steps: [{ id: deployment, uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 }] # v5
+    environment: { name: www, url: "${{ steps.deployment.outputs.page_url }}" }
+    concurrency: { group: pages-deploy, cancel-in-progress: false }
+    steps: [{ id: deployment, uses: actions/deploy-pages@v5 }]

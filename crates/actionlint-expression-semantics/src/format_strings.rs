@@ -12,7 +12,11 @@ struct Placeholder {
     closing_brace: usize,
 }
 
-// The scan follows Format.EvaluateCore in upstream/actions-runner src/Sdk/Expressions/Sdk/Functions/Format.cs:14.
+/// The scan follows `Format.EvaluateCore` in the runner.
+///
+/// - [`Format.cs`, line 13][format-evaluation]
+///
+/// [format-evaluation]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Functions/Format.cs#L13
 pub fn scan_format_string(format: &str, supplied_argument_count: usize) -> FormatStringScan {
     let characters: Vec<char> = format.chars().collect();
     let character_at = |index: usize| characters.get(index).copied();
@@ -70,7 +74,12 @@ pub fn scan_format_string(format: &str, supplied_argument_count: usize) -> Forma
     }
 }
 
-// The rendering follows Format.EvaluateCore in upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs:14, for placeholders without a format specifier.
+/// The rendering follows `Format.EvaluateCore` in the runner, for placeholders without a format
+/// specifier.
+///
+/// - [`DTExpressions2` `Format.cs`, line 12][format-evaluation]
+///
+/// [format-evaluation]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs#L12
 pub(crate) fn render_format_string(format: &str, arguments: &[String]) -> Option<String> {
     let characters: Vec<char> = format.chars().collect();
     let mut rendered = String::new();

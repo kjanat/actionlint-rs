@@ -66,7 +66,15 @@ impl Parser<'_> {
             }
             _ => {
                 let span = self.peek_span();
-                // YamlDotNet Parser.cs:683-711, 788-799 and 896-915 at v5.3.0 reject U+003A where a key has to start.
+                // YamlDotNet 5.3.0 rejects `U+003A` where a key has to start.
+                //
+                // - Block mapping: [`Parser.cs`, lines 683 to 711][block-mapping-key]
+                // - Flow sequence: [`Parser.cs`, lines 788 to 799][flow-sequence-key]
+                // - Flow mapping: [`Parser.cs`, lines 896 to 915][flow-mapping-key]
+                //
+                // [block-mapping-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L683-L711
+                // [flow-sequence-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L788-L799
+                // [flow-mapping-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L896-L915
                 self.report_unless_reported_at(
                     YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
                     span,
@@ -264,7 +272,14 @@ impl Parser<'_> {
                     if separator_before_entry == FlowEntrySeparator::Present
                         && matches!(self.peek(), TokenKind::Value)
                     {
-                        // YamlDotNet Parser.cs:881-894 at v5.3.0 gives an entry without a key token an empty value.
+                        // YamlDotNet 5.3.0 gives an entry without a key token an empty value, and
+                        // then rejects the `U+003A` that follows for a missing separator.
+                        //
+                        // - The empty value: [`Parser.cs`, lines 911 to 915][empty-value]
+                        // - The missing separator: [`Parser.cs`, lines 883 to 893][separator]
+                        //
+                        // [empty-value]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L911-L915
+                        // [separator]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L883-L893
                         let span = self.peek_span();
                         self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
                     }

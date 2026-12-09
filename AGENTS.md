@@ -1,35 +1,60 @@
 # Repository instructions
 
-actionlint-rs is the Rust implementation of actionlint, a linter for GitHub Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule interface, the crate layers and the order of work. Read it before you change a crate boundary, a model type or the `Rule` trait.
+actionlint-rs is the Rust implementation of actionlint, a linter for GitHub
+Actions workflows and actions. [PLAN.md](PLAN.md) holds the model, the rule
+interface, the crate layers and the order of work.
+Read it before you change a crate boundary, a model type or the `Rule` trait.
 
-Every crate in PLAN.md exists under `crates/<crate name>` and holds code. `actionlint` is the facade: the command line, the language server and the browser package call its `check` pipeline.
+Every crate in PLAN.md exists under `crates/<crate name>` and holds code.
+`actionlint` is the facade: the command line, the language server and the
+browser package call its `check` pipeline.
 
 ## The Go implementation
 
-`upstream/` holds five pinned checkouts that `mise bootstrap --only tools,repos` creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation), `actions-languageservices`, `actions-runner`, `schemastore` and `yaml-test-suite`. Renovate bumps their commits. Use them as sources of GitHub behaviour, and read upstream files from there.
+`upstream/` holds five pinned checkouts that `mise bootstrap --only tools,repos`
+creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementation),
+`actions-languageservices`, `actions-runner`, `schemastore` and `yaml-test-suite`.
+Renovate bumps their commits. Use them as sources of GitHub behaviour, and read
+upstream files from there.
 
-- Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`, a cited `actions/runner` source line, a hosted probe, or an issue with measured output. Port the evidence with it as test data.
-- Design structure from PLAN.md: document kinds, parsing flow, model shapes, rule declaration, registration, applicability, suppression and the plugin protocol.
-- For a behaviour question, find what GitHub does. Read `upstream/` for the answer before you rely on recall.
+- Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`,
+  a cited `actions/runner` source line, a hosted probe, or an issue with
+  measured output. Port the evidence with it as test data.
+- Design structure from PLAN.md: document kinds, parsing flow, model shapes,
+  rule declaration, registration, applicability, suppression and the plugin protocol.
+- For a behaviour question, find what GitHub does. Read `upstream/` for the answer
+  before you rely on recall.
 - Rank the sources in this order when they disagree:
-  1. A measurement on GitHub: a workflow that runs there, a hosted probe, or a reviewed finding in `upstream/actionlint/internal/development/tests/conformance/testdata/assessments.json`.
+  1. A measurement on GitHub: a workflow that runs there, a hosted probe, or a
+     reviewed finding in `upstream/actionlint/internal/development/tests/conformance/testdata/assessments.json`.
   2. The `actions/runner` source.
   3. The `actions/languageservices` schema and the SchemaStore schema.
   4. The Go implementation.
-- `upstream/actionlint/.github/workflows` holds workflows that run on GitHub. They use `parallel` steps and `concurrency.queue`.
+- `upstream/actionlint/.github/workflows` holds workflows that run on GitHub.
+  They use `parallel` steps and `concurrency.queue`.
 - Record each disagreement between two sources as test data with its assessment.
-- The runner source and the schemas describe parts of GitHub. The service that loads a workflow file is stricter than the runner in some places and looser than the strict schema in others. When a source decides between an error and an accepted file, measure it with a probe.
+- The runner source and the schemas describe parts of GitHub. The service that
+  loads a workflow file is stricter than the runner in some places and looser
+  than the strict schema in others. When a source decides between an error and an
+  accepted file, measure it with a probe.
 
 ## Probes
 
 A probe is one workflow file that varies one thing. It lives under `crates/actionlint-conformance-testing/probes/github/<date>-<topic>/`.
 
-- Give it `on: push` with `branches: ['probe/**']`, `permissions: {}` and `runs-on: ubuntu-slim`. With `push` as a trigger, a valid file starts a run and an invalid file gives a failed run named after its path.
-- Push the files as `.github/workflows/` of a commit on a `probe/<topic>` branch. Build that commit with `git read-tree`, `git update-index --cacheinfo`, `git write-tree` and `git commit-tree` on a temporary index, and leave the working tree alone.
+- Give it `on: push` with `branches: ['probe/**']`, `permissions: {}` and
+  `runs-on: ubuntu-slim`.
+  With `push` as a trigger, a valid file starts a run and an invalid file gives
+  a failed run named after its path.
+- Push the files as `.github/workflows/` of a commit on a `probe/<topic>` branch.
+  Build that commit with `git read-tree`, `git update-index --cacheinfo`, `git write-tree`
+  and `git commit-tree` on a temporary index, and leave the working tree alone.
 - Add the file, GitHub's verdict and the run id to `tests/pipeline_against_github_probes.rs`.
 - Keep the probe directories. A test includes each file.
 
 ## Model invariants
+
+<!-- rumdl-disable line-length -->
 
 - A document is a file: `WorkflowFile` or `ActionManifestFile`. An action is the target of a `uses:`.
 - Discovery and resolution assign a document's role. Lowering and rules receive it.
@@ -43,6 +68,8 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - Layer 1 and layer 2 crates build for `wasm32-unknown-unknown`.
 
 ## GitHub Actions facts
+
+<!-- rumdl-disable line-length -->
 
 - `action.yml` rejects YAML anchors and aliases. Workflow files accept them.
 - A mapping can repeat the key `${{ insert }}`. YAML calls that a duplicate key, and GitHub Actions accepts it.
@@ -66,10 +93,18 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A string context value such as `${{ github.run_number }}` fails a `number` input. `${{ fromJSON(github.run_number) }}` passes a number.
 - A top-level workflow can nest ten reusable-workflow calls. The eleventh fails the file.
 - GitHub rejects a workflow file that calls a missing workflow file or a workflow without the `workflow_call` trigger.
+- A `with` value of the wrong type for a `number` input fails the run at startup, also from a job with `if: ${{ false }}`.
+- A cron list with an empty item, such as `0,,30`, loads and runs.
+- GitHub rejects a filter pattern for a syntax defect, such as `[]`, `[1-]`, `[9-1]`, `[a-9]`, `[_1]`, `*+` or `*?`. A pattern that no Git reference name or path can match, such as `v1..2`, `/docs/**` or `docs//**`, loads.
+- `background` on a step inside a `parallel` group loads and changes nothing.
+- A `./path` action with `runs.image: alpine:3` and without `docker://` pulls and runs the registry image.
+- The `ubuntu-slim` runner has the `docker` command and no Docker daemon at `/var/run/docker.sock`. A Docker container action there fails with "Docker pull failed with exit code 1".
 
 ## Commands
 
-`mise bootstrap --only tools,repos` provides Rust, Node.js, pnpm, the wasm-bindgen CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap` also applies the machine setup of the global mise configuration. `pnpm install` provides kprint.
+`mise bootstrap --only tools,repos` provides Rust, Node.js, pnpm, the wasm-bindgen
+CLI and the `upstream/` checkouts. Keep `--only tools,repos`: a bare `mise bootstrap`
+also applies the machine setup of the global mise configuration.
 
 | Command                          | What it does                                                                        |
 | -------------------------------- | ----------------------------------------------------------------------------------- |
@@ -83,10 +118,61 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 | `mise run record:go-findings`    | Rebuilds `go_findings.json` from the Go checkout. It needs Go.                      |
 | `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue. |
 
-Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`, and commit `pkg/`.
+Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`,
+and commit `pkg/`.
 
-A crate declares each workspace crate it uses in its own `Cargo.toml`. Add a dependency only on a crate in the same layer or a lower one. A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint` fails on an upward dependency, on a layer 1 or layer 2 crate that fails to build for WebAssembly, and on a native-only dependency in the facade or in a crate that `pkg/` links. Put native HTTP, Git, file system and plugin code behind `cfg(not(target_arch = "wasm32"))`.
+A crate declares each workspace crate it uses in its own `Cargo.toml`.
+Add a dependency only on a crate in the same layer or a lower one.
+A new crate sets `layer` under `[package.metadata.actionlint]`. `mise run lint`
+fails on an upward dependency, on a layer 1 or layer 2 crate that fails to build
+for WebAssembly, and on a native-only dependency in the facade or in a crate that
+`pkg/` links. Put native HTTP, Git, file system and plugin code behind
+`cfg(not(target_arch = "wasm32"))`.
 
 After a push to `master`, check both workflows: CI and Pages.
 
-Name crates, types and functions in full words that say what they hold or do: `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+Name crates, types and functions in full words that say what they hold or do:
+`actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+
+## Code a person reads
+
+A person reads this code and these tests. Write for that reader.
+
+- Text with line breaks looks in the source as it looks in its file.
+  A whole document (workflow, action manifest, configuration, expected report)
+  is a fixture file read with `include_str!`.
+  A short text sits inline as `indoc! {r#"..."#}`, one source line per line of text.
+  `formatdoc!` and `writedoc!` take the place of `format!` and `write!`.
+- A text with tabs, carriage returns or trailing spaces is `concat!` with one
+  string per line of text, so each invisible character shows as its escape.
+- `mise run lint` fails on a string literal with two or more `\n`.
+- A comment on a constant, function, type, trait, module or `impl` is a documentation
+  comment, `///`, so an editor shows it where the item is used. `//` is for a
+  remark inside a function body.
+- A comment line ends at column 100. A sentence that is longer continues on the
+  next line. A link definition line may be longer.
+  `mise run lint` fails on a wider comment line.
+- A comment that cites a source line, a run or a probe stays when the code around
+  it changes. Correct it when the fact changes.
+- A documentation comment is Markdown. An editor and rustdoc render it.
+  Write a sentence, a blank line, then a list, with reference-style links and
+  their definitions at the end of the comment.
+- A citation is a link a person can open. A measurement links the probe file at
+  its commit and the run, and says what GitHub answered.
+  A source line links the file at the pinned commit with its line.
+  A bare run id or a bare path says nothing.
+
+  ```rust
+  /// The runner skips the operands after a deciding operand.
+  ///
+  /// - `&&`: [`And.cs`, line 41][and]
+  /// - `||`: [`Or.cs`, line 41][or]
+  ///
+  /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
+  /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
+  ```
+
+- A test checks behaviour of the product. A test of test helpers has no place here.
+- `cargo fmt` and `mise run format` run on a clean tree only.
+
+<!-- rumdl-disable-file list-item-spacing -->

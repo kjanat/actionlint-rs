@@ -1,15 +1,17 @@
+#:tombi toml-version = "v1.1.0"
+
 [workspace]
 resolver = "3"
 members  = ["crates/*", "examples/plugins/*"]
 
 [workspace.package]
-version    = "0.0.1"
+version    = "0.0.0"
 edition    = "2024"
 repository = "https://github.com/kjanat/actionlint-rs"
 license    = "MIT"
 publish    = false
 
-[workspace.dependencies]
+[workspace.dependencies]  # tombi: format.rules.table-keys-order = "ascending"
 actionlint                             = { path = "crates/actionlint", default-features = false }
 actionlint-analysis-cancellation       = { path = "crates/actionlint-analysis-cancellation" }
 actionlint-analysis-engine             = { path = "crates/actionlint-analysis-engine" }
@@ -41,29 +43,51 @@ actionlint-template-tree               = { path = "crates/actionlint-template-tr
 actionlint-workflow-lowering           = { path = "crates/actionlint-workflow-lowering" }
 actionlint-workflow-model              = { path = "crates/actionlint-workflow-model" }
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }
+actions-rs                             = "0.1.2"
 dirs                                   = "7.0.0"
-fujo                                   = { version = "0.3.0", default-features = false }
+fujo                                   = {
+  version          = "0.3.0",
+  default-features = false,
+}
+indoc                                  = "2.0.8"
 jiff-tzdb                              = "1.0.0"
 jsonc-parser                           = "0.34.2"
 lsp-server                             = "0.10.0"
 lsp-types                              = "0.97.0"
 rshellcheck-core                       = "1.2.0"
-serde                                  = { version = "1", features = ["derive"] }
+serde                                  = {
+  version  = "1",
+  features = ["derive"],
+}
 serde_json                             = "1"
 sha2                                   = "0.11.3"
 toml_edit                              = "0.25.21"
-tsify                                  = { version = "0.5.8", default-features = false, features = ["js"] }
+tsify                                  = {
+  version          = "0.5.8",
+  default-features = false,
+  features         = ["js"],
+}
 unicode-width                          = "0.2"
-ureq                                   = { version = "3.6.0", default-features = false, features = ["rustls"] }
+ureq                                   = {
+  version          = "3.6.0",
+  default-features = false,
+  features         = ["rustls"],
+}
 wasm-bindgen                           = "=0.2.130"
-wasmtime                               = { version = "51.0.1", default-features = false, features = [
-  "component-model",
-  "cranelift",
-  "runtime",
-  "std"
-] }
-wit-bindgen                            = { version = "0.64.0", default-features = false, features = ["macros", "realloc", "std"] }
-yaml-rust2                             = { version = "=0.13.2", default-features = false }
+wasmtime                               = {
+  version          = "51.0.1",
+  default-features = false,
+  features         = ["component-model", "cranelift", "runtime", "std"],
+}
+wit-bindgen                            = {
+  version          = "0.64.0",
+  default-features = false,
+  features         = ["macros", "realloc", "std"],
+}
+yaml-rust2                             = {
+  version          = "=0.13.2",
+  default-features = false,
+}
 
 [profile.release]
 opt-level     = "s"

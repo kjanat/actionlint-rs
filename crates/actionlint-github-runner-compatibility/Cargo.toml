@@ -1,11 +1,16 @@
 [package]
-name                 = "actionlint-github-runner-compatibility"
-version.workspace    = true
-edition.workspace    = true
-description          = "String comparison, number coercion and JSON reading as the GitHub Actions runner does them"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-github-runner-compatibility"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "String comparison, number coercion and JSON reading as the GitHub Actions runner does them"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 1
+
+[dependencies]
+
+[dev-dependencies]
+indoc = { workspace = true }

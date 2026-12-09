@@ -1,3 +1,4 @@
+use indoc::indoc;
 mod remote_file_cache;
 mod remote_references;
 
@@ -115,48 +116,64 @@ fn manifest(directory: &str, name: &str) -> Resolved {
     }
 }
 
-const WORKFLOW: &str = "on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: ./actions/setup
-      - uses: $/actions/setup/
-      - uses: ./docker-only
-      - uses: ./missing
-      - uses: ./../outside
-      - uses: ./.github/workflows
-      - uses: actions/checkout@v4
-  call:
-    uses: ./.github/workflows/reusable.yml
-  call-manifest:
-    uses: ./actions/setup/action.yml
-  call-missing:
-    uses: ./.github/workflows/missing.yml
-  call-remote:
-    uses: octo/repo/.github/workflows/w.yml@v1
-";
+const WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: ./actions/setup
+          - uses: $/actions/setup/
+          - uses: ./docker-only
+          - uses: ./missing
+          - uses: ./../outside
+          - uses: ./.github/workflows
+          - uses: actions/checkout@v4
+      call:
+        uses: ./.github/workflows/reusable.yml
+      call-manifest:
+        uses: ./actions/setup/action.yml
+      call-missing:
+        uses: ./.github/workflows/missing.yml
+      call-remote:
+        uses: octo/repo/.github/workflows/w.yml@v1
+"#};
 
-const COMPOSITE_MANIFEST: &str = "name: setup
-runs:
-  using: composite
-  steps:
-    - uses: ./actions/inner
-      shell: bash
-";
+const COMPOSITE_MANIFEST: &str = indoc! {r#"
+    name: setup
+    runs:
+      using: composite
+      steps:
+        - uses: ./actions/inner
+          shell: bash
+"#};
 
 fn repository() -> InMemoryFileSystem {
     InMemoryFileSystem::new()
         .with_file("repo/.github/workflows/ci.yml", WORKFLOW)
         .with_file(
             "repo/.github/workflows/reusable.yml",
-            "on: workflow_call\njobs: {}\n",
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
         )
-        .with_file("repo/.github/workflows/action.yml", "on: push\njobs: {}\n")
+        .with_file(
+            "repo/.github/workflows/action.yml",
+            indoc! {r#"
+            on: push
+            jobs: {}
+        "#},
+        )
         .with_file("repo/actions/setup/action.yml", COMPOSITE_MANIFEST)
         .with_file(
             "repo/actions/inner/action.yaml",
-            "name: inner\nruns:\n  using: node24\n  main: index.js\n",
+            indoc! {r#"
+                name: inner
+                runs:
+                  using: node24
+                  main: index.js
+            "#},
         )
         .with_file("repo/docker-only/Dockerfile", "FROM alpine\n")
 }
@@ -401,28 +418,29 @@ fn a_manifest_that_cannot_be_read_is_an_unavailable_reference() {
     assert!(unavailable(&project).contains(&("$/actions/setup/".to_owned(), retrieval_failed)));
 }
 
-const PATH_SHAPES_WORKFLOW: &str = "on: push
-jobs:
-  action:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: $/
-      - uses: $//
-      - uses: ./
-      - uses: ./actions
-      - uses: ./file/action.yml
-      - uses: ./file
-      - uses: ./../outside
-      - uses: ./latin1
-  no-path:
-    uses: $/
-  only-slashes:
-    uses: $//
-  directory:
-    uses: ./.github/workflows
-  latin1-workflow:
-    uses: ./latin1/action.yml
-";
+const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      action:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: $/
+          - uses: $//
+          - uses: ./
+          - uses: ./actions
+          - uses: ./file/action.yml
+          - uses: ./file
+          - uses: ./../outside
+          - uses: ./latin1
+      no-path:
+        uses: $/
+      only-slashes:
+        uses: $//
+      directory:
+        uses: ./.github/workflows
+      latin1-workflow:
+        uses: ./latin1/action.yml
+"#};
 
 struct Latin1Files(InMemoryFileSystem);
 
@@ -451,7 +469,11 @@ impl FileSystem for Latin1Files {
     }
 }
 
-// The step cases follow upstream/actionlint internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out.
+/// The step cases follow an integration test of the Go implementation.
+///
+/// - [`self_repository_uses_invalid_path.out`][go-expectation]
+///
+/// [go-expectation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out
 #[test]
 fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
     let file_system = InMemoryFileSystem::new()
@@ -505,7 +527,15 @@ fn native_paths_with_a_nul_or_a_symbolic_link_loop_never_stop_resolution() {
     std::os::unix::fs::symlink("action.yml", root.join("loop/action.yml")).unwrap();
     std::fs::write(
         root.join(".github/workflows/ci.yml"),
-        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: \"./nul\\0name\"\n      - uses: ./loop\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: "./nul\0name"
+                  - uses: ./loop
+        "#},
     )
     .unwrap();
     let discovered = discover_named_workflow(&NativeFileSystem, &root).unwrap();
@@ -548,16 +578,42 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
     let file_system = InMemoryFileSystem::new()
         .with_file(
             &format!("repo/{NAMED_WORKFLOW}"),
-            "on: push\njobs:\n  inside:\n    uses: ./.github/workflows/called.yml\n  outside:\n    uses: ./workflows/elsewhere.yml\n  step:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./actions/setup\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  inside:
+                    uses: ./.github/workflows/called.yml
+                  outside:
+                    uses: ./workflows/elsewhere.yml
+                  step:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./actions/setup
+            "#},
         )
         .with_file(
             "repo/.github/workflows/called.yml",
-            "on: workflow_call\njobs: {}\n",
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
         )
-        .with_file("repo/workflows/elsewhere.yml", "on: workflow_call\njobs: {}\n")
+        .with_file(
+            "repo/workflows/elsewhere.yml",
+            indoc! {r#"
+            on: workflow_call
+            jobs: {}
+        "#},
+        )
         .with_file(
             "repo/actions/setup/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps: []\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps: []
+            "#},
         );
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(

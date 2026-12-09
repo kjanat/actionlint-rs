@@ -1,6 +1,7 @@
+use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
@@ -9,46 +10,80 @@ use actionlint_workflow_model::{
 
 pub struct ParallelSteps;
 
+/// GitHub runs a parallel group with a `background` step, and both steps succeed.
+///
+/// - `background: true` in a parallel group: the workflow ran
+///   ([probe file][background-inside-parallel-group], [run][background-inside-parallel-group-run])
+///
+/// [background-inside-parallel-group]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-background-inside-parallel-group.yml
+/// [background-inside-parallel-group-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481975
 pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "background-inside-parallel-group",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "wait-or-cancel-inside-parallel-group",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::CANCEL_INSIDE_PARALLEL_GROUP_PROBE,
+                github_probe_runs::WAIT_INSIDE_PARALLEL_GROUP_PROBE,
+            ],
+        },
+    ),
 };
 
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode {
     name: "nested-parallel-group",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::NESTED_PARALLEL_GROUP_PROBE],
+        },
+    ),
 };
 
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode {
     name: "wait-all-set-to-false",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::WAIT_ALL_FALSE_PROBE],
+        },
+    ),
 };
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode {
     name: "reference-to-reserved-step-id",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::WAIT_ON_RESERVED_STEP_ID_PROBE],
+        },
+    ),
 };
 
 pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode {
     name: "step-references-itself",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::WAIT_ON_ITSELF_PROBE],
+        },
+    ),
 };
 
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode {
     name: "reference-to-unknown-step",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::WAIT_ON_UNKNOWN_STEP_PROBE],
+        },
+    ),
 };
 
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode {
@@ -167,7 +202,11 @@ fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut 
             }
         }
         StepExecution::WaitForAllBackgroundSteps(wait_all) => {
-            // The workflow parser rejects false at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:293.
+            // The workflow parser rejects false.
+            //
+            // - [`steps.ts`, line 293][wait-all-false]
+            //
+            // [wait-all-false]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L293
             if let Some(value) = &wait_all.value
                 && value.value == WaitAllValue::Boolean(false)
             {
@@ -185,7 +224,11 @@ fn check_step_references(step: &Step, earlier: &[EarlierStep<'_>], report: &mut 
     }
 }
 
-// The order of these checks follows validateTargetStepId at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:299.
+/// The order of these checks follows `validateTargetStepId`.
+///
+/// - [`steps.ts`, line 299][validate-target-step-id]
+///
+/// [validate-target-step-id]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L299
 fn check_reference(
     kind: ReferenceKind,
     target: &Spanned<String>,
@@ -225,7 +268,13 @@ fn check_reference(
                 "{key} refers to \"{name}\", and no earlier step of this step list has that ID; GitHub Actions rejects the workflow"
             ),
         ),
-        // The runner ignores a target without a background task at upstream/actions-runner src/Runner.Worker/BackgroundStepCoordinator.cs:310.
+        // The runner ignores a target without a background task.
+        //
+        // - `wait`: [`BackgroundStepCoordinator.cs`, lines 312 to 314][wait-target]
+        // - `cancel`: [`BackgroundStepCoordinator.cs`, lines 287 to 289][cancel-target]
+        //
+        // [wait-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L312-L314
+        // [cancel-target]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/BackgroundStepCoordinator.cs#L287-L289
         Some(EarlierStep {
             execution: Execution::InSequence,
             ..
@@ -243,7 +292,11 @@ fn check_reference(
     }
 }
 
-// The workflow parser rejects these children at upstream/actions-languageservices workflow-parser/src/model/converter/steps.ts:194.
+/// The workflow parser rejects these children.
+///
+/// - [`steps.ts`, lines 194 to 213][parallel-children]
+///
+/// [parallel-children]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/steps.ts#L194-L213
 fn check_group(group: &ParallelGroup, report: &mut Reporter) {
     for child in &group.steps {
         let step = match child {
@@ -271,7 +324,7 @@ fn check_group(group: &ParallelGroup, report: &mut Reporter) {
             report.report(
                 &BACKGROUND_INSIDE_PARALLEL_GROUP,
                 background.span,
-                "a step in a parallel group sets background, and GitHub Actions rejects it; the steps of a parallel group already run in the background",
+                "background has no effect on a step in a parallel group; GitHub Actions runs every step of the group in the background",
             );
         }
         let key = match &step.execution {

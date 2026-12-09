@@ -1,0 +1,2 @@
+[files]
+excludes = ["crates/actionlint-conformance-testing/probes/**"]

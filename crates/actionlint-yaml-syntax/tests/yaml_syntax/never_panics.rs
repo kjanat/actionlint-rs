@@ -1,20 +1,57 @@
 use actionlint_yaml_syntax::{ParseLimits, parse_yaml_with_limits};
+use indoc::indoc;
 
 use crate::common::{all_nodes, assert_source_map_invariants, source};
 
 const TRICKY_DOCUMENTS: [&str; 12] = [
     include_str!("../fixtures/workflow.yml"),
-    "%YAML 1.2\n%TAG !e! tag:example.com,2000:\n--- !e!root &r\n? [a, {b: c}]\n: *r\n... # end\n",
-    "key: \"esc \\x41 \\u263A \\U0001F600 \\\n   folded\"\nother: 'it''s'\n",
-    "lit: |+2\n    two\n\n  \nfold: >-\n  a\n   b\n\n  c\n",
+    indoc! {r#"
+        %YAML 1.2
+        %TAG !e! tag:example.com,2000:
+        --- !e!root &r
+        ? [a, {b: c}]
+        : *r
+        ... # end
+    "#},
+    indoc! {r#"
+        key: "esc \x41 \u263A \U0001F600 \
+           folded"
+        other: 'it''s'
+    "#},
+    concat!(
+        "lit: |+2\n",
+        "    two\n",
+        "\n",
+        "  \n",
+        "fold: >-\n",
+        "  a\n",
+        "   b\n",
+        "\n",
+        "  c\n",
+    ),
     "[a, {b: [c, {d: e}], f: g}, \"h\":i, ? j : k, : l]\n",
-    "- - - a\n  - b\n- ? c\n  : d\n-\n  e: f\n",
-    "\u{FEFF}a:\r\n  - b\r\n  - c: |\r\n      d\r\n",
-    "a: [b\nc: \"d\ne: 'f\ng: {h\n",
+    indoc! {r#"
+        - - - a
+          - b
+        - ? c
+          : d
+        -
+          e: f
+    "#},
+    concat!("\u{FEFF}a:\r\n", "  - b\r\n", "  - c: |\r\n", "      d\r\n",),
+    indoc! {r#"
+        a: [b
+        c: "d
+        e: 'f
+        g: {h
+    "#},
     "&a [*a, !t &b {*b : *a}]\n",
-    "\t- a\n  -\tb\n :c\n? \n:\n",
-    "--- |\n%not\n---\n... \n--- >\n x\n",
-    "é: ü\n😀: [ö, \"ß\\u00e9\"]\n",
+    concat!("\t- a\n", "  -\tb\n", " :c\n", "? \n", ":\n",),
+    concat!("--- |\n", "%not\n", "---\n", "... \n", "--- >\n", " x\n",),
+    indoc! {r#"
+        é: ü
+        😀: [ö, "ß\u00e9"]
+    "#},
 ];
 
 fn assert_parse_is_sound(text: &str) {
@@ -65,9 +102,13 @@ impl Xorshift {
 
 #[test]
 fn generated_garbage_parses() {
-    let alphabet: Vec<char> = "-?:,[]{}#&*!|>'\"%@`\\ \t\n\r\n  ab0.~é😀\u{FEFF}\u{85}\u{2028}<"
-        .chars()
-        .collect();
+    let alphabet: Vec<char> = concat!(
+        "-?:,[]{}#&*!|>'\"%@`\\ \t\n",
+        "\r\n",
+        "  ab0.~é😀\u{FEFF}\u{85}\u{2028}<",
+    )
+    .chars()
+    .collect();
     let mut random = Xorshift(0x9E37_79B9_7F4A_7C15);
     for _ in 0..20_000 {
         let length = usize::try_from(random.next() % 48).unwrap();

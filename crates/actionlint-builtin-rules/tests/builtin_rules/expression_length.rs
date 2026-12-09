@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn length_findings(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "expression-syntax")
@@ -8,8 +9,15 @@ fn length_findings(text: &str) -> Vec<(String, String)> {
 }
 
 fn run_with_prefix(prefix_length: usize) -> String {
-    format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: \"#{}${{{{ github.sha }}}}\"\n",
+    formatdoc!(
+        r##"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: "#{}${{{{ github.sha }}}}"
+        "##,
         "x".repeat(prefix_length - 1)
     )
 }
@@ -17,7 +25,10 @@ fn run_with_prefix(prefix_length: usize) -> String {
 #[test]
 fn expression_length_rejects_the_language_service_fixture() {
     let workflow = include_str!("testdata/expression_length/errors-step-run-exceeds-length.yml")
-        .split("\n---\n")
+        .split(indoc! {r#"
+
+            ---
+        "#})
         .nth(1)
         .unwrap();
     let findings = length_findings(workflow);
@@ -35,8 +46,15 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
             "the runner turns this text into a format() expression of 21001 characters, and it rejects expressions longer than 21000; move the text into a file or an environment variable".to_owned()
         )]
     );
-    let quotes_and_braces = format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: \"#{}${{{{ github.sha }}}}\"\n",
+    let quotes_and_braces = formatdoc!(
+        r##"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: "#{}${{{{ github.sha }}}}"
+        "##,
         "'{".repeat(5244)
     );
     assert_eq!(length_findings(&quotes_and_braces).len(), 1);
@@ -44,8 +62,15 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
 
 #[test]
 fn expression_length_measures_a_whole_value_expression() {
-    let at_limit = format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${{{{ format('{}') }}}}\n",
+    let at_limit = formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: ${{{{ format('{}') }}}}
+        "#,
         "a".repeat(20990)
     );
     assert_eq!(length_findings(&at_limit), []);
@@ -65,14 +90,31 @@ fn expression_length_reports_workflow_and_manifest_expressions() {
     let long = "x".repeat(21000);
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\nenv:\n  LONG: {long}${{{{ github.sha }}}}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        &formatdoc!(
+            r#"
+                on: push
+                env:
+                  LONG: {long}${{{{ github.sha }}}}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#
         ),
     );
     fixture.manifest(
         "action.yml",
-        &format!(
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: {long}${{{{ github.sha }}}}\n      shell: bash\n"
+        &formatdoc!(
+            r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - run: {long}${{{{ github.sha }}}}
+                      shell: bash
+            "#
         ),
     );
     let findings = findings(&fixture.build(), "expression-syntax");

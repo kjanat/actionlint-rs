@@ -1,0 +1,24 @@
+name: probe annotation from the github format
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emit what actionlint check --format github printed for this file
+        run: cat .github/workflows/probe-annotation-from-the-github-format.txt
+  sample:
+    if: ${{ false }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: sample step with an untrusted value
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step with a shell name GitHub does not know
+        shell: fish-shell
+        run: echo done

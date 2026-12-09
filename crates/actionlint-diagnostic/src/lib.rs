@@ -266,6 +266,12 @@ impl Diagnostic {
         self
     }
 
+    pub fn without_reported_through(mut self, removed: &[Location]) -> Self {
+        self.reported_through
+            .retain(|location| !removed.contains(location));
+        self
+    }
+
     pub fn with_related_location(mut self, location: Location) -> Self {
         self.related_locations.push(location);
         self
@@ -498,6 +504,14 @@ mod tests {
         assert_eq!(diagnostic.message(), "input id starts with a digit");
         assert_eq!(diagnostic.origin(), location(2, 10, 14));
         assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
+        assert_eq!(
+            diagnostic
+                .clone()
+                .with_reported_through(location(3, 5, 9))
+                .without_reported_through(&[location(1, 40, 46)])
+                .reported_through(),
+            [location(3, 5, 9)]
+        );
         assert_eq!(diagnostic.related_locations(), []);
         assert_eq!(
             diagnostic

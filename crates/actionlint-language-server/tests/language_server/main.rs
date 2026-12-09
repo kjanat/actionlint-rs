@@ -1,4 +1,6 @@
+use indoc::{formatdoc, indoc};
 mod fix_validity_during_rechecks;
+mod superseded_analyses_during_remote_lookups;
 
 use actionlint::RepositoryFileScope;
 use std::collections::BTreeSet;
@@ -30,54 +32,61 @@ const CONFIGURATION_PATH: &str = "/repository/.github/actionlint.yaml";
 const CONFIGURATION_URI: &str = "file:///repository/.github/actionlint.yaml";
 const GIT_DIRECTORY_ENTRY: &str = "/repository/.git/HEAD";
 
-const FIXABLE_WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: https://github.com/actions/checkout@v4
-      - if: startsWith('refs/tags/', github.ref)
-        run: echo tag
-";
+const FIXABLE_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: https://github.com/actions/checkout@v4
+          - if: startsWith('refs/tags/', github.ref)
+            run: echo tag
+"#};
 
-const WORKFLOW_WITH_SWAPPED_ARGUMENTS: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - if: startsWith('refs/tags/', github.ref)
-        run: echo tag
-";
+const WORKFLOW_WITH_SWAPPED_ARGUMENTS: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - if: startsWith('refs/tags/', github.ref)
+            run: echo tag
+"#};
 
-const LOCAL_ACTION_WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./actions/setup
-        with:
-          version: 1
-";
+const LOCAL_ACTION_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/setup
+            with:
+              version: 1
+"#};
 
-const ACTION_WITHOUT_INPUTS: &str = "name: Setup
-description: Set up
-runs:
-  using: composite
-  steps:
-    - run: echo setup
-      shell: bash
-";
+const ACTION_WITHOUT_INPUTS: &str = indoc! {r#"
+    name: Setup
+    description: Set up
+    runs:
+      using: composite
+      steps:
+        - run: echo setup
+          shell: bash
+"#};
 
-const VENDOR_LOCK_IN_EXPLANATION: &str = "vendor-lock-in (enabled by default)
-  Report uses references that name a repository by URL
-  subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
-  code: repository-url-in-uses (error)
-";
+const VENDOR_LOCK_IN_EXPLANATION: &str = indoc! {r#"
+    vendor-lock-in (enabled by default)
+      Report uses references that name a repository by URL
+      subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
+      code: repository-url-in-uses (error); the step or job fails when reached
+        evidence, the runner source:
+          https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1698
+"#};
 
 struct ReplaceableFileSystem {
     current: Mutex<InMemoryFileSystem>,
@@ -374,7 +383,7 @@ fn workspace_parameters() -> Value {
 }
 
 type RemoteFilesForCheck =
-    Box<dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles> + Send>;
+    Box<dyn Fn(RemoteFileCachePolicy, &Path) -> Box<dyn RemoteRepositoryFiles> + Send + Sync>;
 
 struct TestHost {
     file_system: Arc<ReplaceableFileSystem>,
@@ -549,8 +558,14 @@ fn a_session_publishes_diagnostics_explains_rules_offers_fixes_and_shuts_down() 
             json!({
                 "contents": {
                     "kind": "markdown",
-                    "value": format!(
-                        "**vendor-lock-in** `repository-url-in-uses`\n\nuses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\"\n\n```text\n{VENDOR_LOCK_IN_EXPLANATION}```"
+                    "value": formatdoc!(
+                        r#"
+                            **vendor-lock-in** `repository-url-in-uses`
+
+                            uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write "actions/checkout@v4"
+
+                            ```text
+                            {VENDOR_LOCK_IN_EXPLANATION}```"#
                     )
                 },
                 "range": range((6, 14), (6, 52))
@@ -652,7 +667,11 @@ fn local_uses_resolve_against_open_buffers_before_the_disk() {
             "textDocument/didChange",
             json!({
                 "textDocument": { "uri": ACTION_URI, "version": 4 },
-                "contentChanges": [{ "range": range((2, 0), (2, 0)), "text": "inputs:\n  version:\n    description: Version\n" }]
+                "contentChanges": [{ "range": range((2, 0), (2, 0)), "text": indoc! {r#"
+                    inputs:
+                      version:
+                        description: Version
+                "#} }]
             }),
         );
         client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
@@ -731,7 +750,11 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
         client.open(
             CONFIGURATION_URI,
             1,
-            "lint:\n  rules:\n    disable: [unknown-input]\n",
+            indoc! {r#"
+                lint:
+                  rules:
+                    disable: [unknown-input]
+            "#},
         );
         client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
         client.notify(
@@ -742,7 +765,11 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
 
         file_system.replace(repository().with_file(
             CONFIGURATION_PATH,
-            "lint:\n  rules:\n    disable: [unknown-input]\n",
+            indoc! {r#"
+                lint:
+                  rules:
+                    disable: [unknown-input]
+            "#},
         ));
         client.notify(
             "workspace/didChangeWatchedFiles",
@@ -961,14 +988,15 @@ fn exit_without_shutdown_and_a_closed_connection_are_reported() {
     ));
 }
 
-const UNNAMED_STEP_WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo unnamed
-";
+const UNNAMED_STEP_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo unnamed
+"#};
 
 fn example_plugin_component(file_name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -1072,7 +1100,11 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
             )
             .with_file(
                 "/elsewhere/strict.yaml",
-                "lint:\n  rules:\n    disable: [unknown-input]\n",
+                indoc! {r#"
+                    lint:
+                      rules:
+                        disable: [unknown-input]
+                "#},
             ),
     );
     let settings = CommandLineSettings {
@@ -1089,7 +1121,7 @@ fn the_configuration_choice_of_the_settings_applies_to_every_check() {
 }
 
 #[test]
-fn requests_are_answered_during_an_analysis_and_the_latest_change_supersedes_pending_ones() {
+fn requests_are_answered_during_analyses_and_only_the_latest_change_publishes() {
     let file_system = ReplaceableFileSystem::new(InMemoryFileSystem::new());
     let (git, gate) = gated_git_repository();
     let exit = run_server_with_git_repository(
@@ -1103,12 +1135,14 @@ fn requests_are_answered_during_an_analysis_and_the_latest_change_supersedes_pen
             let hover = client.request_hover(WORKFLOW_URI, 6, 20);
             client.expect_response(&hover, Value::Null);
             client.replace_text(WORKFLOW_URI, 2, "on: push\n");
+            gate.wait_until_an_analysis_starts();
             client.replace_text(WORKFLOW_URI, 3, WORKFLOW_WITH_SWAPPED_ARGUMENTS);
+            gate.wait_until_an_analysis_starts();
             let hover = client.request_hover(WORKFLOW_URI, 6, 20);
             client.expect_response(&hover, Value::Null);
-            gate.release_the_analysis();
-            gate.wait_until_an_analysis_starts();
-            gate.release_the_analysis();
+            for _ in 1..=3 {
+                gate.release_the_analysis();
+            }
             client.expect_diagnostics(
                 WORKFLOW_URI,
                 Some(3),

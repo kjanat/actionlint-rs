@@ -115,9 +115,9 @@ fn rejecting_rule_problems(
             let effect = declaration
                 .declared_code(diagnostic.code().as_str())?
                 .effect_on_github_run;
-            if effect != GithubRunEffect::RunFailsAtLoadOrStartup {
+            let GithubRunEffect::RunFailsAtLoadOrStartup(_) = effect else {
                 return None;
-            }
+            };
             let stage = if declaration.subject() == Expression::NAME {
                 PipelineStage::ExpressionRules
             } else {

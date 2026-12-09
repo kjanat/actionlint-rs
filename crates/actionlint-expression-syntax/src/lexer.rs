@@ -91,7 +91,11 @@ impl<'text> Lexer<'text> {
     }
 
     fn read_token(&mut self) -> Token {
-        // The runner skips every character for which Char.IsWhiteSpace holds, at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:23.
+        // The runner skips every character for which `Char.IsWhiteSpace` holds.
+        //
+        // - [`LexicalAnalyzer.cs`, line 23][whitespace]
+        //
+        // [whitespace]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L23
         while let Some(whitespace) = self
             .peek_character()
             .filter(|character| character.is_whitespace())
@@ -221,7 +225,11 @@ impl<'text> Lexer<'text> {
         self.finish(TokenKind::Identifier)
     }
 
-    // A number may start with "." after these tokens at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:86.
+    /// A number may start with `.` after these tokens.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 87 to 98][leading-dot-number]
+    ///
+    /// [leading-dot-number]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L87-L98
     fn number_may_start(&self) -> bool {
         match self.previous_token {
             None => true,
@@ -243,7 +251,11 @@ impl<'text> Lexer<'text> {
         }
     }
 
-    // The number token ends at a token boundary other than "." at upstream/actions-runner src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs:121.
+    /// The number token ends at a token boundary other than `.`.
+    ///
+    /// - [`LexicalAnalyzer.cs`, lines 121 to 128][number-token]
+    ///
+    /// [number-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/LexicalAnalyzer.cs#L121-L128
     fn lex_number(&mut self) -> Token {
         self.eat();
         while let Some(character) = self.peek_character() {

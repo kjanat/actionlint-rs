@@ -86,7 +86,13 @@ fn runtime_kind(using: &str) -> Option<RuntimeKind> {
         .map(|(_, kind)| *kind)
 }
 
-// actions/runner classifies an image this way in src/Runner.Worker/Container/DockerUtil.cs:69 and src/Runner.Worker/ActionManager.cs:1457.
+/// The runner classifies an image this way.
+///
+/// - A Dockerfile path: [`DockerUtil.cs`, line 69][dockerfile-image]
+/// - A Dockerfile path or a `docker://` image: [`ActionManager.cs`, line 1457][image-kinds]
+///
+/// [dockerfile-image]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Container/DockerUtil.cs#L69
+/// [image-kinds]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1457
 pub fn container_image_source(image: &str) -> ContainerImageSource {
     let registry_image = image
         .get(..CONTAINER_IMAGE_PREFIX.len())

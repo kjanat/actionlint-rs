@@ -11,7 +11,7 @@ const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 const TOOL_NAME: &str = "actionlint";
 
-// SARIF 2.1.0 names result levels in section 3.27.10 and column kinds in section 3.14.17.
+/// SARIF 2.1.0 names result levels in section 3.27.10 and column kinds in section 3.14.17.
 fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",

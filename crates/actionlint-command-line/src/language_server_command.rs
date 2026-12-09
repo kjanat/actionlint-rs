@@ -6,7 +6,8 @@ use lsp_server::Connection;
 use crate::operational_failure::operational_failure;
 use crate::project_input_flags::{NativeCheckHost, configuration_choice_from_environment};
 
-// LSP 3.17 "exit": the server exits with code 0 after a shutdown request and with code 1 otherwise.
+/// LSP 3.17 "exit": the server exits with code 0 after a shutdown request and with code 1
+/// otherwise.
 fn exit_status_of(exit: ServerExit) -> i32 {
     match exit {
         ServerExit::ExitAfterShutdownRequest => 0,

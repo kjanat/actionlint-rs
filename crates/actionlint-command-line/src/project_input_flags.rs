@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use actionlint::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
     GitCommandLine, NativeFileSystem, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteRepositoryFiles, configuration_choice_with_variable,
-    default_cache_directory, github_remote_files_with_policy,
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFileCachePolicy, RemoteFindingVisibility,
+    RemoteRepositoryFiles, configuration_choice_with_variable, default_cache_directory,
+    github_remote_files_with_policy,
 };
 use fujo::{Flag, Required, flag, value};
 
@@ -20,6 +21,7 @@ fujo::flags! {
         online: Flag<bool, Required>,
         cache_directory: Flag<PathBuf>,
         plugin: Flag<Vec<PathBuf>, Required>,
+        remote_findings: Flag<String>,
     }
 }
 
@@ -43,6 +45,8 @@ pub fn project_input_flags() -> ProjectInputFlags {
     let plugin = flag::array("plugin", value::path()).value_hint("path").describe(
         "WebAssembly component file of a plugin to run in addition to the configured plugins; repeat the flag for each plugin",
     );
+    let remote_findings = flag::enumeration("remote-findings", REMOTE_FINDING_VISIBILITY_NAMES)
+        .describe("Report findings in remote actions and reusable workflows: failing reports only the codes that fail the GitHub run, all reports every finding; overrides lint.remote-findings");
     ProjectInputFlags {
         config,
         no_config,
@@ -50,6 +54,7 @@ pub fn project_input_flags() -> ProjectInputFlags {
         online,
         cache_directory,
         plugin,
+        remote_findings,
     }
 }
 
@@ -79,6 +84,9 @@ pub fn command_line_settings(values: &ProjectInputValues<'_>) -> CommandLineSett
         network_access,
         cache_directory: values.cache_directory.cloned(),
         plugin_components: values.plugin.clone(),
+        remote_findings: values
+            .remote_findings
+            .and_then(|name| RemoteFindingVisibility::parse(name)),
     }
 }
 

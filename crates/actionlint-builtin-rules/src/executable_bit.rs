@@ -1,7 +1,9 @@
+use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::RepositoryFileMode;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    RunStep, RunStepView,
 };
 use actionlint_semantic_facts::{
     EffectiveShell, EffectiveWorkingDirectory, RunnerPlatform, WorkspaceCheckout,
@@ -14,7 +16,11 @@ pub struct ExecutableBit;
 pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode {
     name: "script-without-executable-bit",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::SCRIPT_WITHOUT_EXECUTABLE_BIT_PROBE],
+        },
+    ),
 };
 
 impl Rule for ExecutableBit {

@@ -1,0 +1,11 @@
+name: probe filter pattern line break
+on:
+  push:
+    branches: ['probe/**']
+    tags: ["v1\nv2"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

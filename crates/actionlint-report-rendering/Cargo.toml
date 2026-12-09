@@ -1,21 +1,25 @@
 [package]
-name                 = "actionlint-report-rendering"
-version.workspace    = true
-edition.workspace    = true
-description          = "Renders reports as pretty, text, oneline, gcc, json, jsonl, sarif and github"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-report-rendering"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Renders reports as pretty, text, oneline, gcc, json, jsonl, sarif and github"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
 
 [dependencies]
-actionlint-analysis-engine.workspace = true
-actionlint-diagnostic.workspace      = true
-actionlint-project-model.workspace   = true
-actionlint-rule-api.workspace        = true
-actionlint-source-text.workspace     = true
-serde.workspace                      = true
-serde_json.workspace                 = true
-unicode-width.workspace              = true
+actionlint-analysis-engine = { workspace = true }
+actionlint-diagnostic      = { workspace = true }
+actionlint-project-model   = { workspace = true }
+actionlint-rule-api        = { workspace = true }
+actionlint-source-text     = { workspace = true }
+actions-rs                 = { workspace = true }
+serde                      = { workspace = true }
+serde_json                 = { workspace = true }
+unicode-width              = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }

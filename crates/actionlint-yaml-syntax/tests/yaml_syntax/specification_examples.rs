@@ -1,4 +1,5 @@
 use crate::common::{events, events_with_diagnostics};
+use indoc::{formatdoc, indoc};
 
 fn assert_events(input: &str, expected: &[&str]) {
     let mut lines = vec!["+STR"];
@@ -19,7 +20,10 @@ fn assert_events_that_github_rejects(input: &str, expected_codes: &[&str], expec
 #[test]
 fn example_2_1_sequence_of_scalars() {
     assert_events(
-        "- Mark McGwire\n- Sammy Sosa\n- Ken Griffey",
+        indoc! {r#"
+            - Mark McGwire
+            - Sammy Sosa
+            - Ken Griffey"#},
         &[
             "+DOC",
             "+SEQ",
@@ -35,7 +39,10 @@ fn example_2_1_sequence_of_scalars() {
 #[test]
 fn example_2_2_mapping_scalars_to_scalars() {
     assert_events(
-        "hr:  65    # Home runs\navg: 0.278 # Batting average\nrbi: 147   # Runs Batted In",
+        indoc! {r#"
+            hr:  65    # Home runs
+            avg: 0.278 # Batting average
+            rbi: 147   # Runs Batted In"#},
         &[
             "+DOC",
             "+MAP",
@@ -54,7 +61,15 @@ fn example_2_2_mapping_scalars_to_scalars() {
 #[test]
 fn example_2_3_mapping_scalars_to_sequences() {
     assert_events(
-        "american:\n- Boston Red Sox\n- Detroit Tigers\n- New York Yankees\nnational:\n- New York Mets\n- Chicago Cubs\n- Atlanta Braves",
+        indoc! {r#"
+            american:
+            - Boston Red Sox
+            - Detroit Tigers
+            - New York Yankees
+            national:
+            - New York Mets
+            - Chicago Cubs
+            - Atlanta Braves"#},
         &[
             "+DOC",
             "+MAP",
@@ -79,7 +94,15 @@ fn example_2_3_mapping_scalars_to_sequences() {
 #[test]
 fn example_2_4_sequence_of_mappings() {
     assert_events(
-        "-\n  name: Mark McGwire\n  hr:   65\n  avg:  0.278\n-\n  name: Sammy Sosa\n  hr:   63\n  avg:  0.288",
+        indoc! {r#"
+            -
+              name: Mark McGwire
+              hr:   65
+              avg:  0.278
+            -
+              name: Sammy Sosa
+              hr:   63
+              avg:  0.288"#},
         &[
             "+DOC",
             "+SEQ",
@@ -108,7 +131,10 @@ fn example_2_4_sequence_of_mappings() {
 #[test]
 fn example_2_5_sequence_of_sequences() {
     assert_events(
-        "- [name        , hr, avg  ]\n- [Mark McGwire, 65, 0.278]\n- [Sammy Sosa  , 63, 0.288]",
+        indoc! {r#"
+            - [name        , hr, avg  ]
+            - [Mark McGwire, 65, 0.278]
+            - [Sammy Sosa  , 63, 0.288]"#},
         &[
             "+DOC",
             "+SEQ",
@@ -136,7 +162,12 @@ fn example_2_5_sequence_of_sequences() {
 #[test]
 fn example_2_6_mapping_of_mappings() {
     assert_events(
-        "Mark McGwire: {hr: 65, avg: 0.278}\nSammy Sosa: {\n    hr: 63,\n    avg: 0.288\n  }",
+        indoc! {r#"
+            Mark McGwire: {hr: 65, avg: 0.278}
+            Sammy Sosa: {
+                hr: 63,
+                avg: 0.288
+              }"#},
         &[
             "+DOC",
             "+MAP",
@@ -163,7 +194,17 @@ fn example_2_6_mapping_of_mappings() {
 #[test]
 fn example_2_7_two_documents_in_a_stream() {
     assert_events(
-        "# Ranking of 1998 home runs\n---\n- Mark McGwire\n- Sammy Sosa\n- Ken Griffey\n\n# Team ranking\n---\n- Chicago Cubs\n- St Louis Cardinals",
+        indoc! {r#"
+            # Ranking of 1998 home runs
+            ---
+            - Mark McGwire
+            - Sammy Sosa
+            - Ken Griffey
+
+            # Team ranking
+            ---
+            - Chicago Cubs
+            - St Louis Cardinals"#},
         &[
             "+DOC ---",
             "+SEQ",
@@ -185,7 +226,17 @@ fn example_2_7_two_documents_in_a_stream() {
 #[test]
 fn example_2_8_play_by_play_feed() {
     assert_events(
-        "---\ntime: 20:03:20\nplayer: Sammy Sosa\naction: strike (miss)\n...\n---\ntime: 20:03:47\nplayer: Sammy Sosa\naction: grand slam\n...",
+        indoc! {r#"
+            ---
+            time: 20:03:20
+            player: Sammy Sosa
+            action: strike (miss)
+            ...
+            ---
+            time: 20:03:47
+            player: Sammy Sosa
+            action: grand slam
+            ..."#},
         &[
             "+DOC ---",
             "+MAP",
@@ -214,7 +265,15 @@ fn example_2_8_play_by_play_feed() {
 #[test]
 fn example_2_10_anchor_and_alias() {
     assert_events(
-        "---\nhr:\n  - Mark McGwire\n  # Following node labeled SS\n  - &SS Sammy Sosa\nrbi:\n  - *SS # Subsequent occurrence\n  - Ken Griffey",
+        indoc! {r#"
+            ---
+            hr:
+              - Mark McGwire
+              # Following node labeled SS
+              - &SS Sammy Sosa
+            rbi:
+              - *SS # Subsequent occurrence
+              - Ken Griffey"#},
         &[
             "+DOC ---",
             "+MAP",
@@ -237,7 +296,16 @@ fn example_2_10_anchor_and_alias() {
 #[test]
 fn example_2_11_mapping_between_sequences() {
     assert_events(
-        "? - Detroit Tigers\n  - Chicago cubs\n:\n  - 2001-07-23\n\n? [ New York Yankees,\n    Atlanta Braves ]\n: [ 2001-07-02, 2001-08-12,\n    2001-08-14 ]",
+        indoc! {r#"
+            ? - Detroit Tigers
+              - Chicago cubs
+            :
+              - 2001-07-23
+
+            ? [ New York Yankees,
+                Atlanta Braves ]
+            : [ 2001-07-02, 2001-08-12,
+                2001-08-14 ]"#},
         &[
             "+DOC",
             "+MAP",
@@ -266,7 +334,15 @@ fn example_2_11_mapping_between_sequences() {
 #[test]
 fn example_2_12_compact_nested_mapping() {
     assert_events(
-        "---\n# Products purchased\n- item    : Super Hoop\n  quantity: 1\n- item    : Basketball\n  quantity: 4\n- item    : Big Shoes\n  quantity: 1",
+        indoc! {r#"
+            ---
+            # Products purchased
+            - item    : Super Hoop
+              quantity: 1
+            - item    : Basketball
+              quantity: 4
+            - item    : Big Shoes
+              quantity: 1"#},
         &[
             "+DOC ---",
             "+SEQ",
@@ -297,7 +373,11 @@ fn example_2_12_compact_nested_mapping() {
 #[test]
 fn example_2_13_literal_newlines_are_preserved() {
     assert_events(
-        "# ASCII Art\n--- |\n  \\//||\\/||\n  // ||  ||__",
+        indoc! {r#"
+            # ASCII Art
+            --- |
+              \//||\/||
+              // ||  ||__"#},
         &["+DOC ---", r"=VAL |\\//||\\/||\n// ||  ||__", "-DOC"],
     );
 }
@@ -305,7 +385,11 @@ fn example_2_13_literal_newlines_are_preserved() {
 #[test]
 fn example_2_14_folded_newlines_become_spaces() {
     assert_events(
-        "--- >\n  Mark McGwire's\n  year was crippled\n  by a knee injury.",
+        indoc! {r#"
+            --- >
+              Mark McGwire's
+              year was crippled
+              by a knee injury."#},
         &[
             "+DOC ---",
             "=VAL >Mark McGwire's year was crippled by a knee injury.",
@@ -317,7 +401,16 @@ fn example_2_14_folded_newlines_become_spaces() {
 #[test]
 fn example_2_15_folded_more_indented_lines_keep_their_breaks() {
     assert_events(
-        ">\n Sammy Sosa completed another\n fine season with great stats.\n \n   63 Home Runs\n   0.288 Batting Average\n \n What a year!",
+        concat!(
+            ">\n",
+            " Sammy Sosa completed another\n",
+            " fine season with great stats.\n",
+            " \n",
+            "   63 Home Runs\n",
+            "   0.288 Batting Average\n",
+            " \n",
+            " What a year!",
+        ),
         &[
             "+DOC",
             r"=VAL >Sammy Sosa completed another fine season with great stats.\n\n  63 Home Runs\n  0.288 Batting Average\n\nWhat a year!",
@@ -329,7 +422,15 @@ fn example_2_15_folded_more_indented_lines_keep_their_breaks() {
 #[test]
 fn example_2_16_indentation_determines_scope() {
     assert_events(
-        "name: Mark McGwire\naccomplishment: >\n  Mark set a major league\n  home run record in 1998.\nstats: |\n  65 Home Runs\n  0.278 Batting Average\n",
+        indoc! {r#"
+            name: Mark McGwire
+            accomplishment: >
+              Mark set a major league
+              home run record in 1998.
+            stats: |
+              65 Home Runs
+              0.278 Batting Average
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -348,7 +449,14 @@ fn example_2_16_indentation_determines_scope() {
 #[test]
 fn example_2_17_quoted_scalars() {
     assert_events(
-        "unicode: \"Sosa did fine.\\u263A\"\ncontrol: \"\\b1998\\t1999\\t2000\\n\"\nhex esc: \"\\x0d\\x0a is \\r\\n\"\n\nsingle: '\"Howdy!\" he cried.'\nquoted: ' # Not a ''comment''.'\ntie-fighter: '|\\-*-/|'",
+        indoc! {r#"
+            unicode: "Sosa did fine.\u263A"
+            control: "\b1998\t1999\t2000\n"
+            hex esc: "\x0d\x0a is \r\n"
+
+            single: '"Howdy!" he cried.'
+            quoted: ' # Not a ''comment''.'
+            tie-fighter: '|\-*-/|'"#},
         &[
             "+DOC",
             "+MAP",
@@ -373,7 +481,13 @@ fn example_2_17_quoted_scalars() {
 #[test]
 fn example_2_18_multi_line_flow_scalars() {
     assert_events(
-        "plain:\n  This unquoted scalar\n  spans many lines.\n\nquoted: \"So does this\n  quoted scalar.\\n\"",
+        indoc! {r#"
+            plain:
+              This unquoted scalar
+              spans many lines.
+
+            quoted: "So does this
+              quoted scalar.\n""#},
         &[
             "+DOC",
             "+MAP",
@@ -390,7 +504,20 @@ fn example_2_18_multi_line_flow_scalars() {
 #[test]
 fn example_2_23_various_explicit_tags() {
     assert_events(
-        "---\nnot-date: !!str 2002-04-28\n\npicture: !!binary |\n R0lGODlhDAAMAIQAAP//9/X\n 17unp5WZmZgAAAOfn515eXv\n Pz7Y6OjuDg4J+fn5OTk6enp\n 56enmleECcgggoBADs=\n\napplication specific tag: !something |\n The semantics of the tag\n above may be different for\n different documents.",
+        indoc! {r#"
+            ---
+            not-date: !!str 2002-04-28
+
+            picture: !!binary |
+             R0lGODlhDAAMAIQAAP//9/X
+             17unp5WZmZgAAAOfn515eXv
+             Pz7Y6OjuDg4J+fn5OTk6enp
+             56enmleECcgggoBADs=
+
+            application specific tag: !something |
+             The semantics of the tag
+             above may be different for
+             different documents."#},
         &[
             "+DOC ---",
             "+MAP",
@@ -409,7 +536,21 @@ fn example_2_23_various_explicit_tags() {
 #[test]
 fn example_2_24_global_tags() {
     assert_events(
-        "%TAG ! tag:clarkevans.com,2002:\n--- !shape\n  # Use the ! handle for presenting\n  # tag:clarkevans.com,2002:circle\n- !circle\n  center: &ORIGIN {x: 73, y: 129}\n  radius: 7\n- !line\n  start: *ORIGIN\n  finish: { x: 89, y: 102 }\n- !label\n  start: *ORIGIN\n  color: 0xFFEEBB\n  text: Pretty vector drawing.",
+        indoc! {r#"
+            %TAG ! tag:clarkevans.com,2002:
+            --- !shape
+              # Use the ! handle for presenting
+              # tag:clarkevans.com,2002:circle
+            - !circle
+              center: &ORIGIN {x: 73, y: 129}
+              radius: 7
+            - !line
+              start: *ORIGIN
+              finish: { x: 89, y: 102 }
+            - !label
+              start: *ORIGIN
+              color: 0xFFEEBB
+              text: Pretty vector drawing."#},
         &[
             "+DOC ---",
             "+SEQ <tag:clarkevans.com,2002:shape>",
@@ -452,7 +593,14 @@ fn example_2_24_global_tags() {
 #[test]
 fn example_2_25_unordered_sets() {
     assert_events(
-        "# Sets are represented as a\n# Mapping where each key is\n# associated with a null value\n--- !!set\n? Mark McGwire\n? Sammy Sosa\n? Ken Griffey",
+        indoc! {r#"
+            # Sets are represented as a
+            # Mapping where each key is
+            # associated with a null value
+            --- !!set
+            ? Mark McGwire
+            ? Sammy Sosa
+            ? Ken Griffey"#},
         &[
             "+DOC ---",
             "+MAP <tag:yaml.org,2002:set>",
@@ -471,7 +619,14 @@ fn example_2_25_unordered_sets() {
 #[test]
 fn example_2_26_ordered_mappings() {
     assert_events(
-        "# Ordered maps are represented as\n# A sequence of mappings, with\n# each mapping having one key\n--- !!omap\n- Mark McGwire: 65\n- Sammy Sosa: 63\n- Ken Griffey: 58",
+        indoc! {r#"
+            # Ordered maps are represented as
+            # A sequence of mappings, with
+            # each mapping having one key
+            --- !!omap
+            - Mark McGwire: 65
+            - Sammy Sosa: 63
+            - Ken Griffey: 58"#},
         &[
             "+DOC ---",
             "+SEQ <tag:yaml.org,2002:omap>",
@@ -496,7 +651,36 @@ fn example_2_26_ordered_mappings() {
 #[test]
 fn example_2_27_invoice() {
     assert_events(
-        "--- !<tag:clarkevans.com,2002:invoice>\ninvoice: 34843\ndate   : 2001-01-23\nbill-to: &id001\n    given  : Chris\n    family : Dumars\n    address:\n        lines: |\n            458 Walkman Dr.\n            Suite #292\n        city    : Royal Oak\n        state   : MI\n        postal  : 48046\nship-to: *id001\nproduct:\n    - sku         : BL394D\n      quantity    : 4\n      description : Basketball\n      price       : 450.00\n    - sku         : BL4438H\n      quantity    : 1\n      description : Super Hoop\n      price       : 2392.00\ntax  : 251.42\ntotal: 4443.52\ncomments:\n    Late afternoon is best.\n    Backup contact is Nancy\n    Billsmer @ 338-4338.",
+        indoc! {r#"
+            --- !<tag:clarkevans.com,2002:invoice>
+            invoice: 34843
+            date   : 2001-01-23
+            bill-to: &id001
+                given  : Chris
+                family : Dumars
+                address:
+                    lines: |
+                        458 Walkman Dr.
+                        Suite #292
+                    city    : Royal Oak
+                    state   : MI
+                    postal  : 48046
+            ship-to: *id001
+            product:
+                - sku         : BL394D
+                  quantity    : 4
+                  description : Basketball
+                  price       : 450.00
+                - sku         : BL4438H
+                  quantity    : 1
+                  description : Super Hoop
+                  price       : 2392.00
+            tax  : 251.42
+            total: 4443.52
+            comments:
+                Late afternoon is best.
+                Backup contact is Nancy
+                Billsmer @ 338-4338."#},
         &[
             "+DOC ---",
             "+MAP <tag:clarkevans.com,2002:invoice>",
@@ -562,7 +746,33 @@ fn example_2_27_invoice() {
 #[test]
 fn example_2_28_log_file() {
     assert_events(
-        "---\nTime: 2001-11-23 15:01:42 -5\nUser: ed\nWarning:\n  This is an error message\n  for the log file\n---\nTime: 2001-11-23 15:02:31 -5\nUser: ed\nWarning:\n  A slightly different error\n  message.\n---\nDate: 2001-11-23 15:03:17 -5\nUser: ed\nFatal:\n  Unknown variable \"bar\"\nStack:\n  - file: TopClass.py\n    line: 23\n    code: |\n      x = MoreObject(\"345\\n\")\n  - file: MoreClass.py\n    line: 58\n    code: |-\n      foo = bar",
+        indoc! {r#"
+            ---
+            Time: 2001-11-23 15:01:42 -5
+            User: ed
+            Warning:
+              This is an error message
+              for the log file
+            ---
+            Time: 2001-11-23 15:02:31 -5
+            User: ed
+            Warning:
+              A slightly different error
+              message.
+            ---
+            Date: 2001-11-23 15:03:17 -5
+            User: ed
+            Fatal:
+              Unknown variable "bar"
+            Stack:
+              - file: TopClass.py
+                line: 23
+                code: |
+                  x = MoreObject("345\n")
+              - file: MoreClass.py
+                line: 58
+                code: |-
+                  foo = bar"#},
         &[
             "+DOC ---",
             "+MAP",
@@ -620,7 +830,14 @@ fn example_2_28_log_file() {
 #[test]
 fn example_5_3_block_structure_indicators() {
     assert_events(
-        "sequence:\n- one\n- two\nmapping:\n  ? sky\n  : blue\n  sea : green",
+        indoc! {r#"
+            sequence:
+            - one
+            - two
+            mapping:
+              ? sky
+              : blue
+              sea : green"#},
         &[
             "+DOC",
             "+MAP",
@@ -645,7 +862,9 @@ fn example_5_3_block_structure_indicators() {
 #[test]
 fn example_5_4_flow_collection_indicators() {
     assert_events(
-        "sequence: [ one, two, ]\nmapping: { sky: blue, sea: green }",
+        indoc! {r#"
+            sequence: [ one, two, ]
+            mapping: { sky: blue, sea: green }"#},
         &[
             "+DOC",
             "+MAP",
@@ -675,7 +894,9 @@ fn example_5_5_comment_only_stream_has_no_documents() {
 #[test]
 fn example_5_6_node_property_indicators() {
     assert_events(
-        "anchored: !local &anchor value\nalias: *anchor",
+        indoc! {r#"
+            anchored: !local &anchor value
+            alias: *anchor"#},
         &[
             "+DOC",
             "+MAP",
@@ -692,7 +913,14 @@ fn example_5_6_node_property_indicators() {
 #[test]
 fn example_5_7_block_scalar_indicators() {
     assert_events(
-        "literal: |\n  some\n  text\nfolded: >\n  some\n  text\n",
+        indoc! {r#"
+            literal: |
+              some
+              text
+            folded: >
+              some
+              text
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -709,7 +937,9 @@ fn example_5_7_block_scalar_indicators() {
 #[test]
 fn example_5_8_quoted_scalar_indicators() {
     assert_events(
-        "single: 'text'\ndouble: \"text\"",
+        indoc! {r#"
+            single: 'text'
+            double: "text""#},
         &[
             "+DOC",
             "+MAP",
@@ -726,7 +956,14 @@ fn example_5_8_quoted_scalar_indicators() {
 #[test]
 fn example_5_12_tabs_and_spaces() {
     assert_events(
-        "# Tabs and spaces\nquoted: \"Quoted \t\"\nblock:\t|\n  void main() {\n  \tprintf(\"Hello, world!\\n\");\n  }",
+        concat!(
+            "# Tabs and spaces\n",
+            "quoted: \"Quoted \t\"\n",
+            "block:\t|\n",
+            "  void main() {\n",
+            "  \tprintf(\"Hello, world!\\n\");\n",
+            "  }",
+        ),
         &[
             "+DOC",
             "+MAP",
@@ -742,26 +979,48 @@ fn example_5_12_tabs_and_spaces() {
 
 #[test]
 fn example_5_13_escaped_characters() {
-    let (_, stream, diagnostics) = crate::common::parse(
-        "\"Fun with \\\\\n\\\" \\a \\b \\e \\f \\\n\\n \\r \\t \\v \\0 \\\n\\  \\_ \\N \\L \\P \\\n\\x41 \\u0041 \\U00000041\"",
-    );
+    let (_, stream, diagnostics) = crate::common::parse(indoc! {r#"
+    "Fun with \\
+    \" \a \b \e \f \
+    \n \r \t \v \0 \
+    \  \_ \N \L \P \
+    \x41 \u0041 \U00000041""#});
     assert!(diagnostics.is_empty());
     assert_eq!(
         stream.documents[0].root.as_scalar().unwrap().value,
-        "Fun with \\ \" \u{7} \u{8} \u{1b} \u{c} \n \r \t \u{b} \0 \u{20} \u{a0} \u{85} \u{2028} \u{2029} A A A"
+        concat!(
+            "Fun with \\ \" \u{7} \u{8} \u{1b} \u{c} \n",
+            " \r \t \u{b} \0 \u{20} \u{a0} \u{85} \u{2028} \u{2029} A A A",
+        )
     );
 }
 
 #[test]
 fn example_5_14_invalid_escaped_characters() {
-    let (_, diagnostics) = events_with_diagnostics("Bad escapes:\n  \"\\c\n  \\xq-\"");
+    let (_, diagnostics) = events_with_diagnostics(indoc! {r#"
+        Bad escapes:
+          "\c
+          \xq-""#});
     assert_eq!(diagnostics, ["invalid-escape", "invalid-escape"]);
 }
 
 #[test]
 fn example_6_1_indentation_spaces() {
     assert_events(
-        "  # Leading comment line spaces are\n   # neither content nor indentation.\n    \nNot indented:\n By one space: |\n    By four\n      spaces\n Flow style: [    # Leading spaces\n   By two,        # in flow style\n  Also by two,    # are neither\n  \tStill by two   # content nor\n    ]             # indentation.",
+        concat!(
+            "  # Leading comment line spaces are\n",
+            "   # neither content nor indentation.\n",
+            "    \n",
+            "Not indented:\n",
+            " By one space: |\n",
+            "    By four\n",
+            "      spaces\n",
+            " Flow style: [    # Leading spaces\n",
+            "   By two,        # in flow style\n",
+            "  Also by two,    # are neither\n",
+            "  \tStill by two   # content nor\n",
+            "    ]             # indentation.",
+        ),
         &[
             "+DOC",
             "+MAP",
@@ -785,7 +1044,7 @@ fn example_6_1_indentation_spaces() {
 #[test]
 fn example_6_2_indentation_indicators() {
     assert_events_that_github_rejects(
-        "? a\n: -\tb\n  -  -\tc\n     - d",
+        concat!("? a\n", ": -\tb\n", "  -  -\tc\n", "     - d",),
         &["tab-in-indentation", "tab-in-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "+SEQ", "=VAL :b", "+SEQ", "=VAL :c", "=VAL :d", "-SEQ",
@@ -797,7 +1056,7 @@ fn example_6_2_indentation_indicators() {
 #[test]
 fn example_6_3_separation_spaces() {
     assert_events_that_github_rejects(
-        "- foo:\t bar\n- - baz\n  -\tbaz",
+        concat!("- foo:\t bar\n", "- - baz\n", "  -\tbaz",),
         &["tab-in-indentation"],
         &[
             "+DOC",
@@ -819,7 +1078,15 @@ fn example_6_3_separation_spaces() {
 #[test]
 fn example_6_4_line_prefixes() {
     assert_events(
-        "plain: text\n  lines\nquoted: \"text\n  \tlines\"\nblock: |\n  text\n   \tlines\n",
+        concat!(
+            "plain: text\n",
+            "  lines\n",
+            "quoted: \"text\n",
+            "  \tlines\"\n",
+            "block: |\n",
+            "  text\n",
+            "   \tlines\n",
+        ),
         &[
             "+DOC",
             "+MAP",
@@ -838,7 +1105,15 @@ fn example_6_4_line_prefixes() {
 #[test]
 fn example_6_5_empty_lines() {
     assert_events(
-        "Folding:\n  \"Empty line\n   \t\n  as a line feed\"\nChomping: |\n  Clipped empty lines\n ",
+        concat!(
+            "Folding:\n",
+            "  \"Empty line\n",
+            "   \t\n",
+            "  as a line feed\"\n",
+            "Chomping: |\n",
+            "  Clipped empty lines\n",
+            " ",
+        ),
         &[
             "+DOC",
             "+MAP",
@@ -855,7 +1130,15 @@ fn example_6_5_empty_lines() {
 #[test]
 fn example_6_6_line_folding() {
     assert_events(
-        ">-\n  trimmed\n  \n \n\n  as\n  space",
+        concat!(
+            ">-\n",
+            "  trimmed\n",
+            "  \n",
+            " \n",
+            "\n",
+            "  as\n",
+            "  space",
+        ),
         &["+DOC", r"=VAL >trimmed\n\n\nas space", "-DOC"],
     );
 }
@@ -863,7 +1146,7 @@ fn example_6_6_line_folding() {
 #[test]
 fn example_6_7_block_folding() {
     assert_events(
-        ">\n  foo \n \n  \t bar\n\n  baz\n",
+        concat!(">\n", "  foo \n", " \n", "  \t bar\n", "\n", "  baz\n",),
         &["+DOC", r"=VAL >foo \n\n\t bar\n\nbaz\n", "-DOC"],
     );
 }
@@ -871,7 +1154,15 @@ fn example_6_7_block_folding() {
 #[test]
 fn example_6_8_flow_folding() {
     assert_events(
-        "\"\n  foo \n \n  \t bar\n\n  baz\n\"",
+        concat!(
+            "\"\n",
+            "  foo \n",
+            " \n",
+            "  \t bar\n",
+            "\n",
+            "  baz\n",
+            "\"",
+        ),
         &["+DOC", r#"=VAL " foo\nbar\nbaz "#, "-DOC"],
     );
 }
@@ -879,14 +1170,33 @@ fn example_6_8_flow_folding() {
 #[test]
 fn example_6_9_and_6_11_separated_comments() {
     let expected = ["+DOC", "+MAP", "=VAL :key", "=VAL :value", "-MAP", "-DOC"];
-    assert_events("key:    # Comment\n  value", &expected);
-    assert_events("key:    # Comment\n        # lines\n  value\n\n", &expected);
+    assert_events(
+        indoc! {r#"
+        key:    # Comment
+          value"#},
+        &expected,
+    );
+    assert_events(
+        indoc! {r#"
+        key:    # Comment
+                # lines
+          value
+
+    "#},
+        &expected,
+    );
 }
 
 #[test]
 fn example_6_12_separation_spaces_in_a_flow_key() {
     assert_events(
-        "{ first: Sammy, last: Sosa }:\n# Statistics:\n  hr:  # Home runs\n     65\n  avg: # Average\n   0.278",
+        indoc! {r#"
+            { first: Sammy, last: Sosa }:
+            # Statistics:
+              hr:  # Home runs
+                 65
+              avg: # Average
+               0.278"#},
         &[
             "+DOC",
             "+MAP",
@@ -911,12 +1221,19 @@ fn example_6_12_separation_spaces_in_a_flow_key() {
 #[test]
 fn example_6_13_and_6_14_reserved_and_newer_directives() {
     assert_events_that_github_rejects(
-        "%FOO  bar baz # Should be ignored\n               # with a warning.\n--- \"foo\"",
+        indoc! {r#"
+            %FOO  bar baz # Should be ignored
+                           # with a warning.
+            --- "foo""#},
         &["unknown-directive"],
         &["+DOC ---", "=VAL \"foo", "-DOC"],
     );
     assert_events_that_github_rejects(
-        "%YAML 1.3 # Attempt parsing\n           # with a warning\n---\n\"foo\"",
+        indoc! {r#"
+            %YAML 1.3 # Attempt parsing
+                       # with a warning
+            ---
+            "foo""#},
         &["unsupported-yaml-version"],
         &["+DOC ---", "=VAL \"foo", "-DOC"],
     );
@@ -925,11 +1242,17 @@ fn example_6_13_and_6_14_reserved_and_newer_directives() {
 #[test]
 fn example_6_16_and_6_20_tag_handles() {
     assert_events(
-        "%TAG !yaml! tag:yaml.org,2002:\n---\n!yaml!str \"foo\"",
+        indoc! {r#"
+            %TAG !yaml! tag:yaml.org,2002:
+            ---
+            !yaml!str "foo""#},
         &["+DOC ---", "=VAL <tag:yaml.org,2002:str> \"foo", "-DOC"],
     );
     assert_events(
-        "%TAG !e! tag:example.com,2000:app/\n---\n!e!foo \"bar\"",
+        indoc! {r#"
+            %TAG !e! tag:example.com,2000:app/
+            ---
+            !e!foo "bar""#},
         &[
             "+DOC ---",
             "=VAL <tag:example.com,2000:app/foo> \"bar",
@@ -941,7 +1264,14 @@ fn example_6_16_and_6_20_tag_handles() {
 #[test]
 fn example_6_18_primary_tag_handle_per_document() {
     assert_events(
-        "# Private\n!foo \"bar\"\n...\n# Global\n%TAG ! tag:example.com,2000:app/\n---\n!foo \"bar\"",
+        indoc! {r#"
+            # Private
+            !foo "bar"
+            ...
+            # Global
+            %TAG ! tag:example.com,2000:app/
+            ---
+            !foo "bar""#},
         &[
             "+DOC",
             "=VAL <!foo> \"bar",
@@ -956,7 +1286,10 @@ fn example_6_18_primary_tag_handle_per_document() {
 #[test]
 fn example_6_19_secondary_tag_handle() {
     assert_events(
-        "%TAG !! tag:example.com,2000:app/\n---\n!!int 1 - 3 # Interval, not integer",
+        indoc! {r#"
+            %TAG !! tag:example.com,2000:app/
+            ---
+            !!int 1 - 3 # Interval, not integer"#},
         &[
             "+DOC ---",
             "=VAL <tag:example.com,2000:app/int> :1 - 3",
@@ -968,7 +1301,14 @@ fn example_6_19_secondary_tag_handle() {
 #[test]
 fn example_6_21_local_tag_prefix() {
     assert_events(
-        "%TAG !m! !my-\n--- # Bulb here\n!m!light fluorescent\n...\n%TAG !m! !my-\n--- # Color here\n!m!light green",
+        indoc! {r#"
+            %TAG !m! !my-
+            --- # Bulb here
+            !m!light fluorescent
+            ...
+            %TAG !m! !my-
+            --- # Color here
+            !m!light green"#},
         &[
             "+DOC ---",
             "=VAL <!my-light> :fluorescent",
@@ -983,7 +1323,10 @@ fn example_6_21_local_tag_prefix() {
 #[test]
 fn example_6_23_node_properties() {
     assert_events(
-        "!!str &a1 \"foo\":\n  !!str bar\n&a2 baz : *a1",
+        indoc! {r#"
+            !!str &a1 "foo":
+              !!str bar
+            &a2 baz : *a1"#},
         &[
             "+DOC",
             "+MAP",
@@ -1000,7 +1343,9 @@ fn example_6_23_node_properties() {
 #[test]
 fn example_6_24_verbatim_tags() {
     assert_events(
-        "!<tag:yaml.org,2002:str> foo :\n  !<!bar> baz",
+        indoc! {r#"
+            !<tag:yaml.org,2002:str> foo :
+              !<!bar> baz"#},
         &[
             "+DOC",
             "+MAP",
@@ -1015,7 +1360,13 @@ fn example_6_24_verbatim_tags() {
 #[test]
 fn example_6_26_tag_shorthands() {
     assert_events(
-        "%TAG !e! tag:example.com,2000:app/\n---\n- !local foo\n- !!str bar\n- !e!tag%21 baz\n",
+        indoc! {r#"
+            %TAG !e! tag:example.com,2000:app/
+            ---
+            - !local foo
+            - !!str bar
+            - !e!tag%21 baz
+        "#},
         &[
             "+DOC ---",
             "+SEQ",
@@ -1031,7 +1382,11 @@ fn example_6_26_tag_shorthands() {
 #[test]
 fn example_6_28_non_specific_tags() {
     assert_events(
-        "# Assuming conventional resolution:\n- \"12\"\n- 12\n- ! 12",
+        indoc! {r#"
+            # Assuming conventional resolution:
+            - "12"
+            - 12
+            - ! 12"#},
         &[
             "+DOC",
             "+SEQ",
@@ -1047,7 +1402,11 @@ fn example_6_28_non_specific_tags() {
 #[test]
 fn example_7_1_alias_nodes() {
     assert_events(
-        "First occurrence: &anchor Foo\nSecond occurrence: *anchor\nOverride anchor: &anchor Bar\nReuse anchor: *anchor",
+        indoc! {r#"
+            First occurrence: &anchor Foo
+            Second occurrence: *anchor
+            Override anchor: &anchor Bar
+            Reuse anchor: *anchor"#},
         &[
             "+DOC",
             "+MAP",
@@ -1068,7 +1427,11 @@ fn example_7_1_alias_nodes() {
 #[test]
 fn example_7_2_empty_content() {
     assert_events_that_github_rejects(
-        "{\n  foo : !!str,\n  !!str : bar,\n}",
+        indoc! {r#"
+            {
+              foo : !!str,
+              !!str : bar,
+            }"#},
         &["duplicate-node-property", "missing-flow-entry-separator"],
         &[
             "+DOC",
@@ -1086,7 +1449,12 @@ fn example_7_2_empty_content() {
 #[test]
 fn example_7_3_completely_empty_flow_nodes() {
     assert_events_that_github_rejects(
-        "{\n  ? foo :,\n  : bar,\n}\n",
+        indoc! {r#"
+            {
+              ? foo :,
+              : bar,
+            }
+        "#},
         &["value-indicator-without-key"],
         &[
             "+DOC",
@@ -1104,8 +1472,11 @@ fn example_7_3_completely_empty_flow_nodes() {
 #[test]
 fn example_7_4_and_7_8_implicit_keys_of_quoted_scalars() {
     for quote in ['"', '\''] {
-        let input = format!(
-            "{quote}implicit block key{quote} : [\n  {quote}implicit flow key{quote} : value,\n ]"
+        let input = formatdoc!(
+            r#"
+                {quote}implicit block key{quote} : [
+                  {quote}implicit flow key{quote} : value,
+                 ]"#
         );
         let block_key = format!("=VAL {quote}implicit block key");
         let flow_key = format!("=VAL {quote}implicit flow key");
@@ -1131,7 +1502,13 @@ fn example_7_4_and_7_8_implicit_keys_of_quoted_scalars() {
 #[test]
 fn example_7_5_double_quoted_line_breaks() {
     assert_events(
-        "\"folded \nto a space,\t\n \nto a line feed, or \t\\\n \\ \tnon-content\"",
+        concat!(
+            "\"folded \n",
+            "to a space,\t\n",
+            " \n",
+            "to a line feed, or \t\\\n",
+            " \\ \tnon-content\"",
+        ),
         &[
             "+DOC",
             r#"=VAL "folded to a space,\nto a line feed, or \t \tnon-content"#,
@@ -1143,7 +1520,12 @@ fn example_7_5_double_quoted_line_breaks() {
 #[test]
 fn example_7_6_and_7_9_quoted_lines() {
     assert_events(
-        "\" 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty \"",
+        concat!(
+            "\" 1st non-empty\n",
+            "\n",
+            " 2nd non-empty \n",
+            "\t3rd non-empty \"",
+        ),
         &[
             "+DOC",
             r#"=VAL " 1st non-empty\n2nd non-empty 3rd non-empty "#,
@@ -1151,7 +1533,12 @@ fn example_7_6_and_7_9_quoted_lines() {
         ],
     );
     assert_events(
-        "' 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty '",
+        concat!(
+            "' 1st non-empty\n",
+            "\n",
+            " 2nd non-empty \n",
+            "\t3rd non-empty '",
+        ),
         &[
             "+DOC",
             r"=VAL ' 1st non-empty\n2nd non-empty 3rd non-empty ",
@@ -1171,7 +1558,19 @@ fn example_7_7_single_quoted_characters() {
 #[test]
 fn example_7_10_plain_characters() {
     assert_events_that_github_rejects(
-        "# Outside flow collection:\n- ::vector\n- \": - ()\"\n- Up, up, and away!\n- -123\n- http://example.com/foo#bar\n# Inside flow collection:\n- [ ::vector,\n  \": - ()\",\n  \"Up, up, and away!\",\n  -123,\n  http://example.com/foo#bar ]",
+        indoc! {r#"
+            # Outside flow collection:
+            - ::vector
+            - ": - ()"
+            - Up, up, and away!
+            - -123
+            - http://example.com/foo#bar
+            # Inside flow collection:
+            - [ ::vector,
+              ": - ()",
+              "Up, up, and away!",
+              -123,
+              http://example.com/foo#bar ]"#},
         &[
             "value-indicator-without-key",
             "missing-flow-entry-separator",
@@ -1207,7 +1606,10 @@ fn example_7_10_plain_characters() {
 #[test]
 fn example_7_11_plain_implicit_keys() {
     assert_events(
-        "implicit block key : [\n  implicit flow key : value,\n ]",
+        indoc! {r#"
+            implicit block key : [
+              implicit flow key : value,
+             ]"#},
         &[
             "+DOC",
             "+MAP",
@@ -1227,7 +1629,12 @@ fn example_7_11_plain_implicit_keys() {
 #[test]
 fn example_7_12_plain_lines() {
     assert_events(
-        "1st non-empty\n\n 2nd non-empty \n\t3rd non-empty",
+        concat!(
+            "1st non-empty\n",
+            "\n",
+            " 2nd non-empty \n",
+            "\t3rd non-empty",
+        ),
         &[
             "+DOC",
             r"=VAL :1st non-empty\n2nd non-empty 3rd non-empty",
@@ -1239,7 +1646,9 @@ fn example_7_12_plain_lines() {
 #[test]
 fn example_7_13_flow_sequence() {
     assert_events(
-        "- [ one, two, ]\n- [three ,four]",
+        indoc! {r#"
+            - [ one, two, ]
+            - [three ,four]"#},
         &[
             "+DOC",
             "+SEQ",
@@ -1260,7 +1669,15 @@ fn example_7_13_flow_sequence() {
 #[test]
 fn example_7_14_flow_sequence_entries() {
     assert_events(
-        "[\n\"double\n quoted\", 'single\n           quoted',\nplain\n text, [ nested ],\nsingle: pair,\n]",
+        indoc! {r#"
+            [
+            "double
+             quoted", 'single
+                       quoted',
+            plain
+             text, [ nested ],
+            single: pair,
+            ]"#},
         &[
             "+DOC",
             "+SEQ []",
@@ -1283,7 +1700,9 @@ fn example_7_14_flow_sequence_entries() {
 #[test]
 fn example_7_15_flow_mappings() {
     assert_events(
-        "- { one : two , three: four , }\n- {five: six,seven : eight}",
+        indoc! {r#"
+            - { one : two , three: four , }
+            - {five: six,seven : eight}"#},
         &[
             "+DOC",
             "+SEQ",
@@ -1308,7 +1727,12 @@ fn example_7_15_flow_mappings() {
 #[test]
 fn example_7_16_flow_mapping_entries() {
     assert_events(
-        "{\n? explicit: entry,\nimplicit: entry,\n?\n}",
+        indoc! {r#"
+            {
+            ? explicit: entry,
+            implicit: entry,
+            ?
+            }"#},
         &[
             "+DOC",
             "+MAP {}",
@@ -1327,7 +1751,13 @@ fn example_7_16_flow_mapping_entries() {
 #[test]
 fn example_7_17_flow_mapping_separate_values() {
     assert_events_that_github_rejects(
-        "{\nunquoted : \"separate\",\nhttp://foo.com,\nomitted value:,\n: omitted key,\n}",
+        indoc! {r#"
+            {
+            unquoted : "separate",
+            http://foo.com,
+            omitted value:,
+            : omitted key,
+            }"#},
         &["value-indicator-without-key"],
         &[
             "+DOC",
@@ -1349,7 +1779,12 @@ fn example_7_17_flow_mapping_separate_values() {
 #[test]
 fn example_7_18_flow_mapping_adjacent_values() {
     assert_events(
-        "{\n\"adjacent\":value,\n\"readable\":value,\n\"empty\":\n}",
+        indoc! {r#"
+            {
+            "adjacent":value,
+            "readable":value,
+            "empty":
+            }"#},
         &[
             "+DOC",
             "+MAP {}",
@@ -1368,7 +1803,10 @@ fn example_7_18_flow_mapping_adjacent_values() {
 #[test]
 fn example_7_19_and_7_20_single_pair_flow_mappings() {
     assert_events(
-        "[\nfoo: bar\n]",
+        indoc! {r#"
+            [
+            foo: bar
+            ]"#},
         &[
             "+DOC",
             "+SEQ []",
@@ -1381,7 +1819,11 @@ fn example_7_19_and_7_20_single_pair_flow_mappings() {
         ],
     );
     assert_events(
-        "[\n? foo\n bar : baz\n]",
+        indoc! {r#"
+            [
+            ? foo
+             bar : baz
+            ]"#},
         &[
             "+DOC",
             "+SEQ []",
@@ -1398,7 +1840,10 @@ fn example_7_19_and_7_20_single_pair_flow_mappings() {
 #[test]
 fn example_7_21_single_pair_implicit_entries() {
     assert_events_that_github_rejects(
-        "- [ YAML : separate ]\n- [ : empty key entry ]\n- [ {JSON: like}:adjacent ]",
+        indoc! {r#"
+            - [ YAML : separate ]
+            - [ : empty key entry ]
+            - [ {JSON: like}:adjacent ]"#},
         &["value-indicator-without-key"],
         &[
             "+DOC",
@@ -1433,14 +1878,24 @@ fn example_7_21_single_pair_implicit_entries() {
 #[test]
 fn example_7_23_and_7_24_flow_content() {
     assert_events(
-        "- [ a, b ]\n- { a: b }\n- \"a\"\n- 'b'\n- c",
+        indoc! {r#"
+            - [ a, b ]
+            - { a: b }
+            - "a"
+            - 'b'
+            - c"#},
         &[
             "+DOC", "+SEQ", "+SEQ []", "=VAL :a", "=VAL :b", "-SEQ", "+MAP {}", "=VAL :a",
             "=VAL :b", "-MAP", "=VAL \"a", "=VAL 'b", "=VAL :c", "-SEQ", "-DOC",
         ],
     );
     assert_events(
-        "- !!str \"a\"\n- 'b'\n- &anchor \"c\"\n- *anchor\n- !!str",
+        indoc! {r#"
+            - !!str "a"
+            - 'b'
+            - &anchor "c"
+            - *anchor
+            - !!str"#},
         &[
             "+DOC",
             "+SEQ",
@@ -1458,7 +1913,17 @@ fn example_7_23_and_7_24_flow_content() {
 #[test]
 fn example_8_1_block_scalar_header() {
     assert_events(
-        "- | # Empty header\n literal\n- >1 # Indentation indicator\n  folded\n- |+ # Chomping indicator\n keep\n\n- >1- # Both indicators\n  strip\n",
+        indoc! {r#"
+            - | # Empty header
+             literal
+            - >1 # Indentation indicator
+              folded
+            - |+ # Chomping indicator
+             keep
+
+            - >1- # Both indicators
+              strip
+        "#},
         &[
             "+DOC",
             "+SEQ",
@@ -1475,7 +1940,19 @@ fn example_8_1_block_scalar_header() {
 #[test]
 fn example_8_2_block_indentation_indicator() {
     assert_events_that_github_rejects(
-        "- |\n detected\n- >\n \n  \n  # detected\n- |1\n  explicit\n- >\n \t\n detected\n",
+        concat!(
+            "- |\n",
+            " detected\n",
+            "- >\n",
+            " \n",
+            "  \n",
+            "  # detected\n",
+            "- |1\n",
+            "  explicit\n",
+            "- >\n",
+            " \t\n",
+            " detected\n",
+        ),
         &["tab-in-indentation"],
         &[
             "+DOC",
@@ -1492,7 +1969,16 @@ fn example_8_2_block_indentation_indicator() {
 
 #[test]
 fn example_8_3_invalid_block_scalar_indentation_reports_errors() {
-    for input in ["- |\n  \n text", "- >\n  text\n text", "- |2\n text"] {
+    for input in [
+        concat!("- |\n", "  \n", " text",),
+        indoc! {r#"
+        - >
+          text
+         text"#},
+        indoc! {r#"
+        - |2
+         text"#},
+    ] {
         let (_, diagnostics) = events_with_diagnostics(input);
         assert!(!diagnostics.is_empty(), "{input:?}");
     }
@@ -1501,7 +1987,14 @@ fn example_8_3_invalid_block_scalar_indentation_reports_errors() {
 #[test]
 fn example_8_4_chomping_final_line_break() {
     assert_events(
-        "strip: |-\n  text\nclip: |\n  text\nkeep: |+\n  text\n",
+        indoc! {r#"
+            strip: |-
+              text
+            clip: |
+              text
+            keep: |+
+              text
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1520,7 +2013,27 @@ fn example_8_4_chomping_final_line_break() {
 #[test]
 fn example_8_5_chomping_trailing_lines() {
     assert_events(
-        " # Strip\n  # Comments:\nstrip: |-\n  # text\n  \n # Clip\n  # comments:\n\nclip: |\n  # text\n \n # Keep\n  # comments:\n\nkeep: |+\n  # text\n\n # Trail\n  # Comments\n",
+        concat!(
+            " # Strip\n",
+            "  # Comments:\n",
+            "strip: |-\n",
+            "  # text\n",
+            "  \n",
+            " # Clip\n",
+            "  # comments:\n",
+            "\n",
+            "clip: |\n",
+            "  # text\n",
+            " \n",
+            " # Keep\n",
+            "  # comments:\n",
+            "\n",
+            "keep: |+\n",
+            "  # text\n",
+            "\n",
+            " # Trail\n",
+            "  # Comments\n",
+        ),
         &[
             "+DOC",
             "+MAP",
@@ -1539,7 +2052,14 @@ fn example_8_5_chomping_trailing_lines() {
 #[test]
 fn example_8_6_empty_scalar_chomping() {
     assert_events(
-        "strip: >-\n\nclip: >\n\nkeep: |+\n\n",
+        indoc! {r#"
+            strip: >-
+
+            clip: >
+
+            keep: |+
+
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1558,15 +2078,30 @@ fn example_8_6_empty_scalar_chomping() {
 #[test]
 fn example_8_7_to_8_9_literal_and_folded_content() {
     assert_events(
-        "|\n literal\n \ttext\n\n",
+        concat!("|\n", " literal\n", " \ttext\n", "\n",),
         &["+DOC", r"=VAL |literal\n\ttext\n", "-DOC"],
     );
     assert_events(
-        "|\n \n  \n  literal\n   \n  \n  text\n\n # Comment\n",
+        concat!(
+            "|\n",
+            " \n",
+            "  \n",
+            "  literal\n",
+            "   \n",
+            "  \n",
+            "  text\n",
+            "\n",
+            " # Comment\n",
+        ),
         &["+DOC", r"=VAL |\n\nliteral\n \n\ntext\n", "-DOC"],
     );
     assert_events(
-        ">\n folded\n text\n\n",
+        indoc! {r#"
+            >
+             folded
+             text
+
+        "#},
         &["+DOC", r"=VAL >folded text\n", "-DOC"],
     );
 }
@@ -1574,7 +2109,24 @@ fn example_8_7_to_8_9_literal_and_folded_content() {
 #[test]
 fn example_8_10_folded_lines() {
     assert_events(
-        ">\n\n folded\n line\n\n next\n line\n   * bullet\n\n   * list\n   * lines\n\n last\n line\n\n# Comment\n",
+        indoc! {r#"
+            >
+
+             folded
+             line
+
+             next
+             line
+               * bullet
+
+               * list
+               * lines
+
+             last
+             line
+
+            # Comment
+        "#},
         &[
             "+DOC",
             r"=VAL >\nfolded line\nnext line\n  * bullet\n\n  * list\n  * lines\n\nlast line\n",
@@ -1586,7 +2138,11 @@ fn example_8_10_folded_lines() {
 #[test]
 fn example_8_14_to_8_16_block_collections() {
     assert_events(
-        "block sequence:\n  - one\n  - two : three\n",
+        indoc! {r#"
+            block sequence:
+              - one
+              - two : three
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1603,7 +2159,14 @@ fn example_8_14_to_8_16_block_collections() {
         ],
     );
     assert_events(
-        "- # Empty\n- |\n block node\n- - one # Compact\n  - two # sequence\n- one: two # Compact mapping\n",
+        indoc! {r#"
+            - # Empty
+            - |
+             block node
+            - - one # Compact
+              - two # sequence
+            - one: two # Compact mapping
+        "#},
         &[
             "+DOC",
             "+SEQ",
@@ -1622,7 +2185,10 @@ fn example_8_14_to_8_16_block_collections() {
         ],
     );
     assert_events(
-        "block mapping:\n key: value\n",
+        indoc! {r#"
+            block mapping:
+             key: value
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1640,7 +2206,13 @@ fn example_8_14_to_8_16_block_collections() {
 #[test]
 fn example_8_17_explicit_block_mapping_entries() {
     assert_events(
-        "? explicit key # Empty value\n? |\n  block key\n: - one # Explicit compact\n  - two # block value\n",
+        indoc! {r#"
+            ? explicit key # Empty value
+            ? |
+              block key
+            : - one # Explicit compact
+              - two # block value
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1660,7 +2232,12 @@ fn example_8_17_explicit_block_mapping_entries() {
 #[test]
 fn example_8_18_implicit_block_mapping_entries() {
     assert_events_that_github_rejects(
-        "plain key: in-line value\n:  # Both empty\n\"quoted key\":\n- entry\n",
+        indoc! {r#"
+            plain key: in-line value
+            :  # Both empty
+            "quoted key":
+            - entry
+        "#},
         &["value-indicator-without-key"],
         &[
             "+DOC",
@@ -1682,7 +2259,11 @@ fn example_8_18_implicit_block_mapping_entries() {
 #[test]
 fn example_8_19_compact_block_mappings() {
     assert_events(
-        "- sun: yellow\n- ? earth: blue\n  : moon: white\n",
+        indoc! {r#"
+            - sun: yellow
+            - ? earth: blue
+              : moon: white
+        "#},
         &[
             "+DOC",
             "+SEQ",
@@ -1709,7 +2290,14 @@ fn example_8_19_compact_block_mappings() {
 #[test]
 fn example_8_20_block_node_types() {
     assert_events(
-        "-\n  \"flow in block\"\n- >\n Block scalar\n- !!map # Block collection\n  foo : bar\n",
+        indoc! {r#"
+            -
+              "flow in block"
+            - >
+             Block scalar
+            - !!map # Block collection
+              foo : bar
+        "#},
         &[
             "+DOC",
             "+SEQ",
@@ -1728,7 +2316,14 @@ fn example_8_20_block_node_types() {
 #[test]
 fn example_8_21_block_scalar_nodes() {
     assert_events(
-        "literal: |2\n  value\nfolded:\n   !foo\n  >1\n value\n",
+        indoc! {r#"
+            literal: |2
+              value
+            folded:
+               !foo
+              >1
+             value
+        "#},
         &[
             "+DOC",
             "+MAP",
@@ -1745,7 +2340,14 @@ fn example_8_21_block_scalar_nodes() {
 #[test]
 fn example_8_22_block_collection_nodes() {
     assert_events(
-        "sequence: !!seq\n- entry\n- !!seq\n - nested\nmapping: !!map\n foo: bar\n",
+        indoc! {r#"
+            sequence: !!seq
+            - entry
+            - !!seq
+             - nested
+            mapping: !!map
+             foo: bar
+        "#},
         &[
             "+DOC",
             "+MAP",

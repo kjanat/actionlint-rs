@@ -4,6 +4,7 @@ use actionlint_expression_semantics::{
 };
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence,
 };
 use actionlint_semantic_facts::{
     ExpressionOccurrence, ExpressionOwner, StepSite, declared_event_names,
@@ -11,13 +12,19 @@ use actionlint_semantic_facts::{
 use actionlint_workflow_model::{StepSequenceOwner, Workflow};
 
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
+use crate::github_probe_runs;
+use crate::pinned_sources;
 
 pub struct ExpressionReference;
 
 pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
     name: "unknown-variable",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
+        },
+    ),
 };
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode {
@@ -35,7 +42,9 @@ pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode {
 pub const UNKNOWN_FUNCTION: RuleCode = RuleCode {
     name: "unknown-function",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 126),
+    ),
 };
 
 pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode {

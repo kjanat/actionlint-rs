@@ -1,0 +1,14 @@
+name: probe nested parallel group
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - parallel:
+          - run: echo first
+          - parallel:
+              - run: echo second
+              - run: echo third

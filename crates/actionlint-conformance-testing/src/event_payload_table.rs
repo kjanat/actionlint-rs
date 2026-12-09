@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::{self, Write as _};
 use std::io::Write as _;
@@ -382,7 +383,11 @@ fn project_variant(
     Ok(interner.ensure_object(shape))
 }
 
-// Go adds head_repository.homepage to workflow_run payloads at upstream/actionlint internal/model/contexts/events/projection.go:75.
+/// Go adds `head_repository.homepage` to `workflow_run` payloads.
+///
+/// - [`projection.go`, line 86][homepage]
+///
+/// [homepage]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/contexts/events/projection.go#L86
 fn with_workflow_run_homepage(interner: &mut ShapeInterner, payload: usize) -> usize {
     let Some(run) = interner.property(payload, "workflow_run") else {
         return payload;
@@ -395,7 +400,12 @@ fn with_workflow_run_homepage(interner: &mut ShapeInterner, payload: usize) -> u
     interner.with_property(payload, "workflow_run", run)
 }
 
-// Without `types`, pull_request and pull_request_target run for opened, synchronize and reopened, as upstream/actionlint internal/model/contexts/events/webhooks.gen.go:80 records.
+/// Without `types`, `pull_request` and `pull_request_target` run for `opened`, `synchronize` and
+/// `reopened`, as the Go implementation records.
+///
+/// - [`webhooks.gen.go`, lines 80 to 82][default-activities]
+///
+/// [default-activities]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/contexts/events/webhooks.gen.go#L80-L82
 fn activities_without_filter(event: TriggerEvent) -> Option<&'static [&'static str]> {
     match event {
         TriggerEvent::PullRequest | TriggerEvent::PullRequestTarget => {
@@ -599,9 +609,10 @@ fn unformatted_source(
     text.push_str(
         "use crate::event_payload_shapes::PayloadShape::{Any, ArrayOf, Boolean, Number, Object, String};\n",
     );
-    text.push_str(
-        "use crate::event_payload_shapes::{EventPayload, PayloadObject, PayloadShape};\n\n",
-    );
+    text.push_str(indoc! {r#"
+            use crate::event_payload_shapes::{EventPayload, PayloadObject, PayloadShape};
+
+        "#});
     let _ = writeln!(
         text,
         "pub(crate) static PROPERTY_NAMES: [&str; {}] = [",
@@ -610,7 +621,10 @@ fn unformatted_source(
     for name in &table.property_names {
         let _ = write!(text, "{name:?},");
     }
-    text.push_str("];\n\n");
+    text.push_str(indoc! {r#"
+        ];
+
+    "#});
     let _ = writeln!(
         text,
         "pub(crate) static PAYLOAD_SHAPES: [PayloadShape; {}] = [",
@@ -646,7 +660,10 @@ fn unformatted_source(
             }
         }
     }
-    text.push_str("];\n\n");
+    text.push_str(indoc! {r#"
+        ];
+
+    "#});
     let _ = writeln!(
         text,
         "pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; {}] = [{objects}];\n",

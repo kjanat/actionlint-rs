@@ -267,6 +267,7 @@ fn line_starts_of(text: &str) -> Vec<ByteOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     fn source(text: &str) -> SourceText {
         SourceText::new(SourceId::new(7), "workflow.yml", text).unwrap()
@@ -307,7 +308,7 @@ mod tests {
 
     #[test]
     fn lines_end_at_line_feed_carriage_return_and_the_pair() {
-        let text = source("a\nbb\r\nccc\rd");
+        let text = source(concat!("a\n", "bb\r\n", "ccc\rd",));
         assert_eq!(text.line_count(), 4);
         assert_eq!(text.slice(text.line_span(1).unwrap()), Some("a"));
         assert_eq!(text.slice(text.line_span(2).unwrap()), Some("bb"));
@@ -327,7 +328,9 @@ mod tests {
 
     #[test]
     fn columns_count_in_the_requested_unit() {
-        let text = source("ab\né😀x");
+        let text = source(indoc! {r#"
+            ab
+            é😀x"#});
         let offset_of_x = ByteOffset::new(3 + 2 + 4);
         assert_eq!(
             text.line_column(offset_of_x, ColumnUnit::Utf8Bytes),
@@ -345,7 +348,9 @@ mod tests {
 
     #[test]
     fn line_column_covers_line_starts_and_the_end_of_text() {
-        let text = source("ab\ncd");
+        let text = source(indoc! {r#"
+            ab
+            cd"#});
         assert_eq!(
             text.line_column(ByteOffset::new(0), ColumnUnit::Utf8Bytes),
             Some(position(1, 1))
@@ -379,7 +384,7 @@ mod tests {
 
     #[test]
     fn offset_at_inverts_line_column_for_every_character_boundary() {
-        let text = source("ab\r\né😀x\n\nz");
+        let text = source(concat!("ab\r\n", "é😀x\n", "\n", "z",));
         for unit in [
             ColumnUnit::Utf8Bytes,
             ColumnUnit::Utf16CodeUnits,
@@ -399,7 +404,9 @@ mod tests {
 
     #[test]
     fn offset_at_rejects_columns_past_the_line_or_inside_a_character() {
-        let text = source("a😀\nb");
+        let text = source(indoc! {r#"
+            a😀
+            b"#});
         assert_eq!(
             text.offset_at(position(1, 3), ColumnUnit::UnicodeScalarValues),
             Some(ByteOffset::new(5))

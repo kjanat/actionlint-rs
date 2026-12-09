@@ -1,18 +1,71 @@
 pub const PLUGIN_INTERFACE_PACKAGE: &str = "actionlint:plugin";
 
-pub const PLUGIN_INTERFACE_VERSION: &str = "0.1.0";
+pub const PLUGIN_INTERFACE_VERSION: &str = "0.0.0";
 
 pub const PLUGIN_WORLD: &str = "plugin";
 
 pub const PLUGIN_INTERFACE_WIT: &str = include_str!("../wit/plugin.wit");
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReleasedPluginInterface {
+    pub version: &'static str,
+    pub wit_sha256: &'static str,
+}
+
+pub const RELEASED_PLUGIN_INTERFACES: &[ReleasedPluginInterface] = &[];
+
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+
+    use sha2::{Digest, Sha256};
+
     use super::*;
+
+    fn sha256_in_hexadecimal(text: &str) -> String {
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    fn package_declaration(version: &str) -> String {
+        format!("package {PLUGIN_INTERFACE_PACKAGE}@{version};")
+    }
+
+    fn crate_directory() -> &'static Path {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn released_texts_directory() -> PathBuf {
+        crate_directory().join("wit/versions")
+    }
+
+    fn subdirectory_names(directory: &Path) -> Vec<String> {
+        let entries = match fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
+            Err(error) => panic!("{}: {error}", directory.display()),
+        };
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.unwrap())
+            .filter(|entry| entry.file_type().unwrap().is_dir())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn the_plugin_interface_stays_at_version_0_0_0_until_the_first_release() {
+        assert_eq!(PLUGIN_INTERFACE_VERSION, "0.0.0");
+    }
 
     #[test]
     fn the_wit_package_declares_the_package_name_and_version_of_this_crate() {
-        let declaration = format!("package {PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION};");
+        let declaration = package_declaration(PLUGIN_INTERFACE_VERSION);
         assert_eq!(
             PLUGIN_INTERFACE_WIT.lines().next(),
             Some(declaration.as_str())
@@ -20,6 +73,43 @@ mod tests {
         assert!(
             PLUGIN_INTERFACE_WIT.contains(&format!("world {PLUGIN_WORLD} {{")),
             "the WIT package declares the world {PLUGIN_WORLD}"
+        );
+    }
+
+    #[test]
+    fn the_text_of_a_released_interface_version_never_changes() {
+        for released in RELEASED_PLUGIN_INTERFACES {
+            let path = released_texts_directory()
+                .join(released.version)
+                .join("plugin.wit");
+            let text = fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert_eq!(
+                sha256_in_hexadecimal(&text),
+                released.wit_sha256,
+                "{} differs from the released text of {PLUGIN_INTERFACE_PACKAGE}@{}. Restore it.",
+                path.display(),
+                released.version,
+            );
+            let declaration = package_declaration(released.version);
+            assert_eq!(text.lines().next(), Some(declaration.as_str()));
+        }
+    }
+
+    #[test]
+    fn every_released_text_directory_has_a_released_version_entry_and_the_reverse() {
+        let mut recorded: Vec<String> = RELEASED_PLUGIN_INTERFACES
+            .iter()
+            .map(|released| released.version.to_owned())
+            .collect();
+        recorded.sort();
+        assert_eq!(subdirectory_names(&released_texts_directory()), recorded);
+        assert!(
+            !recorded
+                .iter()
+                .any(|version| version == PLUGIN_INTERFACE_VERSION),
+            "{PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} is released. Give the next \
+             change to wit/plugin.wit a new version."
         );
     }
 }

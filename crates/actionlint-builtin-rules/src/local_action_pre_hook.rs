@@ -34,7 +34,14 @@ impl Rule for LocalActionPreHook {
         codes: &[&PRE_HOOK_OF_LOCAL_ACTION_SKIPPED],
     };
 
-    // The runner prepares pre steps only for actions outside the self repository at upstream/actions-runner src/Runner.Worker/ActionManager.cs:372, and `./` maps to the self alias at src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs:606.
+    /// The runner prepares pre steps only for actions outside the self repository, and `./` maps
+    /// to the self alias.
+    ///
+    /// - pre steps: [`ActionManager.cs`, line 375][pre-steps-outside-self]
+    /// - `./`: [`PipelineTemplateConverter.cs`, line 606][dot-slash-self-alias]
+    ///
+    /// [pre-steps-outside-self]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L375
+    /// [dot-slash-self-alias]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateConverter.cs#L606
     fn check<'project>(
         &self,
         subject: &UsesStepView<'project>,

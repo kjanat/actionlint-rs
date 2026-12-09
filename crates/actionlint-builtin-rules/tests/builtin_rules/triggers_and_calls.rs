@@ -1,6 +1,13 @@
 use crate::common::{texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
-const JOBS: &str = "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+const JOBS: &str = indoc! {r#"
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+"#};
 
 fn with_triggers(triggers: &str) -> String {
     format!("{triggers}{JOBS}")
@@ -37,7 +44,17 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
 #[test]
 fn events_reads_an_event_written_in_another_case_as_that_event() {
     let findings = workflow_findings(
-        "on:\n  Issue_Comment:\n    types: [opened]\n    tags: [v1]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              Issue_Comment:
+                types: [opened]
+                tags: [v1]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "events",
     );
     assert_eq!(
@@ -52,9 +69,17 @@ fn events_reads_an_event_written_in_another_case_as_that_event() {
 #[test]
 fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
     let findings = workflow_findings(
-        &with_triggers(
-            "on:\n  push:\n    types: [created]\n    branches: [main]\n    branches-ignore: [dev]\n  pull_request:\n    paths: [src]\n    paths-ignore: [docs]\n    types: [opened, synchronize]\n",
-        ),
+        &with_triggers(indoc! {r#"
+                on:
+                  push:
+                    types: [created]
+                    branches: [main]
+                    branches-ignore: [dev]
+                  pull_request:
+                    paths: [src]
+                    paths-ignore: [docs]
+                    types: [opened, synchronize]
+            "#}),
         "events",
     );
     assert_eq!(
@@ -86,7 +111,11 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
 #[test]
 fn events_requires_workflows_for_workflow_run() {
     let findings = workflow_findings(
-        &with_triggers("on:\n  workflow_run:\n    types: [completed]\n"),
+        &with_triggers(indoc! {r#"
+            on:
+              workflow_run:
+                types: [completed]
+        "#}),
         "events",
     );
     assert_eq!(
@@ -103,7 +132,11 @@ fn events_requires_workflows_for_workflow_run() {
     );
     assert_eq!(
         workflow_findings(
-            &with_triggers("on:\n  workflow_run:\n    workflows: [Build]\n"),
+            &with_triggers(indoc! {r#"
+                on:
+                  workflow_run:
+                    workflows: [Build]
+            "#}),
             "events"
         ),
         []
@@ -114,12 +147,21 @@ fn events_requires_workflows_for_workflow_run() {
 fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
     let inputs = |count: usize| {
         (0..count)
-            .map(|index| format!("      input{index}:\n        type: string\n"))
+            .map(|index| {
+                format!(
+                    concat!("      input{index}:\n", "        type: string\n",),
+                    index = index
+                )
+            })
             .collect::<String>()
     };
     let findings = workflow_findings(
-        &with_triggers(&format!(
-            "on:\n  workflow_dispatch:\n    inputs:\n{}",
+        &with_triggers(&formatdoc!(
+            r#"
+                on:
+                  workflow_dispatch:
+                    inputs:
+                {}"#,
             inputs(26)
         )),
         "events",
@@ -132,8 +174,12 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
     );
     assert_eq!(
         workflow_findings(
-            &with_triggers(&format!(
-                "on:\n  workflow_dispatch:\n    inputs:\n{}",
+            &with_triggers(&formatdoc!(
+                r#"
+                    on:
+                      workflow_dispatch:
+                        inputs:
+                    {}"#,
                 inputs(25)
             )),
             "events"
@@ -188,9 +234,24 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
 #[test]
 fn workflow_dispatch_input_checks_options_and_typed_defaults() {
     let findings = workflow_findings(
-        &with_triggers(
-            "on:\n  workflow_dispatch:\n    inputs:\n      level:\n        type: choice\n        options: [low, high, low]\n        default: medium\n      count:\n        type: number\n        default: many\n      flag:\n        type: boolean\n        default: maybe\n        options: [a]\n      plain:\n        default: text\n",
-        ),
+        &with_triggers(indoc! {r#"
+                on:
+                  workflow_dispatch:
+                    inputs:
+                      level:
+                        type: choice
+                        options: [low, high, low]
+                        default: medium
+                      count:
+                        type: number
+                        default: many
+                      flag:
+                        type: boolean
+                        default: maybe
+                        options: [a]
+                      plain:
+                        default: text
+            "#}),
         "workflow-dispatch-input",
     );
     assert_eq!(
@@ -207,14 +268,29 @@ fn workflow_dispatch_input_checks_options_and_typed_defaults() {
 
 #[test]
 fn a_quoted_boolean_default_fails_only_a_workflow_call_input() {
-    let inputs = "    inputs:\n      flag:\n        type: boolean\n        default: 'true'\n";
+    let inputs = concat!(
+        "    inputs:\n",
+        "      flag:\n",
+        "        type: boolean\n",
+        "        default: 'true'\n",
+    );
     let dispatch = workflow_findings(
-        &with_triggers(&format!("on:\n  workflow_dispatch:\n{inputs}")),
+        &with_triggers(&formatdoc!(
+            r#"
+            on:
+              workflow_dispatch:
+            {inputs}"#
+        )),
         "workflow-dispatch-input",
     );
     assert_eq!(texts(&dispatch), Vec::<(&str, &str, &str)>::new());
     let call = workflow_findings(
-        &with_triggers(&format!("on:\n  workflow_call:\n{inputs}")),
+        &with_triggers(&formatdoc!(
+            r#"
+            on:
+              workflow_call:
+            {inputs}"#
+        )),
         "workflow-call-interface",
     );
     assert_eq!(
@@ -230,9 +306,24 @@ fn a_quoted_boolean_default_fails_only_a_workflow_call_input() {
 #[test]
 fn workflow_call_interface_checks_defaults() {
     let findings = workflow_findings(
-        &with_triggers(
-            "on:\n  workflow_call:\n    inputs:\n      count:\n        type: number\n        default: many\n      flag:\n        type: boolean\n        default: 'TRUE'\n      needed:\n        type: string\n        required: true\n        default: x\n      size:\n        type: number\n        default: 3\n",
-        ),
+        &with_triggers(indoc! {r#"
+                on:
+                  workflow_call:
+                    inputs:
+                      count:
+                        type: number
+                        default: many
+                      flag:
+                        type: boolean
+                        default: 'TRUE'
+                      needed:
+                        type: string
+                        required: true
+                        default: x
+                      size:
+                        type: number
+                        default: 3
+            "#}),
         "workflow-call-interface",
     );
     assert_eq!(
@@ -273,7 +364,14 @@ fn reusable_workflow_path_reports_the_schema_store_fixture() {
 fn reusable_workflow_path_requires_the_workflows_directory() {
     let call = |uses: &str| {
         workflow_findings(
-            &format!("on: push\njobs:\n  call:\n    uses: {uses}\n"),
+            &formatdoc!(
+                r#"
+                on: push
+                jobs:
+                  call:
+                    uses: {uses}
+            "#
+            ),
             "reusable-workflow-path",
         )
     };
@@ -296,7 +394,14 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
 fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
     let call = |uses: &str| {
         workflow_findings(
-            &format!("on: push\njobs:\n  call:\n    uses: {uses}\n"),
+            &formatdoc!(
+                r#"
+                on: push
+                jobs:
+                  call:
+                    uses: {uses}
+            "#
+            ),
             "reusable-workflow-path",
         )
         .into_iter()
@@ -343,7 +448,17 @@ fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
 #[test]
 fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
     let findings = workflow_findings(
-        "on:\n  schedule: []\n  workflow_run:\n    workflows: []\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              schedule: []
+              workflow_run:
+                workflows: []
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "events",
     );
     assert_eq!(
@@ -363,7 +478,18 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
     );
     assert_eq!(
         workflow_findings(
-            "on:\n  schedule:\n    - cron: '0 0 * * *'\n  workflow_run:\n    workflows: [Build]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on:
+                  schedule:
+                    - cron: '0 0 * * *'
+                  workflow_run:
+                    workflows: [Build]
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "events",
         ),
         []

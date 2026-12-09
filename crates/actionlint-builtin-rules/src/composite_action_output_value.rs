@@ -22,7 +22,11 @@ impl Rule for CompositeActionOutputValue {
         codes: &[&COMPOSITE_OUTPUT_WITHOUT_VALUE],
     };
 
-    // The runner sets a composite output only from its "value" entry, at upstream/actions-runner src/Runner.Worker/Handlers/CompositeActionHandler.cs:220.
+    /// The runner sets a composite output only from its `value` entry.
+    ///
+    /// - [`CompositeActionHandler.cs`, line 220][composite-output-value]
+    ///
+    /// [composite-output-value]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L220
     fn check<'project>(
         &self,
         subject: &&'project ActionOutput,

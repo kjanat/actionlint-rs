@@ -28,7 +28,11 @@ impl Rule for ObjectRenderedAsText {
         codes: &[&OBJECT_OR_ARRAY_IN_TEXT],
     };
 
-    // The runner converts an object or an array to the name of its kind at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs:152.
+    /// The runner converts an object or an array to the name of its kind.
+    ///
+    /// - [`EvaluationResult.cs`, line 153][evaluation-result]
+    ///
+    /// [evaluation-result]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs#L153
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,

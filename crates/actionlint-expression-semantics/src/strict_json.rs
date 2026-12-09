@@ -1,4 +1,4 @@
-// The grammar follows RFC 8259 sections 2 to 7.
+/// The grammar follows RFC 8259 sections 2 to 7.
 pub(crate) fn is_strict_json(text: &str) -> bool {
     let mut reader = StrictJsonReader {
         bytes: text.as_bytes(),
@@ -175,7 +175,7 @@ mod tests {
     fn strict_json_follows_the_rfc_grammar() {
         for (text, strict) in [
             ("{\"value\":[1,true,null]}", true),
-            (" \r\n[1]\t", true),
+            (concat!(" \r\n", "[1]\t",), true),
             ("{\"url\":\"https://example.com/*ordinary string*/\"}", true),
             ("{}", true),
             ("[ ]", true),

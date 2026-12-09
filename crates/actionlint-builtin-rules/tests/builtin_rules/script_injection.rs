@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::indoc;
 
 fn injection_texts(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "script-injection")
@@ -78,7 +79,20 @@ fn script_injection_reports_the_go_error_fixtures() {
 #[test]
 fn script_injection_reports_secrets_in_script_text() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: GH_TOKEN=\"${{ secrets.TOKEN }}\" gh api user\n      - run: docker login --password \"${{ github.token }}\"\n      - env:\n          GH_TOKEN: ${{ secrets.TOKEN }}\n        run: gh api user\n      - if: secrets.TOKEN != ''\n        run: echo ${{ secrets.TOKEN != '' }}\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: GH_TOKEN="${{ secrets.TOKEN }}" gh api user
+                  - run: docker login --password "${{ github.token }}"
+                  - env:
+                      GH_TOKEN: ${{ secrets.TOKEN }}
+                    run: gh api user
+                  - if: secrets.TOKEN != ''
+                    run: echo ${{ secrets.TOKEN != '' }}
+        "#},
         "script-injection",
     );
     assert_eq!(
@@ -99,11 +113,39 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: issues\nrun-name: ${{ github.event.issue.title }}\nenv:\n  TITLE: ${{ github.event.issue.title }}\njobs:\n  test:\n    name: ${{ github.event.issue.title }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ github.event.issue.body }}\"\n      - uses: actions/github-script@v9\n        with:\n          github-token: ${{ github.event.issue.title }}\n          script: console.log(${{ github.event.issue.title }})\n      - uses: actions/stale@v10\n        with:\n          script: ${{ github.event.issue.title }}\n",
+        indoc! {r#"
+            on: issues
+            run-name: ${{ github.event.issue.title }}
+            env:
+              TITLE: ${{ github.event.issue.title }}
+            jobs:
+              test:
+                name: ${{ github.event.issue.title }}
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo "${{ github.event.issue.body }}"
+                  - uses: actions/github-script@v9
+                    with:
+                      github-token: ${{ github.event.issue.title }}
+                      script: console.log(${{ github.event.issue.title }})
+                  - uses: actions/stale@v10
+                    with:
+                      script: ${{ github.event.issue.title }}
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo ${{ github.event.comment.body }}\n      shell: bash\n      env:\n        BODY: ${{ github.event.comment.body }}\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo ${{ github.event.comment.body }}
+                  shell: bash
+                  env:
+                    BODY: ${{ github.event.comment.body }}
+        "#},
     );
     let findings = findings(&fixture.build(), "script-injection");
     assert_eq!(

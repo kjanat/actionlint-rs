@@ -3,149 +3,154 @@ use actionlint_project_model::{
     UsesCaller, UsesResolution,
 };
 use actionlint_semantic_facts::{ExpressionMeaning, SemanticFacts};
+use indoc::{formatdoc, indoc};
 
-const CALLER: &str = "on:
-  workflow_call:
-    inputs:
-      flag: {type: boolean}
-      count: {type: number}
-      name: {type: string}
-      untyped: {description: d}
-    outputs:
-      result:
-        value: ${{ jobs.produce.outputs.value }} ${{ jobs.call.outputs.from_callee }} ${{ jobs.unresolved.outputs.anything }}
-  workflow_dispatch:
-    inputs:
-      choice: {type: choice, options: [a]}
-      target: {type: environment}
-      bare:
-      flag: {type: string}
-jobs:
-  produce:
-    runs-on: ubuntu-latest
-    outputs:
-      value: x
-    steps:
-      - run: echo
-  computed:
-    runs-on: ubuntu-latest
-    outputs:
-      ${{ github.ref }}: y
-    steps:
-      - run: echo
-  call:
-    uses: ./.github/workflows/called.yml
-  unresolved:
-    uses: ./.github/workflows/missing.yml
-  consume:
-    needs: [produce, computed, call, unresolved, ghost]
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        os: [ubuntu, 1]
-        flag: [true, false]
-        version: ${{ fromJSON('[1]') }}
-        mixed: [null, 'text ${{ github.ref }}', '${{ github.ref }}', [1], {key: 1, '${{ github.ref }}': 2}, {key: 1}]
-        include:
-          - extra: 1.5
-    steps:
-      - id: run_step
-        run: echo
-      - parallel:
-          - id: inside
+const CALLER: &str = indoc! {r#"
+    on:
+      workflow_call:
+        inputs:
+          flag: {type: boolean}
+          count: {type: number}
+          name: {type: string}
+          untyped: {description: d}
+        outputs:
+          result:
+            value: ${{ jobs.produce.outputs.value }} ${{ jobs.call.outputs.from_callee }} ${{ jobs.unresolved.outputs.anything }}
+      workflow_dispatch:
+        inputs:
+          choice: {type: choice, options: [a]}
+          target: {type: environment}
+          bare:
+          flag: {type: string}
+    jobs:
+      produce:
+        runs-on: ubuntu-latest
+        outputs:
+          value: x
+        steps:
+          - run: echo
+      computed:
+        runs-on: ubuntu-latest
+        outputs:
+          ${{ github.ref }}: y
+        steps:
+          - run: echo
+      call:
+        uses: ./.github/workflows/called.yml
+      unresolved:
+        uses: ./.github/workflows/missing.yml
+      consume:
+        needs: [produce, computed, call, unresolved, ghost]
+        runs-on: ubuntu-latest
+        strategy:
+          matrix:
+            os: [ubuntu, 1]
+            flag: [true, false]
+            version: ${{ fromJSON('[1]') }}
+            mixed: [null, 'text ${{ github.ref }}', '${{ github.ref }}', [1], {key: 1, '${{ github.ref }}': 2}, {key: 1}]
+            include:
+              - extra: 1.5
+        steps:
+          - id: run_step
             run: echo
-      - id: javascript
-        uses: ./javascript
-      - id: composite
-        uses: ./composite
-      - id: docker
-        uses: docker://alpine
-      - run: echo ${{ inputs.flag }} ${{ inputs.count }} ${{ inputs.name }} ${{ inputs.untyped }} ${{ inputs.choice }} ${{ inputs.target }} ${{ inputs.bare }} ${{ needs.produce.outputs }} ${{ needs.computed.outputs }} ${{ needs.call.outputs }} ${{ needs.unresolved.outputs }} ${{ needs.ghost.outputs }} ${{ needs.produce.result }} ${{ matrix.os }} ${{ matrix.flag }} ${{ matrix.version }} ${{ matrix.mixed }} ${{ matrix.extra }} ${{ steps.run_step.outputs }} ${{ steps.inside.outcome }} ${{ steps.javascript.outputs }} ${{ steps.composite.outputs }} ${{ steps.docker.outputs }} ${{ strategy.job-index }} ${{ runner.os }} ${{ job.services }} ${{ secrets.GITHUB_TOKEN }} ${{ github.event }}
-  dynamic:
-    runs-on: ubuntu-latest
-    strategy: ${{ fromJSON('{}') }}
-    steps:
-      - run: echo ${{ matrix.anything }}
-  dynamic-matrix:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix: ${{ fromJSON('{}') }}
-    steps:
-      - run: echo ${{ matrix.anything }}
-  no-matrix:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-    steps:
-      - run: echo ${{ matrix }}
-  computed-axis:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        ${{ github.ref }}: [1]
-    steps:
-      - run: echo ${{ matrix.anything }}
-  include-expression:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        os: [a]
-        include: ${{ fromJSON('[]') }}
-    steps:
-      - run: echo ${{ matrix.anything }}
-  include-entry-expression:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        os: [a]
-        include: ['${{ fromJSON(''{}'') }}']
-    steps:
-      - run: echo ${{ matrix.anything }}
-  include-computed-key:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        os: [a]
-        include:
-          - ${{ github.ref }}: 1
-    steps:
-      - run: echo ${{ matrix.anything }}
-";
+          - parallel:
+              - id: inside
+                run: echo
+          - id: javascript
+            uses: ./javascript
+          - id: composite
+            uses: ./composite
+          - id: docker
+            uses: docker://alpine
+          - run: echo ${{ inputs.flag }} ${{ inputs.count }} ${{ inputs.name }} ${{ inputs.untyped }} ${{ inputs.choice }} ${{ inputs.target }} ${{ inputs.bare }} ${{ needs.produce.outputs }} ${{ needs.computed.outputs }} ${{ needs.call.outputs }} ${{ needs.unresolved.outputs }} ${{ needs.ghost.outputs }} ${{ needs.produce.result }} ${{ matrix.os }} ${{ matrix.flag }} ${{ matrix.version }} ${{ matrix.mixed }} ${{ matrix.extra }} ${{ steps.run_step.outputs }} ${{ steps.inside.outcome }} ${{ steps.javascript.outputs }} ${{ steps.composite.outputs }} ${{ steps.docker.outputs }} ${{ strategy.job-index }} ${{ runner.os }} ${{ job.services }} ${{ secrets.GITHUB_TOKEN }} ${{ github.event }}
+      dynamic:
+        runs-on: ubuntu-latest
+        strategy: ${{ fromJSON('{}') }}
+        steps:
+          - run: echo ${{ matrix.anything }}
+      dynamic-matrix:
+        runs-on: ubuntu-latest
+        strategy:
+          matrix: ${{ fromJSON('{}') }}
+        steps:
+          - run: echo ${{ matrix.anything }}
+      no-matrix:
+        runs-on: ubuntu-latest
+        strategy:
+          fail-fast: false
+        steps:
+          - run: echo ${{ matrix }}
+      computed-axis:
+        runs-on: ubuntu-latest
+        strategy:
+          matrix:
+            ${{ github.ref }}: [1]
+        steps:
+          - run: echo ${{ matrix.anything }}
+      include-expression:
+        runs-on: ubuntu-latest
+        strategy:
+          matrix:
+            os: [a]
+            include: ${{ fromJSON('[]') }}
+        steps:
+          - run: echo ${{ matrix.anything }}
+      include-entry-expression:
+        runs-on: ubuntu-latest
+        strategy:
+          matrix:
+            os: [a]
+            include: ['${{ fromJSON(''{}'') }}']
+        steps:
+          - run: echo ${{ matrix.anything }}
+      include-computed-key:
+        runs-on: ubuntu-latest
+        strategy:
+          matrix:
+            os: [a]
+            include:
+              - ${{ github.ref }}: 1
+        steps:
+          - run: echo ${{ matrix.anything }}
+"#};
 
-const CALLED: &str = "on:
-  workflow_call:
+const CALLED: &str = indoc! {r#"
+    on:
+      workflow_call:
+        outputs:
+          from_callee:
+            value: x
+    jobs:
+      inner:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+"#};
+
+const JAVASCRIPT_ACTION: &str = indoc! {r#"
+    name: j
+    description: d
     outputs:
-      from_callee:
+      declared:
+        description: d
+    runs:
+      using: node20
+      main: index.js
+"#};
+
+const COMPOSITE_ACTION: &str = indoc! {r#"
+    name: c
+    description: d
+    outputs:
+      declared:
+        description: d
         value: x
-jobs:
-  inner:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo
-";
-
-const JAVASCRIPT_ACTION: &str = "name: j
-description: d
-outputs:
-  declared:
-    description: d
-runs:
-  using: node20
-  main: index.js
-";
-
-const COMPOSITE_ACTION: &str = "name: c
-description: d
-outputs:
-  declared:
-    description: d
-    value: x
-runs:
-  using: composite
-  steps:
-    - run: echo
-      shell: bash
-";
+    runs:
+      using: composite
+      steps:
+        - run: echo
+          shell: bash
+"#};
 
 #[test]
 fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
@@ -319,7 +324,19 @@ fn matrix_values_written_as_expressions_take_the_type_of_the_expression() {
     builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        listed: ${{ github.event.commits.*.id }}\n        scalar: ${{ github.ref }}\n        row: ['${{ github.ref }}']\n    steps:\n      - run: echo ${{ matrix.listed }} ${{ matrix.scalar }} ${{ matrix.row }} ${{ github.event }}\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    strategy:
+                      matrix:
+                        listed: ${{ github.event.commits.*.id }}
+                        scalar: ${{ github.ref }}
+                        row: ['${{ github.ref }}']
+                    steps:
+                      - run: echo ${{ matrix.listed }} ${{ matrix.scalar }} ${{ matrix.row }} ${{ github.event }}
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -385,8 +402,14 @@ fn event_expressions_typed_under(
         .iter()
         .map(|expression| format!("${{{{ {expression} }}}}"))
         .collect();
-    typed_expressions(&format!(
-        "{triggers}jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo {}\n",
+    typed_expressions(&formatdoc!(
+        r#"
+            {triggers}jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo {}
+        "#,
         echoed.join(" ")
     ))
 }
@@ -404,7 +427,11 @@ fn owned(expected: &[(&str, &str, usize)]) -> Vec<(String, String, usize)> {
 fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity_types() {
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  issues:\n    types: [opened]\n",
+            indoc! {r#"
+                on:
+                  issues:
+                    types: [opened]
+            "#},
             &[
                 "github.event.issue.number",
                 "github.event.action",
@@ -421,7 +448,12 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
     );
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  push:\n    branches: [main]\n  pull_request_target:\n",
+            indoc! {r#"
+                on:
+                  push:
+                    branches: [main]
+                  pull_request_target:
+            "#},
             &[
                 "github.event.head_commit.id",
                 "github.event.pull_request.number",
@@ -436,7 +468,11 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
     );
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  issues:\n    types: []\n",
+            indoc! {r#"
+                on:
+                  issues:
+                    types: []
+            "#},
             &["github.event.issue.number"]
         ),
         owned(&[("github.event.issue.number", "number", 0)])
@@ -447,7 +483,11 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
 fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  repository_dispatch:\n    types: [anything]\n",
+            indoc! {r#"
+                on:
+                  repository_dispatch:
+                    types: [anything]
+            "#},
             &[
                 "github.event.client_payload.chosen.by.sender",
                 "github.event.action",
@@ -462,7 +502,12 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
     );
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  workflow_run:\n    workflows: [Build]\n    types: [completed]\n",
+            indoc! {r#"
+                on:
+                  workflow_run:
+                    workflows: [Build]
+                    types: [completed]
+            "#},
             &[
                 "github.event.workflow_run.head_repository.homepage",
                 "github.event.workflow_run.pull_requests.*.number"
@@ -486,11 +531,22 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
 #[test]
 fn github_event_stays_loose_without_documented_payloads_for_every_declared_event() {
     for triggers in [
-        "on:\n  issues:\n    types: [not_an_activity]\n",
+        indoc! {r#"
+            on:
+              issues:
+                types: [not_an_activity]
+        "#},
         "on: [push, schedule]\n",
-        "on:\n  push:\n  workflow_call:\n",
+        indoc! {r#"
+            on:
+              push:
+              workflow_call:
+        "#},
         "on: not_an_event\n",
-        "on:\n  project_column:\n",
+        indoc! {r#"
+            on:
+              project_column:
+        "#},
         "name: no triggers\n",
     ] {
         assert_eq!(
@@ -505,7 +561,14 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
 fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
     assert_eq!(
         event_expressions_typed_under(
-            "on:\n  push:\n  workflow_dispatch:\n    inputs:\n      name:\n        type: string\n",
+            indoc! {r#"
+                on:
+                  push:
+                  workflow_dispatch:
+                    inputs:
+                      name:
+                        type: string
+            "#},
             &[
                 "github.event.inputs.name",
                 "github.event.inputs.undeclared",
@@ -536,7 +599,13 @@ fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
     for (_, event) in actionlint_workflow_model::TRIGGER_EVENT_NAMES {
         for (_, activity) in actionlint_workflow_model::ACTIVITY_TYPE_NAMES {
             let typed = event_expressions_typed_under(
-                &format!("on:\n  {event}:\n    types: [{activity}]\n"),
+                &formatdoc!(
+                    r#"
+                    on:
+                      {event}:
+                        types: [{activity}]
+                "#
+                ),
                 &["github.event.undocumented"],
             );
             if typed[0].2 == 1 {

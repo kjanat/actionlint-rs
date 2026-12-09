@@ -107,10 +107,16 @@ fn the_rust_parser_accepts_and_rejects_what_yamldotnet_does() {
         .collect();
     assert!(
         unlisted.is_empty() && resolved.is_empty(),
-        "{} of {} cases differ from YamlDotNet.\nunlisted differences:\n{}\nlisted cases that agree now: {resolved:?}",
+        concat!(
+            "{} of {} cases differ from YamlDotNet.\n",
+            "unlisted differences:\n",
+            "{}\n",
+            "listed cases that agree now: {resolved:?}",
+        ),
         differences.len(),
         run.inputs.cases.len(),
-        unlisted.join("\n")
+        unlisted.join("\n"),
+        resolved = resolved
     );
     assert!(listed.values().all(|reason| !reason.trim().is_empty()));
 }

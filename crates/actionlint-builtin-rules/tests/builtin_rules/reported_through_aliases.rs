@@ -1,5 +1,6 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
+use indoc::indoc;
 
 use crate::common::ProjectFixture;
 
@@ -35,7 +36,15 @@ fn owned(origin: &str, uses: &[&str]) -> (String, Vec<String>) {
 
 #[test]
 fn a_script_behind_an_anchor_used_by_two_steps_is_reported_once_with_its_alias() {
-    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo \"::set-output name=a::b\" $UNQUOTED\n      - run: *script\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: &script echo "::set-output name=a::b" $UNQUOTED
+              - run: *script
+    "#};
     assert_eq!(
         origins_and_uses(text, "deprecated-commands"),
         [owned("set-output", &["*script"])]
@@ -48,7 +57,24 @@ fn a_script_behind_an_anchor_used_by_two_steps_is_reported_once_with_its_alias()
 
 #[test]
 fn a_step_behind_an_anchor_is_reported_through_every_alias() {
-    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - &step\n        id: 1st\n        run: echo\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - *step\n  third:\n    runs-on: ubuntu-latest\n    steps:\n      - *step\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          first:
+            runs-on: ubuntu-latest
+            steps:
+              - &step
+                id: 1st
+                run: echo
+          second:
+            runs-on: ubuntu-latest
+            steps:
+              - *step
+          third:
+            runs-on: ubuntu-latest
+            steps:
+              - *step
+    "#};
     assert_eq!(
         origins_and_uses(text, "step-id"),
         [owned("1st", &["*step", "*step"])]
@@ -57,7 +83,17 @@ fn a_step_behind_an_anchor_is_reported_through_every_alias() {
 
 #[test]
 fn a_finding_outside_the_aliased_value_has_no_use_sites() {
-    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo\n        id: 1st\n      - run: *script\n        id: 2nd\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: &script echo
+                id: 1st
+              - run: *script
+                id: 2nd
+    "#};
     assert_eq!(
         origins_and_uses(text, "step-id"),
         [owned("1st", &[]), owned("2nd", &[])]
@@ -66,7 +102,21 @@ fn a_finding_outside_the_aliased_value_has_no_use_sites() {
 
 #[test]
 fn a_job_value_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    container: &container\n      image: 'docker://'\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    container: *container\n    steps:\n      - run: echo\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          first:
+            runs-on: ubuntu-latest
+            container: &container
+              image: 'docker://'
+            steps:
+              - run: echo
+          second:
+            runs-on: ubuntu-latest
+            container: *container
+            steps:
+              - run: echo
+    "#};
     assert_eq!(
         origins_and_uses(text, "container-image"),
         [owned("'docker://'", &["*container"])]
@@ -75,7 +125,22 @@ fn a_job_value_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_matrix_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    strategy: &strategy\n      matrix:\n        os: [a, a]\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    strategy: *strategy\n    steps:\n      - run: echo\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          first:
+            runs-on: ubuntu-latest
+            strategy: &strategy
+              matrix:
+                os: [a, a]
+            steps:
+              - run: echo
+          second:
+            runs-on: ubuntu-latest
+            strategy: *strategy
+            steps:
+              - run: echo
+    "#};
     assert_eq!(
         origins_and_uses(text, "matrix"),
         [owned("a", &["*strategy"])]
@@ -84,7 +149,21 @@ fn a_matrix_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_job_environment_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    env: &env\n      A: ${{ unknown.context }}\n    steps:\n      - run: echo\n  second:\n    runs-on: ubuntu-latest\n    env: *env\n    steps:\n      - run: echo\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          first:
+            runs-on: ubuntu-latest
+            env: &env
+              A: ${{ unknown.context }}
+            steps:
+              - run: echo
+          second:
+            runs-on: ubuntu-latest
+            env: *env
+            steps:
+              - run: echo
+    "#};
     assert_eq!(
         origins_and_uses(text, "expression-reference"),
         [owned("unknown", &["*env"])]
@@ -93,7 +172,16 @@ fn a_job_environment_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_whole_job_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  first: &job\n    runs-on: ubuntu-latest\n    container: 'docker://'\n    steps:\n      - run: echo\n  second: *job\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          first: &job
+            runs-on: ubuntu-latest
+            container: 'docker://'
+            steps:
+              - run: echo
+          second: *job
+    "#};
     assert_eq!(
         origins_and_uses(text, "container-image"),
         [owned("'docker://'", &["*job"])]
@@ -102,7 +190,19 @@ fn a_whole_job_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_value_nested_below_a_step_field_is_reported_through_its_alias() {
-    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: &ref ${{ unknown.context }}\n      - uses: actions/checkout@v4\n        with:\n          ref: *ref\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+                with:
+                  ref: &ref ${{ unknown.context }}
+              - uses: actions/checkout@v4
+                with:
+                  ref: *ref
+    "#};
     assert_eq!(
         origins_and_uses(text, "expression-reference"),
         [owned("unknown", &["*ref"])]
@@ -111,7 +211,17 @@ fn a_value_nested_below_a_step_field_is_reported_through_its_alias() {
 
 #[test]
 fn a_workflow_value_behind_an_anchor_is_reported_through_its_alias() {
-    let text = "on: push\nenv:\n  A: &script ${{ unknown.context }}\n  B: *script\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+    let text = indoc! {r#"
+        on: push
+        env:
+          A: &script ${{ unknown.context }}
+          B: *script
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
     assert_eq!(
         origins_and_uses(text, "expression-reference"),
         [owned("unknown", &["*script"])]
@@ -120,7 +230,15 @@ fn a_workflow_value_behind_an_anchor_is_reported_through_its_alias() {
 
 #[test]
 fn a_lowering_problem_behind_an_anchor_is_reported_once_through_its_alias() {
-    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - &bad { uses: example/action }\n      - *bad\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - &bad { uses: example/action }
+              - *bad
+    "#};
     assert_eq!(
         origins_and_uses(text, "syntax-check"),
         [owned("example/action", &["*bad"])]
@@ -129,7 +247,16 @@ fn a_lowering_problem_behind_an_anchor_is_reported_once_through_its_alias() {
 
 #[test]
 fn a_lowering_problem_that_only_the_alias_position_causes_stays_at_the_alias() {
-    let text = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: &reference example/action\n        run: echo\n      - uses: *reference\n";
+    let text = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - name: &reference example/action
+                run: echo
+              - uses: *reference
+    "#};
     assert_eq!(
         origins_and_uses(text, "syntax-check"),
         [owned("*reference", &[])]

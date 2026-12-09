@@ -21,7 +21,8 @@ impl Rule for MissingPermissions {
         codes: &[&JOB_WITHOUT_PERMISSIONS],
     };
 
-    // Without a declaration the token gets the repository's default permissions: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions
+    /// Without a declaration the token gets the repository's default permissions:
+    /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions>
     fn check<'project>(
         &self,
         subject: &&'project JobDeclaration,

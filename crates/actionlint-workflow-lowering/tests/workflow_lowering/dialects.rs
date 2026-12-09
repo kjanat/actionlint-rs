@@ -5,6 +5,7 @@ use actionlint_workflow_lowering::{
     recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
+use indoc::indoc;
 
 use crate::common::{Fixture, problem_texts, workflow_without_problems};
 
@@ -81,32 +82,30 @@ fn the_dialect_table_records_what_each_document_kind_accepts() {
 
 #[test]
 fn workflows_accept_anchors_and_aliases() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  first: &job
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo hi
-  second: *job
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              first: &job
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo hi
+              second: *job
+        "#});
     assert_eq!(workflow.jobs.unwrap().jobs.len(), 2);
 }
 
 #[test]
 fn action_manifests_reject_anchors_and_aliases() {
-    let fixture = Fixture::new(
-        "name: anchored
-runs:
-  using: composite
-  steps:
-    - &step
-      run: echo hi
-      shell: bash
-    - *step
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            name: anchored
+            runs:
+              using: composite
+              steps:
+                - &step
+                  run: echo hi
+                  shell: bash
+                - *step
+        "#});
     let lowered = fixture.manifest();
     let violation = |violation| LoweringProblemKind::DialectViolation {
         violation,
@@ -123,14 +122,13 @@ runs:
 
 #[test]
 fn merge_keys_are_a_dialect_violation_in_both_document_kinds() {
-    let fixture = Fixture::new(
-        "on: push
-env:
-  <<: {A: b}
-  '<<': quoted
-jobs: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            env:
+              <<: {A: b}
+              '<<': quoted
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -142,7 +140,10 @@ jobs: {}
             }
         )]
     );
-    let fixture = Fixture::new("<<: {name: x}\nruns: {using: node20, main: a.js}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        <<: {name: x}
+        runs: {using: node20, main: a.js}
+    "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -158,19 +159,18 @@ jobs: {}
 
 #[test]
 fn workflow_property_names_are_case_sensitive_and_duplicates_ignore_case() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  build:
-    Runs-On: ubuntu-latest
-    runs-on: ubuntu-latest
-    env:
-      PATH_ONE: a
-      path_one: b
-    steps:
-      - run: echo hi
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                Runs-On: ubuntu-latest
+                runs-on: ubuntu-latest
+                env:
+                  PATH_ONE: a
+                  path_one: b
+                steps:
+                  - run: echo hi
+        "#});
     let lowered = fixture.workflow();
     let span_of = |part: &str| {
         let start = fixture.source.text().find(part).unwrap();
@@ -223,17 +223,16 @@ jobs:
 
 #[test]
 fn action_manifest_input_metadata_ignores_case_and_root_keys_do_not() {
-    let fixture = Fixture::new(
-        "Name: ignored
-inputs:
-  token:
-    Default: abc
-    DEPRECATIONMESSAGE: use another
-runs:
-  using: node20
-  main: index.js
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            Name: ignored
+            inputs:
+              token:
+                Default: abc
+                DEPRECATIONMESSAGE: use another
+            runs:
+              using: node20
+              main: index.js
+        "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),

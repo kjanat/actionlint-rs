@@ -6,36 +6,36 @@ use actionlint_workflow_model::{
     ActionExecution, ActionOutputValue, BrandingColor, Condition, ContainerImageSource,
     MappingPosition, NodeRuntime, Templated,
 };
+use indoc::{formatdoc, indoc};
 
 use crate::common::{Fixture, manifest_without_problems, problem_texts, text};
 
 #[test]
 fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {
-    let (fixture, manifest) = manifest_without_problems(
-        "name: Greeter
-author: Octo
-description: Says hello
-inputs:
-  who:
-    description: Who to greet
-    required: true
-    default: ${{ github.actor }}
-outputs:
-  time:
-    description: When
-    value: ${{ steps.greet.outputs.time }}
-runs:
-  using: Node24
-  main: dist/index.js
-  pre: dist/setup.js
-  pre-if: runner.os == 'Linux'
-  post: dist/cleanup.js
-  post-if: always()
-branding:
-  icon: activity
-  color: gray-dark
-",
-    );
+    let (fixture, manifest) = manifest_without_problems(indoc! {r#"
+            name: Greeter
+            author: Octo
+            description: Says hello
+            inputs:
+              who:
+                description: Who to greet
+                required: true
+                default: ${{ github.actor }}
+            outputs:
+              time:
+                description: When
+                value: ${{ steps.greet.outputs.time }}
+            runs:
+              using: Node24
+              main: dist/index.js
+              pre: dist/setup.js
+              pre-if: runner.os == 'Linux'
+              post: dist/cleanup.js
+              post-if: always()
+            branding:
+              icon: activity
+              color: gray-dark
+        "#});
     assert_eq!(manifest.name.as_ref().unwrap().value, "Greeter");
     assert_eq!(manifest.author.as_ref().unwrap().value, "Octo");
     assert_eq!(manifest.description.as_ref().unwrap().value, "Says hello");
@@ -83,8 +83,13 @@ fn every_node_runtime_is_recognised() {
         ("node20", NodeRuntime::Node20),
         ("NODE24", NodeRuntime::Node24),
     ] {
-        let (_, manifest) =
-            manifest_without_problems(&format!("runs:\n  using: {using}\n  main: index.js\n"));
+        let (_, manifest) = manifest_without_problems(&formatdoc!(
+            r#"
+                runs:
+                  using: {using}
+                  main: index.js
+            "#
+        ));
         let ActionExecution::JavaScript(javascript) = &manifest.runs.unwrap().execution else {
             panic!()
         };
@@ -94,20 +99,19 @@ fn every_node_runtime_is_recognised() {
 
 #[test]
 fn a_container_action_classifies_its_image() {
-    let (_, manifest) = manifest_without_problems(
-        "runs:
-  using: docker
-  image: docker://alpine:3
-  entrypoint: /entry.sh
-  args: [--input, '${{ inputs.value }}']
-  env:
-    MODE: ${{ inputs.mode }}
-  pre-entrypoint: /pre.sh
-  pre-if: success()
-  post-entrypoint: /post.sh
-  post-if: failure()
-",
-    );
+    let (_, manifest) = manifest_without_problems(indoc! {r#"
+            runs:
+              using: docker
+              image: docker://alpine:3
+              entrypoint: /entry.sh
+              args: [--input, '${{ inputs.value }}']
+              env:
+                MODE: ${{ inputs.mode }}
+              pre-entrypoint: /pre.sh
+              pre-if: success()
+              post-entrypoint: /post.sh
+              post-if: failure()
+        "#});
     let ActionExecution::Container(container) = &manifest.runs.as_ref().unwrap().execution else {
         panic!()
     };
@@ -168,23 +172,25 @@ fn a_container_action_classifies_its_image() {
 
 #[test]
 fn plugin_runs_and_unsupported_runtimes() {
-    let (_, manifest) = manifest_without_problems("runs:\n  plugin: checkout\n");
+    let (_, manifest) = manifest_without_problems(indoc! {r#"
+        runs:
+          plugin: checkout
+    "#});
     let ActionExecution::Plugin(plugin) = &manifest.runs.unwrap().execution else {
         panic!()
     };
     assert_eq!(plugin.plugin.as_ref().unwrap().value, "checkout");
-    let fixture = Fixture::new(
-        "inputs:
-  bad: [x]
-outputs:
-  out: text
-runs:
-  using: node14
-  main: index.js
-branding:
-  color: pink
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            inputs:
+              bad: [x]
+            outputs:
+              out: text
+            runs:
+              using: node14
+              main: index.js
+            branding:
+              color: pink
+        "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -247,12 +253,11 @@ branding:
 
 #[test]
 fn runs_problems_name_the_runtime_position() {
-    let fixture = Fixture::new(
-        "runs:
-  main: index.js
----
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            runs:
+              main: index.js
+            ---
+        "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -264,19 +269,21 @@ fn runs_problems_name_the_runtime_position() {
             }
         )]
     );
-    let fixture = Fixture::new(
-        "runs:
-  using: docker
-  main: index.js
-  pre-if: ${{ always() }}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            runs:
+              using: docker
+              main: index.js
+              pre-if: ${{ always() }}
+        "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),
         [
             (
-                "using: docker\n  main: index.js\n  pre-if: ${{ always() }}",
+                indoc! {r#"
+                    using: docker
+                      main: index.js
+                      pre-if: ${{ always() }}"#},
                 LoweringProblemKind::MissingRequiredKey {
                     key: "image",
                     position: MappingPosition::ContainerActionRuns,
@@ -299,7 +306,11 @@ fn runs_problems_name_the_runtime_position() {
             ),
         ]
     );
-    let fixture = Fixture::new("runs:\n  using: docker\n  image: alpine\n");
+    let fixture = Fixture::new(indoc! {r#"
+        runs:
+          using: docker
+          image: alpine
+    "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),

@@ -23,7 +23,11 @@ pub(crate) fn shell_invocation_of(
             selection: Templated::Literal(selection),
             ..
         } => analyze_shell_invocation(&selection.value, ShellCommandOrigin::Selected, platform),
-        // The runner runs a script without a shell through bash on Linux and macOS at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:201.
+        // The runner runs a script without a shell through bash on Linux and macOS.
+        //
+        // - [`ScriptHandler.cs`, line 201][default-shell]
+        //
+        // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L201
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::MacOsOrLinux,
         } => analyze_shell_invocation(BASH_COMMAND, ShellCommandOrigin::RunnerDefault, platform),

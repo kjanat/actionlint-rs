@@ -1,3 +1,5 @@
+use crate::github_probe_runs;
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::{
     ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
@@ -5,7 +7,7 @@ use actionlint_github_runner_compatibility::{
 };
 use actionlint_rule_api::{
     GithubRunEffect, MatrixStrategy, MatrixStrategyView, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_workflow_model::{
     MappingKey, Matrix as MatrixDeclaration, MatrixCombination, RawMappingEntry, RawValue,
@@ -17,31 +19,54 @@ pub struct Matrix;
 pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
     name: "empty-matrix-vector",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::MATRIX_VECTOR_WITHOUT_VALUES_PROBE],
+        },
+    ),
 };
 
 pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
     name: "matrix-without-vector",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::MATRIX_WITH_EMPTY_INCLUDE_ONLY_PROBE],
+        },
+    ),
 };
 
 pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-include-entry",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+            265,
+        ),
+    ),
 };
 
 pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
     name: "empty-matrix-exclude-entry",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+            437,
+        ),
+    ),
 };
 
 pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
     name: "unknown-matrix-exclude-key",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+            447,
+        ),
+    ),
 };
 
 pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode {
@@ -97,7 +122,16 @@ impl Rule for Matrix {
     }
 }
 
-// The checks follow the matrix branch of ConvertToStrategy at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:912 and MatrixBuilder.cs:265 and :437.
+/// The checks follow the matrix branch of `ConvertToStrategy` in the runner and the include and
+/// exclude checks of `MatrixBuilder`.
+///
+/// - the matrix branch: [`WorkflowTemplateConverter.cs`, line 912][convert-to-strategy-matrix]
+/// - an empty include mapping: [`MatrixBuilder.cs`, line 265][matrix-include-empty]
+/// - an empty exclude filter: [`MatrixBuilder.cs`, line 437][matrix-exclude-empty]
+///
+/// [convert-to-strategy-matrix]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L912
+/// [matrix-include-empty]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L265
+/// [matrix-exclude-empty]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L437
 fn check_matrix(
     matrix: &MatrixDeclaration,
     matrix_span: actionlint_source_text::Span,
@@ -314,7 +348,13 @@ enum FilterTarget<'value> {
     Undecidable,
 }
 
-// MatrixFilter at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs:513 compares each leaf of the filter with `matrix[path] == literal`.
+/// `MatrixFilter` in the runner compares each leaf of the filter with `matrix[path] == literal`.
+///
+/// - `MatrixFilter`: [`MatrixBuilder.cs`, line 513][matrix-filter]
+/// - the comparison: [`MatrixBuilder.cs`, line 609][matrix-filter-comparison]
+///
+/// [matrix-filter]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L513
+/// [matrix-filter-comparison]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs#L609
 fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {
     match &filter.kind {
         RawValueKind::Mapping(entries) => entries.iter().all(|entry| match literal_key(entry) {
@@ -332,7 +372,16 @@ fn matches_filter(target: FilterTarget<'_>, filter: &RawValue) -> bool {
     }
 }
 
-// The index operator at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Operators/Index.cs:148 looks a key up without case and converts an array index to a number.
+/// The index operator in the runner looks a key up without case and converts an array index to a
+/// number.
+///
+/// - the key lookup: [`Index.cs`, lines 205 to 206][index-key-lookup]
+/// - without case: [`DictionaryExpressionData.cs`, line 75][index-key-without-case]
+/// - the array index: [`Index.cs`, line 282][index-array-number]
+///
+/// [index-key-lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Index.cs#L205-L206
+/// [index-key-without-case]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Data/DictionaryExpressionData.cs#L75
+/// [index-array-number]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Index.cs#L282
 fn member_by_key<'value>(target: FilterTarget<'value>, key: &str) -> FilterTarget<'value> {
     let FilterTarget::Value(container) = target else {
         return target;

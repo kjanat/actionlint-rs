@@ -1,7 +1,9 @@
+use crate::github_probe_runs;
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata,
+    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{Container, Templated};
@@ -11,19 +13,32 @@ pub struct ContainerImage;
 pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
     name: "service-container-without-image",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::SERVICE_WITHOUT_IMAGE_PROBE],
+        },
+    ),
 };
 
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
     name: "job-container-mapping-without-image-key",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::JOB_CONTAINER_WITHOUT_IMAGE_PROBE],
+        },
+    ),
 };
 
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode {
     name: "empty-image-after-docker-prefix",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+            1214,
+        ),
+    ),
 };
 
 const DOCKER_PREFIX: &str = "docker://";
@@ -84,7 +99,13 @@ impl Rule for ContainerImage {
     }
 }
 
-// GitHub rejected a workflow with a job container mapping without an image key in run 48044191166 of kjanat/actionlint-rs.
+/// GitHub rejects a job container mapping without an `image` key.
+///
+/// - container without image: GitHub rejected the workflow file at load
+///   ([probe file][job-container-without-image], [run][job-container-without-image-run])
+///
+/// [job-container-without-image]: https://github.com/kjanat/actionlint-rs/blob/6ad04fd3029d3a201316d75bcc1b29c97090be86/.github/workflows/probe-job-container-without-image.yml
+/// [job-container-without-image-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48044191166
 fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Reporter) {
     match role {
         ContainerRole::JobContainer => report.report(
@@ -103,7 +124,12 @@ fn report_missing_image_key(role: ContainerRole<'_>, span: Span, report: &mut Re
     }
 }
 
-// ConvertToJobContainer rejects an empty image after "docker://" and an empty service image at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:1203.
+/// `ConvertToJobContainer` in the runner rejects an empty image after `docker://` and an empty
+/// service image.
+///
+/// - [`WorkflowTemplateConverter.cs`, line 1203][empty-container-image]
+///
+/// [empty-container-image]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1203
 fn report_missing_image(
     role: ContainerRole<'_>,
     has_docker_prefix: bool,

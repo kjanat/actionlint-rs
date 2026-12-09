@@ -29,7 +29,9 @@ use actionlint_reference_resolution::{
 };
 use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
-use actionlint_suppression_policy::{RepositoryRootInSourceNames, SuppressionPolicy};
+use actionlint_suppression_policy::{
+    RemoteFindingVisibility, RepositoryRootInSourceNames, SuppressionPolicy,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::check::load_plugins;
@@ -52,6 +54,7 @@ pub struct CommandLineSettings {
     pub network_access: Option<NetworkAccess>,
     pub cache_directory: Option<PathBuf>,
     pub plugin_components: Vec<PathBuf>,
+    pub remote_findings: Option<RemoteFindingVisibility>,
 }
 
 impl Default for CommandLineSettings {
@@ -61,6 +64,7 @@ impl Default for CommandLineSettings {
             network_access: None,
             cache_directory: None,
             plugin_components: Vec::new(),
+            remote_findings: None,
         }
     }
 }
@@ -118,6 +122,7 @@ pub struct EffectiveSettings {
     pub cache_directory: SettingValue<Option<PathBuf>>,
     pub named_reference_freshness: SettingValue<Duration>,
     pub plugin_components: Vec<SettingValue<PathBuf>>,
+    pub remote_findings: SettingValue<RemoteFindingVisibility>,
 }
 
 impl EffectiveSettings {
@@ -295,7 +300,11 @@ fn located_project_root_of(
 
 pub const CONFIGURATION_VARIABLE: &str = "ACTIONLINT_CONFIG";
 
-// A flag wins over ACTIONLINT_CONFIG, following upstream/actionlint docs/config.md:19.
+/// A flag wins over `ACTIONLINT_CONFIG`.
+///
+/// - [`config.md`, lines 19 and 20][configuration-variable]
+///
+/// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
 pub fn configuration_choice_with_variable(
     flag_choice: ConfigurationChoice,
     configuration_variable: Option<&str>,
@@ -395,6 +404,25 @@ pub fn effective_settings(
                 }),
         )
         .collect();
+    let remote_findings = match (
+        command_line.remote_findings,
+        file.and_then(|file| file.remote_findings.as_ref()),
+    ) {
+        (Some(visibility), _) => SettingValue {
+            value: visibility,
+            origin: SettingOrigin::CommandLine,
+        },
+        (None, Some(visibility)) => SettingValue {
+            value: visibility.value,
+            origin: SettingOrigin::ConfigurationFile {
+                span: visibility.span,
+            },
+        },
+        (None, None) => SettingValue {
+            value: RemoteFindingVisibility::default(),
+            origin: SettingOrigin::BuiltInDefault,
+        },
+    };
     Ok(EffectiveSettings {
         project_root: project_root.to_path_buf(),
         configuration,
@@ -402,6 +430,7 @@ pub fn effective_settings(
         cache_directory,
         named_reference_freshness,
         plugin_components,
+        remote_findings,
     })
 }
 
@@ -691,6 +720,7 @@ pub fn check_paths_with_configuration_until_cancelled(
             configured_ignores: lint.configured_ignores,
             permission: lint.permission,
             repository_root_in_source_names: root_in_names,
+            remote_findings: settings.remote_findings.value,
             ..SuppressionPolicy::default()
         };
         let remote =

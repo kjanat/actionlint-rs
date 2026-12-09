@@ -1,0 +1,12 @@
+name: probe cron with four fields
+on:
+  push:
+    branches: ['probe/**']
+  schedule:
+    - cron: '0 0 1 1'
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

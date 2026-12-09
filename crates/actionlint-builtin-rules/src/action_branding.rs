@@ -12,7 +12,13 @@ pub const UNKNOWN_BRANDING_ICON: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// The icons follow brandingIcons in upstream/actionlint internal/checking/rules/correctness/actioncheck/branding.go:20, Feather Icons v4.28.0 without the icons GitHub excludes: https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon
+/// The icons follow `brandingIcons` in the Go implementation. They are Feather Icons v4.28.0
+/// without the icons GitHub excludes at
+/// https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon
+///
+/// - [`branding.go`, line 20][branding-icons]
+///
+/// [branding-icons]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/branding.go#L20
 const BRANDING_ICONS: &[&str] = &[
     "activity",
     "airplay",

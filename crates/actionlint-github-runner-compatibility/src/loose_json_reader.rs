@@ -435,6 +435,7 @@ mod tests {
         TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS,
     };
     use LooseJsonSyntaxErrorReason as Reason;
+    use indoc::indoc;
 
     const FROM_JSON_VALUE_TABLE: &str =
         "internal/languages/runnerjson/reader_test.go TestFromJSONValue";
@@ -516,7 +517,12 @@ mod tests {
                 ]),
             ),
             (r#"/* comment */{"n":1}"#, text(" comment ")),
-            ("// comment\n31", text(" comment")),
+            (
+                indoc! {r#"
+                // comment
+                31"#},
+                text(" comment"),
+            ),
             (
                 r#"{"approved":/*x*/true/*y*/,"n":1}"#,
                 object(vec![
@@ -550,8 +556,18 @@ mod tests {
             (r"'😀'", text("\u{1F600}")),
             (r"'\uD800𐀀'", text("\u{FFFD}\u{10000}")),
             (r"'\uDC00'", text("\u{FFFD}")),
-            (r#"'\"\'\\\/\b\f\n\r\t'"#, text("\"'\\/\u{8}\u{c}\n\r\t")),
-            ("'line\nbreak'", text("line\nbreak")),
+            (
+                r#"'\"\'\\\/\b\f\n\r\t'"#,
+                text(concat!("\"'\\/\u{8}\u{c}\n", "\r\t",)),
+            ),
+            (
+                indoc! {r#"
+                'line
+                break'"#},
+                text(indoc! {r#"
+                line
+                break"#}),
+            ),
             (
                 "{123:1,\u{e9}:2,$n:3,_n:4}",
                 object(vec![
@@ -759,7 +775,7 @@ mod tests {
             (r#"{"a":1,"A":2} {}"#, 1),
             (r#"{"a":1,"A":2} null"#, 1),
             (r#"[{"a":1,"A":2}] false"#, 1),
-            ("{\"a\":1,\"A\":2} \n\t", 1),
+            (concat!("{\"a\":1,\"A\":2} \n", "\t",), 1),
             (r#"{"a":1,"A":2,"a":3}"#, 2),
         ] {
             assert_eq!(

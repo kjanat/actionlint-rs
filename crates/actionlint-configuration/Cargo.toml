@@ -1,22 +1,25 @@
 [package]
-name                 = "actionlint-configuration"
-version.workspace    = true
-edition.workspace    = true
-description          = "Settings types, layered loading and schema generation"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-configuration"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Settings types, layered loading and schema generation"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 3
 
 [dependencies]
-actionlint-builtin-rules.workspace      = true
-actionlint-diagnostic.workspace         = true
-actionlint-glob-matching.workspace      = true
-actionlint-rule-api.workspace           = true
-actionlint-source-text.workspace        = true
-actionlint-suppression-policy.workspace = true
-actionlint-yaml-syntax.workspace        = true
-jsonc-parser.workspace                  = true
-toml_edit.workspace                     = true
+actionlint-builtin-rules      = { workspace = true }
+actionlint-diagnostic         = { workspace = true }
+actionlint-glob-matching      = { workspace = true }
+actionlint-rule-api           = { workspace = true }
+actionlint-source-text        = { workspace = true }
+actionlint-suppression-policy = { workspace = true }
+actionlint-yaml-syntax        = { workspace = true }
+jsonc-parser                  = { workspace = true }
+toml_edit                     = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }

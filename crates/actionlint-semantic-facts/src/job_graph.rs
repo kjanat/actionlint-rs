@@ -44,7 +44,11 @@ struct PendingJob<'project> {
     needs: Vec<&'project Spanned<String>>,
 }
 
-// The ordering follows ConvertToJobs in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:1246.
+/// The ordering follows `ConvertToJobs` in the runner.
+///
+/// - [`WorkflowTemplateConverter.cs`, line 1246][convert-to-jobs]
+///
+/// [convert-to-jobs]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1246
 pub fn job_graph_of(workflow: &Workflow) -> JobGraph<'_> {
     let jobs: Vec<&Job> = workflow.jobs.iter().flat_map(|jobs| &jobs.jobs).collect();
     let mut ready: VecDeque<&Job> = VecDeque::new();

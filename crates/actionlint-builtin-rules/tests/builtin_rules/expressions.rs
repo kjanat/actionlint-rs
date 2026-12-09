@@ -1,14 +1,32 @@
 use crate::common::{Finding, ProjectFixture, findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn workflow_with_run_step(expression: &str) -> String {
-    format!(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo ${{{{ {expression} }}}}\n"
+    formatdoc!(
+        r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: |
+                      echo ${{{{ {expression} }}}}
+        "#
     )
 }
 
 fn composite_with_run_step(expression: &str) -> String {
-    format!(
-        "name: composite\ndescription: test\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: |\n        echo ${{{{ {expression} }}}}\n"
+    formatdoc!(
+        r#"
+            name: composite
+            description: test
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  run: |
+                    echo ${{{{ {expression} }}}}
+        "#
     )
 }
 
@@ -204,11 +222,33 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        if: ${{ github.ref }} == 'x'\n      - run: echo\n        if: ${{ false }}\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    if: ${{ github.ref }} == 'x'
+                  - run: echo
+                    if: ${{ false }}
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: composite\ndescription: test\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      if: true && 1\n    - run: echo\n      shell: bash\n      if: ${{ 'text' }}\n",
+        indoc! {r#"
+            name: composite
+            description: test
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+                  if: true && 1
+                - run: echo
+                  shell: bash
+                  if: ${{ 'text' }}
+        "#},
     );
     let found = findings(&fixture.build(), "if-cond");
     assert_eq!(
@@ -234,7 +274,16 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
 #[test]
 fn spans_point_into_literal_block_scalars() {
     let found = workflow_findings(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo first\n          echo ${{ unknown_context }} and ${{ github.nope }}\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: |
+                      echo first
+                      echo ${{ unknown_context }} and ${{ github.nope }}
+        "#},
         "expression-reference",
     );
     assert_eq!(
@@ -249,7 +298,15 @@ fn spans_point_into_literal_block_scalars() {
 #[test]
 fn spans_point_into_double_quoted_scalars_with_escapes() {
     let found = workflow_findings(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - name: \"\\t\\u00e9 ${{ unknown\\u005fcontext }} ${{ github.n\\x6fpe }}\"\n        run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: "\t\u00e9 ${{ unknown\u005fcontext }} ${{ github.n\x6fpe }}"
+                    run: echo
+        "#},
         "expression-reference",
     );
     assert_eq!(
@@ -264,7 +321,34 @@ fn spans_point_into_double_quoted_scalars_with_escapes() {
 #[test]
 fn context_typing_follows_needs_steps_matrix_and_inputs() {
     let found = workflow_findings(
-        "on:\n  workflow_dispatch:\n    inputs:\n      level:\n        type: number\njobs:\n  first:\n    runs-on: ubuntu-latest\n    outputs:\n      version: ${{ steps.read.outputs.version }}\n    steps:\n      - id: read\n        run: echo\n  second:\n    needs: first\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n        include:\n          - extra: 1\n    steps:\n      - run: echo ${{ needs.first.outputs.version }} ${{ needs.first.outputs.missing }} ${{ needs.other.result }}\n      - run: echo ${{ steps.later.outputs.x }} ${{ matrix.extra }} ${{ matrix.missing }} ${{ inputs.level }} ${{ inputs.missing }}\n      - id: later\n        run: echo\n",
+        indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  level:
+                    type: number
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                outputs:
+                  version: ${{ steps.read.outputs.version }}
+                steps:
+                  - id: read
+                    run: echo
+              second:
+                needs: first
+                runs-on: ${{ matrix.os }}
+                strategy:
+                  matrix:
+                    os: [ubuntu-latest]
+                    include:
+                      - extra: 1
+                steps:
+                  - run: echo ${{ needs.first.outputs.version }} ${{ needs.first.outputs.missing }} ${{ needs.other.result }}
+                  - run: echo ${{ steps.later.outputs.x }} ${{ matrix.extra }} ${{ matrix.missing }} ${{ inputs.level }} ${{ inputs.missing }}
+                  - id: later
+                    run: echo
+        "#},
         "expression-reference",
     );
     assert_eq!(
@@ -284,12 +368,37 @@ fn composite_steps_read_declared_inputs_and_outputs_of_preceding_composite_steps
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - id: local\n        uses: ./inner\n      - run: echo ${{ steps.local.outputs.declared }} ${{ steps.local.outputs.undeclared }}\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: local
+                    uses: ./inner
+                  - run: echo ${{ steps.local.outputs.declared }} ${{ steps.local.outputs.undeclared }}
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./inner")[0];
     let inner = fixture.manifest_called_by(
         "inner/action.yml",
-        "name: inner\ndescription: test\ninputs:\n  Token:\n    description: t\noutputs:\n  declared:\n    description: d\n    value: ${{ steps.make.outputs.value }}\nruns:\n  using: composite\n  steps:\n    - id: make\n      run: echo ${{ inputs.token }} ${{ inputs.other }}\n      shell: bash\n",
+        indoc! {r#"
+            name: inner
+            description: test
+            inputs:
+              Token:
+                description: t
+            outputs:
+              declared:
+                description: d
+                value: ${{ steps.make.outputs.value }}
+            runs:
+              using: composite
+              steps:
+                - id: make
+                  run: echo ${{ inputs.token }} ${{ inputs.other }}
+                  shell: bash
+        "#},
         caller,
     );
     fixture.resolve_all_to_manifest("./inner", inner, "inner");
@@ -335,7 +444,19 @@ fn collection_comparison_reports_the_go_fixture_and_both_owners() {
 #[test]
 fn expression_reference_warns_about_event_properties_absent_from_the_documented_payloads() {
     let found = workflow_findings(
-        "on:\n  push:\n  issues:\n    types: [opened]\nrun-name: ${{ github.event.workflow_nope }}\njobs:\n  build:\n    if: github.event.job_nope\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ github.event.issue.nope }} ${{ github.event.head_commit.id }} ${{ github.event['also_nope'] }}\n",
+        indoc! {r#"
+            on:
+              push:
+              issues:
+                types: [opened]
+            run-name: ${{ github.event.workflow_nope }}
+            jobs:
+              build:
+                if: github.event.job_nope
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.event.issue.nope }} ${{ github.event.head_commit.id }} ${{ github.event['also_nope'] }}
+        "#},
         "expression-reference",
     );
     assert_eq!(

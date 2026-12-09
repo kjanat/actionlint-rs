@@ -19,7 +19,11 @@ pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// A container action accepts these inputs without declaring them, at upstream/actions-runner src/Runner.Worker/ActionRunner.cs:198.
+/// A container action accepts these inputs without declaring them.
+///
+/// - [`ActionRunner.cs`, lines 199 to 204][container-inputs]
+///
+/// [container-inputs]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L199-L204
 const CONTAINER_ACTION_BUILT_IN_INPUTS: &[&str] = &["entryPoint", "args"];
 
 impl Rule for UnknownInput {
@@ -52,7 +56,15 @@ impl Rule for UnknownInput {
             let TemplatedMappingEntry::Named { name, .. } = entry else {
                 continue;
             };
-            // Input names compare without case at upstream/actions-runner src/Runner.Worker/ActionRunner.cs:187.
+            // Input names compare without case in the runner.
+            //
+            // - the passed names: [`ActionRunner.cs`, line 187][passed-names]
+            // - the accepted names: [`ActionRunner.cs`, line 198][accepted-names]
+            // - the lookup: [`ActionRunner.cs`, line 227][lookup]
+            //
+            // [passed-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L187
+            // [accepted-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L198
+            // [lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L227
             let declared = accepted
                 .iter()
                 .any(|accepted| equals_ordinal_ignore_case(accepted, &name.value));

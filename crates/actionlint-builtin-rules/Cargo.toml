@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint-builtin-rules"
-version.workspace    = true
-edition.workspace    = true
-description          = "The lint rules"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-builtin-rules"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "The lint rules"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 2
@@ -15,23 +15,24 @@ default    = ["shellcheck"]
 shellcheck = ["actionlint-script-analysis/shellcheck"]
 
 [dependencies]
-actionlint-diagnostic.workspace                  = true
-actionlint-expression-semantics.workspace        = true
-actionlint-expression-syntax.workspace           = true
-actionlint-github-runner-compatibility.workspace = true
-actionlint-glob-matching.workspace               = true
-actionlint-project-model.workspace               = true
-actionlint-rule-api.workspace                    = true
-actionlint-script-analysis.workspace             = true
-actionlint-semantic-facts.workspace              = true
-actionlint-source-text.workspace                 = true
-actionlint-suppression-policy.workspace          = true
-actionlint-template-tree.workspace               = true
-actionlint-workflow-lowering.workspace           = true
-actionlint-workflow-model.workspace              = true
-actionlint-yaml-syntax.workspace                 = true
-jiff-tzdb.workspace                              = true
-unicode-width.workspace                          = true
+actionlint-diagnostic                  = { workspace = true }
+actionlint-expression-semantics        = { workspace = true }
+actionlint-expression-syntax           = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-glob-matching               = { workspace = true }
+actionlint-project-model               = { workspace = true }
+actionlint-rule-api                    = { workspace = true }
+actionlint-script-analysis             = { workspace = true }
+actionlint-semantic-facts              = { workspace = true }
+actionlint-source-text                 = { workspace = true }
+actionlint-suppression-policy          = { workspace = true }
+actionlint-template-tree               = { workspace = true }
+actionlint-workflow-lowering           = { workspace = true }
+actionlint-workflow-model              = { workspace = true }
+actionlint-yaml-syntax                 = { workspace = true }
+jiff-tzdb                              = { workspace = true }
+unicode-width                          = { workspace = true }
 
 [dev-dependencies]
-actionlint-analysis-engine.workspace = true
+actionlint-analysis-engine = { workspace = true }
+indoc                      = { workspace = true }

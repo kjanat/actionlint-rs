@@ -1,4 +1,5 @@
 use actionlint_project_model::RepositoryPathPresence;
+use indoc::indoc;
 
 use crate::common::{ProjectFixture, findings};
 
@@ -27,13 +28,23 @@ fn finding(code: &str, text: &str, message: &str) -> (String, String, String) {
     (code.to_owned(), text.to_owned(), message.to_owned())
 }
 
-// Ported from upstream/actionlint docs/checks.md:2729.
+/// Ported from the documentation of the Go implementation.
+///
+/// - [`checks.md`, line 2729][missing-main-file]
+///
+/// [missing-main-file]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/checks.md#L2729
 #[test]
 fn a_missing_main_file_is_an_error() {
     assert_eq!(
         findings_for(
             Some(".github/actions/my-invalid-action/action.yml"),
-            "name: My action\ndescription: d\nruns:\n  using: node24\n  main: \"this-file-does-not-exist.js\"\n",
+            indoc! {r#"
+                name: My action
+                description: d
+                runs:
+                  using: node24
+                  main: "this-file-does-not-exist.js"
+            "#},
             &[(
                 ".github/actions/my-invalid-action/this-file-does-not-exist.js",
                 RepositoryPathPresence::Absent
@@ -47,13 +58,21 @@ fn a_missing_main_file_is_an_error() {
     );
 }
 
-// Ported from upstream/actionlint internal/input/references/actions/localactions/inspect_test.go:20.
+/// Ported from a test of the Go implementation.
+///
+/// - [`inspect_test.go`, line 20][absent-pre-entry-point]
+///
+/// [absent-pre-entry-point]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/inspect_test.go#L20
 #[test]
 fn only_the_absent_entry_point_is_reported() {
     assert_eq!(
         findings_for(
             Some("action.yml"),
-            "name: test\ndescription: test\nruns: {using: node24, main: index.js, pre: absent.js}\n",
+            indoc! {r#"
+                name: test
+                description: test
+                runs: {using: node24, main: index.js, pre: absent.js}
+            "#},
             &[
                 ("index.js", RepositoryPathPresence::Present),
                 ("absent.js", RepositoryPathPresence::Absent),
@@ -72,20 +91,32 @@ fn unknown_availability_is_never_a_finding() {
     assert_eq!(
         findings_for(
             Some("action.yml"),
-            "name: test\ndescription: test\nruns: {using: node24, main: index.js, post: post.js}\n",
+            indoc! {r#"
+                name: test
+                description: test
+                runs: {using: node24, main: index.js, post: post.js}
+            "#},
             &[("post.js", RepositoryPathPresence::Unknown)],
         ),
         []
     );
 }
 
-// Ported from upstream/actionlint action.yml:143, which names gitignored build output.
+/// Ported from the action manifest of the Go implementation, which names gitignored build output.
+///
+/// - [`action.yml`, line 143][generated-main]
+///
+/// [generated-main]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/action.yml#L143
 #[test]
 fn absent_build_output_is_information() {
     assert_eq!(
         findings_for(
             Some("action.yml"),
-            "name: a\ndescription: d\nruns: { using: node24, main: action.mjs }\n",
+            indoc! {r#"
+                name: a
+                description: d
+                runs: { using: node24, main: action.mjs }
+            "#},
             &[(
                 "action.mjs",
                 RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
@@ -104,7 +135,13 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
     assert_eq!(
         findings_for(
             Some("actions/container/action.yml"),
-            "name: c\ndescription: d\nruns:\n  using: docker\n  image: ../shared/Dockerfile\n",
+            indoc! {r#"
+                name: c
+                description: d
+                runs:
+                  using: docker
+                  image: ../shared/Dockerfile
+            "#},
             &[("actions/shared/Dockerfile", RepositoryPathPresence::Absent)],
         ),
         [finding(
@@ -116,7 +153,11 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
     assert_eq!(
         findings_for(
             Some("action.yml"),
-            "name: c\ndescription: d\nruns: {using: docker, image: docker://alpine}\n",
+            indoc! {r#"
+                name: c
+                description: d
+                runs: {using: docker, image: docker://alpine}
+            "#},
             &[],
         ),
         []
@@ -128,7 +169,11 @@ fn a_path_outside_the_repository_or_a_manifest_without_a_repository_path_is_not_
     assert_eq!(
         findings_for(
             Some("action.yml"),
-            "name: a\ndescription: d\nruns: {using: node24, main: ../outside.js}\n",
+            indoc! {r#"
+                name: a
+                description: d
+                runs: {using: node24, main: ../outside.js}
+            "#},
             &[],
         ),
         []
@@ -136,7 +181,11 @@ fn a_path_outside_the_repository_or_a_manifest_without_a_repository_path_is_not_
     assert_eq!(
         findings_for(
             None,
-            "name: a\ndescription: d\nruns: {using: node24, main: index.js}\n",
+            indoc! {r#"
+                name: a
+                description: d
+                runs: {using: node24, main: index.js}
+            "#},
             &[("index.js", RepositoryPathPresence::Absent)],
         ),
         []

@@ -33,7 +33,11 @@ impl Rule for CollectionComparison {
         codes: &[&COLLECTION_IDENTITY_COMPARISON],
     };
 
-    // The runner compares objects and arrays by reference at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs:267.
+    /// The runner compares objects and arrays by reference.
+    ///
+    /// - [`EvaluationResult.cs`, line 267][reference-equals]
+    ///
+    /// [reference-equals]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/EvaluationResult.cs#L267
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,

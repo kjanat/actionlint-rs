@@ -186,7 +186,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
             ],
         }
     );
-    assert_eq!(PLUGIN_INTERFACE_VERSION, "0.1.0");
+    assert_eq!(PLUGIN_INTERFACE_VERSION, "0.0.0");
     assert_eq!(
         check_plugin_rule::<TestPlugin>(
             "short-job-ids",

@@ -30,6 +30,7 @@ mod expression_reference;
 mod expression_rule_support;
 mod expression_syntax;
 mod expression_type;
+mod github_probe_runs;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
@@ -51,6 +52,7 @@ mod object_rendered_as_text;
 mod parallel_steps;
 mod permission_levels;
 mod permissions;
+mod pinned_sources;
 mod required_input;
 mod reusable_workflow_path;
 mod runner_label;
@@ -162,7 +164,10 @@ pub use crate::expression_type::{
     ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
     RESULT_TYPE_MISMATCH,
 };
-pub use crate::glob::{Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN};
+pub use crate::github_probe_runs::GITHUB_PROBE_MEASUREMENTS;
+pub use crate::glob::{
+    FILTER_PATTERN_THAT_MATCHES_NOTHING, Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN,
+};
 pub use crate::if_condition::{CONSTANT_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
@@ -356,7 +361,19 @@ fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
     Ok(rules)
 }
 
-// Go ships these rules disabled at upstream/actionlint docs/rules.md:1272, :681, :1146, :691 and :1232.
+/// The Go implementation ships these rules disabled.
+///
+/// - `unpinned-reference`: [`rules.md`, line 1272][unpinned-reference-disabled]
+/// - `job-timeout`: [`rules.md`, line 681][job-timeout-disabled]
+/// - `step-name-truncated-in-job-log`: [`rules.md`, line 1146][step-name-truncated-disabled]
+/// - `join-literal`: [`rules.md`, line 691][join-literal-disabled]
+/// - `uncancellable-condition`: [`rules.md`, line 1232][uncancellable-condition-disabled]
+///
+/// [unpinned-reference-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1272
+/// [job-timeout-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L681
+/// [step-name-truncated-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1146
+/// [join-literal-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L691
+/// [uncancellable-condition-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1232
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
     [
         UnpinnedReference::METADATA.id,

@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
@@ -15,6 +16,8 @@ const CACHE_APPLICATION_DIRECTORY: &str = "actionlint";
 const CACHE_FORMAT_DIRECTORY: &str = "remote-repository-files-v2";
 const KEY_SEPARATOR: &str = "\u{0}";
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+
+static TEMPORARY_FILES_WRITTEN: AtomicU64 = AtomicU64::new(0);
 
 pub const DEFAULT_NAMED_REFERENCE_FRESHNESS: NamedReferenceFreshness =
     NamedReferenceFreshness::RefetchAfter(Duration::from_secs(SECONDS_PER_DAY));
@@ -228,7 +231,11 @@ impl<Upstream: RemoteRepositoryFiles, SystemTimeSource: Clock>
         let text = serde_json::to_string(entry).map_err(|error| cache_failure(&error))?;
         let parent = path.parent().unwrap_or(&self.directory);
         fs::create_dir_all(parent).map_err(|error| cache_failure(&error))?;
-        let temporary = path.with_extension(format!("json.{}.tmp", process::id()));
+        let temporary = path.with_extension(format!(
+            "json.{}.{}.tmp",
+            process::id(),
+            TEMPORARY_FILES_WRITTEN.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::write(&temporary, text).map_err(|error| cache_failure(&error))?;
         fs::rename(&temporary, path).map_err(|error| {
             let _ = fs::remove_file(&temporary);

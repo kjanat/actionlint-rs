@@ -1,6 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    Trigger,
 };
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
@@ -9,6 +10,7 @@ use actionlint_workflow_model::{
     WorkflowDispatchInputs,
 };
 
+use crate::github_probe_runs;
 use crate::glob::filter_name;
 
 pub struct Events;
@@ -37,18 +39,40 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// GitHub rejected workflow_run with workflows: [] in run 48080440478.
+/// GitHub rejects `workflow_run` with `workflows: []`.
+///
+/// - `workflows: []`: GitHub rejected the workflow file at load
+///   ([probe file][empty-workflows-filter],
+///   [run][empty-workflows-filter-run])
+///
+/// [empty-workflows-filter]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-workflows-filter.yml
+/// [empty-workflows-filter-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080440478
 pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
     name: "empty-workflows-filter",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::EMPTY_WORKFLOWS_FILTER_PROBE],
+        },
+    ),
 };
 
-// GitHub rejected schedule: [] in run 48080438051.
+/// GitHub rejects `schedule: []`.
+///
+/// - `schedule: []`: GitHub rejected the workflow file at load
+///   ([probe file][empty-schedule-sequence],
+///   [run][empty-schedule-sequence-run])
+///
+/// [empty-schedule-sequence]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-schedule-sequence.yml
+/// [empty-schedule-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080438051
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
     name: "schedule-without-entries",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::EMPTY_SCHEDULE_SEQUENCE_PROBE],
+        },
+    ),
 };
 
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
@@ -57,7 +81,8 @@ pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// workflow_dispatch takes at most 25 inputs: https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs
+/// workflow_dispatch takes at most 25 inputs:
+/// https://github.blog/changelog/2025-12-04-actions-workflow-dispatch-workflows-now-support-25-inputs
 const MAXIMUM_WORKFLOW_DISPATCH_INPUTS: usize = 25;
 
 const FILTER_PAIRS: [(TriggerFilterKind, TriggerFilterKind); 3] = [
@@ -167,7 +192,12 @@ fn report_workflow_run_without_workflows(trigger: &TriggerDeclaration, report: &
     );
 }
 
-// The runner reads every event except workflow_call with workflow-root, which accepts any configuration and ignores what an event does not support: upstream/actions-runner src/Sdk/WorkflowParser/workflow-v1.0.json:185.
+/// The runner reads every event except `workflow_call` with `workflow-root`, which accepts any
+/// configuration and ignores what an event does not support.
+///
+/// - [`workflow-v1.0.json`, lines 185 to 192][on-mapping-loose-keys]
+///
+/// [on-mapping-loose-keys]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L192
 fn check_webhook(
     event: TriggerEvent,
     event_name: &str,

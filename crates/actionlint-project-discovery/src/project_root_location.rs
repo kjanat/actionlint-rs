@@ -79,7 +79,11 @@ pub fn lexically_normalized_path(path: &Path) -> PathBuf {
     LexicalPath::of(path).to_path()
 }
 
-// The rule follows upstream/actionlint internal/base/displaypath/displaypath.go:9.
+/// The rule follows `FromDirectory` in the Go implementation.
+///
+/// - [`displaypath.go`, line 8][from-directory]
+///
+/// [from-directory]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/base/displaypath/displaypath.go#L8
 pub fn display_path_from_working_directory(working_directory: &Path, path: &Path) -> PathBuf {
     let directory = LexicalPath::of(working_directory);
     let target = LexicalPath::of(path);
@@ -149,7 +153,11 @@ fn joined_with_slashes(names: &[OsString]) -> String {
         .join("/")
 }
 
-// The Go implementation marks a root by a .git entry alone, in upstream/actionlint internal/input/workspace/project.go:28.
+/// The Go implementation marks a root by a `.git` entry alone.
+///
+/// - [`project.go`, line 28][project-root]
+///
+/// [project-root]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/workspace/project.go#L28
 pub fn locate_project_root(
     file_system: &dyn FileSystem,
     directory: &Path,

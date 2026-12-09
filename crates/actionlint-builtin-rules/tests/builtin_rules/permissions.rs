@@ -1,9 +1,27 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 #[test]
 fn permissions_reports_workflow_and_job_blocks() {
     let findings = workflow_findings(
-        "on: push\npermissions:\n  contents: execute\n  issue: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    permissions: read-everything\n    steps:\n      - run: echo\n  other:\n    runs-on: ubuntu-latest\n    permissions:\n      id-token: read\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            permissions:
+              contents: execute
+              issue: read
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                permissions: read-everything
+                steps:
+                  - run: echo
+              other:
+                runs-on: ubuntu-latest
+                permissions:
+                  id-token: read
+                steps:
+                  - run: echo
+        "#},
         "permissions",
     );
     assert_eq!(
@@ -29,14 +47,31 @@ fn permissions_reports_workflow_and_job_blocks() {
     );
     assert_eq!(
         texts(&workflow_findings(
-            "on: push\npermissions: read-everything\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on: push
+                permissions: read-everything
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "syntax-check"
         )),
         [("workflow.yml", "disallowed-value", "read-everything")]
     );
     assert_eq!(
         workflow_findings(
-            "on: push\npermissions:\n  contents: execute\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on: push
+                permissions:
+                  contents: execute
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "syntax-check"
         ),
         []
@@ -47,8 +82,13 @@ fn call_findings(caller_permissions: &str, called: &str) -> Vec<crate::common::F
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
-        &format!(
-            "on: push\n{caller_permissions}jobs:\n  call:\n    uses: ./.github/workflows/called.yml\n"
+        &formatdoc!(
+            r#"
+                on: push
+                {caller_permissions}jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+            "#
         ),
     );
     let called = fixture.workflow(".github/workflows/called.yml", called);
@@ -58,8 +98,30 @@ fn call_findings(caller_permissions: &str, called: &str) -> Vec<crate::common::F
 
 #[test]
 fn a_called_workflow_cannot_request_more_than_the_caller_grants() {
-    let called = "on: workflow_call\npermissions:\n  contents: write\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    permissions:\n      packages: write\n      contents: read\n    steps:\n      - run: echo\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
-    let findings = call_findings("permissions:\n  contents: read\n", called);
+    let called = indoc! {r#"
+        on: workflow_call
+        permissions:
+          contents: write
+        jobs:
+          publish:
+            runs-on: ubuntu-latest
+            permissions:
+              packages: write
+              contents: read
+            steps:
+              - run: echo
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    let findings = call_findings(
+        indoc! {r#"
+        permissions:
+          contents: read
+    "#},
+        called,
+    );
     assert_eq!(
         texts(&findings),
         [
@@ -89,7 +151,16 @@ fn a_called_workflow_cannot_request_more_than_the_caller_grants() {
 
 #[test]
 fn write_all_grants_models_only_read() {
-    let called = "on: workflow_call\njobs:\n  infer:\n    runs-on: ubuntu-latest\n    permissions:\n      models: read\n    steps:\n      - run: echo\n";
+    let called = indoc! {r#"
+        on: workflow_call
+        jobs:
+          infer:
+            runs-on: ubuntu-latest
+            permissions:
+              models: read
+            steps:
+              - run: echo
+    "#};
     assert_eq!(call_findings("permissions: write-all\n", called), []);
     assert_eq!(
         call_findings("permissions: {}\n", called)[0].message,

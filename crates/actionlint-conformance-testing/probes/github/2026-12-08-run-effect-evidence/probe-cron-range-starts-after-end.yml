@@ -1,0 +1,12 @@
+name: probe cron range starts after end
+on:
+  push:
+    branches: ['probe/**']
+  schedule:
+    - cron: '0 0 1 1 5-2'
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

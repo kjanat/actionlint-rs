@@ -446,7 +446,7 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
     let go_table = "upstream/actionlint/internal/checking/rules/correctness/expression-call-permissive-json_test.go";
     for (json, lenient) in [
         ("{\"value\":[1,true,null]}", false),
-        (" \r\n[1]\t", false),
+        (concat!(" \r\n", "[1]\t",), false),
         (
             "{\"url\":\"https://example.com/*ordinary string*/\"}",
             false,

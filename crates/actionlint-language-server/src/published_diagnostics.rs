@@ -13,6 +13,7 @@ use lsp_types::{
     TextEdit, Uri,
 };
 
+use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
 use crate::position_conversion::lsp_range;
 
 pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
@@ -60,6 +61,7 @@ pub struct PublishedDiagnostic {
     pub diagnostic: lsp_types::Diagnostic,
     pub fixes: Vec<PublishedFix>,
     pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
     pub depends_on: BTreeSet<PathBuf>,
     pub validity: PublishedValidity,
 }
@@ -281,11 +283,34 @@ fn published_fix(
     })
 }
 
+struct ParsedProjectDocuments<'project> {
+    project: &'project Project,
+    parsed: BTreeMap<SourceId, ParsedYamlText<'project>>,
+}
+
+impl<'project> ParsedProjectDocuments<'project> {
+    fn syntax_context_of(&mut self, origin: Location) -> FindingSyntaxContext {
+        let Some(document) = self
+            .project
+            .documents()
+            .iter()
+            .find(|document| document.source().id() == origin.source)
+        else {
+            return FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest;
+        };
+        self.parsed
+            .entry(origin.source)
+            .or_insert_with(|| ParsedYamlText::of_source(document.source()))
+            .context_of(origin.span)
+    }
+}
+
 fn published_diagnostic(
-    project: &Project,
+    documents: &mut ParsedProjectDocuments<'_>,
     diagnostic: &Diagnostic,
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> Result<(PathBuf, Uri, PublishedDiagnostic), UnplacedLocationReason> {
+    let project = documents.project;
     let origin = place(project, diagnostic.origin(), uri_of)?;
     let related_information = diagnostic
         .reported_through()
@@ -328,6 +353,7 @@ fn published_diagnostic(
             diagnostic: lsp_diagnostic,
             fixes,
             origin_text: origin.text,
+            syntax_context: documents.syntax_context_of(diagnostic.origin()),
             depends_on,
             validity: PublishedValidity::MatchesTheCurrentText,
         },
@@ -341,8 +367,12 @@ pub fn published_analysis(
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
     let mut unplaced = Vec::new();
     for checked in projects {
+        let mut documents = ParsedProjectDocuments {
+            project: &checked.project,
+            parsed: BTreeMap::new(),
+        };
         for diagnostic in &checked.analysis.diagnostics {
-            match published_diagnostic(&checked.project, diagnostic, uri_of) {
+            match published_diagnostic(&mut documents, diagnostic, uri_of) {
                 Ok((path, uri, published)) => files
                     .entry(path.clone())
                     .or_insert_with(|| PublishedFile {
@@ -368,6 +398,7 @@ pub fn published_analysis(
 
 #[cfg(test)]
 mod tests {
+    use indoc::indoc;
     use std::str::FromStr;
 
     use super::*;
@@ -443,6 +474,7 @@ mod tests {
             },
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
         };
         let published = published_analysis(std::slice::from_ref(&checked), &|path| {
             Uri::from_str(&format!("file://{}", path.display())).ok()
@@ -500,6 +532,7 @@ mod tests {
                         validity: PublishedValidity::MatchesTheCurrentText,
                     }],
                     origin_text: "a".to_owned(),
+                    syntax_context: FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
                     depends_on: BTreeSet::from([PathBuf::from("/repository/b.yml")]),
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }],
@@ -543,19 +576,56 @@ mod tests {
         let files = [
             file(
                 ".github/workflows/ci.yml",
-                "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./actions/setup\n      - uses: ./docker-only\n      - uses: docker://alpine:3\n      - uses: ./missing\n      - uses: octo/remote@v1\n  call:\n    uses: ./.github/workflows/reusable.yml\n  absent:\n    uses: ./.github/workflows/absent.yml\n",
+                indoc! {r#"
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - uses: ./actions/setup
+                          - uses: ./docker-only
+                          - uses: docker://alpine:3
+                          - uses: ./missing
+                          - uses: octo/remote@v1
+                      call:
+                        uses: ./.github/workflows/reusable.yml
+                      absent:
+                        uses: ./.github/workflows/absent.yml
+                "#},
             ),
             file(
                 ".github/workflows/reusable.yml",
-                "on: workflow_call\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+                indoc! {r#"
+                    on: workflow_call
+                    jobs:
+                      run:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                "#},
             ),
             file(
                 "actions/setup/action.yml",
-                "name: setup\ndescription: setup\nruns:\n  using: composite\n  steps:\n    - uses: ./actions/inner\n",
+                indoc! {r#"
+                    name: setup
+                    description: setup
+                    runs:
+                      using: composite
+                      steps:
+                        - uses: ./actions/inner
+                "#},
             ),
             file(
                 "actions/inner/action.yml",
-                "name: inner\ndescription: inner\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+                indoc! {r#"
+                    name: inner
+                    description: inner
+                    runs:
+                      using: composite
+                      steps:
+                        - run: echo
+                          shell: bash
+                "#},
             ),
             file("docker-only/Dockerfile", "FROM alpine\n"),
         ];
@@ -570,14 +640,20 @@ mod tests {
             },
             path: "action.yml".to_owned(),
         };
-        let remote_files = |_policy,
-                            _directory: &Path|
-         -> Box<dyn actionlint::RemoteRepositoryFiles> {
-            Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
-                &remote_action,
-                "name: remote\ndescription: remote\nruns:\n  using: composite\n  steps:\n    - uses: ./local\n",
-            ))
-        };
+        let remote_files =
+            |_policy, _directory: &Path| -> Box<dyn actionlint::RemoteRepositoryFiles> {
+                Box::new(InMemoryRemoteRepositoryFiles::new().with_file(
+                    &remote_action,
+                    indoc! {r#"
+                    name: remote
+                    description: remote
+                    runs:
+                      using: composite
+                      steps:
+                        - uses: ./local
+                "#},
+                ))
+            };
         let checked = check_in_memory_files(&files, None, &remote_files).unwrap();
         let project = &checked[0].project;
         let source_named = |name: &str| {

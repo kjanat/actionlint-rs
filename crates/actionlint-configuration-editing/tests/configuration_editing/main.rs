@@ -3,6 +3,7 @@ use actionlint_configuration_editing::{
     ConfigurationEditError, PluginEntry, add_plugin, remove_plugin, starter_configuration,
 };
 use actionlint_source_text::{SourceId, SourceText};
+use indoc::{formatdoc, indoc};
 
 const SHELLCHECK_JSON: &str = r#"{ "name": "shellcheck", "component": "s.wasm" }"#;
 const RUFF_JSON: &str = r#"{ "name": "ruff", "component": "r.wasm" }"#;
@@ -46,148 +47,387 @@ fn added(text: &str, format: ConfigurationFormat, entry: &PluginEntry) -> String
 
 #[test]
 fn toml_remove_keeps_the_comment_and_the_trailing_comma() {
-    let source =
-        format!("plugins = [\n  # shellcheck first\n  {SHELLCHECK_TOML},\n  {RUFF_TOML},\n]\n");
+    let source = formatdoc!(
+        r#"
+            plugins = [
+              # shellcheck first
+              {SHELLCHECK_TOML},
+              {RUFF_TOML},
+            ]
+        "#
+    );
     assert_eq!(
         removed(&source, ConfigurationFormat::Toml, "ruff"),
-        format!("plugins = [\n  # shellcheck first\n  {SHELLCHECK_TOML},\n]\n")
+        formatdoc!(
+            r#"
+            plugins = [
+              # shellcheck first
+              {SHELLCHECK_TOML},
+            ]
+        "#
+        )
     );
 }
 
 #[test]
 fn toml_append_keeps_the_comment_and_adds_the_entry_on_its_own_line() {
-    let source = format!("plugins = [\n  # shellcheck first\n  {SHELLCHECK_TOML},\n]\n");
+    let source = formatdoc!(
+        r#"
+        plugins = [
+          # shellcheck first
+          {SHELLCHECK_TOML},
+        ]
+    "#
+    );
     assert_eq!(
         added(&source, ConfigurationFormat::Toml, &ruff()),
-        format!("plugins = [\n  # shellcheck first\n  {SHELLCHECK_TOML},\n  {RUFF_TOML},\n]\n")
+        formatdoc!(
+            r#"
+            plugins = [
+              # shellcheck first
+              {SHELLCHECK_TOML},
+              {RUFF_TOML},
+            ]
+        "#
+        )
     );
 }
 
 #[test]
 fn jsonc_remove_keeps_the_comment_and_the_multiline_layout() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    // shellcheck first\n    {SHELLCHECK_JSON},\n    {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                // shellcheck first
+                {SHELLCHECK_JSON},
+                {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    // shellcheck first\n    {SHELLCHECK_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                // shellcheck first
+                {SHELLCHECK_JSON}
+              ]
+            }}
+        "#
+        )
     );
 }
 
 #[test]
 fn jsonc_append_keeps_the_trailing_comma_style() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    // shellcheck first\n    {SHELLCHECK_JSON},\n  ],\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                // shellcheck first
+                {SHELLCHECK_JSON},
+              ],
+            }}
+        "#
     );
     assert_eq!(
         added(&source, ConfigurationFormat::JsonWithComments, &ruff()),
-        format!(
-            "{{\n  \"plugins\": [\n    // shellcheck first\n    {SHELLCHECK_JSON},\n    {RUFF_JSON},\n  ],\n}}\n"
+        formatdoc!(
+            r#"
+                {{
+                  "plugins": [
+                    // shellcheck first
+                    {SHELLCHECK_JSON},
+                    {RUFF_JSON},
+                  ],
+                }}
+            "#
         )
     );
 }
 
 #[test]
 fn comments_beside_a_kept_entry_stay_with_it() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} /* keep */,\n    {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} /* keep */,
+                {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} /* keep */\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} /* keep */
+              ]
+            }}
+        "#
+        )
     );
-    let source = format!("plugins = [\n  {SHELLCHECK_TOML} # keep\n  ,\n  {RUFF_TOML},\n]\n");
+    let source = formatdoc!(
+        r#"
+        plugins = [
+          {SHELLCHECK_TOML} # keep
+          ,
+          {RUFF_TOML},
+        ]
+    "#
+    );
     assert_eq!(
         removed(&source, ConfigurationFormat::Toml, "ruff"),
-        format!("plugins = [\n  {SHELLCHECK_TOML} # keep\n  ,\n]\n")
+        formatdoc!(
+            r#"
+            plugins = [
+              {SHELLCHECK_TOML} # keep
+              ,
+            ]
+        "#
+        )
     );
-    let source =
-        format!("plugins = [\n  {SHELLCHECK_TOML}, # keep shellcheck\n  {RUFF_TOML},\n]\n");
+    let source = formatdoc!(
+        r#"
+            plugins = [
+              {SHELLCHECK_TOML}, # keep shellcheck
+              {RUFF_TOML},
+            ]
+        "#
+    );
     assert_eq!(
         removed(&source, ConfigurationFormat::Toml, "ruff"),
-        format!("plugins = [\n  {SHELLCHECK_TOML}, # keep shellcheck\n]\n")
+        formatdoc!(
+            r#"
+            plugins = [
+              {SHELLCHECK_TOML}, # keep shellcheck
+            ]
+        "#
+        )
     );
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, // keep shellcheck\n    {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, // keep shellcheck
+                {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} // keep shellcheck\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} // keep shellcheck
+              ]
+            }}
+        "#
+        )
     );
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, /* keep shellcheck */\n    {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, /* keep shellcheck */
+                {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} /* keep shellcheck */\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} /* keep shellcheck */
+              ]
+            }}
+        "#
+        )
     );
 }
 
 #[test]
 fn comments_of_a_removed_entry_leave_with_it() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON},\n    {RUFF_JSON} // about ruff\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON},
+                {RUFF_JSON} // about ruff
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}
+              ]
+            }}
+        "#
+        )
     );
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, /* about\n    ruff */\n    {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, /* about
+                ruff */
+                {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}
+              ]
+            }}
+        "#
+        )
     );
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, /* about ruff */ {RUFF_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, /* about ruff */ {RUFF_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}
+              ]
+            }}
+        "#
+        )
     );
-    let source =
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} ,\n    {RUFF_JSON}\n  ]\n}}\n");
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} ,
+                {RUFF_JSON}
+              ]
+            }}
+        "#
+    );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}
+              ]
+            }}
+        "#
+        )
     );
 }
 
 #[test]
 fn append_keeps_the_end_of_line_comment_with_the_former_last_entry() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON},\n    {RUFF_JSON} // about ruff\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON},
+                {RUFF_JSON} // about ruff
+              ]
+            }}
+        "#
     );
     assert_eq!(
         added(&source, ConfigurationFormat::JsonWithComments, &python()),
-        format!(
-            "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON},\n    {RUFF_JSON}, // about ruff\n    {PYTHON_JSON}\n  ]\n}}\n"
+        formatdoc!(
+            r#"
+                {{
+                  "plugins": [
+                    {SHELLCHECK_JSON},
+                    {RUFF_JSON}, // about ruff
+                    {PYTHON_JSON}
+                  ]
+                }}
+            "#
         )
     );
 }
 
 #[test]
 fn a_multiline_leading_comment_moves_with_its_entry() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, // keep shellcheck\n    {RUFF_JSON}, /* about\n    python */ {PYTHON_JSON}\n  ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, // keep shellcheck
+                {RUFF_JSON}, /* about
+                python */ {PYTHON_JSON}
+              ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!(
-            "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, // keep shellcheck\n    /* about\n    python */ {PYTHON_JSON}\n  ]\n}}\n"
+        formatdoc!(
+            r#"
+                {{
+                  "plugins": [
+                    {SHELLCHECK_JSON}, // keep shellcheck
+                    /* about
+                    python */ {PYTHON_JSON}
+                  ]
+                }}
+            "#
         )
     );
 }
 
 #[test]
 fn the_list_closes_on_a_new_line_after_an_end_of_line_comment() {
-    let source = format!(
-        "{{\n  \"plugins\": [\n    {SHELLCHECK_JSON}, // keep shellcheck\n    {RUFF_JSON} ]\n}}\n"
+    let source = formatdoc!(
+        r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON}, // keep shellcheck
+                {RUFF_JSON} ]
+            }}
+        "#
     );
     assert_eq!(
         removed(&source, ConfigurationFormat::JsonWithComments, "ruff"),
-        format!("{{\n  \"plugins\": [\n    {SHELLCHECK_JSON} // keep shellcheck\n]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {SHELLCHECK_JSON} // keep shellcheck
+            ]
+            }}
+        "#
+        )
     );
 }
 
@@ -216,42 +456,142 @@ fn one_line_lists_stay_on_one_line() {
     );
 }
 
-const TOML_TABLES: &str = "#:schema x\n\n[files]\nexcludes = []\n\n[[plugins]]\nname      = \"shellcheck\" # first\ncomponent = \"s.wasm\"\n\n[[plugins]]\nname      = \"ruff\"\ncomponent = \"r.wasm\"\n\n[network]\noffline = true\n";
+const TOML_TABLES: &str = indoc! {r#"
+    #:schema x
+
+    [files]
+    excludes = []
+
+    [[plugins]]
+    name      = "shellcheck" # first
+    component = "s.wasm"
+
+    [[plugins]]
+    name      = "ruff"
+    component = "r.wasm"
+
+    [network]
+    offline = true
+"#};
 
 #[test]
 fn toml_tables_of_plugins_are_added_after_the_last_and_removed_whole() {
     assert_eq!(
         added(TOML_TABLES, ConfigurationFormat::Toml, &python()),
-        "#:schema x\n\n[files]\nexcludes = []\n\n[[plugins]]\nname      = \"shellcheck\" # first\ncomponent = \"s.wasm\"\n\n[[plugins]]\nname      = \"ruff\"\ncomponent = \"r.wasm\"\n\n[[plugins]]\nname      = \"python\"\ncomponent = \"p.wasm\"\n\n[network]\noffline = true\n"
+        indoc! {r#"
+            #:schema x
+
+            [files]
+            excludes = []
+
+            [[plugins]]
+            name      = "shellcheck" # first
+            component = "s.wasm"
+
+            [[plugins]]
+            name      = "ruff"
+            component = "r.wasm"
+
+            [[plugins]]
+            name      = "python"
+            component = "p.wasm"
+
+            [network]
+            offline = true
+        "#}
     );
     assert_eq!(
         removed(TOML_TABLES, ConfigurationFormat::Toml, "ruff"),
-        "#:schema x\n\n[files]\nexcludes = []\n\n[[plugins]]\nname      = \"shellcheck\" # first\ncomponent = \"s.wasm\"\n\n[network]\noffline = true\n"
+        indoc! {r#"
+            #:schema x
+
+            [files]
+            excludes = []
+
+            [[plugins]]
+            name      = "shellcheck" # first
+            component = "s.wasm"
+
+            [network]
+            offline = true
+        "#}
     );
-    let last = "[files]\nexcludes = []\n\n[[plugins]]\nname = \"ruff\"\ncomponent = \"r.wasm\"\n";
+    let last = indoc! {r#"
+        [files]
+        excludes = []
+
+        [[plugins]]
+        name = "ruff"
+        component = "r.wasm"
+    "#};
     assert_eq!(
         removed(last, ConfigurationFormat::Toml, "ruff"),
-        "[files]\nexcludes = []\n"
+        indoc! {r#"
+            [files]
+            excludes = []
+        "#}
     );
     assert_eq!(
         added(last, ConfigurationFormat::Toml, &python()),
-        "[files]\nexcludes = []\n\n[[plugins]]\nname = \"ruff\"\ncomponent = \"r.wasm\"\n\n[[plugins]]\nname      = \"python\"\ncomponent = \"p.wasm\"\n"
+        indoc! {r#"
+            [files]
+            excludes = []
+
+            [[plugins]]
+            name = "ruff"
+            component = "r.wasm"
+
+            [[plugins]]
+            name      = "python"
+            component = "p.wasm"
+        "#}
     );
 }
 
-const YAML_BLOCK: &str = "# settings\nplugins:\n  - name: shellcheck # first\n    component: s.wasm\n  - name: ruff\n    component: r.wasm\nfiles:\n  excludes: []\n";
+const YAML_BLOCK: &str = indoc! {r#"
+    # settings
+    plugins:
+      - name: shellcheck # first
+        component: s.wasm
+      - name: ruff
+        component: r.wasm
+    files:
+      excludes: []
+"#};
 
 #[test]
 fn yaml_block_lists_take_and_lose_whole_items() {
     assert_eq!(
         added(YAML_BLOCK, ConfigurationFormat::Yaml, &python()),
-        "# settings\nplugins:\n  - name: shellcheck # first\n    component: s.wasm\n  - name: ruff\n    component: r.wasm\n  - name: \"python\"\n    component: \"p.wasm\"\nfiles:\n  excludes: []\n"
+        indoc! {r#"
+            # settings
+            plugins:
+              - name: shellcheck # first
+                component: s.wasm
+              - name: ruff
+                component: r.wasm
+              - name: "python"
+                component: "p.wasm"
+            files:
+              excludes: []
+        "#}
     );
     assert_eq!(
         removed(YAML_BLOCK, ConfigurationFormat::Yaml, "shellcheck"),
-        "# settings\nplugins:\n  - name: ruff\n    component: r.wasm\nfiles:\n  excludes: []\n"
+        indoc! {r#"
+            # settings
+            plugins:
+              - name: ruff
+                component: r.wasm
+            files:
+              excludes: []
+        "#}
     );
-    let single = "plugins:\n- name: ruff\n  component: r.wasm\n";
+    let single = indoc! {r#"
+        plugins:
+        - name: ruff
+          component: r.wasm
+    "#};
     assert_eq!(removed(single, ConfigurationFormat::Yaml, "ruff"), "");
 }
 
@@ -259,35 +599,82 @@ fn yaml_block_lists_take_and_lose_whole_items() {
 fn a_missing_plugins_setting_is_created_in_each_format() {
     assert_eq!(
         added(
-            "[files]\nexcludes = []",
+            indoc! {r#"
+                [files]
+                excludes = []"#},
             ConfigurationFormat::Toml,
             &python()
         ),
-        "[files]\nexcludes = []\n\n[[plugins]]\nname      = \"python\"\ncomponent = \"p.wasm\"\n"
+        indoc! {r#"
+            [files]
+            excludes = []
+
+            [[plugins]]
+            name      = "python"
+            component = "p.wasm"
+        "#}
     );
     assert_eq!(
         added("", ConfigurationFormat::Toml, &python()),
-        "[[plugins]]\nname      = \"python\"\ncomponent = \"p.wasm\"\n"
+        indoc! {r#"
+            [[plugins]]
+            name      = "python"
+            component = "p.wasm"
+        "#}
     );
     assert_eq!(
         added("files: {}\n", ConfigurationFormat::Yaml, &python()),
-        "files: {}\nplugins:\n  - name: \"python\"\n    component: \"p.wasm\"\n"
+        indoc! {r#"
+            files: {}
+            plugins:
+              - name: "python"
+                component: "p.wasm"
+        "#}
     );
     assert_eq!(
         added(
-            "{\n  \"files\": {}\n}\n",
+            indoc! {r#"
+                {
+                  "files": {}
+                }
+            "#},
             ConfigurationFormat::Json,
             &python()
         ),
-        format!("{{\n  \"files\": {{}},\n  \"plugins\": [\n    {PYTHON_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "files": {{}},
+              "plugins": [
+                {PYTHON_JSON}
+              ]
+            }}
+        "#
+        )
     );
     assert_eq!(
         added("{}\n", ConfigurationFormat::Json, &python()),
-        format!("{{\n  \"plugins\": [\n    {PYTHON_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {PYTHON_JSON}
+              ]
+            }}
+        "#
+        )
     );
     assert_eq!(
         added("", ConfigurationFormat::Json, &python()),
-        format!("{{\n  \"plugins\": [\n    {PYTHON_JSON}\n  ]\n}}\n")
+        formatdoc!(
+            r#"
+            {{
+              "plugins": [
+                {PYTHON_JSON}
+              ]
+            }}
+        "#
+        )
     );
 }
 
@@ -364,7 +751,7 @@ fn starter_configurations_parse_without_problems_and_take_plugins() {
 #[test]
 fn quotes_and_control_characters_are_escaped_in_new_entries() {
     let entry = PluginEntry {
-        name: "a\"b\\c\n\u{1}".to_owned(),
+        name: concat!("a\"b\\c\n", "\u{1}",).to_owned(),
         component: "x.wasm".to_owned(),
     };
     let edited = added("plugins = []\n", ConfigurationFormat::Toml, &entry);

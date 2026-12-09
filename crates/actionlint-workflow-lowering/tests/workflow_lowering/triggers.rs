@@ -9,16 +9,22 @@ use actionlint_workflow_model::{
     WorkflowCallInputType, WorkflowDispatchInput, WorkflowDispatchInputDefinition,
     WorkflowDispatchInputProperties, WorkflowDispatchInputType, WorkflowDispatchInputs,
 };
+use indoc::{formatdoc, indoc};
 
 use crate::common::{
     Fixture, literal, problem_texts, single_expression, workflow_without_problems,
 };
 
 fn triggers_of(text: &str) -> Triggers {
-    workflow_without_problems(&format!("{text}\njobs: {{}}\n"))
-        .1
-        .triggers
-        .unwrap()
+    workflow_without_problems(&formatdoc!(
+        r#"
+        {text}
+        jobs: {{}}
+    "#
+    ))
+    .1
+    .triggers
+    .unwrap()
 }
 
 fn events(triggers: &Triggers) -> Vec<TriggerEventName> {
@@ -59,7 +65,12 @@ fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
             TriggerEvent::WorkflowDispatch
         ])
     );
-    let mapping = triggers_of("on:\n  fork:\n  issues:\n  watch: {types: started}\n");
+    let mapping = triggers_of(indoc! {r#"
+        on:
+          fork:
+          issues:
+          watch: {types: started}
+    "#});
     assert_eq!(mapping.form, TriggerForm::EventMapping);
     assert_eq!(
         events(&mapping),
@@ -95,7 +106,10 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
     };
     let cases = [
         (
-            "on: [push, pull, 42]\njobs: {}\n",
+            indoc! {r#"
+                on: [push, pull, 42]
+                jobs: {}
+            "#},
             vec![
                 TriggerEventName::Known(TriggerEvent::Push),
                 TriggerEventName::Unrecognized("pull".to_owned()),
@@ -104,7 +118,13 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
             vec![("pull", unknown("pull")), ("42", unknown("42"))],
         ),
         (
-            "on:\n  push:\n  pushh:\n    branches: [main]\njobs: {}\n",
+            indoc! {r#"
+                on:
+                  push:
+                  pushh:
+                    branches: [main]
+                jobs: {}
+            "#},
             vec![
                 TriggerEventName::Known(TriggerEvent::Push),
                 TriggerEventName::Unrecognized("pushh".to_owned()),
@@ -112,12 +132,18 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
             vec![("pushh", unknown("pushh"))],
         ),
         (
-            "on: Pushh\njobs: {}\n",
+            indoc! {r#"
+                on: Pushh
+                jobs: {}
+            "#},
             vec![TriggerEventName::Unrecognized("Pushh".to_owned())],
             vec![("Pushh", unknown("Pushh"))],
         ),
         (
-            "on: [push, PULL_REQUEST]\njobs: {}\n",
+            indoc! {r#"
+                on: [push, PULL_REQUEST]
+                jobs: {}
+            "#},
             vec![
                 TriggerEventName::Known(TriggerEvent::Push),
                 TriggerEventName::Known(TriggerEvent::PullRequest),
@@ -136,11 +162,21 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
             "{text}"
         );
     }
-    let fixture = Fixture::new("on:\n  pushh:\n    branches: [main]\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          pushh:
+            branches: [main]
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
     assert_eq!(webhook(&triggers.triggers[0]).filters.len(), 1);
-    let fixture = Fixture::new("on:\n  Pull_Request:\n    types: [opened]\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          Pull_Request:
+            types: [opened]
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     assert_eq!(problem_texts(&fixture, &lowered), []);
     let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
@@ -161,7 +197,12 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
             .len(),
         1
     );
-    let fixture = Fixture::new("on:\n  push:\n    typo: x\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          push:
+            typo: x
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -175,7 +216,10 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
             }
         )]
     );
-    let fixture = Fixture::new("on: [push, {a: b}]\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on: [push, {a: b}]
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -191,16 +235,15 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
 
 #[test]
 fn push_filters_parse_their_patterns() {
-    let triggers = triggers_of(
-        "on:
-  push:
-    branches: [main, 'release/**']
-    branches-ignore: wip
-    tags: ['v*']
-    tags-ignore: ['v0*']
-    paths: ['src/**']
-    paths-ignore: ['!docs/**']",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              push:
+                branches: [main, 'release/**']
+                branches-ignore: wip
+                tags: ['v*']
+                tags-ignore: ['v0*']
+                paths: ['src/**']
+                paths-ignore: ['!docs/**']"#});
     let configuration = webhook(&triggers.triggers[0]);
     let kinds: Vec<_> = configuration
         .filters
@@ -234,15 +277,14 @@ fn push_filters_parse_their_patterns() {
 
 #[test]
 fn invalid_filter_patterns_point_into_the_source() {
-    let fixture = Fixture::new(
-        "on:
-  pull_request:
-    types: [opened, merged]
-    branches: [\"feature/[z-a]\", '${{ ''x[]'' }}', \"${{ github.ref }}\", {a: b}]
-    paths: \"\\x41..\\t\"
-jobs: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on:
+              pull_request:
+                types: [opened, merged]
+                branches: ["feature/[z-a]", '${{ ''x[]'' }}', "${{ github.ref }}", {a: b}]
+                paths: "\x41..\t"
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -313,16 +355,15 @@ jobs: {}
 
 #[test]
 fn image_version_and_workflow_run_filters() {
-    let triggers = triggers_of(
-        "on:
-  image_version:
-    types: [ready]
-    names: ['ubuntu-*']
-    versions: '24.*'
-  workflow_run:
-    workflows: [CI]
-    types: completed",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              image_version:
+                types: [ready]
+                names: ['ubuntu-*']
+                versions: '24.*'
+              workflow_run:
+                workflows: [CI]
+                types: completed"#});
     let image_version = webhook(&triggers.triggers[0]);
     assert_eq!(
         image_version.filters[0].kind.value,
@@ -349,7 +390,10 @@ fn image_version_and_workflow_run_filters() {
 
 #[test]
 fn every_event_keeps_the_configuration_it_was_given() {
-    let triggers = triggers_of("on:\n  create: {types: [x], tags: ['v*']}\n  delete:");
+    let triggers = triggers_of(indoc! {r#"
+        on:
+          create: {types: [x], tags: ['v*']}
+          delete:"#});
     assert_eq!(
         events(&triggers),
         known(&[TriggerEvent::Create, TriggerEvent::Delete])
@@ -387,9 +431,12 @@ fn every_event_keeps_the_configuration_it_was_given() {
 
 #[test]
 fn schedule_entries_are_lowered() {
-    let triggers = triggers_of(
-        "on:\n  schedule:\n    - cron: '0 0 * * *'\n      timezone: Europe/Amsterdam\n    - cron: '*/5 * * * *'",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              schedule:
+                - cron: '0 0 * * *'
+                  timezone: Europe/Amsterdam
+                - cron: '*/5 * * * *'"#});
     let TriggerConfiguration::Schedule(entries) = &triggers.triggers[0].configuration else {
         panic!()
     };
@@ -399,7 +446,13 @@ fn schedule_entries_are_lowered() {
         "Europe/Amsterdam"
     );
     assert_eq!(entries[1].timezone, None);
-    let fixture = Fixture::new("on:\n  schedule:\n    cron: x\n  push:\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          schedule:
+            cron: x
+          push:
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -419,31 +472,30 @@ fn schedule_entries_are_lowered() {
 
 #[test]
 fn workflow_call_declares_inputs_secrets_and_outputs() {
-    let triggers = triggers_of(
-        "on:
-  workflow_call:
-    inputs:
-      name:
-        description: who
-        type: string
-        required: true
-        default: ${{ github.actor }}
-      count:
-        type: number
-        default: 3
-      verbose:
-        type: boolean
-        default: ~
-    secrets:
-      token:
-      key:
-        description: signing
-        required: false
-    outputs:
-      result:
-        description: the result
-        value: ${{ jobs.build.outputs.result }}",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  name:
+                    description: who
+                    type: string
+                    required: true
+                    default: ${{ github.actor }}
+                  count:
+                    type: number
+                    default: 3
+                  verbose:
+                    type: boolean
+                    default: ~
+                secrets:
+                  token:
+                  key:
+                    description: signing
+                    required: false
+                outputs:
+                  result:
+                    description: the result
+                    value: ${{ jobs.build.outputs.result }}"#});
     let TriggerConfiguration::WorkflowCall(call) = &triggers.triggers[0].configuration else {
         panic!()
     };
@@ -487,18 +539,17 @@ fn workflow_call_declares_inputs_secrets_and_outputs() {
 
 #[test]
 fn workflow_call_problems() {
-    let fixture = Fixture::new(
-        "on:
-  workflow_call:
-    inputs:
-      '': {type: string}
-      bad: {type: choice, default: [1]}
-      none: {}
-    outputs:
-      result: {description: x}
-jobs: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  '': {type: string}
+                  bad: {type: choice, default: [1]}
+                  none: {}
+                outputs:
+                  result: {description: x}
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -567,7 +618,12 @@ fn dispatch_of(triggers: &Triggers) -> &actionlint_workflow_model::WorkflowDispa
 
 #[test]
 fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
-    let fixture = Fixture::new("on:\n  workflow_dispatch:\n    inputs:\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on:
+          workflow_dispatch:
+            inputs:
+        jobs: {}
+    "#});
     let lowered = fixture.workflow();
     assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
     let triggers = lowered.value.unwrap().triggers.unwrap();
@@ -576,15 +632,14 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
     };
     assert_eq!(fixture.slice(span), "");
 
-    let triggers = triggers_of(
-        "on:
-  workflow_dispatch:
-    inputs:
-      implicit:
-      explicit: ~
-      typed:
-        type: boolean",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  implicit:
+                  explicit: ~
+                  typed:
+                    type: boolean"#});
     let inputs = &declared_dispatch_inputs(dispatch_of(&triggers)).declarations;
     let names: Vec<&str> = inputs
         .iter()
@@ -605,24 +660,23 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
 
 #[test]
 fn unknown_keys_under_events_other_than_workflow_call_are_ignored_by_github() {
-    let fixture = Fixture::new(
-        "on:
-  workflow_dispatch:
-    unknown-key: asdf
-    inputs:
-      a: {extra: x}
-  repository_dispatch:
-    branches: [main]
-  schedule:
-    - cron: '0 0 * * *'
-      zone: x
-  push:
-    typo: x
-  workflow_call:
-    extra: x
-jobs: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on:
+              workflow_dispatch:
+                unknown-key: asdf
+                inputs:
+                  a: {extra: x}
+              repository_dispatch:
+                branches: [main]
+              schedule:
+                - cron: '0 0 * * *'
+                  zone: x
+              push:
+                typo: x
+              workflow_call:
+                extra: x
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     let acceptances: Vec<(&str, MappingPosition, GithubAcceptance)> =
         problem_texts(&fixture, &lowered)
@@ -678,21 +732,20 @@ jobs: {}
 
 #[test]
 fn workflow_dispatch_and_repository_dispatch() {
-    let triggers = triggers_of(
-        "on:
-  workflow_dispatch:
-    inputs:
-      level:
-        type: choice
-        options: [debug, info, '']
-        default: info
-        required: true
-      target:
-        type: environment
-  repository_dispatch:
-    types: [deploy]
-  workflow_call:",
-    );
+    let triggers = triggers_of(indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  level:
+                    type: choice
+                    options: [debug, info, '']
+                    default: info
+                    required: true
+                  target:
+                    type: environment
+              repository_dispatch:
+                types: [deploy]
+              workflow_call:"#});
     let TriggerConfiguration::WorkflowDispatch(dispatch) = &triggers.triggers[0].configuration
     else {
         panic!()
@@ -729,9 +782,15 @@ fn workflow_dispatch_and_repository_dispatch() {
         triggers.triggers[2].configuration,
         TriggerConfiguration::Unconfigured
     );
-    let fixture = Fixture::new(
-        "on:\n  workflow_dispatch:\n    inputs:\n      x: {type: text}\n  repository_dispatch:\n    types: deploy\njobs: {}\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  x: {type: text}
+              repository_dispatch:
+                types: deploy
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -757,8 +816,13 @@ fn workflow_dispatch_and_repository_dispatch() {
 
 #[test]
 fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared() {
-    let fixture =
-        Fixture::new("on:\n  workflow_call:\n    inputs:\n      empty_input:\njobs: {}\n");
+    let fixture = Fixture::new(indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  empty_input:
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),

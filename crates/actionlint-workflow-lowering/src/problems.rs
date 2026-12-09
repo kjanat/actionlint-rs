@@ -17,7 +17,12 @@ pub struct LoweringProblem {
 }
 
 impl LoweringProblem {
-    // The runner reader throws "Expected document start parse event" for a stream without a document at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs:215.
+    /// The runner reader throws `Expected document start parse event` for a stream without a
+    /// document.
+    ///
+    /// - [`YamlObjectReader.cs`, lines 215 to 222][document-start]
+    ///
+    /// [document-start]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L215-L222
     pub fn source_without_yaml_document() -> Self {
         Self {
             span: Span::empty_at(ByteOffset::ZERO),

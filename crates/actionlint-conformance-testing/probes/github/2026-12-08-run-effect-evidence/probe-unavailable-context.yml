@@ -1,0 +1,11 @@
+name: probe unavailable context
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    if: ${{ env.PROBE_VALUE == '' }}
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

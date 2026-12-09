@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::collections::{BTreeMap, BTreeSet};
 
 use actionlint_conformance_testing::{
@@ -596,7 +597,9 @@ fn malformed_context_and_loose_entries_fail_loading() {
 #[test]
 fn malformed_json_reports_line_and_column() {
     assert_eq!(
-        GithubTemplateSchema::from_json_text("{\n  \"definitions\": }"),
+        GithubTemplateSchema::from_json_text(indoc! {r#"
+            {
+              "definitions": }"#}),
         Err(SchemaLoadError::MalformedJson {
             line: 2,
             column: 18

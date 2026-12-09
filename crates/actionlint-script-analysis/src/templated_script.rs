@@ -59,7 +59,13 @@ enum OffsetBound {
 }
 
 impl ShellCheck {
-    // The variants follow Variants in upstream/actionlint internal/externallinters/preparation/mask/variants.go:23 and mergeVariants in internal/checking/scriptanalysis/backends/variants.go:21.
+    /// The variants follow `Variants` and `mergeVariants` in the Go implementation.
+    ///
+    /// - `Variants`: [`mask/variants.go`, line 21][variants]
+    /// - `mergeVariants`: [`backends/variants.go`, line 21][merge-variants]
+    ///
+    /// [variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/mask/variants.go#L21
+    /// [merge-variants]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/scriptanalysis/backends/variants.go#L21
     pub fn diagnose_with_templates(&self, script: &ShellScript<'_>) -> Vec<TemplatedFinding> {
         let templates = templates_of(script.text);
         let variant_count = templates
@@ -285,6 +291,7 @@ mod tests {
     use super::*;
     use crate::script_diagnostics::{ScriptFindingCode, ShellDialect};
     use crate::shell_startup::ShellStartup;
+    use indoc::{formatdoc, indoc};
 
     fn diagnose(text: &str) -> Vec<TemplatedFinding> {
         ShellCheck::default().diagnose_with_templates(&ShellScript {
@@ -356,7 +363,12 @@ mod tests {
     fn findings_after_a_substituted_template_keep_original_offsets() {
         let exclude = "${{ github.ref != 'main' && '*.txt' || '' }}";
         let home = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
-        let text = format!("cat {exclude} x\necho {home} $1\n");
+        let text = formatdoc!(
+            r#"
+            cat {exclude} x
+            echo {home} $1
+        "#
+        );
         let findings = summary(&diagnose(&text));
         let second_line = "cat ".len() + exclude.len() + " x\n".len();
         let home_start = second_line + "echo ".len();
@@ -389,9 +401,15 @@ mod tests {
 
     #[test]
     fn templates_spanning_rows_or_yielding_rows_stay_masked() {
-        let findings = diagnose("echo ${{\n'a' }} $1\n");
+        let findings = diagnose(indoc! {r#"
+            echo ${{
+            'a' }} $1
+        "#});
         assert_eq!(summary(&findings).len(), 1);
-        let findings = diagnose("echo ${{ inputs.a && 'x\ny' || 'z' }} $1\n");
+        let findings = diagnose(indoc! {r#"
+            echo ${{ inputs.a && 'x
+            y' || 'z' }} $1
+        "#});
         assert_eq!(summary(&findings).len(), 1);
         assert!(
             findings
@@ -441,7 +459,14 @@ mod tests {
     fn only_the_templates_near_a_finding_name_its_condition() {
         let far = "${{ inputs.far && 'x' || 'y' }}";
         let near = "${{ inputs.near && '$N' || 'n' }}";
-        let text = format!("echo {far}\n\n\necho {near}\n");
+        let text = formatdoc!(
+            r#"
+            echo {far}
+
+
+            echo {near}
+        "#
+        );
         let findings = diagnose(&text);
         assert_eq!(findings.len(), 1);
         assert_eq!(

@@ -1,0 +1,11 @@
+name: probe runner group with unknown prefix
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on:
+      group: team/probe-runners
+    steps:
+      - run: echo ran

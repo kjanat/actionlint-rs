@@ -1,24 +1,36 @@
 use actionlint_builtin_rules::builtin_rule_enablement;
 use actionlint_diagnostic::RuleId;
 use actionlint_suppression_policy::RuleState;
+use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
 
-const LOCAL_JOB: &str = "    runs-on: ubuntu-latest\n    steps: [{run: echo ok}]\n";
+const LOCAL_JOB: &str = concat!(
+    "    runs-on: ubuntu-latest\n",
+    "    steps: [{run: echo ok}]\n",
+);
 const CALLING_JOB: &str = "    uses: example/repo/.github/workflows/build.yml@main\n";
 
 #[test]
 fn missing_permissions_follows_the_go_cases() {
     let jobs_without_permissions = |trigger: &str, permissions: &str, jobs: &str| -> Vec<String> {
         workflow_findings(
-            &format!("{trigger}{permissions}jobs:\n{jobs}"),
+            &formatdoc!(
+                r#"
+                {trigger}{permissions}jobs:
+                {jobs}"#
+            ),
             "missing-permissions",
         )
         .into_iter()
         .map(|finding| finding.text)
         .collect()
     };
-    let build = format!("  build:\n{LOCAL_JOB}");
+    let build = formatdoc!(
+        r#"
+          build:
+        {LOCAL_JOB}"#
+    );
     let none: [&str; 0] = [];
     assert_eq!(
         jobs_without_permissions("on: push\n", "", &build),
@@ -45,7 +57,13 @@ fn missing_permissions_follows_the_go_cases() {
         jobs_without_permissions(
             "on: push\n",
             "",
-            &format!("  covered:\n    permissions: {{}}\n{LOCAL_JOB}  uncovered:\n{LOCAL_JOB}")
+            &formatdoc!(
+                r#"
+                  covered:
+                    permissions: {{}}
+                {LOCAL_JOB}  uncovered:
+                {LOCAL_JOB}"#
+            )
         ),
         ["uncovered"]
     );
@@ -53,7 +71,12 @@ fn missing_permissions_follows_the_go_cases() {
         jobs_without_permissions(
             "on: push\n",
             "",
-            &format!("  first:\n{LOCAL_JOB}  second:\n{LOCAL_JOB}")
+            &formatdoc!(
+                r#"
+                  first:
+                {LOCAL_JOB}  second:
+                {LOCAL_JOB}"#
+            )
         ),
         ["first", "second"]
     );
@@ -74,20 +97,41 @@ fn missing_permissions_follows_the_go_cases() {
         ["build"]
     );
     assert_eq!(
-        jobs_without_permissions("on: push\n", "", &format!("  build:\n{CALLING_JOB}")),
+        jobs_without_permissions(
+            "on: push\n",
+            "",
+            &formatdoc!(
+                r#"
+              build:
+            {CALLING_JOB}"#
+            )
+        ),
         ["build"]
     );
     assert_eq!(
         jobs_without_permissions(
             "on: push\n",
             "",
-            &format!("  build:\n    permissions: {{}}\n{CALLING_JOB}")
+            &formatdoc!(
+                r#"
+                  build:
+                    permissions: {{}}
+                {CALLING_JOB}"#
+            )
         ),
         none
     );
     assert_eq!(jobs_without_permissions("on: {}\n", "", &build), none);
-    let message =
-        &workflow_findings(&format!("on: push\njobs:\n{build}"), "missing-permissions")[0].message;
+    let message = &workflow_findings(
+        &formatdoc!(
+            r#"
+            on: push
+            jobs:
+            {build}"#
+        ),
+        "missing-permissions",
+    )[0]
+    .message;
     assert_eq!(
         message,
         "job \"build\" does not declare token permissions, so the token gets the repository default; add permissions to this job or the workflow, or use permissions: {} to grant none"
@@ -97,32 +141,63 @@ fn missing_permissions_follows_the_go_cases() {
 #[test]
 fn duplicate_workflow_name_reports_each_workflow_that_shares_a_name() {
     let mut fixture = ProjectFixture::new();
-    let body =
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps: [{run: echo ok}]\n";
+    let body = indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps: [{run: echo ok}]
+        "#};
     fixture.workflow(
         ".github/workflows/checked.yml",
-        &format!("name: Publish packages\n{body}"),
+        &formatdoc!(
+            r#"
+            name: Publish packages
+            {body}"#
+        ),
     );
     fixture.workflow(
         ".github/workflows/release-go.yml",
-        &format!("name: Publish packages\n{body}"),
+        &formatdoc!(
+            r#"
+            name: Publish packages
+            {body}"#
+        ),
     );
     fixture.workflow(
         ".github/workflows/publish-crates.yml",
-        &format!("name: publish packages\n{body}"),
+        &formatdoc!(
+            r#"
+            name: publish packages
+            {body}"#
+        ),
     );
     fixture.workflow(
         ".github/workflows/bench.yml",
-        &format!("name: Bench\n{body}"),
+        &formatdoc!(
+            r#"
+            name: Bench
+            {body}"#
+        ),
     );
     fixture.workflow(
         ".github/workflows/expression.yml",
-        &format!("name: ${{{{ 'Bench' }}}}\n{body}"),
+        &formatdoc!(
+            r#"
+            name: ${{{{ 'Bench' }}}}
+            {body}"#
+        ),
     );
     fixture.workflow(".github/workflows/unnamed.yml", body);
     fixture.manifest(
         "action.yml",
-        "name: Bench\ndescription: d\nruns:\n  using: composite\n  steps: []\n",
+        indoc! {r#"
+            name: Bench
+            description: d
+            runs:
+              using: composite
+              steps: []
+        "#},
     );
     let findings = findings(&fixture.build(), "duplicate-workflow-name");
     assert_eq!(
@@ -154,8 +229,17 @@ fn duplicate_workflow_name_reports_each_workflow_that_shares_a_name() {
 #[test]
 fn job_timeout_reports_step_running_jobs_without_timeout() {
     let findings = workflow_findings(
-        &format!(
-            "on: push\njobs:\n  missing:\n{LOCAL_JOB}  set:\n    timeout-minutes: 10\n{LOCAL_JOB}  dynamic:\n    timeout-minutes: ${{{{ inputs.minutes }}}}\n{LOCAL_JOB}  call:\n{CALLING_JOB}"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  missing:
+                {LOCAL_JOB}  set:
+                    timeout-minutes: 10
+                {LOCAL_JOB}  dynamic:
+                    timeout-minutes: ${{{{ inputs.minutes }}}}
+                {LOCAL_JOB}  call:
+                {CALLING_JOB}"#
         ),
         "job-timeout",
     );
@@ -173,8 +257,16 @@ fn job_timeout_reports_step_running_jobs_without_timeout() {
 fn step_name_width_follows_the_go_cases() {
     let columns = |name_line: &str| -> Vec<String> {
         workflow_findings(
-            &format!(
-                "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - {name_line}\n        run: echo ok\n"
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      build:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - {name_line}
+                            run: echo ok
+                "#
             ),
             "step-name-truncated-in-job-log",
         )
@@ -216,14 +308,31 @@ fn step_name_width_reports_job_steps_and_composite_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - name: {long}\n        run: echo ok\n"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - name: {long}
+                        run: echo ok
+            "#
         ),
     );
     fixture.manifest(
         "action.yml",
-        &format!(
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - name: {long}\n      run: echo ok\n      shell: bash\n"
+        &formatdoc!(
+            r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - name: {long}
+                      run: echo ok
+                      shell: bash
+            "#
         ),
     );
     let findings = findings(&fixture.build(), "step-name-truncated-in-job-log");
@@ -248,8 +357,21 @@ fn step_name_width_reports_job_steps_and_composite_steps() {
 fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     let call = |trigger: &str, settings: &str| -> Vec<String> {
         workflow_findings(
-            &format!(
-                "on: {trigger}\n{settings}jobs:\n  z_first:\n    uses: example/repo/.github/workflows/build.yml@v1\n  a_second:\n    uses: ./.github/workflows/local.yml\n  guarded:\n    if: github.event_name == 'push'\n    uses: ./.github/workflows/local.yml\n  limited:\n    cache-mode: read\n    uses: ./.github/workflows/local.yml\n"
+            &formatdoc!(
+                r#"
+                    on: {trigger}
+                    {settings}jobs:
+                      z_first:
+                        uses: example/repo/.github/workflows/build.yml@v1
+                      a_second:
+                        uses: ./.github/workflows/local.yml
+                      guarded:
+                        if: github.event_name == 'push'
+                        uses: ./.github/workflows/local.yml
+                      limited:
+                        cache-mode: read
+                        uses: ./.github/workflows/local.yml
+                "#
             ),
             "cache-call-unrestricted",
         )
@@ -268,7 +390,12 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     assert_eq!(call("pull_request_target", "cache-mode: none\n"), none);
     assert_eq!(call("[push, pull_request]", ""), none);
     let findings = workflow_findings(
-        "on: [issue_comment, push]\njobs:\n  call:\n    uses: ./.github/workflows/local.yml\n",
+        indoc! {r#"
+            on: [issue_comment, push]
+            jobs:
+              call:
+                uses: ./.github/workflows/local.yml
+        "#},
         "cache-call-unrestricted",
     );
     assert_eq!(

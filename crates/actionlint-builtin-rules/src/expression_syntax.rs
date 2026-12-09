@@ -7,22 +7,33 @@ use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{character_name, source_span};
+use crate::pinned_sources;
 
 pub struct ExpressionSyntax;
 
 pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode {
     name: "invalid-syntax",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 44),
+    ),
 };
 
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode {
     name: "expression-exceeds-maximum-length",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 445),
+    ),
 };
 
-// The runner rejects longer expressions at upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:443, with the limit at src/Sdk/Expressions/ExpressionConstants.cs:32.
+/// The runner rejects longer expressions.
+///
+/// - the check: [`ExpressionParser.cs`, line 443][expression-length-check]
+/// - the limit: [`ExpressionConstants.cs`, line 32][expression-length-limit]
+///
+/// [expression-length-check]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionParser.cs#L443
+/// [expression-length-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/ExpressionConstants.cs#L32
 const MAXIMUM_EXPRESSION_LENGTH: usize = 21000;
 
 impl Rule for ExpressionSyntax {
@@ -66,7 +77,8 @@ fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
             expression.delimited_span,
             format!(
-                "the expression is {own_length} characters long, and the runner rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
+                "the expression is {own_length} characters long, and the runner rejects \
+                 expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
             ),
         );
         return;
@@ -87,13 +99,21 @@ fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
             text.span,
             format!(
-                "the runner turns this text into a format() expression of {format_length} characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}; move the text into a file or an environment variable"
+                "the runner turns this text into a format() expression of {format_length} \
+                 characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}; \
+                 move the text into a file or an environment variable"
             ),
         );
     }
 }
 
-// The runner builds the format() call at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs:599 and validates it at line 621.
+/// The runner builds the `format()` call and validates it.
+///
+/// - building the call: [`TemplateReader.cs`, lines 598 to 621][format-call-build]
+/// - validating the call: [`TemplateReader.cs`, line 622][format-call-validate]
+///
+/// [format-call-build]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L598-L621
+/// [format-call-validate]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L622
 fn format_call_length(text: &InterpolatedText) -> usize {
     let mut format = String::new();
     let mut arguments = String::new();

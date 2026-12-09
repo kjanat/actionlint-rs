@@ -5,7 +5,11 @@ use actionlint_glob_matching::FilterPatternProblems;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
-// Unknown keys in these legacy sections warn, following upstream/actionlint docs/config.md:59.
+/// Unknown keys in these legacy sections warn.
+///
+/// - [`config.md`, lines 59 and 60][legacy-section-warnings]
+///
+/// [legacy-section-warnings]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L59-L60
 const LEGACY_SECTIONS_WITH_WARNED_KEYS: &[&str] = &["self-hosted-runner", "paths"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -188,7 +192,11 @@ pub enum ConfigurationProblemSeverity {
 }
 
 impl ConfigurationProblemKind {
-    // An unknown top-level key warns and a nested unknown key fails, following upstream/actionlint docs/config.md:58.
+    /// An unknown top-level key warns and a nested unknown key fails.
+    ///
+    /// - [`config.md`, lines 58 and 59][unknown-key-severity]
+    ///
+    /// [unknown-key-severity]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L58-L59
     pub fn severity(&self) -> ConfigurationProblemSeverity {
         match self {
             Self::UnsupportedSetting { .. } => ConfigurationProblemSeverity::UnsupportedSetting,

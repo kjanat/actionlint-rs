@@ -1,7 +1,11 @@
+mod call_chain_outcome;
 mod directives;
 mod go_rule_correspondence;
 mod policy;
 
+pub use crate::call_chain_outcome::{
+    CallChainOutcome, call_chain_outcome, caller_establishes_the_failure,
+};
 pub use crate::directives::{
     DirectiveDefect, DirectivePlacement, DocumentDirectives, InvalidDirective, LineRange,
     RuleCheck, SuppressionDirective, SuppressionSelector, directives_of,
@@ -13,7 +17,7 @@ pub use crate::go_rule_correspondence::{
 pub use crate::policy::{
     ConfiguredIgnore, FORBIDDEN_SUPPRESSION_RULE, ForbiddenRules, ForbiddenSuppressionReporting,
     INLINE_SUPPRESSION_RULE, IgnoreLocation, IgnoreLocationDefect, PolicyOutcome,
-    RepositoryRootInSourceNames, RuleEnablement, RuleState, SuppressedDiagnostic,
-    SuppressionPermission, SuppressionPolicy, SuppressionSource, UNUSED_SUPPRESSION_RULE,
-    UnusedConfiguredIgnoreReporting, apply_policy,
+    REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility, RepositoryRootInSourceNames,
+    RuleEnablement, RuleState, SuppressedDiagnostic, SuppressionPermission, SuppressionPolicy,
+    SuppressionSource, UNUSED_SUPPRESSION_RULE, UnusedConfiguredIgnoreReporting, apply_policy,
 };

@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{
-    DeclaredCode, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, Subject,
+    DeclaredCode, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, RunEffectEvidence,
+    Subject,
 };
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker};
@@ -21,6 +22,9 @@ use crate::bindings::actionlint::plugin::types::{
 };
 use crate::bindings::{Plugin, PluginPre};
 use crate::failures::{PluginCallFailure, PluginLoadError};
+use crate::plugin_interface_versions::{
+    ExportedPluginInterfaceVersion, plugin_interface_version_of,
+};
 
 const MEBIBYTE: usize = 1 << 20;
 
@@ -196,6 +200,16 @@ impl PluginHost {
                 detail: error.to_string(),
             }
         })?;
+        match plugin_interface_version_of(&compiled_component, &self.engine) {
+            Ok(ExportedPluginInterfaceVersion::Working) => {}
+            Ok(ExportedPluginInterfaceVersion::Released(released)) => match released {},
+            Err(built_for_versions) => {
+                return Err(PluginLoadError::UnsupportedInterfaceVersion {
+                    component: display_name,
+                    built_for_versions,
+                });
+            }
+        }
         let instantiation_failure = |error: wasmtime::Error| PluginLoadError::Instantiation {
             component: display_name.clone(),
             detail: error.to_string(),
@@ -315,10 +329,10 @@ fn severity_of(severity: types::Severity) -> Severity {
 fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunEffect {
     match effect {
         Some(types::GithubRunEffect::RunFailsAtLoadOrStartup) => {
-            GithubRunEffect::RunFailsAtLoadOrStartup
+            GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin)
         }
         Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
-            GithubRunEffect::StepOrJobFailsWhenReached
+            GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin)
         }
         Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
     }
@@ -538,8 +552,8 @@ mod tests {
         assert_eq!(
             effects,
             [
-                GithubRunEffect::RunFailsAtLoadOrStartup,
-                GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin),
+                GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin),
                 GithubRunEffect::NoEffectOnTheRun,
             ]
         );

@@ -9,6 +9,7 @@ mod bindings {
 mod failures;
 mod host;
 mod occurrences;
+mod plugin_interface_versions;
 mod report_conversion;
 mod running;
 

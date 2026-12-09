@@ -1,0 +1,8 @@
+name: Probe invalid container image
+description: Name a registry image without the docker prefix
+runs:
+  using: docker
+  image: alpine:3
+  args:
+    - echo
+    - ran

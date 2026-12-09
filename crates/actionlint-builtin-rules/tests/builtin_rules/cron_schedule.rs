@@ -1,11 +1,21 @@
 use crate::common::{Finding, ProjectFixture, findings, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "cron-schedule";
 
 fn schedule_findings(cron: &str) -> Vec<Finding> {
     workflow_findings(
-        &format!(
-            "on:\n  schedule:\n    - cron: \"{cron}\"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        &formatdoc!(
+            r#"
+                on:
+                  schedule:
+                    - cron: "{cron}"
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#
         ),
         RULE,
     )
@@ -23,11 +33,28 @@ fn the_rule_reports_in_workflows_and_finds_no_subject_in_composite_actions() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on:\n  schedule:\n    - cron: '0 */3 * *'\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              schedule:
+                - cron: '0 */3 * *'
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+        "#},
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(findings.len(), 1);
@@ -72,8 +99,6 @@ fn invalid_expressions_from_the_language_service_tests() {
         "0 1- * * *",
         "0 /1 * * *",
         "0 1/ * * *",
-        "0 ,1 * * *",
-        "0 1, * * *",
         "0 5--5 * * *",
         "0 *//5 * * *",
         "0 */* * * *",
@@ -93,6 +118,13 @@ fn invalid_expressions_from_the_language_service_tests() {
         "0 * * */FEB */TUE",
     ] {
         assert_eq!(codes(invalid), ["invalid-cron-expression"], "{invalid}");
+    }
+}
+
+#[test]
+fn a_list_with_empty_items_is_valid_as_github_ran_it() {
+    for cron in ["0,,30 0 1 1 *", "0 ,1 * * *", "0 1, * * *", "0 1,,2 * * *"] {
+        assert_eq!(codes(cron), [] as [String; 0], "{cron}");
     }
 }
 
@@ -138,10 +170,6 @@ fn field_problems_name_the_field_and_the_cause() {
     assert_eq!(
         message("0 */24 * * *"),
         "hour field \"*/24\" of cron expression \"0 */24 * * *\" has step size \"24\", and a step size is a whole number from 1 to 23"
-    );
-    assert_eq!(
-        message("0 1,,2 * * *"),
-        "hour field \"1,,2\" of cron expression \"0 1,,2 * * *\" has an empty item in its comma-separated list"
     );
     assert_eq!(
         message(" 0 * * *"),
@@ -240,8 +268,18 @@ fn go_implementation_fixtures() {
 fn a_schedule_time_zone_must_be_an_iana_name() {
     let findings = |time_zone: &str| {
         workflow_findings(
-            &format!(
-                "on:\n  schedule:\n    - cron: '0 0 * * *'\n      timezone: {time_zone}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+            &formatdoc!(
+                r#"
+                    on:
+                      schedule:
+                        - cron: '0 0 * * *'
+                          timezone: {time_zone}
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        steps:
+                          - run: echo
+                "#
             ),
             RULE,
         )
@@ -266,12 +304,30 @@ fn a_schedule_time_zone_must_be_an_iana_name() {
 #[test]
 fn an_empty_or_missing_cron_is_left_to_the_syntax_check() {
     let empty = workflow_findings(
-        "on:\n  schedule:\n    - cron: ''\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              schedule:
+                - cron: ''
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         RULE,
     );
     assert_eq!(empty, []);
     let missing = workflow_findings(
-        "on:\n  schedule:\n    - timezone: UTC\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              schedule:
+                - timezone: UTC
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         RULE,
     );
     assert_eq!(missing, []);

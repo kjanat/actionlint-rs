@@ -15,7 +15,11 @@ pub const INVALID_ENVIRONMENT_VARIABLE_NAME: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// The rejected characters follow environmentNameDiagnostics in upstream/actionlint internal/checking/rules/correctness/env-var.go:59.
+/// The rejected characters follow `environmentNameDiagnostics` in the Go implementation.
+///
+/// - [`env-var.go`, line 62][environment-name-characters]
+///
+/// [environment-name-characters]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/env-var.go#L62
 const REJECTED_CHARACTERS: [char; 4] = ['&', '=', ' ', '\t'];
 
 impl Rule for EnvironmentVariableNames {

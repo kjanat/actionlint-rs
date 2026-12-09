@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "shell-name";
 
@@ -7,11 +8,27 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: self-hosted\n    steps:\n      - run: echo\n        shell: dash\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: self-hosted
+                steps:
+                  - run: echo
+                    shell: dash
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: dash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: dash
+        "#},
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(
@@ -50,7 +67,20 @@ fn shell_name_validation_example_from_the_go_implementation() {
 #[test]
 fn workflow_defaults_are_checked_without_a_platform() {
     let findings = workflow_findings(
-        "on: push\ndefaults:\n  run:\n    shell: fish\njobs:\n  test:\n    runs-on: windows-latest\n    defaults:\n      run:\n        shell: cmd\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: fish
+            jobs:
+              test:
+                runs-on: windows-latest
+                defaults:
+                  run:
+                    shell: cmd
+                steps:
+                  - run: echo
+        "#},
         RULE,
     );
     assert_eq!(
@@ -62,7 +92,21 @@ fn workflow_defaults_are_checked_without_a_platform() {
 #[test]
 fn arguments_need_the_script_path_placeholder() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        shell: bash -e\n      - run: echo\n        shell: bash -e {0}\n      - run: echo\n        shell: perl {0}\n      - run: echo\n        shell: 'bash '\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    shell: bash -e
+                  - run: echo
+                    shell: bash -e {0}
+                  - run: echo
+                    shell: perl {0}
+                  - run: echo
+                    shell: 'bash '
+        "#},
         RULE,
     );
     assert_eq!(
@@ -82,7 +126,15 @@ fn arguments_need_the_script_path_placeholder() {
 #[test]
 fn a_bare_placeholder_is_not_a_shell() {
     let findings = manifest_findings(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: '{0}'\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: '{0}'
+        "#},
         RULE,
     );
     assert_eq!(
@@ -94,7 +146,17 @@ fn a_bare_placeholder_is_not_a_shell() {
 #[test]
 fn names_compare_without_ascii_case_and_expressions_are_skipped() {
     let findings = manifest_findings(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: BASH\n    - run: echo\n      shell: ${{ inputs.shell }}\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: BASH
+                - run: echo
+                  shell: ${{ inputs.shell }}
+        "#},
         RULE,
     );
     assert_eq!(findings, []);
@@ -105,12 +167,27 @@ fn composite_steps_take_the_platform_of_their_caller() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: windows-2022\n    steps:\n      - uses: ./local\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: windows-2022
+                steps:
+                  - uses: ./local
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by(
         "local/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: sh\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: sh
+        "#},
         caller,
     );
     let findings = findings(&fixture.build(), RULE);
@@ -125,8 +202,16 @@ fn composite_steps_take_the_platform_of_their_caller() {
 fn platforms_come_from_runner_labels() {
     let shell_on = |runs_on: &str| {
         workflow_findings(
-            &format!(
-                "on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo\n        shell: cmd\n"
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: {runs_on}
+                        steps:
+                          - run: echo
+                            shell: cmd
+                "#
             ),
             RULE,
         )

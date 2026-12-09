@@ -1,20 +1,44 @@
 use crate::common::{texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn job(body: &str) -> String {
-    format!("on: push\njobs:\n  test:\n{body}    steps:\n      - run: echo\n")
+    formatdoc!(
+        r#"
+        on: push
+        jobs:
+          test:
+        {body}    steps:
+              - run: echo
+    "#
+    )
 }
 
 #[test]
 fn glob_reports_pattern_problems_at_their_source_characters() {
     let findings = workflow_findings(
-        "on:\n  push:\n    branches: ['feature/[z-a]', 'ok']\n    paths: ['/src']\n  workflow_run:\n    workflows: ['!Build']\n    types: [completed]\n  pull_request:\n    branches-ignore: ['!main']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              push:
+                branches: ['feature/[z-a]', 'ok']
+                paths: ['/src']
+              workflow_run:
+                workflows: ['!Build']
+                types: [completed]
+              pull_request:
+                branches-ignore: ['!main']
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "glob",
     );
     assert_eq!(
         texts(&findings),
         [
             ("workflow.yml", "invalid-filter-pattern", "a"),
-            ("workflow.yml", "invalid-filter-pattern", "/"),
+            ("workflow.yml", "filter-pattern-that-matches-nothing", "/"),
             ("workflow.yml", "no-including-filter-pattern", "workflows"),
         ]
     );
@@ -23,8 +47,53 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
         "branches pattern has the range U+007A-U+0061 with its start after its end"
     );
     assert_eq!(
+        findings[1].message,
+        "paths pattern starts with \"/\"; it matches no changed file path"
+    );
+    assert_eq!(
         findings[2].message,
         "every workflows pattern starts with \"!\", so workflows selects nothing; add a pattern without \"!\""
+    );
+}
+
+#[test]
+fn glob_reports_patterns_that_match_nothing_and_keeps_unusual_patterns_that_github_matches() {
+    let findings = workflow_findings(
+        indoc! {r#"
+            on:
+              push:
+                branches: ['probe/**', "a\nb"]
+                tags: ['v1..2', '+', '!', '[1]']
+                paths-ignore: [' docs/**', "x\ny", 'docs/']
+              workflow_run:
+                workflows: [Build, "a\nb"]
+                types: [completed]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+        "glob",
+    );
+    let messages: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding.message.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "branches pattern contains the line break U+000A; it matches no branch",
+            "tags pattern has U+002E, and Git reference names cannot contain \"..\"; it matches no tag",
+            "tags pattern is only \"+\"; it matches no tag",
+            "tags pattern has nothing after \"!\"; it matches no tag",
+            "paths-ignore pattern ends with \"/\"; it matches no changed file path",
+        ]
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding.code == "filter-pattern-that-matches-nothing")
     );
 }
 
@@ -32,7 +101,17 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
 fn glob_accepts_negations_after_an_including_pattern() {
     assert_eq!(
         workflow_findings(
-            "on:\n  push:\n    branches: ['releases/**', '!releases/**-alpha']\n    tags-ignore: ['!v1']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on:
+                  push:
+                    branches: ['releases/**', '!releases/**-alpha']
+                    tags-ignore: ['!v1']
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "glob"
         ),
         []
@@ -69,9 +148,22 @@ fn matrix_accepts_the_language_service_matrix_fixture() {
 #[test]
 fn matrix_reports_entries_the_runner_rejects() {
     let findings = workflow_findings(
-        &job(
-            "    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [linux, Linux, linux]\n        node: [18, 20]\n        include:\n          - {}\n          - os: windows\n        exclude:\n          - {}\n          - OS: LINUX\n          - arch: arm\n          - node: 16\n          - node: '18'\n",
-        ),
+        &job(concat!(
+            "    runs-on: ubuntu-latest\n",
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux, Linux, linux]\n",
+            "        node: [18, 20]\n",
+            "        include:\n",
+            "          - {}\n",
+            "          - os: windows\n",
+            "        exclude:\n",
+            "          - {}\n",
+            "          - OS: LINUX\n",
+            "          - arch: arm\n",
+            "          - node: 16\n",
+            "          - node: '18'\n",
+        )),
         "matrix",
     );
     assert_eq!(
@@ -129,7 +221,12 @@ fn matrix_exclude_compares_each_filter_leaf_with_the_runner_equality() {
 #[test]
 fn matrix_needs_a_vector_or_an_include_entry() {
     let findings = workflow_findings(
-        &job("    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include: []\n"),
+        &job(concat!(
+            "    runs-on: ubuntu-latest\n",
+            "    strategy:\n",
+            "      matrix:\n",
+            "        include: []\n",
+        )),
         "matrix",
     );
     assert_eq!(
@@ -137,15 +234,22 @@ fn matrix_needs_a_vector_or_an_include_entry() {
         [("workflow.yml", "matrix-without-vector", "include: []")]
     );
     for accepted in [
-        "      matrix:\n        include: [{os: linux}]\n",
-        "      matrix:\n        ${{ inputs.key }}: [a]\n",
+        concat!("      matrix:\n", "        include: [{os: linux}]\n",),
+        concat!("      matrix:\n", "        ${{ inputs.key }}: [a]\n",),
         "      matrix: ${{ fromJSON(inputs.matrix) }}\n",
-        "      matrix:\n        os: ${{ fromJSON(inputs.list) }}\n        exclude: [{os: x}]\n",
+        concat!(
+            "      matrix:\n",
+            "        os: ${{ fromJSON(inputs.list) }}\n",
+            "        exclude: [{os: x}]\n",
+        ),
     ] {
         assert_eq!(
             workflow_findings(
-                &job(&format!(
-                    "    runs-on: ubuntu-latest\n    strategy:\n{accepted}"
+                &job(&formatdoc!(
+                    r#"
+                            runs-on: ubuntu-latest
+                            strategy:
+                        {accepted}"#
                 )),
                 "matrix"
             ),
@@ -180,7 +284,16 @@ fn container_image_reports_job_containers_and_services() {
         findings[0].message,
         "job container has no key \"image\", and GitHub Actions rejects the workflow"
     );
-    let empty_image = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container:\n      image: ''\n    steps:\n      - run: echo\n";
+    let empty_image = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            container:
+              image: ''
+            steps:
+              - run: echo
+    "#};
     assert_eq!(workflow_findings(empty_image, "container-image"), []);
     assert_eq!(
         texts(&workflow_findings(empty_image, "syntax-check")),
@@ -195,9 +308,17 @@ fn container_image_reports_job_containers_and_services() {
 #[test]
 fn container_image_reports_an_empty_image_after_the_docker_prefix() {
     let findings = workflow_findings(
-        &job(
-            "    runs-on: ubuntu-latest\n    container: docker://\n    services:\n      empty: ''\n      prefixed:\n        image: docker://\n      named: redis\n      templated:\n        image: ${{ inputs.image }}\n",
-        ),
+        &job(concat!(
+            "    runs-on: ubuntu-latest\n",
+            "    container: docker://\n",
+            "    services:\n",
+            "      empty: ''\n",
+            "      prefixed:\n",
+            "        image: docker://\n",
+            "      named: redis\n",
+            "      templated:\n",
+            "        image: ${{ inputs.image }}\n",
+        )),
         "container-image",
     );
     assert_eq!(
@@ -228,9 +349,25 @@ fn container_image_reports_an_empty_image_after_the_docker_prefix() {
 #[test]
 fn credentials_reports_passwords_written_in_job_containers_and_services() {
     let findings = workflow_findings(
-        &job(
-            "    runs-on: ubuntu-latest\n    container:\n      image: ghcr.io/owner/image\n      credentials:\n        username: user\n        password: plaintext\n    services:\n      cache:\n        image: redis\n        credentials:\n          username: user\n          password: hunter2\n      database:\n        image: postgres\n        credentials:\n          username: user\n          password: ${{ secrets.PASSWORD }}\n",
-        ),
+        &job(concat!(
+            "    runs-on: ubuntu-latest\n",
+            "    container:\n",
+            "      image: ghcr.io/owner/image\n",
+            "      credentials:\n",
+            "        username: user\n",
+            "        password: plaintext\n",
+            "    services:\n",
+            "      cache:\n",
+            "        image: redis\n",
+            "        credentials:\n",
+            "          username: user\n",
+            "          password: hunter2\n",
+            "      database:\n",
+            "        image: postgres\n",
+            "        credentials:\n",
+            "          username: user\n",
+            "          password: ${{ secrets.PASSWORD }}\n",
+        )),
         "credentials",
     );
     assert_eq!(
@@ -275,7 +412,9 @@ fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_p
             (
                 "workflow.yml",
                 "incomplete-registry-credentials",
-                "username: ${{ vars.REGISTRY_USER }}\n          password: \"\""
+                indoc! {r#"
+                    username: ${{ vars.REGISTRY_USER }}
+                              password: """#}
             ),
         ]
     );
@@ -294,7 +433,13 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
     let on = |runs_on: &str| {
         workflow_findings(
             &job(&format!(
-                "    runs-on: {runs_on}\n    container: alpine:3\n    services:\n      cache: redis\n"
+                concat!(
+                    "    runs-on: {runs_on}\n",
+                    "    container: alpine:3\n",
+                    "    services:\n",
+                    "      cache: redis\n",
+                ),
+                runs_on = runs_on
             )),
             "container-runner",
         )
@@ -319,9 +464,11 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
         on("[self-hosted, macos]")[1].message,
         "service container \"cache\" needs a Linux runner, and runs-on selects a macOS runner"
     );
+    let slim = on("ubuntu-slim");
+    assert_eq!(slim[0].code, "container-on-runner-without-docker-daemon");
     assert_eq!(
-        on("ubuntu-slim")[0].code,
-        "container-on-runner-without-docker-daemon"
+        slim[0].message,
+        "job container needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"
     );
     for accepted in [
         "ubuntu-latest",
@@ -358,7 +505,10 @@ fn runner_group_names_from_the_language_service_fixture() {
     );
     assert_eq!(
         workflow_findings(
-            &job("    runs-on:\n      group: organization/runners\n"),
+            &job(concat!(
+                "    runs-on:\n",
+                "      group: organization/runners\n",
+            )),
             "runner-label"
         ),
         []
@@ -426,8 +576,23 @@ fn runner_labels_from_matrix_values_conflict_with_fixed_labels() {
 fn concurrency_group_reports_workflow_and_job_blocks() {
     let long = "g".repeat(401);
     let findings = workflow_findings(
-        &format!(
-            "on: push\nconcurrency: ''\njobs:\n  test:\n    runs-on: ubuntu-latest\n    concurrency: {long}\n    steps:\n      - run: echo\n  other:\n    runs-on: ubuntu-latest\n    concurrency:\n      group: ${{{{ github.ref }}}}\n    steps:\n      - run: echo\n"
+        &formatdoc!(
+            r#"
+                on: push
+                concurrency: ''
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    concurrency: {long}
+                    steps:
+                      - run: echo
+                  other:
+                    runs-on: ubuntu-latest
+                    concurrency:
+                      group: ${{{{ github.ref }}}}
+                    steps:
+                      - run: echo
+            "#
         ),
         "concurrency-group",
     );
@@ -446,7 +611,16 @@ fn concurrency_group_reports_workflow_and_job_blocks() {
 
 #[test]
 fn a_concurrency_mapping_without_group_is_reported_once_by_syntax_check() {
-    let workflow = "on: push\nconcurrency:\n  cancel-in-progress: true\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+    let workflow = indoc! {r#"
+        on: push
+        concurrency:
+          cancel-in-progress: true
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
     assert_eq!(workflow_findings(workflow, "concurrency-group"), []);
     assert_eq!(
         texts(&workflow_findings(workflow, "syntax-check")),
@@ -461,7 +635,16 @@ fn a_concurrency_mapping_without_group_is_reported_once_by_syntax_check() {
 #[test]
 fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
     let job = |runs_on: &str| {
-        format!("on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo\n")
+        formatdoc!(
+            r#"
+            on: push
+            jobs:
+              test:
+                runs-on: {runs_on}
+                steps:
+                  - run: echo
+        "#
+        )
     };
     let findings = workflow_findings(&job("[]"), "runner-label");
     assert_eq!(
@@ -485,8 +668,19 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
 #[test]
 fn queue_max_with_cancel_in_progress_is_rejected() {
     let concurrency = |queue: &str, cancel: &str| {
-        format!(
-            "on: push\nconcurrency:\n  group: g\n  queue: {queue}\n  cancel-in-progress: {cancel}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        formatdoc!(
+            r#"
+                on: push
+                concurrency:
+                  group: g
+                  queue: {queue}
+                  cancel-in-progress: {cancel}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#
         )
     };
     let findings = workflow_findings(&concurrency("max", "true"), "concurrency-group");
@@ -511,7 +705,18 @@ fn queue_max_with_cancel_in_progress_is_rejected() {
     }
     assert_eq!(
         workflow_findings(
-            "on: push\nconcurrency:\n  group: g\n  queue: ${{ vars.QUEUE }}\n  cancel-in-progress: true\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on: push
+                concurrency:
+                  group: g
+                  queue: ${{ vars.QUEUE }}
+                  cancel-in-progress: true
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "concurrency-group"
         ),
         []

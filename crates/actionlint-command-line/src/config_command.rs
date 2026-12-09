@@ -89,6 +89,11 @@ fn effective_listing(
         duration_text(settings.named_reference_freshness.value),
         settings.origin_label(settings.named_reference_freshness.origin),
     );
+    push(
+        "lint.remote-findings",
+        settings.remote_findings.value.name().to_owned(),
+        settings.origin_label(settings.remote_findings.origin),
+    );
     for plugin in &settings.plugin_components {
         push(
             "plugins",

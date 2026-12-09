@@ -49,7 +49,10 @@ impl SeverityCounts {
     }
 }
 
-pub fn render_summary_line(projects: &[ProjectAnalysis<'_>]) -> String {
+pub fn render_summary_line(
+    projects: &[ProjectAnalysis<'_>],
+    hidden_remote_findings: usize,
+) -> String {
     let files: usize = projects
         .iter()
         .map(|checked| checked.project.documents().len())
@@ -63,6 +66,12 @@ pub fn render_summary_line(projects: &[ProjectAnalysis<'_>]) -> String {
     );
     if non_blocking.total() > 0 {
         line.push_str(&format!("; {NON_BLOCKING_MARK}: {}", non_blocking.text()));
+    }
+    if hidden_remote_findings > 0 {
+        line.push_str(&format!(
+            "; {} in remote files hidden; show them with --remote-findings all",
+            counted(hidden_remote_findings, "finding", "findings")
+        ));
     }
     line.push('\n');
     line

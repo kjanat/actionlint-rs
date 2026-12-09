@@ -1,0 +1,13 @@
+name: probe service container on ubuntu-slim
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    services:
+      cache:
+        image: redis:7
+    steps:
+      - run: echo after-service-start

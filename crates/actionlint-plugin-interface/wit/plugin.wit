@@ -1,4 +1,4 @@
-package actionlint:plugin@0.1.0;
+package actionlint:plugin@0.0.0;
 
 interface types {
     record span {

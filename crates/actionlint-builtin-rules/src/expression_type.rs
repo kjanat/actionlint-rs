@@ -9,6 +9,7 @@ use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledV
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{analyzed_problems, source_span};
+use crate::pinned_sources;
 
 pub struct ExpressionType;
 
@@ -33,7 +34,12 @@ pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
 pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
     name: "result-type",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line(
+            "src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs",
+            360,
+        ),
+    ),
 };
 
 impl Rule for ExpressionType {
@@ -141,7 +147,27 @@ enum ArgumentFailure {
     ContentUnused,
 }
 
-// Contains, StartsWith and EndsWith return false, Join skips an object and a composite separator, and Format writes the kind name for a composite format string, at upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions; Case throws at Case.cs:29 and FromJson parses the kind name at FromJson.cs:16.
+/// In the runner, `Contains`, `StartsWith` and `EndsWith` return false, `Join` skips an object and
+/// a composite separator, and `Format` writes the kind name for a composite format string. `Case`
+/// throws, and `FromJson` parses the kind name.
+///
+/// - `Contains`: [`Contains.cs`, line 41][contains-returns-false]
+/// - `StartsWith`: [`StartsWith.cs`, line 27][starts-with-returns-false]
+/// - `EndsWith`: [`EndsWith.cs`, line 27][ends-with-returns-false]
+/// - `Join` with an object: [`Join.cs`, lines 68 to 71][join-skips-object]
+/// - `Join` with a composite separator: [`Join.cs`, line 39][join-skips-separator]
+/// - `Format`: [`Format.cs`, line 17][format-kind-name]
+/// - `Case`: [`Case.cs`, line 29][case-throws]
+/// - `FromJson`: [`FromJson.cs`, line 16][from-json-kind-name]
+///
+/// [contains-returns-false]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Contains.cs#L41
+/// [starts-with-returns-false]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/StartsWith.cs#L27
+/// [ends-with-returns-false]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/EndsWith.cs#L27
+/// [join-skips-object]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Join.cs#L68-L71
+/// [join-skips-separator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Join.cs#L39
+/// [format-kind-name]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Format.cs#L17
+/// [case-throws]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/Case.cs#L29
+/// [from-json-kind-name]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions/FromJson.cs#L16
 fn argument_failure(function: BuiltinFunction) -> ArgumentFailure {
     match function {
         BuiltinFunction::Contains
@@ -171,7 +197,14 @@ fn parameter_description(expected: ParameterType) -> &'static str {
 
 const RUNS_ON_MAPPING_KEYS: [&str; 2] = ["group", "labels"];
 
-// The template evaluator validates an expression result against the definition it fills at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs:335, and it rejects an unknown mapping key at :223.
+/// The template evaluator in the runner validates an expression result against the definition it
+/// fills, and it rejects an unknown mapping key.
+///
+/// - the validation: [`TemplateEvaluator.cs`, line 335][template-evaluator-validate]
+/// - an unknown mapping key: [`TemplateEvaluator.cs`, line 223][template-evaluator-unknown-key]
+///
+/// [template-evaluator-validate]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L335
+/// [template-evaluator-unknown-key]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L223
 fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
     let ExpressionMeaning::Analyzed(analysis) = &subject.meaning else {
         return;
@@ -247,7 +280,14 @@ fn filled_field_message(site: ExpressionSite, needed: &str, found: &ValueType) -
     )
 }
 
-// GitHub failed the calling run for a boolean input whose default expression yields a string in run 48098935433.
+/// GitHub fails the calling run for a boolean input whose default expression gives a string.
+///
+/// - `default: ${{ inputs.text }}`: the run failed before any job ran
+///   ([probe file][boolean-input-default-from-a-string-input],
+///   [run][boolean-input-default-from-a-string-input-run])
+///
+/// [boolean-input-default-from-a-string-input]: https://github.com/kjanat/actionlint-rs/blob/e5d324183b4376aea15bb68a6114701164723a64/.github/workflows/probe-boolean-input-default-from-a-string-input.yml
+/// [boolean-input-default-from-a-string-input-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48098935433
 fn input_default_message(fills: FilledValueDefinition) -> String {
     let input_type = if fills == FilledValueDefinition::BooleanInputDefault {
         "boolean"

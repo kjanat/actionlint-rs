@@ -1,14 +1,17 @@
+use indoc::{formatdoc, indoc};
 use std::cell::Cell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Barrier;
+use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actionlint_host_interfaces::{
     Clock, CommitId, CommittedFileLocation, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     RemoteCommit, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
-    RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
+    RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
 };
 use actionlint_project_discovery::discover_directory_selecting;
 use actionlint_reference_resolution::{
@@ -433,12 +436,68 @@ fn an_entry_that_cannot_be_replaced_is_a_typed_failure_and_leaves_no_temporary_f
     assert_eq!(cached.fetch_file(&at_commit), found("text"));
 }
 
-const SUITE_CALLING_INNER: &str =
-    "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: $/inner\n";
+#[test]
+fn analyses_that_write_one_entry_at_once_each_receive_the_fetched_content() {
+    let directory = CacheDirectory::new("concurrent-writers");
+    let file = location("octo", "act", "v1", "action.yml");
+    let writers = 8;
+    for _ in 0..25 {
+        match fs::remove_dir_all(&directory.0) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => panic!("{error}"),
+            _ => {}
+        }
+        let start = Barrier::new(writers);
+        let resolutions: Vec<Result<RevisionResolution, RemoteRetrievalFailure>> =
+            thread::scope(|scope| {
+                let handles: Vec<_> = (0..writers)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            let cached = CachedRemoteRepositoryFiles::new(
+                                InMemoryRemoteRepositoryFiles::new().with_file(&file, "text"),
+                                SystemClock,
+                                &directory.0,
+                                policy(NetworkAccess::Online),
+                            );
+                            start.wait();
+                            cached.resolve_revision(&file.revision)
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| handle.join().unwrap())
+                    .collect()
+            });
+        assert!(
+            resolutions
+                .iter()
+                .all(|resolution| matches!(resolution, Ok(RevisionResolution::Commit(_)))),
+            "{resolutions:?}"
+        );
+        assert_eq!(entry_files(&directory.0).len(), 1);
+    }
+}
+
+const SUITE_CALLING_INNER: &str = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: composite
+          steps:
+            - uses: $/inner
+    "#};
 
 fn inner_manifest(input: &str) -> String {
-    format!(
-        "name: n\ndescription: d\ninputs:\n  {input}: {{}}\nruns:\n  using: node24\n  main: index.js\n"
+    formatdoc!(
+        r#"
+            name: n
+            description: d
+            inputs:
+              {input}: {{}}
+            runs:
+              using: node24
+              main: index.js
+        "#
     )
 }
 
@@ -475,7 +534,15 @@ fn a_moved_tag_keeps_every_file_of_one_analysis_at_the_commit_the_cache_recorded
     );
     let file_system = InMemoryFileSystem::new().with_file(
         "repo/.github/workflows/ci.yml",
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/suite@v1\n      - uses: octo/suite/inner@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/suite@v1
+                  - uses: octo/suite/inner@v1
+        "#},
     );
     let discovered =
         discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)

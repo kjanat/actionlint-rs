@@ -1,0 +1,9 @@
+name: probe job with empty steps
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps: []

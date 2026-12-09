@@ -8,6 +8,7 @@ use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata,
     RuleSet,
 };
+use indoc::indoc;
 
 const FILE_CODE: RuleCode = RuleCode {
     name: "file",
@@ -115,7 +116,18 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
     builder
         .add_document(
             "caller.yml",
-            "on: push\njobs:\n  call:\n    uses: octo/missing/.github/workflows/w.yml@v1\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/offline@v1\n      - uses: octo/broken@v1\n      - uses: example.com/octo/act@v1\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: octo/missing/.github/workflows/w.yml@v1
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo/offline@v1
+                      - uses: octo/broken@v1
+                      - uses: example.com/octo/act@v1
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )

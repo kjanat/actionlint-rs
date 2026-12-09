@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint-example-step-name-required-plugin"
-version.workspace    = true
-edition.workspace    = true
-description          = "Example plugin that reports steps without a name"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-example-step-name-required-plugin"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Example plugin that reports steps without a name"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
@@ -14,4 +14,4 @@ layer = 4
 crate-type = ["cdylib"]
 
 [dependencies]
-actionlint-plugin-sdk.workspace = true
+actionlint-plugin-sdk = { workspace = true }

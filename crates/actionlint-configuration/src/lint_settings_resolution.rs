@@ -142,7 +142,14 @@ fn reporting_of(report: ForbiddenSuppressionReport) -> ForbiddenSuppressionRepor
     }
 }
 
-// Presets apply first, then rule settings, then the disable list, and `default` resets a rule to its preset baseline, following upstream/actionlint docs/config.md:265 and :276.
+/// Presets apply first, then rule settings, then the disable list, and `default` resets a rule to
+/// its preset baseline.
+///
+/// - `default`: [`config.md`, lines 269 and 270][default-level]
+/// - The order: [`config.md`, lines 276 to 278][settings-order]
+///
+/// [default-level]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L269-L270
+/// [settings-order]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L276-L278
 pub fn resolve_lint_settings(
     configuration: &ConfigurationFile,
     configuration_source: SourceId,

@@ -1,0 +1,11 @@
+name: probe filter pattern range of letter and digit
+on:
+  push:
+    branches: ['probe/**']
+    tags: ['v[a-9]']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

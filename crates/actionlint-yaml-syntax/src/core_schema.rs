@@ -7,7 +7,11 @@ pub enum CoreSchemaScalarKind {
     String,
 }
 
-// The patterns follow https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L474-L717.
+/// The patterns follow the core schema matchers of the runner.
+///
+/// - [`YamlObjectReader.cs`, lines 474 to 717][core-schema-matchers]
+///
+/// [core-schema-matchers]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L474-L717
 pub fn classify_plain_scalar(text: &str) -> CoreSchemaScalarKind {
     if matches!(text, "" | "~" | "null" | "Null" | "NULL") {
         CoreSchemaScalarKind::Null

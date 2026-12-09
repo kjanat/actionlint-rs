@@ -1917,9 +1917,34 @@
 			"findings": [
 				{
 					"category": "same-finding-different-rule-or-position",
-					"rationale": "For the paths entries both report the same pattern. This implementation reports the line break at the pattern and the empty entry in glob; Go reports the line break at the block scalar indicator and the empty entry under syntax-check.",
+					"rationale": "For the empty paths entry both report the same pattern. This implementation reports the empty entry in glob; Go reports it under syntax-check.",
 					"evidence": [
-						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:8",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:8"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 8,
+							"rule": "glob"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "GitHub loaded and ran a workflow with the tag pattern v[1] in run 48170482151 and with the paths-ignore pattern \" docs/**\" in run 48170482057. Go reports a character class of one character, a leading or trailing space in a path pattern and a line break in a path pattern. Each such pattern matches a branch, tag or path as written, and this implementation reports none of them.",
+					"evidence": [
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effect-evidence/probe-filter-pattern-single-character-class.yml",
+						"crates/actionlint-conformance-testing/probes/github/2026-12-08-run-effect-evidence/probe-filter-pattern-leading-space-in-path.yml",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:1",
+						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:10",
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/glob_more.out:13"
 					]
 				}
@@ -1928,19 +1953,27 @@
 				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
 					"only_go": [
 						{
-							"line": 20,
-							"column": 9,
-							"rule": "glob"
-						}
-					],
-					"only_rust": [
-						{
-							"line": 14,
-							"column": 8,
+							"line": 6,
+							"column": 12,
 							"rule": "glob"
 						},
 						{
-							"line": 21,
+							"line": 17,
+							"column": 10,
+							"rule": "glob"
+						},
+						{
+							"line": 18,
+							"column": 10,
+							"rule": "glob"
+						},
+						{
+							"line": 19,
+							"column": 10,
+							"rule": "glob"
+						},
+						{
+							"line": 20,
 							"column": 9,
 							"rule": "glob"
 						}

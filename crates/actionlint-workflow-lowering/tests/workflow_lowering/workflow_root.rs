@@ -4,30 +4,30 @@ use actionlint_workflow_lowering::{
 use actionlint_workflow_model::{
     CacheMode, Concurrency, MappingPosition, PermissionGrant, Templated, TemplatedMappingEntry,
 };
+use indoc::indoc;
 
 use crate::common::{Fixture, problem_texts, single_expression, text, workflow_without_problems};
 
 #[test]
 fn every_workflow_root_key_is_lowered() {
-    let (fixture, workflow) = workflow_without_problems(
-        "name: CI
-description: Builds everything
-run-name: Build ${{ github.ref_name }}
-on: push
-defaults:
-  run:
-    shell: bash
-env:
-  MODE: release
-permissions: read-all
-concurrency: ci-${{ github.ref }}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - run: make
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            name: CI
+            description: Builds everything
+            run-name: Build ${{ github.ref_name }}
+            on: push
+            defaults:
+              run:
+                shell: bash
+            env:
+              MODE: release
+            permissions: read-all
+            concurrency: ci-${{ github.ref }}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: make
+        "#});
     assert_eq!(workflow.name.as_ref().unwrap().value, "CI");
     assert_eq!(
         workflow.description.as_ref().unwrap().value,
@@ -105,14 +105,13 @@ fn a_workflow_needs_a_mapping_with_triggers_and_jobs() {
 
 #[test]
 fn the_workflow_root_forbids_expressions_in_names_and_keys() {
-    let fixture = Fixture::new(
-        "name: ${{ github.workflow }}
-${{ insert }}: {}
-${{ github.event_name }}: x
-on: push
-jobs: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            name: ${{ github.workflow }}
+            ${{ insert }}: {}
+            ${{ github.event_name }}: x
+            on: push
+            jobs: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -144,9 +143,11 @@ jobs: {}
 
 #[test]
 fn run_name_keeps_a_single_expression() {
-    let (_, workflow) = workflow_without_problems(
-        "run-name: ${{ inputs.title }}\non: workflow_dispatch\njobs: {}\n",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            run-name: ${{ inputs.title }}
+            on: workflow_dispatch
+            jobs: {}
+        "#});
     assert_eq!(
         single_expression(workflow.run_name.as_ref().unwrap()).text,
         " inputs.title "
@@ -155,25 +156,24 @@ fn run_name_keeps_a_single_expression() {
 
 #[test]
 fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-cache-mode: read
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    cache-mode: write-only
-    steps:
-      - run: make
-  call:
-    uses: o/r/.github/workflows/w.yml@v1
-    cache-mode: ${{ 'none' }}
-  publish:
-    runs-on: ubuntu-latest
-    cache-mode: write
-    steps:
-      - run: make
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            cache-mode: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                cache-mode: write-only
+                steps:
+                  - run: make
+              call:
+                uses: o/r/.github/workflows/w.yml@v1
+                cache-mode: ${{ 'none' }}
+              publish:
+                runs-on: ubuntu-latest
+                cache-mode: write
+                steps:
+                  - run: make
+        "#});
     assert_eq!(workflow.cache_mode.as_ref().unwrap().value, CacheMode::Read);
     let job_modes: Vec<Option<CacheMode>> = workflow
         .jobs
@@ -192,17 +192,16 @@ jobs:
         ]
     );
 
-    let fixture = Fixture::new(
-        "on: push
-cache-mode: full
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    cache-mode: ${{ inputs.mode }}
-    steps:
-      - run: make
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            cache-mode: full
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                cache-mode: ${{ inputs.mode }}
+                steps:
+                  - run: make
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),

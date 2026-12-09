@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::ProjectDocument;
+use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    DocumentFile, GithubProbeMeasurement, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
@@ -11,6 +12,7 @@ use actionlint_workflow_lowering::{
 use actionlint_workflow_model::UnknownUsesReason;
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
+use crate::github_probe_runs;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
 use crate::yaml_syntax_codes;
@@ -20,42 +22,146 @@ use crate::yaml_syntax_problem_wording::{
 
 pub struct SyntaxCheck;
 
-const fn error(name: &'static str) -> RuleCode {
+const fn rejected_by_github(name: &'static str, evidence: RunEffectEvidence) -> RuleCode {
     RuleCode {
         name,
         default_severity: Severity::Error,
-        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
     }
 }
 
-pub const UNKNOWN_KEY: RuleCode = error("unknown-key");
+const fn measured_on_github(measurements: &'static [GithubProbeMeasurement]) -> RunEffectEvidence {
+    RunEffectEvidence::MeasuredOnGithub { measurements }
+}
+
+const fn actions_runner_source(file: &'static str, line: u32) -> RunEffectEvidence {
+    crate::pinned_sources::actions_runner_line(file, line)
+}
+
+const WORKFLOW_YAML_READER: &str = "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs";
+const ACTION_MANIFEST_YAML_READER: &str =
+    "src/Sdk/DTPipelines/Pipelines/ObjectTemplating/YamlObjectReader.cs";
+
+pub const UNKNOWN_KEY: RuleCode = rejected_by_github(
+    "unknown-key",
+    measured_on_github(&[
+        github_probe_runs::UNKNOWN_KEY_AT_WORKFLOW_ROOT_PROBE,
+        github_probe_runs::STEP_KEY_IN_UPPER_CASE_PROBE,
+    ]),
+);
 pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode {
     name: "ignored-unknown-key",
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
-pub const MISSING_REQUIRED_KEY: RuleCode = error("missing-required-key");
-pub const MISSING_ONE_OF_KEYS: RuleCode = error("missing-one-of-keys");
-pub const AMBIGUOUS_STEP_KIND: RuleCode = error("ambiguous-step-kind");
-pub const WRONG_VALUE_SHAPE: RuleCode = error("wrong-value-shape");
-pub const EMPTY_STRING: RuleCode = error("empty-string");
-pub const EXPRESSION_NOT_ALLOWED: RuleCode = error("expression-not-allowed");
-pub const DUPLICATE_KEY: RuleCode = error("duplicate-key");
-pub const DISALLOWED_VALUE: RuleCode = error("disallowed-value");
-pub const INVALID_USES_REFERENCE: RuleCode = error("invalid-uses-reference");
-pub const INVALID_CONTAINER_IMAGE: RuleCode = error("invalid-container-image");
-pub const NO_YAML_DOCUMENT: RuleCode = error("no-yaml-document");
-pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = error("additional-yaml-document");
+pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github(
+    "missing-required-key",
+    measured_on_github(&[github_probe_runs::SCHEDULE_ENTRY_WITHOUT_CRON_PROBE]),
+);
+pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github(
+    "missing-one-of-keys",
+    measured_on_github(&[github_probe_runs::STEP_WITHOUT_RUN_OR_USES_PROBE]),
+);
+pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github(
+    "ambiguous-step-kind",
+    measured_on_github(&[github_probe_runs::STEP_WITH_RUN_AND_USES_PROBE]),
+);
+pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github(
+    "wrong-value-shape",
+    measured_on_github(&[
+        github_probe_runs::SCHEDULE_WITH_NULL_VALUE_PROBE,
+        github_probe_runs::ALIAS_TO_SCALAR_WHERE_MAPPING_IS_EXPECTED_PROBE,
+    ]),
+);
+pub const EMPTY_STRING: RuleCode = rejected_by_github(
+    "empty-string",
+    measured_on_github(&[github_probe_runs::JOB_CONTAINER_WITH_EMPTY_IMAGE_PROBE]),
+);
+pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github(
+    "expression-not-allowed",
+    measured_on_github(&[github_probe_runs::EXPRESSION_IN_BACKGROUND_PROBE]),
+);
+pub const DUPLICATE_KEY: RuleCode = rejected_by_github(
+    "duplicate-key",
+    measured_on_github(&[github_probe_runs::EVENT_NAME_TWICE_IGNORING_CASE_PROBE]),
+);
+pub const DISALLOWED_VALUE: RuleCode = rejected_by_github(
+    "disallowed-value",
+    measured_on_github(&[
+        github_probe_runs::JOB_PERMISSIONS_WRITE_STRING_PROBE,
+        github_probe_runs::JOB_PERMISSIONS_NULL_PROBE,
+    ]),
+);
+pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github(
+    "invalid-uses-reference",
+    actions_runner_source(
+        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+        1781,
+    ),
+);
+pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode {
+    name: "invalid-container-image",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(actions_runner_source(
+        "src/Runner.Worker/ActionManager.cs",
+        1479,
+    )),
+};
+/// GitHub runs a local action whose `runs.image` is `alpine:3`.
+///
+/// - `runs.image: alpine:3`: the workflow ran ([probe file][invalid-container-image],
+///   [run][invalid-container-image-run])
+///
+/// [invalid-container-image]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-invalid-container-image.yml
+/// [invalid-container-image-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481954
+pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode {
+    name: "container-image-without-docker-prefix",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+pub const NO_YAML_DOCUMENT: RuleCode = RuleCode {
+    name: "no-yaml-document",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+        github_probe_runs::EMPTY_ACTION_MANIFEST_PROBE,
+    ])),
+};
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github(
+    "additional-yaml-document",
+    actions_runner_source(ACTION_MANIFEST_YAML_READER, 172),
+);
 pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode {
     name: "ignored-yaml-document",
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
-pub const UNKNOWN_EVENT: RuleCode = error("unknown-event");
-pub const FILE_DIALECT_VIOLATION: RuleCode = error("file-dialect-violation");
-pub const INVALID_TEMPLATE: RuleCode = error("invalid-template");
-pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = error("template-limit-exceeded");
-pub const INVALID_SCALAR_TAG: RuleCode = error("invalid-scalar-tag");
+pub const UNKNOWN_EVENT: RuleCode = rejected_by_github(
+    "unknown-event",
+    measured_on_github(&[
+        github_probe_runs::UNKNOWN_EVENT_NAME_PROBE,
+        github_probe_runs::UNKNOWN_EVENT_NAME_AS_STRING_PROBE,
+        github_probe_runs::UNKNOWN_EVENT_NAME_IN_SEQUENCE_PROBE,
+    ]),
+);
+pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github(
+    "file-dialect-violation",
+    actions_runner_source(ACTION_MANIFEST_YAML_READER, 227),
+);
+pub const INVALID_TEMPLATE: RuleCode = rejected_by_github(
+    "invalid-template",
+    measured_on_github(&[github_probe_runs::RECURSIVE_ALIAS_PROBE]),
+);
+pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github(
+    "template-limit-exceeded",
+    actions_runner_source(
+        "src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs",
+        371,
+    ),
+);
+pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github(
+    "invalid-scalar-tag",
+    actions_runner_source(WORKFLOW_YAML_READER, 72),
+);
 
 impl Rule for SyntaxCheck {
     type Subject = DocumentFile;
@@ -76,6 +182,7 @@ impl Rule for SyntaxCheck {
             &DISALLOWED_VALUE,
             &INVALID_USES_REFERENCE,
             &INVALID_CONTAINER_IMAGE,
+            &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
             &NO_YAML_DOCUMENT,
             &ADDITIONAL_YAML_DOCUMENT,
             &IGNORED_YAML_DOCUMENT,
@@ -156,7 +263,16 @@ impl Rule for SyntaxCheck {
             .iter()
             .filter(|problem| !is_permissions_problem(problem))
         {
-            let (code, message) = lowering_problem(problem);
+            let (code, message) = match (&problem.kind, subject.origin()) {
+                (
+                    LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
+                    DocumentOrigin::ProjectFile,
+                ) => (
+                    &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
+                    "runs.image names a registry image without the docker:// prefix; a call through ./path runs the image, and a call through owner/repository@ref fails when the job sets up".to_owned(),
+                ),
+                _ => lowering_problem(problem),
+            };
             report.report(code, problem.span, message);
         }
     }
@@ -318,7 +434,7 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
         ),
         LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => (
             &INVALID_CONTAINER_IMAGE,
-            "runs.image names neither \"Dockerfile\" nor a docker:// registry image".to_owned(),
+            "runs.image names a registry image without the docker:// prefix, and the runner fails the job that calls this action by owner/repository@ref when the job sets up".to_owned(),
         ),
         LoweringProblemKind::UnknownEvent { name } => (
             &UNKNOWN_EVENT,

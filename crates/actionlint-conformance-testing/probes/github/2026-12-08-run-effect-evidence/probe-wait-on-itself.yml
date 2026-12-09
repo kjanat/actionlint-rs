@@ -1,0 +1,14 @@
+name: probe wait on itself
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: first
+        run: sleep 5
+        background: true
+      - id: waiting
+        wait: waiting

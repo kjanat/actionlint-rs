@@ -1,13 +1,22 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_source_text::ColumnUnit;
+use indoc::{formatdoc, indoc};
 
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
 
 const RULE: &str = "shellcheck";
 
 fn job_with_steps(steps: &str) -> String {
-    format!("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{steps}")
+    formatdoc!(
+        r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+        {steps}"#
+    )
 }
 
 #[test]
@@ -16,7 +25,15 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     fixture.workflow("workflow.yml", &job_with_steps("      - run: echo $1\n"));
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo $1\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo $1
+                  shell: bash
+        "#},
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(
@@ -34,7 +51,11 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
 #[test]
 fn findings_in_a_literal_block_map_to_their_source_line() {
     let findings = workflow_findings(
-        &job_with_steps("      - run: |\n          echo ok\n          echo $1\n"),
+        &job_with_steps(concat!(
+            "      - run: |\n",
+            "          echo ok\n",
+            "          echo $1\n",
+        )),
         RULE,
     );
     assert_eq!(
@@ -46,7 +67,11 @@ fn findings_in_a_literal_block_map_to_their_source_line() {
 #[test]
 fn findings_in_a_folded_block_map_across_folded_line_breaks() {
     let findings = workflow_findings(
-        &job_with_steps("      - run: >\n          echo\n          ok $1\n"),
+        &job_with_steps(concat!(
+            "      - run: >\n",
+            "          echo\n",
+            "          ok $1\n",
+        )),
         RULE,
     );
     assert_eq!(
@@ -70,9 +95,11 @@ fn findings_in_a_double_quoted_scalar_map_across_escape_sequences() {
 #[test]
 fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
     let findings = workflow_findings(
-        &job_with_steps(
-            "      - run: &script echo $1\n      - run: *script\n      - run: [echo, $1]\n",
-        ),
+        &job_with_steps(concat!(
+            "      - run: &script echo $1\n",
+            "      - run: *script\n",
+            "      - run: [echo, $1]\n",
+        )),
         RULE,
     );
     assert_eq!(
@@ -84,9 +111,11 @@ fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
 #[test]
 fn template_expressions_are_masked_and_keep_later_offsets() {
     let findings = workflow_findings(
-        &job_with_steps(
-            "      - run: |\n          if ${{ contains(github.ref, 'é}}') }}; then echo $1; fi\n          echo \"${{ github.ref }}\" $2\n",
-        ),
+        &job_with_steps(concat!(
+            "      - run: |\n",
+            "          if ${{ contains(github.ref, 'é}}') }}; then echo $1; fi\n",
+            "          echo \"${{ github.ref }}\" $2\n",
+        )),
         RULE,
     );
     assert_eq!(
@@ -101,9 +130,13 @@ fn template_expressions_are_masked_and_keep_later_offsets() {
 #[test]
 fn severities_choose_the_rule_code() {
     let findings = workflow_findings(
-        &job_with_steps(
-            "      - run: '[ -z \"$x\"]'\n      - run: cd dir\n        shell: bash {0}\n      - run: echo $1\n      - run: x=`date`\n",
-        ),
+        &job_with_steps(concat!(
+            "      - run: '[ -z \"$x\"]'\n",
+            "      - run: cd dir\n",
+            "        shell: bash {0}\n",
+            "      - run: echo $1\n",
+            "      - run: x=`date`\n",
+        )),
         RULE,
     );
     let codes: Vec<(&str, &str, &str)> = findings
@@ -138,12 +171,18 @@ fn severities_choose_the_rule_code() {
 #[test]
 fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
     let steps = [
-        "      - run: '[[ -n $x ]]'\n        shell: sh\n",
-        "      - run: '[[ -n $x ]]'\n        shell: bash -e {0}\n",
-        "      - run: echo $1\n        shell: bash -e\n",
-        "      - run: echo $1\n        shell: pwsh\n",
-        "      - run: echo $1\n        shell: ${{ inputs.shell }}\n",
-        "      - run: echo $1\n        shell: SH\n",
+        concat!("      - run: '[[ -n $x ]]'\n", "        shell: sh\n",),
+        concat!(
+            "      - run: '[[ -n $x ]]'\n",
+            "        shell: bash -e {0}\n",
+        ),
+        concat!("      - run: echo $1\n", "        shell: bash -e\n",),
+        concat!("      - run: echo $1\n", "        shell: pwsh\n",),
+        concat!(
+            "      - run: echo $1\n",
+            "        shell: ${{ inputs.shell }}\n",
+        ),
+        concat!("      - run: echo $1\n", "        shell: SH\n",),
     ]
     .concat();
     let findings = workflow_findings(&job_with_steps(&steps), RULE);
@@ -169,8 +208,15 @@ fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
 fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() {
     let on = |runs_on: &str| {
         workflow_findings(
-            &format!(
-                "on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo $1\n"
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: {runs_on}
+                        steps:
+                          - run: echo $1
+                "#
             ),
             RULE,
         )
@@ -181,7 +227,17 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
     assert_eq!(on("windows-latest"), 0);
     assert_eq!(on("${{ matrix.os }}"), 0);
     let defaults = workflow_findings(
-        "on: push\ndefaults:\n  run:\n    shell: ${{ inputs.shell }}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo $1\n",
+        indoc! {r#"
+            on: push
+            defaults:
+              run:
+                shell: ${{ inputs.shell }}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo $1
+        "#},
         RULE,
     );
     assert_eq!(defaults, []);
@@ -190,7 +246,19 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
 #[test]
 fn excluded_codes_follow_the_go_implementation() {
     let findings = manifest_findings(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: |\n        source ./env.sh\n        echo \"$UNDEFINED_ELSEWHERE\"\n        if [ \"a\" = \"b\" ]; then echo; fi\n        for x in 1; do echo \"$x\"; done\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: |
+                    source ./env.sh
+                    echo "$UNDEFINED_ELSEWHERE"
+                    if [ "a" = "b" ]; then echo; fi
+                    for x in 1; do echo "$x"; done
+                  shell: bash
+        "#},
         RULE,
     );
     assert_eq!(findings, []);
@@ -254,7 +322,19 @@ fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
 #[test]
 fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell() {
     let findings = manifest_findings(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: cd bash_step\n      shell: bash\n    - run: cd sh_step\n      shell: sh\n    - run: cd bare_step\n      shell: bash {0}\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: cd bash_step
+                  shell: bash
+                - run: cd sh_step
+                  shell: sh
+                - run: cd bare_step
+                  shell: bash {0}
+        "#},
         RULE,
     );
     assert_eq!(
@@ -266,12 +346,21 @@ fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell()
 #[test]
 fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
     let steps = [
-        "      - run: echo $1\n        shell: bash -x --norc {0}\n",
-        "      - run: echo $1\n        shell: bash -c {0}\n",
-        "      - run: echo $1\n        shell: bash --bogus {0}\n",
-        "      - run: echo $1\n        shell: sh --posix {0}\n",
-        "      - run: echo $1\n        shell: bash -o ${{ inputs.option }} {0}\n",
-        "      - run: echo $1\n        shell: bash -u {0}\n",
+        concat!(
+            "      - run: echo $1\n",
+            "        shell: bash -x --norc {0}\n",
+        ),
+        concat!("      - run: echo $1\n", "        shell: bash -c {0}\n",),
+        concat!(
+            "      - run: echo $1\n",
+            "        shell: bash --bogus {0}\n",
+        ),
+        concat!("      - run: echo $1\n", "        shell: sh --posix {0}\n",),
+        concat!(
+            "      - run: echo $1\n",
+            "        shell: bash -o ${{ inputs.option }} {0}\n",
+        ),
+        concat!("      - run: echo $1\n", "        shell: bash -u {0}\n",),
     ]
     .concat();
     let findings = workflow_findings(&job_with_steps(&steps), RULE);
@@ -283,8 +372,16 @@ fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
 fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
     let on = |runs_on: &str| {
         workflow_findings(
-            &format!(
-                "on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n      - run: echo $1\n        shell: bash -e {{0}} 'x y'\n"
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: {runs_on}
+                        steps:
+                          - run: echo $1
+                            shell: bash -e {{0}} 'x y'
+                "#
             ),
             RULE,
         )
@@ -299,8 +396,27 @@ fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
 #[test]
 fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() {
     let job = |runs_on: &str, shell: &str| {
-        format!(
-            "on: push\nenv:\n  workflow_name: w\njobs:\n  test:\n    runs-on: {runs_on}\n    env:\n      JOB_NAME: j\n    steps:\n      - run: |\n          workflow_name=1\n          JOB_NAME=2\n          STEP_NAME=3\n          GITHUB_SHA=4\n          RUNNER_OS=5\n          undeclared=6\n{shell}        env:\n          STEP_NAME: s\n"
+        formatdoc!(
+            r#"
+                on: push
+                env:
+                  workflow_name: w
+                jobs:
+                  test:
+                    runs-on: {runs_on}
+                    env:
+                      JOB_NAME: j
+                    steps:
+                      - run: |
+                          workflow_name=1
+                          JOB_NAME=2
+                          STEP_NAME=3
+                          GITHUB_SHA=4
+                          RUNNER_OS=5
+                          undeclared=6
+                {shell}        env:
+                          STEP_NAME: s
+            "#
         )
     };
     let unused = |text: &str| -> Vec<String> {
@@ -338,14 +454,38 @@ fn unused_assignments(findings: &[crate::common::Finding]) -> Vec<&str> {
         .collect()
 }
 
-const COMPOSITE_ASSIGNING_NAMES: &str = "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: |\n        GITHUB_ACTION_PATH=1\n        CALLER_NAME=2\n        STEP_ONLY=3\n        other=4\n      shell: bash\n      env:\n        STEP_ONLY: x\n";
+const COMPOSITE_ASSIGNING_NAMES: &str = indoc! {r#"
+    name: n
+    description: d
+    runs:
+      using: composite
+      steps:
+        - run: |
+            GITHUB_ACTION_PATH=1
+            CALLER_NAME=2
+            STEP_ONLY=3
+            other=4
+          shell: bash
+          env:
+            STEP_ONLY: x
+"#};
 
 #[test]
 fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix_runners() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      CALLER_NAME: c\n    steps:\n      - uses: ./local\n      - run: GITHUB_ACTION_PATH=1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env:
+                  CALLER_NAME: c
+                steps:
+                  - uses: ./local
+                  - run: GITHUB_ACTION_PATH=1
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by("local/action.yml", COMPOSITE_ASSIGNING_NAMES, caller);
@@ -376,7 +516,20 @@ fn a_composite_action_without_a_known_caller_exports_no_names() {
 #[test]
 fn variables_missing_from_a_fully_literal_environment_stay_unreported() {
     let findings = workflow_findings(
-        "on: push\nenv:\n  A: a\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      B: b\n    steps:\n      - run: echo \"$A $B $C $c\"\n        env:\n          D: d\n",
+        indoc! {r#"
+            on: push
+            env:
+              A: a
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env:
+                  B: b
+                steps:
+                  - run: echo "$A $B $C $c"
+                    env:
+                      D: d
+        "#},
         RULE,
     );
     assert_eq!(findings, []);
@@ -385,7 +538,20 @@ fn variables_missing_from_a_fully_literal_environment_stay_unreported() {
 #[test]
 fn computed_and_inserted_environment_names_export_nothing_extra() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: ${{ fromJSON(inputs.env) }}\n    steps:\n      - run: |\n          known=1\n        env:\n          ${{ inputs.name }}: x\n          ${{ insert }}:\n            NAMED: y\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env: ${{ fromJSON(inputs.env) }}
+                steps:
+                  - run: |
+                      known=1
+                    env:
+                      ${{ inputs.name }}: x
+                      ${{ insert }}:
+                        NAMED: y
+        "#},
         RULE,
     );
     let unused: Vec<&str> = findings
@@ -426,9 +592,11 @@ fn known_template_values_are_checked_and_the_findings_name_the_value() {
 #[test]
 fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
     let findings = workflow_findings(
-        &job_with_steps(
-            "      - run: |\n          cat ${{ inputs.glob && '*.txt' || '' }} x\n          echo ${{ github.event_name == 'push' && '$HOME' || 'x' }} $1\n",
-        ),
+        &job_with_steps(concat!(
+            "      - run: |\n",
+            "          cat ${{ inputs.glob && '*.txt' || '' }} x\n",
+            "          echo ${{ github.event_name == 'push' && '$HOME' || 'x' }} $1\n",
+        )),
         RULE,
     );
     let messages: Vec<&str> = findings
@@ -533,8 +701,15 @@ fn positions_match_the_go_integration_fixture() {
 fn a_job_container_runs_a_script_without_a_shell_through_sh() {
     let codes = |container: &str| -> Vec<String> {
         workflow_findings(
-            &format!(
-                "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n{container}    steps:\n      - run: \"[[ -n x ]] && echo x\"\n"
+            &formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                    {container}    steps:
+                          - run: "[[ -n x ]] && echo x"
+                "#
             ),
             "shellcheck",
         )

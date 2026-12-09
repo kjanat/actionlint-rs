@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::collections::BTreeMap;
 
 use actionlint::report_rendering::{
@@ -324,7 +325,13 @@ fn the_recorded_commit_must_be_the_pinned_commit() {
             pinned: "603c16478d8ab8e98119a4743af5b6a55dbcae88".to_owned()
         })
     );
-    for configuration in ["[tools]\nnode = \"26\"\n", "not toml ["] {
+    for configuration in [
+        indoc! {r#"
+        [tools]
+        node = "26"
+    "#},
+        "not toml [",
+    ] {
         assert_eq!(
             pinned_upstream_actionlint_commit(configuration),
             Err(RecordedGoFindingsError::MiseConfigurationWithoutUpstreamPin)
@@ -419,11 +426,29 @@ fn a_recorded_go_finding_compares_by_file_line_column_and_rule() {
 #[test]
 fn the_rust_check_runs_offline_on_the_input_with_shellcheck_disabled() {
     assert_eq!(
-        rust_configuration_text(Some("self-hosted-runner:\n  labels: [x]\n")),
-        "self-hosted-runner:\n  labels: [x]\nlint:\n  rules:\n    disable: [shellcheck]\n"
+        rust_configuration_text(Some(indoc! {r#"
+            self-hosted-runner:
+              labels: [x]
+        "#})),
+        indoc! {r#"
+            self-hosted-runner:
+              labels: [x]
+            lint:
+              rules:
+                disable: [shellcheck]
+        "#}
     );
     let texts = InputTexts {
-        source: "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ unknown.value }}\n      - uses: owner/repository@v1\n".to_owned(),
+        source: indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ unknown.value }}
+                  - uses: owner/repository@v1
+        "#}
+        .to_owned(),
         configuration: None,
     };
     let findings = observe_rust_findings(
@@ -672,14 +697,33 @@ fn the_comparison_supplies_the_project_directory_the_go_fixture_test_loads() {
 #[test]
 fn findings_in_other_files_of_a_go_test_project_stay_outside_the_comparison() {
     let texts = InputTexts {
-        source: "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./workflows/reusable.yaml\n    with:\n      undeclared: x\n  missing:\n    uses: ./workflows/missing.yaml\n".to_owned(),
+        source: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./workflows/reusable.yaml
+                with:
+                  undeclared: x
+              missing:
+                uses: ./workflows/missing.yaml
+        "#}
+        .to_owned(),
         configuration: None,
     };
     let project = GoTestProject::RepositoryDirectory {
         directory: "fixtures/project".to_owned(),
         files: vec![GoTestProjectFile {
             path: "workflows/reusable.yaml".to_owned(),
-            text: "on: workflow_call\njobs:\n  job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ unknown.value }}\n".to_owned(),
+            text: indoc! {r#"
+                on: workflow_call
+                jobs:
+                  job:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo ${{ unknown.value }}
+            "#}
+            .to_owned(),
         }],
     };
     let findings = observe_rust_findings(

@@ -237,7 +237,14 @@ impl<'project> WorkflowCallTrigger<'project> {
                 .flat_map(|section| &section.declarations)
                 .map(|input| CallableInput {
                     name: &input.name,
-                    // actions/languageservices workflow-parser/src/model/converter/job/inputs.ts:27 requires a value for an input marked required, whatever its default, and skips an input without a type.
+                    // The language services require a value for an input marked required,
+                    // whatever its default, and skip an input without a type.
+                    //
+                    // - Required input: [`inputs.ts`, lines 26 to 29][required-input]
+                    // - Input without a type: [`inputs.ts`, lines 19 to 23][untyped-input]
+                    //
+                    // [required-input]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/inputs.ts#L26-L29
+                    // [untyped-input]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/inputs.ts#L19-L23
                     required: input.input_type.is_some()
                         && input
                             .required

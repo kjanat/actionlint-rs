@@ -1,14 +1,22 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
 use actionlint::diagnostic::Severity;
+use actionlint::{InMemoryFileSystem, InMemoryRemoteRepositoryFiles, check_paths};
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::WorkflowCall;
 use actionlint_conformance_testing::reference_conformance::{
     CaseIdentifier, ComparisonContract, InputKind, ReferenceCase, ReferenceExpectation,
     RustVerdict, observe_rust_verdict,
 };
+use actionlint_host_interfaces::{
+    GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
+    GitWorkingTreeListing,
+};
 use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentRole, ProjectBuilder, UsesCaller, UsesResolution, UsesSiteId,
 };
-use actionlint_rule_api::RuleSet;
+use actionlint_rule_api::{GithubProbeOutcome, RuleSet, RunEffectEvidence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GithubLoadVerdict {
@@ -948,4 +956,853 @@ fn the_pipeline_rejects_the_call_chains_github_did_with_every_probe_file_in_one_
         ),
         Vec::<String>::new()
     );
+}
+
+const RUN_EFFECT_PROBES_DIRECTORY: &str = "2026-12-08-run-effect-evidence";
+
+const RUN_EFFECT_PROBE_FILES_AT_THE_REPOSITORY_ROOT: [&str; 1] =
+    ["probe-docker-step-action/action.yml"];
+
+const RUN_EFFECT_PROBE_REPOSITORY: &str = "probe-repository";
+
+const RUN_EFFECT_PROBE_ACTION_MANIFEST_FINDINGS: [(&str, &[(Severity, &str)]); 4] = [
+    (
+        ".github/workflows/probe-empty-action-manifest-action/action.yml",
+        &[(Severity::Error, "syntax-check/no-yaml-document")],
+    ),
+    (
+        ".github/workflows/probe-execution-file-missing-action/action.yml",
+        &[(Severity::Error, "missing-file/execution-file-missing")],
+    ),
+    (
+        ".github/workflows/probe-invalid-container-image-action/action.yml",
+        &[(
+            Severity::Warning,
+            "syntax-check/container-image-without-docker-prefix",
+        )],
+    ),
+    (
+        "probe-docker-step-action/action.yml",
+        &[
+            (
+                Severity::Error,
+                "container-action-runner/container-action-on-runner-without-docker-daemon",
+            ),
+            (
+                Severity::Error,
+                "container-action-runner/container-action-on-runner-without-linux",
+            ),
+        ],
+    ),
+];
+
+struct GithubRunEffectProbe {
+    workflow_file: &'static str,
+    github_run_id: u64,
+    outcome: GithubProbeOutcome,
+    findings: &'static [(Severity, &'static str)],
+}
+
+const RUN_EFFECT_PROBES: [GithubRunEffectProbe; 79] = [
+    GithubRunEffectProbe {
+        workflow_file: "probe-background-inside-parallel-group.yml",
+        github_run_id: 48170481975,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Information,
+            "parallel-steps/background-inside-parallel-group",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cancel-inside-parallel-group.yml",
+        github_run_id: 48170429597,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "parallel-steps/wait-or-cancel-inside-parallel-group",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-empty-list-item.yml",
+        github_run_id: 48170481771,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-minute-out-of-range.yml",
+        github_run_id: 48170432262,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-range-starts-after-end.yml",
+        github_run_id: 48170458367,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-step-size-zero.yml",
+        github_run_id: 48170413174,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-unknown-month-name.yml",
+        github_run_id: 48170435222,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-with-four-fields.yml",
+        github_run_id: 48170461049,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-cron-with-six-fields.yml",
+        github_run_id: 48170426153,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-in-skipped-job.yml",
+        github_run_id: 48170482504,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[
+            (Severity::Warning, "if-cond/constant-condition"),
+            (
+                Severity::Error,
+                "container-action-runner/container-action-on-runner-without-linux",
+            ),
+        ],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-in-skipped-step.yml",
+        github_run_id: 48170482314,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[
+            (Severity::Warning, "if-cond/constant-condition"),
+            (
+                Severity::Error,
+                "container-action-runner/container-action-on-runner-without-linux",
+            ),
+        ],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-on-ubuntu-slim.yml",
+        github_run_id: 48170481891,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-docker-daemon",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-on-windows.yml",
+        github_run_id: 48170482662,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-with-job-continue-on-error.yml",
+        github_run_id: 48170481459,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-action-call-with-step-continue-on-error.yml",
+        github_run_id: 48170485757,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-step-on-macos.yml",
+        github_run_id: 48170481700,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-docker-step-on-windows.yml",
+        github_run_id: 48170482143,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-empty-action-manifest.yml",
+        github_run_id: 48170481751,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-execution-file-missing.yml",
+        github_run_id: 48170481885,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-at-brace-in-tag.yml",
+        github_run_id: 48170482133,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-component-ending-with-lock-in-tag.yml",
+        github_run_id: 48170482261,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-component-starting-with-dot-in-tag.yml",
+        github_run_id: 48170481814,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-consecutive-dots-in-tag.yml",
+        github_run_id: 48170482340,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-consecutive-slashes-in-path.yml",
+        github_run_id: 48170482074,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-consecutive-slashes-in-tag.yml",
+        github_run_id: 48170481549,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-control-character-in-tag.yml",
+        github_run_id: 48170482031,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-dot-segment-in-path.yml",
+        github_run_id: 48170481725,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-empty-character-class.yml",
+        github_run_id: 48170403479,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-escaped-backslash-in-tag.yml",
+        github_run_id: 48170481910,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-leading-slash-in-path.yml",
+        github_run_id: 48170481791,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-leading-slash-in-tag.yml",
+        github_run_id: 48170482410,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-leading-space-in-path.yml",
+        github_run_id: 48170482057,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-line-break.yml",
+        github_run_id: 48170481746,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-nothing-after-negation.yml",
+        github_run_id: 48170481781,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-only-plus.yml",
+        github_run_id: 48170482091,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-plus-after-wildcard.yml",
+        github_run_id: 48170415284,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-question-mark-after-wildcard.yml",
+        github_run_id: 48170463521,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-range-of-letter-and-digit.yml",
+        github_run_id: 48170471011,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-range-without-end.yml",
+        github_run_id: 48170449408,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-reversed-range.yml",
+        github_run_id: 48170473061,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-single-character-class.yml",
+        github_run_id: 48170482151,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-tilde-in-tag.yml",
+        github_run_id: 48170482039,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-trailing-dot-in-tag.yml",
+        github_run_id: 48170481815,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-trailing-slash-in-path.yml",
+        github_run_id: 48170482404,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-trailing-slash-in-tag.yml",
+        github_run_id: 48170482302,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-underscore-in-character-class.yml",
+        github_run_id: 48170417284,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-unescaped-backslash-in-tag.yml",
+        github_run_id: 48170482537,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-filter-pattern-unterminated-character-class.yml",
+        github_run_id: 48170395248,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "glob/invalid-filter-pattern")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-format-placeholder-without-closing-brace.yml",
+        github_run_id: 48170482015,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "expression-call/format-placeholder")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-input-not-declared-by-workflow.yml",
+        github_run_id: 48170482531,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "workflow-call/input-not-declared-by-workflow",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-invalid-container-image.yml",
+        github_run_id: 48170481954,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        findings: &[],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-invalid-json-argument.yml",
+        github_run_id: 48170482751,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(Severity::Error, "expression-call/invalid-json")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-job-container-on-macos.yml",
+        github_run_id: 48170481907,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-job-container-on-windows.yml",
+        github_run_id: 48170482065,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-job-with-empty-steps.yml",
+        github_run_id: 48170466501,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "empty-job/job-without-steps")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-job-without-steps-key.yml",
+        github_run_id: 48170475412,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "empty-job/job-without-steps")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-models-permission-write.yml",
+        github_run_id: 48170477815,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "permissions/invalid-permission-level")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-nested-parallel-group.yml",
+        github_run_id: 48170419720,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "parallel-steps/nested-parallel-group")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-permission-level-admin.yml",
+        github_run_id: 48170452539,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "permissions/invalid-permission-level")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-required-input-not-supplied.yml",
+        github_run_id: 48170482094,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(Severity::Error, "workflow-call/required-input-not-supplied")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-required-secret-not-supplied.yml",
+        github_run_id: 48170482082,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "workflow-call/required-secret-not-supplied",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-reusable-workflow-not-a-yaml-file.yml",
+        github_run_id: 48170455595,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "reusable-workflow-path/reusable-workflow-not-a-yaml-file",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-runner-group-with-unknown-prefix.yml",
+        github_run_id: 48170437825,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "runner-label/invalid-runner-group-name")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-runner-group-without-name.yml",
+        github_run_id: 48170439944,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "runner-label/invalid-runner-group-name")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-script-without-executable-bit.yml",
+        github_run_id: 48170482060,
+        outcome: GithubProbeOutcome::StepFailed,
+        findings: &[(
+            Severity::Error,
+            "executable-bit/script-without-executable-bit",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-secret-not-declared-by-workflow.yml",
+        github_run_id: 48170481765,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "workflow-call/secret-not-declared-by-workflow",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-service-container-on-windows.yml",
+        github_run_id: 48170482072,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        findings: &[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-step-with-run-and-uses.yml",
+        github_run_id: 48170406023,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/ambiguous-step-kind")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-step-without-run-or-uses.yml",
+        github_run_id: 48170410915,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "syntax-check/missing-one-of-keys")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unavailable-context.yml",
+        github_run_id: 48170446520,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "context-availability/unavailable-context")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unavailable-function.yml",
+        github_run_id: 48170422742,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "context-availability/unavailable-function")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-permission-scope.yml",
+        github_run_id: 48170443958,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "permissions/unknown-permission-scope")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-unknown-variable.yml",
+        github_run_id: 48170468823,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "expression-reference/unknown-variable")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wait-inside-parallel-group.yml",
+        github_run_id: 48170398020,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "parallel-steps/wait-or-cancel-inside-parallel-group",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wait-on-itself.yml",
+        github_run_id: 48170408150,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "parallel-steps/step-references-itself")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wait-on-reserved-step-id.yml",
+        github_run_id: 48170441885,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(
+            Severity::Error,
+            "parallel-steps/reference-to-reserved-step-id",
+        )],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wait-on-unknown-step.yml",
+        github_run_id: 48170400918,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        findings: &[(Severity::Error, "parallel-steps/reference-to-unknown-step")],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wrong-input-type-call-in-skipped-job.yml",
+        github_run_id: 48170481755,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[
+            (Severity::Warning, "if-cond/constant-condition"),
+            (
+                Severity::Error,
+                "workflow-call/input-value-does-not-match-input-type",
+            ),
+        ],
+    },
+    GithubRunEffectProbe {
+        workflow_file: "probe-wrong-input-type-call.yml",
+        github_run_id: 48170481886,
+        outcome: GithubProbeOutcome::RunFailedAtStartup,
+        findings: &[(
+            Severity::Error,
+            "workflow-call/input-value-does-not-match-input-type",
+        )],
+    },
+];
+
+fn probe_files_below(directory: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().into_string().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            probe_files_below(&entry.path(), &format!("{name}/"), files);
+        } else {
+            files.push((name, std::fs::read_to_string(entry.path()).unwrap()));
+        }
+    }
+}
+
+fn run_effect_probe_files_at_their_pushed_paths() -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    probe_files_below(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("probes/github")
+            .join(RUN_EFFECT_PROBES_DIRECTORY),
+        "",
+        &mut files,
+    );
+    let mut pushed: Vec<(String, String)> = files
+        .into_iter()
+        .map(|(path, text)| {
+            if RUN_EFFECT_PROBE_FILES_AT_THE_REPOSITORY_ROOT.contains(&path.as_str()) {
+                (path, text)
+            } else {
+                (format!(".github/workflows/{path}"), text)
+            }
+        })
+        .collect();
+    pushed.sort();
+    pushed
+}
+
+struct EveryFileTrackedWithoutExecutableBit {
+    paths: Vec<String>,
+}
+
+impl GitRepository for EveryFileTrackedWithoutExecutableBit {
+    fn list_files(&self, _directory: &Path) -> Result<GitWorkingTreeListing, GitError> {
+        Ok(GitWorkingTreeListing::Listed(
+            self.paths
+                .iter()
+                .map(|path| GitListedFile {
+                    path: path.clone(),
+                    recorded_mode: GitRecordedMode::Tracked(GitFileMode::RegularFile),
+                })
+                .collect(),
+        ))
+    }
+
+    fn paths_matched_by_ignore_files(
+        &self,
+        _directory: &Path,
+        _paths: &[String],
+    ) -> Result<GitIgnoreFileMatches, GitError> {
+        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    }
+}
+
+fn run_effect_findings_by_pushed_path() -> BTreeMap<String, Vec<(Severity, String)>> {
+    let files = run_effect_probe_files_at_their_pushed_paths();
+    let file_system = files
+        .iter()
+        .fold(InMemoryFileSystem::new(), |file_system, (path, text)| {
+            file_system.with_file(
+                &format!("{RUN_EFFECT_PROBE_REPOSITORY}/{path}"),
+                text.as_str(),
+            )
+        });
+    let git = EveryFileTrackedWithoutExecutableBit {
+        paths: files.into_iter().map(|(path, _)| path).collect(),
+    };
+    let checked = check_paths(
+        &file_system,
+        &git,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from(RUN_EFFECT_PROBE_REPOSITORY)],
+    )
+    .unwrap();
+    let repository = format!("{RUN_EFFECT_PROBE_REPOSITORY}/");
+    let mut findings: BTreeMap<String, Vec<(Severity, String)>> = BTreeMap::new();
+    for checked in &checked {
+        for diagnostic in &checked.analysis.diagnostics {
+            let files: BTreeSet<&str> = std::iter::once(diagnostic.origin())
+                .chain(diagnostic.reported_through().iter().copied())
+                .filter_map(|location| checked.project.source(location.source))
+                .filter_map(|source| source.name().strip_prefix(repository.as_str()))
+                .collect();
+            for file in files {
+                findings.entry(file.to_owned()).or_default().push((
+                    diagnostic.severity(),
+                    format!("{}/{}", diagnostic.rule(), diagnostic.code()),
+                ));
+            }
+        }
+    }
+    for reported in findings.values_mut() {
+        reported.sort();
+    }
+    findings
+}
+
+#[test]
+fn the_pipeline_reports_the_run_effects_github_measured_with_every_probe_file_in_one_project() {
+    let mut findings = run_effect_findings_by_pushed_path();
+    let disagreements: Vec<String> = RUN_EFFECT_PROBES
+        .iter()
+        .filter_map(|probe| {
+            let reported = findings
+                .remove(&format!(".github/workflows/{}", probe.workflow_file))
+                .unwrap_or_default();
+            let mut expected: Vec<(Severity, String)> = probe
+                .findings
+                .iter()
+                .map(|(severity, code)| (*severity, (*code).to_owned()))
+                .collect();
+            expected.sort();
+            (reported != expected).then(|| {
+                format!(
+                    "{} (GitHub run {}: {}): the pipeline reported {reported:?}",
+                    probe.workflow_file,
+                    probe.github_run_id,
+                    probe.outcome.description()
+                )
+            })
+        })
+        .collect();
+    assert_eq!(disagreements, Vec::<String>::new());
+    let action_manifest_findings: BTreeMap<String, Vec<(Severity, String)>> =
+        RUN_EFFECT_PROBE_ACTION_MANIFEST_FINDINGS
+            .iter()
+            .map(|(path, reported)| {
+                (
+                    (*path).to_owned(),
+                    reported
+                        .iter()
+                        .map(|(severity, code)| (*severity, (*code).to_owned()))
+                        .collect(),
+                )
+            })
+            .collect();
+    assert_eq!(findings, action_manifest_findings);
+}
+
+#[test]
+fn every_run_effect_probe_workflow_names_its_github_run() {
+    let unrecorded: Vec<String> = run_effect_probe_files_at_their_pushed_paths()
+        .into_iter()
+        .filter(|(_, text)| text.contains("branches: ['probe/**']"))
+        .filter_map(|(path, _)| {
+            let file = path.strip_prefix(".github/workflows/")?.to_owned();
+            (!RUN_EFFECT_PROBES
+                .iter()
+                .any(|probe| probe.workflow_file == file))
+            .then_some(file)
+        })
+        .collect();
+    assert_eq!(unrecorded, Vec::<String>::new());
+}
+
+#[test]
+fn every_builtin_measurement_of_a_run_effect_probe_matches_its_recorded_run() {
+    let rules = actionlint::builtin_rule_set().unwrap();
+    let mismatches: Vec<String> = rules
+        .declarations()
+        .iter()
+        .flat_map(|declaration| declaration.codes().iter())
+        .filter_map(|declared| match declared.effect_on_github_run.evidence() {
+            Some(RunEffectEvidence::MeasuredOnGithub { measurements }) => Some(measurements),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|measurement| {
+            let file = measurement
+                .workflow_file
+                .strip_prefix(".github/workflows/")?;
+            let probe = RUN_EFFECT_PROBES
+                .iter()
+                .find(|probe| probe.github_run_id == measurement.run)?;
+            (probe.workflow_file != file || probe.outcome != measurement.outcome).then(|| {
+                format!(
+                    "{}: the evidence says {} of {file}, the probe row says {} of {}",
+                    measurement.run_link(),
+                    measurement.outcome.description(),
+                    probe.outcome.description(),
+                    probe.workflow_file
+                )
+            })
+        })
+        .collect();
+    assert_eq!(mismatches, Vec::<String>::new());
 }

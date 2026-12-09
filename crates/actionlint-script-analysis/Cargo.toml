@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint-script-analysis"
-version.workspace    = true
-edition.workspace    = true
-description          = "Script diagnostics and script facts traits with the compiled-in providers"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-script-analysis"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Script diagnostics and script facts traits with the compiled-in providers"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 2
@@ -15,7 +15,10 @@ default    = ["shellcheck"]
 shellcheck = ["dep:rshellcheck-core"]
 
 [dependencies]
-actionlint-expression-semantics.workspace        = true
-actionlint-expression-syntax.workspace           = true
-actionlint-github-runner-compatibility.workspace = true
-rshellcheck-core                                 = { workspace = true, optional = true }
+actionlint-expression-semantics        = { workspace = true }
+actionlint-expression-syntax           = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+rshellcheck-core                       = { workspace = true, optional = true }
+
+[dev-dependencies]
+indoc = { workspace = true }

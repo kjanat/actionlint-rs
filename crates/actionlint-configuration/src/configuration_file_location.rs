@@ -48,7 +48,11 @@ impl fmt::Display for ConfigurationFormat {
 
 pub const CONFIGURATION_DIRECTORY: &str = ".github";
 
-// The candidate order follows the configuration file discovery in upstream/actionlint docs/config.md:22.
+/// The candidate order follows the configuration file discovery of the Go implementation.
+///
+/// - [`config.md`, lines 22 to 24][candidate-order]
+///
+/// [candidate-order]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L22-L24
 pub const CONFIGURATION_FILE_CANDIDATES: [(&str, ConfigurationFormat); 5] = [
     (".github/actionlint.yaml", ConfigurationFormat::Yaml),
     (".github/actionlint.yml", ConfigurationFormat::Yaml),

@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -42,7 +43,8 @@ fn text(bytes: &[u8]) -> &str {
 }
 
 fn scratch_directory(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let directory =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
     match fs::remove_dir_all(&directory) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
         _ => {}
@@ -80,7 +82,8 @@ struct ConfiguredRepositoryCopy {
 
 impl ConfiguredRepositoryCopy {
     fn new(name: &str) -> Self {
-        let parent = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let parent =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         match fs::remove_dir_all(&parent) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
             _ => {}
@@ -159,7 +162,13 @@ fn no_config_and_config_flags_choose_the_configuration_file() {
     let configuration = scratch.join("strict.yaml");
     fs::write(
         &configuration,
-        "lint:\n  rules:\n    preset: none\n    security:\n      vendor-lock-in: warn\n",
+        indoc! {r#"
+            lint:
+              rules:
+                preset: none
+                security:
+                  vendor-lock-in: warn
+        "#},
     )
     .unwrap();
     let output = offline_check_in(
@@ -305,16 +314,17 @@ fn the_json_flag_selects_the_json_report_and_conflicts_with_output_flags() {
     assert_eq!(output.status.code(), Some(2));
 }
 
-const FIXED_WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo \"::set-output name=a::b\"
-      - uses: actions/checkout@v4
-      - run: echo ${{ startsWith('refs/tags/', github.ref) }}
-";
+const FIXED_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo "::set-output name=a::b"
+          - uses: actions/checkout@v4
+          - run: echo ${{ startsWith('refs/tags/', github.ref) }}
+"#};
 
 #[test]
 fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
@@ -353,7 +363,10 @@ fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
     let output = invoke_in(&scratch, &arguments);
     assert_eq!(fs::read_to_string(&workflow).unwrap(), FIXED_WORKFLOW);
     assert!(
-        text(&output.stderr).starts_with("Fixed .github/workflows/ci.yml\nSkipped 1 fix:\n"),
+        text(&output.stderr).starts_with(indoc! {r#"
+            Fixed .github/workflows/ci.yml
+            Skipped 1 fix:
+        "#}),
         "{}",
         text(&output.stderr)
     );
@@ -386,16 +399,17 @@ fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
     fs::remove_dir_all(scratch).unwrap();
 }
 
-const SUPPRESSED_UNKNOWN_INPUT_OF_AN_UNCACHED_ACTION: &str = "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: # actionlint:ignore shell-name
-          fetch-depht: 1 # actionlint:ignore unknown-input
-";
+const SUPPRESSED_UNKNOWN_INPUT_OF_AN_UNCACHED_ACTION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+            with: # actionlint:ignore shell-name
+              fetch-depht: 1 # actionlint:ignore unknown-input
+"#};
 
 #[test]
 fn fix_offline_keeps_a_suppression_whose_rule_lacked_the_contract_of_an_uncached_action() {
@@ -417,25 +431,29 @@ fn fix_offline_keeps_a_suppression_whose_rule_lacked_the_contract_of_an_uncached
     );
     assert_eq!(
         text(&output.stderr),
-        "Fixed .github/workflows/ci.yml\nChecked 1 file: 0 errors, 0 warnings, 0 information\n"
+        indoc! {r#"
+            Fixed .github/workflows/ci.yml
+            Checked 1 file: 0 errors, 0 warnings, 0 information
+        "#}
     );
     assert_eq!(output.status.code(), Some(0));
     fs::remove_dir_all(scratch).unwrap();
 }
 
-const SUPPRESSED_OUTPUT_OF_AN_UNCACHED_ACTION: &str = "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - id: checkout
-        uses: actions/checkout@v4
-      - name: ${{ steps.checkout.outputs.missing }} # actionlint:ignore expression-reference
-        run: echo
-      - name: ${{ github.sha }} # actionlint:ignore expression-reference
-        run: echo
-";
+const SUPPRESSED_OUTPUT_OF_AN_UNCACHED_ACTION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - id: checkout
+            uses: actions/checkout@v4
+          - name: ${{ steps.checkout.outputs.missing }} # actionlint:ignore expression-reference
+            run: echo
+          - name: ${{ github.sha }} # actionlint:ignore expression-reference
+            run: echo
+"#};
 
 #[test]
 fn fix_offline_keeps_a_suppression_whose_expression_reads_outputs_of_an_uncached_action() {
@@ -455,7 +473,10 @@ fn fix_offline_keeps_a_suppression_whose_expression_reads_outputs_of_an_uncached
     );
     assert_eq!(
         text(&output.stderr),
-        "Fixed .github/workflows/ci.yml\nChecked 1 file: 0 errors, 0 warnings, 0 information\n"
+        indoc! {r#"
+            Fixed .github/workflows/ci.yml
+            Checked 1 file: 0 errors, 0 warnings, 0 information
+        "#}
     );
     assert_eq!(output.status.code(), Some(0));
     fs::remove_dir_all(scratch).unwrap();
@@ -468,7 +489,15 @@ fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
     let workflows = scratch.join(".github/workflows");
     fs::create_dir_all(&workflows).unwrap();
     let workflow = workflows.join("ci.yml");
-    let original = "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/actions/checkout@v4\n";
+    let original = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: https://github.com/actions/checkout@v4
+    "#};
     fs::write(&workflow, original).unwrap();
     std::os::unix::fs::symlink("ci.yml", workflows.join("alias.yml")).unwrap();
     let mut arguments = vec!["fix"];
@@ -509,7 +538,16 @@ fn config_init_writes_a_starter_file_once() {
     assert_eq!(text(&output.stdout), "wrote .github/actionlint.toml\n");
     assert_eq!(
         fs::read_to_string(scratch.join(".github/actionlint.toml")).unwrap(),
-        "plugins = []\n\n[lint.rules]\npreset  = \"recommended\"\ndisable = []\n\n[files]\nexcludes = []\n"
+        indoc! {r#"
+            plugins = []
+
+            [lint.rules]
+            preset  = "recommended"
+            disable = []
+
+            [files]
+            excludes = []
+        "#}
     );
     let output = invoke_in(&scratch, &["config", "init", "--format", "yaml"]);
     assert_eq!(output.status.code(), Some(2));
@@ -536,9 +574,10 @@ fn config_show_names_the_origin_of_each_value() {
     let directory = configured.repository();
     let output = invoke_in(&directory, &["config", "show", "--offline"]);
     let shown = text(&output.stdout);
-    assert!(shown.starts_with(
-        "configuration file: .github/actionlint.toml\nnetwork.offline = true (command line)\n"
-    ));
+    assert!(shown.starts_with(indoc! {r#"
+            configuration file: .github/actionlint.toml
+            network.offline = true (command line)
+        "#}));
     for line in [
         "network.refetch-named-references-after = 1d (default)\n",
         "lint.rules.deprecated-commands = warn (.github/actionlint.toml:4:23)\n",
@@ -572,7 +611,14 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
     fs::create_dir_all(scratch.join(".github")).unwrap();
     fs::write(
         scratch.join(".github/actionlint.yaml"),
-        "lint:\n  rules:\n    preset: most\nrepository:\n  runners: [x]\n  secrets: [TOKEN]\n",
+        indoc! {r#"
+            lint:
+              rules:
+                preset: most
+            repository:
+              runners: [x]
+              secrets: [TOKEN]
+        "#},
     )
     .unwrap();
     let output = invoke_in(&scratch, &["config", "validate"]);
@@ -596,12 +642,72 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
     let output = invoke_in(&fixtures(), &["rules", "explain", "vendor-lock-in"]);
     assert_eq!(
         text(&output.stdout),
-        concat!(
-            "vendor-lock-in (enabled by default)\n",
-            "  Report uses references that name a repository by URL\n",
-            "  subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow\n",
-            "  code: repository-url-in-uses (error)\n",
-        )
+        indoc! {r#"
+            vendor-lock-in (enabled by default)
+              Report uses references that name a repository by URL
+              subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
+              code: repository-url-in-uses (error); the step or job fails when reached
+                evidence, the runner source:
+                  https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1698
+        "#}
+    );
+    let output = invoke_in(&fixtures(), &["rules", "explain", "cron-schedule"]);
+    assert_eq!(
+        text(&output.stdout),
+        indoc! {r#"
+            cron-schedule (enabled by default)
+              Validate the cron expression and the time zone of each schedule trigger
+              subject: ScheduleTrigger, which occurs in each cron entry under on.schedule
+              code: invalid-cron-expression (error); the run fails at load or startup
+                evidence, measured on GitHub:
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-with-four-fields.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170461049
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-with-six-fields.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170426153
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-minute-out-of-range.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170432262
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-step-size-zero.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170413174
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-range-starts-after-end.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170458367
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-unknown-month-name.yml
+                    run: https://github.com/kjanat/action-ref-lab/actions/runs/48170435222
+              code: schedule-more-frequent-than-five-minutes (warning); the run is unaffected
+              code: unknown-time-zone (error); the run fails at load or startup
+                evidence, measured on GitHub:
+                  - GitHub rejected the workflow file at load
+                    probe file: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-schedule-with-unknown-timezone.yml
+                    run: https://github.com/kjanat/actionlint-rs/actions/runs/48074538802
+              a suppression or ignore that names the Go rule id "events" also selects this rule
+        "#}
+    );
+    let code_lines = |rule: &str| -> Vec<String> {
+        text(&invoke_in(&fixtures(), &["rules", "explain", rule]).stdout)
+            .lines()
+            .filter(|line| line.starts_with("  code: "))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        code_lines("glob"),
+        [
+            "  code: invalid-filter-pattern (error); the run fails at load or startup",
+            "  code: filter-pattern-that-matches-nothing (warning); the run is unaffected",
+            "  code: no-including-filter-pattern (error); the run is unaffected",
+        ]
+    );
+    assert_eq!(
+        code_lines("reusable-workflow-path"),
+        [
+            "  code: reusable-workflow-not-a-yaml-file (error); the run fails at load or startup",
+            "  code: reusable-workflow-outside-workflows-directory (error); the run fails at load or startup",
+        ]
     );
     let output = invoke_in(&fixtures(), &["rules", "explain", "step-id"]);
     assert!(
@@ -656,10 +762,33 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
     assert_eq!(join["enabled_by_default"], false);
     assert_eq!(join["subject"], "Expression");
     assert_eq!(join["codes"][0]["default_severity"], "information");
+    assert_eq!(
+        join["codes"][0]["effect_on_github_run"],
+        "the run is unaffected"
+    );
+    assert_eq!(join["codes"][0]["evidence"], serde_json::json!([]));
+    let job_id = rules.iter().find(|rule| rule["rule"] == "job-id").unwrap();
+    assert_eq!(
+        job_id["codes"][0]["evidence"],
+        serde_json::json!([{
+            "measured_on_github": {
+                "file": "https://github.com/kjanat/actionlint-rs/blob/6ad04fd3029d3a201316d75bcc1b29c97090be86/.github/workflows/probe-job-id-of-100-characters.yml",
+                "run": "https://github.com/kjanat/actionlint-rs/actions/runs/48044193334",
+                "outcome": "GitHub rejected the workflow file at load",
+                "github_message": null
+            }
+        }])
+    );
     let output = invoke_in(&fixtures(), &["rules", "list"]);
     let listed = text(&output.stdout);
     assert!(listed.starts_with("action-branding (enabled by default)\n"));
-    assert!(listed.contains("\n\njoin-literal (disabled by default)\n  Report join() calls whose first argument is a string literal\n"));
+    assert!(listed.contains(concat!("\n", "  code: invalid-job-id (error)\n",)));
+    assert!(listed.contains(indoc! {r#"
+
+
+            join-literal (disabled by default)
+              Report join() calls whose first argument is a string literal
+        "#}));
     let output = invoke_in(&fixtures(), &["rules", "explain", "--json", "join-literal"]);
     let explained: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(explained["rule"], "join-literal");
@@ -681,7 +810,11 @@ fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
     let scratch = scratch_directory("cli-plugin-edits");
     fs::create_dir_all(scratch.join(".github")).unwrap();
     let configuration = scratch.join(".github/actionlint.toml");
-    let original = "# shared settings\n[files]\nexcludes = [\"generated/**\"] # build output\n";
+    let original = indoc! {r#"
+        # shared settings
+        [files]
+        excludes = ["generated/**"] # build output
+    "#};
     fs::write(&configuration, original).unwrap();
     fs::copy(example_plugin_component(), scratch.join("example.wasm")).unwrap();
     let output = invoke_in(&scratch, &["plugin", "install", "example.wasm"]);
@@ -691,7 +824,14 @@ fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
     );
     assert_eq!(
         fs::read_to_string(&configuration).unwrap(),
-        format!("{original}\n[[plugins]]\nname      = \"example\"\ncomponent = \"example.wasm\"\n")
+        formatdoc!(
+            r#"
+            {original}
+            [[plugins]]
+            name      = "example"
+            component = "example.wasm"
+        "#
+        )
     );
     let output = invoke_in(&scratch, &["plugin", "list"]);
     assert_eq!(text(&output.stdout), "example example.wasm\n");
@@ -704,7 +844,15 @@ fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
     fs::create_dir_all(scratch.join(".github/workflows")).unwrap();
     fs::write(
         scratch.join(".github/workflows/ci.yml"),
-        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unnamed\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo unnamed
+        "#},
     )
     .unwrap();
     let mut arguments = vec!["check", "-o", "oneline"];
@@ -738,7 +886,11 @@ fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
     );
     assert_eq!(
         fs::read_to_string(&configuration).unwrap(),
-        "[[plugins]]\nname      = \"example\"\ncomponent = \"example.wasm\"\n"
+        indoc! {r#"
+            [[plugins]]
+            name      = "example"
+            component = "example.wasm"
+        "#}
     );
     let output = invoke_in(&scratch, &["plugin", "list"]);
     assert_eq!(text(&output.stdout), "example example.wasm\n");
@@ -820,6 +972,12 @@ fn the_default_check_command_and_fix_print_their_help() {
             "                                          to run in addition to the configured\n",
             "                                          plugins; repeat the flag for each\n",
             "                                          plugin [default: []]\n",
+            "  --remote-findings <value>               Report findings in remote actions and\n",
+            "                                          reusable workflows: failing reports\n",
+            "                                          only the codes that fail the GitHub\n",
+            "                                          run, all reports every finding;\n",
+            "                                          overrides lint.remote-findings\n",
+            "                                          [choices: failing, all]\n",
             "\n",
             "Global options:\n",
             "  -h, --help     Show help\n",
@@ -842,26 +1000,31 @@ fn the_default_check_command_and_fix_print_their_help() {
             "         lint; the current directory by default\n",
             "\n",
             "Options:\n",
-            "  --cache-directory <path>  Directory for cached remote action manifests and\n",
-            "                            reusable workflows; overrides\n",
-            "                            network.cache-directory\n",
-            "  --config <path>           Configuration file to apply to every input instead\n",
-            "                            of .github/actionlint.{yaml,yml,json,jsonc,toml} in\n",
-            "                            each project root\n",
-            "  --diff                    Print the edits as a unified diff and write no files\n",
-            "                            [default: false]\n",
-            "  --include-suggested       Also apply fixes that need review [default: false]\n",
-            "  --no-config               Apply no configuration file [conflicts with:\n",
-            "                            --config; default: false]\n",
-            "  --offline                 Resolve remote actions and reusable workflows only\n",
-            "                            from the cache, without network access; overrides\n",
-            "                            network.offline [default: false]\n",
-            "  --online                  Allow network access for remote actions and reusable\n",
-            "                            workflows; overrides network.offline [conflicts\n",
-            "                            with: --offline; default: false]\n",
-            "  --plugin <path>           WebAssembly component file of a plugin to run in\n",
-            "                            addition to the configured plugins; repeat the flag\n",
-            "                            for each plugin [default: []]\n",
+            "  --cache-directory <path>   Directory for cached remote action manifests and\n",
+            "                             reusable workflows; overrides\n",
+            "                             network.cache-directory\n",
+            "  --config <path>            Configuration file to apply to every input instead\n",
+            "                             of .github/actionlint.{yaml,yml,json,jsonc,toml} in\n",
+            "                             each project root\n",
+            "  --diff                     Print the edits as a unified diff and write no\n",
+            "                             files [default: false]\n",
+            "  --include-suggested        Also apply fixes that need review [default: false]\n",
+            "  --no-config                Apply no configuration file [conflicts with:\n",
+            "                             --config; default: false]\n",
+            "  --offline                  Resolve remote actions and reusable workflows only\n",
+            "                             from the cache, without network access; overrides\n",
+            "                             network.offline [default: false]\n",
+            "  --online                   Allow network access for remote actions and\n",
+            "                             reusable workflows; overrides network.offline\n",
+            "                             [conflicts with: --offline; default: false]\n",
+            "  --plugin <path>            WebAssembly component file of a plugin to run in\n",
+            "                             addition to the configured plugins; repeat the flag\n",
+            "                             for each plugin [default: []]\n",
+            "  --remote-findings <value>  Report findings in remote actions and reusable\n",
+            "                             workflows: failing reports only the codes that fail\n",
+            "                             the GitHub run, all reports every finding;\n",
+            "                             overrides lint.remote-findings [choices: failing,\n",
+            "                             all]\n",
             "\n",
             "Global options:\n",
             "  -h, --help     Show help\n",

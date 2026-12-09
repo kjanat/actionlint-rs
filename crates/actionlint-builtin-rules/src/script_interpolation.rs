@@ -184,7 +184,12 @@ impl Rule for ScriptInterpolation {
     }
 }
 
-// Go checks interpolation only for an expression without validation errors at upstream/actionlint internal/checking/expressions/semantics.go:212, and an unreferenced format argument is a separate lint there.
+/// Go checks interpolation only for an expression without validation errors, and an unreferenced
+/// format argument is a separate lint there.
+///
+/// - [`semantics.go`, line 212][can-check-interpolation]
+///
+/// [can-check-interpolation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/semantics.go#L212
 fn invalidates_expression(analysis: &ExpressionAnalysis) -> bool {
     analysis.problems.iter().any(|problem| {
         !matches!(
@@ -274,7 +279,11 @@ struct StepEnvironment<'project> {
 }
 
 impl<'project> StepEnvironment<'project> {
-    // Go reads only the step's own env: block at upstream/actionlint internal/checking/expressions/workflow.go:232.
+    /// Go reads only the step's own `env:` block.
+    ///
+    /// - [`workflow.go`, line 232][step-env]
+    ///
+    /// [step-env]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/workflow.go#L232
     fn of(subject: &ExpressionOccurrence<'project>, settings: &ExpressionSettings<'_>) -> Self {
         let block = match subject.owner {
             ExpressionOwner::Step(site) => match &site.step.execution {
@@ -332,7 +341,11 @@ impl<'project> StepEnvironment<'project> {
 
 type MatrixProofs = Option<BTreeMap<String, ValueProof>>;
 
-// The proofs follow safeMatrixScriptReferences in upstream/actionlint internal/checking/expressions/script_values.go:103.
+/// The proofs follow `safeMatrixScriptReferences`.
+///
+/// - [`script_values.go`, line 103][safe-matrix-script-references]
+///
+/// [safe-matrix-script-references]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/script_values.go#L103
 fn matrix_proofs(subject: &ExpressionOccurrence<'_>) -> MatrixProofs {
     let ExpressionOwner::Step(site) = subject.owner else {
         return None;
@@ -407,7 +420,11 @@ impl KnownValue {
                 .map(Self::of_raw)
                 .collect::<Option<_>>()
                 .map(Self::Array),
-            // Go evaluates a matrix value written as a constant expression at upstream/actionlint internal/model/workflows/matrix/resolution.go:248.
+            // Go evaluates a matrix value written as a constant expression.
+            //
+            // - [`resolution.go`, line 248][matrix-expression]
+            //
+            // [matrix-expression]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/matrix/resolution.go#L248
             RawValueKind::SingleExpression(expression) => {
                 match evaluate_constant(&expression.expression) {
                     ConstantValue::Known(value) => Some(Self::of_json(&value)),
@@ -620,7 +637,13 @@ impl<'expression> Operand<'expression> {
         Some((operator, left, last))
     }
 
-    // And and Or return the deciding operand at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/And.cs:41.
+    /// `And` and `Or` return the deciding operand.
+    ///
+    /// - `&&`: [`And.cs`, line 41][and]
+    /// - `||`: [`Or.cs`, line 41][or]
+    ///
+    /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
+    /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
     fn constant(self) -> Option<LooseJsonValue> {
         match self {
             Self::Whole(expression) => match evaluate_constant(expression) {
@@ -664,7 +687,11 @@ impl Judge<'_> {
         self.analysis.type_of_subexpression(expression)
     }
 
-    // IsScalarInterpolation at upstream/actionlint internal/checking/rules/correctness/script-interpolation.go:35.
+    /// This follows `IsScalarInterpolation`.
+    ///
+    /// - [`script-interpolation.go`, line 35][is-scalar-interpolation]
+    ///
+    /// [is-scalar-interpolation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation.go#L35
     fn is_scalar_interpolation(&self, expression: &Expression) -> bool {
         let rendered = match function_name(expression) {
             Some((name, [argument])) if name == "tojson" => argument,
@@ -771,7 +798,11 @@ impl Judge<'_> {
             .is_some_and(|proof| proof.holds(Insertion::ShellDataArgument))
     }
 
-    // safeScriptExpression at upstream/actionlint internal/checking/rules/correctness/script-interpolation.go:148.
+    /// This follows `safeScriptExpression`.
+    ///
+    /// - [`script-interpolation.go`, line 148][safe-script-expression]
+    ///
+    /// [safe-script-expression]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation.go#L148
     fn is_safe(&self, operand: Operand<'_>) -> bool {
         let data_argument = self.data_argument();
         if let Some(value) = operand.constant() {
@@ -899,7 +930,11 @@ impl Judge<'_> {
         }
     }
 
-    // safeScriptStatusReference at upstream/actionlint internal/checking/rules/correctness/script-interpolation.go:271.
+    /// This follows `safeScriptStatusReference`.
+    ///
+    /// - [`script-interpolation.go`, line 271][safe-script-status-reference]
+    ///
+    /// [safe-script-status-reference]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation.go#L271
     fn is_safe_status_reference(&self, expression: &Expression) -> bool {
         let (receiver, property) = match &ungrouped(expression).kind {
             ExpressionKind::PropertyDereference { receiver, property } => {
@@ -960,6 +995,7 @@ fn is_safe_script_word(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     #[test]
     fn literal_words_exclude_keywords_io_numbers_and_shell_syntax() {
@@ -999,8 +1035,23 @@ mod tests {
             assert!(is_safe_argument_list(text), "{text}");
         }
         for text in [
-            "a; id", "$(id)", "`id`", "x\ny", "x\ry", "x\u{a0}y", "x|y", "x>y", "x<y", "x#y",
-            "x'y", "x\"y", "x\\y", "x!y", "{a,b}",
+            "a; id",
+            "$(id)",
+            "`id`",
+            indoc! {r#"
+                x
+                y"#},
+            "x\ry",
+            "x\u{a0}y",
+            "x|y",
+            "x>y",
+            "x<y",
+            "x#y",
+            "x'y",
+            "x\"y",
+            "x\\y",
+            "x!y",
+            "{a,b}",
         ] {
             assert!(!is_safe_argument_list(text), "{text:?}");
         }

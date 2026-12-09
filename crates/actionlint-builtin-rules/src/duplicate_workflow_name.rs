@@ -22,7 +22,8 @@ impl Rule for DuplicateWorkflowName {
         codes: &[&WORKFLOW_NAME_USED_TWICE],
     };
 
-    // A workflow_run filter names workflows by name: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+    /// A workflow_run filter names workflows by name:
+    /// <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run>
     fn check<'project>(
         &self,
         subject: &&'project Workflow,

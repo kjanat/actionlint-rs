@@ -1,0 +1,11 @@
+name: probe job container on ubuntu-slim
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    container: alpine:3
+    steps:
+      - run: echo inside-job-container

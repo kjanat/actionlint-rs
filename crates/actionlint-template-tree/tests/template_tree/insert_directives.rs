@@ -1,12 +1,16 @@
 use actionlint_template_tree::{MappingKey, TemplateNodeKind, TemplateProblemKind, TemplateScalar};
+use indoc::indoc;
 
 use crate::common::{Fixture, value};
 
 #[test]
 fn env_mapping_keeps_two_insert_directives_in_source_order() {
-    let fixture = Fixture::new(
-        "env:\n  A: x\n  ${{ insert }}: ${{ fromJSON(vars.ONE) }}\n  ${{insert}}: {B: y}\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            env:
+              A: x
+              ${{ insert }}: ${{ fromJSON(vars.ONE) }}
+              ${{insert}}: {B: y}
+        "#});
     let tree = fixture.tree();
     assert!(tree.problems.is_empty(), "{:?}", tree.problems);
     let env = value(&tree.root, "env").as_mapping().unwrap();
@@ -114,7 +118,11 @@ fn insert_with_surrounding_text_is_a_problem_and_the_key_stays_literal() {
 
 #[test]
 fn insert_outside_a_mapping_key_is_a_problem() {
-    let fixture = Fixture::new("value: ${{ insert }}\nlist:\n  - ${{ insert }}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        value: ${{ insert }}
+        list:
+          - ${{ insert }}
+    "#});
     let tree = fixture.tree();
     let kinds: Vec<_> = tree
         .problems

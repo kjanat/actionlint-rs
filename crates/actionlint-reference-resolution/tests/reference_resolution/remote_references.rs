@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::path::Path;
 
 use actionlint_host_interfaces::{
@@ -29,8 +30,13 @@ pub fn location(owner: &str, repository: &str, git_ref: &str, path: &str) -> Rem
 }
 
 fn workflow_with_steps(steps: &[&str]) -> String {
-    let mut text =
-        String::from("on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n");
+    let mut text = String::from(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+        "#});
     for uses in steps {
         text.push_str(&format!("      - uses: {uses}\n"));
     }
@@ -149,7 +155,16 @@ fn reference(
     }
 }
 
-const MANIFEST: &str = "name: n\ndescription: d\ninputs:\n  token:\n    required: true\nruns:\n  using: node24\n  main: index.js\n";
+const MANIFEST: &str = indoc! {r#"
+    name: n
+    description: d
+    inputs:
+      token:
+        required: true
+    runs:
+      using: node24
+      main: index.js
+"#};
 
 #[test]
 fn a_step_resolves_an_action_manifest_from_the_remote_repository() {
@@ -274,10 +289,26 @@ fn a_job_resolves_a_reusable_workflow_from_the_remote_repository() {
     let workflow_file = location("octo", "flows", "v1", ".github/workflows/build.yml");
     let remote = InMemoryRemoteRepositoryFiles::new().with_file(
         &workflow_file,
-        "on:\n  workflow_call:\n    inputs:\n      name:\n        type: string\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  name:
+                    type: string
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     );
     let project = resolved(
-        "on: push\njobs:\n  call:\n    uses: octo/flows/.github/workflows/build.yml@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: octo/flows/.github/workflows/build.yml@v1
+        "#},
         &remote,
     );
     assert_eq!(
@@ -302,7 +333,17 @@ fn a_missing_repository_or_ref_is_a_typed_unavailable_reference() {
     let remote = InMemoryRemoteRepositoryFiles::new()
         .with_file(&location("octo", "act", "v1", "action.yml"), MANIFEST);
     let project = resolved(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/missing@v1\n      - uses: octo/act@v9\n  call:\n    uses: octo/act/.github/workflows/missing.yml@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/missing@v1
+                  - uses: octo/act@v9
+              call:
+                uses: octo/act/.github/workflows/missing.yml@v1
+        "#},
         &remote,
     );
     let nothing_found = Outcome::Unavailable(ReferenceUnavailability::NothingFoundAtReference);
@@ -354,7 +395,17 @@ fn retrieval_failures_are_typed_unavailable_references() {
             },
         );
     let project = resolved(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/act@v1\n      - uses: octo/docker@v1\n  call:\n    uses: octo/flows/w.yml@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act@v1
+                  - uses: octo/docker@v1
+              call:
+                uses: octo/flows/w.yml@v1
+        "#},
         &remote,
     );
     assert_eq!(
@@ -421,20 +472,57 @@ fn references_inside_remote_documents_resolve_against_their_declaring_revision()
     let remote = InMemoryRemoteRepositoryFiles::new()
         .with_file(
             &location("octo", "suite", "v3", "action.yml"),
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./from-caller\n    - uses: $/inner\n    - uses: $/../outside\n    - uses: octo/act@v1\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./from-caller
+                    - uses: $/inner
+                    - uses: $/../outside
+                    - uses: octo/act@v1
+            "#},
         )
-        .with_file(&location("octo", "suite", "v3", "inner/action.yml"), MANIFEST)
+        .with_file(
+            &location("octo", "suite", "v3", "inner/action.yml"),
+            MANIFEST,
+        )
         .with_file(&location("octo", "act", "v1", "action.yml"), MANIFEST)
         .with_file(
             &location("octo", "flows", "v1", ".github/workflows/outer.yml"),
-            "on: workflow_call\njobs:\n  nested:\n    uses: ./.github/workflows/inner.yml\n  outside:\n    uses: ./../outside.yml\n  steps:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
+            indoc! {r#"
+                on: workflow_call
+                jobs:
+                  nested:
+                    uses: ./.github/workflows/inner.yml
+                  outside:
+                    uses: ./../outside.yml
+                  steps:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+            "#},
         )
         .with_file(
             &location("octo", "flows", "v1", ".github/workflows/inner.yml"),
-            "on: workflow_call\njobs: {}\n",
+            indoc! {r#"
+                on: workflow_call
+                jobs: {}
+            "#},
         );
     let project = resolved(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo/suite@v3\n      - uses: octo/suite@v3\n  call:\n    uses: octo/flows/.github/workflows/outer.yml@v1\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/suite@v3
+                  - uses: octo/suite@v3
+              call:
+                uses: octo/flows/.github/workflows/outer.yml@v1
+        "#},
         &remote,
     );
     assert_eq!(

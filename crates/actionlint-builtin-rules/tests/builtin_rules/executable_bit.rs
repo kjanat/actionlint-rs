@@ -1,10 +1,19 @@
 use actionlint_project_model::RepositoryFileMode;
+use indoc::{formatdoc, indoc};
 
 use crate::common::{Finding, ProjectFixture, findings, texts};
 
 const RULE: &str = "executable-bit";
 
-const COMPOSITE_RUNS_BAD_SCRIPT: &str = "name: local\ndescription: test\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: ./bad.sh\n";
+const COMPOSITE_RUNS_BAD_SCRIPT: &str = indoc! {r#"
+    name: local
+    description: test
+    runs:
+      using: composite
+      steps:
+        - shell: bash
+          run: ./bad.sh
+"#};
 
 fn add_executable_fixture_files(fixture: &mut ProjectFixture) {
     for (path, mode) in [
@@ -26,8 +35,19 @@ fn indented_steps(steps: &str) -> String {
 }
 
 fn composite_fixture_workflow(steps: &str) -> String {
-    format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        shell: python\n        working-directory: scripts\n    steps:\n{}permissions: {{}}\n",
+    formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: python
+                    working-directory: scripts
+                steps:
+            {}permissions: {{}}
+        "#,
         indented_steps(steps)
     )
 }
@@ -51,8 +71,14 @@ fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n{}",
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: {runs_on}
+                    steps:
+                {}"#,
             indented_steps(steps)
         ),
     );
@@ -63,9 +89,14 @@ fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
 fn one_rule_reports_job_steps_and_composite_action_steps() {
     let job = job_findings(
         "ubuntu-latest",
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash",
+        indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash"#},
     );
-    let composite = composite_call_findings("- uses: actions/checkout@v6\n- uses: ./local");
+    let composite = composite_call_findings(indoc! {r#"
+        - uses: actions/checkout@v6
+        - uses: ./local"#});
     assert_eq!(
         texts(&job),
         [("workflow.yml", "script-without-executable-bit", "./bad.sh")]
@@ -88,58 +119,94 @@ fn composite_call_cases_from_the_go_implementation() {
     let cases: &[(&str, &str, bool)] = &[
         (
             "true expression call",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  if: ${{ true }}",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  if: ${{ true }}"#},
             true,
         ),
         (
             "skipped call",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  if: false",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  if: false"#},
             false,
         ),
         (
             "skipped expression call",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  if: ${{ false }}",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  if: ${{ false }}"#},
             false,
         ),
         (
             "conditional call",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  if: github.event_name == 'push'",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  if: github.event_name == 'push'"#},
             true,
         ),
         (
             "conditional repository call",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  if: github.event.repository.name",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  if: github.event.repository.name"#},
             true,
         ),
         ("no checkout", "- uses: ./local", false),
         (
             "earlier chmod",
-            "- uses: actions/checkout@v6\n- run: chmod +x bad.sh\n  shell: bash\n  working-directory: .\n- uses: ./local",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - run: chmod +x bad.sh
+                  shell: bash
+                  working-directory: .
+                - uses: ./local"#},
             false,
         ),
         (
             "startup env",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  env:\n    BASH_ENV: setup.sh",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  env:
+                    BASH_ENV: setup.sh"#},
             false,
         ),
         (
             "caller PATH",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  env: {PATH: /usr/bin}",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  env: {PATH: /usr/bin}"#},
             true,
         ),
         (
             "caller PATH and startup script",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  env: {PATH: /usr/bin, BASH_ENV: setup.sh}",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  env: {PATH: /usr/bin, BASH_ENV: setup.sh}"#},
             false,
         ),
         (
             "background",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  background: true",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  background: true"#},
             false,
         ),
         (
             "background false",
-            "- uses: actions/checkout@v6\n- uses: ./local\n  background: false",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./local
+                  background: false"#},
             true,
         ),
     ];
@@ -155,9 +222,11 @@ fn workflow_case_from_the_go_implementation() {
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
         ".github/workflows/composite.yml",
-        &composite_fixture_workflow(
-            "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  working-directory: .",
-        ),
+        &composite_fixture_workflow(indoc! {r#"
+                - uses: actions/checkout@v6
+                - run: ./bad.sh
+                  shell: bash
+                  working-directory: ."#}),
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(findings.len(), 1);
@@ -170,7 +239,29 @@ fn job_defaults_select_shell_and_working_directory() {
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
         "workflow.yml",
-        "on: push\ndefaults:\n  run:\n    working-directory: scripts\njobs:\n  python:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        shell: python\n    steps:\n      - uses: actions/checkout@v6\n      - run: ./bad.sh\n  bash:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        shell: bash\n    steps:\n      - uses: actions/checkout@v6\n      - run: ./bad.sh\n",
+        indoc! {r#"
+            on: push
+            defaults:
+              run:
+                working-directory: scripts
+            jobs:
+              python:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: python
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+              bash:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: bash
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+        "#},
     );
     let findings = findings(&fixture.build(), RULE);
     assert_eq!(findings.len(), 1);
@@ -181,7 +272,12 @@ fn job_defaults_select_shell_and_working_directory() {
 fn the_runner_default_shell_on_linux_runs_scripts_directly() {
     let findings = job_findings(
         "ubuntu-24.04",
-        "- uses: actions/checkout@v6\n- run: |\n    # build\n    echo start\n    ./scripts/../bad.sh --flag value",
+        indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: |
+                # build
+                echo start
+                ./scripts/../bad.sh --flag value"#},
     );
     assert_eq!(
         texts(&findings),
@@ -196,8 +292,16 @@ fn the_runner_default_shell_on_linux_runs_scripts_directly() {
 #[test]
 fn only_unmodified_checkouts_on_hosted_unix_runners_count() {
     let reported = |runs_on: &str, steps: &str| !job_findings(runs_on, steps).is_empty();
-    let run_bad = "- run: ./bad.sh\n  shell: bash";
-    let with_checkout = |checkout: &str| format!("{checkout}\n{run_bad}");
+    let run_bad = indoc! {r#"
+        - run: ./bad.sh
+          shell: bash"#};
+    let with_checkout = |checkout: &str| {
+        formatdoc!(
+            r#"
+        {checkout}
+        {run_bad}"#
+        )
+    };
     assert!(reported(
         "macos-latest",
         &with_checkout("- uses: actions/checkout@v6")
@@ -213,73 +317,114 @@ fn only_unmodified_checkouts_on_hosted_unix_runners_count() {
     assert!(!reported("ubuntu-latest", run_bad));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  with:\n    repository: other/repository")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              with:
+                repository: other/repository"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  with:\n    path: elsewhere")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              with:
+                path: elsewhere"#})
     ));
     assert!(reported(
         "ubuntu-latest",
-        &with_checkout(
-            "- uses: actions/checkout@v6\n  with:\n    path: ''\n    clean: 'True'\n    fetch-depth: 0"
-        )
+        &with_checkout(indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    path: ''
+                    clean: 'True'
+                    fetch-depth: 0"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  with:\n    clean: false")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              with:
+                clean: false"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  with: ${{ fromJSON('{}') }}")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              with: ${{ fromJSON('{}') }}"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  if: github.ref == 'main'")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              if: github.ref == 'main'"#})
     ));
     assert!(reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  if: true")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              if: true"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  continue-on-error: true")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              continue-on-error: true"#})
     ));
     assert!(reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  continue-on-error: false")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              continue-on-error: false"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  env:\n    GIT_DIR: /tmp")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              env:
+                GIT_DIR: /tmp"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  env:\n    ${{ 'GIT_DIR' }}: /tmp")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              env:
+                ${{ 'GIT_DIR' }}: /tmp"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n  background: true")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+              background: true"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n- uses: actions/setup-node@v4")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v4"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/setup-node@v4\n- uses: actions/checkout@v6")
+        &with_checkout(indoc! {r#"
+            - uses: actions/setup-node@v4
+            - uses: actions/checkout@v6"#})
     ));
     assert!(reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n- uses: actions/setup-node@v4\n  if: false")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v4
+              if: false"#})
     ));
     assert!(reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n- wait-all: true")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+            - wait-all: true"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout@v6\n- run: echo hi")
+        &with_checkout(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: echo hi"#})
     ));
     assert!(!reported(
         "ubuntu-latest",
@@ -291,7 +436,9 @@ fn only_unmodified_checkouts_on_hosted_unix_runners_count() {
     ));
     assert!(!reported(
         "ubuntu-latest",
-        &with_checkout("- parallel:\n    - uses: actions/checkout@v6")
+        &with_checkout(indoc! {r#"
+            - parallel:
+                - uses: actions/checkout@v6"#})
     ));
 }
 
@@ -300,8 +447,12 @@ fn the_script_must_be_the_first_command_and_plain() {
     let reported = |run: &str| {
         !job_findings(
             "ubuntu-latest",
-            &format!(
-                "- uses: actions/checkout@v6\n- shell: bash\n  run: |\n{}",
+            &formatdoc!(
+                r#"
+                    - uses: actions/checkout@v6
+                    - shell: bash
+                      run: |
+                    {}"#,
                 run.lines()
                     .map(|line| format!("    {line}\n"))
                     .collect::<String>()
@@ -310,12 +461,20 @@ fn the_script_must_be_the_first_command_and_plain() {
         .is_empty()
     };
     assert!(reported("./bad.sh"));
-    assert!(reported(":\ntrue\necho ok\n./bad.sh"));
+    assert!(reported(indoc! {r#"
+        :
+        true
+        echo ok
+        ./bad.sh"#}));
     assert!(!reported("./good.sh"));
     assert!(!reported("./link.sh"));
     assert!(!reported("./untracked.sh"));
-    assert!(!reported("./good.sh\n./bad.sh"));
-    assert!(!reported("cd scripts\n./bad.sh"));
+    assert!(!reported(indoc! {r#"
+        ./good.sh
+        ./bad.sh"#}));
+    assert!(!reported(indoc! {r#"
+        cd scripts
+        ./bad.sh"#}));
     assert!(!reported("./bad.sh > out.txt"));
     assert!(!reported("./bad.sh $HOME"));
     assert!(!reported("FOO=bar/baz ./bad.sh"));
@@ -329,42 +488,66 @@ fn the_script_must_be_the_first_command_and_plain() {
 #[test]
 fn shells_environments_and_directories_outside_the_model_are_skipped() {
     let reported = |steps: &str| !job_findings("ubuntu-latest", steps).is_empty();
-    assert!(reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: sh"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: pwsh"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash -e {0}"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  env:\n    BASH_FUNC_x%%: () { :; }"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  env:\n    LD_LIBRARY_PATH: ''"
-    ));
-    assert!(reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  env:\n    BASH_ENV: ''"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  env:\n    BASH_ENV: ${{ vars.ENV }}"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  env: ${{ fromJSON('{}') }}"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  working-directory: ${{ github.workspace }}"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  working-directory: /tmp"
-    ));
-    assert!(reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  working-directory: scripts"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh ${{ inputs.x }}\n  shell: bash"
-    ));
+    assert!(reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: sh"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: pwsh"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash -e {0}"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              env:
+                BASH_FUNC_x%%: () { :; }"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              env:
+                LD_LIBRARY_PATH: ''"#}));
+    assert!(reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              env:
+                BASH_ENV: ''"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              env:
+                BASH_ENV: ${{ vars.ENV }}"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              env: ${{ fromJSON('{}') }}"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              working-directory: ${{ github.workspace }}"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              working-directory: /tmp"#}));
+    assert!(reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              working-directory: scripts"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh ${{ inputs.x }}
+              shell: bash"#}));
 }
 
 #[test]
@@ -374,8 +557,16 @@ fn jobs_with_containers_services_or_callers_are_skipped() {
         add_executable_fixture_files(&mut fixture);
         fixture.workflow(
             "workflow.yml",
-            &format!(
-                "{head}jobs:\n  test:\n    runs-on: ubuntu-latest\n{job}    steps:\n      - uses: actions/checkout@v6\n      - run: ./bad.sh\n        shell: bash\n"
+            &formatdoc!(
+                r#"
+                    {head}jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                    {job}    steps:
+                          - uses: actions/checkout@v6
+                          - run: ./bad.sh
+                            shell: bash
+                "#
             ),
         );
         findings(&fixture.build(), RULE).len()
@@ -385,17 +576,34 @@ fn jobs_with_containers_services_or_callers_are_skipped() {
     assert_eq!(
         workflow(
             "on: push\n",
-            "    services:\n      redis:\n        image: redis\n"
+            concat!(
+                "    services:\n",
+                "      redis:\n",
+                "        image: redis\n",
+            )
         ),
         0
     );
     assert_eq!(workflow("on: workflow_call\n", ""), 0);
-    assert_eq!(workflow("on: push\nenv:\n  GIT_DIR: /tmp\n", ""), 0);
-    assert_eq!(workflow("on: push\n", "    env:\n      BASH_ENV: x\n"), 0);
+    assert_eq!(
+        workflow(
+            indoc! {r#"
+        on: push
+        env:
+          GIT_DIR: /tmp
+    "#},
+            ""
+        ),
+        0
+    );
+    assert_eq!(
+        workflow("on: push\n", concat!("    env:\n", "      BASH_ENV: x\n",)),
+        0
+    );
     assert_eq!(
         workflow(
             "on: push\n",
-            "    defaults:\n      run: ${{ fromJSON('{}') }}\n"
+            concat!("    defaults:\n", "      run: ${{ fromJSON('{}') }}\n",)
         ),
         0
     );
@@ -407,7 +615,16 @@ fn standalone_and_nested_composite_actions() {
     add_executable_fixture_files(&mut standalone);
     standalone.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@v6\n    - shell: bash\n      run: ./bad.sh\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: actions/checkout@v6
+                - shell: bash
+                  run: ./bad.sh
+        "#},
     );
     assert_eq!(findings(&standalone.build(), RULE), []);
 
@@ -415,12 +632,29 @@ fn standalone_and_nested_composite_actions() {
     add_executable_fixture_files(&mut nested);
     let workflow = nested.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./outer\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./outer
+        "#},
     );
     let outer_caller = nested.caller_steps(workflow, "./outer")[0];
     let outer = nested.manifest_called_by(
         "outer/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./inner\n      if: false\n    - uses: ./inner\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: ./inner
+                  if: false
+                - uses: ./inner
+        "#},
         outer_caller,
     );
     let inner_callers = nested.caller_steps(outer, "./inner");
@@ -446,12 +680,29 @@ fn composite_steps_inside_the_action_see_its_own_checkout() {
     add_executable_fixture_files(&mut fixture);
     let workflow = fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by(
         "local/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@v6\n    - shell: bash\n      run: ./scripts/bad.sh\n      working-directory: .\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: actions/checkout@v6
+                - shell: bash
+                  run: ./scripts/bad.sh
+                  working-directory: .
+        "#},
         caller,
     );
     let findings = findings(&fixture.build(), RULE);
@@ -462,32 +713,67 @@ fn composite_steps_inside_the_action_see_its_own_checkout() {
 #[test]
 fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
     let reported = |steps: &str| !job_findings("ubuntu-latest", steps).is_empty();
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- uses: ./other\n- run: ./bad.sh\n  shell: bash"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n  with:\n    ${{ inputs.name }}: elsewhere\n- run: ./bad.sh\n  shell: bash"
-    ));
-    assert!(!reported(
-        "- uses: actions/checkout@v6\n- run: ./bad.sh\n  shell: bash\n  working-directory: ~/scripts"
-    ));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - uses: ./other
+            - run: ./bad.sh
+              shell: bash"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+              with:
+                ${{ inputs.name }}: elsewhere
+            - run: ./bad.sh
+              shell: bash"#}));
+    assert!(!reported(indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: ./bad.sh
+              shell: bash
+              working-directory: ~/scripts"#}));
     let mut fixture = ProjectFixture::new();
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    defaults:\n      run: ${{ fromJSON('{}') }}\n    steps:\n      - uses: actions/checkout@v6\n      - run: ./bad.sh\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                defaults:
+                  run: ${{ fromJSON('{}') }}
+                steps:
+                  - uses: actions/checkout@v6
+                  - run: ./bad.sh
+        "#},
     );
     assert_eq!(findings(&fixture.build(), RULE), []);
     let mut composite = ProjectFixture::new();
     add_executable_fixture_files(&mut composite);
     let workflow = composite.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./local\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./local
+        "#},
     );
     let caller = composite.caller_steps(workflow, "./local")[0];
     composite.manifest_called_by(
         "local/action.yml",
-        "name: n\ndescription: d\ninputs:\n  shell: {}\nruns:\n  using: composite\n  steps:\n    - shell: ${{ inputs.shell }}\n      run: ./bad.sh\n",
+        indoc! {r#"
+            name: n
+            description: d
+            inputs:
+              shell: {}
+            runs:
+              using: composite
+              steps:
+                - shell: ${{ inputs.shell }}
+                  run: ./bad.sh
+        "#},
         caller,
     );
     assert_eq!(findings(&composite.build(), RULE), []);
@@ -497,7 +783,10 @@ fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
 fn a_script_line_that_differs_from_its_source_is_reported_at_the_whole_script() {
     let findings = job_findings(
         "ubuntu-latest",
-        "- uses: actions/checkout@v6\n- run: \"./bad.sh\\targ\"\n  shell: bash",
+        indoc! {r#"
+            - uses: actions/checkout@v6
+            - run: "./bad.sh\targ"
+              shell: bash"#},
     );
     assert_eq!(
         texts(&findings),

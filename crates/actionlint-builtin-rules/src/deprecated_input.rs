@@ -24,7 +24,11 @@ impl Rule for DeprecatedInput {
         codes: &[&DEPRECATED_INPUT_SUPPLIED],
     };
 
-    // The runner warns about each supplied input that has a deprecationMessage at upstream/actions-runner src/Runner.Worker/ActionRunner.cs:190.
+    /// The runner warns about each supplied input that has a `deprecationMessage`.
+    ///
+    /// - [`ActionRunner.cs`, lines 192 to 194][deprecated-input-warning]
+    ///
+    /// [deprecated-input-warning]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L192-L194
     fn check<'project>(
         &self,
         subject: &StepWithView<'project>,

@@ -1,187 +1,193 @@
 use actionlint_expression_semantics::ExpressionSite;
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionPlacement, SemanticFacts};
+use indoc::indoc;
 
-const WORKFLOW: &str = "run-name: ${{ github.s01 }}
-on:
-  workflow_call:
+const WORKFLOW: &str = indoc! {r#"
+    run-name: ${{ github.s01 }}
+    on:
+      workflow_call:
+        inputs:
+          a:
+            type: string
+            default: ${{ github.s02 }}
+        outputs:
+          o:
+            value: ${{ github.s03 }}
+    env:
+      E: ${{ github.s04 }}
+      ${{ github.s05 }}: computed
+    concurrency:
+      group: ${{ github.s06 }}
+      cancel-in-progress: ${{ github.s07 }}
+    jobs:
+      build:
+        name: ${{ github.s08 }}
+        if: github.s09
+        concurrency: ${{ github.s10 }}
+        strategy:
+          fail-fast: ${{ github.s11 }}
+          max-parallel: ${{ github.s12 }}
+          matrix:
+            os: ['${{ github.s13 }}', x]
+            include:
+              - os: ${{ github.s14 }}
+                nested: { '${{ github.s15 }}': ['${{ github.s16 }}'] }
+            exclude: ${{ github.s17 }}
+        runs-on:
+          group: ${{ github.s18 }}
+          labels: ['${{ github.s19 }}']
+        timeout-minutes: ${{ github.s20 }}
+        cancel-timeout-minutes: ${{ github.s21 }}
+        continue-on-error: ${{ github.s22 }}
+        container:
+          image: ${{ github.s23 }}
+          env:
+            C: ${{ github.s24 }}
+          ports: ['${{ github.s25 }}']
+          credentials:
+            username: ${{ github.s26 }}
+            password: ${{ github.s27 }}
+        services:
+          db:
+            image: ${{ github.s28 }}
+            env:
+              D: ${{ github.s29 }}
+            credentials: ${{ github.s30 }}
+        env:
+          J: prefix ${{ github.s31 }}
+          ${{ insert }}: ${{ github.s47 }}
+        environment:
+          name: ${{ github.s32 }}
+          url: ${{ github.s33 }}
+        outputs:
+          out: ${{ github.s34 }}
+        defaults:
+          run:
+            shell: ${{ github.s35 }}
+        snapshot:
+          image-name: image
+          if: ${{ github.s36 }}
+        steps:
+          - name: ${{ github.s37 }}
+            if: github.s38
+            continue-on-error: ${{ github.s39 }}
+            timeout-minutes: ${{ github.s40 }}
+            env:
+              S: ${{ github.s41 }}
+            working-directory: ${{ github.s42 }}
+            run: echo ${{ github.s43 }}
+          - uses: actions/checkout@v4
+            with:
+              w: ${{ github.s44 }}
+          - wait: ${{ github.s48 }}
+          - cancel: step-${{ github.s49 }}
+      call:
+        uses: ./.github/workflows/called.yml
+        with:
+          i: ${{ github.s45 }}
+        secrets:
+          t: ${{ github.s46 }}
+"#};
+
+const COMPOSITE_ACTION: &str = indoc! {r#"
+    name: a
+    description: b
     inputs:
-      a:
-        type: string
-        default: ${{ github.s02 }}
+      i:
+        description: d
+        default: ${{ github.a01 }}
     outputs:
       o:
-        value: ${{ github.s03 }}
-env:
-  E: ${{ github.s04 }}
-  ${{ github.s05 }}: computed
-concurrency:
-  group: ${{ github.s06 }}
-  cancel-in-progress: ${{ github.s07 }}
-jobs:
-  build:
-    name: ${{ github.s08 }}
-    if: github.s09
-    concurrency: ${{ github.s10 }}
-    strategy:
-      fail-fast: ${{ github.s11 }}
-      max-parallel: ${{ github.s12 }}
-      matrix:
-        os: ['${{ github.s13 }}', x]
-        include:
-          - os: ${{ github.s14 }}
-            nested: { '${{ github.s15 }}': ['${{ github.s16 }}'] }
-        exclude: ${{ github.s17 }}
-    runs-on:
-      group: ${{ github.s18 }}
-      labels: ['${{ github.s19 }}']
-    timeout-minutes: ${{ github.s20 }}
-    cancel-timeout-minutes: ${{ github.s21 }}
-    continue-on-error: ${{ github.s22 }}
-    container:
-      image: ${{ github.s23 }}
-      env:
-        C: ${{ github.s24 }}
-      ports: ['${{ github.s25 }}']
-      credentials:
-        username: ${{ github.s26 }}
-        password: ${{ github.s27 }}
-    services:
-      db:
-        image: ${{ github.s28 }}
-        env:
-          D: ${{ github.s29 }}
-        credentials: ${{ github.s30 }}
-    env:
-      J: prefix ${{ github.s31 }}
-      ${{ insert }}: ${{ github.s47 }}
-    environment:
-      name: ${{ github.s32 }}
-      url: ${{ github.s33 }}
-    outputs:
-      out: ${{ github.s34 }}
-    defaults:
-      run:
-        shell: ${{ github.s35 }}
-    snapshot:
-      image-name: image
-      if: ${{ github.s36 }}
-    steps:
-      - name: ${{ github.s37 }}
-        if: github.s38
-        continue-on-error: ${{ github.s39 }}
-        timeout-minutes: ${{ github.s40 }}
-        env:
-          S: ${{ github.s41 }}
-        working-directory: ${{ github.s42 }}
-        run: echo ${{ github.s43 }}
-      - uses: actions/checkout@v4
-        with:
-          w: ${{ github.s44 }}
-      - wait: ${{ github.s48 }}
-      - cancel: step-${{ github.s49 }}
-  call:
-    uses: ./.github/workflows/called.yml
-    with:
-      i: ${{ github.s45 }}
-    secrets:
-      t: ${{ github.s46 }}
-";
+        description: d
+        value: ${{ github.a02 }}
+    runs:
+      using: composite
+      steps:
+        - name: ${{ github.a03 }}
+          if: github.a04
+          continue-on-error: ${{ github.a05 }}
+          env:
+            E: ${{ github.a06 }}
+          working-directory: ${{ github.a07 }}
+          shell: ${{ github.a08 }}
+          run: echo ${{ github.a09 }}
+        - uses: ./x
+          with:
+            w: ${{ github.a10 }}
+"#};
 
-const COMPOSITE_ACTION: &str = "name: a
-description: b
-inputs:
-  i:
+const CONTAINER_ACTION: &str = indoc! {r#"
+    name: c
     description: d
-    default: ${{ github.a01 }}
-outputs:
-  o:
-    description: d
-    value: ${{ github.a02 }}
-runs:
-  using: composite
-  steps:
-    - name: ${{ github.a03 }}
-      if: github.a04
-      continue-on-error: ${{ github.a05 }}
+    runs:
+      using: docker
+      image: Dockerfile
+      args: ['${{ inputs.c01 }}']
       env:
-        E: ${{ github.a06 }}
-      working-directory: ${{ github.a07 }}
-      shell: ${{ github.a08 }}
-      run: echo ${{ github.a09 }}
-    - uses: ./x
-      with:
-        w: ${{ github.a10 }}
-";
+        E: ${{ inputs.c02 }}
+      pre-if: inputs.c03
+      post-if: ${{ inputs.c04 }}
+"#};
 
-const CONTAINER_ACTION: &str = "name: c
-description: d
-runs:
-  using: docker
-  image: Dockerfile
-  args: ['${{ inputs.c01 }}']
-  env:
-    E: ${{ inputs.c02 }}
-  pre-if: inputs.c03
-  post-if: ${{ inputs.c04 }}
-";
+const JAVASCRIPT_ACTION: &str = indoc! {r#"
+    name: j
+    description: d
+    runs:
+      using: node20
+      main: index.js
+      pre: pre.js
+      pre-if: github.j01
+      post: post.js
+      post-if: github.j02(
+"#};
 
-const JAVASCRIPT_ACTION: &str = "name: j
-description: d
-runs:
-  using: node20
-  main: index.js
-  pre: pre.js
-  pre-if: github.j01
-  post: post.js
-  post-if: github.j02(
-";
-
-const WHOLE_VALUE_WORKFLOW: &str = "on: push
-concurrency: ${{ github.t01 }}
-jobs:
-  whole:
-    strategy: ${{ github.t02 }}
-    runs-on: ${{ github.t03 }}
-    container: ${{ github.t04 }}
-    services: ${{ github.t05 }}
-    environment: ${{ github.t06 }}
-    env: ${{ github.t07 }}
-    steps:
-      - uses: ./x
-        with: ${{ github.t08 }}
-  parts:
-    runs-on: [ubuntu-latest, '${{ github.t09 }}']
-    strategy:
-      matrix: ${{ github.t10 }}
-    environment:
-      name: production
-      deployment: ${{ github.t11 }}
-    concurrency:
-      group: g
-      queue: ${{ github.t12 }}
-    container:
-      image: node
-      volumes: ['${{ github.t13 }}']
-    services:
-      ${{ github.t14 }}:
-        image: redis
-        entrypoint: ${{ github.t15 }}
-        command: ${{ github.t16 }}
-    defaults:
-      run: ${{ github.t17 }}
-    steps:
-      - run: echo
-        if: ''
-  axes:
-    strategy:
-      matrix:
-        os: ${{ github.t18 }}
-        include: ['${{ github.t19 }}']
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo
-";
+const WHOLE_VALUE_WORKFLOW: &str = indoc! {r#"
+    on: push
+    concurrency: ${{ github.t01 }}
+    jobs:
+      whole:
+        strategy: ${{ github.t02 }}
+        runs-on: ${{ github.t03 }}
+        container: ${{ github.t04 }}
+        services: ${{ github.t05 }}
+        environment: ${{ github.t06 }}
+        env: ${{ github.t07 }}
+        steps:
+          - uses: ./x
+            with: ${{ github.t08 }}
+      parts:
+        runs-on: [ubuntu-latest, '${{ github.t09 }}']
+        strategy:
+          matrix: ${{ github.t10 }}
+        environment:
+          name: production
+          deployment: ${{ github.t11 }}
+        concurrency:
+          group: g
+          queue: ${{ github.t12 }}
+        container:
+          image: node
+          volumes: ['${{ github.t13 }}']
+        services:
+          ${{ github.t14 }}:
+            image: redis
+            entrypoint: ${{ github.t15 }}
+            command: ${{ github.t16 }}
+        defaults:
+          run: ${{ github.t17 }}
+        steps:
+          - run: echo
+            if: ''
+      axes:
+        strategy:
+          matrix:
+            os: ${{ github.t18 }}
+            include: ['${{ github.t19 }}']
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+"#};
 
 fn project() -> Project {
     let mut builder = ProjectBuilder::new();

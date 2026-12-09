@@ -1,5 +1,6 @@
 use actionlint_expression_syntax::SyntaxErrorKind;
 use actionlint_template_tree::{InterpolationSegment, TemplateScalar};
+use indoc::indoc;
 
 use crate::common::{Fixture, only_expression, scalar, source_of_expression_part, span_of, value};
 
@@ -82,7 +83,12 @@ fn double_quoted_escapes_map_to_their_covering_source_bytes() {
 
 #[test]
 fn literal_block_scalar_expression_spans_point_into_the_block() {
-    let fixture = Fixture::new("run: |\n  echo start\n  echo ${{ matrix.os }}\nnext: x\n");
+    let fixture = Fixture::new(indoc! {r#"
+        run: |
+          echo start
+          echo ${{ matrix.os }}
+        next: x
+    "#});
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
     assert_eq!(fixture.slice(expression.delimited_span), "${{ matrix.os }}");
@@ -95,13 +101,19 @@ fn literal_block_scalar_expression_spans_point_into_the_block() {
 
 #[test]
 fn folded_block_scalar_line_breaks_map_to_the_covering_source_text() {
-    let fixture = Fixture::new("run: >\n  echo ${{ github.ref ==\n  'x' }}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        run: >
+          echo ${{ github.ref ==
+          'x' }}
+    "#});
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
     assert_eq!(expression.inner_text, " github.ref == 'x' ");
     assert_eq!(
         fixture.slice(expression.delimited_span),
-        "${{ github.ref ==\n  'x' }}"
+        indoc! {r#"
+            ${{ github.ref ==
+              'x' }}"#}
     );
     assert_eq!(
         source_of_expression_part(&fixture, expression, "'x'"),
@@ -109,7 +121,9 @@ fn folded_block_scalar_line_breaks_map_to_the_covering_source_text() {
     );
     assert_eq!(
         source_of_expression_part(&fixture, expression, "== 'x'"),
-        "==\n  'x'"
+        indoc! {r#"
+            ==
+              'x'"#}
     );
 }
 

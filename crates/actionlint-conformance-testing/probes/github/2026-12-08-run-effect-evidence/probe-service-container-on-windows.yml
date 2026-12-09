@@ -1,0 +1,13 @@
+name: probe service container on windows
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: windows-latest
+    services:
+      cache:
+        image: redis:7
+    steps:
+      - run: echo ran

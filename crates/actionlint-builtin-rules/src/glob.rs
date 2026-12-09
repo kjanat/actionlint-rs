@@ -3,11 +3,12 @@ use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, TriggerFilter,
-    TriggerFilterView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    TriggerFilter, TriggerFilterView,
 };
 use actionlint_workflow_model::{ParsedFilterPattern, TriggerFilterKind};
 
+use crate::github_probe_runs;
 use crate::syntax_check::code_point;
 
 pub struct Glob;
@@ -15,7 +16,28 @@ pub struct Glob;
 pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode {
     name: "invalid-filter-pattern",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::FILTER_PATTERN_EMPTY_CHARACTER_CLASS_PROBE,
+                github_probe_runs::FILTER_PATTERN_PLUS_AFTER_WILDCARD_PROBE,
+                github_probe_runs::FILTER_PATTERN_QUESTION_MARK_AFTER_WILDCARD_PROBE,
+                github_probe_runs::FILTER_PATTERN_RANGE_OF_LETTER_AND_DIGIT_PROBE,
+                github_probe_runs::FILTER_PATTERN_RANGE_WITHOUT_END_PROBE,
+                github_probe_runs::FILTER_PATTERN_REVERSED_RANGE_PROBE,
+                github_probe_runs::FILTER_PATTERN_UNDERSCORE_IN_CHARACTER_CLASS_PROBE,
+                github_probe_runs::FILTER_PATTERN_UNTERMINATED_CHARACTER_CLASS_PROBE,
+            ],
+        },
+    ),
+};
+
+/// GitHub ran a workflow with each of these patterns in the runs that
+/// tests/pipeline_against_github_probes.rs records for 2026-12-08-run-effect-evidence.
+pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode {
+    name: "filter-pattern-that-matches-nothing",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode {
@@ -30,7 +52,11 @@ impl Rule for Glob {
     const METADATA: RuleMetadata = RuleMetadata {
         id: "glob",
         description: "Validate branch, tag, path and workflow name filter patterns, and require an including pattern in an inclusion filter",
-        codes: &[&INVALID_FILTER_PATTERN, &NO_INCLUDING_FILTER_PATTERN],
+        codes: &[
+            &INVALID_FILTER_PATTERN,
+            &FILTER_PATTERN_THAT_MATCHES_NOTHING,
+            &NO_INCLUDING_FILTER_PATTERN,
+        ],
     };
 
     fn check<'project>(
@@ -49,15 +75,25 @@ impl Rule for Glob {
                 ParsedFilterPattern::Invalid { problems } => {
                     every_pattern_excludes = false;
                     for problem in problems {
-                        report.report(
-                            &INVALID_FILTER_PATTERN,
-                            problem.span,
-                            format!(
-                                "{} pattern {}",
-                                filter_name(filter.kind.value),
-                                filter_problem_description(problem.value)
+                        let name = filter_name(filter.kind.value);
+                        let description = filter_problem_description(problem.value);
+                        match github_handling(problem.value, filter.kind.value) {
+                            GithubPatternHandling::RejectsTheWorkflow => report.report(
+                                &INVALID_FILTER_PATTERN,
+                                problem.span,
+                                format!("{name} pattern {description}"),
                             ),
-                        );
+                            GithubPatternHandling::MatchesNothing => report.report(
+                                &FILTER_PATTERN_THAT_MATCHES_NOTHING,
+                                problem.span,
+                                format!(
+                                    "{name} pattern {}; it matches no {}",
+                                    description_of_a_pattern_that_matches_nothing(problem.value),
+                                    filtered_item(filter.kind.value)
+                                ),
+                            ),
+                            GithubPatternHandling::MatchesAsWritten => {}
+                        }
                     }
                 }
                 ParsedFilterPattern::NotParsed => every_pattern_excludes = false,
@@ -74,7 +110,8 @@ impl Rule for Glob {
             | TriggerFilterKind::Names
             | TriggerFilterKind::Versions => false,
         };
-        // A filter with only "!" patterns selects nothing: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore
+        // A filter with only "!" patterns selects nothing:
+        // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore
         if inclusion_filter && every_pattern_excludes {
             let name = filter_name(filter.kind.value);
             report.report(
@@ -85,6 +122,79 @@ impl Rule for Glob {
                 ),
             );
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GithubPatternHandling {
+    RejectsTheWorkflow,
+    MatchesNothing,
+    MatchesAsWritten,
+}
+
+fn filters_git_references(filter: TriggerFilterKind) -> bool {
+    match filter {
+        TriggerFilterKind::Branches
+        | TriggerFilterKind::BranchesIgnore
+        | TriggerFilterKind::Tags
+        | TriggerFilterKind::TagsIgnore => true,
+        TriggerFilterKind::Paths
+        | TriggerFilterKind::PathsIgnore
+        | TriggerFilterKind::Names
+        | TriggerFilterKind::Versions
+        | TriggerFilterKind::Workflows => false,
+    }
+}
+
+fn github_handling(
+    problem: FilterPatternProblemKind,
+    filter: TriggerFilterKind,
+) -> GithubPatternHandling {
+    match problem {
+        FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
+        | FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
+        | FilterPatternProblemKind::EmptyCharacterClass
+        | FilterPatternProblemKind::UnterminatedCharacterClass
+        | FilterPatternProblemKind::InvalidCharacterClassMember { .. }
+        | FilterPatternProblemKind::MissingRangeEnd
+        | FilterPatternProblemKind::RangeEndsOfDifferentKinds { .. }
+        | FilterPatternProblemKind::ReversedRange { .. } => {
+            GithubPatternHandling::RejectsTheWorkflow
+        }
+        FilterPatternProblemKind::EmptyPattern
+        | FilterPatternProblemKind::NothingAfterNegation
+        | FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing
+        | FilterPatternProblemKind::InvalidGitReferenceNameCharacter { .. }
+        | FilterPatternProblemKind::DotSegment
+        | FilterPatternProblemKind::LeadingSlash
+        | FilterPatternProblemKind::ConsecutiveSlashes
+        | FilterPatternProblemKind::TrailingSlash => GithubPatternHandling::MatchesNothing,
+        FilterPatternProblemKind::LineBreakInPattern { .. } if filters_git_references(filter) => {
+            GithubPatternHandling::MatchesNothing
+        }
+        FilterPatternProblemKind::LineBreakInPattern { .. }
+        | FilterPatternProblemKind::SingleCharacterClass
+        | FilterPatternProblemKind::LeadingOrTrailingSpace => {
+            GithubPatternHandling::MatchesAsWritten
+        }
+    }
+}
+
+fn description_of_a_pattern_that_matches_nothing(problem: FilterPatternProblemKind) -> String {
+    match problem {
+        FilterPatternProblemKind::PatternOfOnlyPlusMatchesNothing => "is only \"+\"".to_owned(),
+        _ => filter_problem_description(problem),
+    }
+}
+
+fn filtered_item(filter: TriggerFilterKind) -> &'static str {
+    match filter {
+        TriggerFilterKind::Branches | TriggerFilterKind::BranchesIgnore => "branch",
+        TriggerFilterKind::Tags | TriggerFilterKind::TagsIgnore => "tag",
+        TriggerFilterKind::Paths | TriggerFilterKind::PathsIgnore => "changed file path",
+        TriggerFilterKind::Workflows => "workflow name",
+        TriggerFilterKind::Names => "name",
+        TriggerFilterKind::Versions => "version",
     }
 }
 

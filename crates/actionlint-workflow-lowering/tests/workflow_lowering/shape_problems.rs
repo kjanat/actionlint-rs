@@ -2,6 +2,7 @@ use actionlint_workflow_lowering::{
     ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
+use indoc::{formatdoc, indoc};
 
 use crate::common::{Fixture, problem_texts};
 
@@ -22,7 +23,12 @@ fn workflow_problems(text: &str) -> Vec<(String, LoweringProblemKind)> {
 
 #[test]
 fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
-    let job = "on: push\njobs:\n  a:\n    runs-on: x\n";
+    let job = indoc! {r#"
+        on: push
+        jobs:
+          a:
+            runs-on: x
+    "#};
     let cases: Vec<(String, &str, LoweringProblemKind)> = vec![
         (
             format!("{job}    strategy: x\n"),
@@ -30,23 +36,45 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on: push\njobs:\n  call:\n    uses: o/r/.github/workflows/w.yml@v1\n    with: x\n"
-                .to_owned(),
+            indoc! {r#"
+                on: push
+                jobs:
+                  call:
+                    uses: o/r/.github/workflows/w.yml@v1
+                    with: x
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            format!("{job}    strategy:\n      matrix: x\n"),
+            formatdoc!(
+                r#"
+                {job}    strategy:
+                      matrix: x
+            "#
+            ),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            format!("{job}    defaults:\n      run: x\n"),
+            formatdoc!(
+                r#"
+                {job}    defaults:
+                      run: x
+            "#
+            ),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            format!("{job}    concurrency:\n      group: g\n      queue: [x]\n"),
+            formatdoc!(
+                r#"
+                {job}    concurrency:
+                      group: g
+                      queue: [x]
+            "#
+            ),
             "[x]",
             wrong(&[ExpectedShape::String], FoundShape::Sequence),
         ),
@@ -56,24 +84,44 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
             wrong(&[ExpectedShape::Number], FoundShape::Sequence),
         ),
         (
-            "on: ${{ github.event_name }}\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on: ${{ github.event_name }}
+                jobs: {}
+            "#}
+            .to_owned(),
             "${{ github.event_name }}",
             LoweringProblemKind::ExpressionNotAllowed {
                 usage: ExpressionUsage::Value,
             },
         ),
         (
-            "on:\n  push: x\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  push: x
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  schedule: [x]\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  schedule: [x]
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  issues:\n    types: {a: b}\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  issues:
+                    types: {a: b}
+                jobs: {}
+            "#}
+            .to_owned(),
             "{a: b}",
             wrong(
                 &[ExpectedShape::String, ExpectedShape::Sequence],
@@ -81,32 +129,65 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
             ),
         ),
         (
-            "on:\n  workflow_call: x\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  workflow_call: x
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  workflow_call:\n    inputs: x\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    inputs: x
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  workflow_dispatch: x\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  workflow_dispatch: x
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  repository_dispatch: x\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  repository_dispatch: x
+                jobs: {}
+            "#}
+            .to_owned(),
             "x",
             wrong(MAPPING, FoundShape::String),
         ),
         (
-            "on:\n  workflow_dispatch:\n    inputs:\n      a: {type: [x]}\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                on:
+                  workflow_dispatch:
+                    inputs:
+                      a: {type: [x]}
+                jobs: {}
+            "#}
+            .to_owned(),
             "[x]",
             wrong(&[ExpectedShape::String], FoundShape::Sequence),
         ),
         (
-            "prefix-${{ github.sha }}: x\non: push\njobs: {}\n".to_owned(),
+            indoc! {r#"
+                prefix-${{ github.sha }}: x
+                on: push
+                jobs: {}
+            "#}
+            .to_owned(),
             "prefix-${{ github.sha }}",
             LoweringProblemKind::ExpressionNotAllowed {
                 usage: ExpressionUsage::MappingKey,
@@ -124,7 +205,12 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
 
 #[test]
 fn manifest_values_of_the_wrong_shape_are_reported_where_they_occur() {
-    let fixture = Fixture::new("runs:\n  using: node20\n  main: a.js\nbranding: blue\n");
+    let fixture = Fixture::new(indoc! {r#"
+        runs:
+          using: node20
+          main: a.js
+        branding: blue
+    "#});
     let lowered = fixture.manifest();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -134,21 +220,20 @@ fn manifest_values_of_the_wrong_shape_are_reported_where_they_occur() {
 
 #[test]
 fn expression_string_literals_read_as_literal_keys_and_values() {
-    let fixture = Fixture::new(
-        "on: push
-env:
-  ${{ 'NAME' }}: value
-jobs:
-  a:
-    runs-on: x
-    strategy:
-      matrix:
-        os: [\"${{ 'linux' }}\"]
-        include:
-          - nested:
-              ${{ inputs.key }}: value
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            env:
+              ${{ 'NAME' }}: value
+            jobs:
+              a:
+                runs-on: x
+                strategy:
+                  matrix:
+                    os: ["${{ 'linux' }}"]
+                    include:
+                      - nested:
+                          ${{ inputs.key }}: value
+        "#});
     let lowered = fixture.workflow();
     assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
     let debug = format!("{:?}", lowered.value);

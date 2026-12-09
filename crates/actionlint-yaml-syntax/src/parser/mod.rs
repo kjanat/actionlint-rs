@@ -230,7 +230,11 @@ impl<'text> Parser<'text> {
             .then(|| find(&self.tag_handles_of_earlier_documents))
             .flatten();
         if inherited.is_some() {
-            // YamlDotNet Parser.cs:346-353 at v5.3.0 keeps %TAG directives for later documents without directives.
+            // YamlDotNet 5.3.0 keeps `%TAG` directives for later documents without directives.
+            //
+            // - [`Parser.cs`, lines 346 to 353][kept-tag-directives]
+            //
+            // [kept-tag-directives]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L346-L353
             self.report(
                 YamlSyntaxProblemKind::TagHandleDeclaredInAnEarlierDocument {
                     handle: handle.clone(),

@@ -6,6 +6,7 @@ use actionlint_workflow_model::{
     MappingPosition, RunsOn, ScalarValue, Snapshot, Templated, TemplatedMappingEntry,
     UsesReference,
 };
+use indoc::indoc;
 
 use crate::common::{
     Fixture, first_job, implicit_condition, literal, problem_texts, reusable_call, step_running,
@@ -14,40 +15,39 @@ use crate::common::{
 
 #[test]
 fn a_step_running_job_lowers_every_key() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  build:
-    name: Build ${{ matrix.os }}
-    needs: [lint, test]
-    if: github.event_name == 'push'
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    cancel-timeout-minutes: 5
-    continue-on-error: false
-    container: node:22
-    services:
-      redis: redis:7
-    env:
-      CI: 'true'
-    environment: production
-    permissions:
-      contents: read
-    concurrency:
-      group: build
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    snapshot: my-image
-    steps:
-      - run: make
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                name: Build ${{ matrix.os }}
+                needs: [lint, test]
+                if: github.event_name == 'push'
+                strategy:
+                  matrix:
+                    os: [ubuntu-latest]
+                runs-on: ${{ matrix.os }}
+                timeout-minutes: 30
+                cancel-timeout-minutes: 5
+                continue-on-error: false
+                container: node:22
+                services:
+                  redis: redis:7
+                env:
+                  CI: 'true'
+                environment: production
+                permissions:
+                  contents: read
+                concurrency:
+                  group: build
+                outputs:
+                  digest: ${{ steps.build.outputs.digest }}
+                defaults:
+                  run:
+                    working-directory: ${{ github.workspace }}
+                snapshot: my-image
+                steps:
+                  - run: make
+        "#});
     let job = first_job(&workflow);
     assert_eq!(job.id.value, "build");
     assert!(matches!(job.name, Some(Templated::Interpolated(_))));
@@ -117,29 +117,28 @@ jobs:
 
 #[test]
 fn a_job_with_uses_calls_a_reusable_workflow() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  call:
-    name: Call
-    uses: octo/repo/.github/workflows/deploy.yml@v1
-    with:
-      environment: production
-      dry-run: true
-      retries: ${{ github.run_attempt }}
-    secrets: inherit
-    needs: build
-    if: ${{ always() }}
-    permissions: write-all
-    concurrency: deploy
-    strategy:
-      max-parallel: 2
-  local:
-    uses: ./.github/workflows/local.yml
-    secrets:
-      token: ${{ secrets.TOKEN }}
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              call:
+                name: Call
+                uses: octo/repo/.github/workflows/deploy.yml@v1
+                with:
+                  environment: production
+                  dry-run: true
+                  retries: ${{ github.run_attempt }}
+                secrets: inherit
+                needs: build
+                if: ${{ always() }}
+                permissions: write-all
+                concurrency: deploy
+                strategy:
+                  max-parallel: 2
+              local:
+                uses: ./.github/workflows/local.yml
+                secrets:
+                  token: ${{ secrets.TOKEN }}
+        "#});
     let jobs = &workflow.jobs.as_ref().unwrap().jobs;
     let call = reusable_call(&jobs[0]);
     assert!(matches!(
@@ -185,23 +184,22 @@ jobs:
 
 #[test]
 fn job_problems() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  '':
-    uses: o/r/.github/workflows/w.yml@v1
-    secrets: share
-    steps: []
-  numbers:
-    uses: o/r/.github/workflows/w.yml@v1
-    secrets: 3
-    with:
-      ${{ insert }}: {}
-  listed: [a]
-  plain:
-    steps: []
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              '':
+                uses: o/r/.github/workflows/w.yml@v1
+                secrets: share
+                steps: []
+              numbers:
+                uses: o/r/.github/workflows/w.yml@v1
+                secrets: 3
+                with:
+                  ${{ insert }}: {}
+              listed: [a]
+              plain:
+                steps: []
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -258,9 +256,13 @@ jobs:
     let jobs = &workflow.jobs.unwrap().jobs;
     assert_eq!(jobs.len(), 3);
     assert!(matches!(jobs[2].kind, JobKind::StepRunning(_)));
-    let fixture = Fixture::new(
-        "on: push\njobs:\n  call:\n    uses: o/r/.github/workflows/w.yml@v1\n    secrets: [a]\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: o/r/.github/workflows/w.yml@v1
+                secrets: [a]
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -276,23 +278,22 @@ jobs:
 
 #[test]
 fn runs_on_accepts_labels_groups_and_expressions() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: [self-hosted, '${{ matrix.arch }}']
-  b:
-    runs-on:
-      group: large
-      labels: linux
-  c:
-    runs-on:
-      labels: [x64, gpu]
-  d:
-    runs-on:
-      labels: ${{ fromJSON(inputs.labels) }}
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: [self-hosted, '${{ matrix.arch }}']
+              b:
+                runs-on:
+                  group: large
+                  labels: linux
+              c:
+                runs-on:
+                  labels: [x64, gpu]
+              d:
+                runs-on:
+                  labels: ${{ fromJSON(inputs.labels) }}
+        "#});
     let jobs = &workflow.jobs.as_ref().unwrap().jobs;
     let RunsOn::Labels(labels) = literal(step_running(&jobs[0]).runs_on.as_ref().unwrap()) else {
         panic!()
@@ -315,7 +316,13 @@ jobs:
         panic!()
     };
     assert!(matches!(labels, Some(Templated::SingleExpression(_))));
-    let fixture = Fixture::new("on: push\njobs:\n  a:\n    runs-on:\n      labels: {x: y}\n");
+    let fixture = Fixture::new(indoc! {r#"
+        on: push
+        jobs:
+          a:
+            runs-on:
+              labels: {x: y}
+    "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),

@@ -1,8 +1,9 @@
+use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{Action, ActionContract, ActionDeclaration, Project};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
-    UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence, UsesStep, UsesStepView,
 };
 use actionlint_semantic_facts::{RunnerOperatingSystem, StaticCondition, static_condition};
 use actionlint_workflow_model::{ActionExecution, UsesReference};
@@ -12,13 +13,25 @@ pub struct ContainerActionRunner;
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
     name: "container-action-on-runner-without-linux",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::DOCKER_STEP_ON_WINDOWS_PROBE,
+                github_probe_runs::DOCKER_STEP_ON_MACOS_PROBE,
+                github_probe_runs::DOCKER_ACTION_CALL_ON_WINDOWS_PROBE,
+            ],
+        },
+    ),
 };
 
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
     name: "container-action-on-runner-without-docker-daemon",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::DOCKER_ACTION_CALL_ON_UBUNTU_SLIM_PROBE],
+        },
+    ),
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +76,11 @@ impl Rule for ContainerActionRunner {
             return;
         }
         let uses = &subject.uses.text;
-        // The runner throws "Container action is only supported on Linux" at upstream/actions-runner src/Runner.Worker/Handlers/ContainerActionHandler.cs:35.
+        // The runner throws "Container action is only supported on Linux".
+        //
+        // - [`ContainerActionHandler.cs`, line 36][container-action-only-on-linux]
+        //
+        // [container-action-only-on-linux]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ContainerActionHandler.cs#L36
         match context.inherited().operating_system {
             RunnerOperatingSystem::MacOs => report.report(
                 &CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
@@ -85,7 +102,7 @@ impl Rule for ContainerActionRunner {
                 &CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
                 uses.span,
                 format!(
-                    "\"{}\" is a Docker container action, which needs a Docker daemon, and ubuntu-slim has none unless the job configures a remote one",
+                    "\"{}\" is a Docker container action, and the ubuntu-slim runner has no Docker daemon to pull and run its image",
                     uses.value
                 ),
             ),

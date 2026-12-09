@@ -261,7 +261,16 @@ const SH_OPTIONS: &[InterpreterOption] = &[
     short('o', OptionBehavior::ChosenSetOption(POSIX_SET_OPTION_NAMES)),
 ];
 
-// The default argument lists follow ScriptHandlerHelpers.cs:18 and :19 in upstream/actions-runner, and the implicit bash list follows ScriptHandler.cs:200 where the runner takes the argument format of sh.
+/// The default argument lists follow the runner, and the implicit `bash` list takes the argument
+/// format of `sh`.
+///
+/// - `bash`: [`ScriptHandlerHelpers.cs`, line 18][bash-arguments]
+/// - `sh`: [`ScriptHandlerHelpers.cs`, line 19][sh-arguments]
+/// - The implicit `bash`: [`ScriptHandler.cs`, lines 200 to 203][implicit-bash]
+///
+/// [bash-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18
+/// [sh-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L19
+/// [implicit-bash]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L200-L203
 const DEFINITIONS: [InterpreterDefinition; 2] = [
     InterpreterDefinition {
         dialect: ShellDialect::Bash,
@@ -338,7 +347,12 @@ fn executable_name(program: &str) -> &str {
     normalized.rsplit(['/', '\\']).next().unwrap_or(normalized)
 }
 
-// The tokenizer follows the .NET process argument rules the runner applies on Unix, where single quotes are literal and backslashes escape double quotes by the C runtime rules, at https://github.com/dotnet/runtime/blob/v9.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs.
+/// The tokenizer follows the .NET process argument rules that the runner applies on Unix. Single
+/// quotes are literal, and backslashes escape double quotes by the C runtime rules.
+///
+/// - [`Process.Unix.cs` of .NET 9.0.0, lines 859 to 951][argument-parsing]
+///
+/// [argument-parsing]: https://github.com/dotnet/runtime/blob/9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs#L859-L951
 fn split_arguments(text: &str) -> Vec<String> {
     let characters: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();

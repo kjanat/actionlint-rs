@@ -7,7 +7,11 @@ pub(crate) enum IdentifierDefect {
     ReservedPrefix,
 }
 
-// The limits follow IdBuilder.TryAddKnownId in upstream/actions-runner src/Sdk/WorkflowParser/Conversion/IdBuilder.cs:129.
+/// The limits follow `IdBuilder.TryAddKnownId` in the runner.
+///
+/// - [`IdBuilder.cs`, lines 132 to 143][try-add-known-id]
+///
+/// [try-add-known-id]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L132-L143
 const MAXIMUM_IDENTIFIER_LENGTH: usize = 99;
 
 pub(crate) fn identifier_defect(identifier: &str) -> Option<IdentifierDefect> {

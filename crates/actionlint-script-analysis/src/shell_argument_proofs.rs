@@ -30,7 +30,12 @@ impl ShellArgumentProofs {
     }
 }
 
-// The proofs follow proveScriptArguments in upstream/actionlint internal/checking/expressions/script_positions.go:99, with ShellCheck's parser in place of mvdan.cc/sh.
+/// The proofs follow `proveScriptArguments` in the Go implementation, with ShellCheck's parser in
+/// place of `mvdan.cc/sh`.
+///
+/// - [`script_positions.go`, line 99][prove-script-arguments]
+///
+/// [prove-script-arguments]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/script_positions.go#L99
 pub fn prove_shell_arguments(script: &str, dialect: ShellDialect) -> ShellArgumentProofs {
     let scan = scan_template_expressions(script);
     if scan.unterminated_expression.is_some() {
@@ -183,7 +188,12 @@ fn unquoted_literal(word: &Token) -> Option<&str> {
     }
 }
 
-// mvdan.cc/sh reads globs and brace expansions as plain literal text, so literalScriptWord in upstream/actionlint internal/checking/expressions/script_positions.go:214 accepts them.
+/// `mvdan.cc/sh` reads globs and brace expansions as plain literal text, so `literalScriptWord` in
+/// the Go implementation accepts them.
+///
+/// - [`script_positions.go`, line 216][literal-script-word]
+///
+/// [literal-script-word]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/script_positions.go#L216
 fn is_literal_part(part: &Token) -> bool {
     match part.inner() {
         InnerToken::T_Literal(_) | InnerToken::T_Glob(_) | InnerToken::T_SingleQuoted(_) => true,
@@ -200,6 +210,7 @@ fn is_literal_part(part: &Token) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     fn proofs(script: &str) -> ShellArgumentProofs {
         prove_shell_arguments(script, ShellDialect::Bash)
@@ -211,7 +222,10 @@ mod tests {
 
     #[test]
     fn printed_arguments_are_data_arguments_inside_quotes_and_words() {
-        let script = "echo \"${{ inputs.a }}\" x${{ inputs.b }}\nprintf '%s' ${{ inputs.c }}\n";
+        let script = indoc! {r#"
+            echo "${{ inputs.a }}" x${{ inputs.b }}
+            printf '%s' ${{ inputs.c }}
+        "#};
         let found = proofs(script);
         for needle in ["${{ inputs.a", "${{ inputs.b", "${{ inputs.c"] {
             assert!(
@@ -232,7 +246,12 @@ mod tests {
 
     #[test]
     fn commands_and_expanding_words_prove_nothing() {
-        let script = "${{ inputs.tool }} ${{ inputs.a }}\nls \"$HOME/${{ inputs.b }}\"\ncat ${{ inputs.c }}\n${{ inputs.d }}\n";
+        let script = indoc! {r#"
+            ${{ inputs.tool }} ${{ inputs.a }}
+            ls "$HOME/${{ inputs.b }}"
+            cat ${{ inputs.c }}
+            ${{ inputs.d }}
+        "#};
         let found = proofs(script);
         for needle in [
             "${{ inputs.a",

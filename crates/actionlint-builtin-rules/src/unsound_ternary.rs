@@ -37,7 +37,13 @@ impl Rule for UnsoundTernary {
         codes: &[&FALSY_MIDDLE_OPERAND],
     };
 
-    // && returns its first falsy operand and || its first truthy one at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/And.cs:41 and Or.cs:41.
+    /// `&&` returns its first falsy operand and `||` its first truthy one in the runner.
+    ///
+    /// - `&&`: [`And.cs`, lines 41 to 47][and]
+    /// - `||`: [`Or.cs`, lines 41 to 50][or]
+    ///
+    /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41-L47
+    /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41-L50
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,

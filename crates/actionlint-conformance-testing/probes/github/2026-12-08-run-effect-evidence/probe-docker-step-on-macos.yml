@@ -1,0 +1,12 @@
+name: probe docker step on macos
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: docker://alpine:3
+        with:
+          args: echo ran

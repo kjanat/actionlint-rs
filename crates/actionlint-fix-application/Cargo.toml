@@ -1,15 +1,16 @@
 [package]
-name                 = "actionlint-fix-application"
-version.workspace    = true
-edition.workspace    = true
-description          = "Applies fixes and prints diffs"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-fix-application"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Applies fixes and prints diffs"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
 
 [dependencies]
-actionlint-diagnostic.workspace  = true
-actionlint-source-text.workspace = true
+actionlint-diagnostic  = { workspace = true }
+actionlint-source-text = { workspace = true }
+indoc                  = { workspace = true }

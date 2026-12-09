@@ -39,7 +39,14 @@ pub const SHELLCHECK_STYLE: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// upstream/actionlint internal/checking/executor/composites/script_analysis.go:132 marks the environment of every step as incompletely known because the runner process inherits further variables, so preparation.jq:24 always excludes SC2153 and SC2154.
+/// actionlint marks the environment of every step as incompletely known because the runner process
+/// inherits further variables, so its ShellCheck preparation always excludes SC2153 and SC2154.
+///
+/// - the unknown names: [`script_analysis.go`, line 132][unknown-names]
+/// - the excluded codes: [`preparation.jq`, line 25][excluded-codes]
+///
+/// [unknown-names]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/executor/composites/script_analysis.go#L132
+/// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
 const EXCLUDED_CODES: &[u32] = &[1091, 2194, 2050, 2157, 2043, 2153, 2154];
 
 const RUNTIME_ENVIRONMENT_NAMES: &[&str] = &[
@@ -170,7 +177,14 @@ fn code_for(severity: ScriptFindingSeverity) -> &'static RuleCode {
     }
 }
 
-// Only Linux and macOS runners keep the spelling of every name, as EnvironmentAlternatives in upstream/actionlint internal/model/scripts/environment.go:140 marks the case of Windows names unknown.
+/// Only Linux and macOS runners keep the spelling of every name, as `EnvironmentAlternatives`
+/// marks the case of Windows names unknown.
+///
+/// - Windows names merge without case: [`environment.go`, lines 160 to 161][windows-merge]
+/// - the case flag: [`environment.go`, line 182][case-known]
+///
+/// [windows-merge]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/environment.go#L160-L161
+/// [case-known]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/environment.go#L182
 fn exported_environment_names(settings: &StepSettings<'_>, composite: bool) -> Vec<String> {
     if settings.runner.platform != RunnerPlatform::MacOsOrLinux {
         return Vec::new();

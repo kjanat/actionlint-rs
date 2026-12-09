@@ -1,4 +1,5 @@
 use actionlint::RepositoryFileScope;
+use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::diagnostic::FixApplicability;
@@ -35,7 +36,12 @@ fn no_remote_files(
     Box::new(InMemoryRemoteRepositoryFiles::new())
 }
 
-const CONFIGURATION: &str = "lint:\n  rules:\n    suspicious:\n      join-literal: on\n";
+const CONFIGURATION: &str = indoc! {r#"
+    lint:
+      rules:
+        suspicious:
+          join-literal: on
+"#};
 
 fn check(path: &str, text: &str) -> CheckedProject {
     let file_system = InMemoryFileSystem::new()
@@ -136,24 +142,41 @@ fn assert_fix_removes_the_finding(case: &FixCase) {
 fn a_misspelled_manifest_key_is_renamed_to_the_documented_key() {
     assert_fix_removes_the_finding(&FixCase {
         path: "action.yml",
-        before: "nme: Setup\ndescription: Sets up\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+        before: indoc! {r#"
+            nme: Setup
+            description: Sets up
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+        "#},
         rule: "misspelled-action-metadata-key",
         code: "key-one-edit-from-documented-key",
         title: "Rename \"nme\" to \"name\"",
         applicability: FixApplicability::NeedsReview,
-        after: "name: Setup\ndescription: Sets up\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+        after: indoc! {r#"
+            name: Setup
+            description: Sets up
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+        "#},
     });
 }
 
-const SWAPPED: &str = "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    if: ${{ startsWith('refs/tags/', github.ref) }}
-    steps:
-      - run: echo
-";
+const SWAPPED: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        if: ${{ startsWith('refs/tags/', github.ref) }}
+        steps:
+          - run: echo
+"#};
 
 #[test]
 fn swapped_starts_with_arguments_are_swapped_back() {
@@ -164,15 +187,16 @@ fn swapped_starts_with_arguments_are_swapped_back() {
         code: "literal-searched-for-computed-affix",
         title: "Swap the arguments of startsWith()",
         applicability: FixApplicability::NeedsReview,
-        after: "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    if: ${{ startsWith(github.ref, 'refs/tags/') }}
-    steps:
-      - run: echo
-",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                if: ${{ startsWith(github.ref, 'refs/tags/') }}
+                steps:
+                  - run: echo
+        "#},
     });
 }
 
@@ -180,7 +204,16 @@ jobs:
 fn an_argument_with_escapes_gets_no_swap_fix() {
     let checked = check(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    if: \"${{ endsWith('a\\tb', github.ref) }}\"\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                if: "${{ endsWith('a\tb', github.ref) }}"
+                steps:
+                  - run: echo
+        "#},
     );
     let diagnostic = checked
         .analysis
@@ -195,12 +228,28 @@ fn an_argument_with_escapes_gets_no_swap_fix() {
 fn a_join_of_a_string_literal_becomes_the_literal() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",
-        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ join('a b', ', ') }}\n",
+        before: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ join('a b', ', ') }}
+        "#},
         rule: "join-literal",
         code: "join-of-string-literal",
         title: "Replace the join() call with its string literal",
         applicability: FixApplicability::Safe,
-        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ 'a b' }}\n",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ 'a b' }}
+        "#},
     });
 }
 
@@ -208,12 +257,28 @@ fn a_join_of_a_string_literal_becomes_the_literal() {
 fn a_github_url_in_uses_becomes_the_repository_shorthand() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",
-        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/actions/checkout@v4\n",
+        before: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: https://github.com/actions/checkout@v4
+        "#},
         rule: "vendor-lock-in",
         code: "repository-url-in-uses",
         title: "Write \"actions/checkout@v4\"",
         applicability: FixApplicability::Safe,
-        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+        "#},
     });
 }
 
@@ -221,12 +286,30 @@ fn a_github_url_in_uses_becomes_the_repository_shorthand() {
 fn a_github_url_behind_an_anchor_and_a_tag_keeps_the_anchor_tag_and_quotes() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",
-        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &checkout !!str 'https://github.com/actions/checkout@v4'\n      - uses: *checkout\n",
+        before: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &checkout !!str 'https://github.com/actions/checkout@v4'
+                  - uses: *checkout
+        "#},
         rule: "vendor-lock-in",
         code: "repository-url-in-uses",
         title: "Write \"actions/checkout@v4\"",
         applicability: FixApplicability::Safe,
-        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: &checkout !!str 'actions/checkout@v4'\n      - uses: *checkout\n",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &checkout !!str 'actions/checkout@v4'
+                  - uses: *checkout
+        "#},
     });
 }
 
@@ -271,7 +354,15 @@ fn github_urls_get_a_fix_where_the_source_holds_the_value_verbatim() {
 fn a_github_url_whose_owner_starts_with_a_yaml_indicator_gets_no_fix() {
     let checked = check(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: https://github.com/*owner/repository@v1\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: https://github.com/*owner/repository@v1
+        "#},
     );
     let fixes: Vec<usize> = checked
         .analysis
@@ -360,12 +451,28 @@ fn every_safe_fix_offered_on_the_builtin_rule_fixtures_keeps_the_file_free_of_ne
 fn an_unused_suppression_on_the_same_line_is_removed_with_its_leading_spaces() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",
-        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo  # actionlint:ignore shell-name\n",
+        before: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo  # actionlint:ignore shell-name
+        "#},
         rule: "unused-suppression",
         code: "unused-suppression-selector",
         title: "Remove the suppression comment",
         applicability: FixApplicability::Safe,
-        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     });
 }
 
@@ -373,12 +480,29 @@ fn an_unused_suppression_on_the_same_line_is_removed_with_its_leading_spaces() {
 fn an_unused_next_line_suppression_is_removed_with_its_line() {
     assert_fix_removes_the_finding(&FixCase {
         path: ".github/workflows/ci.yml",
-        before: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      # actionlint:ignore-next-line shell-name, step-id\n      - run: echo\n",
+        before: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  # actionlint:ignore-next-line shell-name, step-id
+                  - run: echo
+        "#},
         rule: "unused-suppression",
         code: "unused-suppression-selector",
         title: "Remove the suppression comment",
         applicability: FixApplicability::Safe,
-        after: "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     });
 }
 
@@ -386,7 +510,16 @@ fn an_unused_next_line_suppression_is_removed_with_its_line() {
 fn a_suppression_with_a_used_selector_keeps_its_comment() {
     let checked = check(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        shell: fish # actionlint:ignore shell-name, step-id\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    shell: fish # actionlint:ignore shell-name, step-id
+        "#},
     );
     let unused: Vec<_> = checked
         .analysis

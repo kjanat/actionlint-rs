@@ -1,6 +1,7 @@
 use crate::common::{
     Finding, ProjectFixture, findings, manifest_findings, texts, workflow_findings,
 };
+use indoc::indoc;
 
 const RULE: &str = "numeric-values";
 const TRAILING: &str = "trailing-zero-float";
@@ -63,7 +64,22 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
         "max-parallel -4 is not greater than zero, so GitHub runs every combination at once"
     );
     let fractions = workflow_findings(
-        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    strategy:\n      max-parallel: 0.5\n    steps:\n      - run: echo\n  b:\n    runs-on: ubuntu-latest\n    strategy:\n      max-parallel: .nan\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: 0.5
+                steps:
+                  - run: echo
+              b:
+                runs-on: ubuntu-latest
+                strategy:
+                  max-parallel: .nan
+                steps:
+                  - run: echo
+        "#},
         RULE,
     );
     assert_eq!(
@@ -75,7 +91,49 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
 #[test]
 fn every_environment_block_matrix_value_and_input_of_a_workflow_is_checked() {
     let found = workflow_findings(
-        "on: push\nenv:\n  TOP: 1.0\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      JOB: 2.0\n    container:\n      image: node\n      env:\n        CONTAINER: 3.0\n    services:\n      db:\n        image: postgres\n        env:\n          SERVICE: 4.0\n    strategy:\n      matrix:\n        nested:\n          - {a: [5.0]}\n        include:\n          - extra: {b: 6.0}\n        exclude:\n          - nested: 7.0\n    steps:\n      - parallel:\n          - run: echo\n            env:\n              PARALLEL: 8.0\n      - uses: actions/setup-python@v6\n        env:\n          STEP: 9.0\n        with:\n          python-version: 3.10\n          quoted: \"3.10\"\n          single: '3.10'\n          tagged: !!float 3.10\n          block: |\n            3.10\n          computed: ${{ 3.10 }}\n",
+        indoc! {r#"
+            on: push
+            env:
+              TOP: 1.0
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env:
+                  JOB: 2.0
+                container:
+                  image: node
+                  env:
+                    CONTAINER: 3.0
+                services:
+                  db:
+                    image: postgres
+                    env:
+                      SERVICE: 4.0
+                strategy:
+                  matrix:
+                    nested:
+                      - {a: [5.0]}
+                    include:
+                      - extra: {b: 6.0}
+                    exclude:
+                      - nested: 7.0
+                steps:
+                  - parallel:
+                      - run: echo
+                        env:
+                          PARALLEL: 8.0
+                  - uses: actions/setup-python@v6
+                    env:
+                      STEP: 9.0
+                    with:
+                      python-version: 3.10
+                      quoted: "3.10"
+                      single: '3.10'
+                      tagged: !!float 3.10
+                      block: |
+                        3.10
+                      computed: ${{ 3.10 }}
+        "#},
         RULE,
     );
     assert_eq!(

@@ -50,7 +50,11 @@ pub(crate) fn read_scalar<'yaml>(
     }
 }
 
-// Tag rules follow https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L35-L112.
+/// Tag rules follow the scalar reader of the runner.
+///
+/// - [`YamlObjectReader.cs`, lines 35 to 112][scalar-tags]
+///
+/// [scalar-tags]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L35-L112
 fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> ScalarTyping {
     let Some(tag) = tag else {
         return ScalarTyping::Typed(match scalar.style {
@@ -58,7 +62,13 @@ fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> Sca
             _ => CoreSchemaScalarKind::String,
         });
     };
-    // GitHub ran a workflow with `run: ! echo ran` in run 48019676893 of kjanat/actionlint-rs.
+    // GitHub ran a workflow with `run: ! echo ran`.
+    //
+    // - `run: ! echo ran`: the workflow ran
+    //   ([probe file][bare-exclamation-tag], [run][bare-exclamation-tag-run])
+    //
+    // [bare-exclamation-tag]: https://github.com/kjanat/actionlint-rs/blob/2c1224374f02a962afccc78042d8d9202dcb4f56/.github/workflows/probe-bare-exclamation-tag.yml
+    // [bare-exclamation-tag-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48019676893
     if tag.resolved.as_deref() == Some(STRING_TAG) || tag.notation == TagNotation::NonSpecific {
         return ScalarTyping::Typed(CoreSchemaScalarKind::String);
     }
@@ -111,7 +121,11 @@ fn value_matches_tag(value: &str, tag_kind: CoreSchemaScalarKind) -> bool {
     }
 }
 
-// Segmentation follows https://github.com/actions/runner/blob/fee24199cba8acf6c25da3a061c986066f42327a/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L484-L620.
+/// Segmentation follows `ParseScalar` in the runner.
+///
+/// - [`DTObjectTemplating` `TemplateReader.cs`, lines 484 to 620][parse-scalar]
+///
+/// [parse-scalar]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L484-L620
 fn read_string_template<'yaml>(
     scalar: &'yaml ScalarNode,
 ) -> Result<Option<TemplateScalar<'yaml>>, TemplateProblem> {
@@ -211,7 +225,11 @@ fn text_segment<'yaml>(
     })
 }
 
-// Directive matching follows https://github.com/actions/runner/blob/fee24199cba8acf6c25da3a061c986066f42327a/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L677-L736.
+/// Directive matching follows `MatchesDirective` in the runner.
+///
+/// - [`DTObjectTemplating` `TemplateReader.cs`, lines 677 to 736][matches-directive]
+///
+/// [matches-directive]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTObjectTemplating/ObjectTemplating/TemplateReader.cs#L677-L736
 fn insert_directive_parameter_count(inner_text: &str) -> Option<usize> {
     let trimmed = inner_text.trim();
     let rest = trimmed.strip_prefix(INSERT_DIRECTIVE)?;

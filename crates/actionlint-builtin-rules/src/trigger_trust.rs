@@ -1,6 +1,13 @@
 use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEvent, TriggerEventName, Workflow};
 
-// The trust classes follow cacheEventClasses in upstream/actionlint internal/checking/cachepolicy/trust.go:34 and https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
+/// The trust classes follow `cacheEventClasses` in the Go implementation and the GitHub
+/// documentation.
+///
+/// - `cacheEventClasses`: [`trust.go`, line 34][cache-event-classes]
+/// - the GitHub documentation: [cache access for low-trust workflow triggers][low-trust-triggers]
+///
+/// [cache-event-classes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/cachepolicy/trust.go#L34
+/// [low-trust-triggers]: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
 fn is_low_trust(event: TriggerEvent) -> bool {
     !matches!(
         event,

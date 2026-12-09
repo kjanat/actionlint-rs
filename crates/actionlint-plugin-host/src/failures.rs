@@ -6,6 +6,8 @@ use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace
 use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 use actionlint_rule_api::InvalidRuleDeclaration;
 
+use crate::plugin_interface_versions::supported_plugin_interface_versions;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCallFailure {
     Trapped { trap: String },
@@ -103,6 +105,10 @@ pub enum PluginLoadError {
         component: String,
         detail: String,
     },
+    UnsupportedInterfaceVersion {
+        component: String,
+        built_for_versions: Vec<String>,
+    },
     Instantiation {
         component: String,
         detail: String,
@@ -131,6 +137,29 @@ impl fmt::Display for PluginLoadError {
                 write!(
                     formatter,
                     "plugin component {component} does not compile: {detail}"
+                )
+            }
+            Self::UnsupportedInterfaceVersion {
+                component,
+                built_for_versions,
+            } => {
+                let in_package = |version: &str| format!("{PLUGIN_INTERFACE_PACKAGE}@{version}");
+                let built_for = built_for_versions
+                    .iter()
+                    .map(|version| in_package(version))
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                let supported = supported_plugin_interface_versions()
+                    .into_iter()
+                    .map(in_package)
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                write!(
+                    formatter,
+                    "plugin component {component} was built for the plugin interface {built_for}. \
+                     This actionlint supports {supported}. Rebuild the plugin with \
+                     actionlint-plugin-sdk {}.",
+                    env!("CARGO_PKG_VERSION"),
                 )
             }
             Self::Instantiation { component, detail } => write!(
@@ -248,6 +277,19 @@ mod tests {
                     detail: "bad magic".to_owned(),
                 },
                 "plugin component a.wasm does not compile: bad magic".to_owned(),
+            ),
+            (
+                PluginLoadError::UnsupportedInterfaceVersion {
+                    component: "a.wasm".to_owned(),
+                    built_for_versions: vec!["0.9.0".to_owned(), "1.0.0".to_owned()],
+                },
+                format!(
+                    "plugin component a.wasm was built for the plugin interface \
+                     actionlint:plugin@0.9.0 and actionlint:plugin@1.0.0. This actionlint \
+                     supports actionlint:plugin@0.0.0. Rebuild the plugin with \
+                     actionlint-plugin-sdk {}.",
+                    env!("CARGO_PKG_VERSION")
+                ),
             ),
             (
                 PluginLoadError::Instantiation {

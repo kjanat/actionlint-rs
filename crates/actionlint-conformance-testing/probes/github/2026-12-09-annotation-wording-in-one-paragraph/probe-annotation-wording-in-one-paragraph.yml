@@ -1,0 +1,41 @@
+name: probe annotation wording in one paragraph
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emit six wordings that survive a list without line breaks
+        run: cat .github/workflows/probe-annotation-wording-in-one-paragraph.txt
+  sample:
+    if: ${{ false }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: sample step 01
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 02
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 03
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 04
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 05
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 06
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done

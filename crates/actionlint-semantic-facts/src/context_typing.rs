@@ -225,7 +225,12 @@ impl<'project> StepSequenceContextTypes<'project> {
     }
 }
 
-// The runner sets github.event.inputs of a workflow_dispatch run to the declared inputs as strings, and Go types it so at upstream/actionlint internal/model/contexts/type_bindings.go:46.
+/// The runner sets `github.event.inputs` of a `workflow_dispatch` run to the declared inputs as
+/// strings, and the Go implementation types it so.
+///
+/// - [`type_bindings.go`, line 47][dispatch-input-types]
+///
+/// [dispatch-input-types]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/contexts/type_bindings.go#L47
 fn workflow_github_type(workflow: &Workflow) -> ValueType {
     let mut dispatch_inputs = None;
     for trigger in workflow
@@ -607,7 +612,11 @@ fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step)
     declared.into_value_type()
 }
 
-// A composite action maps only its declared outputs at upstream/actions-runner src/Runner.Worker/Handlers/CompositeActionHandler.cs:204.
+/// A composite action maps only its declared outputs.
+///
+/// - [`CompositeActionHandler.cs`, line 204][composite-outputs]
+///
+/// [composite-outputs]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L204
 fn declared_outputs_base(manifest: &ActionManifest) -> ObjectType {
     let composite = manifest
         .runs
@@ -625,6 +634,7 @@ mod tests {
     use actionlint_expression_semantics::{ContextName, ValueType};
     use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
     use actionlint_workflow_model::StepSequenceOwner;
+    use indoc::formatdoc;
 
     use super::{
         StepSequenceContextTypes, job_context_types_without_steps, workflow_context_types,
@@ -635,14 +645,25 @@ mod tests {
     fn a_step_sequence_types_each_step_once_and_extends_the_steps_context_in_order() {
         const STEP_COUNT: usize = 256;
         let steps: String = (0..STEP_COUNT)
-            .map(|index| format!("      - id: step{index}\n        run: echo ok\n"))
+            .map(|index| {
+                format!(
+                    concat!("      - id: step{index}\n", "        run: echo ok\n",),
+                    index = index
+                )
+            })
             .collect();
         let mut builder = ProjectBuilder::new();
         builder
             .add_document(
                 "workflow.yml",
-                format!(
-                    "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{steps}"
+                formatdoc!(
+                    r#"
+                        on: push
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                        {steps}"#
                 ),
                 DocumentKind::Workflow,
                 DocumentRole::WorkflowInWorkflowsDirectory,

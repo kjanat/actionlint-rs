@@ -257,7 +257,7 @@ fn key_and_shape_problems_have_messages() {
             LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry,
             owned(
                 "invalid-container-image",
-                "runs.image names neither \"Dockerfile\" nor a docker:// registry image",
+                "runs.image names a registry image without the docker:// prefix, and the runner fails the job that calls this action by owner/repository@ref when the job sets up",
             ),
         ),
         (

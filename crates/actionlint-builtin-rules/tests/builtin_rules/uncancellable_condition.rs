@@ -1,24 +1,38 @@
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::FixApplicability;
+use indoc::indoc;
 
 use crate::common::{ProjectFixture, texts, workflow_findings};
 
 const RULE: &str = "uncancellable-condition";
 
 fn workflow(job_condition: &str, step_condition: &str) -> String {
-    let mut text = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n".to_owned();
+    let mut text = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+    "#}
+    .to_owned();
     if !job_condition.is_empty() {
         text.push_str(&format!("    if: {job_condition}\n"));
     }
-    text.push_str("    steps:\n      - uses: actions/checkout@v6\n");
+    text.push_str(concat!(
+        "    steps:\n",
+        "      - uses: actions/checkout@v6\n",
+    ));
     if !step_condition.is_empty() {
         text.push_str(&format!("        if: {step_condition}\n"));
     }
     text
 }
 
-// Ported from TestUncancellableCondition in upstream/actionlint internal/checking/rules/suspicious/uncancellable-condition_test.go:18.
+/// Ported from `TestUncancellableCondition` in the Go implementation.
+///
+/// - [`uncancellable-condition_test.go`, line 18][uncancellable-condition-test]
+///
+/// [uncancellable-condition-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/uncancellable-condition_test.go#L18
 #[test]
 fn job_conditions_that_survive_cancellation_are_reported() {
     for (job_condition, step_condition, expected) in [
@@ -84,7 +98,11 @@ fn fixed(job_condition: &str) -> Option<(String, FixApplicability)> {
     Some((result, fix.applicability()))
 }
 
-// Ported from TestUncancellableConditionFix in upstream/actionlint internal/checking/rules/suspicious/uncancellable-condition_test.go:94.
+/// Ported from `TestUncancellableConditionFix` in the Go implementation.
+///
+/// - [`uncancellable-condition_test.go`, line 83][uncancellable-condition-fix-test]
+///
+/// [uncancellable-condition-fix-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/uncancellable-condition_test.go#L83
 #[test]
 fn a_standalone_always_call_is_replaced_by_a_cancellation_guard_after_review() {
     assert_eq!(

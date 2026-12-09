@@ -27,7 +27,13 @@ impl Rule for SwappedStartsWithEndsWithArguments {
         codes: &[&LITERAL_SEARCHED_FOR_COMPUTED_AFFIX],
     };
 
-    // Both functions search their first argument at upstream/actions-runner src/Sdk/Expressions/Sdk/Functions/StartsWith.cs and EndsWith.cs.
+    /// Both functions search their first argument in the runner.
+    ///
+    /// - `startsWith()`: [`StartsWith.cs`, line 25][starts-with]
+    /// - `endsWith()`: [`EndsWith.cs`, line 25][ends-with]
+    ///
+    /// [starts-with]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Functions/StartsWith.cs#L25
+    /// [ends-with]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Functions/EndsWith.cs#L25
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,

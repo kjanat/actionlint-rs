@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -16,36 +17,171 @@ mod binary_under_test;
 
 use binary_under_test::actionlint_command;
 
-const DOCKER_STEP_ACTION: &str = "name: Docker step\ndescription: Run a container\nruns:\n  using: composite\n  steps:\n    - uses: docker://alpine:3\n";
+const DOCKER_STEP_ACTION: &str = indoc! {r#"
+    name: Docker step
+    description: Run a container
+    runs:
+      using: composite
+      steps:
+        - uses: docker://alpine:3
+"#};
 
-const OUTER_ACTION: &str = "name: Outer\ndescription: Call the docker step\nruns:\n  using: composite\n  steps:\n    - uses: ./actions/docker-step\n";
+const OUTER_ACTION: &str = indoc! {r#"
+    name: Outer
+    description: Call the docker step
+    runs:
+      using: composite
+      steps:
+        - uses: ./actions/docker-step
+"#};
 
-const LINUX_JOB_THEN_WINDOWS_JOB: &str = "on: push\npermissions: {}\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/docker-step\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/docker-step\n";
+const LINUX_JOB_THEN_WINDOWS_JOB: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      linux:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/docker-step
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/docker-step
+"#};
 
-const WINDOWS_JOB_THEN_LINUX_JOB: &str = "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/docker-step\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/docker-step\n";
+const WINDOWS_JOB_THEN_LINUX_JOB: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/docker-step
+      linux:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/docker-step
+"#};
 
-const WINDOWS_JOB_ONLY: &str = "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/docker-step\n";
+const WINDOWS_JOB_ONLY: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/docker-step
+"#};
 
-const WINDOWS_JOB_THROUGH_OUTER_ACTION: &str = "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/outer\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/outer\n";
+const WINDOWS_JOB_THROUGH_OUTER_ACTION: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/outer
+      linux:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/outer
+"#};
 
 const DOCKER_ON_WINDOWS: &str =
     "error container-action-runner/container-action-on-runner-without-linux";
 
-const CALLED_WORKFLOW_WITH_NAME_INPUT: &str = "on:\n  workflow_call:\n    inputs:\n      name:\n        type: string\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n";
+const CALLED_WORKFLOW_WITH_NAME_INPUT: &str = indoc! {r#"
+    on:
+      workflow_call:
+        inputs:
+          name:
+            type: string
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo build
+"#};
 
-const STEP_AND_JOB_SHARE_AN_ANCHORED_USES: &str = "on: push\npermissions: {}\njobs:\n  step:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: &called ./.github/workflows/called.yml\n  call:\n    uses: *called\n    with:\n      undeclared: value\n";
+const STEP_AND_JOB_SHARE_AN_ANCHORED_USES: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      step:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: &called ./.github/workflows/called.yml
+      call:
+        uses: *called
+        with:
+          undeclared: value
+"#};
 
-const STEP_AND_JOB_COPY_THE_USES: &str = "on: push\npermissions: {}\njobs:\n  step:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./.github/workflows/called.yml\n  call:\n    uses: ./.github/workflows/called.yml\n    with:\n      undeclared: value\n";
+const STEP_AND_JOB_COPY_THE_USES: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      step:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./.github/workflows/called.yml
+      call:
+        uses: ./.github/workflows/called.yml
+        with:
+          undeclared: value
+"#};
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-const PUSH_WORKFLOW: &str = "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n";
+const PUSH_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo build
+"#};
 
-const DEPRECATED_COMMAND_ACTION: &str = "name: Deprecated command\ndescription: Print a deprecated command\nruns:\n  using: composite\n  steps:\n    - run: echo \"::set-output name=answer::42\"\n      shell: bash\n";
+const DEPRECATED_COMMAND_ACTION: &str = indoc! {r#"
+    name: Deprecated command
+    description: Print a deprecated command
+    runs:
+      using: composite
+      steps:
+        - run: echo "::set-output name=answer::42"
+          shell: bash
+"#};
 
 const DEPRECATED_COMMAND: &str = "error deprecated-commands/deprecated-workflow-command";
 
-const NUMBER_BOOLEAN_AND_STRING_INPUTS: &str = "on:\n  workflow_call:\n    inputs:\n      qty:\n        type: number\n      flag:\n        type: boolean\n      label:\n        type: string\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n";
+const NUMBER_BOOLEAN_AND_STRING_INPUTS: &str = indoc! {r#"
+    on:
+      workflow_call:
+        inputs:
+          qty:
+            type: number
+          flag:
+            type: boolean
+          label:
+            type: string
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo build
+"#};
 
 struct ScratchTree {
     directory: PathBuf,
@@ -53,7 +189,8 @@ struct ScratchTree {
 
 impl ScratchTree {
     fn new(name: &str) -> Self {
-        let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let directory =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         match fs::remove_dir_all(&directory) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
             _ => {}
@@ -246,11 +383,39 @@ fn a_nested_composite_action_reports_every_call_of_the_windows_chain() {
 fn steps_that_share_an_anchored_uses_are_separate_calls_of_the_composite_action() {
     for (workflow, windows_call) in [
         (
-            "on: push\npermissions: {}\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: &docker-step ./actions/docker-step\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: *docker-step\n",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  linux:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: &docker-step ./actions/docker-step
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: *docker-step
+            "#},
             ".github/workflows/ci.yml:13:15",
         ),
         (
-            "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: &docker-step ./actions/docker-step\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: *docker-step\n",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: &docker-step ./actions/docker-step
+                  linux:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: *docker-step
+            "#},
             ".github/workflows/ci.yml:8:15",
         ),
     ] {
@@ -306,7 +471,13 @@ fn a_call_of_a_missing_local_workflow_is_an_error() {
     let tree = ScratchTree::new("cli-call-graph-missing-local-workflow");
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/missing.yml\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/missing.yml
+        "#},
     );
     let report = report_of(&tree.check(&[]));
     assert_eq!(
@@ -322,7 +493,13 @@ fn a_call_of_a_workflow_without_the_workflow_call_trigger_is_an_error() {
     let tree = ScratchTree::new("cli-call-graph-workflow-without-workflow-call");
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/push.yml\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/push.yml
+        "#},
     );
     tree.write(".github/workflows/push.yml", PUSH_WORKFLOW);
     for paths in [&[][..], &[".github/workflows/ci.yml"][..]] {
@@ -343,7 +520,13 @@ fn a_call_of_an_uncached_remote_workflow_leaves_the_analysis_incomplete() {
     let tree = ScratchTree::new("cli-call-graph-uncached-remote-workflow");
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  call:\n    uses: octo-org/shared/.github/workflows/build.yml@0123456789abcdef0123456789abcdef01234567\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: octo-org/shared/.github/workflows/build.yml@0123456789abcdef0123456789abcdef01234567
+        "#},
     );
     let report = report_of(&tree.check(&[]));
     assert_eq!(report.findings, Vec::<String>::new());
@@ -355,15 +538,33 @@ fn two_workflows_that_call_each_other_form_a_cycle() {
     let tree = ScratchTree::new("cli-call-graph-cycle");
     tree.write(
         ".github/workflows/first.yml",
-        "on: workflow_call\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/second.yml\n",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/second.yml
+        "#},
     );
     tree.write(
         ".github/workflows/second.yml",
-        "on: workflow_call\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/first.yml\n",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/first.yml
+        "#},
     );
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/first.yml\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/first.yml
+        "#},
     );
     for paths in [&[][..], &[".github/workflows/ci.yml"][..]] {
         let report = report_of(&tree.check(paths));
@@ -383,7 +584,13 @@ fn a_workflow_that_calls_itself_forms_a_cycle() {
     let tree = ScratchTree::new("cli-call-graph-self-call");
     tree.write(
         ".github/workflows/again.yml",
-        "on: workflow_call\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/again.yml\n",
+        indoc! {r#"
+            on: workflow_call
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/again.yml
+        "#},
     );
     let report = report_of(&tree.check(&[]));
     assert_eq!(
@@ -397,19 +604,49 @@ fn permissions_pass_through_an_intermediate_workflow_that_sets_none() {
     let tree = ScratchTree::new("cli-call-graph-permissions-through-intermediate");
     tree.write(
         ".github/workflows/writer.yml",
-        "on: workflow_call\npermissions:\n  contents: write\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n",
+        indoc! {r#"
+            on: workflow_call
+            permissions:
+              contents: write
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo build
+        "#},
     );
     tree.write(
         ".github/workflows/middle.yml",
-        "on: workflow_call\njobs:\n  call:\n    uses: ./.github/workflows/writer.yml\n",
+        indoc! {r#"
+            on: workflow_call
+            jobs:
+              call:
+                uses: ./.github/workflows/writer.yml
+        "#},
     );
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions:\n  contents: read\njobs:\n  direct:\n    uses: ./.github/workflows/writer.yml\n  through:\n    uses: ./.github/workflows/middle.yml\n",
+        indoc! {r#"
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              direct:
+                uses: ./.github/workflows/writer.yml
+              through:
+                uses: ./.github/workflows/middle.yml
+        "#},
     );
     tree.write(
         ".github/workflows/granting.yml",
-        "on: push\npermissions:\n  contents: write\njobs:\n  through:\n    uses: ./.github/workflows/middle.yml\n",
+        indoc! {r#"
+            on: push
+            permissions:
+              contents: write
+            jobs:
+              through:
+                uses: ./.github/workflows/middle.yml
+        "#},
     );
     for paths in [&[][..], &[".github/workflows/ci.yml"][..]] {
         let report = report_of(&tree.check(paths));
@@ -429,11 +666,48 @@ fn a_value_of_the_wrong_type_for_a_typed_input_is_an_error() {
     let tree = ScratchTree::new("cli-call-graph-input-types");
     tree.write(
         ".github/workflows/called.yml",
-        "on:\n  workflow_call:\n    inputs:\n      timeout:\n        type: number\n        required: true\n      verbose:\n        type: boolean\n      label:\n        type: string\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  timeout:
+                    type: number
+                    required: true
+                  verbose:
+                    type: boolean
+                  label:
+                    type: string
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo build
+        "#},
     );
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  wrong:\n    uses: ./.github/workflows/called.yml\n    with:\n      timeout: bananas\n      verbose: sometimes\n      label: 3\n  right:\n    uses: ./.github/workflows/called.yml\n    with:\n      timeout: 30\n      verbose: true\n      label: text\n  computed:\n    uses: ./.github/workflows/called.yml\n    with:\n      timeout: ${{ github.run_number }}\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              wrong:
+                uses: ./.github/workflows/called.yml
+                with:
+                  timeout: bananas
+                  verbose: sometimes
+                  label: 3
+              right:
+                uses: ./.github/workflows/called.yml
+                with:
+                  timeout: 30
+                  verbose: true
+                  label: text
+              computed:
+                uses: ./.github/workflows/called.yml
+                with:
+                  timeout: ${{ github.run_number }}
+        "#},
     );
     let report = report_of(&tree.check(&[]));
     assert_eq!(
@@ -469,11 +743,23 @@ fn an_expression_whose_type_cannot_become_the_input_type_is_an_error() {
         ("label", "${{ github }}", true),
         ("label", "${{ github.event.commits }}", true),
     ];
-    let mut workflow = String::from("on: push\npermissions: {}\njobs:\n");
+    let mut workflow = String::from(indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+    "#});
     let mut expected = Vec::new();
     for (index, (input, value, reported)) in cases.iter().enumerate() {
         workflow.push_str(&format!(
-            "  case{index}:\n    uses: ./.github/workflows/called.yml\n    with:\n      {input}: {value}\n"
+            concat!(
+                "  case{index}:\n",
+                "    uses: ./.github/workflows/called.yml\n",
+                "    with:\n",
+                "      {input}: {value}\n",
+            ),
+            index = index,
+            input = input,
+            value = value
         ));
         if *reported {
             expected.push(format!(
@@ -503,7 +789,19 @@ fn a_text_value_for_a_number_or_boolean_input_suggests_from_json() {
     );
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  text:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ github.run_number }}\n  boolean:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ false }}\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              text:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: ${{ github.run_number }}
+              boolean:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: ${{ false }}
+        "#},
     );
     let output = tree.check(&[]);
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -527,14 +825,29 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
     let tree = ScratchTree::new("cli-call-graph-remote-input-type");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  call:\n    uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  call:
+                    uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file(
         "shared",
         ".github/workflows/caller.yml",
-        "on:\n  workflow_call:\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: bananas\n",
+        indoc! {r#"
+            on:
+              workflow_call:
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: bananas
+        "#},
     );
     tree.warm_cache_with_remote_file(
         "shared",
@@ -553,12 +866,24 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
 }
 
 #[test]
-fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_call_and_blocks() {
+fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_call() {
     let tree = ScratchTree::new("cli-call-graph-remote-windows-only-finding");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  ubuntu:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  ubuntu:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
@@ -566,7 +891,8 @@ fn a_windows_only_finding_in_a_remote_composite_action_names_only_the_windows_ca
     assert_eq!(
         report.findings,
         [format!(
-            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} through .github/workflows/ci.yml:11:15"
+            "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} \
+             through .github/workflows/ci.yml:11:15"
         )]
     );
     assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
@@ -578,12 +904,24 @@ fn a_caller_independent_finding_in_a_remote_composite_action_names_every_call() 
     let tree = ScratchTree::new("cli-call-graph-remote-caller-independent-finding");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  ubuntu:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  ubuntu:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
-    let report = report_of(&tree.check(&[]));
+    let report = report_of(&tree.check(&["--remote-findings", "all"]));
     assert_eq!(
         report.findings,
         [format!(
@@ -602,7 +940,19 @@ fn an_input_expression_with_an_expression_error_gets_no_type_finding() {
     );
     tree.write(
         ".github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  unknown-property:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ github.no_such_property }}\n  syntax-error:\n    uses: ./.github/workflows/called.yml\n    with:\n      qty: ${{ ( }}\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              unknown-property:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: ${{ github.no_such_property }}
+              syntax-error:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: ${{ ( }}
+        "#},
     );
     let report = report_of(&tree.check(&[]));
     assert_eq!(
@@ -618,14 +968,26 @@ fn write_workflow_chain(tree: &ScratchTree, levels: usize) {
     for level in 1..=levels {
         let trigger = if level == 1 { "push" } else { "workflow_call" };
         let call = format!(
-            "  call:\n    uses: ./.github/workflows/level{:02}.yml\n",
+            concat!(
+                "  call:\n",
+                "    uses: ./.github/workflows/level{:02}.yml\n",
+            ),
             level + 1
         );
         let jobs = if level == levels {
-            "  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n".to_owned()
+            concat!(
+                "  build:\n",
+                "    runs-on: ubuntu-latest\n",
+                "    steps:\n",
+                "      - run: echo build\n",
+            )
+            .to_owned()
         } else if level == 1 {
-            format!(
-                "{call}  again:\n    uses: ./.github/workflows/level{:02}.yml\n",
+            formatdoc!(
+                r#"
+                    {call}  again:
+                        uses: ./.github/workflows/level{:02}.yml
+                "#,
                 level + 1
             )
         } else {
@@ -633,7 +995,13 @@ fn write_workflow_chain(tree: &ScratchTree, levels: usize) {
         };
         tree.write(
             &format!(".github/workflows/level{level:02}.yml"),
-            &format!("on: {trigger}\npermissions: {{}}\njobs:\n{jobs}"),
+            &formatdoc!(
+                r#"
+                on: {trigger}
+                permissions: {{}}
+                jobs:
+                {jobs}"#
+            ),
         );
     }
 }
@@ -661,17 +1029,31 @@ fn the_call_past_ten_nested_reusable_workflow_calls_is_an_error_through_its_chai
 }
 
 #[test]
-fn a_finding_in_a_remote_composite_action_stays_visible_with_its_call_and_reports_without_blocking()
-{
+fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findings_is_all() {
     let tree = ScratchTree::new("cli-call-graph-remote-finding");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
-    let report = report_of(&tree.check(&[]));
+    let hidden = tree.check(&[]);
+    assert_eq!(report_of(&hidden).findings, Vec::<String>::new());
+    assert_eq!(
+        String::from_utf8(hidden.stderr).unwrap(),
+        "Checked 2 files: 0 errors, 0 warnings, 0 information; 1 finding in remote files hidden; show them with --remote-findings all\n"
+    );
+    assert_eq!(hidden.status.code(), Some(0));
+    let report = report_of(&tree.check(&["--remote-findings", "all"]));
     assert_eq!(
         report.findings,
         [format!(
@@ -687,12 +1069,20 @@ fn the_pretty_report_and_the_summary_mark_a_remote_finding_as_non_blocking() {
     let tree = ScratchTree::new("cli-call-graph-remote-finding-pretty");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: octo-org/shared@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: octo-org/shared@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("shared", "action.yml", DEPRECATED_COMMAND_ACTION);
-    let output = tree.check_with_report_format("pretty", &[]);
+    let output = tree.check_with_report_format("pretty", &["--remote-findings", "all"]);
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(
         stdout.starts_with(&format!(
@@ -708,12 +1098,20 @@ fn the_pretty_report_and_the_summary_mark_a_remote_finding_as_non_blocking() {
 }
 
 #[test]
-fn a_remote_action_that_fails_to_parse_blocks_the_check_and_leaves_the_call_incomplete() {
+fn a_remote_action_that_fails_to_parse_leaves_the_call_incomplete() {
     let tree = ScratchTree::new("cli-call-graph-remote-parse-failure");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/broken@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo-org/broken@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("broken", "action.yml", "");
@@ -721,7 +1119,8 @@ fn a_remote_action_that_fails_to_parse_blocks_the_check_and_leaves_the_call_inco
     assert_eq!(
         report.findings,
         [format!(
-            "github.com/octo-org/broken/action.yml@{REMOTE_COMMIT}:1:1 error syntax-check/no-yaml-document through .github/workflows/ci.yml:7:15"
+            "github.com/octo-org/broken/action.yml@{REMOTE_COMMIT}:1:1 error \
+             syntax-check/no-yaml-document through .github/workflows/ci.yml:7:15"
         )]
     );
     assert_eq!(
@@ -738,15 +1137,30 @@ fn a_finding_in_a_remote_action_called_from_another_remote_action_names_the_call
     let tree = ScratchTree::new("cli-call-graph-remote-chain");
     tree.write(
         ".github/workflows/ci.yml",
-        &format!(
-            "on: push\npermissions: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: octo-org/outer@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo-org/outer@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file(
         "outer",
         "action.yml",
-        &format!(
-            "name: Outer\ndescription: Call the broken action\nruns:\n  using: composite\n  steps:\n    - uses: octo-org/broken@{REMOTE_COMMIT}\n"
+        &formatdoc!(
+            r#"
+                name: Outer
+                description: Call the broken action
+                runs:
+                  using: composite
+                  steps:
+                    - uses: octo-org/broken@{REMOTE_COMMIT}
+            "#
         ),
     );
     tree.warm_cache_with_remote_file("broken", "action.yml", "");
@@ -754,8 +1168,211 @@ fn a_finding_in_a_remote_action_called_from_another_remote_action_names_the_call
     assert_eq!(
         report.findings,
         [format!(
-            "github.com/octo-org/broken/action.yml@{REMOTE_COMMIT}:1:1 error syntax-check/no-yaml-document through .github/workflows/ci.yml:7:15"
+            "github.com/octo-org/broken/action.yml@{REMOTE_COMMIT}:1:1 error \
+             syntax-check/no-yaml-document through .github/workflows/ci.yml:7:15"
         )]
+    );
+    assert_eq!(report.status, Some(1));
+}
+
+const TWO_WINDOWS_CALLS_OF_THE_REMOTE_DOCKER_ACTION: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          first:
+            runs-on: windows-latest
+            steps:
+              - uses: octo-org/shared@0123456789abcdef0123456789abcdef01234567FIRST
+          second:
+            runs-on: windows-latest
+            steps:
+              - uses: octo-org/shared@0123456789abcdef0123456789abcdef01234567SECOND
+    "#};
+
+#[test]
+fn a_directive_on_one_call_suppresses_the_remote_finding_for_that_call_only() {
+    for (first, second, expected, status) in [
+        (
+            " # ignore[container-action-runner]",
+            "",
+            vec![format!(
+                "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} \
+                 through .github/workflows/ci.yml:11:15"
+            )],
+            1,
+        ),
+        (
+            " # ignore[container-action-runner]",
+            " # actionlint-ignore container-action-runner -- tracked upstream",
+            Vec::new(),
+            0,
+        ),
+    ] {
+        let tree = ScratchTree::new("cli-call-graph-call-site-suppression");
+        tree.write(
+            ".github/workflows/ci.yml",
+            &TWO_WINDOWS_CALLS_OF_THE_REMOTE_DOCKER_ACTION
+                .replace("FIRST", first)
+                .replace("SECOND", second),
+        );
+        tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+        let report = report_of(&tree.check(&[]));
+        assert_eq!(report.findings, expected, "{first:?} {second:?}");
+        assert!(report.complete, "{:?}", report.reasons_for_incompleteness);
+        assert_eq!(report.status, Some(status), "{first:?} {second:?}");
+    }
+}
+
+#[test]
+fn a_directive_on_one_call_of_a_remote_workflow_leaves_the_other_call_blocking() {
+    for (first, second, expected, status) in [
+        (
+            "",
+            "",
+            vec![format!(
+                "github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}:8:12 \
+                 error workflow-call/input-value-does-not-match-input-type through \
+                 .github/workflows/ci.yml:5:11, .github/workflows/ci.yml:7:11"
+            )],
+            1,
+        ),
+        (
+            " # ignore[workflow-call]",
+            "",
+            vec![format!(
+                "github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}:8:12 \
+                 error workflow-call/input-value-does-not-match-input-type through \
+                 .github/workflows/ci.yml:7:11"
+            )],
+            1,
+        ),
+        (
+            " # ignore[workflow-call]",
+            " # ignore[workflow-call/input-value-does-not-match-input-type]",
+            Vec::new(),
+            0,
+        ),
+    ] {
+        let tree = ScratchTree::new("cli-call-graph-call-site-suppression-of-a-workflow");
+        tree.write(
+            ".github/workflows/ci.yml",
+            &formatdoc!(
+                r#"
+                    on: push
+                    permissions: {{}}
+                    jobs:
+                      first:
+                        uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}{first}
+                      second:
+                        uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}{second}
+                "#
+            ),
+        );
+        tree.warm_cache_with_remote_file(
+            "shared",
+            ".github/workflows/caller.yml",
+            indoc! {r#"
+                on:
+                  workflow_call:
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+                    with:
+                      qty: bananas
+            "#},
+        );
+        tree.warm_cache_with_remote_file(
+            "shared",
+            ".github/workflows/called.yml",
+            NUMBER_BOOLEAN_AND_STRING_INPUTS,
+        );
+        let report = report_of(&tree.check(&[]));
+        assert_eq!(report.findings, expected, "{first:?} {second:?}");
+        assert_eq!(report.status, Some(status), "{first:?} {second:?}");
+    }
+}
+
+#[test]
+fn a_remote_finding_through_a_call_that_may_not_run_reports_without_blocking() {
+    for job_settings in [
+        "    if: ${{ false }}\n",
+        "    continue-on-error: true\n",
+        "    if: github.ref == 'refs/heads/main'\n",
+    ] {
+        let tree = ScratchTree::new("cli-call-graph-remote-finding-under-conditions");
+        tree.write(
+            ".github/workflows/ci.yml",
+            &formatdoc!(
+                r#"
+                    on: push
+                    permissions: {{}}
+                    jobs:
+                      windows:
+                    {job_settings}    runs-on: windows-latest
+                        steps:
+                          - uses: octo-org/shared@{REMOTE_COMMIT}
+                "#
+            ),
+        );
+        tree.warm_cache_with_remote_file("shared", "action.yml", DOCKER_STEP_ACTION);
+        let report = report_of(&tree.check(&[]));
+        assert!(
+            report.findings.contains(&format!(
+                "github.com/octo-org/shared/action.yml@{REMOTE_COMMIT}:6:13 {DOCKER_ON_WINDOWS} \
+                 reported-without-blocking through .github/workflows/ci.yml:8:15"
+            )),
+            "{job_settings}{:?}",
+            report.findings
+        );
+        assert_eq!(report.status, Some(0), "{job_settings}");
+    }
+}
+
+#[test]
+fn a_wrong_input_type_in_a_remote_workflow_blocks_through_a_skipped_calling_job() {
+    let tree = ScratchTree::new("cli-call-graph-remote-input-type-skipped-caller");
+    tree.write(
+        ".github/workflows/ci.yml",
+        &formatdoc!(
+            r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  call:
+                    if: ${{{{ false }}}}
+                    uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}
+            "#
+        ),
+    );
+    tree.warm_cache_with_remote_file(
+        "shared",
+        ".github/workflows/caller.yml",
+        indoc! {r#"
+            on:
+              workflow_call:
+            permissions: {}
+            jobs:
+              call:
+                uses: ./.github/workflows/called.yml
+                with:
+                  qty: bananas
+        "#},
+    );
+    tree.warm_cache_with_remote_file(
+        "shared",
+        ".github/workflows/called.yml",
+        NUMBER_BOOLEAN_AND_STRING_INPUTS,
+    );
+    let report = report_of(&tree.check(&[]));
+    assert!(
+        report.findings.contains(&format!(
+            "github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}:8:12 error \
+             workflow-call/input-value-does-not-match-input-type through \
+             .github/workflows/ci.yml:6:11"
+        )),
+        "{:?}",
+        report.findings
     );
     assert_eq!(report.status, Some(1));
 }

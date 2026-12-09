@@ -34,7 +34,14 @@ pub struct GoRuleCorrespondence {
     pub checks: &'static [CorrespondingCheck],
 }
 
-// Each entry lists the checks of this implementation that report what the Go rule reported, from the paired findings of the same-finding groups in crates/actionlint-conformance-testing/go_differences.json and the container-runner entry of upstream/actionlint docs/rules.md.
+/// Each entry lists the checks of this implementation that report what the Go rule reported, from
+/// the paired findings of the same-finding groups in
+/// `crates/actionlint-conformance-testing/go_differences.json` and the `container-runner` entry of
+/// the Go rule documentation.
+///
+/// - `container-runner`: [`docs/rules.md`, lines 152 to 159][container-runner]
+///
+/// [container-runner]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L152-L159
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
         go_rule: "container-runner",

@@ -89,7 +89,11 @@ pub(crate) fn script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlac
     }
 }
 
-// The script input of actions/github-script runs as JavaScript, as Go treats it at upstream/actionlint internal/checking/expressions/fields.go:110.
+/// The script input of `actions/github-script` runs as JavaScript, as Go treats it.
+///
+/// - [`fields.go`, line 110][github-script]
+///
+/// [github-script]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/fields.go#L110
 fn github_script_placement(subject: &ExpressionOccurrence<'_>) -> ScriptPlacement {
     let ExpressionOwner::Step(site) = subject.owner else {
         return ScriptPlacement::OtherValue;

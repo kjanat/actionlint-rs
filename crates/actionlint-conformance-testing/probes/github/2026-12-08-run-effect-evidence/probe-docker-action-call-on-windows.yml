@@ -1,0 +1,14 @@
+name: probe docker action call on windows
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - run: echo before-call
+      - uses: actions/checkout@v4
+      - uses: ./probe-docker-step-action
+      - run: echo after-call

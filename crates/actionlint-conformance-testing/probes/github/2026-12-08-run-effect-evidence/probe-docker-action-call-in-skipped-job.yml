@@ -1,0 +1,15 @@
+name: probe docker action call in skipped job
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: ${{ false }}
+    runs-on: windows-latest
+    steps:
+      - run: echo before-call
+      - uses: actions/checkout@v4
+      - uses: ./probe-docker-step-action
+      - run: echo after-call

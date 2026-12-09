@@ -24,7 +24,7 @@ fn line_end_column(source: &SourceText, line_span: Span) -> Option<u32> {
         .map(|position| position.one_based_column)
 }
 
-// LSP 3.17 "Position": a character past the line length defaults back to the line length.
+/// LSP 3.17 "Position": a character past the line length defaults back to the line length.
 pub fn byte_offset_at(source: &SourceText, position: Position) -> Option<ByteOffset> {
     let one_based_line = position.line.checked_add(1)?;
     let Some(line_span) = source.line_span(one_based_line) else {
@@ -55,6 +55,7 @@ pub fn byte_span_of(source: &SourceText, range: Range) -> Option<Span> {
 mod tests {
     use super::*;
     use actionlint::source_text::SourceId;
+    use indoc::indoc;
 
     fn source(text: &str) -> SourceText {
         SourceText::new(SourceId::new(0), "workflow.yml", text).unwrap()
@@ -66,7 +67,10 @@ mod tests {
 
     #[test]
     fn columns_count_utf16_code_units_from_zero() {
-        let text = source("ab\né😀x\n");
+        let text = source(indoc! {r#"
+            ab
+            é😀x
+        "#});
         let offset_of_x = ByteOffset::new(3 + 2 + 4);
         assert_eq!(lsp_position(&text, offset_of_x), Some(position(1, 3)));
         assert_eq!(byte_offset_at(&text, position(1, 3)), Some(offset_of_x));
@@ -82,7 +86,9 @@ mod tests {
 
     #[test]
     fn positions_past_a_line_or_inside_a_surrogate_pair_move_back_to_a_boundary() {
-        let text = source("a😀\nb");
+        let text = source(indoc! {r#"
+            a😀
+            b"#});
         assert_eq!(
             byte_offset_at(&text, position(0, 99)),
             Some(ByteOffset::new(5))

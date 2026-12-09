@@ -1,33 +1,44 @@
 use actionlint_diagnostic::Severity;
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner, Step,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    ScopeOwner, Step,
 };
 use actionlint_semantic_facts::steps_of_sequence_owner;
 use actionlint_workflow_model::Step as StepDeclaration;
 
+use crate::github_probe_runs;
 use crate::identifier_validation::{
     IdentifierDefect, describe_identifier_defect, identifier_defect,
 };
+use crate::pinned_sources;
 
 pub struct StepId;
 
 pub const INVALID_STEP_ID: RuleCode = RuleCode {
     name: "invalid-step-id",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line("src/Sdk/WorkflowParser/Conversion/IdBuilder.cs", 136),
+    ),
 };
 
 pub const RESERVED_STEP_ID_PREFIX: RuleCode = RuleCode {
     name: "reserved-step-id-prefix",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        pinned_sources::actions_runner_line("src/Sdk/WorkflowParser/Conversion/IdBuilder.cs", 141),
+    ),
 };
 
 pub const DUPLICATE_STEP_ID: RuleCode = RuleCode {
     name: "duplicate-step-id",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::DUPLICATE_STEP_ID_IGNORING_CASE_PROBE],
+        },
+    ),
 };
 
 impl Rule for StepId {
@@ -52,7 +63,11 @@ impl Rule for StepId {
         let Some(id) = &subject.id else {
             return;
         };
-        // ConvertToStep skips an empty id at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:1681.
+        // `ConvertToStep` skips an empty id.
+        //
+        // - [`WorkflowTemplateConverter.cs`, line 1681][empty-id]
+        //
+        // [empty-id]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1681
         if id.value.is_empty() {
             return;
         }

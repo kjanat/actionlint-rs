@@ -71,7 +71,16 @@ const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
     action_input_metadata: KeyComparison::AsciiCaseInsensitive,
 };
 
-// In actions/runner, property lookup is ordinal at src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs:72, duplicate detection ignores case at src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs:182, and input metadata ignores case at src/Runner.Worker/ActionManifestManager.cs:535.
+/// In the runner, property lookup is ordinal, duplicate detection ignores case, and input metadata
+/// ignores case.
+///
+/// - Property lookup: [`MappingDefinition.cs`, line 72][property-lookup]
+/// - Duplicate detection: [`TemplateReader.cs`, line 182][duplicate-detection]
+/// - Input metadata: [`ActionManifestManager.cs`, line 535][input-metadata]
+///
+/// [property-lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs#L72
+/// [duplicate-detection]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L182
+/// [input-metadata]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L535
 const KEY_CASE_EVIDENCE: Evidence = Evidence::RunnerSource {
     file: "src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs",
     line: 72,

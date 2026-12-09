@@ -148,6 +148,7 @@ pub fn lint_project_files(
 mod tests {
     use super::*;
     use actionlint::diagnostic::RuleId;
+    use indoc::indoc;
 
     fn file(path: &str, text: &str) -> ProjectFile {
         ProjectFile {
@@ -156,26 +157,28 @@ mod tests {
         }
     }
 
-    const WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./actions/setup
-        with:
-          version: 1
-";
+    const WORKFLOW: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+              - uses: ./actions/setup
+                with:
+                  version: 1
+    "#};
 
-    const ACTION: &str = "name: Setup
-description: Set up
-runs:
-  using: composite
-  steps:
-    - run: echo setup
-      shell: bash
-";
+    const ACTION: &str = indoc! {r#"
+        name: Setup
+        description: Set up
+        runs:
+          using: composite
+          steps:
+            - run: echo setup
+              shell: bash
+    "#};
 
     fn rules_of(result: &LintResult) -> Vec<&str> {
         result
@@ -237,7 +240,14 @@ runs:
             ],
             Some(&file(
                 ".github/actionlint.yml",
-                "lint:\n  rules:\n    disable: [unknown-input]\nplugins:\n  - name: example\n    component: example.wasm\n",
+                indoc! {r#"
+                    lint:
+                      rules:
+                        disable: [unknown-input]
+                    plugins:
+                      - name: example
+                        component: example.wasm
+                "#},
             )),
         )
         .unwrap();

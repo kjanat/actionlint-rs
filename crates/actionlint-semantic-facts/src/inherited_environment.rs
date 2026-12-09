@@ -32,7 +32,14 @@ impl<'project> InheritedEnvironment<'project> {
         }
     }
 
-    // The variable lists follow ShellEnvironmentUnknown and LoaderEnvironmentUnknown in upstream/actionlint internal/model/workflows/execution/environment.go:67.
+    /// The variable lists follow `ShellEnvironmentUnknown` and `LoaderEnvironmentUnknown` in the
+    /// Go implementation.
+    ///
+    /// - `ShellEnvironmentUnknown`: [`environment.go`, line 123][shell-environment]
+    /// - `LoaderEnvironmentUnknown`: [`environment.go`, line 67][loader-environment]
+    ///
+    /// [shell-environment]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/execution/environment.go#L123
+    /// [loader-environment]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/execution/environment.go#L67
     pub fn may_alter_shell_startup(&self) -> bool {
         self.contains_variable(|name, value| {
             loader_variable_may_alter_execution(name, value)
@@ -44,7 +51,11 @@ impl<'project> InheritedEnvironment<'project> {
         })
     }
 
-    // The variable list follows CheckoutEnvironmentUnknown in upstream/actionlint internal/model/workflows/execution/environment.go:12.
+    /// The variable list follows `CheckoutEnvironmentUnknown` in the Go implementation.
+    ///
+    /// - [`environment.go`, line 12][checkout-environment]
+    ///
+    /// [checkout-environment]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/execution/environment.go#L12
     pub fn may_alter_git_checkout(&self) -> bool {
         self.contains_variable(|name, value| {
             loader_variable_may_alter_execution(name, value)

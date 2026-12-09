@@ -2,6 +2,7 @@ use actionlint_yaml_syntax::{
     NodeKind, OmissionReason, ParseLimits, YamlStream, YamlSyntaxProblemKind, parse_yaml,
     parse_yaml_with_limits,
 };
+use indoc::indoc;
 
 use crate::common::{codes, render_stream, slice, source};
 
@@ -36,7 +37,13 @@ fn default_limits_are_documented_values() {
 
 #[test]
 fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
-    let input = "a:\n  b:\n    c: 1\n  d: [1, [2, {e: f}]]\ng: 2\n";
+    let input = indoc! {r#"
+        a:
+          b:
+            c: 1
+          d: [1, [2, {e: f}]]
+        g: 2
+    "#};
     let parsed = parse_limited(input, 2, 1000);
     assert_eq!(
         rendered(&parsed),
@@ -84,17 +91,61 @@ fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
 
 #[test]
 fn skipped_collections_consume_their_properties_and_indentless_items() {
-    let parsed = parse_limited("a:\n- &x\n- !t [y, &z {k: v}]\n- *x\nb: 1\n", 1, 1000);
+    let parsed = parse_limited(
+        indoc! {r#"
+        a:
+        - &x
+        - !t [y, &z {k: v}]
+        - *x
+        b: 1
+    "#},
+        1,
+        1000,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n=VAL :b\n=VAL :1\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :a
+            =OMITTED NestingDepthLimitExceeded
+            =VAL :b
+            =VAL :1
+            -MAP
+            -DOC
+            -STR"#}
     );
-    let parsed = parse_limited("a: &x !t [1]\nb: 2\n", 1, 1000);
+    let parsed = parse_limited(
+        indoc! {r#"
+        a: &x !t [1]
+        b: 2
+    "#},
+        1,
+        1000,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n=VAL :b\n=VAL :2\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :a
+            =OMITTED NestingDepthLimitExceeded
+            =VAL :b
+            =VAL :2
+            -MAP
+            -DOC
+            -STR"#}
     );
-    let parsed = parse_limited("- [a]\n- b\n", 1, 1000);
+    let parsed = parse_limited(
+        indoc! {r#"
+        - [a]
+        - b
+    "#},
+        1,
+        1000,
+    );
     let sequence = parsed.documents[0].root.as_sequence().unwrap();
     assert!(matches!(
         sequence.items[0].kind,
@@ -105,10 +156,30 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
 
 #[test]
 fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
-    let parsed = parse_limited("a: 1\nb: 2\nc: 3\n---\nd\n", 100, 3);
+    let parsed = parse_limited(
+        indoc! {r#"
+        a: 1
+        b: 2
+        c: 3
+        ---
+        d
+    "#},
+        100,
+        3,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :1\n=VAL :b\n=VAL :2\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :a
+            =VAL :1
+            =VAL :b
+            =VAL :2
+            -MAP
+            -DOC
+            -STR"#}
     );
     assert_eq!(
         codes(&parsed.syntax_problems),
@@ -118,18 +189,45 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         parsed.reasons_for_incompleteness,
         [OmissionReason::NodeCountLimitExceeded]
     );
-    let parsed = parse_limited("a: 1\nb: 2\n", 100, 2);
+    let parsed = parse_limited(
+        indoc! {r#"
+        a: 1
+        b: 2
+    "#},
+        100,
+        2,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :a\n=VAL :1\n=VAL :b\n=OMITTED NodeCountLimitExceeded\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :a
+            =VAL :1
+            =VAL :b
+            =OMITTED NodeCountLimitExceeded
+            -MAP
+            -DOC
+            -STR"#}
     );
     for input in [
         "[a, b, c]",
         "{a: b, c: d}",
-        "- a\n- b\n- c",
-        "k:\n- a\n- b\n- c",
+        indoc! {r#"
+            - a
+            - b
+            - c"#},
+        indoc! {r#"
+            k:
+            - a
+            - b
+            - c"#},
         "[a: b, c: d]",
-        "--- a\n--- b\n--- c",
+        indoc! {r#"
+            --- a
+            --- b
+            --- c"#},
     ] {
         let parsed = parse_limited(input, 100, 2);
         assert_eq!(
@@ -176,10 +274,29 @@ fn default_depth_limit_parses_deep_input_on_a_small_stack() {
 
 #[test]
 fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
-    let parsed = parse_limited("a:\n    b: 1\n  c: 2\nd: 3\n", 1, 1000);
+    let parsed = parse_limited(
+        indoc! {r#"
+        a:
+            b: 1
+          c: 2
+        d: 3
+    "#},
+        1,
+        1000,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n=VAL :d\n=VAL :3\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :a
+            =OMITTED NestingDepthLimitExceeded
+            =VAL :d
+            =VAL :3
+            -MAP
+            -DOC
+            -STR"#}
     );
     assert_eq!(
         codes(&parsed.syntax_problems),
@@ -193,9 +310,31 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
 
 #[test]
 fn a_skipped_indentless_sequence_stops_at_the_end_of_its_mapping() {
-    let parsed = parse_limited("k:\n  a:\n  - &x\nz: 1\n", 2, 1000);
+    let parsed = parse_limited(
+        indoc! {r#"
+        k:
+          a:
+          - &x
+        z: 1
+    "#},
+        2,
+        1000,
+    );
     assert_eq!(
         rendered(&parsed),
-        "+STR\n+DOC\n+MAP\n=VAL :k\n+MAP\n=VAL :a\n=OMITTED NestingDepthLimitExceeded\n-MAP\n=VAL :z\n=VAL :1\n-MAP\n-DOC\n-STR"
+        indoc! {r#"
+            +STR
+            +DOC
+            +MAP
+            =VAL :k
+            +MAP
+            =VAL :a
+            =OMITTED NestingDepthLimitExceeded
+            -MAP
+            =VAL :z
+            =VAL :1
+            -MAP
+            -DOC
+            -STR"#}
     );
 }

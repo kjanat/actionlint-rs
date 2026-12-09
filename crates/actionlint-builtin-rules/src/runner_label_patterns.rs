@@ -31,7 +31,11 @@ pub enum RunnerLabelPatternProblem {
 
 const SEPARATOR: char = '/';
 
-// The syntax follows Go's path.Match, which upstream/actionlint internal/model/runners/labels.go:211 applies to repository.runners.
+/// The syntax follows Go's `path.Match`, which actionlint applies to `repository.runners`.
+///
+/// - [`labels.go`, line 221][path-match]
+///
+/// [path-match]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L221
 pub fn parse_runner_label_pattern(
     text: &str,
 ) -> Result<RunnerLabelPattern, RunnerLabelPatternProblem> {

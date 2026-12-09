@@ -1,10 +1,14 @@
 use actionlint_template_tree::{TemplateNodeKind, TemplateProblemKind, UnavailableReason};
+use indoc::indoc;
 
 use crate::common::{Fixture, only_expression, value};
 
 #[test]
 fn an_alias_reads_its_anchor_node_and_keeps_both_spans() {
-    let fixture = Fixture::new("base: &b {x: '${{ a.b }}'}\nuse: *b\n");
+    let fixture = Fixture::new(indoc! {r#"
+        base: &b {x: '${{ a.b }}'}
+        use: *b
+    "#});
     let tree = fixture.tree();
     assert!(tree.problems.is_empty(), "{:?}", tree.problems);
     let base = value(&tree.root, "base");
@@ -29,7 +33,11 @@ fn an_alias_reads_its_anchor_node_and_keeps_both_spans() {
 
 #[test]
 fn a_nested_alias_marks_its_own_use() {
-    let fixture = Fixture::new("a: &a x\nb: &b [*a]\nc: *b\n");
+    let fixture = Fixture::new(indoc! {r#"
+        a: &a x
+        b: &b [*a]
+        c: *b
+    "#});
     let tree = fixture.tree();
     let c = value(&tree.root, "c");
     let item = &c.as_sequence().unwrap().items[0];
@@ -45,8 +53,11 @@ fn a_nested_alias_marks_its_own_use() {
 
 #[test]
 fn a_recursive_alias_is_reported_and_unavailable() {
-    let fixture =
-        Fixture::new("with: &values\n  '${{ insert }}': *values\n  '${{insert}}': *values\n");
+    let fixture = Fixture::new(indoc! {r#"
+            with: &values
+              '${{ insert }}': *values
+              '${{insert}}': *values
+        "#});
     let tree = fixture.tree();
     let entries = &value(&tree.root, "with").as_mapping().unwrap().entries;
     for entry in entries {
@@ -104,7 +115,10 @@ fn an_undefined_alias_is_unavailable_and_left_to_the_yaml_parser() {
 
 #[test]
 fn a_repeated_alias_is_read_each_time() {
-    let fixture = Fixture::new("a: &a ${{ x }}\nb: [*a, *a]\n");
+    let fixture = Fixture::new(indoc! {r#"
+        a: &a ${{ x }}
+        b: [*a, *a]
+    "#});
     let tree = fixture.tree();
     let spans: Vec<_> = tree
         .root
@@ -119,7 +133,10 @@ fn a_repeated_alias_is_read_each_time() {
 
 #[test]
 fn a_problem_in_a_node_below_an_alias_is_placed_at_the_anchored_node() {
-    let fixture = Fixture::new("base: &b {x: y}\nuse: *b\n");
+    let fixture = Fixture::new(indoc! {r#"
+        base: &b {x: y}
+        use: *b
+    "#});
     let tree = fixture.tree();
     let used = value(&tree.root, "use");
     assert_eq!(fixture.slice(used.problem_span()), "*b");
@@ -130,7 +147,12 @@ fn a_problem_in_a_node_below_an_alias_is_placed_at_the_anchored_node() {
 
 #[test]
 fn a_template_problem_below_an_alias_is_reported_at_the_anchored_node() {
-    let fixture = Fixture::new("base: &b\n  - [k]: v\n  - ${{ insert }}\nuse: *b\n");
+    let fixture = Fixture::new(indoc! {r#"
+        base: &b
+          - [k]: v
+          - ${{ insert }}
+        use: *b
+    "#});
     let tree = fixture.tree();
     let spans: Vec<(&str, &TemplateProblemKind)> = tree
         .problems

@@ -165,11 +165,14 @@ pub(crate) fn yaml_syntax_problem_wording(
         ),
         YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit } => (
             &codes::NESTING_DEPTH_LIMIT_EXCEEDED,
-            format!("nesting is deeper than the limit of {limit}"),
+            format!(
+                "the linter stopped reading at a nesting depth of {limit}, the limit of this \
+                 linter"
+            ),
         ),
         YamlSyntaxProblemKind::NodeCountLimitExceeded { limit } => (
             &codes::NODE_COUNT_LIMIT_EXCEEDED,
-            format!("document has more nodes than the limit of {limit}"),
+            format!("the linter stopped reading after {limit} nodes, the limit of this linter"),
         ),
         YamlSyntaxProblemKind::UnknownDirective { name } => (
             &codes::UNKNOWN_DIRECTIVE,

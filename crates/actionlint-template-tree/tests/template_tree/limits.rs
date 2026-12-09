@@ -3,6 +3,7 @@ use actionlint_template_tree::{
     TemplateProblemKind, UnavailableReason,
 };
 use actionlint_yaml_syntax::{OmissionReason, ParseLimits};
+use indoc::formatdoc;
 
 use crate::common::{Fixture, value};
 
@@ -49,8 +50,11 @@ fn alias_expansion_blow_up_stops_at_the_event_limit() {
             vec![format!("*{target}"); 10].join(", ")
         )
     };
-    let text = format!(
-        "a: &a [{}]\n{}{}{}{}tail: {{x: y}}\n",
+    let text = formatdoc!(
+        r#"
+            a: &a [{}]
+            {}{}{}{}tail: {{x: y}}
+        "#,
         ["x"; 10].join(", "),
         fan_out("b", "a"),
         fan_out("c", "b"),
@@ -89,8 +93,12 @@ fn alias_expansion_depth_is_bounded() {
         .map(|level| format!("&a{level} [*a{}]", level - 1))
         .collect();
     let written_depth = 20;
-    let text = format!(
-        "chain: [&a0 [x], {}]\ndeep: {}*a39, *a39{}\nafter: [y]\n",
+    let text = formatdoc!(
+        r#"
+            chain: [&a0 [x], {}]
+            deep: {}*a39, *a39{}
+            after: [y]
+        "#,
         chain.join(", "),
         "[".repeat(written_depth),
         "]".repeat(written_depth),

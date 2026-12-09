@@ -44,7 +44,11 @@ enum IncludeMerge {
     AsAnAddedCombination,
 }
 
-// The domains follow Resolution.Reachable in upstream/actionlint internal/model/workflows/matrix/resolution.go:462.
+/// The domains follow `Resolution.Reachable` in the Go implementation.
+///
+/// - [`resolution.go`, line 462][reachable]
+///
+/// [reachable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/workflows/matrix/resolution.go#L462
 pub fn matrix_domains_of(job: &Job) -> MatrixDomains<'_> {
     let Some(strategy) = &job.strategy else {
         return MatrixDomains::NoMatrix;

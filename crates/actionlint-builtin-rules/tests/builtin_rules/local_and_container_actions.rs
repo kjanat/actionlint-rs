@@ -1,7 +1,18 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
+use indoc::{formatdoc, indoc};
+
+use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
 
 fn job_step(runs_on: &str, steps: &str) -> String {
-    format!("on: push\njobs:\n  test:\n    runs-on: {runs_on}\n    steps:\n{steps}")
+    formatdoc!(
+        r#"
+        on: push
+        jobs:
+          test:
+            runs-on: {runs_on}
+            steps:
+        {steps}"#
+    )
 }
 
 #[test]
@@ -18,14 +29,20 @@ fn container_action_runner_follows_the_go_runner_cases() {
     assert_eq!(
         count(
             "windows-latest",
-            "      - if: runner.os == 'Linux'\n        uses: docker://alpine:3\n"
+            concat!(
+                "      - if: runner.os == 'Linux'\n",
+                "        uses: docker://alpine:3\n",
+            )
         ),
         0
     );
     assert_eq!(
         count(
             "windows-latest",
-            "      - if: success() && runner.os == 'Linux'\n        uses: docker://alpine:3\n"
+            concat!(
+                "      - if: success() && runner.os == 'Linux'\n",
+                "        uses: docker://alpine:3\n",
+            )
         ),
         0
     );
@@ -41,6 +58,10 @@ fn container_action_runner_follows_the_go_runner_cases() {
         slim[0].code,
         "container-action-on-runner-without-docker-daemon"
     );
+    assert_eq!(
+        slim[0].message,
+        "\"docker://alpine:3\" is a Docker container action, and the ubuntu-slim runner has no Docker daemon to pull and run its image"
+    );
 }
 
 #[test]
@@ -50,21 +71,44 @@ fn container_action_runner_reports_job_steps_and_composite_steps() {
         "workflow.yml",
         &job_step(
             "windows-latest",
-            "      - uses: ./docker-action\n      - uses: ./composite\n      - uses: ./node-action\n",
+            concat!(
+                "      - uses: ./docker-action\n",
+                "      - uses: ./composite\n",
+                "      - uses: ./node-action\n",
+            ),
         ),
     );
     let docker = fixture.manifest(
         "docker-action/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: docker\n  image: Dockerfile\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: docker
+              image: Dockerfile
+        "#},
     );
     let node = fixture.manifest(
         "node-action/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: node24
+              main: index.js
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./composite")[0];
     let composite = fixture.manifest_called_by(
         "composite/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: docker://alpine:3\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: docker://alpine:3
+        "#},
         caller,
     );
     fixture.resolve_all_to_manifest("./docker-action", docker, "docker-action");
@@ -99,25 +143,59 @@ fn local_action_pre_hook_reports_own_and_nested_pre_hooks() {
         "workflow.yml",
         &job_step(
             "ubuntu-latest",
-            "      - uses: ./with-pre\n      - uses: ./without-pre\n      - uses: ./composite\n      - uses: ./docker-pre\n",
+            concat!(
+                "      - uses: ./with-pre\n",
+                "      - uses: ./without-pre\n",
+                "      - uses: ./composite\n",
+                "      - uses: ./docker-pre\n",
+            ),
         ),
     );
     let with_pre = fixture.manifest(
         "with-pre/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\n  pre: pre.js\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: node24
+              main: index.js
+              pre: pre.js
+        "#},
     );
     let without_pre = fixture.manifest(
         "without-pre/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\n  post: post.js\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: node24
+              main: index.js
+              post: post.js
+        "#},
     );
     let docker_pre = fixture.manifest(
         "docker-pre/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: docker\n  image: Dockerfile\n  pre-entrypoint: pre.sh\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: docker
+              image: Dockerfile
+              pre-entrypoint: pre.sh
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./composite")[0];
     let composite = fixture.manifest_called_by(
         "composite/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./without-pre\n    - uses: ./with-pre\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: ./without-pre
+                - uses: ./with-pre
+        "#},
         caller,
     );
     fixture.resolve_all_to_manifest("./with-pre", with_pre, "with-pre");
@@ -165,11 +243,36 @@ fn missing_local_action_follows_the_workspace_checkout() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./missing-action\n      - uses: ./missing-action\n      - uses: $/missing-action\n  checked-out:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./other-missing\n  self-hosted:\n    runs-on: self-hosted\n    steps:\n      - uses: ./other-missing\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./missing-action
+                  - uses: ./missing-action
+                  - uses: $/missing-action
+              checked-out:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./other-missing
+              self-hosted:
+                runs-on: self-hosted
+                steps:
+                  - uses: ./other-missing
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: $/missing-action\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: $/missing-action
+        "#},
     );
     fixture.record_nothing_found("./missing-action");
     fixture.record_nothing_found("$/missing-action");
@@ -194,13 +297,26 @@ fn missing_local_action_follows_the_workspace_checkout() {
     );
 }
 
-// Ported from upstream/actionlint internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out.
+/// Ported from an expected report of the Go implementation.
+///
+/// - [`self_repository_uses_invalid_path.out`][self-repository-uses-invalid-path]
+///
+/// [self-repository-uses-invalid-path]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/workflow/testdata/err/self_repository_uses_invalid_path.out
 #[test]
 fn a_reference_to_the_repository_root_names_the_root() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  action:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - uses: ./\n      - uses: $//\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              action:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v6
+                  - uses: ./
+                  - uses: $//
+        "#},
     );
     fixture.record_nothing_found("./");
     fixture.record_nothing_found("$//");
@@ -214,5 +330,52 @@ fn a_reference_to_the_repository_root_names_the_root() {
             "\"./\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
             "\"$//\" names the repository root, which has no action.yml, action.yaml or Dockerfile in this repository",
         ]
+    );
+}
+
+const REGISTRY_IMAGE_WITHOUT_PREFIX: &str = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: docker
+          image: alpine:3
+    "#};
+
+#[test]
+fn a_registry_image_without_the_docker_prefix_is_a_warning_in_a_project_manifest() {
+    let findings = manifest_findings(REGISTRY_IMAGE_WITHOUT_PREFIX, "syntax-check");
+    assert_eq!(
+        texts(&findings),
+        [(
+            "action.yml",
+            "container-image-without-docker-prefix",
+            "alpine:3"
+        )]
+    );
+    assert_eq!(
+        findings[0].message,
+        "runs.image names a registry image without the docker:// prefix; a call through ./path runs the image, and a call through owner/repository@ref fails when the job sets up"
+    );
+}
+
+#[test]
+fn a_registry_image_without_the_docker_prefix_is_an_error_in_a_remote_manifest() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_remote_document(
+            "github.com/octo/image/action.yml@v1",
+            REGISTRY_IMAGE_WITHOUT_PREFIX,
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionReferencedByUses,
+        )
+        .unwrap();
+    let findings = findings(&builder.build(), "syntax-check");
+    assert_eq!(
+        texts(&findings),
+        [(
+            "github.com/octo/image/action.yml@v1",
+            "invalid-container-image",
+            "alpine:3"
+        )]
     );
 }

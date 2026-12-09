@@ -18,7 +18,16 @@ impl AccessRank {
     }
 }
 
-// The shorthand grants follow the Permissions constructor in upstream/actions-runner src/Sdk/WorkflowParser/Permissions.cs:38, which caps models and vulnerability-alerts at read.
+/// The shorthand grants follow the `Permissions` constructor, which caps `models` and
+/// `vulnerability-alerts` at read.
+///
+/// - the constructor: [`Permissions.cs`, line 38][constructor]
+/// - the `models` cap: [`Permissions.cs`, lines 60 to 62][models-cap]
+/// - the `vulnerability-alerts` cap: [`Permissions.cs`, lines 73 to 75][vulnerability-alerts-cap]
+///
+/// [constructor]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Permissions.cs#L38
+/// [models-cap]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Permissions.cs#L60-L62
+/// [vulnerability-alerts-cap]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Permissions.cs#L73-L75
 pub(crate) fn access_of(permissions: &Permissions, scope: PermissionScope) -> AccessRank {
     let read_only_scope = matches!(
         scope,

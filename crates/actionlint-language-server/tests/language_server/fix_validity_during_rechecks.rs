@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -22,14 +23,15 @@ use crate::{
 const OTHER_URI: &str = "file:///repository/.github/workflows/other.yml";
 const SETUP_ACTION_URI: &str = "file:///repository/actions/setup/action.yml";
 
-const OTHER_WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  other:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo other
-";
+const OTHER_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      other:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo other
+"#};
 
 const SWAPPED_LINE: &str = "      - if: startsWith('refs/tags/', github.ref)\n";
 const FIXED_LINE: &str = "      - if: startsWith(github.ref, 'refs/tags/')\n";
@@ -43,6 +45,9 @@ struct RemoteLookupGate {
     changed: Condvar,
     waiting: Mutex<mpsc::Sender<()>>,
     requests: AtomicUsize,
+    live_sessions: AtomicUsize,
+    most_live_sessions: AtomicUsize,
+    ended_sessions: Mutex<mpsc::Sender<()>>,
 }
 
 impl RemoteLookupGate {
@@ -59,6 +64,21 @@ impl RemoteLookupGate {
 }
 
 struct GatedRemoteFiles(Arc<RemoteLookupGate>);
+
+impl GatedRemoteFiles {
+    fn new(gate: Arc<RemoteLookupGate>) -> Self {
+        let live = gate.live_sessions.fetch_add(1, Ordering::SeqCst) + 1;
+        gate.most_live_sessions.fetch_max(live, Ordering::SeqCst);
+        Self(gate)
+    }
+}
+
+impl Drop for GatedRemoteFiles {
+    fn drop(&mut self) {
+        self.0.live_sessions.fetch_sub(1, Ordering::SeqCst);
+        self.0.ended_sessions.lock().unwrap().send(()).ok();
+    }
+}
 
 impl RemoteRepositoryFiles for GatedRemoteFiles {
     fn resolve_revision(
@@ -78,46 +98,66 @@ impl RemoteRepositoryFiles for GatedRemoteFiles {
     }
 }
 
-struct HeldRemoteLookups {
+pub(crate) struct HeldRemoteLookups {
     gate: Arc<RemoteLookupGate>,
     waiting: mpsc::Receiver<()>,
+    ended_sessions: mpsc::Receiver<()>,
 }
 
 impl HeldRemoteLookups {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (sender, waiting) = mpsc::channel();
+        let (ended_session, ended_sessions) = mpsc::channel();
         Self {
             gate: Arc::new(RemoteLookupGate {
                 held: Mutex::new(false),
                 changed: Condvar::new(),
                 waiting: Mutex::new(sender),
                 requests: AtomicUsize::new(0),
+                live_sessions: AtomicUsize::new(0),
+                most_live_sessions: AtomicUsize::new(0),
+                ended_sessions: Mutex::new(ended_session),
             }),
             waiting,
+            ended_sessions,
         }
     }
 
-    fn remote_files(&self) -> RemoteFilesForCheck {
+    pub(crate) fn remote_files(&self) -> RemoteFilesForCheck {
         let gate = Arc::clone(&self.gate);
-        Box::new(move |_policy, _directory| Box::new(GatedRemoteFiles(Arc::clone(&gate))))
+        Box::new(move |_policy, _directory| Box::new(GatedRemoteFiles::new(Arc::clone(&gate))))
     }
 
-    fn hold(&self) {
+    pub(crate) fn live_sessions(&self) -> usize {
+        self.gate.live_sessions.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn most_live_sessions(&self) -> usize {
+        self.gate.most_live_sessions.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn wait_until_every_session_ends(&self) {
+        while self.live_sessions() > 0 {
+            self.ended_sessions.recv_timeout(RECEIVE_DEADLINE).unwrap();
+        }
+    }
+
+    pub(crate) fn hold(&self) {
         *self.gate.held.lock().unwrap() = true;
     }
 
-    fn wait_until_a_lookup_is_held(&self) {
+    pub(crate) fn wait_until_a_lookup_is_held(&self) {
         self.waiting.recv_timeout(RECEIVE_DEADLINE).unwrap();
     }
 
-    fn release(&self) {
+    pub(crate) fn release(&self) {
         *self.gate.held.lock().unwrap() = false;
         self.gate.changed.notify_all();
         while self.waiting.try_recv().is_ok() {}
     }
 }
 
-fn versioned_workspace_parameters() -> Value {
+pub(crate) fn versioned_workspace_parameters() -> Value {
     json!({
         "processId": null,
         "capabilities": { "workspace": { "workspaceEdit": { "documentChanges": true } } },
@@ -125,7 +165,7 @@ fn versioned_workspace_parameters() -> Value {
     })
 }
 
-fn repository() -> std::sync::Arc<ReplaceableFileSystem> {
+pub(crate) fn repository() -> std::sync::Arc<ReplaceableFileSystem> {
     ReplaceableFileSystem::new(InMemoryFileSystem::new().with_file(GIT_DIRECTORY_ENTRY, ""))
 }
 
@@ -356,6 +396,193 @@ fn an_edit_of_the_warned_text_withholds_the_fix_until_the_recheck() {
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
 }
 
+const SWAPPED_EXPRESSION: &str = "startsWith('refs/tags/', github.ref)";
+const SWAPPED_EXPRESSION_LENGTH: u32 = 36;
+
+fn swapped_arguments_diagnostic_at(line: u32, character: u32) -> Value {
+    let mut diagnostic = swapped_arguments_diagnostic();
+    diagnostic["range"] = range(
+        (line, character),
+        (line, character + SWAPPED_EXPRESSION_LENGTH),
+    );
+    diagnostic
+}
+
+const WORKFLOW_WITH_THE_CONDITION_AFTER_THE_INPUTS: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+            with:
+              fetch-depth: 1
+            if: startsWith('refs/tags/', github.ref)
+"#};
+
+const WORKFLOW_WITH_THE_EXPRESSION_IN_A_STEP_NAME: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - name: Tag ${{ startsWith('refs/tags/', github.ref) }}
+            run: echo tag
+"#};
+
+impl Client {
+    fn change_range(
+        &self,
+        uri: &str,
+        version: i32,
+        start: (u32, u32),
+        end: (u32, u32),
+        text: &str,
+    ) {
+        self.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": uri, "version": version },
+                "contentChanges": [{ "range": range(start, end), "text": text }]
+            }),
+        );
+    }
+
+    fn publish_the_finding_of(&mut self, workflow: &str, diagnostic: Value) {
+        self.initialize(versioned_workspace_parameters());
+        self.open(WORKFLOW_URI, 1, workflow);
+        self.expect_diagnostics(WORKFLOW_URI, Some(1), json!([diagnostic]));
+    }
+
+    fn published_codes_of(&self, uri: &str, version: Option<i32>) -> Vec<String> {
+        let notification = self.receive();
+        assert_eq!(notification["method"], "textDocument/publishDiagnostics");
+        assert_eq!(notification["params"]["uri"], uri);
+        assert_eq!(notification["params"]["version"], json!(version));
+        notification["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|diagnostic| diagnostic["code"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+fn an_edit_of_the_context_withholds_the_finding_until_the_recheck(
+    workflow: &'static str,
+    diagnostic: Value,
+    edit: impl FnOnce(&Client),
+    codes_after_the_recheck: &'static [&'static str],
+) {
+    let lookups = HeldRemoteLookups::new();
+    let file_system = repository();
+    let finding_line = diagnostic["range"]["start"]["line"].as_u64().unwrap();
+    let finding_character = diagnostic["range"]["start"]["character"].as_u64().unwrap();
+    let exit = run_server_with_remote_files(&file_system, lookups.remote_files(), move |client| {
+        client.publish_the_finding_of(workflow, diagnostic);
+        lookups.hold();
+        edit(client);
+        lookups.wait_until_a_lookup_is_held();
+        assert_eq!(client.offered_fixes(WORKFLOW_URI), Vec::<Value>::new());
+        let hover = client.request_hover(
+            WORKFLOW_URI,
+            u32::try_from(finding_line).unwrap(),
+            u32::try_from(finding_character).unwrap() + 1,
+        );
+        client.expect_response(&hover, Value::Null);
+        lookups.release();
+        let version = if codes_after_the_recheck.is_empty() {
+            None
+        } else {
+            Some(2)
+        };
+        assert_eq!(
+            client.published_codes_of(WORKFLOW_URI, version),
+            codes_after_the_recheck
+        );
+        assert_eq!(client.offered_fixes(WORKFLOW_URI), Vec::<Value>::new());
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
+#[test]
+fn a_condition_turned_into_a_step_name_withholds_the_swap_fix_until_the_recheck() {
+    an_edit_of_the_context_withholds_the_finding_until_the_recheck(
+        WORKFLOW_WITH_SWAPPED_ARGUMENTS,
+        swapped_arguments_diagnostic(),
+        |client| {
+            client.replace_text(
+                WORKFLOW_URI,
+                2,
+                &WORKFLOW_WITH_SWAPPED_ARGUMENTS
+                    .replace("      - if: startsWith(", "      - name: startsWith("),
+            );
+        },
+        &[],
+    );
+}
+
+#[test]
+fn a_key_renamed_on_the_line_of_the_finding_withholds_the_swap_fix_until_the_recheck() {
+    an_edit_of_the_context_withholds_the_finding_until_the_recheck(
+        WORKFLOW_WITH_SWAPPED_ARGUMENTS,
+        swapped_arguments_diagnostic(),
+        |client| client.change_range(WORKFLOW_URI, 2, (7, 8), (7, 10), "id"),
+        &["invalid-step-id"],
+    );
+}
+
+#[test]
+fn a_condition_indented_under_another_key_withholds_the_swap_fix_until_the_recheck() {
+    an_edit_of_the_context_withholds_the_finding_until_the_recheck(
+        WORKFLOW_WITH_THE_CONDITION_AFTER_THE_INPUTS,
+        swapped_arguments_diagnostic_at(9, 12),
+        |client| client.change_range(WORKFLOW_URI, 2, (9, 0), (9, 0), "  "),
+        &[],
+    );
+}
+
+#[test]
+fn removing_the_expression_opening_withholds_the_swap_fix_until_the_recheck() {
+    an_edit_of_the_context_withholds_the_finding_until_the_recheck(
+        WORKFLOW_WITH_THE_EXPRESSION_IN_A_STEP_NAME,
+        swapped_arguments_diagnostic_at(7, 22),
+        |client| client.change_range(WORKFLOW_URI, 2, (7, 18), (7, 22), ""),
+        &[],
+    );
+}
+
+#[test]
+fn a_comment_after_the_condition_on_its_line_keeps_the_fix() {
+    let lookups = HeldRemoteLookups::new();
+    let file_system = repository();
+    let exit = run_server_with_remote_files(&file_system, lookups.remote_files(), move |client| {
+        client.publish_the_finding_of(
+            WORKFLOW_WITH_SWAPPED_ARGUMENTS,
+            swapped_arguments_diagnostic(),
+        );
+        lookups.hold();
+        client.change_range(WORKFLOW_URI, 2, (7, 48), (7, 48), " # note");
+        let commented = WORKFLOW_WITH_SWAPPED_ARGUMENTS
+            .replace(SWAPPED_EXPRESSION, &format!("{SWAPPED_EXPRESSION} # note"));
+        lookups.wait_until_a_lookup_is_held();
+        let fixed = client.apply_the_offered_fix(WORKFLOW_URI, 2, &commented);
+        assert_eq!(
+            fixed,
+            commented.replace(SWAPPED_EXPRESSION, "startsWith(github.ref, 'refs/tags/')")
+        );
+        client.replace_text(WORKFLOW_URI, 3, &fixed);
+        lookups.release();
+        client.expect_diagnostics(WORKFLOW_URI, None, json!([]));
+        client.shut_down();
+    });
+    assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
+}
+
 struct CountingGitHub {
     requests: Arc<Mutex<Vec<String>>>,
 }
@@ -384,8 +611,14 @@ impl RemoteRepositoryFiles for CountingGitHub {
             .push(format!("fetch {location}"));
         Ok(if location.path == "action.yml" {
             RemoteFileContent::Found(
-                "name: remote\ndescription: remote\nruns:\n  using: node24\n  main: index.js\n"
-                    .to_owned(),
+                indoc! {r#"
+                    name: remote
+                    description: remote
+                    runs:
+                      using: node24
+                      main: index.js
+                "#}
+                .to_owned(),
             )
         } else {
             RemoteFileContent::NotFound
@@ -457,15 +690,16 @@ fn repeated_edits_with_a_warm_cache_send_no_remote_requests() {
     assert_eq!(exit.unwrap(), ServerExit::ExitAfterShutdownRequest);
 }
 
-const BUILD_WORKFLOW: &str = "name: Build
-on: push
-permissions: {}
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-";
+const BUILD_WORKFLOW: &str = indoc! {r#"
+    name: Build
+    on: push
+    permissions: {}
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+"#};
 
 const THIRD_URI: &str = "file:///repository/.github/workflows/third.yml";
 
@@ -492,7 +726,11 @@ impl Client {
 fn an_edit_of_a_workflow_that_shares_the_name_withholds_the_duplicate_name_finding() {
     let lookups = HeldRemoteLookups::new();
     let file_system = repository();
-    let other_build_workflow = format!("name: Build\n{OTHER_WORKFLOW}");
+    let other_build_workflow = formatdoc!(
+        r#"
+        name: Build
+        {OTHER_WORKFLOW}"#
+    );
     let exit = run_server_with_remote_files(&file_system, lookups.remote_files(), move |client| {
         client.initialize(versioned_workspace_parameters());
         lookups.hold();

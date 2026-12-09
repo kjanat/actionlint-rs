@@ -1,22 +1,25 @@
 [package]
-name                 = "actionlint-reference-resolution"
-version.workspace    = true
-edition.workspace    = true
-description          = "Resolves local and remote actions and reusable workflows"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-reference-resolution"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Resolves local and remote actions and reusable workflows"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 3
 
 [dependencies]
-actionlint-analysis-cancellation.workspace = true
-actionlint-host-interfaces.workspace       = true
-actionlint-project-discovery.workspace     = true
-actionlint-project-model.workspace         = true
-actionlint-workflow-model.workspace        = true
-dirs.workspace                             = true
-serde.workspace                            = true
-serde_json.workspace                       = true
-sha2.workspace                             = true
+actionlint-analysis-cancellation = { workspace = true }
+actionlint-host-interfaces       = { workspace = true }
+actionlint-project-discovery     = { workspace = true }
+actionlint-project-model         = { workspace = true }
+actionlint-workflow-model        = { workspace = true }
+dirs                             = { workspace = true }
+serde                            = { workspace = true }
+serde_json                       = { workspace = true }
+sha2                             = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }

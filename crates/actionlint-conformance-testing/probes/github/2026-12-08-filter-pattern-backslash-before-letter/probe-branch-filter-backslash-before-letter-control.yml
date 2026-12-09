@@ -1,0 +1,10 @@
+name: probe branch filter backslash before letter control
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo push-reached-workflows

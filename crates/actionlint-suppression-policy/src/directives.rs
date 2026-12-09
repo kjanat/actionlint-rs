@@ -152,7 +152,14 @@ const BARE_COMMAND: &str = "ignore";
 const BRACKET_PREFIX: &str = "ignore[";
 const REASON_SEPARATOR: &str = " -- ";
 
-// The directive grammar follows ParseInlineSuppressions in upstream/actionlint internal/results/suppression/inline.go:67 and its documentation in upstream/actionlint docs/config.md:600.
+/// The directive grammar follows `ParseInlineSuppressions` of the Go implementation and its
+/// documentation.
+///
+/// - `ParseInlineSuppressions`: [`inline.go`, line 67][parser]
+/// - the documentation: [`docs/config.md`, line 600][documentation]
+///
+/// [parser]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/results/suppression/inline.go#L67
+/// [documentation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L600
 pub fn directives_of(document: &ProjectDocument, rules: &[RuleDeclaration]) -> DocumentDirectives {
     let mut found = DocumentDirectives::default();
     let layout = document.layout();

@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::time::Duration;
 
 use actionlint_builtin_rules::{RepositoryRunnerLabels, builtin_rule_enablement, builtin_rule_set};
@@ -39,11 +40,82 @@ fn slice(text: &str, span: actionlint_source_text::Span) -> &str {
         .unwrap_or_default()
 }
 
-const YAML: &str = "# yaml-language-server: $schema=x\nlint:\n  rules:\n    preset: all\n    correctness:\n      deprecated-commands: warn\n      job-id: false\n      step-id: ~\n    conventions:\n      job-timeout:\n        level: error\n      forbidden-suppression:\n        level: on\n        options: { rules: [job-id], report: suppression }\n    disable: [glob]\nignores:\n  - rule: job-id\n    file: .github/workflows/*.yml\n    reason: generated\nplugins:\n  - name: example\n    component: plugins/example.wasm\nfiles:\n  includes: [\"**/*.yml\", \"!skip/**\"]\n  excludes: [\"**/testdata/**\"]\nnetwork:\n  offline: true\n  cache-directory: .cache/actionlint\n  refetch-named-references-after: 1h30m\n";
+const YAML: &str = indoc! {r#"
+    # yaml-language-server: $schema=x
+    lint:
+      rules:
+        preset: all
+        correctness:
+          deprecated-commands: warn
+          job-id: false
+          step-id: ~
+        conventions:
+          job-timeout:
+            level: error
+          forbidden-suppression:
+            level: on
+            options: { rules: [job-id], report: suppression }
+        disable: [glob]
+    ignores:
+      - rule: job-id
+        file: .github/workflows/*.yml
+        reason: generated
+    plugins:
+      - name: example
+        component: plugins/example.wasm
+    files:
+      includes: ["**/*.yml", "!skip/**"]
+      excludes: ["**/testdata/**"]
+    network:
+      offline: true
+      cache-directory: .cache/actionlint
+      refetch-named-references-after: 1h30m
+"#};
 
-const TOML: &str = "#:schema x\n[lint.rules]\npreset = \"all\"\ndisable = [\"glob\"]\n\n[lint.rules.correctness]\ndeprecated-commands = \"warn\"\njob-id = false\n\n[lint.rules.conventions]\njob-timeout = { level = \"error\" }\nforbidden-suppression = { level = \"on\", options = { rules = [\"job-id\"], report = \"suppression\" } }\n\n[[ignores]]\nrule = \"job-id\"\nfile = \".github/workflows/*.yml\"\nreason = \"generated\"\n\n[[plugins]]\nname = \"example\"\ncomponent = \"plugins/example.wasm\"\n\n[files]\nincludes = [\"**/*.yml\", \"!skip/**\"]\nexcludes = [\"**/testdata/**\"]\n\n[network]\noffline = true\ncache-directory = \".cache/actionlint\"\nrefetch-named-references-after = \"1h30m\"\n";
+const TOML: &str = indoc! {r#"
+    #:schema x
+    [lint.rules]
+    preset = "all"
+    disable = ["glob"]
 
-const JSONC: &str = "{\n  // comment\n  \"$schema\": \"x\",\n  \"lint\": {\"rules\": {\"preset\": \"all\", \"disable\": [\"glob\"], \"correctness\": {\"deprecated-commands\": \"warn\", \"job-id\": false}, \"conventions\": {\"job-timeout\": {\"level\": \"error\"}, \"forbidden-suppression\": {\"level\": \"on\", \"options\": {\"rules\": [\"job-id\"], \"report\": \"suppression\"}}}}},\n  \"ignores\": [{\"rule\": \"job-id\", \"file\": \".github/workflows/*.yml\", \"reason\": \"generated\"}],\n  \"plugins\": [{\"name\": \"example\", \"component\": \"plugins/example.wasm\"}],\n  \"files\": {\"includes\": [\"**/*.yml\", \"!skip/**\"], \"excludes\": [\"**/testdata/**\"]},\n  \"network\": {\"offline\": true, \"cache-directory\": \".cache/actionlint\", \"refetch-named-references-after\": \"1h30m\"},\n}\n";
+    [lint.rules.correctness]
+    deprecated-commands = "warn"
+    job-id = false
+
+    [lint.rules.conventions]
+    job-timeout = { level = "error" }
+    forbidden-suppression = { level = "on", options = { rules = ["job-id"], report = "suppression" } }
+
+    [[ignores]]
+    rule = "job-id"
+    file = ".github/workflows/*.yml"
+    reason = "generated"
+
+    [[plugins]]
+    name = "example"
+    component = "plugins/example.wasm"
+
+    [files]
+    includes = ["**/*.yml", "!skip/**"]
+    excludes = ["**/testdata/**"]
+
+    [network]
+    offline = true
+    cache-directory = ".cache/actionlint"
+    refetch-named-references-after = "1h30m"
+"#};
+
+const JSONC: &str = indoc! {r#"
+    {
+      // comment
+      "$schema": "x",
+      "lint": {"rules": {"preset": "all", "disable": ["glob"], "correctness": {"deprecated-commands": "warn", "job-id": false}, "conventions": {"job-timeout": {"level": "error"}, "forbidden-suppression": {"level": "on", "options": {"rules": ["job-id"], "report": "suppression"}}}}},
+      "ignores": [{"rule": "job-id", "file": ".github/workflows/*.yml", "reason": "generated"}],
+      "plugins": [{"name": "example", "component": "plugins/example.wasm"}],
+      "files": {"includes": ["**/*.yml", "!skip/**"], "excludes": ["**/testdata/**"]},
+      "network": {"offline": true, "cache-directory": ".cache/actionlint", "refetch-named-references-after": "1h30m"},
+    }
+"#};
 
 fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
     assert_eq!(problem_kinds(parsed), []);
@@ -199,12 +271,25 @@ fn syntax_errors_are_typed_problems_with_spans() {
         problem_kinds(&yaml).first(),
         Some(ConfigurationProblemKind::InvalidYamlSyntax(_))
     ));
-    let documents = parse("lint: {}\n---\nlint: {}\n", ConfigurationFormat::Yaml);
+    let documents = parse(
+        indoc! {r#"
+        lint: {}
+        ---
+        lint: {}
+    "#},
+        ConfigurationFormat::Yaml,
+    );
     assert_eq!(
         problem_kinds(&documents),
         [ConfigurationProblemKind::MoreThanOneYamlDocument]
     );
-    let duplicate = parse("files: {}\nfiles: {}\n", ConfigurationFormat::Yaml);
+    let duplicate = parse(
+        indoc! {r#"
+        files: {}
+        files: {}
+    "#},
+        ConfigurationFormat::Yaml,
+    );
     assert_eq!(
         problem_kinds(&duplicate),
         [ConfigurationProblemKind::DuplicateKey {
@@ -218,7 +303,13 @@ fn syntax_errors_are_typed_problems_with_spans() {
             key: "files".to_owned()
         }]
     );
-    let sequence_key = parse("? [a]\n: b\n", ConfigurationFormat::Yaml);
+    let sequence_key = parse(
+        indoc! {r#"
+        ? [a]
+        : b
+    "#},
+        ConfigurationFormat::Yaml,
+    );
     assert_eq!(
         problem_kinds(&sequence_key),
         [ConfigurationProblemKind::KeyIsNotText { found: "a list" }]
@@ -239,7 +330,14 @@ fn syntax_errors_are_typed_problems_with_spans() {
 #[test]
 fn yaml_aliases_resolve_to_their_anchored_nodes() {
     let parsed = parse(
-        "x: &ignore\n  rule: job-id\n  job: build\nignores:\n  - *ignore\n  - *missing\n",
+        indoc! {r#"
+            x: &ignore
+              rule: job-id
+              job: build
+            ignores:
+              - *ignore
+              - *missing
+        "#},
         ConfigurationFormat::Yaml,
     );
     assert_eq!(
@@ -258,7 +356,19 @@ fn yaml_aliases_resolve_to_their_anchored_nodes() {
 #[test]
 fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
     let parsed = parse(
-        "mystery: 1\nlint:\n  mystery: 1\n  rules:\n    mystery: 1\n    correctness:\n      job-id: { level: on, mystery: 1 }\nfiles: { mystery: [] }\nnetwork: { mystery: 1 }\nignores: [{ rule: job-id, job: a, mystery: 1 }]\nplugins: [{ name: a, component: b, mystery: 1 }]\n",
+        indoc! {r#"
+            mystery: 1
+            lint:
+              mystery: 1
+              rules:
+                mystery: 1
+                correctness:
+                  job-id: { level: on, mystery: 1 }
+            files: { mystery: [] }
+            network: { mystery: 1 }
+            ignores: [{ rule: job-id, job: a, mystery: 1 }]
+            plugins: [{ name: a, component: b, mystery: 1 }]
+        "#},
         ConfigurationFormat::Yaml,
     );
     let unknown: Vec<(String, ConfigurationProblemSeverity)> = parsed
@@ -311,7 +421,38 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
 #[test]
 fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
     let parsed = parse(
-        "extends: [a.yml]\nrepository: { runners: [x] }\noutput: { formats: [json] }\ntools: { shellcheck: false }\nlocal-actions: { ./a: ./b }\nself-hosted-runner: { labels: [x] }\nconfig-variables: [A]\npaths: { a: { ignore: [x] } }\noverrides: [{ includes: [a] }]\npolicy: { require-commit-hash: true }\nconfig-secrets: [A]\nassume-default-permissions: read\nlint:\n  enabled: false\n  experimental: true\n  lifecycle: { policies: {} }\n  dependencies: { fail-on-all: true }\n  message-ignores: { a: [b] }\n  rules:\n    security: warn\n    correctness:\n      preset: all\n      level: warn\n      job-id: { level: on, options: { a: 1 } }\nnetwork: { metadata-mirrors: { services: [] } }\nplugins:\n  - owner/repo@v1.0.0\n  - { name: owner/repo, version: v1.0.0 }\nconfig-variables-empty-is-unknown: 1\nrepository-empty: {}\n",
+        indoc! {r#"
+            extends: [a.yml]
+            repository: { runners: [x] }
+            output: { formats: [json] }
+            tools: { shellcheck: false }
+            local-actions: { ./a: ./b }
+            self-hosted-runner: { labels: [x] }
+            config-variables: [A]
+            paths: { a: { ignore: [x] } }
+            overrides: [{ includes: [a] }]
+            policy: { require-commit-hash: true }
+            config-secrets: [A]
+            assume-default-permissions: read
+            lint:
+              enabled: false
+              experimental: true
+              lifecycle: { policies: {} }
+              dependencies: { fail-on-all: true }
+              message-ignores: { a: [b] }
+              rules:
+                security: warn
+                correctness:
+                  preset: all
+                  level: warn
+                  job-id: { level: on, options: { a: 1 } }
+            network: { metadata-mirrors: { services: [] } }
+            plugins:
+              - owner/repo@v1.0.0
+              - { name: owner/repo, version: v1.0.0 }
+            config-variables-empty-is-unknown: 1
+            repository-empty: {}
+        "#},
         ConfigurationFormat::Yaml,
     );
     let unsupported: Vec<(String, UnsupportedSettingReason)> = parsed
@@ -362,7 +503,12 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
         ]
     );
     let empty = parse(
-        "repository: {}\nconfig-variables: []\nplugins: []\ntools: null\n",
+        indoc! {r#"
+            repository: {}
+            config-variables: []
+            plugins: []
+            tools: null
+        "#},
         ConfigurationFormat::Yaml,
     );
     assert_eq!(problem_kinds(&empty), []);
@@ -371,7 +517,31 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
 #[test]
 fn invalid_values_name_the_setting_and_the_expected_value() {
     let parsed = parse(
-        "lint:\n  rules:\n    preset: most\n    disable: glob\n    correctness:\n      job-id: loud\n      step-id: 3\n      glob: { options: {} }\n    conventions:\n      forbidden-suppression: { level: on, options: { report: some } }\n    security: []\nignores:\n  - { file: a }\n  - { rule: job-id }\n  - { rule: job-id, file: \"[\" }\n  - { rule: \"\", job: a }\n  - 3\nplugins:\n  - { component: a.wasm }\n  - { name: a }\n  - 3\nfiles: { includes: [\"[\"], excludes: 3 }\nnetwork: { offline: yes-please, refetch-named-references-after: soon, cache-directory: 3 }\n",
+        indoc! {r#"
+            lint:
+              rules:
+                preset: most
+                disable: glob
+                correctness:
+                  job-id: loud
+                  step-id: 3
+                  glob: { options: {} }
+                conventions:
+                  forbidden-suppression: { level: on, options: { report: some } }
+                security: []
+            ignores:
+              - { file: a }
+              - { rule: job-id }
+              - { rule: job-id, file: "[" }
+              - { rule: "", job: a }
+              - 3
+            plugins:
+              - { component: a.wasm }
+              - { name: a }
+              - 3
+            files: { includes: ["["], excludes: 3 }
+            network: { offline: yes-please, refetch-named-references-after: soon, cache-directory: 3 }
+        "#},
         ConfigurationFormat::Yaml,
     );
     let described: Vec<String> = parsed
@@ -470,7 +640,14 @@ fn rule_levels_and_presets_have_go_spellings() {
         assert_eq!(RulePreset::parse(preset.name()), Some(preset));
     }
     let parsed = parse(
-        "lint:\n  rules:\n    correctness:\n      job-id: true\n      step-id: null\n      glob: { level: null }\n",
+        indoc! {r#"
+            lint:
+              rules:
+                correctness:
+                  job-id: true
+                  step-id: null
+                  glob: { level: null }
+        "#},
         ConfigurationFormat::Yaml,
     );
     let levels: Vec<RuleLevel> = parsed
@@ -655,7 +832,22 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
     let declarations = builtin_rule_set().unwrap().declarations();
     let defaults = builtin_rule_enablement().unwrap();
     let parsed = parse(
-        "lint:\n  rules:\n    correctness:\n      job-ids: off\n      excessive-macos-runner-usage: off\n    conventions:\n      forbidden-suppression: { level: on, options: { rules: [stepid] } }\n    disable: [globb]\nignores:\n  - { rule: job-id/no-such-code, job: a }\n  - { rule: coercion, job: a }\n  - { rule: job-id/invalid-job-id, job: a }\n  - { rule: nope/code, job: a }\n  - { rule: id, job: a }\n",
+        indoc! {r#"
+            lint:
+              rules:
+                correctness:
+                  job-ids: off
+                  excessive-macos-runner-usage: off
+                conventions:
+                  forbidden-suppression: { level: on, options: { rules: [stepid] } }
+                disable: [globb]
+            ignores:
+              - { rule: job-id/no-such-code, job: a }
+              - { rule: coercion, job: a }
+              - { rule: job-id/invalid-job-id, job: a }
+              - { rule: nope/code, job: a }
+              - { rule: id, job: a }
+        "#},
         ConfigurationFormat::Yaml,
     );
     let resolved = resolve_lint_settings(
@@ -713,7 +905,10 @@ fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
 #[test]
 fn toml_date_times_and_floats_have_their_own_kinds() {
     let parsed = parse(
-        "files = 1979-05-27\nnetwork = 1.5\n",
+        indoc! {r#"
+            files = 1979-05-27
+            network = 1.5
+        "#},
         ConfigurationFormat::Toml,
     );
     assert_eq!(
@@ -755,11 +950,21 @@ fn runner_label_patterns(parsed: &ParsedConfigurationFile) -> Option<Vec<String>
     }
 }
 
-// The legacy key moves to repository.runners at upstream/actionlint internal/input/configuration/repository_migration.go:85.
+/// The legacy key moves to `repository.runners`.
+///
+/// - [`repository_migration.go`, line 85][runner-migration]
+///
+/// [runner-migration]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/repository_migration.go#L85
 #[test]
 fn legacy_self_hosted_runner_labels_join_repository_runners() {
     let both = parse(
-        "self-hosted-runner:\n  labels: [legacy-*]\n  mystery: 1\nrepository:\n  runners: [modern]\n",
+        indoc! {r#"
+            self-hosted-runner:
+              labels: [legacy-*]
+              mystery: 1
+            repository:
+              runners: [modern]
+        "#},
         ConfigurationFormat::Yaml,
     );
     assert_eq!(
@@ -802,7 +1007,11 @@ fn legacy_self_hosted_runner_labels_join_repository_runners() {
 #[test]
 fn local_actions_normalize_both_directories() {
     let parsed = parse(
-        "local-actions:\n  ./generated/: $/actions/./source\n  $/root: ./\n",
+        indoc! {r#"
+            local-actions:
+              ./generated/: $/actions/./source
+              $/root: ./
+        "#},
         ConfigurationFormat::Yaml,
     );
     assert_eq!(problem_kinds(&parsed), []);
@@ -826,7 +1035,10 @@ fn local_actions_normalize_both_directories() {
     );
     assert_eq!(
         problem_kinds(&parse(
-            "local-actions:\n  ./a\\b: ./c\n",
+            indoc! {r#"
+                local-actions:
+                  ./a\b: ./c
+            "#},
             ConfigurationFormat::Yaml
         )),
         [ConfigurationProblemKind::InvalidLocalActionDirectory {
@@ -837,7 +1049,10 @@ fn local_actions_normalize_both_directories() {
     );
     assert_eq!(
         problem_kinds(&parse(
-            "local-actions:\n  .//a: ./c\n",
+            indoc! {r#"
+                local-actions:
+                  .//a: ./c
+            "#},
             ConfigurationFormat::Yaml
         )),
         [ConfigurationProblemKind::InvalidLocalActionDirectory {

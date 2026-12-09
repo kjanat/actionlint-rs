@@ -21,7 +21,11 @@ use actionlint_project_model::{
 use actionlint_workflow_model::{ActionHost, RepositoryReference, UsesReference};
 
 const ACTION_MANIFEST_NAMES: [&str; 2] = ["action.yml", "action.yaml"];
-// The runner looks for these names in this order at upstream/actions-runner src/Runner.Worker/ActionManager.cs:1436.
+/// The runner looks for these names in this order.
+///
+/// - [`ActionManager.cs`, lines 1436 and 1437][dockerfile-names]
+///
+/// [dockerfile-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1436-L1437
 const DOCKERFILE_NAMES: [&str; 2] = ["Dockerfile", "dockerfile"];
 const WORKFLOW_FILE_EXTENSIONS: [&str; 2] = [".yml", ".yaml"];
 

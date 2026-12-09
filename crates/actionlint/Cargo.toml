@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint"
-version.workspace    = true
-edition.workspace    = true
-description          = "Linter for GitHub Actions workflows and actions"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Linter for GitHub Actions workflows and actions"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
@@ -15,22 +15,25 @@ default    = ["shellcheck"]
 shellcheck = ["actionlint-builtin-rules/shellcheck"]
 
 [dependencies]
-actionlint-analysis-cancellation.workspace = true
-actionlint-analysis-engine.workspace       = true
-actionlint-builtin-rules.workspace         = true
-actionlint-configuration.workspace         = true
-actionlint-configuration-editing.workspace = true
-actionlint-diagnostic.workspace            = true
-actionlint-fix-application.workspace       = true
-actionlint-host-interfaces.workspace       = true
-actionlint-plugin-registry.workspace       = true
-actionlint-project-discovery.workspace     = true
-actionlint-project-model.workspace         = true
-actionlint-reference-resolution.workspace  = true
-actionlint-report-rendering.workspace      = true
-actionlint-rule-api.workspace              = true
-actionlint-source-text.workspace           = true
-actionlint-suppression-policy.workspace    = true
+actionlint-analysis-cancellation = { workspace = true }
+actionlint-analysis-engine       = { workspace = true }
+actionlint-builtin-rules         = { workspace = true }
+actionlint-configuration         = { workspace = true }
+actionlint-configuration-editing = { workspace = true }
+actionlint-diagnostic            = { workspace = true }
+actionlint-fix-application       = { workspace = true }
+actionlint-host-interfaces       = { workspace = true }
+actionlint-plugin-registry       = { workspace = true }
+actionlint-project-discovery     = { workspace = true }
+actionlint-project-model         = { workspace = true }
+actionlint-reference-resolution  = { workspace = true }
+actionlint-report-rendering      = { workspace = true }
+actionlint-rule-api              = { workspace = true }
+actionlint-source-text           = { workspace = true }
+actionlint-suppression-policy    = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-actionlint-plugin-host.workspace = true
+actionlint-plugin-host = { workspace = true }

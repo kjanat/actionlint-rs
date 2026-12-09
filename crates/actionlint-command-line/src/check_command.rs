@@ -108,7 +108,13 @@ pub fn check_command() -> Command {
                 &analyses,
                 terminal_colors_for(context.out.options().color),
             )?;
-            context.out.raw_stderr(&render_summary_line(&analyses));
+            context.out.raw_stderr(&render_summary_line(
+                &analyses,
+                checked
+                    .iter()
+                    .map(|checked| checked.hidden_remote_findings)
+                    .sum(),
+            ));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&checked)));

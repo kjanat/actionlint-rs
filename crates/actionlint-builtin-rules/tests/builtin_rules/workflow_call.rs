@@ -1,4 +1,5 @@
 use crate::common::{Finding, ProjectFixture, findings, texts};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "workflow-call";
 
@@ -226,11 +227,39 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
     assert!(findings[3].message.ends_with("it declares \"password\""));
 }
 
-const REUSABLE: &str = "on:\n  workflow_call:\n    inputs:\n      defaulted:\n        type: string\n        required: true\n        default: x\n      untyped:\n        required: true\n      optional:\n        type: boolean\n    secrets:\n      token:\n        required: true\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+const REUSABLE: &str = indoc! {r#"
+    on:
+      workflow_call:
+        inputs:
+          defaulted:
+            type: string
+            required: true
+            default: x
+          untyped:
+            required: true
+          optional:
+            type: boolean
+        secrets:
+          token:
+            required: true
+    jobs:
+      a:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+"#};
 
 fn findings_for_calls(jobs: &str) -> Vec<Finding> {
     let mut fixture = ProjectFixture::new();
-    fixture.workflow("caller.yml", &format!("on: push\njobs:\n{jobs}"));
+    fixture.workflow(
+        "caller.yml",
+        &formatdoc!(
+            r#"
+        on: push
+        jobs:
+        {jobs}"#
+        ),
+    );
     let reusable = fixture.workflow("reusable.yml", REUSABLE);
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
     findings(&fixture.build(), RULE)
@@ -238,7 +267,11 @@ fn findings_for_calls(jobs: &str) -> Vec<Finding> {
 
 #[test]
 fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_need_not() {
-    let findings = findings_for_calls("  call:\n    uses: ./reusable.yml\n    secrets: inherit\n");
+    let findings = findings_for_calls(concat!(
+        "  call:\n",
+        "    uses: ./reusable.yml\n",
+        "    secrets: inherit\n",
+    ));
     assert_eq!(
         findings
             .iter()
@@ -252,17 +285,28 @@ fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_nee
 
 #[test]
 fn inherited_secrets_skip_the_secret_checks() {
-    let findings = findings_for_calls(
-        "  call:\n    uses: ./reusable.yml\n    with:\n      defaulted: y\n    secrets: inherit\n",
-    );
+    let findings = findings_for_calls(concat!(
+        "  call:\n",
+        "    uses: ./reusable.yml\n",
+        "    with:\n",
+        "      defaulted: y\n",
+        "    secrets: inherit\n",
+    ));
     assert_eq!(findings, []);
 }
 
 #[test]
 fn computed_names_skip_the_missing_checks_but_literal_names_are_still_checked() {
-    let findings = findings_for_calls(
-        "  call:\n    uses: ./reusable.yml\n    with:\n      ${{ 'defaulted' }}: y\n      unknown: z\n    secrets:\n      ${{ 'token' }}: s\n      stray: t\n",
-    );
+    let findings = findings_for_calls(concat!(
+        "  call:\n",
+        "    uses: ./reusable.yml\n",
+        "    with:\n",
+        "      ${{ 'defaulted' }}: y\n",
+        "      unknown: z\n",
+        "    secrets:\n",
+        "      ${{ 'token' }}: s\n",
+        "      stray: t\n",
+    ));
     let codes: Vec<(&str, &str)> = findings
         .iter()
         .map(|finding| (finding.code.as_str(), finding.text.as_str()))
@@ -281,11 +325,29 @@ fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
-        "on: push\njobs:\n  unresolved:\n    uses: ./missing.yml\n    with:\n      anything: x\n  push-only:\n    uses: ./push.yml\n    with:\n      anything: x\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              unresolved:
+                uses: ./missing.yml
+                with:
+                  anything: x
+              push-only:
+                uses: ./push.yml
+                with:
+                  anything: x
+        "#},
     );
     let push_only = fixture.workflow(
         "push.yml",
-        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     );
     fixture.resolve_jobs_to_workflow("./push.yml", push_only);
     let findings = findings(&fixture.build(), RULE);
@@ -308,11 +370,41 @@ fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boo
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
-        "on: push\njobs:\n  call:\n    uses: ./reusable.yml\n    with:\n      empty:\n      word: null\n      tilde: ~\n      count: null\n      verbose:\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./reusable.yml
+                with:
+                  empty:
+                  word: null
+                  tilde: ~
+                  count: null
+                  verbose:
+        "#},
     );
     let reusable = fixture.workflow(
         "reusable.yml",
-        "on:\n  workflow_call:\n    inputs:\n      empty:\n        type: string\n      word:\n        type: string\n      tilde:\n        type: string\n      count:\n        type: number\n      verbose:\n        type: boolean\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  empty:
+                    type: string
+                  word:
+                    type: string
+                  tilde:
+                    type: string
+                  count:
+                    type: number
+                  verbose:
+                    type: boolean
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     );
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
     let findings = findings(&fixture.build(), RULE);
@@ -340,11 +432,28 @@ fn an_input_declared_with_a_null_value_stays_declared() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "caller.yml",
-        "on: push\njobs:\n  call:\n    uses: ./reusable.yml\n    with:\n      empty_input:\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./reusable.yml
+                with:
+                  empty_input:
+        "#},
     );
     let reusable = fixture.workflow(
         "reusable.yml",
-        "on:\n  workflow_call:\n    inputs:\n      empty_input:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  empty_input:
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
     );
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
     assert_eq!(found(&findings(&fixture.build(), RULE)), []);

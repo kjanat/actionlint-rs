@@ -1,11 +1,23 @@
 use crate::common::{ProjectFixture, findings, texts};
+use indoc::{formatdoc, indoc};
 
 fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String)> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n        task: [a]\n    steps:\n      - run: echo ${{{{ {expression} }}}}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    strategy:
+                      matrix:
+                        os: [ubuntu-latest]
+                        task: [a]
+                    steps:
+                      - run: echo ${{{{ {expression} }}}}
+            "#
         ),
     );
     findings(&fixture.build(), rule)
@@ -112,11 +124,32 @@ fn expression_lints_report_every_expression_owner() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\nrun-name: ${{ github.ref && '' || 'x' }}\njobs:\n  test:\n    if: startsWith('refs/', github.ref)\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ join('a') }}\n",
+        indoc! {r#"
+            on: push
+            run-name: ${{ github.ref && '' || 'x' }}
+            jobs:
+              test:
+                if: startsWith('refs/', github.ref)
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ join('a') }}
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\ninputs:\n  x:\n    description: x\n    default: ${{ endsWith('-x', github.ref) }}\nruns:\n  using: composite\n  steps:\n    - run: echo ${{ github.ref && false || true }}\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            inputs:
+              x:
+                description: x
+                default: ${{ endsWith('-x', github.ref) }}
+            runs:
+              using: composite
+              steps:
+                - run: echo ${{ github.ref && false || true }}
+                  shell: bash
+        "#},
     );
     let project = fixture.build();
     let collect = |rule: &str| -> Vec<(String, String)> {
@@ -149,7 +182,15 @@ fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combin
     );
     fixture.manifest(
         "action.yml",
-        "name: composite\ndescription: composite\nruns:\n  using: composite\n  steps:\n    - run: echo ${{ matrix.foo }}\n      shell: bash\n",
+        indoc! {r#"
+            name: composite
+            description: composite
+            runs:
+              using: composite
+              steps:
+                - run: echo ${{ matrix.foo }}
+                  shell: bash
+        "#},
     );
     let found = findings(&fixture.build(), "object-rendered-as-text");
     assert_eq!(
@@ -237,14 +278,30 @@ fn step_field_result_types(field: &str, value: &str) -> Vec<(String, String)> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n        {field}: {value}\n"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                        {field}: {value}
+            "#
         ),
     );
     fixture.manifest(
         "action.yml",
-        &format!(
-            "name: audit\ndescription: audit\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@v6\n      {field}: {value}\n"
+        &formatdoc!(
+            r#"
+                name: audit
+                description: audit
+                runs:
+                  using: composite
+                  steps:
+                    - uses: actions/checkout@v6
+                      {field}: {value}
+            "#
         ),
     );
     findings(&fixture.build(), "expression-type")
@@ -331,7 +388,20 @@ fn expression_type_checks_job_continue_on_error_as_boolean() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    continue-on-error: ${{ github.ref }}\n    steps:\n      - run: echo\n  flag:\n    runs-on: ubuntu-latest\n    continue-on-error: ${{ github.ref == 'refs/heads/main' }}\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                continue-on-error: ${{ github.ref }}
+                steps:
+                  - run: echo
+              flag:
+                runs-on: ubuntu-latest
+                continue-on-error: ${{ github.ref == 'refs/heads/main' }}
+                steps:
+                  - run: echo
+        "#},
     );
     let found = findings(&fixture.build(), "expression-type")
         .into_iter()

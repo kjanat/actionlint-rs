@@ -1,3 +1,4 @@
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
@@ -12,13 +13,17 @@ pub struct MissingLocalAction;
 pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
     name: "local-action-not-found",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
+    ),
 };
 
 pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
     name: "local-action-before-checkout",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
+    ),
 };
 
 impl Rule for MissingLocalAction {
@@ -30,7 +35,11 @@ impl Rule for MissingLocalAction {
         codes: &[&LOCAL_ACTION_NOT_FOUND, &LOCAL_ACTION_BEFORE_CHECKOUT],
     };
 
-    // The runner fails with "Can't find 'action.yml', 'action.yaml' or 'Dockerfile'" at upstream/actions-runner src/Runner.Worker/ActionManager.cs:912.
+    /// The runner fails with "Can't find 'action.yml', 'action.yaml' or 'Dockerfile'".
+    ///
+    /// - [`ActionManager.cs`, line 912][action-manager]
+    ///
+    /// [action-manager]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L912
     fn check<'project>(
         &self,
         subject: &UsesStepView<'project>,

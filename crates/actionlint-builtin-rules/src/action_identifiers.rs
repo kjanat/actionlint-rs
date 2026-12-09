@@ -25,7 +25,12 @@ pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// The id pattern follows checkActionIdentifiers in upstream/actionlint internal/checking/rules/correctness/actioncheck/check.go:425, which checks characters only.
+/// The id pattern follows `checkActionIdentifiers` in the Go implementation, which checks
+/// characters only.
+///
+/// - [`check.go`, line 425][check-action-identifiers]
+///
+/// [check-action-identifiers]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/check.go#L425
 fn report_invalid_characters(
     kind: &str,
     id: &Spanned<String>,

@@ -50,6 +50,7 @@ pub struct CheckedProject {
     pub analysis: AnalysisReport,
     pub plugin_failures: Vec<PluginFailure>,
     pub unavailable_plugins: Vec<PluginReference>,
+    pub hidden_remote_findings: usize,
 }
 
 #[derive(Clone)]
@@ -503,6 +504,7 @@ pub(crate) fn analyze_discovered_project(
         analysis,
         plugin_failures,
         unavailable_plugins,
+        hidden_remote_findings: outcome.hidden_remote_findings,
     })
 }
 

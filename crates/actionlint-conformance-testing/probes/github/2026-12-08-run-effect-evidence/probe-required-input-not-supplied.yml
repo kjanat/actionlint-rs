@@ -1,0 +1,8 @@
+name: probe required input not supplied
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    uses: ./.github/workflows/probe-required-input-not-supplied-callee.yml

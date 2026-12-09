@@ -2,24 +2,26 @@ use actionlint_project_model::{
     DocumentKind, DocumentRole, ProjectBuilder, ReferenceUnavailability, UnavailableReference,
 };
 use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
+use indoc::indoc;
 
-const READS_OF_OUTPUTS: &str = "on: push
-jobs:
-  call:
-    uses: owner/repository/.github/workflows/build.yml@v1
-  build:
-    needs: [call]
-    runs-on: ubuntu-latest
-    steps:
-      - id: checkout
-        uses: actions/checkout@v4
-      - id: script
-        run: echo
-      - run: echo ${{ steps.CHECKOUT.outputs.ref }}
-      - run: echo ${{ needs['call'].outputs.version }}
-      - run: echo ${{ steps.script.outputs.value }} ${{ github.sha }}
-      - run: echo ${{ steps[github.job].outputs.value }} ${{ needs.build.result }}
-";
+const READS_OF_OUTPUTS: &str = indoc! {r#"
+    on: push
+    jobs:
+      call:
+        uses: owner/repository/.github/workflows/build.yml@v1
+      build:
+        needs: [call]
+        runs-on: ubuntu-latest
+        steps:
+          - id: checkout
+            uses: actions/checkout@v4
+          - id: script
+            run: echo
+          - run: echo ${{ steps.CHECKOUT.outputs.ref }}
+          - run: echo ${{ needs['call'].outputs.version }}
+          - run: echo ${{ steps.script.outputs.value }} ${{ github.sha }}
+          - run: echo ${{ steps[github.job].outputs.value }} ${{ needs.build.result }}
+"#};
 
 #[test]
 fn a_read_of_outputs_names_the_unavailable_callee_behind_them() {

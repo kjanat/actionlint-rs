@@ -603,7 +603,7 @@ fn error_spans_cover_the_offending_character_or_are_empty_at_the_end() {
 
 #[test]
 fn lexing_without_closing_braces_ends_at_the_end_of_text() {
-    let text = "a.b\r\n[ 'x' ]";
+    let text = concat!("a.b\r\n", "[ 'x' ]",);
     let lexed = lex_expression(text);
     assert_eq!(lexed.error, None);
     assert_eq!(

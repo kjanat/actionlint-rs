@@ -1,8 +1,10 @@
+use indoc::{formatdoc, indoc};
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::iter;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
@@ -51,8 +53,13 @@ use crate::rule_explanation::{
 
 pub const SERVER_NAME: &str = "actionlint";
 pub const WATCHED_FILES_REGISTRATION_ID: &str = "actionlint-watched-files";
+const MOST_ANALYSES_RUNNING_AT_ONCE: usize = 4;
 
-// The configuration file candidates follow upstream/actionlint docs/config.md:22.
+/// The configuration file candidates follow the Go configuration documentation.
+///
+/// - [`docs/config.md`, lines 22 to 24][configuration-file-candidates]
+///
+/// [configuration-file-candidates]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L22-L24
 pub const WATCHED_FILE_GLOBS: [&str; 4] = [
     "**/.github/actionlint.{yaml,yml,json,jsonc,toml}",
     "**/.github/workflows/*.{yml,yaml}",
@@ -152,19 +159,47 @@ enum ServerEvent {
     AnalysisWorkerStopped,
 }
 
-struct AnalysisWorkerStopNotice {
+struct AnalysisThreadPanicNotice {
     events: Sender<ServerEvent>,
 }
 
-impl Drop for AnalysisWorkerStopNotice {
+impl Drop for AnalysisThreadPanicNotice {
     fn drop(&mut self) {
-        self.events.send(ServerEvent::AnalysisWorkerStopped).ok();
+        if thread::panicking() {
+            self.events.send(ServerEvent::AnalysisWorkerStopped).ok();
+        }
+    }
+}
+
+#[derive(Default)]
+struct RunningAnalyses {
+    running: usize,
+    waiting: Option<AnalysisSnapshot>,
+}
+
+impl RunningAnalyses {
+    fn admit(&mut self, snapshot: AnalysisSnapshot) -> Option<AnalysisSnapshot> {
+        if self.running < MOST_ANALYSES_RUNNING_AT_ONCE {
+            self.running += 1;
+            Some(snapshot)
+        } else {
+            self.waiting = Some(snapshot);
+            None
+        }
+    }
+
+    fn finish_one(&mut self) -> Option<AnalysisSnapshot> {
+        self.running = self.running.saturating_sub(1);
+        let waiting = self.waiting.take()?;
+        self.running += 1;
+        Some(waiting)
     }
 }
 
 struct LanguageServer<'server> {
     connection: &'server Connection,
-    analysis_requests: Sender<AnalysisSnapshot>,
+    start_analysis: Box<dyn Fn(AnalysisSnapshot) + 'server>,
+    running_analyses: RunningAnalyses,
     workspace_roots: Vec<PathBuf>,
     workspace_edit_form: WorkspaceEditForm,
     open_documents: BTreeMap<PathBuf, OpenDocument>,
@@ -303,24 +338,6 @@ fn analyze_snapshot(
     }
 }
 
-fn run_analysis_worker(
-    environment: &CheckEnvironment<'_>,
-    settings: &CommandLineSettings,
-    snapshots: &Receiver<AnalysisSnapshot>,
-    events: &Sender<ServerEvent>,
-) {
-    let _stop_notice = AnalysisWorkerStopNotice {
-        events: events.clone(),
-    };
-    iter::from_fn(|| snapshots.recv().ok())
-        .map(|oldest| {
-            let latest = snapshots.try_iter().last().unwrap_or(oldest);
-            analyze_snapshot(environment, settings, &latest)
-        })
-        .try_for_each(|completed| events.send(ServerEvent::AnalysisCompleted(completed)))
-        .ok();
-}
-
 fn forward_client_messages(connection: &Connection, events: Sender<ServerEvent>) {
     let messages = connection.receiver.clone();
     thread::spawn(move || {
@@ -348,12 +365,21 @@ fn ranges_touch(left: Range, right: Range) -> bool {
 }
 
 fn hover_section(rules: &RulesListing, published: &PublishedDiagnostic) -> String {
-    let mut section = format!(
-        "**{}** `{}`\n\n{}",
-        published.rule, published.code, published.diagnostic.message
+    let mut section = formatdoc!(
+        r#"
+            **{}** `{}`
+
+            {}"#,
+        published.rule,
+        published.code,
+        published.diagnostic.message
     );
     if let Some(explanation) = rule_explanation(rules, &published.rule) {
-        section.push_str("\n\n```text\n");
+        section.push_str(indoc! {r#"
+
+
+            ```text
+        "#});
         section.push_str(&explanation);
         section.push_str("```");
     }
@@ -511,7 +537,19 @@ impl<'server> LanguageServer<'server> {
             open_documents: self.open_documents.clone(),
             cancellation: self.scheduled_analysis_cancellation.cancellation(),
         };
-        self.analysis_requests.send(snapshot).ok();
+        if let Some(admitted) = self.running_analyses.admit(snapshot) {
+            (self.start_analysis)(admitted);
+        }
+    }
+
+    fn analysis_completed(
+        &mut self,
+        completed: CompletedAnalysis,
+    ) -> Result<(), LanguageServerError> {
+        if let Some(waiting) = self.running_analyses.finish_one() {
+            (self.start_analysis)(waiting);
+        }
+        self.publish_completed_analysis(completed)
     }
 
     fn publish_completed_analysis(
@@ -714,7 +752,12 @@ impl<'server> LanguageServer<'server> {
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,
-                value: sections.join("\n\n---\n\n"),
+                value: sections.join(indoc! {r#"
+
+
+                    ---
+
+                "#}),
             }),
             range: Some(first.diagnostic.range),
         })
@@ -876,7 +919,7 @@ impl<'server> LanguageServer<'server> {
                 }
                 ServerEvent::ClientMessage(Message::Response(_)) => {}
                 ServerEvent::AnalysisCompleted(completed) => {
-                    self.publish_completed_analysis(completed)?;
+                    self.analysis_completed(completed)?;
                 }
                 ServerEvent::AnalysisWorkerStopped => {
                     return Err(LanguageServerError::AnalysisWorkerStopped);
@@ -888,18 +931,22 @@ impl<'server> LanguageServer<'server> {
     }
 }
 
-pub trait LanguageServerHost: Send + 'static {
+pub trait LanguageServerHost: Send + Sync + 'static {
     fn check_environment(&self) -> CheckEnvironment<'_>;
 }
 
-fn start_analysis_worker(
-    host: impl LanguageServerHost,
+fn start_analysis_thread<Host: LanguageServerHost>(
+    host: Arc<Host>,
     settings: CommandLineSettings,
-    snapshots: Receiver<AnalysisSnapshot>,
+    snapshot: AnalysisSnapshot,
     events: Sender<ServerEvent>,
 ) {
     thread::spawn(move || {
-        run_analysis_worker(&host.check_environment(), &settings, &snapshots, &events);
+        let _panic_notice = AnalysisThreadPanicNotice {
+            events: events.clone(),
+        };
+        let completed = analyze_snapshot(&host.check_environment(), &settings, &snapshot);
+        events.send(ServerEvent::AnalysisCompleted(completed)).ok();
     });
 }
 
@@ -926,10 +973,21 @@ pub fn serve(
             serde_json::to_value(result).map_err(LanguageServerError::MessageSerialization)?,
         )
         .map_err(LanguageServerError::Protocol)?;
-    let (analysis_requests, snapshots) = mpsc::channel();
+    let (events, received_events) = mpsc::channel();
+    let host = Arc::new(host);
+    let analysis_settings = settings.clone();
+    let analysis_events = events.clone();
     let server = LanguageServer {
         connection,
-        analysis_requests,
+        start_analysis: Box::new(move |snapshot| {
+            start_analysis_thread(
+                Arc::clone(&host),
+                analysis_settings.clone(),
+                snapshot,
+                analysis_events.clone(),
+            );
+        }),
+        running_analyses: RunningAnalyses::default(),
         workspace_roots: workspace_roots(&parameters),
         workspace_edit_form: workspace_edit_form(&parameters),
         open_documents: BTreeMap::new(),
@@ -944,9 +1002,7 @@ pub fn serve(
     {
         server.register_watched_files()?;
     }
-    let (events, received_events) = mpsc::channel();
-    forward_client_messages(connection, events.clone());
-    start_analysis_worker(host, settings.clone(), snapshots, events);
+    forward_client_messages(connection, events);
     server.serve_events(received_events)
 }
 
@@ -965,7 +1021,10 @@ mod tests {
     ) -> LanguageServer<'_> {
         LanguageServer {
             connection,
-            analysis_requests,
+            start_analysis: Box::new(move |snapshot| {
+                analysis_requests.send(snapshot).ok();
+            }),
+            running_analyses: RunningAnalyses::default(),
             workspace_roots: Vec::new(),
             workspace_edit_form: WorkspaceEditForm::UnversionedChanges,
             open_documents: BTreeMap::new(),
@@ -999,6 +1058,30 @@ mod tests {
         assert!(!newest.cancellation.is_requested());
         server.handle_request(shutdown_request()).unwrap();
         assert!(newest.cancellation.is_requested());
+    }
+
+    #[test]
+    fn a_change_beyond_the_running_limit_starts_when_a_running_analysis_completes() {
+        let (server_connection, _client_connection) = Connection::memory();
+        let (analysis_requests, snapshots) = mpsc::channel();
+        let mut server = server_without_worker(&server_connection, analysis_requests);
+        for _ in 0..MOST_ANALYSES_RUNNING_AT_ONCE + 2 {
+            server.schedule_analysis();
+        }
+        assert_eq!(snapshots.try_iter().count(), MOST_ANALYSES_RUNNING_AT_ONCE);
+        let completed = || CompletedAnalysis {
+            generation: AnalysisGeneration(1),
+            outcome: Err(CheckError::Cancelled(AnalysisCancelled)),
+        };
+        server.analysis_completed(completed()).unwrap();
+        let newest = snapshots.try_recv().unwrap();
+        assert_eq!(newest.generation, server.scheduled_generation);
+        assert!(!newest.cancellation.is_requested());
+        assert!(snapshots.try_recv().is_err());
+        server.analysis_completed(completed()).unwrap();
+        assert!(snapshots.try_recv().is_err());
+        server.schedule_analysis();
+        assert!(snapshots.try_recv().is_ok());
     }
 
     #[test]
@@ -1114,6 +1197,8 @@ mod tests {
                         validity: PublishedValidity::MatchesTheCurrentText,
                     }],
                     origin_text: "name: a".to_owned(),
+                    syntax_context:
+                        crate::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
                     depends_on: BTreeSet::new(),
                     validity: PublishedValidity::MatchesTheCurrentText,
                 }],

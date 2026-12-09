@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    RunsOn, RunsOnView,
 };
 use actionlint_semantic_facts::{
     MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
@@ -10,6 +11,7 @@ use actionlint_workflow_model::{
     Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated,
 };
 
+use crate::github_probe_runs;
 use crate::runner_label_patterns::RunnerLabelPattern;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -39,13 +41,20 @@ pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
 pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode {
     name: "empty-runner-label-list",
     default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode {
     name: "invalid-runner-group-name",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::RUNNER_GROUP_WITH_UNKNOWN_PREFIX_PROBE,
+                github_probe_runs::RUNNER_GROUP_WITHOUT_NAME_PROBE,
+            ],
+        },
+    ),
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +110,11 @@ const WINDOWS_IMAGES: &[RunnerImage] = &[
     RunnerImage::Windows11VisualStudio2026Arm,
 ];
 
-// The table follows defaultRunnerOSCompats in upstream/actionlint internal/model/runners/labels.go:59.
+/// The table follows `defaultRunnerOSCompats`.
+///
+/// - [`labels.go`, line 59][default-runner-os-compats]
+///
+/// [default-runner-os-compats]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L59
 fn images_of_label(label: &str) -> Option<&'static [RunnerImage]> {
     let images: &'static [RunnerImage] = match label {
         "ubuntu-slim"
@@ -166,7 +179,14 @@ impl Rule for RunnerLabel {
             return;
         };
         let labels: &[Templated<String>] = match &runs_on.value {
-            // GitHub loaded runs-on: [] in run 48074542907 and the job waited for a runner until it was cancelled.
+            // GitHub loads `runs-on: []`, and the job waits for a runner until the run is
+            // cancelled.
+            //
+            // - `runs-on: []`: the run was cancelled while its job waited for a runner
+            //   ([probe file][empty-runs-on-sequence], [run][empty-runs-on-sequence-run])
+            //
+            // [empty-runs-on-sequence]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-empty-runs-on-sequence.yml
+            // [empty-runs-on-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542907
             RunsOnDeclaration::Labels(labels) if labels.is_empty() => {
                 report.report(
                     &EMPTY_RUNNER_LABEL_LIST,
@@ -194,7 +214,11 @@ impl Rule for RunnerLabel {
     }
 }
 
-// Unlisted labels are unknown only when repository.runners is declared, following upstream/actionlint internal/model/runners/labels.go:120.
+/// Unlisted labels are unknown only when `repository.runners` is declared.
+///
+/// - [`labels.go`, lines 233 to 236][labels-unknown]
+///
+/// [labels-unknown]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L233-L236
 const SELF_HOSTED_RUNNER_LABELS: &[&str] = &["self-hosted", "x64", "arm", "arm64"];
 
 fn check_unknown_labels(
@@ -312,7 +336,11 @@ fn matrix_key_name(expression: &Expression) -> Option<String> {
     (context.case_insensitive_name() == "matrix").then(|| property.case_insensitive_name())
 }
 
-// The prefixes follow convertRunsOn in upstream/actions-languageservices workflow-parser/src/model/converter/job/runs-on.ts:25.
+/// The prefixes follow `convertRunsOn`.
+///
+/// - [`runs-on.ts`, line 38][group-prefixes]
+///
+/// [group-prefixes]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/runs-on.ts#L38
 fn check_group_name(group: &Spanned<String>, report: &mut Reporter) {
     let segments: Vec<&str> = group.value.split('/').collect();
     let message = match segments.as_slice() {

@@ -1,3 +1,4 @@
+use crate::pinned_sources;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
@@ -11,18 +12,29 @@ pub struct ShellName;
 pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode {
     name: "unknown-shell-name",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
+    ),
 };
 
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode {
     name: "shell-arguments-without-script-placeholder",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        pinned_sources::actions_runner_line("src/Runner.Worker/Handlers/ScriptHandler.cs", 245),
+    ),
 };
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 
-// The built-in names follow _defaultArguments in upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs:13, and the platform split follows getAvailableShellNames in upstream/actionlint internal/checking/rules/correctness/shell_validation.go.
+/// The built-in names follow `_defaultArguments` in the runner, and the platform split follows
+/// `getAvailableShellNames` in actionlint.
+///
+/// - `_defaultArguments`: [`ScriptHandlerHelpers.cs`, line 13][default-arguments]
+/// - `getAvailableShellNames`: [`shell_validation.go`, line 75][available-shell-names]
+///
+/// [default-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L13
+/// [available-shell-names]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/shell_validation.go#L75
 const SHELLS_ON_ANY_PLATFORM: &[&str] = &["bash", "cmd", "powershell", "pwsh", "python", "sh"];
 const SHELLS_ON_WINDOWS: &[&str] = &["bash", "cmd", "powershell", "pwsh", "python"];
 const SHELLS_ON_MAC_OS_OR_LINUX: &[&str] = &["bash", "pwsh", "python", "sh"];
@@ -52,7 +64,13 @@ impl Rule for ShellName {
         if text.is_empty() {
             return;
         }
-        // The runner splits the shell at its first space at ScriptHandlerHelpers.cs:72 and rejects arguments without {0} at ScriptHandler.cs:245.
+        // The runner splits the shell at its first space and rejects arguments without `{0}`.
+        //
+        // - the split: [`ScriptHandlerHelpers.cs`, line 72][split-shell]
+        // - the rejection: [`ScriptHandler.cs`, line 245][reject-arguments]
+        //
+        // [split-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L72
+        // [reject-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L245
         let (command, arguments) = text.split_once(' ').unwrap_or((text, ""));
         let arguments = arguments.trim_start();
         if !arguments.is_empty() {
@@ -61,7 +79,8 @@ impl Rule for ShellName {
                     &SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER,
                     selection.span,
                     format!(
-                        "shell \"{text}\" passes arguments to \"{command}\" without {SCRIPT_PATH_PLACEHOLDER}, the placeholder for the script path"
+                        "shell \"{text}\" passes arguments to \"{command}\" without \
+                         {SCRIPT_PATH_PLACEHOLDER}, the placeholder for the script path"
                     ),
                 );
             }
@@ -82,7 +101,8 @@ impl Rule for ShellName {
             &UNKNOWN_SHELL_NAME,
             selection.span,
             format!(
-                "shell \"{text}\" is not a built-in shell{platform_clause}; use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
+                "shell \"{text}\" is not a built-in shell{platform_clause}; use one of {} or a \
+                 command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
                 quoted_list(available)
             ),
         );

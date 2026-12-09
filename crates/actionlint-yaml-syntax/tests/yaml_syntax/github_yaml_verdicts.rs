@@ -1,4 +1,5 @@
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
+use indoc::indoc;
 
 use crate::common::{codes, events_with_diagnostics, reported_problems, slice, source};
 
@@ -77,10 +78,16 @@ fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_
         GithubYamlVerdict::AcceptsLikeTheYamlSpecification
     );
     for input in [
-        "key: [\n  a\n]",
+        indoc! {r#"
+            key: [
+              a
+            ]"#},
         "- [-]",
         "- !a,b x",
-        "%TAG !e! tag:e.com,2000:\n--- !e!a x\n--- !e!b y",
+        indoc! {r#"
+            %TAG !e! tag:e.com,2000:
+            --- !e!a x
+            --- !e!b y"#},
         "a: 'b'#c",
     ] {
         assert_eq!(reported_codes(input), Vec::<String>::new(), "{input:?}");
@@ -94,13 +101,13 @@ fn a_tab_is_whitespace_only_where_no_simple_key_may_start() {
         [problem(YamlSyntaxProblemKind::TabInIndentation, "\t")]
     );
     assert_eq!(problems("a:\t b"), []);
-    assert_eq!(problems("- a\t\n- b"), []);
+    assert_eq!(problems(concat!("- a\t\n", "- b",)), []);
     assert_eq!(
-        problems("a: 1\n\t\nb: 2"),
+        problems(concat!("a: 1\n", "\t\n", "b: 2",)),
         [problem(YamlSyntaxProblemKind::TabInIndentation, "\t")]
     );
     assert_eq!(
-        problems("a: >\n\t\n  x\n"),
+        problems(concat!("a: >\n", "\t\n", "  x\n",)),
         [problem(YamlSyntaxProblemKind::TabInIndentation, "\t")]
     );
 }
@@ -108,7 +115,11 @@ fn a_tab_is_whitespace_only_where_no_simple_key_may_start() {
 #[test]
 fn a_required_implicit_key_needs_a_value_indicator_on_its_line() {
     assert_eq!(
-        problems("seq:\n&anchor\n- a\n- b"),
+        problems(indoc! {r#"
+            seq:
+            &anchor
+            - a
+            - b"#}),
         [
             problem(
                 YamlSyntaxProblemKind::UnusedAnchor {
@@ -123,7 +134,11 @@ fn a_required_implicit_key_needs_a_value_indicator_on_its_line() {
         ]
     );
     assert_eq!(
-        problems("- a\n- b: c\n  d\n"),
+        problems(indoc! {r#"
+            - a
+            - b: c
+              d
+        "#}),
         [problem(
             YamlSyntaxProblemKind::MissingMappingValueIndicator,
             "d"
@@ -149,21 +164,26 @@ fn implicit_keys_end_after_1024_utf_16_code_units() {
 #[test]
 fn flow_lines_and_plain_continuations_at_the_parent_indentation_are_read_on() {
     assert_eq!(
-        problems("a: [b\nc]"),
+        problems(indoc! {r#"
+            a: [b
+            c]"#}),
         [problem(
             YamlSyntaxProblemKind::FlowContentLineNotIndented,
             "c"
         )]
     );
     assert_eq!(
-        problems("key: [\n  a\n]"),
+        problems(indoc! {r#"
+            key: [
+              a
+            ]"#}),
         [problem(
             YamlSyntaxProblemKind::FlowContentLineNotIndented,
             "]"
         )]
     );
     assert_eq!(
-        problems("a: [b,\n\tc]"),
+        problems(concat!("a: [b,\n", "\tc]",)),
         [problem(
             YamlSyntaxProblemKind::FlowContentLineNotIndented,
             "c"
@@ -207,14 +227,18 @@ fn flow_plain_scalars_end_at_question_marks_and_reject_inner_colons() {
 #[test]
 fn a_value_indicator_after_a_flow_entry_without_key_token_is_rejected() {
     assert_eq!(
-        problems("{a\n: b}"),
+        problems(indoc! {r#"
+            {a
+            : b}"#}),
         [problem(
             YamlSyntaxProblemKind::MissingFlowEntrySeparator,
             ":"
         )]
     );
     assert_eq!(
-        problems("{\"a\"\n: b}"),
+        problems(indoc! {r#"
+            {"a"
+            : b}"#}),
         [problem(
             YamlSyntaxProblemKind::MissingFlowEntrySeparator,
             ":"
@@ -225,7 +249,9 @@ fn a_value_indicator_after_a_flow_entry_without_key_token_is_rejected() {
 #[test]
 fn anchor_names_hold_ascii_letters_digits_hyphens_and_underscores() {
     assert_eq!(
-        problems("a: &a_b-1 x\ny: *a_b-1"),
+        problems(indoc! {r#"
+            a: &a_b-1 x
+            y: *a_b-1"#}),
         Vec::<(YamlSyntaxProblemKind, String)>::new()
     );
     assert_eq!(
@@ -244,7 +270,9 @@ fn anchor_names_hold_ascii_letters_digits_hyphens_and_underscores() {
         ]
     );
     assert_eq!(
-        problems("a: &b x\nc: *b.c"),
+        problems(indoc! {r#"
+            a: &b x
+            c: *b.c"#}),
         [
             problem(
                 YamlSyntaxProblemKind::UnusedAnchor {
@@ -325,23 +353,40 @@ fn tags_end_at_whitespace_and_decode_utf_8_escapes() {
 #[test]
 fn directives_follow_the_yamldotnet_grammar() {
     assert_eq!(
-        problems("%YAML 1.1#c\n--- a"),
+        problems(indoc! {r#"
+            %YAML 1.1#c
+            --- a"#}),
         [problem(
             YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
             "#"
         )]
     );
-    assert_eq!(problems("%YAML  01.01\n--- a"), []);
+    assert_eq!(
+        problems(indoc! {r#"
+        %YAML  01.01
+        --- a"#}),
+        []
+    );
     for input in [
-        "%YAML:1.1\n--- a",
-        "%TAG x y\n--- a",
-        "%TAG ! a{\n--- a",
-        "%YAML 1234567890.1\n--- a",
+        indoc! {r#"
+            %YAML:1.1
+            --- a"#},
+        indoc! {r#"
+            %TAG x y
+            --- a"#},
+        indoc! {r#"
+            %TAG ! a{
+            --- a"#},
+        indoc! {r#"
+            %YAML 1234567890.1
+            --- a"#},
     ] {
         assert_eq!(reported_codes(input), ["invalid-directive"], "{input:?}");
     }
     assert_eq!(
-        problems("%TAG !e! a%4\n--- a"),
+        problems(indoc! {r#"
+            %TAG !e! a%4
+            --- a"#}),
         [problem(YamlSyntaxProblemKind::InvalidTag, "%")]
     );
 }
@@ -349,15 +394,28 @@ fn directives_follow_the_yamldotnet_grammar() {
 #[test]
 fn documents_after_the_first_need_a_start_marker() {
     assert_eq!(
-        problems("--- a\n...\nb"),
+        problems(indoc! {r#"
+            --- a
+            ...
+            b"#}),
         [problem(
             YamlSyntaxProblemKind::MissingDocumentStartMarker,
             "b"
         )]
     );
-    assert_eq!(problems("--- a\n...\n...\n--- b"), []);
     assert_eq!(
-        problems("--- |\nx\n"),
+        problems(indoc! {r#"
+        --- a
+        ...
+        ...
+        --- b"#}),
+        []
+    );
+    assert_eq!(
+        problems(indoc! {r#"
+            --- |
+            x
+        "#}),
         [problem(
             YamlSyntaxProblemKind::ContentAfterDocumentRoot,
             "x"
@@ -367,7 +425,13 @@ fn documents_after_the_first_need_a_start_marker() {
 
 #[test]
 fn tag_directives_reach_later_documents_without_directives() {
-    let input = "%TAG !e! tag:e.com,2000:\n--- !e!a x\n--- !e!b y\n...\n%YAML 1.1\n--- !e!c z";
+    let input = indoc! {r#"
+        %TAG !e! tag:e.com,2000:
+        --- !e!a x
+        --- !e!b y
+        ...
+        %YAML 1.1
+        --- !e!c z"#};
     assert_eq!(
         problems(input),
         [

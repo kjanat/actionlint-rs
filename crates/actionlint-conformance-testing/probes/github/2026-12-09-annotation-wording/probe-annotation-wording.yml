@@ -1,0 +1,67 @@
+name: probe annotation wording
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emit the first six wordings
+        run: sed -n '1,6p' .github/workflows/probe-annotation-wording.txt
+      - name: Emit the last six wordings
+        run: sed -n '7,12p' .github/workflows/probe-annotation-wording.txt
+  sample:
+    if: ${{ false }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: sample step 01
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 02
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 03
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 04
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 05
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 06
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 07
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 08
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 09
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 10
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 11
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done
+      - name: sample step 12
+        run: |
+          echo "${{ github.event.head_commit.message }}"
+          echo done

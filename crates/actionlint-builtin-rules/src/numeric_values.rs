@@ -120,7 +120,13 @@ impl NumberWalk<'_, '_> {
         }
     }
 
-    // The runner casts the number to Int32 and ignores a value that is not positive at upstream/actions-runner src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs:908 and :1026.
+    /// The runner casts the number to `Int32` and ignores a value that is not positive.
+    ///
+    /// - the cast to `Int32`: [`WorkflowTemplateConverter.cs`, line 908][cast]
+    /// - the positive check: [`WorkflowTemplateConverter.cs`, line 1026][positive]
+    ///
+    /// [cast]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L908
+    /// [positive]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs#L1026
     fn max_parallel(&mut self, value: f64, span: Span) {
         if !value.is_finite() {
             return;
@@ -245,7 +251,12 @@ impl NumberWalk<'_, '_> {
         }
     }
 
-    // A reusable workflow reads a number for a number input, so only string inputs keep the spelling, as TrailingZeroFloatsInJob checks at upstream/actionlint internal/checking/rules/correctness/numeric-values.go:136.
+    /// A reusable workflow reads a number for a number input, so only string inputs keep the
+    /// spelling, as `TrailingZeroFloatsInJob` checks.
+    ///
+    /// - [`numeric-values.go`, line 154][string-inputs]
+    ///
+    /// [string-inputs]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/numeric-values.go#L154
     fn reusable_workflow_inputs(&mut self, call: &ReusableWorkflowCallJob) {
         let (Some(uses), Some(inputs)) = (&call.uses, &call.inputs) else {
             return;
@@ -343,7 +354,11 @@ impl NumberWalk<'_, '_> {
     }
 }
 
-// The pattern follows decimalWithTrailingZero at upstream/actionlint internal/checking/rules/correctness/numeric-values.go:71.
+/// The pattern follows `decimalWithTrailingZero`.
+///
+/// - [`numeric-values.go`, line 71][decimal-with-trailing-zero]
+///
+/// [decimal-with-trailing-zero]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/numeric-values.go#L71
 fn is_plain_decimal_with_trailing_zero(text: &str) -> bool {
     let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
     let Some((whole, fraction)) = unsigned.split_once('.') else {
@@ -354,7 +369,11 @@ fn is_plain_decimal_with_trailing_zero(text: &str) -> bool {
         && fraction.ends_with('0')
 }
 
-// The runner prints a YAML number with the invariant .NET "G15" format at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/Tokens/NumberToken.cs:30.
+/// The runner prints a YAML number with the invariant .NET `"G15"` format.
+///
+/// - [`NumberToken.cs`, line 30][number-token]
+///
+/// [number-token]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Tokens/NumberToken.cs#L30
 fn runner_number_text(text: &str) -> Option<String> {
     let number: f64 = text.parse().ok()?;
     if number == 0.0 && number.is_sign_negative() {

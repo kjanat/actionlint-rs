@@ -1,0 +1,11 @@
+name: probe filter pattern component ending with lock in tag
+on:
+  push:
+    branches: ['probe/**']
+    tags: ['v1.lock']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

@@ -1,3 +1,6 @@
+use indoc::{formatdoc, indoc};
+mod remote_call_chains;
+
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
@@ -14,14 +17,24 @@ use actionlint_suppression_policy::{
     go_rule_ids_selecting, go_rule_selector,
 };
 
-const CLEAN_JOB: &str = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n";
+const CLEAN_JOB: &str = concat!(
+    "    runs-on: ubuntu-latest\n",
+    "    steps:\n",
+    "      - run: echo\n",
+);
 
 fn workflow_project(text: &str) -> Project {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
             ".github/workflows/ci.yml",
-            format!("{}\npermissions: {{}}\n", text.trim_end_matches('\n')),
+            formatdoc!(
+                r#"
+                {}
+                permissions: {{}}
+            "#,
+                text.trim_end_matches('\n')
+            ),
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -89,8 +102,17 @@ fn messages(outcome: &PolicyOutcome) -> Vec<&str> {
 
 #[test]
 fn every_directive_form_suppresses_in_a_workflow() {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  my.job: # actionlint:ignore job-id\n{CLEAN_JOB}  0job: # actionlint-ignore job-id -- generated name\n{CLEAN_JOB}  # ignore-next-line job-id\n  -job:\n{CLEAN_JOB}  __job: # ignore[job-id/reserved-job-id-prefix, step-id]\n{CLEAN_JOB}  .job: # ignore job-id\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              my.job: # actionlint:ignore job-id
+            {CLEAN_JOB}  0job: # actionlint-ignore job-id -- generated name
+            {CLEAN_JOB}  # ignore-next-line job-id
+              -job:
+            {CLEAN_JOB}  __job: # ignore[job-id/reserved-job-id-prefix, step-id]
+            {CLEAN_JOB}  .job: # ignore job-id
+            {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(
@@ -114,9 +136,18 @@ fn every_directive_form_suppresses_in_a_workflow() {
 
 #[test]
 fn a_directive_on_a_block_scalar_header_covers_its_body() {
-    let project = workflow_project(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: | # ignore[deprecated-commands]\n          echo ok\n          echo \"::set-output name=a::b\"\n      - run: |\n          echo \"::set-output name=a::b\"\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: | # ignore[deprecated-commands]
+                      echo ok
+                      echo "::set-output name=a::b"
+                  - run: |
+                      echo "::set-output name=a::b"
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(
         reported(&project, &outcome),
@@ -131,9 +162,23 @@ fn a_directive_on_a_block_scalar_header_covers_its_body() {
 
 #[test]
 fn directives_suppress_in_an_action_manifest() {
-    let project = manifest_project(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - id: 1st # actionlint:ignore step-id -- kept for callers\n      run: echo\n      shell: bash\n    # actionlint:ignore-next-line step-id\n    - id: 2nd\n      run: echo\n      shell: bash\n    - id: 3rd\n      run: echo\n      shell: bash\n",
-    );
+    let project = manifest_project(indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - id: 1st # actionlint:ignore step-id -- kept for callers
+                  run: echo
+                  shell: bash
+                # actionlint:ignore-next-line step-id
+                - id: 2nd
+                  run: echo
+                  shell: bash
+                - id: 3rd
+                  run: echo
+                  shell: bash
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(
         reported(&project, &outcome),
@@ -144,9 +189,15 @@ fn directives_suppress_in_an_action_manifest() {
 
 #[test]
 fn unused_directives_are_reported_in_a_manifest() {
-    let project = manifest_project(
-        "name: n # ignore[action-branding]\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
-    );
+    let project = manifest_project(indoc! {r#"
+            name: n # ignore[action-branding]
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(
         reported(&project, &outcome),
@@ -160,8 +211,26 @@ fn unused_directives_are_reported_in_a_manifest() {
 
 #[test]
 fn invalid_directives_are_reported() {
-    let project = workflow_project(&format!(
-        "on: push # actionlint:ignore shellchek\njobs:\n  a: # actionlint:ignore job-id --\n{CLEAN_JOB}  # actionlint:ignore job-id\n  b:\n{CLEAN_JOB}  # ignore-next-line job-id\n\n  c:\n{CLEAN_JOB}  d: # ignore-next-line job-id\n{CLEAN_JOB}  e: # ignore[job-id\n{CLEAN_JOB}  f: # ignore[job-id] because\n{CLEAN_JOB}  g: # actionlint:ignore job-id/no-such-code\n{CLEAN_JOB}  h: # actionlint:suppress job-id\n{CLEAN_JOB}  i: # actionlint:ignore\n{CLEAN_JOB}  j: # ignore unknown files\n{CLEAN_JOB}  k: # ignore\n{CLEAN_JOB}  l: # ignore[job-id[x]]\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push # actionlint:ignore shellchek
+            jobs:
+              a: # actionlint:ignore job-id --
+            {CLEAN_JOB}  # actionlint:ignore job-id
+              b:
+            {CLEAN_JOB}  # ignore-next-line job-id
+
+              c:
+            {CLEAN_JOB}  d: # ignore-next-line job-id
+            {CLEAN_JOB}  e: # ignore[job-id
+            {CLEAN_JOB}  f: # ignore[job-id] because
+            {CLEAN_JOB}  g: # actionlint:ignore job-id/no-such-code
+            {CLEAN_JOB}  h: # actionlint:suppress job-id
+            {CLEAN_JOB}  i: # actionlint:ignore
+            {CLEAN_JOB}  j: # ignore unknown files
+            {CLEAN_JOB}  k: # ignore
+            {CLEAN_JOB}  l: # ignore[job-id[x]]
+            {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let expected = [
@@ -198,8 +267,12 @@ fn forbidding(reporting: ForbiddenSuppressionReporting) -> SuppressionPolicy {
 
 #[test]
 fn forbidden_suppressions_follow_the_reporting_mode() {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  my.job: # ignore[job-id, step-id]\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              my.job: # ignore[job-id, step-id]
+            {CLEAN_JOB}"#
     ));
     let both = outcome(
         &project,
@@ -284,9 +357,20 @@ fn whole(rule: &str) -> SuppressionSelector {
 
 #[test]
 fn configured_ignores_select_by_file_job_step_and_uses() {
-    let project = workflow_project(
-        "on: push\njobs:\n  my.job:\n    runs-on: ubuntu-latest\n    steps:\n      - id: 1st\n        name: First step\n        run: echo\n      - id: 2nd\n        uses: actions/checkout@v4\n      - id: 3rd\n        run: echo\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              my.job:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: 1st
+                    name: First step
+                    run: echo
+                  - id: 2nd
+                    uses: actions/checkout@v4
+                  - id: 3rd
+                    run: echo
+        "#});
     let policy = SuppressionPolicy {
         configured_ignores: vec![
             ignore(
@@ -341,8 +425,16 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
 
 #[test]
 fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4 # ignore[unpinned-reference]\n  my.job:\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4 # ignore[unpinned-reference]
+              my.job:
+            {CLEAN_JOB}"#
     ));
     let defaults = SuppressionPolicy {
         enablement: builtin_rule_enablement().unwrap(),
@@ -364,9 +456,15 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
 
 #[test]
 fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
-    let at_alias = workflow_project(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo \"::set-output name=a::b\"\n      - run: *script # ignore[deprecated-commands]\n",
-    );
+    let at_alias = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: &script echo "::set-output name=a::b"
+                  - run: *script # ignore[deprecated-commands]
+        "#});
     let outcome_at_alias = outcome(&at_alias, &SuppressionPolicy::default());
     assert_eq!(
         reported(&at_alias, &outcome_at_alias),
@@ -384,9 +482,15 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
         ]
     );
     assert_eq!(outcome_at_alias.diagnostics[0].reported_through().len(), 1);
-    let at_anchor = workflow_project(
-        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: &script echo \"::set-output name=a::b\" # ignore[deprecated-commands]\n      - run: *script\n",
-    );
+    let at_anchor = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: &script echo "::set-output name=a::b" # ignore[deprecated-commands]
+                  - run: *script
+        "#});
     let outcome_at_anchor = outcome(&at_anchor, &SuppressionPolicy::default());
     assert_eq!(reported(&at_anchor, &outcome_at_anchor), []);
     assert_eq!(outcome_at_anchor.suppressed.len(), 1);
@@ -394,8 +498,12 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
 
 #[test]
 fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  my.job: # ignore[step-id]\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              my.job: # ignore[step-id]
+            {CLEAN_JOB}"#
     ));
     let policy = SuppressionPolicy {
         enablement: RuleEnablement::every_rule_enabled()
@@ -446,7 +554,13 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
 
 #[test]
 fn unused_configured_ignores_are_withheld_from_an_incomplete_analysis() {
-    let project = workflow_project(&format!("on: push\njobs:\n  build:\n{CLEAN_JOB}"));
+    let project = workflow_project(&formatdoc!(
+        r#"
+        on: push
+        jobs:
+          build:
+        {CLEAN_JOB}"#
+    ));
     let ignore = ignore(
         whole("job-id"),
         IgnoreLocation::new(None, Some("never"), None, None).unwrap(),
@@ -471,7 +585,14 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
     builder
         .add_document(
             "checkout/.github/workflows/ci.yml",
-            format!("on: push\npermissions: {{}}\njobs:\n  my.job:\n{CLEAN_JOB}"),
+            formatdoc!(
+                r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  my.job:
+                {CLEAN_JOB}"#
+            ),
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -520,9 +641,26 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
 
 #[test]
 fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
-    let project = workflow_project(
-        "on: push\njobs:\n  my.job: # actionlint:ignore id\n    runs-on: ubuntu-latest\n    steps:\n      - id: 1st # ignore id\n        run: echo \"${{ github }}\" # ignore expression\n      - uses: actions/checkout # ignore[invalid-action-reference]\n      - uses: ./local\n        with:\n          a: ${{ github.event }}\n    container:\n      image: node\n      credentials: ${{ 'text' }} # ignore expression\n  other: # ignore id\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo # ignore invalid-action-reference\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              my.job: # actionlint:ignore id
+                runs-on: ubuntu-latest
+                steps:
+                  - id: 1st # ignore id
+                    run: echo "${{ github }}" # ignore expression
+                  - uses: actions/checkout # ignore[invalid-action-reference]
+                  - uses: ./local
+                    with:
+                      a: ${{ github.event }}
+                container:
+                  image: node
+                  credentials: ${{ 'text' }} # ignore expression
+              other: # ignore id
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo # ignore invalid-action-reference
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(outcome.suppressed.len(), 5);
     assert_eq!(
@@ -551,8 +689,13 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
 
 #[test]
 fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  test: # actionlint:ignore coercion\n{CLEAN_JOB}  other: # actionlint:ignore idd\n{CLEAN_JOB}"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test: # actionlint:ignore coercion
+            {CLEAN_JOB}  other: # actionlint:ignore idd
+            {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(
@@ -566,7 +709,13 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
 
 #[test]
 fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
-    let project = workflow_project(&format!("on: push\njobs:\n  my.job:\n{CLEAN_JOB}"));
+    let project = workflow_project(&formatdoc!(
+        r#"
+        on: push
+        jobs:
+          my.job:
+        {CLEAN_JOB}"#
+    ));
     let rules = builtin_rule_set().unwrap();
     let selector = go_rule_selector("id", &rules.declarations()).unwrap();
     assert_eq!(selector.text(), "id");
@@ -664,9 +813,23 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
 
 #[test]
 fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_to() {
-    let project = workflow_project(
-        "on:\n  workflow_dispatch:\n    inputs:\n      a: # ignore events\n        type: choice\n      b: # ignore workflow-dispatch-input\n        type: choice\n      c: # ignore[events workflow-dispatch-input]\n        type: choice\n  schedule: [] # ignore workflow-dispatch-input\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  a: # ignore events
+                    type: choice
+                  b: # ignore workflow-dispatch-input
+                    type: choice
+                  c: # ignore[events workflow-dispatch-input]
+                    type: choice
+              schedule: [] # ignore workflow-dispatch-input
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(outcome.suppressed.len(), 3);
     assert_eq!(
@@ -688,9 +851,17 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
 
 #[test]
 fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
-    let project = workflow_project(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - if: github.event.suppressed # ignore event-payload\n        run: echo\n      - if: github.event.reported\n        run: echo\n",
-    );
+    let project = workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: github.event.suppressed # ignore event-payload
+                    run: echo
+                  - if: github.event.reported
+                    run: echo
+        "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
     assert_eq!(outcome.suppressed.len(), 1);
     assert_eq!(
@@ -703,21 +874,22 @@ fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
     );
 }
 
-const CALLS_OF_UNCACHED_CALLEES: &str = "on: push
-permissions: {}
-jobs:
-  call:
-    uses: owner/repository/.github/workflows/build.yml@v1
-    with: # actionlint:ignore workflow-call
-      version: 1
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depht: 1 # actionlint:ignore unknown-input
-      - run: echo # actionlint:ignore unknown-input
-";
+const CALLS_OF_UNCACHED_CALLEES: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      call:
+        uses: owner/repository/.github/workflows/build.yml@v1
+        with: # actionlint:ignore workflow-call
+          version: 1
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+            with:
+              fetch-depht: 1 # actionlint:ignore unknown-input
+          - run: echo # actionlint:ignore unknown-input
+"#};
 
 #[test]
 fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_callee() {
@@ -733,7 +905,15 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_call
     builder
         .add_document(
             ".github/workflows/other.yml",
-            "on: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4 # actionlint:ignore unknown-input\n",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4 # actionlint:ignore unknown-input
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )

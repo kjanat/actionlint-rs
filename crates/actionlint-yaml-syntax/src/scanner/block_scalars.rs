@@ -204,7 +204,11 @@ impl Scanner<'_> {
             if self.current() == Some('\t')
                 && content_indent.is_none_or(|indent| self.column < indent)
             {
-                // YamlDotNet Scanner.cs:1527-1530 at v5.3.0 rejects a tab where block scalar indentation is expected.
+                // YamlDotNet 5.3.0 rejects a tab where block scalar indentation is expected.
+                //
+                // - [`Scanner.cs`, lines 1527 to 1530][block-scalar-tab]
+                //
+                // [block-scalar-tab]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1527-L1530
                 self.report(
                     YamlSyntaxProblemKind::TabInIndentation,
                     span_between(self.position, self.position + 1),
@@ -229,7 +233,11 @@ impl Scanner<'_> {
             empty_lines.end_of_last_line_break = self.position;
         }
         if content_indent.is_none() && self.current().is_some() {
-            // YamlDotNet Scanner.cs:1550 at v5.3.0 indents block scalar content by at least one column.
+            // YamlDotNet 5.3.0 indents block scalar content by at least one column.
+            //
+            // - [`Scanner.cs`, line 1550][block-scalar-indentation]
+            //
+            // [block-scalar-indentation]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550
             *content_indent = Some(deepest_column.max(parent.map_or(1, |parent| parent + 1)));
         }
         empty_lines

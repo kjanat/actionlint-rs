@@ -1,0 +1,11 @@
+name: probe filter pattern control character in tag
+on:
+  push:
+    branches: ['probe/**']
+    tags: ["v1\x01"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

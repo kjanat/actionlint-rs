@@ -1,0 +1,8 @@
+plugins = []
+
+[lint.rules]
+preset  = "recommended"
+disable = []
+
+[files]
+excludes = []

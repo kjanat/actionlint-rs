@@ -128,7 +128,12 @@ impl Scanner<'_> {
                     && self.column < minimum_continuation_column
                     && !tab_reported
                 {
-                    // YamlDotNet Scanner.cs:1930-1933 at v5.3.0 rejects a tab before the indentation of a plain scalar line.
+                    // YamlDotNet 5.3.0 rejects a tab before the indentation of a plain scalar
+                    // line.
+                    //
+                    // - [`Scanner.cs`, lines 1930 to 1933][plain-scalar-tab]
+                    //
+                    // [plain-scalar-tab]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1930-L1933
                     self.report(
                         YamlSyntaxProblemKind::TabInIndentation,
                         span_between(self.position, self.position + 1),
@@ -166,7 +171,11 @@ impl Scanner<'_> {
             return character == ':' && is_blank_or_line_break_or_end(next);
         }
         if character == ':' && !is_blank_or_line_break_or_end(next) {
-            // YamlDotNet Scanner.cs:1859-1862 at v5.3.0 rejects U+003A without a following space in a flow plain scalar.
+            // YamlDotNet 5.3.0 rejects `U+003A` without a following space in a flow plain scalar.
+            //
+            // - [`Scanner.cs`, lines 1859 to 1862][flow-plain-colon]
+            //
+            // [flow-plain-colon]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1859-L1862
             self.report(
                 YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
                 span_between(self.position, self.position + 1),
@@ -339,7 +348,11 @@ impl Scanner<'_> {
         };
         if let Some(decoded) = simple {
             if decoded == "'" {
-                // YamlDotNet Scanner.cs:54 at v5.3.0 decodes the escape sequence \' that YAML 1.2 lacks.
+                // YamlDotNet 5.3.0 decodes the escape sequence `\'` that YAML 1.2 lacks.
+                //
+                // - [`Scanner.cs`, line 54][single-quote-escape]
+                //
+                // [single-quote-escape]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L54
                 self.report(
                     YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
                     span_between(start, self.position + 1),

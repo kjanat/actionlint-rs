@@ -64,7 +64,11 @@ impl Rule for RequiredInput {
     }
 }
 
-// actions/languageservices languageservice/src/validate-action-reference.ts:128 counts an input as missing when it is required and declares no default.
+/// The language service counts an input as missing when it is required and declares no default.
+///
+/// - [`validate-action-reference.ts`, line 128][missing-required-input]
+///
+/// [missing-required-input]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/validate-action-reference.ts#L128
 fn requires_a_value(input: &ActionInput) -> bool {
     input
         .required

@@ -1,0 +1,15 @@
+name: probe docker action call with job continue on error
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - run: echo before-call
+      - uses: actions/checkout@v4
+      - uses: ./probe-docker-step-action
+      - run: echo after-call

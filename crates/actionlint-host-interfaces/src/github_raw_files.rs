@@ -9,7 +9,11 @@ const API_ORIGIN: &str = "https://api.github.com";
 const FILE_SIZE_LIMIT_IN_BYTES: u64 = 1 << 20;
 const COMMIT_ID_SIZE_LIMIT_IN_BYTES: u64 = 256;
 const RAW_FILE_MEDIA_TYPE: &str = "text/plain";
-// The commits endpoint answers with the bare commit id for this media type: https://docs.github.com/en/rest/commits/commits#get-a-commit
+/// The commits endpoint answers with the bare commit id for this media type.
+///
+/// - [Get a commit][get-a-commit]
+///
+/// [get-a-commit]: https://docs.github.com/en/rest/commits/commits#get-a-commit
 const COMMIT_ID_MEDIA_TYPE: &str = "application/vnd.github.sha";
 const STATUS_OK: u16 = 200;
 const STATUS_NOT_FOUND: u16 = 404;
@@ -153,7 +157,11 @@ fn url_of<'segment>(origin: &str, segments: impl IntoIterator<Item = &'segment s
     url
 }
 
-// https://www.rfc-editor.org/rfc/rfc3986#section-3.3 lists the characters a path segment holds without escaping.
+/// RFC 3986 lists the characters that a path segment holds without escaping.
+///
+/// - [RFC 3986, section 3.3][path-segment]
+///
+/// [path-segment]: https://www.rfc-editor.org/rfc/rfc3986#section-3.3
 fn escaped_path_segment(segment: &str) -> String {
     let mut escaped = String::with_capacity(segment.len());
     for byte in segment.bytes() {

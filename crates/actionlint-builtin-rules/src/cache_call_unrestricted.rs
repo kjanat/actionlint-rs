@@ -25,7 +25,8 @@ impl Rule for CacheCallUnrestricted {
         codes: &[&REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE],
     };
 
-    // A called workflow can request cache writes unless the caller limits them: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers
+    /// A called workflow can request cache writes unless the caller limits them:
+    /// <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers>
     fn check<'project>(
         &self,
         subject: &ReusableWorkflowCallView<'project>,

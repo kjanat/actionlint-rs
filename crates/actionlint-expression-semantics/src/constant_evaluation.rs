@@ -88,7 +88,11 @@ fn determined(conversion: StringConversion) -> Option<String> {
     }
 }
 
-// The folds follow the runner functions in upstream/actions-runner src/Sdk/DTExpressions2/Expressions2/Sdk/Functions.
+/// The folds follow the runner functions.
+///
+/// - [`DTExpressions2` `Functions` directory][functions]
+///
+/// [functions]: https://github.com/actions/runner/tree/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/DTExpressions2/Expressions2/Sdk/Functions
 fn evaluate_function(builtin: BuiltinFunction, arguments: &[Expression]) -> ConstantValue {
     let folded = match builtin {
         BuiltinFunction::FromJson => match arguments {
@@ -217,7 +221,13 @@ fn evaluate_json_reading(argument: &Expression) -> ConstantValue {
     }
 }
 
-// And and Or return the deciding operand at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/And.cs:41.
+/// `&&` and `||` return the deciding operand.
+///
+/// - `&&`: [`And.cs`, line 41][and]
+/// - `||`: [`Or.cs`, line 41][or]
+///
+/// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
+/// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
 fn evaluate_logical_chain(operator: LogicalOperator, operands: &[Expression]) -> ConstantValue {
     let mut last = ConstantValue::DependsOnRuntime;
     for operand in operands {

@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::path::Path;
 
 use yaml_rust2::{Yaml, YamlLoader};
@@ -62,13 +63,26 @@ pub fn split_reader_fixture_documents(text: &str) -> Vec<&str> {
     let mut documents = Vec::new();
     let mut document_start = 0;
     let mut search_start = 0;
-    while let Some(found) = text[search_start..].find("\n---") {
+    while let Some(found) = text[search_start..].find(indoc! {r#"
+
+        ---"#})
+    {
         let newline = search_start + found;
-        let after_marker = &text[newline + "\n---".len()..];
+        let after_marker = &text[newline
+            + indoc! {r#"
+
+            ---"#}
+            .len()..];
         let separator_length = if after_marker.starts_with('\n') {
-            Some("\n---\n".len())
+            Some(
+                indoc! {r#"
+
+                ---
+            "#}
+                .len(),
+            )
         } else if after_marker.starts_with("\r\n") {
-            Some("\n---\r\n".len())
+            Some(concat!("\n", "---\r\n",).len())
         } else {
             None
         };

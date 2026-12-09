@@ -1,10 +1,16 @@
 use crate::common::Fixture;
+use indoc::indoc;
 
 #[test]
 fn subtree_expressions_are_walked_in_source_order_with_keys_before_values() {
-    let fixture = Fixture::new(
-        "${{ k1 }}: ${{ v1 }}\nlist:\n  - a ${{ i1 }} ${{ i2 }}\n  - ${{ 'lit' }}\n  - ['${{ i3 }}']\nlast: ${{ v2 }}\n",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            ${{ k1 }}: ${{ v1 }}
+            list:
+              - a ${{ i1 }} ${{ i2 }}
+              - ${{ 'lit' }}
+              - ['${{ i3 }}']
+            last: ${{ v2 }}
+        "#});
     let tree = fixture.tree();
     let walked: Vec<_> = tree
         .root

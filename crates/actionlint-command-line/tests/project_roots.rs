@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -6,12 +7,34 @@ mod binary_under_test;
 
 use binary_under_test::actionlint_command;
 
-const WINDOWS_DOCKER_WORKFLOW: &str = "on: push\npermissions: {}\njobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./actions/setup\n      - uses: docker://alpine:3\n";
+const WINDOWS_DOCKER_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/setup
+          - uses: docker://alpine:3
+"#};
 
-const SETUP_ACTION: &str = "name: Setup\ndescription: Set up the build\nruns:\n  using: composite\n  steps:\n    - run: echo setup\n      shell: bash\n";
+const SETUP_ACTION: &str = indoc! {r#"
+    name: Setup
+    description: Set up the build
+    runs:
+      using: composite
+      steps:
+        - run: echo setup
+          shell: bash
+"#};
 
-const CONTAINER_ACTION_RUNNER_AS_WARNING: &str =
-    "lint:\n  rules:\n    correctness:\n      container-action-runner: warn\n";
+const CONTAINER_ACTION_RUNNER_AS_WARNING: &str = indoc! {r#"
+        lint:
+          rules:
+            correctness:
+              container-action-runner: warn
+    "#};
 
 const DOCKER_ON_WINDOWS: &str = "9:15: error: \"docker://alpine:3\" is a Docker container action, which runs only on Linux, and runs-on selects a Windows runner [container-action-runner/container-action-on-runner-without-linux]\n";
 

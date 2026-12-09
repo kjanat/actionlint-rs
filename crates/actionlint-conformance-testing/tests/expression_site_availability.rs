@@ -57,7 +57,13 @@ fn schema_location(site: ExpressionSite) -> (SchemaDocument, &'static str) {
         ExpressionSite::ActionOutputValue => (ActionManifest, "outputs.*.value"),
         ExpressionSite::ContainerActionArgument => (ActionManifest, "runs.args.*"),
         ExpressionSite::ContainerActionEnvironmentVariables => (ActionManifest, "runs.env.*"),
-        // The runner runs pre-if and post-if as the condition of an action step at upstream/actions-runner src/Runner.Worker/ActionManager.cs:387.
+        // The runner runs `pre-if` and `post-if` as the condition of an action step.
+        //
+        // - `pre-if`: [`ActionManager.cs`, line 387][pre-if]
+        // - `post-if`: [`ActionRunner.cs`, line 133][post-if]
+        //
+        // [pre-if]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L387
+        // [post-if]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L133
         ExpressionSite::ActionLifecycleCondition => (ActionManifest, "runs.steps.*.if"),
         ExpressionSite::CompositeStepName => (ActionManifest, "runs.steps.*.name"),
         ExpressionSite::CompositeStepCondition => (ActionManifest, "runs.steps.*.if"),
@@ -126,7 +132,8 @@ fn schema_names(contexts: &BTreeSet<AllowedContext>) -> BTreeSet<AvailableName> 
         .collect()
 }
 
-// The schema gives these positions no context, and GitHub loaded `wait: ${{ github.run_id }}` in run 48074542905 and `cancel: ${{ github.run_id }}` in run 48080443480.
+/// The schema gives these positions no context, and GitHub loaded `wait: ${{ github.run_id }}` in
+/// run 48074542905 and `cancel: ${{ github.run_id }}` in run 48080443480.
 const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSite; 2] = [
     ExpressionSite::JobStepWaitTargets,
     ExpressionSite::JobStepCancelTarget,

@@ -1,6 +1,10 @@
 use actionlint_expression_semantics::{ObjectType, ValueType};
 
-// The property tables follow BuiltinGlobalVariableTypes in upstream/actionlint internal/model/contexts/variable_types.go:11.
+/// The property tables follow `BuiltinGlobalVariableTypes` in the Go implementation.
+///
+/// - [`variable_types.go`, line 11][variable-types]
+///
+/// [variable-types]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/contexts/variable_types.go#L11
 const GITHUB_STRING_PROPERTIES: &[&str] = &[
     "action",
     "action_path",

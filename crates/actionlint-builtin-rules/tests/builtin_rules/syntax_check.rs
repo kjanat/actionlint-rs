@@ -1,11 +1,23 @@
 use crate::common::{Finding, manifest_findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "syntax-check";
 
 #[test]
 fn lowering_problems_become_diagnostics_with_rule_messages() {
     let findings = workflow_findings(
-        "on: push\nnmae: ci\njobs:\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: [1]\n    steps:\n      - run: echo\n        uses: actions/checkout@v4\n      - shell: bash\n",
+        indoc! {r#"
+            on: push
+            nmae: ci
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                timeout-minutes: [1]
+                steps:
+                  - run: echo
+                    uses: actions/checkout@v4
+                  - shell: bash
+        "#},
         RULE,
     );
     let found: Vec<(&str, &str)> = findings
@@ -38,7 +50,14 @@ fn lowering_problems_become_diagnostics_with_rule_messages() {
 #[test]
 fn template_problems_become_diagnostics() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ github.sha\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ${{ github.sha
+        "#},
         RULE,
     );
     assert!(
@@ -57,7 +76,13 @@ fn template_problems_become_diagnostics() {
 #[test]
 fn action_manifests_reject_anchors() {
     let findings = manifest_findings(
-        "name: &name n\ndescription: *name\nruns:\n  using: node24\n  main: index.js\n",
+        indoc! {r#"
+            name: &name n
+            description: *name
+            runs:
+              using: node24
+              main: index.js
+        "#},
         RULE,
     );
     let found: Vec<(&str, &str)> = findings
@@ -83,7 +108,16 @@ fn action_manifests_reject_anchors() {
 #[test]
 fn uses_and_filter_problems_become_diagnostics() {
     let findings = workflow_findings(
-        "on:\n  push:\n    branches: ['']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout\n",
+        indoc! {r#"
+            on:
+              push:
+                branches: ['']
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout
+        "#},
         RULE,
     );
     let codes: Vec<&str> = findings
@@ -120,8 +154,22 @@ fn yaml_syntax_problems_become_diagnostics_at_their_span() {
 
 #[test]
 fn runner_only_yaml_rejections_are_reported_in_action_manifests_alone() {
-    let workflow_text = "on: push\nenv:\n  a: { b: c:d }\n  e: ! f\n";
-    let manifest_text = "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\nbranding:\n  a: { b: c:d }\n  e: ! f\n";
+    let workflow_text = indoc! {r#"
+        on: push
+        env:
+          a: { b: c:d }
+          e: ! f
+    "#};
+    let manifest_text = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node24
+          main: index.js
+        branding:
+          a: { b: c:d }
+          e: ! f
+    "#};
     let in_workflow = workflow_findings(workflow_text, RULE);
     assert!(
         !codes_of(&in_workflow).contains(&"colon-inside-flow-plain-scalar"),
@@ -144,8 +192,20 @@ fn runner_only_yaml_rejections_are_reported_in_action_manifests_alone() {
 
 #[test]
 fn yaml_that_github_accepts_against_the_specification_is_not_reported() {
-    let workflow_text = "on: push\nenv:\n  a: 'b'#c\n";
-    let manifest_text = "name: n\ndescription: d\nruns:\n  using: node24\n  main: index.js\nbranding:\n  a: 'b'#c\n";
+    let workflow_text = indoc! {r#"
+        on: push
+        env:
+          a: 'b'#c
+    "#};
+    let manifest_text = indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node24
+          main: index.js
+        branding:
+          a: 'b'#c
+    "#};
     for findings in [
         workflow_findings(workflow_text, RULE),
         manifest_findings(manifest_text, RULE),
@@ -159,7 +219,16 @@ fn yaml_that_github_accepts_against_the_specification_is_not_reported() {
 
 #[test]
 fn anchor_problems_that_github_accepts_are_still_reported() {
-    let findings = workflow_findings("on: push\nenv:\n  a: &x 1\n  b: &x 2\n  c: *x\n", RULE);
+    let findings = workflow_findings(
+        indoc! {r#"
+        on: push
+        env:
+          a: &x 1
+          b: &x 2
+          c: *x
+    "#},
+        RULE,
+    );
     let codes = codes_of(&findings);
     assert!(codes.contains(&"duplicate-anchor"), "{findings:#?}");
     assert!(codes.contains(&"unused-anchor"), "{findings:#?}");
@@ -167,7 +236,15 @@ fn anchor_problems_that_github_accepts_are_still_reported() {
 
 #[test]
 fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_action_manifest() {
-    let body = "on: push\npermissions: {}\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+    let body = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
     let later_documents = |findings: Vec<Finding>| {
         findings
             .into_iter()
@@ -178,7 +255,11 @@ fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_acti
     let ignored = |text: &str| ("ignored-yaml-document".to_owned(), text.to_owned());
     for source in [
         body.to_owned(),
-        format!("---\n{body}"),
+        formatdoc!(
+            r#"
+            ---
+            {body}"#
+        ),
         format!("{body}...\n"),
     ] {
         assert_eq!(
@@ -187,7 +268,15 @@ fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_acti
             "{source}"
         );
     }
-    let findings = workflow_findings(&format!("{body}---\nfoo: bar\n"), RULE);
+    let findings = workflow_findings(
+        &formatdoc!(
+            r#"
+        {body}---
+        foo: bar
+    "#
+        ),
+        RULE,
+    );
     assert_eq!(
         findings[0].message,
         "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file"
@@ -195,13 +284,29 @@ fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_acti
     assert_eq!(later_documents(findings), [ignored("---")]);
     assert_eq!(
         later_documents(workflow_findings(
-            &format!("{body}---\nfoo: bar\n---\n...\nbaz: 1\n"),
+            &formatdoc!(
+                r#"
+                {body}---
+                foo: bar
+                ---
+                ...
+                baz: 1
+            "#
+            ),
             RULE
         )),
         [ignored("---"), ignored("---"), ignored("")]
     );
     let findings = manifest_findings(
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps: []\n---\nname: other\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps: []
+            ---
+            name: other
+        "#},
         RULE,
     );
     assert_eq!(

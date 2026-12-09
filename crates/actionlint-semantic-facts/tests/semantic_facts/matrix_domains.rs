@@ -2,12 +2,20 @@ use actionlint_semantic_facts::{
     MatrixDomains, MatrixKeyPresence, MatrixKeyValues, matrix_domains_of,
 };
 use actionlint_workflow_model::{RawValueKind, ScalarValue};
+use indoc::formatdoc;
 
 use crate::workflow_project;
 
 fn domains_of(strategy: &str) -> Vec<(String, Option<Vec<String>>, MatrixKeyPresence)> {
-    let project = workflow_project(&format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n{strategy}    steps:\n      - run: a\n"
+    let project = workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+            {strategy}    steps:
+                  - run: a
+        "#
     ));
     let workflow = project.documents()[0].workflow().unwrap();
     let job = &workflow.jobs.as_ref().unwrap().jobs[0];
@@ -54,9 +62,16 @@ fn texts(values: &[&str]) -> Option<Vec<String>> {
 #[test]
 fn axes_and_merged_includes_are_present_in_every_combination() {
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        OS: [linux, macos]\n        include:\n          - os: linux\n            extra: x\n          - os: macos\n            extra: y\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        OS: [linux, macos]\n",
+            "        include:\n",
+            "          - os: linux\n",
+            "            extra: x\n",
+            "          - os: macos\n",
+            "            extra: y\n",
+        )),
         [
             (
                 "extra".to_owned(),
@@ -71,9 +86,13 @@ fn axes_and_merged_includes_are_present_in_every_combination() {
         ]
     );
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux]\n        include:\n          - extra: x\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        include:\n",
+            "          - extra: x\n",
+        )),
         [
             (
                 "extra".to_owned(),
@@ -92,9 +111,14 @@ fn axes_and_merged_includes_are_present_in_every_combination() {
 #[test]
 fn added_combinations_and_partial_includes_may_miss_a_key() {
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux]\n        include:\n          - os: windows\n          - extra: x\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        include:\n",
+            "          - os: windows\n",
+            "          - extra: x\n",
+        )),
         [
             (
                 "extra".to_owned(),
@@ -109,9 +133,17 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
         ]
     );
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux, macos]\n        exclude:\n          - os: linux\n        include:\n          - os: linux\n            extra: x\n          - other: y\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux, macos]\n",
+            "        exclude:\n",
+            "          - os: linux\n",
+            "        include:\n",
+            "          - os: linux\n",
+            "            extra: x\n",
+            "          - other: y\n",
+        )),
         [
             (
                 "extra".to_owned(),
@@ -131,9 +163,14 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
         ]
     );
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux]\n        arch: [x64]\n        include:\n          - os: macos\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        arch: [x64]\n",
+            "        include:\n",
+            "          - os: macos\n",
+        )),
         [
             (
                 "arch".to_owned(),
@@ -152,9 +189,16 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
 #[test]
 fn a_value_that_every_exclusion_removes_leaves_the_domain() {
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux, macos, windows]\n        arch: [x64, arm64]\n        exclude:\n          - os: windows\n          - os: macos\n            arch: x64\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux, macos, windows]\n",
+            "        arch: [x64, arm64]\n",
+            "        exclude:\n",
+            "          - os: windows\n",
+            "          - os: macos\n",
+            "            arch: x64\n",
+        )),
         [
             (
                 "arch".to_owned(),
@@ -178,20 +222,44 @@ fn computed_matrices_and_invalid_exclusions_are_undetermined() {
         MatrixKeyPresence::MayBeMissing,
     )];
     for strategy in [
-        "    strategy:\n      matrix: ${{ fromJSON(inputs.matrix) }}\n",
+        concat!(
+            "    strategy:\n",
+            "      matrix: ${{ fromJSON(inputs.matrix) }}\n",
+        ),
         "    strategy: ${{ fromJSON(inputs.strategy) }}\n",
-        "    strategy:\n      matrix:\n        os: [linux]\n        exclude:\n          - arch: x64\n",
-        "    strategy:\n      matrix:\n        os: [linux]\n        exclude:\n          - {}\n",
-        "    strategy:\n      matrix:\n        os: [linux]\n        include: ${{ fromJSON(inputs.include) }}\n",
+        concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        exclude:\n",
+            "          - arch: x64\n",
+        ),
+        concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        exclude:\n",
+            "          - {}\n",
+        ),
+        concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux]\n",
+            "        include: ${{ fromJSON(inputs.include) }}\n",
+        ),
     ] {
         assert_eq!(domains_of(strategy), undetermined, "{strategy}");
     }
     assert_eq!(
-        domains_of("    strategy:\n      matrix:\n        os: ${{ fromJSON(inputs.os) }}\n"),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: ${{ fromJSON(inputs.os) }}\n",
+        )),
         [("os".to_owned(), None, MatrixKeyPresence::InEveryCombination)]
     );
     assert_eq!(
-        domains_of("    strategy:\n      fail-fast: false\n"),
+        domains_of(concat!("    strategy:\n", "      fail-fast: false\n",)),
         [(
             "no matrix".to_owned(),
             None,
@@ -211,9 +279,14 @@ fn computed_matrices_and_invalid_exclusions_are_undetermined() {
 #[test]
 fn dynamic_axis_values_leave_includes_unmerged() {
     assert_eq!(
-        domains_of(
-            "    strategy:\n      matrix:\n        os: [linux, '${{ inputs.os }}']\n        include:\n          - os: linux\n            extra: x\n"
-        ),
+        domains_of(concat!(
+            "    strategy:\n",
+            "      matrix:\n",
+            "        os: [linux, '${{ inputs.os }}']\n",
+            "        include:\n",
+            "          - os: linux\n",
+            "            extra: x\n",
+        )),
         [
             (
                 "extra".to_owned(),

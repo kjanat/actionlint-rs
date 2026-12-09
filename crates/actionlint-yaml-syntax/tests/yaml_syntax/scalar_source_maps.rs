@@ -3,6 +3,7 @@ use actionlint_yaml_syntax::{
     BlockScalarChompingIndicator, BlockScalarHeader, GithubYamlVerdict, ScalarNode,
     ScalarSourceSegmentOrigin, ScalarStyle, YamlSyntaxProblem, YamlSyntaxProblemKind,
 };
+use indoc::indoc;
 
 use crate::common::{error_codes, first_root, parse, slice};
 
@@ -14,22 +15,39 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     ),
     (
         "literal-eof",
-        "run: |\n  echo ${{ github.ref\n",
+        indoc! {r#"
+            run: |
+              echo ${{ github.ref
+        "#},
         "echo ${{ github.ref\n",
     ),
     (
         "literal-strip-eof",
-        "run: |-\n  echo ${{ github.ref\n",
+        indoc! {r#"
+            run: |-
+              echo ${{ github.ref
+        "#},
         "echo ${{ github.ref",
     ),
     (
         "literal-keep-eof",
-        "run: |+\n  echo ${{ github.ref\n\n",
-        "echo ${{ github.ref\n\n",
+        indoc! {r#"
+            run: |+
+              echo ${{ github.ref
+
+        "#},
+        indoc! {r#"
+            echo ${{ github.ref
+
+        "#},
     ),
     (
         "folded-eof",
-        "run: >\n  echo first\n  ${{ github.ref\n",
+        indoc! {r#"
+            run: >
+              echo first
+              ${{ github.ref
+        "#},
         "echo first ${{ github.ref\n",
     ),
     (
@@ -44,7 +62,11 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     ),
     (
         "folded",
-        "run: >-\n  echo first\n  ${{ github_repository }}\n",
+        indoc! {r#"
+            run: >-
+              echo first
+              ${{ github_repository }}
+        "#},
         "echo first ${{ github_repository }}",
     ),
     (
@@ -64,12 +86,18 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     ),
     (
         "tag-literal",
-        "run: !!str |\n  echo ${{ github_repository }}\n",
+        indoc! {r#"
+            run: !!str |
+              echo ${{ github_repository }}
+        "#},
         "echo ${{ github_repository }}\n",
     ),
     (
         "tag-folded",
-        "run: !!str >\n  echo ${{ github_repository }}\n",
+        indoc! {r#"
+            run: !!str >
+              echo ${{ github_repository }}
+        "#},
         "echo ${{ github_repository }}\n",
     ),
     (
@@ -89,12 +117,18 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     ),
     (
         "double-quoted-eof",
-        "run: \"echo ${{ github.ref\n  \"\n",
+        indoc! {r#"
+            run: "echo ${{ github.ref
+              "
+        "#},
         "echo ${{ github.ref ",
     ),
     (
         "single-quoted-eof",
-        "run: 'echo ${{ github.ref\n  '\n",
+        indoc! {r#"
+            run: 'echo ${{ github.ref
+              '
+        "#},
         "echo ${{ github.ref ",
     ),
 ];
@@ -218,18 +252,23 @@ fn a_doubled_single_quote_maps_to_both_quotes() {
 
 #[test]
 fn folded_line_breaks_map_to_the_separation_they_replace() {
-    let (source, scalar, _) = only_value("k: a  \n   b\n\n   c");
-    assert_eq!(scalar.value, "a b\nc");
+    let (source, scalar, _) = only_value(concat!("k: a  \n", "   b\n", "\n", "   c",));
+    assert_eq!(
+        scalar.value,
+        indoc! {r#"
+        a b
+        c"#}
+    );
     let space = scalar
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, space), "  \n   ");
+    assert_eq!(slice(&source, space), concat!("  \n", "   ",));
     let line_feed = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
         .unwrap();
-    assert_eq!(slice(&source, line_feed), "\n\n   ");
+    assert_eq!(slice(&source, line_feed), concat!("\n", "\n", "   ",));
     assert_eq!(
         scalar.source_map.source_offset_of_decoded_offset(1),
         Some(source_offset(&source, "  \n"))
@@ -247,20 +286,26 @@ fn folded_line_breaks_map_to_the_separation_they_replace() {
 
 #[test]
 fn carriage_return_line_feed_folds_like_a_line_feed() {
-    let (source, scalar, _) = only_value("k: \"a\r\n  b\"\r\n");
+    let (source, scalar, _) = only_value(concat!("k: \"a\r\n", "  b\"\r\n",));
     assert_eq!(scalar.value, "a b");
     let space = scalar
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, space), "\r\n  ");
-    let (source, scalar, _) = only_value("k: |\r\n  a\r\n  b\r\n");
-    assert_eq!(scalar.value, "a\nb\n");
+    assert_eq!(slice(&source, space), concat!("\r\n", "  ",));
+    let (source, scalar, _) = only_value(concat!("k: |\r\n", "  a\r\n", "  b\r\n",));
+    assert_eq!(
+        scalar.value,
+        indoc! {r#"
+        a
+        b
+    "#}
+    );
     let first_break = scalar
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, first_break), "\r\n  ");
+    assert_eq!(slice(&source, first_break), concat!("\r\n", "  ",));
     let final_break = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
@@ -272,31 +317,47 @@ fn carriage_return_line_feed_folds_like_a_line_feed() {
 
 #[test]
 fn an_escaped_line_break_contributes_nothing() {
-    let (source, scalar, _) = only_value("k: \"ab \\\n   cd\"");
+    let (source, scalar, _) = only_value(concat!("k: \"ab \\\n", "   cd\""));
     assert_eq!(scalar.value, "ab cd");
     assert_eq!(
         scalar.source_map.source_offset_of_decoded_offset(3),
         Some(source_offset(&source, "cd"))
     );
-    let (source, scalar, _) = only_value("k: \"ab\\\n\n\n  cd\"");
-    assert_eq!(scalar.value, "ab\n\ncd");
+    let (source, scalar, _) = only_value(concat!("k: \"ab\\\n", "\n", "\n", "  cd\""));
+    assert_eq!(
+        scalar.value,
+        indoc! {r#"
+        ab
+
+        cd"#}
+    );
     let breaks = scalar
         .source_map
         .source_span_of_decoded_range(2..4)
         .unwrap();
-    assert_eq!(slice(&source, breaks), "\\\n\n\n  ");
+    assert_eq!(slice(&source, breaks), concat!("\\\n", "\n", "\n", "  ",));
 }
 
 #[test]
 fn literal_block_scalars_skip_indentation_and_map_each_line() {
-    let (source, scalar, node_span) = only_value("k: |\n  x ${{ y }}\n    z\n");
-    assert_eq!(scalar.value, "x ${{ y }}\n  z\n");
+    let (source, scalar, node_span) = only_value(indoc! {r#"
+        k: |
+          x ${{ y }}
+            z
+    "#});
+    assert_eq!(
+        scalar.value,
+        indoc! {r#"
+        x ${{ y }}
+          z
+    "#}
+    );
     let expression = decoded_offset(&scalar, "${{");
     let span = scalar
         .source_map
         .source_span_of_decoded_range(expression..expression + 10)
         .unwrap();
-    assert_eq!(slice(&source, span), "${{ y }}\n   ");
+    assert_eq!(slice(&source, span), concat!("${{ y }}\n", "   ",));
     let expression_only = scalar
         .source_map
         .source_span_of_decoded_range(expression..expression + 8)
@@ -311,7 +372,7 @@ fn literal_block_scalars_skip_indentation_and_map_each_line() {
         .source_map
         .source_span_of_decoded_range(10..11)
         .unwrap();
-    assert_eq!(slice(&source, line_break), "\n  ");
+    assert_eq!(slice(&source, line_break), concat!("\n", "  ",));
     let final_break = scalar
         .source_map
         .source_span_of_decoded_range(14..15)
@@ -319,7 +380,10 @@ fn literal_block_scalars_skip_indentation_and_map_each_line() {
     assert_eq!(slice(&source, final_break), "\n");
     assert_eq!(
         slice(&source, scalar.content_span),
-        "|\n  x ${{ y }}\n    z"
+        indoc! {r#"
+            |
+              x ${{ y }}
+                z"#}
     );
     assert_eq!(node_span, scalar.content_span);
     assert_eq!(
@@ -333,49 +397,107 @@ fn literal_block_scalars_skip_indentation_and_map_each_line() {
 
 #[test]
 fn block_scalar_chomping_decides_which_trailing_breaks_have_sources() {
-    let (source, keep, _) = only_value("k: |+\n  a\n\n\nnext: 1\n");
-    assert_eq!(keep.value, "a\n\n\n");
+    let (source, keep, _) = only_value(indoc! {r#"
+        k: |+
+          a
+
+
+        next: 1
+    "#});
+    assert_eq!(
+        keep.value,
+        indoc! {r#"
+        a
+
+
+    "#}
+    );
     let trailing = keep.source_map.source_span_of_decoded_range(1..4).unwrap();
-    assert_eq!(slice(&source, trailing), "\n\n\n");
-    let (_, strip, _) = only_value("k: |-\n  a\n\n");
+    assert_eq!(slice(&source, trailing), concat!("\n", "\n", "\n",));
+    let (_, strip, _) = only_value(indoc! {r#"
+        k: |-
+          a
+
+    "#});
     assert_eq!(strip.value, "a");
     assert_eq!(strip.source_map.segments().len(), 1);
-    let (_, clip_at_end, _) = only_value("k: >\n  a\n  b");
+    let (_, clip_at_end, _) = only_value(indoc! {r#"
+        k: >
+          a
+          b"#});
     assert_eq!(clip_at_end.value, "a b");
-    let (source, leading, _) = only_value("k: |\n\n\n  a\n");
-    assert_eq!(leading.value, "\n\na\n");
+    let (source, leading, _) = only_value(indoc! {r#"
+        k: |
+
+
+          a
+    "#});
+    assert_eq!(
+        leading.value,
+        indoc! {r#"
+
+
+        a
+    "#}
+    );
     let leading_breaks = leading
         .source_map
         .source_span_of_decoded_range(0..2)
         .unwrap();
-    assert_eq!(slice(&source, leading_breaks), "\n\n  ");
-    let (_, keep_without_content, _) = only_value("k: |+\n\n\n");
-    assert_eq!(keep_without_content.value, "\n\n");
-    let (_, keep_at_end, _) = only_value("k: |+\n  a");
+    assert_eq!(slice(&source, leading_breaks), concat!("\n", "\n", "  ",));
+    let (_, keep_without_content, _) = only_value(indoc! {r#"
+        k: |+
+
+
+    "#});
+    assert_eq!(keep_without_content.value, concat!("\n", "\n",));
+    let (_, keep_at_end, _) = only_value(indoc! {r#"
+        k: |+
+          a"#});
     assert_eq!(keep_at_end.value, "a");
-    let (_, clip_without_content, _) = only_value("k: |\n\n");
+    let (_, clip_without_content, _) = only_value(indoc! {r#"
+        k: |
+
+    "#});
     assert_eq!(clip_without_content.value, "");
 }
 
 #[test]
 fn folded_block_scalars_map_folds_and_preserved_breaks() {
-    let (source, scalar, _) = only_value("k: >\n  a\n  b\n\n  c\n   d\n");
-    assert_eq!(scalar.value, "a b\nc\n d\n");
+    let (source, scalar, _) = only_value(indoc! {r#"
+        k: >
+          a
+          b
+
+          c
+           d
+    "#});
+    assert_eq!(
+        scalar.value,
+        indoc! {r#"
+        a b
+        c
+         d
+    "#}
+    );
     let fold = scalar
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, fold), "\n  ");
+    assert_eq!(slice(&source, fold), concat!("\n", "  ",));
     let blank_line = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
         .unwrap();
-    assert_eq!(slice(&source, blank_line), "\n\n  ");
+    assert_eq!(slice(&source, blank_line), concat!("\n", "\n", "  ",));
 }
 
 #[test]
 fn explicit_indentation_keeps_extra_spaces_as_content() {
-    let (source, scalar, _) = only_value("k: |2\n    indented\n");
+    let (source, scalar, _) = only_value(indoc! {r#"
+        k: |2
+            indented
+    "#});
     assert_eq!(scalar.value, "  indented\n");
     assert_eq!(
         scalar.style,
@@ -389,7 +511,10 @@ fn explicit_indentation_keeps_extra_spaces_as_content() {
         Some(source_offset(&source, "  indented"))
     );
     let (_, top_level, _) = {
-        let (source, stream, diagnostics) = parse("--- |1\n  two\n");
+        let (source, stream, diagnostics) = parse(indoc! {r#"
+            --- |1
+              two
+        "#});
         assert!(diagnostics.is_empty());
         let scalar = first_root(&stream).as_scalar().unwrap().clone();
         (source, scalar, ())
@@ -403,12 +528,30 @@ fn a_value_copied_from_one_source_range_has_a_verbatim_source_span() {
         ("k: &a !!str owner/repo@v1\n", Some("owner/repo@v1")),
         ("k: 'owner/repo@v1'\n", Some("owner/repo@v1")),
         ("k: \"owner/repo@v1\"\n", Some("owner/repo@v1")),
-        ("k: >-\n  owner/repo@v1\n", Some("owner/repo@v1")),
+        (
+            indoc! {r#"
+            k: >-
+              owner/repo@v1
+        "#},
+            Some("owner/repo@v1"),
+        ),
         ("k: ''\n", Some("")),
         ("k: \"owner\\x2Frepo@v1\"\n", None),
         ("k: 'it''s'\n", None),
-        ("k: a\n  b\n", None),
-        ("k: |\n  owner/repo@v1\n", None),
+        (
+            indoc! {r#"
+            k: a
+              b
+        "#},
+            None,
+        ),
+        (
+            indoc! {r#"
+            k: |
+              owner/repo@v1
+        "#},
+            None,
+        ),
     ] {
         let (source, scalar, _) = only_value(text);
         let span = scalar.source_map.verbatim_source_span();
@@ -449,13 +592,21 @@ fn offsets_outside_the_value_have_no_source() {
 
 #[test]
 fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
-    let (source, stream, _) = parse("k:\nother: ''\n");
+    let (source, stream, _) = parse(indoc! {r#"
+        k:
+        other: ''
+    "#});
     let mapping = first_root(&stream).as_mapping().unwrap();
     let empty = mapping.entries[0].value.as_scalar().unwrap();
     assert!(empty.is_empty_node());
     assert_eq!(
         empty.source_map.source_offset_of_decoded_offset(0),
-        Some(source_offset(&source, "\nother"))
+        Some(source_offset(
+            &source,
+            indoc! {r#"
+
+            other"#}
+        ))
     );
     let quoted = mapping.entries[1].value.as_scalar().unwrap();
     assert!(!quoted.is_empty_node());
@@ -535,7 +686,10 @@ fn every_simple_escape_decodes() {
     assert!(diagnostics.is_empty());
     assert_eq!(
         first_root(&stream).as_scalar().unwrap().value,
-        "\0\u{7}\u{8}\t\t\n\u{b}\u{c}\r\u{1b} \"\\\u{85}\u{a0}\u{2028}\u{2029}"
+        concat!(
+            "\0\u{7}\u{8}\t\t\n",
+            "\u{b}\u{c}\r\u{1b} \"\\\u{85}\u{a0}\u{2028}\u{2029}",
+        )
     );
 }
 

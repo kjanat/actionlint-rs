@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn workflow_and_composite(
     workflow_step: &str,
@@ -8,20 +9,41 @@ fn workflow_and_composite(
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        &format!(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{workflow_step}"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                {workflow_step}"#
         ),
     );
     fixture.manifest(
         "action.yml",
-        &format!("name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n{composite_step}"),
+        &formatdoc!(
+            r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+            {composite_step}"#
+        ),
     );
     findings(&fixture.build(), rule)
 }
 
 fn single_run(script: &str) -> Vec<String> {
-    let text = format!(
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: {}\n",
+    let text = formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: {}
+        "#,
         serde_like_quote(script)
     );
     workflow_findings(&text, "deprecated-commands")
@@ -38,7 +60,11 @@ fn serde_like_quote(text: &str) -> String {
 fn deprecated_commands_reports_job_steps_and_composite_steps() {
     let findings = workflow_and_composite(
         "      - run: echo \"::set-output name=result::42\"\n",
-        "    - run: |\n        echo \"::add-path::/opt/bin\"\n      shell: bash\n",
+        concat!(
+            "    - run: |\n",
+            "        echo \"::add-path::/opt/bin\"\n",
+            "      shell: bash\n",
+        ),
         "deprecated-commands",
     );
     assert_eq!(
@@ -90,8 +116,8 @@ fn deprecated_commands_follow_the_go_scanner_cases() {
 #[test]
 fn empty_run_reports_job_steps_and_composite_steps() {
     let findings = workflow_and_composite(
-        "      - run:\n      - run: ''\n      - run: echo\n",
-        "    - run: ' '\n      shell: bash\n",
+        concat!("      - run:\n", "      - run: ''\n", "      - run: echo\n",),
+        concat!("    - run: ' '\n", "      shell: bash\n",),
         "empty-run",
     );
     assert_eq!(
@@ -109,15 +135,56 @@ fn env_var_reports_every_environment_block() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\nenv:\n  BAD NAME: x\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env:\n      A=B: x\n    container:\n      image: alpine\n      env:\n        'C&D': x\n    services:\n      cache:\n        image: redis\n        env:\n          \"E\\tF\": x\n    steps:\n      - run: echo\n        env:\n          GOOD_NAME: x\n          'G H': x\n",
+        indoc! {r#"
+            on: push
+            env:
+              BAD NAME: x
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                env:
+                  A=B: x
+                container:
+                  image: alpine
+                  env:
+                    'C&D': x
+                services:
+                  cache:
+                    image: redis
+                    env:
+                      "E\tF": x
+                steps:
+                  - run: echo
+                    env:
+                      GOOD_NAME: x
+                      'G H': x
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      env:\n        'I J': x\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+                  env:
+                    'I J': x
+        "#},
     );
     fixture.manifest(
         "container/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: docker\n  image: Dockerfile\n  env:\n    'K=L': x\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: docker
+              image: Dockerfile
+              env:
+                'K=L': x
+        "#},
     );
     let findings = findings(&fixture.build(), "env-var");
     assert_eq!(
@@ -153,7 +220,19 @@ fn env_var_reports_every_environment_block() {
 #[test]
 fn empty_job_reports_jobs_without_steps() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  empty:\n    runs-on: ubuntu-latest\n    steps: []\n  call:\n    uses: ./.github/workflows/called.yml\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              empty:
+                runs-on: ubuntu-latest
+                steps: []
+              call:
+                uses: ./.github/workflows/called.yml
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "empty-job",
     );
     assert_eq!(
@@ -169,7 +248,14 @@ fn empty_job_reports_jobs_without_steps() {
 #[test]
 fn empty_triggers_reports_an_on_section_without_events() {
     let findings = workflow_findings(
-        "on: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "empty-triggers",
     );
     assert_eq!(
@@ -181,7 +267,24 @@ fn empty_triggers_reports_an_on_section_without_events() {
 #[test]
 fn empty_defaults_reports_workflow_and_job_defaults() {
     let findings = workflow_findings(
-        "on: push\ndefaults:\n  run: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    defaults: {}\n    steps:\n      - run: echo\n  other:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        shell: bash\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            defaults:
+              run: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                defaults: {}
+                steps:
+                  - run: echo
+              other:
+                runs-on: ubuntu-latest
+                defaults:
+                  run:
+                    shell: bash
+                steps:
+                  - run: echo
+        "#},
         "empty-defaults",
     );
     assert_eq!(
@@ -196,7 +299,26 @@ fn empty_defaults_reports_workflow_and_job_defaults() {
 #[test]
 fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     let findings = workflow_findings(
-        "on: [push, pull_request_target, issue_comment]\ncache-mode: write\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  writer:\n    runs-on: ubuntu-latest\n    cache-mode: write-only\n    steps:\n      - run: echo\n  guarded:\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    cache-mode: write\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: [push, pull_request_target, issue_comment]
+            cache-mode: write
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              writer:
+                runs-on: ubuntu-latest
+                cache-mode: write-only
+                steps:
+                  - run: echo
+              guarded:
+                if: github.event_name == 'push'
+                runs-on: ubuntu-latest
+                cache-mode: write
+                steps:
+                  - run: echo
+        "#},
         "cache-write-untrusted",
     );
     assert_eq!(
@@ -216,7 +338,15 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     );
     assert_eq!(
         workflow_findings(
-            "on: [push, pull_request]\ncache-mode: write\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on: [push, pull_request]
+                cache-mode: write
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "cache-write-untrusted"
         ),
         []
@@ -225,7 +355,26 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
 
 #[test]
 fn action_manifest_rules_report_manifest_parts() {
-    let manifest = "name: n\ndescriptio: d\nauthr: a\nruns:\n  using: node20\n  main: index.js\ninputs:\n  token:\n    description: t\n    deprecationMessage: ''\n  1st:\n    description: x\noutputs:\n  'out put':\n    description: o\nbranding:\n  icon: rocket\n  color: blue\n";
+    let manifest = indoc! {r#"
+        name: n
+        descriptio: d
+        authr: a
+        runs:
+          using: node20
+          main: index.js
+        inputs:
+          token:
+            description: t
+            deprecationMessage: ''
+          1st:
+            description: x
+        outputs:
+          'out put':
+            description: o
+        branding:
+          icon: rocket
+          color: blue
+    "#};
     let collect = |rule| {
         manifest_findings(manifest, rule)
             .into_iter()
@@ -287,7 +436,7 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
             Some("probe"),
         ),
         (
-            "\n  probe: {}\n",
+            concat!("\n", "  probe: {}\n",),
             "{using: composite, steps: []}",
             Some("probe"),
         ),
@@ -296,7 +445,11 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
             "{using: composite, steps: []}",
             None,
         ),
-        // Go accepts "VALUE", and the runner looks up properties by ordinal comparison at upstream/actions-runner src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs:72.
+        // Go accepts "VALUE", and the runner looks up properties by ordinal comparison.
+        //
+        // - [`MappingDefinition.cs`, line 72][ordinal-properties]
+        //
+        // [ordinal-properties]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs#L72
         (
             "{probe: {VALUE: ok}}",
             "{using: composite, steps: []}",
@@ -321,8 +474,14 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
         ),
     ];
     for (outputs, runs, expected) in cases {
-        let manifest =
-            format!("name: Probe\ndescription: Audit\noutputs: {outputs}\nruns: {runs}\n");
+        let manifest = formatdoc!(
+            r#"
+                name: Probe
+                description: Audit
+                outputs: {outputs}
+                runs: {runs}
+            "#
+        );
         let findings = manifest_findings(&manifest, "composite-action-output-value");
         let found = findings
             .iter()
@@ -335,7 +494,12 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
         assert_eq!(found, wanted, "{outputs} {runs}");
     }
     let findings = manifest_findings(
-        "name: Probe\ndescription: Audit\noutputs: {probe: {description: test}}\nruns: {using: composite, steps: []}\n",
+        indoc! {r#"
+            name: Probe
+            description: Audit
+            outputs: {probe: {description: test}}
+            runs: {using: composite, steps: []}
+        "#},
         "composite-action-output-value",
     );
     assert_eq!(
@@ -346,7 +510,25 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
 
 #[test]
 fn action_manifest_rules_accept_current_manifests() {
-    let manifest = "name: n\ndescription: d\nauthor: a\nextension-key: x\nruns:\n  using: node24\n  main: index.js\ninputs:\n  token:\n    description: t\n    deprecationMessage: use the app token\noutputs:\n  result:\n    description: r\nbranding:\n  icon: Git-Branch\n  color: blue\n";
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        author: a
+        extension-key: x
+        runs:
+          using: node24
+          main: index.js
+        inputs:
+          token:
+            description: t
+            deprecationMessage: use the app token
+        outputs:
+          result:
+            description: r
+        branding:
+          icon: Git-Branch
+          color: blue
+    "#};
     for rule in [
         "action-branding",
         "action-input-deprecation",

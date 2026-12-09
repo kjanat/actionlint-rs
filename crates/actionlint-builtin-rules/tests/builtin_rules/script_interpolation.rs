@@ -1,6 +1,7 @@
 #[cfg(feature = "shellcheck")]
 use crate::common::{ProjectFixture, findings, manifest_findings};
 use crate::common::{texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "script-interpolation";
 const SYNTAX: &str = "unknown-script-value";
@@ -20,11 +21,40 @@ fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-const DISPATCH_INPUTS: &str = "on:\n  workflow_dispatch:\n    inputs:\n      enabled: {type: boolean}\n      count: {type: number}\n      text: {type: string}\n      id: {type: string}\n      job: {type: string}\n      property: {type: string}\n      include-hidden-files: {type: string}\n";
+const DISPATCH_INPUTS: &str = indoc! {r#"
+    on:
+      workflow_dispatch:
+        inputs:
+          enabled: {type: boolean}
+          count: {type: number}
+          text: {type: string}
+          id: {type: string}
+          job: {type: string}
+          property: {type: string}
+          include-hidden-files: {type: string}
+"#};
 
 fn job_with_steps(steps: &str) -> String {
-    format!(
-        "{DISPATCH_INPUTS}permissions: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    outputs:\n      result: x\n    steps:\n      - run: echo\n  test:\n    needs: build\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        target: [linux-x64]\n    steps:\n      - id: test\n        run: echo\n{steps}"
+    formatdoc!(
+        r#"
+            {DISPATCH_INPUTS}permissions: {{}}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                outputs:
+                  result: x
+                steps:
+                  - run: echo
+              test:
+                needs: build
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    target: [linux-x64]
+                steps:
+                  - id: test
+                    run: echo
+            {steps}"#
     )
 }
 
@@ -80,7 +110,11 @@ fn constant_matrix_rows_are_folded_like_the_go_fromjson_fixture() {
     );
 }
 
-// The cases follow TestScriptInterpolationValueSafety in upstream/actionlint internal/checking/rules/correctness/script-interpolation_test.go:49.
+/// The cases follow `TestScriptInterpolationValueSafety` in the Go implementation.
+///
+/// - [`script-interpolation_test.go`, line 49][value-safety]
+///
+/// [value-safety]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation_test.go#L49
 #[cfg(feature = "shellcheck")]
 #[test]
 fn data_arguments_of_echo_accept_the_values_go_proves_safe() {
@@ -222,9 +256,26 @@ fn whole_literal_arguments_of_a_named_command_accept_closed_argument_lists() {
 #[cfg(feature = "shellcheck")]
 #[test]
 fn the_step_environment_proves_values_and_argument_lists() {
-    let text = job_with_steps(
-        "      - env:\n          WORD: linux\n          ARGUMENT: a=b\n          SPACES: a b\n          BAD: a;b\n          FLAGS: --a --b\n          COMPUTED: ${{ inputs.text }}\n        run: |\n          x${{ env.WORD }}\n          x${{ env.ARGUMENT }}\n          echo x${{ env.ARGUMENT }}\n          echo x${{ env.SPACES }}\n          ls ${{ env.FLAGS }}\n          ls ${{ env.SPACES }}\n          ls ${{ env.BAD }}\n          x${{ env.COMPUTED }}\n          x${{ env.word }}\n          x${{ env['WORD'] }}\n",
-    );
+    let text = job_with_steps(concat!(
+        "      - env:\n",
+        "          WORD: linux\n",
+        "          ARGUMENT: a=b\n",
+        "          SPACES: a b\n",
+        "          BAD: a;b\n",
+        "          FLAGS: --a --b\n",
+        "          COMPUTED: ${{ inputs.text }}\n",
+        "        run: |\n",
+        "          x${{ env.WORD }}\n",
+        "          x${{ env.ARGUMENT }}\n",
+        "          echo x${{ env.ARGUMENT }}\n",
+        "          echo x${{ env.SPACES }}\n",
+        "          ls ${{ env.FLAGS }}\n",
+        "          ls ${{ env.SPACES }}\n",
+        "          ls ${{ env.BAD }}\n",
+        "          x${{ env.COMPUTED }}\n",
+        "          x${{ env.word }}\n",
+        "          x${{ env['WORD'] }}\n",
+    ));
     assert_eq!(
         workflow_findings(&text, RULE)
             .into_iter()
@@ -242,14 +293,60 @@ fn the_step_environment_proves_values_and_argument_lists() {
 
 #[test]
 fn windows_runners_compare_environment_names_ignoring_case() {
-    let text = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: windows-latest\n    steps:\n      - env:\n          Word: linux\n        shell: bash\n        run: x${{ env.WORD }}\n      - shell: bash\n        run: x${{ env.WORD }}\n";
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: windows-latest
+            steps:
+              - env:
+                  Word: linux
+                shell: bash
+                run: x${{ env.WORD }}
+              - shell: bash
+                run: x${{ env.WORD }}
+    "#};
     assert_eq!(codes_and_texts(text), owned(&[(SYNTAX, "env.WORD")]));
 }
 
 #[cfg(feature = "shellcheck")]
 #[test]
 fn matrix_values_that_may_be_missing_or_vary_hold_only_as_data_arguments() {
-    let text = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [linux, macos]\n        config:\n          - {name: a, list: [x, y]}\n          - {name: b, list: [x]}\n        include:\n          - os: linux\n            extra: e\n          - os: windows\n            other: 'o p'\n        node-version: [20]\n        computed: ['${{ github.sha }}']\n    steps:\n      - run: |\n          x${{ matrix.os }}\n          x${{ matrix.extra }}\n          echo x${{ matrix.extra }}\n          echo x${{ matrix.other }}\n          x${{ matrix.config.name }}\n          x${{ matrix.config['name'] }}\n          x${{ matrix.config.list[0] }}\n          x${{ matrix.config.list[1] }}\n          echo x${{ matrix.config.list[1] }}\n          echo x${{ matrix.config.list[github.run_number] }}\n          x${{ matrix.config.list[github.run_number] }}\n          echo x${{ matrix.config[github.ref_name] }}\n";
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [linux, macos]
+                config:
+                  - {name: a, list: [x, y]}
+                  - {name: b, list: [x]}
+                include:
+                  - os: linux
+                    extra: e
+                  - os: windows
+                    other: 'o p'
+                node-version: [20]
+                computed: ['${{ github.sha }}']
+            steps:
+              - run: |
+                  x${{ matrix.os }}
+                  x${{ matrix.extra }}
+                  echo x${{ matrix.extra }}
+                  echo x${{ matrix.other }}
+                  x${{ matrix.config.name }}
+                  x${{ matrix.config['name'] }}
+                  x${{ matrix.config.list[0] }}
+                  x${{ matrix.config.list[1] }}
+                  echo x${{ matrix.config.list[1] }}
+                  echo x${{ matrix.config.list[github.run_number] }}
+                  x${{ matrix.config.list[github.run_number] }}
+                  echo x${{ matrix.config[github.ref_name] }}
+    "#};
     assert_eq!(
         codes_and_texts(text),
         owned(&[
@@ -272,7 +369,37 @@ fn matrix_values_that_may_be_missing_or_vary_hold_only_as_data_arguments() {
 #[cfg(feature = "shellcheck")]
 #[test]
 fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
-    let text = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [linux, macos]\n        config:\n          - {name: a, list: [x, y], flag: true}\n          - {name: b, list: [x, z], flag: false}\n        include:\n          - os: linux\n            extra: e\n          - os: macos\n            extra: f\n    steps:\n      - run: |\n          x${{ matrix.os }}\n          x${{ matrix.config.name }}\n          x${{ matrix.config['NAME'] }}\n          x${{ matrix.config.list[1] }}\n          echo x${{ matrix.config.list[github.run_number] }}\n          echo x${{ matrix.config[github.ref_name] }}\n          echo x${{ matrix.config.flag }}\n          echo x${{ matrix.extra }}\n          x${{ matrix.config.list[github.run_number] }}\n          x${{ matrix.config.flag }}\n          x${{ matrix.extra }}\n";
+    let text = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [linux, macos]
+                config:
+                  - {name: a, list: [x, y], flag: true}
+                  - {name: b, list: [x, z], flag: false}
+                include:
+                  - os: linux
+                    extra: e
+                  - os: macos
+                    extra: f
+            steps:
+              - run: |
+                  x${{ matrix.os }}
+                  x${{ matrix.config.name }}
+                  x${{ matrix.config['NAME'] }}
+                  x${{ matrix.config.list[1] }}
+                  echo x${{ matrix.config.list[github.run_number] }}
+                  echo x${{ matrix.config[github.ref_name] }}
+                  echo x${{ matrix.config.flag }}
+                  echo x${{ matrix.extra }}
+                  x${{ matrix.config.list[github.run_number] }}
+                  x${{ matrix.config.flag }}
+                  x${{ matrix.extra }}
+    "#};
     assert_eq!(
         codes_and_texts(text),
         owned(&[
@@ -286,9 +413,33 @@ fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
 
 #[test]
 fn computed_matrices_and_unknown_shells_prove_nothing() {
-    let computed = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [linux]\n        computed: ['${{ github.sha }}']\n    steps:\n      - run: x${{ matrix.os }}\n";
+    let computed = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [linux]
+                computed: ['${{ github.sha }}']
+            steps:
+              - run: x${{ matrix.os }}
+    "#};
     assert_eq!(codes_and_texts(computed), owned(&[(SYNTAX, "matrix.os")]));
-    let pwsh = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: pwsh\n        run: |\n          echo ${{ 'linux' }}\n          echo ${{ inputs.count }}\n          echo ${{ github }}\n";
+    let pwsh = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - shell: pwsh
+                run: |
+                  echo ${{ 'linux' }}
+                  echo ${{ inputs.count }}
+                  echo ${{ github }}
+    "#};
     assert_eq!(
         codes_and_texts(&format!(
             "{DISPATCH_INPUTS}{}",
@@ -300,9 +451,13 @@ fn computed_matrices_and_unknown_shells_prove_nothing() {
 
 #[test]
 fn untrusted_values_and_invalid_expressions_are_left_to_other_rules() {
-    let text = job_with_steps(
-        "      - run: |\n          x${{ github.event.issue.title }}\n          x${{ secrets.TOKEN }}\n          x${{ inputs.missing }}\n          x${{ unknown.context }}\n",
-    );
+    let text = job_with_steps(concat!(
+        "      - run: |\n",
+        "          x${{ github.event.issue.title }}\n",
+        "          x${{ secrets.TOKEN }}\n",
+        "          x${{ inputs.missing }}\n",
+        "          x${{ unknown.context }}\n",
+    ));
     assert_eq!(
         findings_for("x${{ EXPRESSION }}", &[]),
         Vec::<String>::new()
@@ -313,7 +468,25 @@ fn untrusted_values_and_invalid_expressions_are_left_to_other_rules() {
 #[cfg(feature = "shellcheck")]
 #[test]
 fn composite_action_run_steps_and_github_script_inputs_are_checked() {
-    let manifest = "name: n\ndescription: d\ninputs:\n  value: {description: v}\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: |\n        echo x${{ inputs.value }}\n        echo ${{ github.sha }}\n    - shell: pwsh\n      run: echo ${{ github.sha }}\n    - uses: actions/github-script@v7\n      with:\n        script: console.log('${{ github.sha }}')\n        github-token: ${{ inputs.value }}\n";
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          value: {description: v}
+        runs:
+          using: composite
+          steps:
+            - shell: bash
+              run: |
+                echo x${{ inputs.value }}
+                echo ${{ github.sha }}
+            - shell: pwsh
+              run: echo ${{ github.sha }}
+            - uses: actions/github-script@v7
+              with:
+                script: console.log('${{ github.sha }}')
+                github-token: ${{ inputs.value }}
+    "#};
     let findings = manifest_findings(manifest, RULE);
     assert_eq!(
         texts(&findings),
@@ -323,7 +496,18 @@ fn composite_action_run_steps_and_github_script_inputs_are_checked() {
             ("action.yml", SYNTAX, "github.sha"),
         ]
     );
-    let workflow = "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/github-script@v7\n        with:\n          script: console.log(${{ github.run_id }}, '${{ github.sha }}', ${{ fromJSON('[1]') }})\n          retries: ${{ github.run_id }}\n";
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/github-script@v7
+                with:
+                  script: console.log(${{ github.run_id }}, '${{ github.sha }}', ${{ fromJSON('[1]') }})
+                  retries: ${{ github.run_id }}
+    "#};
     assert_eq!(
         codes_and_texts(workflow),
         owned(&[(SYNTAX, "github.run_id"), (SYNTAX, "github.sha")])
@@ -336,12 +520,28 @@ fn composite_steps_run_through_the_rule_from_a_calling_workflow() {
     let mut fixture = ProjectFixture::new();
     let workflow = fixture.workflow(
         "workflow.yml",
-        "on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+        "#},
     );
     let caller = fixture.caller_steps(workflow, "./local")[0];
     fixture.manifest_called_by(
         "local/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - shell: sh\n      run: printf '%s' x${{ github.ref_name }} ${{ github.sha }}\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - shell: sh
+                  run: printf '%s' x${{ github.ref_name }} ${{ github.sha }}
+        "#},
         caller,
     );
     assert_eq!(

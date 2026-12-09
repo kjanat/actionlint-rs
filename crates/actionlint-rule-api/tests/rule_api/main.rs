@@ -8,17 +8,26 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    DeclaredCode, DocumentFile, GithubRunEffect, InvalidRuleDeclaration, NotACallSite,
-    NothingInherited, NothingPrecedes, ProposedEdit, ProposedFix, Reporter, Resolution, Rule,
-    RuleCode, RuleContext, RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, SUBJECTS,
-    ScopeOwner, Step, UsesStep, UsesStepView, subject_description,
+    DeclaredCode, DocumentFile, GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush,
+    GithubRunEffect, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
+    PinnedSourceLine, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
+    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, RunEffectEvidence, SUBJECTS, ScopeOwner,
+    Step, UsesStep, UsesStepView, subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
+use indoc::indoc;
 
 const FIRST: RuleCode = RuleCode {
     name: "first-code",
     default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
+            repository: "actions/runner",
+            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
+            file: "src/Runner.Worker/ActionManager.cs",
+            line: 912,
+        }),
+    ),
 };
 
 const UNDECLARED: RuleCode = RuleCode {
@@ -118,7 +127,14 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         [DeclaredCode {
             code: DiagnosticCode::new("first-code").unwrap(),
             default_severity: Severity::Warning,
-            effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
+            effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+                RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
+                    repository: "actions/runner",
+                    commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
+                    file: "src/Runner.Worker/ActionManager.cs",
+                    line: 912,
+                }),
+            ),
         }]
     );
     assert_eq!(
@@ -174,13 +190,28 @@ fn rule_sets_reject_invalid_declarations() {
     );
 }
 
+const UNKNOWN_KEY_AT_WORKFLOW_ROOT: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: GithubProbePush {
+        repository: "kjanat/actionlint-rs",
+        commit: "2c1224374f02a962afccc78042d8d9202dcb4f56",
+    },
+    workflow_file: ".github/workflows/probe-unknown-key-at-workflow-root.yml",
+    run: 48019666809,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
 #[test]
 fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let id = RuleId::new("built-at-run-time").unwrap();
     let code = DeclaredCode {
         code: DiagnosticCode::new("only-code").unwrap(),
         default_severity: Severity::Error,
-        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+            RunEffectEvidence::MeasuredOnGithub {
+                measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
+            },
+        ),
     };
     let declaration =
         RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone()]).unwrap();
@@ -194,6 +225,51 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
             code: DiagnosticCode::new("only-code").unwrap(),
         }
     );
+}
+
+#[test]
+fn only_a_failing_effect_measured_on_github_counts_as_measured() {
+    let measured = RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
+    };
+    let unmeasured = [
+        RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
+            repository: "actions/runner",
+            commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
+            file: "src/Runner.Worker/ActionManager.cs",
+            line: 912,
+        }),
+        RunEffectEvidence::Schema(PinnedSourceLine {
+            repository: "actions/languageservices",
+            commit: "8e5973b4c9a14ebd526a44799823ac168dbcd291",
+            file: "workflow-parser/src/model/converter/job/inputs.ts",
+            line: 28,
+        }),
+        RunEffectEvidence::GoImplementation(PinnedSourceLine {
+            repository: "kjanat/actionlint",
+            commit: "603c16478d8ab8e98119a4743af5b6a55dbcae88",
+            file: "docs/rules.md",
+            line: 260,
+        }),
+        RunEffectEvidence::DeclaredByPlugin,
+    ];
+    for effect in [
+        GithubRunEffect::RunFailsAtLoadOrStartup(measured),
+        GithubRunEffect::StepOrJobFailsWhenReached(measured),
+    ] {
+        assert!(effect.fails_the_run());
+        assert_eq!(effect.evidence(), Some(measured));
+        assert!(effect.fails_the_run_as_measured_on_github());
+    }
+    for evidence in unmeasured {
+        let effect = GithubRunEffect::RunFailsAtLoadOrStartup(evidence);
+        assert!(effect.fails_the_run());
+        assert_eq!(effect.evidence(), Some(evidence));
+        assert!(!effect.fails_the_run_as_measured_on_github());
+    }
+    assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run());
+    assert_eq!(GithubRunEffect::NoEffectOnTheRun.evidence(), None);
+    assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run_as_measured_on_github());
 }
 
 struct ReportsWithFixes;
@@ -354,7 +430,14 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
     let workflow = builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -444,7 +527,18 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
     let workflow = builder
         .add_document(
             "workflow.yml",
-            "on: push\njobs:\n  linux:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n  windows:\n    runs-on: windows-latest\n    steps:\n      - uses: ./local\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  linux:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: ./local
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -452,7 +546,15 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
     let manifest = builder
         .add_document(
             "local/action.yml",
-            "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo
+                      shell: bash
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )

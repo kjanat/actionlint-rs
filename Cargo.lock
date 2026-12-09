@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "actionlint"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-analysis-engine",
@@ -23,15 +23,16 @@ dependencies = [
  "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-suppression-policy",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-analysis-cancellation"
-version = "0.0.1"
+version = "0.0.0"
 
 [[package]]
 name = "actionlint-analysis-engine"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-diagnostic",
@@ -39,11 +40,12 @@ dependencies = [
  "actionlint-rule-api",
  "actionlint-semantic-facts",
  "actionlint-source-text",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-builtin-rules"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-engine",
  "actionlint-diagnostic",
@@ -61,19 +63,21 @@ dependencies = [
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "indoc",
  "jiff-tzdb",
  "unicode-width",
 ]
 
 [[package]]
 name = "actionlint-command-line"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-host-interfaces",
  "actionlint-language-server",
  "actionlint-reference-resolution",
  "fujo",
+ "indoc",
  "lsp-server",
  "serde",
  "serde_json",
@@ -81,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "actionlint-configuration"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-builtin-rules",
  "actionlint-diagnostic",
@@ -90,21 +94,23 @@ dependencies = [
  "actionlint-source-text",
  "actionlint-suppression-policy",
  "actionlint-yaml-syntax",
+ "indoc",
  "jsonc-parser",
  "toml_edit",
 ]
 
 [[package]]
 name = "actionlint-configuration-editing"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-configuration",
  "actionlint-source-text",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-conformance-testing"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-analysis-engine",
@@ -121,6 +127,7 @@ dependencies = [
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "indoc",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -130,28 +137,28 @@ dependencies = [
 
 [[package]]
 name = "actionlint-diagnostic"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
 ]
 
 [[package]]
 name = "actionlint-example-misbehaving-plugin"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
 ]
 
 [[package]]
 name = "actionlint-example-step-name-required-plugin"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-plugin-sdk",
 ]
 
 [[package]]
 name = "actionlint-expression-semantics"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
@@ -160,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "actionlint-expression-syntax"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-github-runner-compatibility",
  "actionlint-source-text",
@@ -168,38 +175,46 @@ dependencies = [
 
 [[package]]
 name = "actionlint-fix-application"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
  "actionlint-source-text",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-github-runner-compatibility"
-version = "0.0.1"
+version = "0.0.0"
+dependencies = [
+ "indoc",
+]
 
 [[package]]
 name = "actionlint-glob-matching"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-host-interfaces"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
+ "indoc",
  "ureq",
 ]
 
 [[package]]
 name = "actionlint-language-server"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint",
  "actionlint-host-interfaces",
  "actionlint-reference-resolution",
  "actionlint-workflow-model",
+ "actionlint-yaml-syntax",
+ "indoc",
  "lsp-server",
  "lsp-types",
  "serde",
@@ -208,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "actionlint-plugin-host"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
  "actionlint-plugin-interface",
@@ -217,21 +232,25 @@ dependencies = [
  "actionlint-semantic-facts",
  "actionlint-source-text",
  "actionlint-workflow-model",
+ "indoc",
  "sha2 0.11.3",
  "wasmtime",
 ]
 
 [[package]]
 name = "actionlint-plugin-interface"
-version = "0.0.1"
+version = "0.0.0"
+dependencies = [
+ "sha2 0.11.3",
+]
 
 [[package]]
 name = "actionlint-plugin-registry"
-version = "0.0.1"
+version = "0.0.0"
 
 [[package]]
 name = "actionlint-plugin-sdk"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-plugin-interface",
  "wit-bindgen",
@@ -239,17 +258,18 @@ dependencies = [
 
 [[package]]
 name = "actionlint-project-discovery"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-host-interfaces",
  "actionlint-project-model",
  "actionlint-source-text",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-project-model"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
  "actionlint-source-text",
@@ -257,11 +277,12 @@ dependencies = [
  "actionlint-workflow-lowering",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-reference-resolution"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-host-interfaces",
@@ -269,6 +290,7 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-workflow-model",
  "dirs",
+ "indoc",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -276,13 +298,15 @@ dependencies = [
 
 [[package]]
 name = "actionlint-report-rendering"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-engine",
  "actionlint-diagnostic",
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
+ "actions-rs",
+ "indoc",
  "serde",
  "serde_json",
  "unicode-width",
@@ -290,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "actionlint-rule-api"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-cancellation",
  "actionlint-diagnostic",
@@ -298,21 +322,23 @@ dependencies = [
  "actionlint-semantic-facts",
  "actionlint-source-text",
  "actionlint-workflow-model",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-script-analysis"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-expression-semantics",
  "actionlint-expression-syntax",
  "actionlint-github-runner-compatibility",
+ "indoc",
  "rshellcheck-core",
 ]
 
 [[package]]
 name = "actionlint-semantic-facts"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-expression-semantics",
  "actionlint-expression-syntax",
@@ -320,41 +346,50 @@ dependencies = [
  "actionlint-project-model",
  "actionlint-source-text",
  "actionlint-workflow-model",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-source-text"
-version = "0.0.1"
+version = "0.0.0"
+dependencies = [
+ "indoc",
+]
 
 [[package]]
 name = "actionlint-suppression-policy"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-analysis-engine",
  "actionlint-builtin-rules",
  "actionlint-diagnostic",
+ "actionlint-expression-semantics",
+ "actionlint-github-runner-compatibility",
  "actionlint-glob-matching",
  "actionlint-project-model",
  "actionlint-rule-api",
  "actionlint-source-text",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-template-tree"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
  "actionlint-source-text",
  "actionlint-yaml-syntax",
+ "indoc",
 ]
 
 [[package]]
 name = "actionlint-webassembly-bindings"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint",
+ "indoc",
  "serde",
  "tsify",
  "wasm-bindgen",
@@ -362,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "actionlint-workflow-lowering"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-conformance-testing",
  "actionlint-expression-syntax",
@@ -372,12 +407,13 @@ dependencies = [
  "actionlint-template-tree",
  "actionlint-workflow-model",
  "actionlint-yaml-syntax",
+ "indoc",
  "serde_json",
 ]
 
 [[package]]
 name = "actionlint-workflow-model"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-expression-syntax",
  "actionlint-glob-matching",
@@ -386,10 +422,17 @@ dependencies = [
 
 [[package]]
 name = "actionlint-yaml-syntax"
-version = "0.0.1"
+version = "0.0.0"
 dependencies = [
  "actionlint-source-text",
+ "indoc",
 ]
+
+[[package]]
+name = "actions-rs"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "606ff67c977a79f3ed0c9e739cb0b1f1da264a70d08b703196483c6d5c71cfd8"
 
 [[package]]
 name = "addr2line"
@@ -1176,6 +1219,15 @@ dependencies = [
  "hashbrown 0.17.2",
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "indoc"
+version = "2.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a37b2691796cffeb8a8cd305ac66e65841559f147f4e63231d0eafa4db5384d1"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]

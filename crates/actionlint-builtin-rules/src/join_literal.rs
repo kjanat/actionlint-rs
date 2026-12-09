@@ -29,7 +29,11 @@ impl Rule for JoinLiteral {
         codes: &[&JOIN_OF_STRING_LITERAL],
     };
 
-    // join() returns a string argument unchanged at upstream/actions-runner src/Sdk/Expressions/Sdk/Functions/Join.cs.
+    /// In the runner, `join()` returns a string argument unchanged.
+    ///
+    /// - [`Join.cs`, lines 65 to 67][join-primitive]
+    ///
+    /// [join-primitive]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Functions/Join.cs#L65-L67
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,

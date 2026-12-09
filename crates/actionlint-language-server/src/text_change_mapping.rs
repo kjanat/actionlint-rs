@@ -47,6 +47,7 @@ pub fn span_after_change(span: Range<usize>, change: &TextChange) -> Option<Rang
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     fn change(replaced_bytes: Range<usize>, inserted_length: usize) -> TextChange {
         TextChange {
@@ -58,9 +59,32 @@ mod tests {
     #[test]
     fn the_change_between_two_texts_is_the_part_between_their_common_ends() {
         assert_eq!(text_change_between("abc", "abc"), change(3..3, 0));
-        assert_eq!(text_change_between("a\nb\n", "z\na\nb\n"), change(0..0, 2));
         assert_eq!(
-            text_change_between("a\nb\n", "a\nb\n# c\n"),
+            text_change_between(
+                indoc! {r#"
+            a
+            b
+        "#},
+                indoc! {r#"
+            z
+            a
+            b
+        "#}
+            ),
+            change(0..0, 2)
+        );
+        assert_eq!(
+            text_change_between(
+                indoc! {r#"
+                a
+                b
+            "#},
+                indoc! {r#"
+                a
+                b
+                # c
+            "#}
+            ),
             change(4..4, 4)
         );
         assert_eq!(text_change_between("axc", "ayyc"), change(1..2, 2));

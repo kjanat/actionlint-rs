@@ -8,7 +8,7 @@ use actionlint_report_rendering::{
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::{ByteOffset, SourceId, Span};
 
-const NOTES: &str = "first line\n\t漢字 = value\r\nlast";
+const NOTES: &str = concat!("first line\n", "\t漢字 = value\r\n", "last",);
 
 fn location(source: SourceId, start: u32, end: u32) -> Location {
     Location {
@@ -256,8 +256,12 @@ fn the_summary_line_counts_files_and_diagnostics_by_severity() {
         analysis: &single_error,
     }];
     assert_eq!(
-        render_summary_line(&analysis),
+        render_summary_line(&analysis, 0),
         "Checked 1 file: 1 error, 1 warning, 0 information\n"
+    );
+    assert_eq!(
+        render_summary_line(&analysis, 1),
+        "Checked 1 file: 1 error, 1 warning, 0 information; 1 finding in remote files hidden; show them with --remote-findings all\n"
     );
     let mut many = fixture.notes_report.clone();
     many.diagnostics
@@ -273,8 +277,8 @@ fn the_summary_line_counts_files_and_diagnostics_by_severity() {
         },
     ];
     assert_eq!(
-        render_summary_line(&analysis),
-        "Checked 2 files: 7 errors, 2 warnings, 2 information\n"
+        render_summary_line(&analysis, 36),
+        "Checked 2 files: 7 errors, 2 warnings, 2 information; 36 findings in remote files hidden; show them with --remote-findings all\n"
     );
 }
 
@@ -291,6 +295,7 @@ mod report_formats {
     };
     use actionlint_rule_api::RuleDefect;
     use actionlint_source_text::{ByteOffset, SourceId, Span};
+    use indoc::indoc;
 
     fn location(source: SourceId, start: u32, end: u32) -> Location {
         Location {
@@ -302,7 +307,13 @@ mod report_formats {
     fn fixture() -> (Project, AnalysisReport) {
         let mut builder = ProjectBuilder::new();
         let source = builder
-            .add_source("ci,1.yml", "on: push\nname: 'a:b'\n")
+            .add_source(
+                "ci,1.yml",
+                indoc! {r#"
+                on: push
+                name: 'a:b'
+            "#},
+            )
             .unwrap();
         let project = builder.build();
         let fix = Fix::new(
@@ -321,7 +332,9 @@ mod report_formats {
                     DiagnosticCode::new("sample-error").unwrap(),
                     Severity::Error,
                     location(source, 15, 20),
-                    "value 50% wrong:\nsecond line",
+                    indoc! {r#"
+                        value 50% wrong:
+                        second line"#},
                 )
                 .with_reported_through(location(source, 0, 2))
                 .with_fix(fix),
@@ -392,7 +405,8 @@ mod report_formats {
     #[test]
     fn line_formats_print_one_line_per_diagnostic() {
         let expected = concat!(
-            "ci,1.yml:2:7: error: value 50% wrong:\nsecond line [sample-rule/sample-error]\n",
+            "ci,1.yml:2:7: error: value 50% wrong:\n",
+            "second line [sample-rule/sample-error]\n",
             "ci,1.yml:1:5: warning: push [other-rule/other-warning]\n",
             "<source 7>: information: unknown source [sample-rule/sample-information]\n",
         );
@@ -409,10 +423,81 @@ mod report_formats {
         assert_eq!(
             rendered(ReportFormat::GitHubAnnotations),
             concat!(
-                "::error file=ci%2C1.yml,line=2,col=7,endLine=2,endColumn=12,title=sample-rule/sample-error::value 50%25 wrong:%0Asecond line\n",
-                "::warning file=ci%2C1.yml,line=1,col=5,endLine=1,endColumn=9,title=other-rule/other-warning::push\n",
-                "::notice title=sample-rule/sample-information::unknown source\n",
+                "::error title=sample-rule%3A sample error,file=ci%2C1.yml,line=2,endLine=2,col=7,endColumn=12::",
+                "value 50%25 wrong:%0A",
+                "second line%0A",
+                "%0A",
+                "fix: Write \"b\"%0A",
+                "  b%0A",
+                "%0A",
+                "reported through:%0A",
+                "  ci,1.yml:1:1\n",
+                "::warning title=other-rule%3A other warning,file=ci%2C1.yml,line=1,endLine=1,col=5,endColumn=9::push\n",
+                "::notice title=sample-rule%3A sample information::unknown source\n",
             )
+        );
+    }
+
+    fn rendered_github_annotations_of_one_finding(
+        workflow: &str,
+        start: u32,
+        end: u32,
+        message: &str,
+    ) -> String {
+        let mut builder = ProjectBuilder::new();
+        let source = builder.add_source("ci.yml", workflow).unwrap();
+        let project = builder.build();
+        let report = AnalysisReport {
+            diagnostics: vec![Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-error").unwrap(),
+                Severity::Error,
+                location(source, start, end),
+                message,
+            )],
+            completeness: Completeness::complete(),
+            rule_defects: Vec::new(),
+        };
+        render_report(
+            ReportFormat::GitHubAnnotations,
+            &[ProjectAnalysis {
+                project: &project,
+                analysis: &report,
+            }],
+            ReportOptions {
+                colors: TerminalColors::Disabled,
+                tool_version: "9.8.7",
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_github_annotation_breaks_a_long_message_line_between_words_at_120_columns() {
+        let message = concat!(
+            "the runner pastes this value into the script text, where its characters may change ",
+            "the script's syntax; pass it through an environment variable and read the variable ",
+            "in the script",
+        );
+        assert_eq!(
+            rendered_github_annotations_of_one_finding("on: push\n", 4, 8, message),
+            concat!(
+                "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+                "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through%0A",
+                "an environment variable and read the variable in the script\n",
+            )
+        );
+    }
+
+    #[test]
+    fn a_github_annotation_over_several_lines_names_both_lines_and_no_column() {
+        let workflow = indoc! {r#"
+            on: push
+            name: ci
+        "#};
+        assert_eq!(
+            rendered_github_annotations_of_one_finding(workflow, 4, 13, "two lines"),
+            "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=2::two lines\n"
         );
     }
 
@@ -420,7 +505,12 @@ mod report_formats {
     fn json_lines_print_each_diagnostic_and_a_summary() {
         assert_eq!(
             rendered(ReportFormat::JsonLines),
-            "{\"type\":\"diagnostic\",\"rule\":\"sample-rule\",\"code\":\"sample-error\",\"severity\":\"error\",\"message\":\"value 50% wrong:\\nsecond line\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":15,\"end\":20},\"start\":{\"line\":2,\"column\":7},\"end\":{\"line\":2,\"column\":12}},\"reported_through\":[{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":0,\"end\":2},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":3}}],\"fixes\":[{\"title\":\"Write \\\"b\\\"\",\"applicability\":\"safe\",\"edits\":[{\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":16,\"end\":19},\"start\":{\"line\":2,\"column\":8},\"end\":{\"line\":2,\"column\":11}},\"replacement\":\"b\"}]}]}\n{\"type\":\"diagnostic\",\"rule\":\"other-rule\",\"code\":\"other-warning\",\"severity\":\"warning\",\"message\":\"push\",\"location\":{\"file\":\"ci,1.yml\",\"byte_span\":{\"start\":4,\"end\":8},\"start\":{\"line\":1,\"column\":5},\"end\":{\"line\":1,\"column\":9}},\"reported_through\":[],\"fixes\":[]}\n{\"type\":\"diagnostic\",\"rule\":\"sample-rule\",\"code\":\"sample-information\",\"severity\":\"information\",\"message\":\"unknown source\",\"location\":{\"file\":null,\"byte_span\":{\"start\":0,\"end\":1},\"start\":null,\"end\":null},\"reported_through\":[],\"fixes\":[]}\n{\"type\":\"summary\",\"column_unit\":\"unicode-scalar-values\",\"complete\":false,\"reasons_for_incompleteness\":[\"the plugin timed out\"],\"rule_defects\":[{\"kind\":\"undeclared-code\",\"rule\":\"sample-rule\",\"code\":\"missing-code\"}]}\n"
+            indoc! {r#"
+                {"type":"diagnostic","rule":"sample-rule","code":"sample-error","severity":"error","message":"value 50% wrong:\nsecond line","location":{"file":"ci,1.yml","byte_span":{"start":15,"end":20},"start":{"line":2,"column":7},"end":{"line":2,"column":12}},"reported_through":[{"file":"ci,1.yml","byte_span":{"start":0,"end":2},"start":{"line":1,"column":1},"end":{"line":1,"column":3}}],"fixes":[{"title":"Write \"b\"","applicability":"safe","edits":[{"location":{"file":"ci,1.yml","byte_span":{"start":16,"end":19},"start":{"line":2,"column":8},"end":{"line":2,"column":11}},"replacement":"b"}]}]}
+                {"type":"diagnostic","rule":"other-rule","code":"other-warning","severity":"warning","message":"push","location":{"file":"ci,1.yml","byte_span":{"start":4,"end":8},"start":{"line":1,"column":5},"end":{"line":1,"column":9}},"reported_through":[],"fixes":[]}
+                {"type":"diagnostic","rule":"sample-rule","code":"sample-information","severity":"information","message":"unknown source","location":{"file":null,"byte_span":{"start":0,"end":1},"start":null,"end":null},"reported_through":[],"fixes":[]}
+                {"type":"summary","column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["the plugin timed out"],"rule_defects":[{"kind":"undeclared-code","rule":"sample-rule","code":"missing-code"}]}
+            "#}
         );
     }
 
@@ -639,10 +729,10 @@ mod findings_reported_without_blocking {
         assert_eq!(
             rendered(ReportFormat::GitHubAnnotations, TerminalColors::Disabled),
             concat!(
-                "::error file=ci.yml,line=1,col=1,endLine=1,endColumn=3,title=sample-rule/blocking-error::blocking-error\n",
-                "::warning file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-error (non-blocking)::dependency-error\n",
-                "::warning file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-warning (non-blocking)::dependency-warning\n",
-                "::notice file=ci.yml,line=1,col=5,endLine=1,endColumn=9,title=sample-rule/dependency-information (non-blocking)::dependency-information\n",
+                "::error title=sample-rule%3A blocking error,file=ci.yml,line=1,endLine=1,col=1,endColumn=3::blocking-error\n",
+                "::warning title=sample-rule%3A dependency error (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-error\n",
+                "::warning title=sample-rule%3A dependency warning (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-warning\n",
+                "::notice title=sample-rule%3A dependency information (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-information\n",
             )
         );
     }
@@ -721,10 +811,13 @@ mod findings_reported_without_blocking {
     fn the_summary_line_counts_findings_reported_without_blocking_separately() {
         let (project, report) = fixture();
         assert_eq!(
-            render_summary_line(&[ProjectAnalysis {
-                project: &project,
-                analysis: &report,
-            }]),
+            render_summary_line(
+                &[ProjectAnalysis {
+                    project: &project,
+                    analysis: &report,
+                }],
+                0
+            ),
             "Checked 1 file: 1 error, 0 warnings, 0 information; non-blocking: 1 error, 1 warning, 1 information\n"
         );
     }

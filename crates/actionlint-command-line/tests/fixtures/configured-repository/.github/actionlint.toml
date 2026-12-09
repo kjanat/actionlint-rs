@@ -1,4 +1,4 @@
-#:schema https://cdn.jsdelivr.net/gh/kjanat/actionlint@2/actionlint.schema.json
+#:schema https://esm.sh/pr/@kjanat/actionlint@master/actionlint.schema.json
 
 [lint.rules.correctness]
 deprecated-commands = "warn"

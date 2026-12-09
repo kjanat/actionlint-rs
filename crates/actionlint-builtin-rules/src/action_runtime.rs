@@ -36,7 +36,11 @@ impl Rule for ActionRuntime {
             NodeRuntime::Node20 => "node20",
             NodeRuntime::Node24 => return,
         };
-        // HandlerFactory runs every JavaScript action with node24 at upstream/actions-runner src/Runner.Worker/Handlers/HandlerFactory.cs:58.
+        // `HandlerFactory` in the runner runs every JavaScript action with node24.
+        //
+        // - [`HandlerFactory.cs`, line 58][handler-factory-node24]
+        //
+        // [handler-factory-node24]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/HandlerFactory.cs#L58
         report.report(
             &RUNTIME_REPLACED_BY_NODE24,
             javascript.runtime.span,

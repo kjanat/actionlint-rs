@@ -29,7 +29,12 @@ fn rendered_paths(text: &str) -> Vec<String> {
         .collect()
 }
 
-// The scalar paths of testAllUntrustedInputs in upstream/actionlint internal/checking/rules/security/script-injection-inputs_test.go:13 that the webhook payload catalogue has.
+/// The scalar paths of `testAllUntrustedInputs` in the Go implementation that the webhook payload
+/// catalogue has.
+///
+/// - [`script-injection-inputs_test.go`, line 13][untrusted-inputs-test]
+///
+/// [untrusted-inputs-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/security/script-injection-inputs_test.go#L13
 const UNTRUSTED_TEXT_PATHS: &[&str] = &[
     "github.event.head_commit.committer.name",
     "github.event.head_commit.committer.email",

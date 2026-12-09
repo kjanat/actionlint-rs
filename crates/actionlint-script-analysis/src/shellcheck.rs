@@ -104,7 +104,8 @@ impl PreparedScript {
     }
 }
 
-// The leading comment and blank lines hold ShellCheck directives, which apply to the whole script only when they precede the first command.
+/// The leading comment and blank lines hold ShellCheck directives, which apply to the whole script
+/// only when they precede the first command.
 fn header_length(text: &str) -> usize {
     text.split_inclusive('\n')
         .take_while(|line| {
@@ -115,7 +116,8 @@ fn header_length(text: &str) -> usize {
         .sum()
 }
 
-// ShellCheck counts lines and columns from 1 and advances a tab to the next multiple of 8, as rshellcheck-core src/interface.rs documents for Position.
+/// ShellCheck counts lines and columns from 1 and advances a tab to the next multiple of 8, as
+/// rshellcheck-core src/interface.rs documents for Position.
 pub(crate) fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
     let line_index = usize::try_from(position.line).ok()?.checked_sub(1)?;
     let target_column = usize::try_from(position.column).ok()?;
@@ -146,6 +148,7 @@ pub(crate) fn byte_offset_of(text: &str, position: &Position) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     fn at(line: i64, column: i64) -> Position {
         Position {
@@ -157,7 +160,7 @@ mod tests {
 
     #[test]
     fn positions_become_byte_offsets_with_tabs_and_wide_characters() {
-        let text = "echo é\n\tx\n";
+        let text = concat!("echo é\n", "\tx\n",);
         assert_eq!(byte_offset_of(text, &at(1, 1)), Some(0));
         assert_eq!(byte_offset_of(text, &at(1, 6)), Some(5));
         assert_eq!(byte_offset_of(text, &at(1, 7)), Some(7));
@@ -264,8 +267,14 @@ mod tests {
     #[test]
     fn findings_keep_their_original_offsets_when_a_startup_line_is_prepended() {
         let startup = startup_of("bash -e -o pipefail {0}");
-        let text =
-            "#!/usr/bin/env bash\n\n# shellcheck disable=SC2034\necho $1\nunused=1\necho $2\n";
+        let text = indoc! {r#"
+                #!/usr/bin/env bash
+
+                # shellcheck disable=SC2034
+                echo $1
+                unused=1
+                echo $2
+            "#};
         let without_startup = codes_and_ranges(text, ShellDialect::Bash, &ShellStartup::default());
         assert_eq!(without_startup, [(2086, 54..56), (2086, 71..73)]);
         assert_eq!(
@@ -277,7 +286,10 @@ mod tests {
     #[test]
     fn the_startup_line_follows_the_header_so_that_directives_still_cover_the_script() {
         let startup = startup_of("bash -e {0}");
-        let text = "# shellcheck disable=SC2164\ncd build\n";
+        let text = indoc! {r#"
+            # shellcheck disable=SC2164
+            cd build
+        "#};
         assert_eq!(
             codes_and_ranges(text, ShellDialect::Bash, &ShellStartup::default()),
             []
@@ -286,7 +298,11 @@ mod tests {
         let prepared = PreparedScript::new(text, &startup);
         assert_eq!(
             prepared.text,
-            "# shellcheck disable=SC2164\nset -e\ncd build\n"
+            indoc! {r#"
+                # shellcheck disable=SC2164
+                set -e
+                cd build
+            "#}
         );
     }
 
@@ -298,7 +314,7 @@ mod tests {
             "\n",
             "# only a comment",
             "# only a comment\n",
-            "  \n#x\n\n",
+            concat!("  \n", "#x\n", "\n",),
         ] {
             let prepared = PreparedScript::new(text, &startup);
             assert!(prepared.text.contains("set -e\n"), "{text:?}");
@@ -310,7 +326,10 @@ mod tests {
         }
         assert_eq!(
             PreparedScript::new("# only a comment", &startup).text,
-            "# only a comment\nset -e\n"
+            indoc! {r#"
+                # only a comment
+                set -e
+            "#}
         );
         assert_eq!(PreparedScript::new("", &startup).text, "set -e\n");
     }
@@ -318,7 +337,13 @@ mod tests {
     #[test]
     fn ranges_inside_the_generated_line_are_dropped_and_overlaps_are_clamped() {
         let startup = startup_of("bash -e {0}");
-        let prepared = PreparedScript::new("# a\necho $1\n", &startup);
+        let prepared = PreparedScript::new(
+            indoc! {r#"
+            # a
+            echo $1
+        "#},
+            &startup,
+        );
         assert_eq!(prepared.generated, 4..11);
         assert_eq!(prepared.original_range(0..3), Some(0..3));
         assert_eq!(prepared.original_range(2..6), Some(2..4));

@@ -1,4 +1,5 @@
 use actionlint_source_text::{ByteOffset, Span};
+use indoc::indoc;
 
 use crate::{
     CharacterClass, CharacterRange, FilterPattern, FilterPatternKind, FilterPatternList,
@@ -197,14 +198,17 @@ fn filterpattern_test_go_syntax_problems() {
         ("empty", "", vec![K::EmptyPattern]),
         ("nothing after negate", "!", vec![K::NothingAfterNegation]),
         ("? following ?", "a??", vec![zero]),
-        // On github.com, a push `paths`, `branches` or `tags` entry of only `+`, and `!+` after `**`, matched no changed file, branch or tag, including the branch and the tag named `+`.
+        // On github.com, a push `paths`, `branches` or `tags` entry of only `+`, and `!+` after
+        // `**`, matched no changed file, branch or tag, including the branch and the tag named `+`.
         ("only +", "+", vec![K::PatternOfOnlyPlusMatchesNothing]),
         (
             "negated only +",
             "!+",
             vec![K::PatternOfOnlyPlusMatchesNothing],
         ),
-        // On github.com, each push `paths` entry `*?w.txt`, `??w.txt`, `?+w.txt`, `+?w.txt`, `++w.txt`, `*+w.txt`, `w++.txt` and `!+?w.txt` failed every run with a workflow file issue.
+        // On github.com, each push `paths` entry `*?w.txt`, `??w.txt`, `?+w.txt`, `+?w.txt`,
+        // `++w.txt`, `*+w.txt`, `w++.txt` and `!+?w.txt` failed every run with a workflow file
+        // issue.
         ("? following special character", "*?w.txt", vec![zero]),
         ("? following leading ?", "??w.txt", vec![zero]),
         ("+ following leading ?", "?+w.txt", vec![more]),
@@ -216,7 +220,9 @@ fn filterpattern_test_go_syntax_problems() {
         ("+ following **", "**+", vec![more]),
         (
             "newline in pattern",
-            "foo\nbar",
+            indoc! {r#"
+                foo
+                bar"#},
             vec![K::LineBreakInPattern { character: '\n' }],
         ),
         (
@@ -226,7 +232,7 @@ fn filterpattern_test_go_syntax_problems() {
         ),
         (
             "newline with \\r\\n in pattern",
-            "foo\r\nbar",
+            concat!("foo\r\n", "bar",),
             vec![K::LineBreakInPattern { character: '\n' }],
         ),
         ("empty match", "[]", vec![K::EmptyCharacterClass]),
@@ -302,7 +308,9 @@ fn filterpattern_test_go_syntax_problems() {
         ),
         (
             "multiple errors",
-            "+?[][a-]*+\n[b",
+            indoc! {r#"
+                +?[][a-]*+
+                [b"#},
             vec![
                 zero,
                 K::EmptyCharacterClass,
@@ -712,11 +720,17 @@ fn names_pattern_test_go_invalid_workflow_name_patterns() {
         "Build++",
         "??Build",
         "",
-        "Build\nCI",
+        indoc! {r#"
+            Build
+            CI"#},
         "Build\rCI",
-        "Build\r\nCI",
-        "!Build\nCI",
-        "Build\\\nCI",
+        concat!("Build\r\n", "CI",),
+        indoc! {r#"
+            !Build
+            CI"#},
+        indoc! {r#"
+        Build\
+        CI"#},
     ] {
         assert!(
             !problems_of(pattern, FilterPatternKind::WorkflowName).is_empty(),
@@ -752,7 +766,10 @@ fn workflow_run_glob_test_go_workflow_name_patterns() {
     }
 }
 
-// On github.com, a push that changed only the file `value`, a push that created only the branch or tag `value`, or a completed run of the workflow named `value` started the workflow filtered by `pattern` exactly when `matches` is true, and for a negated `pattern` listed after `**` skipped it exactly then.
+/// On github.com, a push that changed only the file `value`, a push that created only the branch or
+/// tag `value`, or a completed run of the workflow named `value` started the workflow filtered by
+/// `pattern` exactly when `matches` is true, and for a negated `pattern` listed after `**` skipped
+/// it exactly then.
 #[test]
 fn filterpattern_test_go_matching_observed_on_github() {
     use FilterPatternKind::{GitReferenceName, RepositoryFilePath, WorkflowName};
@@ -988,8 +1005,20 @@ fn github_documentation_filter_pattern_cheat_sheet_matching() {
         ("[a-c]+x", "abcx", true),
         ("[^a-c]x", "dx", true),
         ("[^a-c]x", "bx", false),
-        ("**/docs", "a\nb/docs", true),
-        ("a**b", "a\nb", true),
+        (
+            "**/docs",
+            indoc! {r#"
+            a
+            b/docs"#},
+            true,
+        ),
+        (
+            "a**b",
+            indoc! {r#"
+            a
+            b"#},
+            true,
+        ),
     ] {
         assert_eq!(
             workflow_pattern(pattern).matches(value),

@@ -2,12 +2,17 @@ use actionlint_source_text::ColumnUnit;
 use actionlint_yaml_syntax::{
     CollectionStyle, CommentPlacement, DirectiveKind, NodeKind, ScalarStyle, TagNotation,
 };
+use indoc::indoc;
 
 use crate::common::{events, first_root, mapping_value, parse, slice};
 
 #[test]
 fn keys_values_and_indicators_have_spans() {
-    let (source, stream, diagnostics) = parse("? explicit\n: 1\nimplicit: 2\n");
+    let (source, stream, diagnostics) = parse(indoc! {r#"
+        ? explicit
+        : 1
+        implicit: 2
+    "#});
     assert!(diagnostics.is_empty());
     let mapping = first_root(&stream).as_mapping().unwrap();
     assert_eq!(mapping.style, CollectionStyle::Block);
@@ -25,7 +30,10 @@ fn keys_values_and_indicators_have_spans() {
     assert_eq!(slice(&source, implicit.value.span), "2");
     assert_eq!(
         slice(&source, first_root(&stream).span),
-        "? explicit\n: 1\nimplicit: 2"
+        indoc! {r#"
+            ? explicit
+            : 1
+            implicit: 2"#}
     );
 }
 
@@ -45,7 +53,10 @@ fn a_key_without_a_value_gets_an_empty_value_after_the_key() {
 
 #[test]
 fn properties_have_spans_and_the_node_span_starts_at_the_first_property() {
-    let (source, stream, _) = parse("k: !!str &a v\nother: *a\n");
+    let (source, stream, _) = parse(indoc! {r#"
+        k: !!str &a v
+        other: *a
+    "#});
     let value = mapping_value(first_root(&stream), "k");
     assert_eq!(slice(&source, value.span), "!!str &a v");
     let tag = value.properties.tag.as_ref().unwrap();
@@ -76,7 +87,12 @@ fn properties_have_spans_and_the_node_span_starts_at_the_first_property() {
 
 #[test]
 fn an_alias_resolves_to_the_most_recent_anchor_before_it() {
-    let (source, stream, _) = parse("a: &x one\nb: *x\nc: &x two\nd: *x\n");
+    let (source, stream, _) = parse(indoc! {r#"
+        a: &x one
+        b: *x
+        c: &x two
+        d: *x
+    "#});
     let document = &stream.documents[0];
     let root = first_root(&stream);
     for (key, expected) in [("b", "&x one"), ("d", "&x two")] {
@@ -111,7 +127,11 @@ fn an_undefined_alias_has_no_target() {
 
 #[test]
 fn anchors_do_not_cross_documents() {
-    let (_, stream, diagnostics) = parse("a: &x 1\n---\nb: *x\n");
+    let (_, stream, diagnostics) = parse(indoc! {r#"
+        a: &x 1
+        ---
+        b: *x
+    "#});
     let codes = crate::common::codes(&diagnostics);
     assert_eq!(codes, ["unused-anchor", "undefined-alias"]);
     assert_eq!(stream.documents[1].anchor_definitions.len(), 0);
@@ -119,7 +139,13 @@ fn anchors_do_not_cross_documents() {
 
 #[test]
 fn merge_keys_are_ordinary_keys() {
-    let (_, stream, diagnostics) = parse("base: &base\n  a: 1\njob:\n  <<: *base\n  b: 2\n");
+    let (_, stream, diagnostics) = parse(indoc! {r#"
+        base: &base
+          a: 1
+        job:
+          <<: *base
+          b: 2
+    "#});
     assert!(diagnostics.is_empty());
     let job = mapping_value(first_root(&stream), "job")
         .as_mapping()
@@ -131,7 +157,10 @@ fn merge_keys_are_ordinary_keys() {
 
 #[test]
 fn duplicate_keys_are_kept_in_order() {
-    let (_, stream, diagnostics) = parse("a: 1\na: 2\n");
+    let (_, stream, diagnostics) = parse(indoc! {r#"
+        a: 1
+        a: 2
+    "#});
     assert!(diagnostics.is_empty());
     let values: Vec<_> = first_root(&stream)
         .as_mapping()
@@ -145,7 +174,12 @@ fn duplicate_keys_are_kept_in_order() {
 
 #[test]
 fn node_accessors_return_only_their_kind() {
-    let (_, stream, _) = parse("- a\n- [b]\n- {c: d}\n- *e\n");
+    let (_, stream, _) = parse(indoc! {r#"
+        - a
+        - [b]
+        - {c: d}
+        - *e
+    "#});
     let items = &first_root(&stream).as_sequence().unwrap().items;
     assert!(items[0].as_scalar().is_some() && items[0].as_sequence().is_none());
     assert!(items[1].as_sequence().is_some() && items[1].as_mapping().is_none());
@@ -156,7 +190,11 @@ fn node_accessors_return_only_their_kind() {
 
 #[test]
 fn verbatim_and_non_specific_tags_resolve_as_written() {
-    let (_, stream, _) = parse("- !<tag:example.com,2000:x> a\n- ! b\n- !local c\n");
+    let (_, stream, _) = parse(indoc! {r#"
+        - !<tag:example.com,2000:x> a
+        - ! b
+        - !local c
+    "#});
     let items = &first_root(&stream).as_sequence().unwrap().items;
     let tags: Vec<_> = items
         .iter()
@@ -188,7 +226,16 @@ fn verbatim_and_non_specific_tags_resolve_as_written() {
 
 #[test]
 fn comments_are_recorded_with_their_placement_and_line() {
-    let input = "# leading\nkey: value # trailing\n  # indented\nlist: [a, # in flow\n  b]\nblock: | # header\n  # content\ntext: \"# not a comment\" a#b\n";
+    let input = indoc! {r##"
+        # leading
+        key: value # trailing
+          # indented
+        list: [a, # in flow
+          b]
+        block: | # header
+          # content
+        text: "# not a comment" a#b
+    "##};
     let (source, stream, _) = parse(input);
     let comments: Vec<_> = stream
         .comments
@@ -234,7 +281,12 @@ fn comments_are_recorded_with_their_placement_and_line() {
 
 #[test]
 fn comments_after_directives_and_document_markers_are_recorded() {
-    let (source, stream, _) = parse("%YAML 1.2 # version\n--- # start\na\n... # end\n");
+    let (source, stream, _) = parse(indoc! {r#"
+        %YAML 1.2 # version
+        --- # start
+        a
+        ... # end
+    "#});
     let comments: Vec<_> = stream
         .comments
         .iter()
@@ -245,7 +297,14 @@ fn comments_after_directives_and_document_markers_are_recorded() {
 
 #[test]
 fn documents_expose_markers_directives_and_spans() {
-    let input = "%YAML 1.2\n%TAG !e! tag:example.com,2000:\n%FOO bar\n---\n!e!x a\n...\n";
+    let input = indoc! {r#"
+        %YAML 1.2
+        %TAG !e! tag:example.com,2000:
+        %FOO bar
+        ---
+        !e!x a
+        ...
+    "#};
     let (source, stream, diagnostics) = parse(input);
     assert_eq!(
         crate::common::codes(&diagnostics),
@@ -288,26 +347,73 @@ fn documents_expose_markers_directives_and_spans() {
 
 #[test]
 fn empty_streams_and_documents() {
-    assert_eq!(events(""), "+STR\n-STR");
+    assert_eq!(
+        events(""),
+        indoc! {r#"
+        +STR
+        -STR"#}
+    );
     assert_eq!(
         crate::common::events_with_diagnostics("...\n"),
         (
-            "+STR\n-STR".to_owned(),
+            indoc! {r#"
+                +STR
+                -STR"#}
+            .to_owned(),
             vec!["document-end-marker-before-any-document".to_owned()]
         )
     );
-    assert_eq!(events("---"), "+STR\n+DOC ---\n=VAL :\n-DOC\n-STR");
     assert_eq!(
-        events("---\n---\n"),
-        "+STR\n+DOC ---\n=VAL :\n-DOC\n+DOC ---\n=VAL :\n-DOC\n-STR"
+        events("---"),
+        indoc! {r#"
+        +STR
+        +DOC ---
+        =VAL :
+        -DOC
+        -STR"#}
     );
     assert_eq!(
-        events("a\n...\n...\n"),
-        "+STR\n+DOC\n=VAL :a\n-DOC ...\n-STR"
+        events(indoc! {r#"
+            ---
+            ---
+        "#}),
+        indoc! {r#"
+            +STR
+            +DOC ---
+            =VAL :
+            -DOC
+            +DOC ---
+            =VAL :
+            -DOC
+            -STR"#}
     );
     assert_eq!(
-        events("--- a\n--- b\n"),
-        "+STR\n+DOC ---\n=VAL :a\n-DOC\n+DOC ---\n=VAL :b\n-DOC\n-STR"
+        events(indoc! {r#"
+            a
+            ...
+            ...
+        "#}),
+        indoc! {r#"
+            +STR
+            +DOC
+            =VAL :a
+            -DOC ...
+            -STR"#}
+    );
+    assert_eq!(
+        events(indoc! {r#"
+            --- a
+            --- b
+        "#}),
+        indoc! {r#"
+            +STR
+            +DOC ---
+            =VAL :a
+            -DOC
+            +DOC ---
+            =VAL :b
+            -DOC
+            -STR"#}
     );
     let (source, stream, _) = parse("---\n");
     let document = &stream.documents[0];
@@ -333,8 +439,12 @@ fn a_byte_order_mark_is_recorded_and_skipped() {
 #[test]
 fn every_line_break_style_separates_lines() {
     for input in [
-        "a: 1\nb: |\n  x\n",
-        "a: 1\r\nb: |\r\n  x\r\n",
+        indoc! {r#"
+            a: 1
+            b: |
+              x
+        "#},
+        concat!("a: 1\r\n", "b: |\r\n", "  x\r\n",),
         "a: 1\rb: |\r  x\r",
     ] {
         let (source, stream, diagnostics) = parse(input);
@@ -354,8 +464,15 @@ fn every_line_break_style_separates_lines() {
 
 #[test]
 fn scalar_styles_are_reported() {
-    let (_, stream, _) =
-        parse("- plain\n- 'single'\n- \"double\"\n- |\n  literal\n- >-\n  folded\n");
+    let (_, stream, _) = parse(indoc! {r#"
+            - plain
+            - 'single'
+            - "double"
+            - |
+              literal
+            - >-
+              folded
+        "#});
     let styles: Vec<_> = first_root(&stream)
         .as_sequence()
         .unwrap()
@@ -382,7 +499,13 @@ fn a_github_workflow_parses_without_diagnostics() {
         .as_sequence()
         .unwrap();
     let run = mapping_value(&steps.items[1], "run").as_scalar().unwrap();
-    assert_eq!(run.value, "echo \"${{ github.ref }}\"\nmake test\n");
+    assert_eq!(
+        run.value,
+        indoc! {r#"
+        echo "${{ github.ref }}"
+        make test
+    "#}
+    );
     let expression = run.value.find("${{").unwrap();
     let offset = run
         .source_map

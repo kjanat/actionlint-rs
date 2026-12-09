@@ -1,0 +1,11 @@
+name: probe runner group without name
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on:
+      group: organization/
+    steps:
+      - run: echo ran

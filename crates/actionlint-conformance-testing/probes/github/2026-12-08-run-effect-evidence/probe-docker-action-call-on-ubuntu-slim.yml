@@ -1,0 +1,14 @@
+name: probe docker action call on ubuntu slim
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo before-call
+      - uses: actions/checkout@v4
+      - uses: ./probe-docker-step-action
+      - run: echo after-call

@@ -48,7 +48,18 @@ const COMMIT: &[UntrustedProperty] = &[
     node("author", NAME_AND_EMAIL),
 ];
 
-// The table follows BuiltinUntrustedInputs in upstream/actionlint internal/checking/rules/security/script-injection-inputs.go:94, without github.event.review_comment.body and github.event.workflow_run.head_repository.{default_branch,homepage}, which neither upstream/actionlint internal/model/contexts/events/payload_catalogue.json nor upstream/actions-languageservices languageservice/src/context-providers/events/webhooks.json lists on any event payload.
+/// The table follows `BuiltinUntrustedInputs` in the Go implementation, without
+/// `github.event.review_comment.body` and
+/// `github.event.workflow_run.head_repository.{default_branch,homepage}`. Neither event payload
+/// catalogue lists these paths on any event payload.
+///
+/// - `BuiltinUntrustedInputs`: [`script-injection-inputs.go`, line 91][untrusted-inputs]
+/// - The catalogue of the Go implementation: [`payload_catalogue.json`][go-catalogue]
+/// - The catalogue of the language services: [`webhooks.json`][languageservices-catalogue]
+///
+/// [untrusted-inputs]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/security/script-injection-inputs.go#L91
+/// [go-catalogue]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/contexts/events/payload_catalogue.json
+/// [languageservices-catalogue]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/languageservice/src/context-providers/events/webhooks.json
 const UNTRUSTED_GITHUB_CONTEXT: UntrustedProperty = node(
     "github",
     &[
@@ -379,7 +390,14 @@ fn as_text(values: Vec<TaintedValue>) -> Vec<TaintedValue> {
         .collect()
 }
 
-// Each case follows the function at upstream/actions-runner src/Sdk/Expressions/Sdk/Functions, and an object or array becomes the text Object or Array at src/Sdk/Expressions/EvaluationResult.cs:137.
+/// Each case follows the runner function of the same name, and an object or array becomes the text
+/// `Object` or `Array`.
+///
+/// - The functions: [`Functions` directory][functions]
+/// - The text of an object or array: [`EvaluationResult.cs`, lines 137 to 159][convert-to-string]
+///
+/// [functions]: https://github.com/actions/runner/tree/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Functions
+/// [convert-to-string]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/EvaluationResult.cs#L137-L159
 fn function_result(name: &str, arguments: &[Expression]) -> Vec<TaintedValue> {
     match name.to_ascii_lowercase().as_str() {
         "contains" | "startswith" | "endswith" | "hashfiles" | "success" | "always" | "failure"
@@ -446,7 +464,13 @@ pub fn tainted_values_reaching_result(expression: &Expression) -> Vec<TaintedVal
             function,
             arguments,
         } => function_result(&function.spelling, arguments),
-        // The runner returns the first truthy operand of || and the first falsy operand of && at upstream/actions-runner src/Sdk/Expressions/Sdk/Operators/Or.cs:41 and And.cs:41.
+        // The runner returns the first truthy operand of `||` and the first falsy operand of `&&`.
+        //
+        // - `||`: [`Or.cs`, line 41][or]
+        // - `&&`: [`And.cs`, line 41][and]
+        //
+        // [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
+        // [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
         ExpressionKind::LogicalChain {
             operator: LogicalOperator::Or,
             operands,

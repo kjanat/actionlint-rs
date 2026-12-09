@@ -1,0 +1,17 @@
+name: probe annotation columns on several lines
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Emit four annotations on this file
+        env:
+          PROBE_FILE: .github/workflows/probe-annotation-columns-on-several-lines.yml
+        run: |
+          echo "::warning title=one line with columns,file=${PROBE_FILE},line=2,endLine=2,col=3,endColumn=7::one line with columns"
+          echo "::warning title=several lines without columns,file=${PROBE_FILE},line=2,endLine=4::several lines without columns"
+          echo "::warning title=several lines with both columns,file=${PROBE_FILE},line=2,endLine=4,col=3,endColumn=7::several lines with both columns"
+          echo "::warning title=several lines with start column only,file=${PROBE_FILE},line=2,endLine=4,col=3::several lines with start column only"

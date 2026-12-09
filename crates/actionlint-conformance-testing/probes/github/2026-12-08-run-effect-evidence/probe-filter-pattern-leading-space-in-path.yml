@@ -1,0 +1,11 @@
+name: probe filter pattern leading space in path
+on:
+  push:
+    branches: ['probe/**']
+    paths-ignore: [' docs/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

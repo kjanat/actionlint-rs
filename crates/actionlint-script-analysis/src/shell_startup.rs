@@ -69,7 +69,11 @@ const SETTINGS_WITH_SEQUENCE_EFFECTS: &[&str] = &["posix", "emacs", "vi", "privi
 const EDITING_MODES: &[&str] = &["emacs", "vi"];
 
 impl ShellStartup {
-    // The reduction to initial settings follows initialSettings in upstream/actionlint internal/model/commands/bash.go:94.
+    /// The reduction to initial settings follows `initialSettings` in the Go implementation.
+    ///
+    /// - [`bash.go`, line 85][initial-settings]
+    ///
+    /// [initial-settings]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/commands/bash.go#L85
     pub fn from_invocation_settings(settings: &[ShellOptionSetting]) -> Self {
         let is_set_option = |setting: &ShellOptionSetting| setting.group == ShellOptionGroup::Set;
         let is_independent = |setting: &ShellOptionSetting| {
@@ -106,7 +110,11 @@ impl ShellStartup {
         }
     }
 
-    // The exported names follow EnvironmentStartup in upstream/actionlint internal/externallinters/preparation/shell/environment.go:12.
+    /// The exported names follow `EnvironmentStartup` in the Go implementation.
+    ///
+    /// - [`environment.go`, line 12][environment-startup]
+    ///
+    /// [environment-startup]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/shell/environment.go#L12
     pub fn exporting<Name: AsRef<str>>(
         mut self,
         variable_names: impl IntoIterator<Item = Name>,
@@ -133,7 +141,11 @@ impl ShellStartup {
         &self.settings
     }
 
-    // The rendering follows BashSetup in upstream/actionlint internal/model/commands/bash.go:41.
+    /// The rendering follows `BashSetup` in the Go implementation.
+    ///
+    /// - [`bash.go`, line 41][bash-setup]
+    ///
+    /// [bash-setup]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/commands/bash.go#L41
     pub fn command_line(&self) -> Option<String> {
         let mut commands: Vec<String> = Vec::new();
         let mut index = 0;
@@ -201,6 +213,7 @@ fn is_shell_variable_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indoc::indoc;
 
     #[test]
     fn exported_names_follow_the_options_on_one_line() {
@@ -233,7 +246,9 @@ mod tests {
         let startup = ShellStartup::default().exporting([
             "ok",
             "bad; command",
-            "bad\ncommand",
+            indoc! {r#"
+                bad
+                command"#},
             "1bad",
             "bad=value",
             "",

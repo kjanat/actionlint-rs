@@ -13,10 +13,22 @@ use crate::template_tree::{
     TemplateNodeKind, TemplateSequence, UnavailableReason, problem_span,
 };
 
-// https://github.com/actions/runner/blob/258d6c857db3519913f7deb6004b60172f8043ae/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425 counts every parsing event, including alias replays, and fails above 50000.
+/// The runner counts every parsing event, including alias replays, and fails above 50000.
+///
+/// - [`YamlObjectReader.cs`, lines 420 to 425][event-limit]
+///
+/// [event-limit]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs#L420-L425
 pub const RUNNER_YAML_EVENT_LIMIT: usize = 50_000;
 
-// https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L86-L127 enters one depth level per sequence and mapping, and TemplateMemory.cs#L354-L358 fails past the ParseOptions.cs#L29 MaxDepth of 50.
+/// The runner enters one depth level per sequence and mapping, and fails past a `MaxDepth` of 50.
+///
+/// - One level per sequence and mapping: [`TemplateReader.cs`, lines 86 to 127][depth-levels]
+/// - The failure: [`TemplateMemory.cs`, lines 354 to 358][depth-failure]
+/// - `MaxDepth`: [`ParseOptions.cs`, line 29][maximum-depth]
+///
+/// [depth-levels]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L86-L127
+/// [depth-failure]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateMemory.cs#L354-L358
+/// [maximum-depth]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L29
 pub const RUNNER_TEMPLATE_NESTING_DEPTH_LIMIT: usize = 50;
 
 const STREAM_AND_DOCUMENT_FRAMING_EVENTS: usize = 4;

@@ -1,4 +1,5 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use indoc::{formatdoc, indoc};
 
 fn codes_and_texts(text: &str, rule: &str) -> Vec<(String, String)> {
     workflow_findings(text, rule)
@@ -70,8 +71,19 @@ fn job_ids_of_one_hundred_characters_are_too_long() {
     let accepted = "a".repeat(99);
     let rejected = "a".repeat(100);
     let findings = workflow_findings(
-        &format!(
-            "on: push\njobs:\n  {accepted}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  {rejected}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        &formatdoc!(
+            r#"
+                on: push
+                jobs:
+                  {accepted}:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                  {rejected}:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#
         ),
         "job-id",
     );
@@ -117,11 +129,41 @@ fn step_id_reports_job_steps_and_composite_action_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: build\n        run: echo\n      - id: Build\n        run: echo\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - id: build\n        run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: build
+                    run: echo
+                  - id: Build
+                    run: echo
+              other:
+                runs-on: ubuntu-latest
+                steps:
+                  - id: build
+                    run: echo
+        "#},
     );
     fixture.manifest(
         "action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - id: 1build\n      run: echo\n      shell: bash\n    - id: ok\n      run: echo\n      shell: bash\n    - id: OK\n      run: echo\n      shell: bash\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - id: 1build
+                  run: echo
+                  shell: bash
+                - id: ok
+                  run: echo
+                  shell: bash
+                - id: OK
+                  run: echo
+                  shell: bash
+        "#},
     );
     let findings = findings(&fixture.build(), "step-id");
     assert_eq!(
@@ -138,7 +180,17 @@ fn step_id_reports_job_steps_and_composite_action_steps() {
 fn an_empty_step_id_is_skipped_like_the_runner() {
     assert_eq!(
         workflow_findings(
-            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - id: ''\n        run: echo\n      - id: ''\n        run: echo\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: ''
+                        run: echo
+                      - id: ''
+                        run: echo
+            "#},
             "step-id"
         ),
         []
@@ -148,7 +200,14 @@ fn an_empty_step_id_is_skipped_like_the_runner() {
 #[test]
 fn an_empty_job_id_is_invalid() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  '':\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              '':
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "job-id",
     );
     assert_eq!(texts(&findings), [("workflow.yml", "invalid-job-id", "''")]);
@@ -197,7 +256,34 @@ fn needs_cycles_from_the_language_service_fixture() {
 #[test]
 fn a_job_waiting_on_a_cycle_never_starts() {
     let findings = workflow_findings(
-        "on: push\njobs:\n  first:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  waiting:\n    needs: [first, looping]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  looping:\n    needs: Looping\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  blocked:\n    needs: missing-parent\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  downstream:\n    needs: blocked\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              waiting:
+                needs: [first, looping]
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              looping:
+                needs: Looping
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              blocked:
+                needs: missing-parent
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+              downstream:
+                needs: blocked
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
         "job-needs",
     );
     assert_eq!(
@@ -215,7 +301,19 @@ fn a_job_waiting_on_a_cycle_never_starts() {
 fn needs_compare_job_ids_without_case() {
     assert_eq!(
         workflow_findings(
-            "on: push\njobs:\n  Build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  test:\n    needs: [build, BUILD]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+            indoc! {r#"
+                on: push
+                jobs:
+                  Build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                  test:
+                    needs: [build, BUILD]
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             "job-needs"
         ),
         []

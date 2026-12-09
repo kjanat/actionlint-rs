@@ -342,7 +342,12 @@ impl<'text> Scanner<'text> {
                     && !self.in_flow_context()
                     && self.simple_key_allowed
                 {
-                    // YamlDotNet Scanner.cs:491-494 at v5.3.0 skips a tab only in flow context or where no simple key may start.
+                    // YamlDotNet 5.3.0 skips a tab only in flow context or where no simple key may
+                    // start.
+                    //
+                    // - [`Scanner.cs`, lines 491 to 494][tab-as-whitespace]
+                    //
+                    // [tab-as-whitespace]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L491-L494
                     self.report(
                         YamlSyntaxProblemKind::TabInIndentation,
                         span_between(self.position, self.position + 1),
@@ -414,7 +419,13 @@ impl<'text> Scanner<'text> {
 
     fn discard_simple_key(&mut self, level: usize, key: SimpleKey) {
         if key.possible && key.required {
-            // YamlDotNet Scanner.cs:245-249 and 1992-1997 at v5.3.0 reject a key at the block indentation without U+003A.
+            // YamlDotNet 5.3.0 rejects a key at the block indentation without `U+003A`.
+            //
+            // - A stale simple key: [`Scanner.cs`, lines 245 to 249][stale-simple-key]
+            // - A removed simple key: [`Scanner.cs`, lines 1992 to 1997][removed-simple-key]
+            //
+            // [stale-simple-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L245-L249
+            // [removed-simple-key]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1992-L1997
             let index = key.token_number.saturating_sub(self.tokens_taken);
             let span = self
                 .tokens

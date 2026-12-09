@@ -1,0 +1,12 @@
+name: probe cron minute out of range
+on:
+  push:
+    branches: ['probe/**']
+  schedule:
+    - cron: '60 0 1 1 *'
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

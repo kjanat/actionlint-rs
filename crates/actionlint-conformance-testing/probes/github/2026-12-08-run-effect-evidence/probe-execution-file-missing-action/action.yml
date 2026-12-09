@@ -1,0 +1,5 @@
+name: Probe execution file missing
+description: Name a main file the repository lacks
+runs:
+  using: node24
+  main: missing.js

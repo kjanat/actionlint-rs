@@ -1,0 +1,10 @@
+name: Probe docker step
+description: Run a container step, then echo a marker
+runs:
+  using: composite
+  steps:
+    - uses: docker://alpine:3
+      with:
+        args: echo inside-container
+    - run: echo after-container-step
+      shell: bash

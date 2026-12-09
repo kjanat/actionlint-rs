@@ -1,9 +1,11 @@
+use std::cell::OnceCell;
 use std::path::Path;
 
 use actionlint::configuration::CONFIGURATION_FILE_CANDIDATES;
 use actionlint::source_text::{ByteOffset, SourceId, SourceText, Span};
 use lsp_types::Range;
 
+use crate::finding_syntax_context::ParsedYamlText;
 use crate::position_conversion::{byte_span_of, lsp_range};
 use crate::published_diagnostics::{
     PublishedAnalysis, PublishedDiagnostic, PublishedValidity, TrackedTextEdit,
@@ -18,8 +20,17 @@ struct TextHistory<'texts> {
     texts: &'texts [String],
 }
 
+struct LocationInLatestText {
+    span: Span,
+    range: Range,
+}
+
 impl TextHistory<'_> {
-    fn range_in_latest_text(&self, range: Range, expected_text: &str) -> Option<Range> {
+    fn location_in_latest_text(
+        &self,
+        range: Range,
+        expected_text: &str,
+    ) -> Option<LocationInLatestText> {
         let (first, later) = self.texts.split_first()?;
         let span = byte_span_of(&source_text(first)?, range)?;
         let mut bytes = span.start().to_usize()..span.end().to_usize();
@@ -33,7 +44,10 @@ impl TextHistory<'_> {
             ByteOffset::from_usize(bytes.start)?,
             ByteOffset::from_usize(bytes.end)?,
         )?;
-        lsp_range(&source_text(previous)?, span)
+        Some(LocationInLatestText {
+            span,
+            range: lsp_range(&source_text(previous)?, span)?,
+        })
     }
 }
 
@@ -61,9 +75,9 @@ fn configuration_governs(
 
 fn follow_edits(history: &TextHistory<'_>, edits: &mut [TrackedTextEdit]) -> bool {
     edits.iter_mut().all(|tracked| {
-        match history.range_in_latest_text(tracked.edit.range, &tracked.replaced_text) {
-            Some(range) => {
-                tracked.edit.range = range;
+        match history.location_in_latest_text(tracked.edit.range, &tracked.replaced_text) {
+            Some(location) => {
+                tracked.edit.range = location.range;
                 true
             }
             None => false,
@@ -103,18 +117,27 @@ impl PublishedAnalysis {
 
     pub fn follow_text_changes(&mut self, path: &Path, texts: &[String]) {
         let history = TextHistory { texts };
+        let latest_source = texts.last().and_then(|text| source_text(text));
+        let latest_yaml = OnceCell::new();
         for file in self.files.iter_mut().filter(|file| file.path == path) {
             for diagnostic in &mut file.diagnostics {
                 if diagnostic.validity == PublishedValidity::WithheldUntilTheRecheck {
                     continue;
                 }
-                let Some(range) = history
-                    .range_in_latest_text(diagnostic.diagnostic.range, &diagnostic.origin_text)
+                let Some(location) = history
+                    .location_in_latest_text(diagnostic.diagnostic.range, &diagnostic.origin_text)
+                    .filter(|location| {
+                        let latest = latest_yaml
+                            .get_or_init(|| latest_source.as_ref().map(ParsedYamlText::of_source));
+                        diagnostic
+                            .syntax_context
+                            .holds_in(latest.as_ref(), location.span)
+                    })
                 else {
                     withhold(diagnostic);
                     continue;
                 };
-                diagnostic.diagnostic.range = range;
+                diagnostic.diagnostic.range = location.range;
                 for fix in &mut diagnostic.fixes {
                     let followed = fix
                         .edits
@@ -142,6 +165,7 @@ impl PublishedAnalysis {
 
 #[cfg(test)]
 mod tests {
+    use indoc::indoc;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use std::str::FromStr;
@@ -149,9 +173,14 @@ mod tests {
     use lsp_types::{CodeActionKind, Position, TextEdit, Uri};
 
     use super::*;
+    use crate::finding_syntax_context::FindingSyntaxContext;
     use crate::published_diagnostics::{FileEdits, FixPreference, PublishedFile, PublishedFix};
 
-    const TEXT: &str = "on: push\nkey: bad\nother: thing\n";
+    const TEXT: &str = indoc! {r#"
+        on: push
+        key: bad
+        other: thing
+    "#};
 
     fn range(line: u32, start: u32, end: u32) -> Range {
         Range {
@@ -190,7 +219,25 @@ mod tests {
         }
     }
 
+    fn syntax_context_of_the_finding() -> FindingSyntaxContext {
+        let source = source_text(TEXT).unwrap();
+        let start = TEXT.find("bad").unwrap();
+        let span = Span::new(
+            ByteOffset::from_usize(start).unwrap(),
+            ByteOffset::from_usize(start + 3).unwrap(),
+        )
+        .unwrap();
+        ParsedYamlText::of_source(&source).context_of(span)
+    }
+
     fn analysis(depends_on: &[&str]) -> PublishedAnalysis {
+        analysis_with_context(depends_on, syntax_context_of_the_finding())
+    }
+
+    fn analysis_with_context(
+        depends_on: &[&str],
+        syntax_context: FindingSyntaxContext,
+    ) -> PublishedAnalysis {
         PublishedAnalysis {
             files: vec![PublishedFile {
                 path: PathBuf::from("/repository/a.yml"),
@@ -212,6 +259,7 @@ mod tests {
                         ]),
                     ],
                     origin_text: "bad".to_owned(),
+                    syntax_context,
                     depends_on: depends_on
                         .iter()
                         .map(PathBuf::from)
@@ -250,7 +298,12 @@ mod tests {
         let mut published = analysis(&[]);
         published.follow_text_changes(
             path,
-            &texts(&["on: push\nkey: bad\n# note\nother: thing\n"]),
+            &texts(&[indoc! {r#"
+                on: push
+                key: bad
+                # note
+                other: thing
+            "#}]),
         );
         assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
         assert_eq!(diagnostic(&published).diagnostic.range, range(1, 5, 8));
@@ -261,9 +314,30 @@ mod tests {
         published.follow_text_changes(
             path,
             &[
-                "on: push\nkey: bad\n# note\nother: thing\n".to_owned(),
-                "# top\non: push\nkey: bad\n# note\nother: thing\n".to_owned(),
-                "# top\n\non: push\nkey: bad\n# note\nother: thing\n".to_owned(),
+                indoc! {r#"
+                    on: push
+                    key: bad
+                    # note
+                    other: thing
+                "#}
+                .to_owned(),
+                indoc! {r#"
+                    # top
+                    on: push
+                    key: bad
+                    # note
+                    other: thing
+                "#}
+                .to_owned(),
+                indoc! {r#"
+                    # top
+
+                    on: push
+                    key: bad
+                    # note
+                    other: thing
+                "#}
+                .to_owned(),
             ],
         );
         assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
@@ -278,12 +352,66 @@ mod tests {
     fn an_edit_of_the_text_a_fix_reads_withholds_the_fix_or_the_whole_finding() {
         let path = Path::new("/repository/a.yml");
         let mut published = analysis(&[]);
-        published.follow_text_changes(path, &texts(&["on: push\nkey: bad\nother: thong\n"]));
+        published.follow_text_changes(
+            path,
+            &texts(&[indoc! {r#"
+            on: push
+            key: bad
+            other: thong
+        "#}]),
+        );
         assert_eq!(validities(&published), [VALID, VALID, WITHHELD, VALID]);
-        published.follow_text_changes(path, &texts(&["on: push\nkey: bed\nother: thong\n"]));
+        published.follow_text_changes(
+            path,
+            &texts(&[indoc! {r#"
+            on: push
+            key: bed
+            other: thong
+        "#}]),
+        );
         assert_eq!(validities(&published), [WITHHELD; 4]);
         published.follow_text_changes(path, &texts(&[TEXT]));
         assert_eq!(validities(&published), [WITHHELD; 4]);
+    }
+
+    #[test]
+    fn an_edit_of_the_key_above_the_finding_withholds_it_unless_its_origin_is_outside_yaml_documents()
+     {
+        let path = Path::new("/repository/a.yml");
+        let renamed = texts(&[indoc! {r#"
+            on: push
+            kez: bad
+            other: thing
+        "#}]);
+        let mut published = analysis(&[]);
+        published.follow_text_changes(path, &renamed);
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+        let mut published = analysis(&[]);
+        published.follow_text_changes(
+            path,
+            &texts(&[indoc! {r#"
+            on: push
+            key: bad # note
+            other: thing
+        "#}]),
+        );
+        assert_eq!(validities(&published), [VALID; 4]);
+        let mut published = analysis(&[]);
+        published.follow_text_changes(
+            path,
+            &texts(&[indoc! {r#"
+            on:
+              key: bad
+            other: thing
+        "#}]),
+        );
+        assert_eq!(validities(&published), [WITHHELD; 4]);
+        let mut published = analysis_with_context(
+            &[],
+            FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+        );
+        published.follow_text_changes(path, &renamed);
+        assert_eq!(validities(&published), [VALID; 4]);
     }
 
     #[test]
@@ -292,7 +420,13 @@ mod tests {
         let mut published = analysis(&[]);
         published.verify_against_opened_text(path, TEXT);
         assert_eq!(validities(&published), [VALID; 4]);
-        published.verify_against_opened_text(path, "on: push\nkey: bed\n");
+        published.verify_against_opened_text(
+            path,
+            indoc! {r#"
+            on: push
+            key: bed
+        "#},
+        );
         assert_eq!(validities(&published), [WITHHELD; 4]);
         let mut published = analysis(&[]);
         published.withhold_findings_in(Path::new("/repository/b.yml"));

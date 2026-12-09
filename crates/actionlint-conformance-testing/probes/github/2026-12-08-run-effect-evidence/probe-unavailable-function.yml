@@ -1,0 +1,11 @@
+name: probe unavailable function
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    if: ${{ hashFiles('README.md') == '' }}
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo ran

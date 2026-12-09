@@ -1,24 +1,26 @@
 [package]
-name                 = "actionlint-language-server"
-version.workspace    = true
-edition.workspace    = true
-description          = "Language server for GitHub Actions workflows and actions"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-language-server"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Language server for GitHub Actions workflows and actions"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 4
 
 [dependencies]
-actionlint                           = { workspace = true, features = ["shellcheck"] }
-actionlint-host-interfaces.workspace = true
-actionlint-workflow-model.workspace  = true
-lsp-server.workspace                 = true
-lsp-types.workspace                  = true
-serde.workspace                      = true
-serde_json.workspace                 = true
+actionlint                 = { workspace = true, features = ["shellcheck"] }
+actionlint-host-interfaces = { workspace = true }
+actionlint-workflow-model  = { workspace = true }
+actionlint-yaml-syntax     = { workspace = true }
+indoc                      = { workspace = true }
+lsp-server                 = { workspace = true }
+lsp-types                  = { workspace = true }
+serde                      = { workspace = true }
+serde_json                 = { workspace = true }
 
 [dev-dependencies]
-actionlint-reference-resolution.workspace = true
-serde_json.workspace                      = true
+actionlint-reference-resolution = { workspace = true }
+serde_json                      = { workspace = true }

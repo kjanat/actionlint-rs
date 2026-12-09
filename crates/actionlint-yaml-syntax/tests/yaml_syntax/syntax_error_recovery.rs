@@ -1,4 +1,5 @@
 use actionlint_source_text::{ByteOffset, Span};
+use indoc::indoc;
 
 use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind, YamlTokenCategory};
 
@@ -21,7 +22,10 @@ fn assert_codes(input: &str, expected_codes: &[&str]) {
 #[test]
 fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
     assert_recovers(
-        "run: \"echo hi\nother: x\n",
+        indoc! {r#"
+            run: "echo hi
+            other: x
+        "#},
         &["unterminated-quoted-scalar"],
         &[
             "+DOC",
@@ -35,7 +39,10 @@ fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
         ],
     );
     assert_recovers(
-        "run: 'echo ''hi''\nother: x\n",
+        indoc! {r#"
+            run: 'echo ''hi''
+            other: x
+        "#},
         &["unterminated-quoted-scalar"],
         &[
             "+DOC",
@@ -49,7 +56,11 @@ fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
         ],
     );
     assert_recovers(
-        "run: \"a\n''\nother: x\n",
+        indoc! {r#"
+            run: "a
+            ''
+            other: x
+        "#},
         &[
             "unterminated-quoted-scalar",
             "missing-mapping-value-indicator",
@@ -72,7 +83,10 @@ fn an_unterminated_quoted_scalar_ends_at_a_less_indented_line() {
 #[test]
 fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
     assert_recovers(
-        "\"a\n---\nb",
+        indoc! {r#"
+            "a
+            ---
+            b"#},
         &["unterminated-quoted-scalar"],
         &["+DOC", "=VAL \"a", "-DOC", "+DOC ---", "=VAL :b", "-DOC"],
     );
@@ -82,7 +96,10 @@ fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
         &["+DOC", "=VAL 'a b", "-DOC"],
     );
     assert_recovers(
-        "a: \"x\\\nb: 1\n",
+        indoc! {r#"
+            a: "x\
+            b: 1
+        "#},
         &["unterminated-quoted-scalar"],
         &[
             "+DOC", "+MAP", "=VAL :a", "=VAL \"x", "=VAL :b", "=VAL :1", "-MAP", "-DOC",
@@ -93,7 +110,10 @@ fn an_unterminated_quoted_scalar_ends_at_a_document_marker_or_the_end() {
 #[test]
 fn a_closing_quote_at_the_parent_indentation_is_accepted() {
     assert_recovers(
-        "key: \"a\n\"\n",
+        indoc! {r#"
+            key: "a
+            "
+        "#},
         &[],
         &["+DOC", "+MAP", "=VAL :key", "=VAL \"a ", "-MAP", "-DOC"],
     );
@@ -102,11 +122,17 @@ fn a_closing_quote_at_the_parent_indentation_is_accepted() {
 #[test]
 fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
     assert_recovers(
-        "a: \"x\n\\t\"\n",
+        indoc! {r#"
+            a: "x
+            \t"
+        "#},
         &[],
         &["+DOC", "+MAP", "=VAL :a", "=VAL \"x \\t", "-MAP", "-DOC"],
     );
-    let (source, stream, _) = parse("a: \"x\n\\t\"\n");
+    let (source, stream, _) = parse(indoc! {r#"
+        a: "x
+        \t"
+    "#});
     let kinds: Vec<_> = stream
         .syntax_problems
         .iter()
@@ -121,26 +147,26 @@ fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
 #[test]
 fn tabs_in_indentation_are_reported_and_skipped() {
     assert_recovers(
-        "a:\n\tb: c\n",
+        concat!("a:\n", "\tb: c\n",),
         &["tab-in-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "+MAP", "=VAL :b", "=VAL :c", "-MAP", "-MAP", "-DOC",
         ],
     );
-    let (_, codes) = events_with_diagnostics("k: |\n  a\n \tb\n");
+    let (_, codes) = events_with_diagnostics(concat!("k: |\n", "  a\n", " \tb\n",));
     assert_eq!(codes[0], "tab-in-indentation");
     assert_recovers(
-        "k: |\n  a\n\t\n  b\n",
+        concat!("k: |\n", "  a\n", "\t\n", "  b\n",),
         &["tab-in-indentation"],
         &["+DOC", "+MAP", "=VAL :k", r"=VAL |a\n\nb\n", "-MAP", "-DOC"],
     );
     assert_recovers(
-        "[a,\n\tb]",
+        concat!("[a,\n", "\tb]",),
         &[],
         &["+DOC", "+SEQ []", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
     assert_recovers(
-        "a:\n\t# only a comment\nb: 1",
+        concat!("a:\n", "\t# only a comment\n", "b: 1",),
         &["tab-in-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "=VAL :", "=VAL :b", "=VAL :1", "-MAP", "-DOC",
@@ -224,7 +250,10 @@ fn indicators_in_the_wrong_context_are_reported_and_skipped() {
 #[test]
 fn an_unclosed_flow_collection_runs_to_the_end_of_the_document() {
     assert_recovers(
-        "a: [b, c\nd: e\n",
+        indoc! {r#"
+            a: [b, c
+            d: e
+        "#},
         &[
             "unterminated-flow-collection",
             "missing-flow-entry-separator",
@@ -246,7 +275,10 @@ fn an_unclosed_flow_collection_runs_to_the_end_of_the_document() {
         ],
     );
     assert_recovers(
-        "a: {b: [c\nd: e\n",
+        indoc! {r#"
+            a: {b: [c
+            d: e
+        "#},
         &[
             "unterminated-flow-collection",
             "unterminated-flow-collection",
@@ -276,14 +308,21 @@ fn an_unclosed_flow_collection_runs_to_the_end_of_the_document() {
         &["+DOC", "+SEQ []", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
     assert_recovers(
-        "[a\n---\nb",
+        indoc! {r#"
+            [a
+            ---
+            b"#},
         &["unterminated-flow-collection"],
         &[
             "+DOC", "+SEQ []", "=VAL :a", "-SEQ", "-DOC", "+DOC ---", "=VAL :b", "-DOC",
         ],
     );
     assert_recovers(
-        "branches: [\n  main\n]\n",
+        indoc! {r#"
+            branches: [
+              main
+            ]
+        "#},
         &[],
         &[
             "+DOC",
@@ -325,22 +364,34 @@ fn stray_and_mismatched_closing_brackets() {
 #[test]
 fn invalid_block_scalar_headers_keep_the_content() {
     assert_recovers(
-        "k: |0\n  a\n",
+        indoc! {r#"
+            k: |0
+              a
+        "#},
         &["invalid-block-scalar-header"],
         &["+DOC", "+MAP", "=VAL :k", r"=VAL |a\n", "-MAP", "-DOC"],
     );
     assert_recovers(
-        "k: >x\n  a\n",
+        indoc! {r#"
+            k: >x
+              a
+        "#},
         &["invalid-block-scalar-header"],
         &["+DOC", "+MAP", "=VAL :k", r"=VAL >a\n", "-MAP", "-DOC"],
     );
     assert_recovers(
-        "k: |+- # c\n  a\n",
+        indoc! {r#"
+            k: |+- # c
+              a
+        "#},
         &["invalid-block-scalar-header"],
         &["+DOC", "+MAP", "=VAL :k", r"=VAL |a\n", "-MAP", "-DOC"],
     );
     assert_recovers(
-        "k: |2-\n   a\n",
+        indoc! {r#"
+            k: |2-
+               a
+        "#},
         &[],
         &["+DOC", "+MAP", "=VAL :k", "=VAL | a", "-MAP", "-DOC"],
     );
@@ -349,18 +400,51 @@ fn invalid_block_scalar_headers_keep_the_content() {
 #[test]
 fn invalid_directives_are_reported_and_dropped() {
     for input in [
-        "%YAML\n---\na",
-        "%YAML 1\n---\na",
-        "%YAML a.b\n---\na",
-        "%YAML 1.\n---\na",
-        "%YAML 99999999999.1\n---\na",
-        "%YAML 1.99999999999\n---\na",
-        "%YAML 1.2 extra\n---\na",
-        "%TAG\n---\na",
-        "%TAG !x prefix\n---\na",
-        "%TAG !e!\n---\na",
-        "%TAG ! \n---\na",
-        "%\n---\na",
+        indoc! {r#"
+            %YAML
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML 1
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML a.b
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML 1.
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML 99999999999.1
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML 1.99999999999
+            ---
+            a"#},
+        indoc! {r#"
+            %YAML 1.2 extra
+            ---
+            a"#},
+        indoc! {r#"
+            %TAG
+            ---
+            a"#},
+        indoc! {r#"
+            %TAG !x prefix
+            ---
+            a"#},
+        indoc! {r#"
+            %TAG !e!
+            ---
+            a"#},
+        concat!("%TAG ! \n", "---\n", "a",),
+        indoc! {r#"
+            %
+            ---
+            a"#},
     ] {
         assert_recovers(
             input,
@@ -399,7 +483,10 @@ fn invalid_tags_are_reported_and_kept() {
         &["+DOC", "=VAL <tag:x> :a", "-DOC"],
     );
     assert_recovers(
-        "%TAG !e! tag:example.com,2000:\n---\n!e! a",
+        indoc! {r#"
+            %TAG !e! tag:example.com,2000:
+            ---
+            !e! a"#},
         &["invalid-tag"],
         &["+DOC ---", "=VAL <tag:example.com,2000:> :a", "-DOC"],
     );
@@ -408,7 +495,11 @@ fn invalid_tags_are_reported_and_kept() {
 #[test]
 fn a_less_indented_mapping_joins_its_parent() {
     assert_recovers(
-        "a:\n    b: 1\n  c: 2\n",
+        indoc! {r#"
+            a:
+                b: 1
+              c: 2
+        "#},
         &["bad-indentation"],
         &[
             "+DOC", "+MAP", "=VAL :a", "+MAP", "=VAL :b", "=VAL :1", "-MAP", "=VAL :c", "=VAL :2",
@@ -416,7 +507,11 @@ fn a_less_indented_mapping_joins_its_parent() {
         ],
     );
     assert_recovers(
-        "a: 1\n- b\nc: 2\n",
+        indoc! {r#"
+            a: 1
+            - b
+            c: 2
+        "#},
         &["unexpected-token", "missing-mapping-value-indicator"],
         &[
             "+DOC", "+MAP", "=VAL :a", "=VAL :1", "=VAL :b", "=VAL :", "=VAL :c", "=VAL :2",
@@ -428,7 +523,11 @@ fn a_less_indented_mapping_joins_its_parent() {
 #[test]
 fn missing_indicators_keep_the_node() {
     assert_recovers(
-        "a: 1\nb\nc: 2\n",
+        indoc! {r#"
+            a: 1
+            b
+            c: 2
+        "#},
         &["missing-mapping-value-indicator"],
         &[
             "+DOC", "+MAP", "=VAL :a", "=VAL :1", "=VAL :b", "=VAL :", "=VAL :c", "=VAL :2",
@@ -436,7 +535,10 @@ fn missing_indicators_keep_the_node() {
         ],
     );
     assert_recovers(
-        "- a\nb\n",
+        indoc! {r#"
+            - a
+            b
+        "#},
         &["missing-sequence-entry-indicator"],
         &["+DOC", "+SEQ", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
@@ -470,7 +572,10 @@ fn unexpected_tokens_are_reported_and_skipped() {
         &["+DOC", "+MAP {}", "=VAL :a", "=VAL :b", "-MAP", "-DOC"],
     );
     assert_recovers(
-        "- a\n? b\n",
+        indoc! {r#"
+            - a
+            ? b
+        "#},
         &["unexpected-token", "missing-sequence-entry-indicator"],
         &["+DOC", "+SEQ", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
@@ -511,14 +616,30 @@ fn anchor_and_alias_problems() {
         &["+DOC", "+MAP", "=VAL :a", "=ALI *x", "-MAP", "-DOC"],
     );
     assert_codes(
-        "a: &x 1\nb: &x 2\nc: *x",
+        indoc! {r#"
+            a: &x 1
+            b: &x 2
+            c: *x"#},
         &["unused-anchor", "duplicate-anchor"],
     );
     assert_codes("a: &x 1", &["unused-anchor"]);
-    assert_codes("a: &x 1\nb: !t *x", &["alias-with-properties"]);
-    assert_codes("a: &x &y 1\nb: *x", &["duplicate-node-property"]);
+    assert_codes(
+        indoc! {r#"
+        a: &x 1
+        b: !t *x"#},
+        &["alias-with-properties"],
+    );
+    assert_codes(
+        indoc! {r#"
+        a: &x &y 1
+        b: *x"#},
+        &["duplicate-node-property"],
+    );
     assert_codes("a: !t !u 1", &["duplicate-node-property"]);
-    let (_, _, problems) = parse("a: &x 1\nb: &x 2\nc: *x");
+    let (_, _, problems) = parse(indoc! {r#"
+        a: &x 1
+        b: &x 2
+        c: *x"#});
     assert_eq!(
         problems[0].kind,
         YamlSyntaxProblemKind::UnusedAnchor {
@@ -536,17 +657,26 @@ fn anchor_and_alias_problems() {
 #[test]
 fn directive_problems() {
     assert_recovers(
-        "%YAML 1.2\n%YAML 1.1\n---\nfoo",
+        indoc! {r#"
+            %YAML 1.2
+            %YAML 1.1
+            ---
+            foo"#},
         &["unsupported-yaml-version", "duplicate-yaml-directive"],
         &["+DOC ---", "=VAL :foo", "-DOC"],
     );
     assert_recovers(
-        "%YAML 2.0\n---\nfoo",
+        indoc! {r#"
+            %YAML 2.0
+            ---
+            foo"#},
         &["unsupported-yaml-version"],
         &["+DOC ---", "=VAL :foo", "-DOC"],
     );
     assert_recovers(
-        "%YAML 1.1\nfoo",
+        indoc! {r#"
+            %YAML 1.1
+            foo"#},
         &["directive-without-document-start"],
         &["+DOC", "=VAL :foo", "-DOC"],
     );
@@ -556,7 +686,11 @@ fn directive_problems() {
         &["+DOC", "=VAL <!e!foo> :bar", "-DOC"],
     );
     assert_recovers(
-        "%TAG ! !foo\n%TAG ! !foo\n---\nbar",
+        indoc! {r#"
+            %TAG ! !foo
+            %TAG ! !foo
+            ---
+            bar"#},
         &["duplicate-tag-directive"],
         &["+DOC ---", "=VAL :bar", "-DOC"],
     );
@@ -564,7 +698,10 @@ fn directive_problems() {
 
 #[test]
 fn problems_point_at_the_problem() {
-    let (source, _, problems) = parse("a: [b\nc: *missing\n");
+    let (source, _, problems) = parse(indoc! {r#"
+        a: [b
+        c: *missing
+    "#});
     let spans: Vec<_> = problems
         .iter()
         .map(|problem| slice(&source, problem.span))
@@ -574,7 +711,7 @@ fn problems_point_at_the_problem() {
 
 #[test]
 fn every_syntax_error_leaves_the_parse_complete() {
-    for input in ["a: \"x", "[a", "a: *x", "a:\n\tb", "{a: b]"] {
+    for input in ["a: \"x", "[a", "a: *x", concat!("a:\n", "\tb",), "{a: b]"] {
         let (_, stream, diagnostics) = parse(input);
         assert!(!diagnostics.is_empty());
         assert_eq!(stream.documents.len(), 1);
@@ -584,7 +721,11 @@ fn every_syntax_error_leaves_the_parse_complete() {
 #[test]
 fn a_doubled_single_quote_at_the_parent_indentation_ends_the_scalar() {
     assert_recovers(
-        "a: 'x\n''\nb: 1\n",
+        indoc! {r#"
+            a: 'x
+            ''
+            b: 1
+        "#},
         &[
             "unterminated-quoted-scalar",
             "missing-mapping-value-indicator",

@@ -1,6 +1,7 @@
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_template_tree::{InterpolationSegment, TemplateProblemKind, TemplateScalar};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
+use indoc::indoc;
 
 use crate::common::{Fixture, scalar, value};
 
@@ -53,11 +54,15 @@ fn whitespace_outside_the_delimiters_is_text_as_in_the_runner() {
         interpolated(&["  ", "< '' >", "  "])
     );
     assert_eq!(
-        shape_of("|\n      ${{ '' }}"),
+        shape_of(indoc! {r#"
+            |
+                  ${{ '' }}"#}),
         interpolated(&["< '' >", "\n"])
     );
     assert_eq!(
-        shape_of("|-\n      ${{ fromJSON('{}') }}"),
+        shape_of(indoc! {r#"
+            |-
+                  ${{ fromJSON('{}') }}"#}),
         Shape::SingleExpression
     );
     assert_eq!(
@@ -69,7 +74,9 @@ fn whitespace_outside_the_delimiters_is_text_as_in_the_runner() {
         interpolated(&[" ", "< fromJSON('{}') >", " "])
     );
     assert_eq!(
-        shape_of("|\n      ${{ fromJSON('{}') }}"),
+        shape_of(indoc! {r#"
+            |
+                  ${{ fromJSON('{}') }}"#}),
         interpolated(&["< fromJSON('{}') >", "\n"])
     );
 }
@@ -85,7 +92,9 @@ fn a_whole_value_string_literal_expression_reads_as_its_string() {
         interpolated(&["  ", "< './action' >", "  "])
     );
     assert_eq!(
-        shape_of("|-\n          ${{ './action' }}"),
+        shape_of(indoc! {r#"
+            |-
+                      ${{ './action' }}"#}),
         Shape::ExpressionStringLiteral("./action".to_owned())
     );
     assert_eq!(
@@ -133,7 +142,9 @@ fn values_without_an_opening_delimiter_are_literals_with_core_schema_kinds() {
         Shape::Literal(CoreSchemaScalarKind::String)
     );
     assert_eq!(
-        shape_of("|\n  3"),
+        shape_of(indoc! {r#"
+            |
+              3"#}),
         Shape::Literal(CoreSchemaScalarKind::String)
     );
 }

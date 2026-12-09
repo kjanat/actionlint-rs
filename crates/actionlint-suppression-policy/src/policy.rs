@@ -8,12 +8,14 @@ use actionlint_glob_matching::{
     FilterPattern, FilterPatternKind, FilterPatternProblems, parse_filter_pattern,
 };
 use actionlint_project_model::{
-    DocumentOrigin, Project, ProjectDocument, step_sequences_of, steps_in_sequence,
+    DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
+    steps_in_sequence,
 };
-use actionlint_rule_api::RuleDeclaration;
+use actionlint_rule_api::{GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
+use crate::call_chain_outcome::{call_chain_outcome, caller_establishes_the_failure};
 use crate::directives::{
     DirectiveDefect, DirectivePlacement, LineRange, SuppressionDirective, SuppressionSelector,
     directives_of, line_of,
@@ -185,6 +187,32 @@ pub enum UnusedConfiguredIgnoreReporting {
     WithholdBecauseTheAnalysisIsIncomplete,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteFindingVisibility {
+    #[default]
+    OnlyFindingsThatFailTheRun,
+    EveryFinding,
+}
+
+pub const REMOTE_FINDING_VISIBILITY_NAMES: &[&str] = &["failing", "all"];
+
+impl RemoteFindingVisibility {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "failing" => Some(Self::OnlyFindingsThatFailTheRun),
+            "all" => Some(Self::EveryFinding),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::OnlyFindingsThatFailTheRun => "failing",
+            Self::EveryFinding => "all",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SuppressionPolicy {
     pub enablement: RuleEnablement,
@@ -192,6 +220,7 @@ pub struct SuppressionPolicy {
     pub permission: SuppressionPermission,
     pub unused_configured_ignores: UnusedConfiguredIgnoreReporting,
     pub repository_root_in_source_names: RepositoryRootInSourceNames,
+    pub remote_findings: RemoteFindingVisibility,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -229,6 +258,7 @@ pub struct SuppressedDiagnostic {
 pub struct PolicyOutcome {
     pub diagnostics: Vec<Diagnostic>,
     pub suppressed: Vec<SuppressedDiagnostic>,
+    pub hidden_remote_findings: usize,
 }
 
 struct DirectiveUse<'project> {
@@ -238,8 +268,11 @@ struct DirectiveUse<'project> {
 }
 
 enum Decision {
-    Keep,
-    Suppress(SuppressionSource),
+    Keep(Diagnostic),
+    Suppress {
+        diagnostic: Diagnostic,
+        suppression: SuppressionSource,
+    },
 }
 
 pub fn apply_policy(
@@ -280,15 +313,27 @@ pub fn apply_policy(
         }
         match decide(
             project,
-            &diagnostic,
+            diagnostic,
             policy,
             &mut directives,
             &mut configured_matches,
         ) {
-            Decision::Keep => outcome
-                .diagnostics
-                .push(with_dependency_blocking(project, rules, diagnostic)),
-            Decision::Suppress(suppression) => outcome.suppressed.push(SuppressedDiagnostic {
+            Decision::Keep(diagnostic) => {
+                if policy.remote_findings == RemoteFindingVisibility::OnlyFindingsThatFailTheRun
+                    && remote_origin(project, &diagnostic).is_some()
+                    && !effect_of(rules, &diagnostic).fails_the_run()
+                {
+                    outcome.hidden_remote_findings += 1;
+                } else {
+                    outcome
+                        .diagnostics
+                        .push(with_dependency_blocking(project, rules, diagnostic));
+                }
+            }
+            Decision::Suppress {
+                diagnostic,
+                suppression,
+            } => outcome.suppressed.push(SuppressedDiagnostic {
                 diagnostic,
                 suppression,
             }),
@@ -338,7 +383,7 @@ pub fn apply_policy(
 
 fn decide(
     project: &Project,
-    diagnostic: &Diagnostic,
+    diagnostic: Diagnostic,
     policy: &SuppressionPolicy,
     directives: &mut [DirectiveUse<'_>],
     configured_matches: &mut [usize],
@@ -352,38 +397,12 @@ fn decide(
         ) => false,
     };
     let origin = diagnostic.origin();
-    let document = project
-        .documents()
-        .iter()
-        .find(|document| document.source().id() == origin.source);
-    let mut decision = Decision::Keep;
+    let document = document_of(project, origin);
+    let mut suppression = None;
     if let Some(document) = document {
-        let lines = LineRange {
-            first: line_of(document, origin.span.start()),
-            last: line_of(document, origin.span.end()),
-        };
-        for directive_use in directives
-            .iter_mut()
-            .filter(|directive_use| directive_use.document.id() == document.id())
-        {
-            if !directive_use.directive.lines.overlaps(lines) {
-                continue;
-            }
-            for (index, selector) in directive_use.directive.selectors.iter().enumerate() {
-                if !selector.selects(rule, diagnostic.code()) {
-                    continue;
-                }
-                if let Some(count) = directive_use.matches_per_selector.get_mut(index) {
-                    *count += 1;
-                }
-                if suppressible && matches!(decision, Decision::Keep) {
-                    decision = Decision::Suppress(SuppressionSource::InlineDirective {
-                        comment: location_in(
-                            directive_use.document,
-                            directive_use.directive.comment,
-                        ),
-                    });
-                }
+        for comment in matching_directives(document, origin.span, &diagnostic, directives) {
+            if suppressible && suppression.is_none() {
+                suppression = Some(SuppressionSource::InlineDirective { comment });
             }
         }
     }
@@ -405,13 +424,92 @@ fn decide(
             continue;
         }
         *count += 1;
-        if suppressible && matches!(decision, Decision::Keep) {
-            decision = Decision::Suppress(SuppressionSource::ConfiguredIgnore {
+        if suppressible && suppression.is_none() {
+            suppression = Some(SuppressionSource::ConfiguredIgnore {
                 declared_at: ignore.declared_at,
             });
         }
     }
-    decision
+    if let Some(suppression) = suppression {
+        return Decision::Suppress {
+            diagnostic,
+            suppression,
+        };
+    }
+    let call_sites = project.uses_sites();
+    let mut suppressed_calls = Vec::new();
+    let mut first_comment = None;
+    for call in diagnostic.reported_through() {
+        let is_call_site = call_sites.iter().any(|site| {
+            site.location.document.source() == call.source && site.location.span == call.span
+        });
+        let Some(caller) = document_of(project, *call).filter(|_| is_call_site) else {
+            continue;
+        };
+        let comments = matching_directives(caller, call.span, &diagnostic, directives);
+        if let Some(comment) = comments.first() {
+            suppressed_calls.push(*call);
+            first_comment.get_or_insert(*comment);
+        }
+    }
+    match first_comment {
+        Some(comment) if suppressible => {
+            if diagnostic
+                .reported_through()
+                .iter()
+                .all(|call| suppressed_calls.contains(call))
+            {
+                Decision::Suppress {
+                    diagnostic,
+                    suppression: SuppressionSource::InlineDirective { comment },
+                }
+            } else {
+                Decision::Keep(diagnostic.without_reported_through(&suppressed_calls))
+            }
+        }
+        Some(_) | None => Decision::Keep(diagnostic),
+    }
+}
+
+fn document_of(project: &Project, location: Location) -> Option<&ProjectDocument> {
+    project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == location.source)
+}
+
+fn matching_directives(
+    document: &ProjectDocument,
+    span: Span,
+    diagnostic: &Diagnostic,
+    directives: &mut [DirectiveUse<'_>],
+) -> Vec<Location> {
+    let lines = LineRange {
+        first: line_of(document, span.start()),
+        last: line_of(document, span.end()),
+    };
+    let mut comments = Vec::new();
+    for directive_use in directives
+        .iter_mut()
+        .filter(|directive_use| directive_use.document.id() == document.id())
+    {
+        if !directive_use.directive.lines.overlaps(lines) {
+            continue;
+        }
+        for (index, selector) in directive_use.directive.selectors.iter().enumerate() {
+            if !selector.selects(diagnostic.rule(), diagnostic.code()) {
+                continue;
+            }
+            if let Some(count) = directive_use.matches_per_selector.get_mut(index) {
+                *count += 1;
+            }
+            comments.push(location_in(
+                directive_use.document,
+                directive_use.directive.comment,
+            ));
+        }
+    }
+    comments
 }
 
 struct EnclosingDeclarations<'project> {
@@ -660,7 +758,12 @@ fn report_configured_ignore(
         )),
         Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
     }
-    // An entry is reported only after a check that covers every file and rule it can select, following upstream/actionlint docs/config.md:595.
+    // An entry is reported only after a check that covers every file and rule it can select,
+    // following the Go configuration documentation.
+    //
+    // - [`docs/config.md`, lines 595 to 596][unused-entry-report]
+    //
+    // [unused-entry-report]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L595-L596
     let reportable = policy.unused_configured_ignores
         == UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores;
     if matches == 0 && reportable && selects_an_enabled_rule(policy, &ignore.selector) {
@@ -726,26 +829,48 @@ impl PolicyIdentifiers {
     }
 }
 
-// The Go implementation keeps dependency findings visible and lets only errors that guarantee an execution failure fail the check: upstream/actionlint docs/config.md:285.
+/// The Go implementation keeps dependency findings visible and lets only errors that guarantee an
+/// execution failure fail the check.
+///
+/// - [`docs/config.md`, lines 285 to 286][findings-in-dependencies]
+///
+/// [findings-in-dependencies]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L285-L286
+fn remote_origin(project: &Project, diagnostic: &Diagnostic) -> Option<(DocumentId, DocumentKind)> {
+    project
+        .documents()
+        .iter()
+        .find(|document| document.source().id() == diagnostic.origin().source)
+        .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
+        .map(|document| (document.id(), document.kind()))
+}
+
+fn effect_of(rules: &[RuleDeclaration], diagnostic: &Diagnostic) -> GithubRunEffect {
+    rules
+        .iter()
+        .find(|declaration| declaration.id() == diagnostic.rule())
+        .and_then(|declaration| declaration.declared_code(diagnostic.code().as_str()))
+        .map_or(GithubRunEffect::NoEffectOnTheRun, |declared| {
+            declared.effect_on_github_run
+        })
+}
+
 fn with_dependency_blocking(
     project: &Project,
     rules: &[RuleDeclaration],
     diagnostic: Diagnostic,
 ) -> Diagnostic {
-    let in_dependency = project
-        .documents()
-        .iter()
-        .find(|document| document.source().id() == diagnostic.origin().source)
-        .is_some_and(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile);
-    let fails_the_run = rules
-        .iter()
-        .find(|declaration| declaration.id() == diagnostic.rule())
-        .and_then(|declaration| declaration.declared_code(diagnostic.code().as_str()))
-        .is_some_and(|declared| declared.effect_on_github_run.fails_the_run());
-    if in_dependency && !fails_the_run {
-        diagnostic.with_blocking(Blocking::ReportedWithoutBlocking)
-    } else {
+    let Some((origin, origin_kind)) = remote_origin(project, &diagnostic) else {
+        return diagnostic;
+    };
+    let effect = effect_of(rules, &diagnostic);
+    let established = diagnostic.reported_through().iter().any(|call| {
+        call_chain_outcome(project, *call, origin)
+            .is_some_and(|outcome| caller_establishes_the_failure(effect, origin_kind, outcome))
+    });
+    if established {
         diagnostic
+    } else {
+        diagnostic.with_blocking(Blocking::ReportedWithoutBlocking)
     }
 }
 

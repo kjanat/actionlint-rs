@@ -18,7 +18,10 @@ struct DeprecatedCommand {
     replacement: &'static str,
 }
 
-// GitHub disabled these commands: https://github.blog/changelog/2022-10-11-github-actions-deprecating-save-state-and-set-output-commands/ and https://github.blog/changelog/2020-10-01-github-actions-deprecating-set-env-and-add-path-commands/
+/// GitHub disabled these commands:
+/// https://github.blog/changelog/2022-10-11-github-actions-deprecating-save-state-and-set-output-commands/
+/// and
+/// https://github.blog/changelog/2020-10-01-github-actions-deprecating-set-env-and-add-path-commands/
 const DEPRECATED_COMMANDS: [DeprecatedCommand; 4] = [
     DeprecatedCommand {
         name: "set-output",
@@ -79,7 +82,11 @@ impl Rule for DeprecatedCommands {
     }
 }
 
-// The command shapes follow deprecatedCommandPattern in upstream/actionlint internal/checking/rules/correctness/deprecated-commands-scan.go:5.
+/// The command shapes follow `deprecatedCommandPattern` in the Go implementation.
+///
+/// - [`deprecated-commands-scan.go`, line 5][deprecated-command-pattern]
+///
+/// [deprecated-command-pattern]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/deprecated-commands-scan.go#L5
 fn deprecated_commands_in(text: &str) -> Vec<(usize, &'static DeprecatedCommand)> {
     let mut found = Vec::new();
     let mut search_from = 0;

@@ -1,0 +1,15 @@
+name: probe cancel inside parallel group
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - id: first
+        run: sleep 5
+        background: true
+      - parallel:
+          - cancel: first
+          - run: echo second

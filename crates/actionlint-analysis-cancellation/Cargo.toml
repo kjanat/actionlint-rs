@@ -1,11 +1,11 @@
 [package]
-name                 = "actionlint-analysis-cancellation"
-version.workspace    = true
-edition.workspace    = true
-description          = "Cooperative cancellation of a running analysis"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-analysis-cancellation"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Cooperative cancellation of a running analysis"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 1

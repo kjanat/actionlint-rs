@@ -417,7 +417,11 @@ impl<'project> SemanticFacts<'project> {
                 origin: SettingOrigin::Step,
             };
         }
-        // A composite run step without shell fails to load at upstream/actions-runner src/Runner.Worker/action_yaml.json:136.
+        // A composite run step without `shell` fails to load.
+        //
+        // - [`action_yaml.json`, line 136][composite-shell-required]
+        //
+        // [composite-shell-required]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json#L136
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return EffectiveShell::Undetermined;
         };
@@ -439,7 +443,13 @@ impl<'project> SemanticFacts<'project> {
                 DefaultValue::Undetermined => return EffectiveShell::Undetermined,
             }
         }
-        // A job container runs a script without a shell through sh at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:200 and :303.
+        // A job container runs a script without a shell through `sh`.
+        //
+        // - The default shell `sh`: [`ScriptHandler.cs`, line 200][default-shell]
+        // - The container runs `sh` by name: [`ScriptHandler.cs`, line 303][container-shell]
+        //
+        // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L200
+        // [container-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L303
         match job_container_use(job) {
             JobContainerUse::RunsOnTheRunner => EffectiveShell::RunnerDefault { platform },
             JobContainerUse::RunsInAContainer => EffectiveShell::JobContainerDefault,
@@ -459,7 +469,11 @@ impl<'project> SemanticFacts<'project> {
                 origin: SettingOrigin::Step,
             };
         }
-        // Composite steps skip job defaults at upstream/actions-runner src/Runner.Worker/Handlers/ScriptHandler.cs:159.
+        // Composite steps skip job defaults.
+        //
+        // - [`ScriptHandler.cs`, line 159][composite-skips-defaults]
+        //
+        // [composite-skips-defaults]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L159
         let StepSequenceOwner::Job { workflow, job } = site.owner else {
             return EffectiveWorkingDirectory::Workspace;
         };
@@ -683,7 +697,13 @@ fn initial_workspace_of_job(workflow: &Workflow, job: &Job) -> WorkspaceCheckout
     }
 }
 
-// GitHub ran a job with container: '' on the runner in run 48080443371.
+/// GitHub ran a job with `container: ''` on the runner.
+///
+/// - `container: ''` on a job: the workflow ran
+///   ([probe file][job-container-empty-string], [run][job-container-empty-string-run])
+///
+/// [job-container-empty-string]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-job-container-empty-string.yml
+/// [job-container-empty-string-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080443371
 fn job_container_use(job: &Job) -> JobContainerUse {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return JobContainerUse::Undetermined;
@@ -723,7 +743,11 @@ fn continue_on_error_is_off(step: &Step) -> bool {
     }
 }
 
-// The accepted inputs follow ExecutableChecker.checkout in upstream/actionlint internal/checking/rules/correctness/executable-bit-execution.go:319.
+/// The accepted inputs follow `ExecutableChecker.checkout` in the Go implementation.
+///
+/// - [`executable-bit-execution.go`, line 192][checkout]
+///
+/// [checkout]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/executable-bit-execution.go#L192
 fn checks_out_project_repository_unmodified(uses_step: &UsesActionStep) -> bool {
     let Some(UsesReference::Repository(reference)) =
         uses_step.uses.as_ref().map(|uses| &uses.reference)

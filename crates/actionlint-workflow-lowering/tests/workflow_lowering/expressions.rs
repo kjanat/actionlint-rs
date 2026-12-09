@@ -6,6 +6,7 @@ use actionlint_workflow_model::{
     ComputedKey, Condition, ExpressionDelimiters, InterpolatedSegment, MappingKey, RawValueKind,
     StepExecution, Templated, TemplatedMappingEntry,
 };
+use indoc::indoc;
 
 use crate::common::{
     Fixture, implicit_condition, literal, problem_texts, single_expression, steps,
@@ -23,18 +24,17 @@ fn span_in(text: &str, part: &str) -> Span {
 
 #[test]
 fn insert_directives_and_expression_keys_stay_in_environment_mappings() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push
-env:
-  ${{ insert }}: ${{ fromJSON(inputs.first) }}
-  ${{ insert }}:
-    LITERAL: mapping
-  prefix-${{ inputs.name }}: computed
-  ${{ inputs.key }}: single
-  PLAIN: value
-jobs: {}
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            env:
+              ${{ insert }}: ${{ fromJSON(inputs.first) }}
+              ${{ insert }}:
+                LITERAL: mapping
+              prefix-${{ inputs.name }}: computed
+              ${{ inputs.key }}: single
+              PLAIN: value
+            jobs: {}
+        "#});
     let environment = literal(workflow.environment_variables.as_ref().unwrap());
     let TemplatedMappingEntry::Inserted {
         directive_span,
@@ -74,25 +74,24 @@ jobs: {}
 
 #[test]
 fn insert_directives_in_step_inputs_and_raw_values() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    strategy:
-      matrix:
-        include:
-          - ${{ insert }}: ${{ fromJSON(inputs.extra) }}
-            ${{ inputs.key }}: [1, '${{ inputs.value }}', 'prefix-${{ inputs.v }}']
-            nested:
-              ${{ insert }}: {}
-    steps:
-      - uses: actions/setup-node@v6
-        with:
-          ${{ insert }}: ${{ fromJSON(inputs.with) }}
-          node-version: 24
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                strategy:
+                  matrix:
+                    include:
+                      - ${{ insert }}: ${{ fromJSON(inputs.extra) }}
+                        ${{ inputs.key }}: [1, '${{ inputs.value }}', 'prefix-${{ inputs.v }}']
+                        nested:
+                          ${{ insert }}: {}
+                steps:
+                  - uses: actions/setup-node@v6
+                    with:
+                      ${{ insert }}: ${{ fromJSON(inputs.with) }}
+                      node-version: 24
+        "#});
     let StepExecution::UsesAction(uses) = &steps(&workflow)[0].execution else {
         panic!()
     };
@@ -136,18 +135,17 @@ jobs:
 
 #[test]
 fn computed_keys_are_rejected_where_github_allows_no_expressions() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    outputs:
-      ${{ inputs.name }}: value
-    steps:
-      - run: echo
-        ${{ insert }}: {}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                outputs:
+                  ${{ inputs.name }}: value
+                steps:
+                  - run: echo
+                    ${{ insert }}: {}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),
@@ -170,17 +168,16 @@ jobs:
 
 #[test]
 fn computed_keys_in_fixed_mappings_suppress_required_keys() {
-    let (_, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    container:
-      ${{ insert }}: ${{ fromJSON(inputs.container) }}
-    environment:
-      ${{ inputs.key }}: production
-",
-    );
+    let (_, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                container:
+                  ${{ insert }}: ${{ fromJSON(inputs.container) }}
+                environment:
+                  ${{ inputs.key }}: production
+        "#});
     let computed = &workflow.unrecognized.computed_keys;
     assert_eq!(computed.len(), 2);
     assert_eq!(
@@ -192,16 +189,15 @@ jobs:
 
 #[test]
 fn expression_spans_map_back_through_escapes() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    steps:
-      - run: \"echo \\u0041 ${{ github.sha }} done\"
-      - run: ${{ format('{0}', github.ref) }}
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - run: "echo \u0041 ${{ github.sha }} done"
+                  - run: ${{ format('{0}', github.ref) }}
+        "#});
     let steps = steps(&workflow);
     let StepExecution::RunScript(first) = &steps[0].execution else {
         panic!()
@@ -242,24 +238,23 @@ jobs:
 
 #[test]
 fn conditions_are_implicit_expressions_or_templates() {
-    let (fixture, workflow) = workflow_without_problems(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    steps:
-      - run: a
-        if: \"github.event_name == \\x27push\\x27\"
-      - run: b
-        if: True
-      - run: c
-        if: ''
-      - run: d
-        if: ${{ always() }}
-      - run: e
-        if: ${{ 'literal' }}
-",
-    );
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - run: a
+                    if: "github.event_name == \x27push\x27"
+                  - run: b
+                    if: True
+                  - run: c
+                    if: ''
+                  - run: d
+                    if: ${{ always() }}
+                  - run: e
+                    if: ${{ 'literal' }}
+        "#});
     let conditions: Vec<&Condition> = steps(&workflow)
         .iter()
         .map(|step| match &step.execution {
@@ -288,19 +283,18 @@ jobs:
 
 #[test]
 fn scalar_shapes_are_checked_for_typed_fields() {
-    let fixture = Fixture::new(
-        "on: push
-jobs:
-  a:
-    runs-on: x
-    timeout-minutes: soon
-    continue-on-error: 1
-    if: [x]
-    steps:
-      - run: [echo]
-        background: ${{ true }}
-",
-    );
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                timeout-minutes: soon
+                continue-on-error: 1
+                if: [x]
+                steps:
+                  - run: [echo]
+                    background: ${{ true }}
+        "#});
     let lowered = fixture.workflow();
     assert_eq!(
         problem_texts(&fixture, &lowered),

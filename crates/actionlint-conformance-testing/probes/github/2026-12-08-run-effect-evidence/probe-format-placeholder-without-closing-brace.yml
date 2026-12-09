@@ -1,0 +1,13 @@
+name: probe format placeholder without closing brace
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo before
+      - run: echo "${{ format('{0', github.sha) }}"
+      - if: ${{ always() }}
+        run: echo after

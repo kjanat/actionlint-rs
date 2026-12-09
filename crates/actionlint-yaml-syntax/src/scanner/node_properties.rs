@@ -43,7 +43,12 @@ impl Scanner<'_> {
         if let Some(character) = self.current()
             && !ends_anchor_name(Some(character))
         {
-            // YamlDotNet Scanner.cs:1158-1173 at v5.3.0 reads anchor and alias names from ASCII letters, digits, U+002D and U+005F.
+            // YamlDotNet 5.3.0 reads anchor and alias names from ASCII letters, digits, `U+002D`
+            // and `U+005F`.
+            //
+            // - [`Scanner.cs`, lines 1158 to 1173][anchor-name]
+            //
+            // [anchor-name]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173
             let length = character.len_utf8();
             self.report(
                 YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character },
@@ -77,7 +82,11 @@ impl Scanner<'_> {
             self.scan_shorthand_tag(start)
         };
         if !is_blank_or_line_break_or_end(self.current()) {
-            // YamlDotNet Scanner.cs:1286-1289 at v5.3.0 requires whitespace or a line break after a tag.
+            // YamlDotNet 5.3.0 requires whitespace or a line break after a tag.
+            //
+            // - [`Scanner.cs`, lines 1286 to 1289][tag-end]
+            //
+            // [tag-end]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1286-L1289
             let invalid_start = self.position;
             while !is_blank_or_line_break_or_end(self.current())
                 && !is_flow_indicator(self.current())
@@ -143,7 +152,11 @@ impl Scanner<'_> {
         let suffix_start = start + '!'.len_utf8();
         let suffix = self.slice(suffix_start, self.position).to_owned();
         if suffix.is_empty() {
-            // YamlDotNet Scanner.cs:2162-2165 at v5.3.0 requires a tag suffix after U+0021.
+            // YamlDotNet 5.3.0 requires a tag suffix after `U+0021`.
+            //
+            // - [`Scanner.cs`, lines 2162 to 2165][tag-suffix]
+            //
+            // [tag-suffix]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2162-L2165
             self.report(
                 YamlSyntaxProblemKind::NonSpecificTag,
                 span_between(start, self.position),
@@ -165,7 +178,12 @@ impl Scanner<'_> {
             if character == '%' {
                 let escape_start = self.position;
                 if !self.scan_uri_escape() {
-                    // YamlDotNet Scanner.cs:2174-2238 at v5.3.0 requires U+0025 to start a UTF-8 sequence of escaped octets.
+                    // YamlDotNet 5.3.0 requires `U+0025` to start a UTF-8 sequence of escaped
+                    // octets.
+                    //
+                    // - [`Scanner.cs`, lines 2174 to 2238][uri-escapes]
+                    //
+                    // [uri-escapes]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2174-L2238
                     if self.position == escape_start {
                         self.advance();
                     }
@@ -249,7 +267,11 @@ impl Scanner<'_> {
                 "YAML" => self.scan_yaml_version_parameters(),
                 "TAG" => self.scan_tag_directive_parameters(),
                 _ => {
-                    // YamlDotNet Scanner.cs:732-744 at v5.3.0 reads only the YAML and TAG directives.
+                    // YamlDotNet 5.3.0 reads only the `YAML` and `TAG` directives.
+                    //
+                    // - [`Scanner.cs`, lines 732 to 744][directive-names]
+                    //
+                    // [directive-names]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L732-L744
                     self.report(
                         YamlSyntaxProblemKind::UnknownDirective { name: name.clone() },
                         span_between(start, self.position),

@@ -1,0 +1,14 @@
+name: probe wrong input type call
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  marker:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo marker-job-ran
+  probe:
+    uses: ./.github/workflows/probe-wrong-input-type-callee.yml
+    with:
+      qty: bananas

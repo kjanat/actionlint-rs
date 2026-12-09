@@ -1,0 +1,11 @@
+name: probe job container on windows
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: windows-latest
+    container: alpine:3
+    steps:
+      - run: echo ran

@@ -175,7 +175,13 @@ impl<'text> Parser<'text> {
         }
     }
 
-    // Relational operators bind tighter than equality operators, and both associate to the left, at upstream/actions-runner src/Sdk/Expressions/Tokens/Token.cs:94.
+    /// Relational operators bind tighter than equality operators, and both associate to the left.
+    ///
+    /// - Precedence: [`Token.cs`, lines 94 to 101][precedence]
+    /// - Associativity: [`Token.cs`, line 48][associativity]
+    ///
+    /// [precedence]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/Token.cs#L94-L101
+    /// [associativity]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Tokens/Token.cs#L48
     fn parse_comparison(&mut self, depth: usize) -> Subtree {
         self.parse_comparison_level(depth, ComparisonLevel::Equality)
     }

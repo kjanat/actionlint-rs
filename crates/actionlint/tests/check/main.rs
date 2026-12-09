@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -34,28 +35,30 @@ impl GitRepository for OutsideGit {
     }
 }
 
-const WORKFLOW: &str = "on: push
-permissions: {}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./actions/setup
-        with:
-          undeclared: value
-      - run: echo
-        shell: fish
-";
+const WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: ./actions/setup
+            with:
+              undeclared: value
+          - run: echo
+            shell: fish
+"#};
 
-const MANIFEST: &str = "name: setup
-description: Sets up
-runs:
-  using: composite
-  steps:
-    - run: echo
-      shell: bash
-";
+const MANIFEST: &str = indoc! {r#"
+    name: setup
+    description: Sets up
+    runs:
+      using: composite
+      steps:
+        - run: echo
+          shell: bash
+"#};
 
 fn repository() -> InMemoryFileSystem {
     InMemoryFileSystem::new()
@@ -287,7 +290,16 @@ fn check_errors_describe_their_cause() {
 fn check_applies_the_suppression_policy() {
     let file_system = InMemoryFileSystem::new().with_file(
         "policy/.github/workflows/ci.yml",
-        "on: push\npermissions: {}\njobs:\n  my.job: # ignore[job-id] -- kept for the deployment dashboard\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo # ignore[shell-name]\n",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              my.job: # ignore[job-id] -- kept for the deployment dashboard
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v4
+                  - run: echo # ignore[shell-name]
+        "#},
     );
     let checked = check_paths(
         &file_system,
@@ -311,8 +323,32 @@ fn check_applies_the_suppression_policy() {
 #[test]
 fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
     let file_system = InMemoryFileSystem::new()
-        .with_file("clean/.github/workflows/ci.yml", "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n")
-        .with_file("warning/.github/workflows/ci.yml", "on:\n  push:\n    types: [created]\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
+        .with_file(
+            "clean/.github/workflows/ci.yml",
+            indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+        )
+        .with_file(
+            "warning/.github/workflows/ci.yml",
+            indoc! {r#"
+            on:
+              push:
+                types: [created]
+            permissions: {}
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+        );
     let clean = check_paths(
         &file_system,
         &OutsideGit,
@@ -349,16 +385,17 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
     assert_eq!(check_verdict(&defective), CheckVerdict::RuleDefects);
 }
 
-const CALLS_REMOTE_WORKFLOW: &str = "on: push
-jobs:
-  upper:
-    uses: octo/flows/.github/workflows/upper.yaml@v1
-    with:
-      my_input_1: hello
-    secrets:
-      my_secret_1: hello
-permissions: {}
-";
+const CALLS_REMOTE_WORKFLOW: &str = indoc! {r#"
+    on: push
+    jobs:
+      upper:
+        uses: octo/flows/.github/workflows/upper.yaml@v1
+        with:
+          my_input_1: hello
+        secrets:
+          my_secret_1: hello
+    permissions: {}
+"#};
 
 fn remote_location(owner: &str, repository: &str, git_ref: &str, path: &str) -> RemoteFileLocation {
     RemoteFileLocation {
@@ -457,6 +494,7 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
     assert_eq!(offline.upstream().fetches(), []);
     assert!(from_cache[0].analysis.completeness.is_complete());
     assert_eq!(messages(&from_cache), messages(&warmed));
+    assert_eq!(from_cache[0].hidden_remote_findings, 1);
     let call_sites: Vec<(String, String)> = messages(&from_cache)
         .into_iter()
         .filter(|(code, _)| {
@@ -483,10 +521,6 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
                 "input-not-declared-by-action".to_owned(),
                 "input \"keys\" is not declared by action \"actions/cache@v6\"; it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned()
             ),
-            (
-                "unknown-script-value".to_owned(),
-                "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through an environment variable and read the variable as data. Quotes around ${{ }} do not help: the runner substitutes the value before the shell reads the quotes".to_owned()
-            ),
         ]
     );
     let in_dependency: Vec<(String, Blocking)> = from_cache[0]
@@ -501,13 +535,7 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         })
         .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
         .collect();
-    assert_eq!(
-        in_dependency,
-        [(
-            "unknown-script-value".to_owned(),
-            Blocking::ReportedWithoutBlocking
-        )]
-    );
+    assert_eq!(in_dependency, Vec::<(String, Blocking)>::new());
     std::fs::remove_dir_all(&cache_directory).unwrap();
 }
 
@@ -533,16 +561,22 @@ impl GitRepository for GitIgnoringBuildOutput {
     }
 }
 
-const BUILD_OUTPUT_MANIFEST: &str = "name: n
-description: d
-runs: { using: node24, main: action.mjs }
-";
+const BUILD_OUTPUT_MANIFEST: &str = indoc! {r#"
+    name: n
+    description: d
+    runs: { using: node24, main: action.mjs }
+"#};
 
-// The suppressed form is upstream/actionlint action.yml:143.
-const SUPPRESSED_BUILD_OUTPUT_MANIFEST: &str = "name: n
-description: d
-runs: { using: node24, main: action.mjs } # actionlint:ignore missing-file -- action.mjs is generated when building the release bundle.
-";
+/// The suppressed form is the `runs` line of the Go implementation's action manifest.
+///
+/// - [`action.yml`, line 143][suppressed-runs]
+///
+/// [suppressed-runs]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/action.yml#L143
+const SUPPRESSED_BUILD_OUTPUT_MANIFEST: &str = indoc! {r#"
+    name: n
+    description: d
+    runs: { using: node24, main: action.mjs } # actionlint:ignore missing-file -- action.mjs is generated when building the release bundle.
+"#};
 
 fn checked_manifest(manifest: &str, git: &dyn GitRepository) -> Vec<(String, String, String)> {
     let file_system = InMemoryFileSystem::new().with_file("repo/action.yml", manifest);

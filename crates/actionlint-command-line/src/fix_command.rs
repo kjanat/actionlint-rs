@@ -1,3 +1,4 @@
+use indoc::formatdoc;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -131,7 +132,9 @@ pub fn fix_command() -> Command {
             let mut status = String::new();
             if skipped_count > 0 {
                 let noun = if skipped_count == 1 { "fix" } else { "fixes" };
-                status = format!("Skipped {skipped_count} {noun}:\n{skipped}");
+                status = formatdoc!(r#"
+                    Skipped {skipped_count} {noun}:
+                    {skipped}"#);
             }
             if *values.diff {
                 let diff: String = fixed
@@ -172,7 +175,13 @@ pub fn fix_command() -> Command {
             ));
             context.out.raw_stderr(&written);
             context.out.raw_stderr(&status);
-            context.out.raw_stderr(&render_summary_line(&analyses));
+            context.out.raw_stderr(&render_summary_line(
+                &analyses,
+                rechecked
+                    .iter()
+                    .map(|checked| checked.hidden_remote_findings)
+                    .sum(),
+            ));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&rechecked)));

@@ -1,0 +1,13 @@
+name: probe background inside parallel group
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - parallel:
+          - run: echo first
+            background: true
+          - run: echo second

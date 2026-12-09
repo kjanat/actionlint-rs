@@ -23,7 +23,13 @@ impl Rule for ContainerActionOverridePrecedence {
         codes: &[&MANIFEST_COMMAND_OVERRIDES_INPUT],
     };
 
-    // The runner prefers a nonempty runs.entrypoint and any runs.args at upstream/actions-runner src/Runner.Worker/Handlers/ContainerActionHandler.cs:103 and :139.
+    /// The runner prefers a nonempty `runs.entrypoint` and any `runs.args`.
+    ///
+    /// - `runs.entrypoint`: [`ContainerActionHandler.cs`, line 105][manifest-entrypoint]
+    /// - `runs.args`: [`ContainerActionHandler.cs`, line 139][manifest-args]
+    ///
+    /// [manifest-entrypoint]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ContainerActionHandler.cs#L105
+    /// [manifest-args]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ContainerActionHandler.cs#L139
     fn check<'project>(
         &self,
         subject: &StepWithView<'project>,

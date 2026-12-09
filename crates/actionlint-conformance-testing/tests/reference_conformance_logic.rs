@@ -1,3 +1,4 @@
+use indoc::{formatdoc, indoc};
 use std::collections::BTreeMap;
 
 use actionlint_conformance_testing::reference_conformance::{
@@ -24,29 +25,68 @@ fn problem(text: &str) -> ObservedProblem {
     ObservedProblem::try_from(text.to_owned()).unwrap()
 }
 
-const VALID_WORKFLOW: &str =
-    "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+const VALID_WORKFLOW: &str = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#};
 
-const WORKFLOW_WITH_UNKNOWN_JOB_KEY: &str =
-    "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    stepz: []\n";
+const WORKFLOW_WITH_UNKNOWN_JOB_KEY: &str = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            stepz: []
+    "#};
 
-const WORKFLOW_WITH_CONTAINER_COMMAND: &str = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    container:\n      image: node:20\n      command: node\n    steps:\n      - run: echo hi\n";
+const WORKFLOW_WITH_CONTAINER_COMMAND: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        container:
+          image: node:20
+          command: node
+        steps:
+          - run: echo hi
+"#};
 
 #[test]
 fn reader_fixture_documents_split_on_lf_and_crlf_separators() {
     assert_eq!(
-        split_reader_fixture_documents("a: 1\n---\non: push\r\n---\r\n{}\n"),
+        split_reader_fixture_documents(concat!(
+            "a: 1\n",
+            "---\n",
+            "on: push\r\n",
+            "---\r\n",
+            "{}\n",
+        )),
         ["a: 1", "on: push", "{}\n"]
     );
     assert_eq!(
-        split_reader_fixture_documents("a: 1\n--- not a separator\nb: 2"),
-        ["a: 1\n--- not a separator\nb: 2"]
+        split_reader_fixture_documents(indoc! {r#"
+            a: 1
+            --- not a separator
+            b: 2"#}),
+        [indoc! {r#"
+            a: 1
+            --- not a separator
+            b: 2"#}]
     );
 }
 
 #[test]
 fn a_single_limit_error_makes_the_limit_problem_the_rejection_witness() {
-    let fixture = "max-depth: 5\n---\non: push\n---\n{\"errors\":[{\"Message\":\"x: Maximum object depth exceeded\"}]}\n";
+    let fixture = indoc! {r#"
+        max-depth: 5
+        ---
+        on: push
+        ---
+        {"errors":[{"Message":"x: Maximum object depth exceeded"}]}
+    "#};
     let case = reader_fixture_case("limit.yml", fixture).unwrap();
     assert_eq!(case.input, "on: push");
     assert_eq!(case.reference_expectation, ReferenceExpectation::Rejected);
@@ -62,7 +102,14 @@ fn a_single_limit_error_makes_the_limit_problem_the_rejection_witness() {
 fn reader_fixtures_without_limits_compare_acceptance() {
     let accepted = reader_fixture_case(
         "accepted.yml",
-        "skip:\n  - TypeScript\n---\non: push\n---\n{\"jobs\": []}\n",
+        indoc! {r#"
+            skip:
+              - TypeScript
+            ---
+            on: push
+            ---
+            {"jobs": []}
+        "#},
     )
     .unwrap();
     assert_eq!(
@@ -72,7 +119,13 @@ fn reader_fixtures_without_limits_compare_acceptance() {
     assert_eq!(accepted.contract, ComparisonContract::Acceptance);
     let rejected = reader_fixture_case(
         "rejected.yml",
-        "include-source: false\n---\non: push\n---\n{\"errors\":[{\"Message\":\"a\"},{\"Message\":\"b\"}]}\n",
+        indoc! {r#"
+            include-source: false
+            ---
+            on: push
+            ---
+            {"errors":[{"Message":"a"},{"Message":"b"}]}
+        "#},
     )
     .unwrap();
     assert_eq!(
@@ -82,7 +135,13 @@ fn reader_fixtures_without_limits_compare_acceptance() {
     assert_eq!(rejected.contract, ComparisonContract::Acceptance);
     let limit_with_two_errors = reader_fixture_case(
         "two.yml",
-        "max-file-size: 1\n---\non: push\n---\n{\"errors\":[{\"Message\":\"a\"},{\"Message\":\"b\"}]}\n",
+        indoc! {r#"
+            max-file-size: 1
+            ---
+            on: push
+            ---
+            {"errors":[{"Message":"a"},{"Message":"b"}]}
+        "#},
     )
     .unwrap();
     assert_eq!(
@@ -98,21 +157,38 @@ fn reader_fixtures_with_an_unexpected_structure_are_errors() {
         other => panic!("{other:?}"),
     };
     assert_eq!(
-        structure_problem("on: push\n---\n{}"),
+        structure_problem(indoc! {r#"
+            on: push
+            ---
+            {}"#}),
         FixtureStructureProblem::FewerThanThreeDocuments { document_count: 2 }
     );
     assert_eq!(
-        structure_problem(
-            "max-depth: 1\nmax-file-size: 2\n---\non: push\n---\n{\"errors\":[{\"Message\":\"a\"}]}"
-        ),
+        structure_problem(indoc! {r#"
+                max-depth: 1
+                max-file-size: 2
+                ---
+                on: push
+                ---
+                {"errors":[{"Message":"a"}]}"#}),
         FixtureStructureProblem::MoreThanOneLimitInMetadata
     );
     assert_eq!(
-        structure_problem("a: 1\n---\non: push\n---\nnot json"),
+        structure_problem(indoc! {r#"
+            a: 1
+            ---
+            on: push
+            ---
+            not json"#}),
         FixtureStructureProblem::MalformedExpectedErrors
     );
     assert_eq!(
-        structure_problem("- [\n---\non: push\n---\n{}"),
+        structure_problem(indoc! {r#"
+            - [
+            ---
+            on: push
+            ---
+            {}"#}),
         FixtureStructureProblem::UnreadableMetadata
     );
 }
@@ -165,7 +241,10 @@ fn language_service_blocks_become_cases_with_their_assertions() {
         [
             (
                 "file.test.ts/allows command",
-                "\non: push\n",
+                indoc! {r#"
+
+                    on: push
+                "#},
                 ReferenceExpectation::Accepted,
                 &ComparisonContract::ProblemsWhoseSourceTextContains {
                     words: vec!["command".to_owned()]
@@ -173,13 +252,19 @@ fn language_service_blocks_become_cases_with_their_assertions() {
             ),
             (
                 "file.test.ts/rejects things",
-                "\non: pull\n",
+                indoc! {r#"
+
+                    on: pull
+                "#},
                 ReferenceExpectation::Rejected,
                 &ComparisonContract::Acceptance
             ),
             (
                 "file.test.ts/completes",
-                "\non: cycle\n",
+                indoc! {r#"
+
+                    on: cycle
+                "#},
                 ReferenceExpectation::Accepted,
                 &ComparisonContract::CompletionWithoutPanic
             ),
@@ -203,14 +288,22 @@ fn language_service_files_with_another_structure_are_errors() {
     );
     assert_eq!(
         structure_problem(
-            "  it(\"x\", async () => {\n const a = `on: ${b}`;\n expect(r).toEqual([]);\n",
+            concat!(
+                "  it(\"x\", async () => {\n",
+                " const a = `on: ${b}`;\n",
+                " expect(r).toEqual([]);\n",
+            ),
             1
         ),
         FixtureStructureProblem::NotExactlyOneLiteralTemplate
     );
     assert_eq!(
         structure_problem(
-            "  it(\"x\", async () => {\n const a = `on: push`;\n expect(r).toBe(1);\n",
+            concat!(
+                "  it(\"x\", async () => {\n",
+                " const a = `on: push`;\n",
+                " expect(r).toBe(1);\n",
+            ),
             1
         ),
         FixtureStructureProblem::UnrecognizedAssertion
@@ -261,8 +354,14 @@ fn manifest_load_tests_give_one_expectation_per_fixture() {
 
 #[test]
 fn contradictory_manifest_load_tests_are_an_error() {
-    let contradictory = format!(
-        "{MANIFEST_MANAGER_TESTS}\n        public void Load_Contradiction()\n        {{\n            Assert.Throws<ArgumentException>(() => actionManifest.Load(_ec.Object, Path.Combine(TestUtil.GetTestDataPath(), \"accepted_action.yml\")));\n        }}\n"
+    let contradictory = formatdoc!(
+        r#"
+            {MANIFEST_MANAGER_TESTS}
+                    public void Load_Contradiction()
+                    {{
+                        Assert.Throws<ArgumentException>(() => actionManifest.Load(_ec.Object, Path.Combine(TestUtil.GetTestDataPath(), "accepted_action.yml")));
+                    }}
+        "#
     );
     assert!(matches!(
         manifest_load_expectations(&contradictory),
@@ -333,7 +432,14 @@ fn a_limit_contract_counts_only_problems_that_witness_the_limit() {
 
 #[test]
 fn a_nesting_depth_problem_witnesses_the_object_depth_limit() {
-    let deeply_nested = format!("on: push\nenv: {}1{}\n", "[".repeat(300), "]".repeat(300));
+    let deeply_nested = formatdoc!(
+        r#"
+        on: push
+        env: {}1{}
+    "#,
+        "[".repeat(300),
+        "]".repeat(300)
+    );
     let verdict = observe_rust_verdict(&case(
         &deeply_nested,
         InputKind::Workflow,
@@ -374,7 +480,7 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
         RustVerdict::Accepted
     );
     let tab_indented = case(
-        "a:\n\t- b\n",
+        concat!("a:\n", "\t- b\n",),
         InputKind::YamlStream,
         ComparisonContract::Acceptance,
     );
@@ -391,7 +497,14 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
 #[test]
 fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
     let ignored_key = case(
-        "name: a\ndescription: b\nauthor-email: c\nruns:\n  using: node24\n  main: index.js\n",
+        indoc! {r#"
+            name: a
+            description: b
+            author-email: c
+            runs:
+              using: node24
+              main: index.js
+        "#},
         InputKind::ActionManifest,
         ComparisonContract::Acceptance,
     );
@@ -400,7 +513,13 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
         RustVerdict::Accepted
     );
     let unknown_runtime = case(
-        "name: a\ndescription: b\nruns:\n  using: nonexistent\n  main: index.js\n",
+        indoc! {r#"
+            name: a
+            description: b
+            runs:
+              using: nonexistent
+              main: index.js
+        "#},
         InputKind::ActionManifest,
         ComparisonContract::Acceptance,
     );
@@ -708,8 +827,20 @@ fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected() {
 
 #[test]
 fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
-    let workflow = "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: docker/build-push-action@v6\n        with: { tags: actionlint:test }\n";
-    let manifest = "name: n\ndescription: d\nruns: { using: node20, main: dist:index.js }\n";
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: docker/build-push-action@v6
+                with: { tags: actionlint:test }
+    "#};
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        runs: { using: node20, main: dist:index.js }
+    "#};
     let verdict = |input: &str, input_kind: InputKind| {
         observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)).unwrap()
     };

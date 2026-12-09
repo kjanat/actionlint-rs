@@ -1,24 +1,27 @@
 [package]
-name                 = "actionlint-suppression-policy"
-version.workspace    = true
-edition.workspace    = true
-description          = "Inline directives, configured ignores and severity thresholds"
-repository.workspace = true
-license.workspace    = true
-publish.workspace    = true
+name        = "actionlint-suppression-policy"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Inline directives, configured ignores and severity thresholds"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
 
 [package.metadata.actionlint]
 layer = 2
 
 [dependencies]
-actionlint-diagnostic.workspace     = true
-actionlint-glob-matching.workspace  = true
-actionlint-project-model.workspace  = true
-actionlint-rule-api.workspace       = true
-actionlint-source-text.workspace    = true
-actionlint-workflow-model.workspace = true
-actionlint-yaml-syntax.workspace    = true
+actionlint-diagnostic                  = { workspace = true }
+actionlint-expression-semantics        = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-glob-matching               = { workspace = true }
+actionlint-project-model               = { workspace = true }
+actionlint-rule-api                    = { workspace = true }
+actionlint-source-text                 = { workspace = true }
+actionlint-workflow-model              = { workspace = true }
+actionlint-yaml-syntax                 = { workspace = true }
 
 [dev-dependencies]
-actionlint-analysis-engine.workspace = true
-actionlint-builtin-rules.workspace   = true
+actionlint-analysis-engine = { workspace = true }
+actionlint-builtin-rules   = { workspace = true }
+indoc                      = { workspace = true }

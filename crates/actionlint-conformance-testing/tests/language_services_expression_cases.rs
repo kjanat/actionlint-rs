@@ -24,7 +24,14 @@ const EVERY_CONTEXT_AND_FUNCTION: SiteAvailability = SiteAvailability {
     special_functions: &[],
 };
 
-// The workflow template reader rejects an empty expression, as upstream/actions-languageservices workflow-parser/testdata/reader/errors-empty-expression.yml expects.
+/// The workflow template reader rejects an empty expression, as a test case of the language
+/// services expects.
+///
+/// - the empty expression: [`errors-empty-expression.yml`, line 8][empty-expression]
+/// - the expected error: [`errors-empty-expression.yml`, line 13][expected-error]
+///
+/// [empty-expression]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/testdata/reader/errors-empty-expression.yml#L8
+/// [expected-error]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/testdata/reader/errors-empty-expression.yml#L13
 const RECORDED_PARSE_DIFFERENCES: [(&str, &str, &str); 1] = [("basic.json", "", "rejected")];
 
 fn rejected_by_name_or_arity(expression: &Expression, supplied_contexts: &[String]) -> bool {

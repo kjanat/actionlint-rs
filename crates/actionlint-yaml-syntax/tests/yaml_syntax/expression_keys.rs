@@ -1,10 +1,15 @@
 use actionlint_yaml_syntax::{YamlSyntaxProblemKind, YamlTokenCategory};
+use indoc::indoc;
 
 use crate::common::{events_with_diagnostics, first_root, mapping_value, parse, slice};
 
 #[test]
 fn repeated_insert_expression_keys_are_kept_without_diagnostics() {
-    let input = "env:\n  ${{ insert }}: ${{ fromjson(vars.SOMEVAR) }}\n  ${{ insert }}: ${{ matrix.target.os }}\n";
+    let input = indoc! {r#"
+        env:
+          ${{ insert }}: ${{ fromjson(vars.SOMEVAR) }}
+          ${{ insert }}: ${{ matrix.target.os }}
+    "#};
     let (source, stream, diagnostics) = parse(input);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert!(stream.syntax_problems.is_empty());
@@ -35,9 +40,12 @@ fn repeated_insert_expression_keys_are_kept_without_diagnostics() {
 
 #[test]
 fn plain_expression_values_keep_their_text() {
-    let (rendered, codes) = events_with_diagnostics(
-        "if: ${{ a == 'b:c' }}\nkey: ${{ x }} tail\nrun: ${{ f(a.b, 'c d') }}\n\"${{ insert }}\": v\n",
-    );
+    let (rendered, codes) = events_with_diagnostics(indoc! {r#"
+            if: ${{ a == 'b:c' }}
+            key: ${{ x }} tail
+            run: ${{ f(a.b, 'c d') }}
+            "${{ insert }}": v
+        "#});
     assert!(codes.is_empty(), "{codes:?}");
     assert_eq!(
         rendered,
@@ -91,7 +99,9 @@ fn braces_inside_a_flow_sequence_stay_flow_indicators() {
 
 #[test]
 fn typed_problems_carry_spans_and_kinds() {
-    let (source, stream, _) = parse("[a, , b]\nx: *missing");
+    let (source, stream, _) = parse(indoc! {r#"
+        [a, , b]
+        x: *missing"#});
     let problems = &stream.syntax_problems;
     assert_eq!(problems.len(), 3);
     assert_eq!(
@@ -112,7 +122,11 @@ fn typed_problems_carry_spans_and_kinds() {
 
 #[test]
 fn flow_and_character_problems_carry_the_characters() {
-    let (_, _, problems) = parse("a: ]\nb: [c}\nd: @e\n");
+    let (_, _, problems) = parse(indoc! {r#"
+        a: ]
+        b: [c}
+        d: @e
+    "#});
     let kinds: Vec<_> = problems.into_iter().map(|problem| problem.kind).collect();
     assert_eq!(
         kinds,

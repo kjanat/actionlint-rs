@@ -9,7 +9,13 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowDispatchInputCheck;
 
-// GitHub loaded a choice input with options: [] in run 48074543043.
+/// GitHub loads a choice input with `options: []`.
+///
+/// - `options: []`: the workflow ran ([probe file][choice-input-with-empty-options],
+///   [run][choice-input-with-empty-options-run])
+///
+/// [choice-input-with-empty-options]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-choice-input-with-empty-options.yml
+/// [choice-input-with-empty-options-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074543043
 pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode {
     name: "choice-without-options",
     default_severity: Severity::Warning,

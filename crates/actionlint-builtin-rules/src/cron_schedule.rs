@@ -1,20 +1,37 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    ScheduleTrigger,
 };
 use actionlint_workflow_model::ScheduleEntry;
 
 use crate::cron_expression::{
     CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,
 };
+use crate::github_probe_runs;
 
 pub struct CronSchedule;
 
-// The workflow parser rejects an invalid cron expression at upstream/actions-languageservices workflow-parser/src/model/converter/events.ts:164.
+/// The workflow parser in the language services rejects an invalid cron expression.
+///
+/// - [`events.ts`, line 164][invalid-cron-expression]
+///
+/// [invalid-cron-expression]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/events.ts#L164
 pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode {
     name: "invalid-cron-expression",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::CRON_WITH_FOUR_FIELDS_PROBE,
+                github_probe_runs::CRON_WITH_SIX_FIELDS_PROBE,
+                github_probe_runs::CRON_MINUTE_OUT_OF_RANGE_PROBE,
+                github_probe_runs::CRON_STEP_SIZE_ZERO_PROBE,
+                github_probe_runs::CRON_RANGE_STARTS_AFTER_END_PROBE,
+                github_probe_runs::CRON_UNKNOWN_MONTH_NAME_PROBE,
+            ],
+        },
+    ),
 };
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
@@ -23,11 +40,21 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
-// GitHub rejected the schedule time zone Not/A/Timezone in run 48074538802.
+/// GitHub rejects an unknown schedule time zone.
+///
+/// - `timezone: Not/A/Timezone`: GitHub rejected the workflow file at load
+///   ([probe file][schedule-with-unknown-timezone], [run][schedule-with-unknown-timezone-run])
+///
+/// [schedule-with-unknown-timezone]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-schedule-with-unknown-timezone.yml
+/// [schedule-with-unknown-timezone-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074538802
 pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode {
     name: "unknown-time-zone",
     default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::SCHEDULE_WITH_UNKNOWN_TIMEZONE_PROBE],
+        },
+    ),
 };
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
@@ -133,9 +160,6 @@ fn field_problem_description(field: CronField, problem: &CronFieldProblem) -> St
     let bounds = format!("{} to {}", field.minimum(), field.maximum());
     match problem {
         CronFieldProblem::EmptyField => "is empty".to_owned(),
-        CronFieldProblem::EmptyListItem => {
-            "has an empty item in its comma-separated list".to_owned()
-        }
         CronFieldProblem::RangeNeedsStartAndEnd => {
             "needs exactly one start and one end around \"-\"".to_owned()
         }

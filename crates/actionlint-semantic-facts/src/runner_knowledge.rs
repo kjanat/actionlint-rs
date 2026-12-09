@@ -26,7 +26,14 @@ impl RunnerKnowledge {
     };
 }
 
-// The label tables follow allGitHubHostedRunnerLabels and defaultRunnerOSCompats in upstream/actionlint internal/model/runners/labels.go:48.
+/// The label tables follow `allGitHubHostedRunnerLabels` and `defaultRunnerOSCompats` in the Go
+/// implementation.
+///
+/// - `allGitHubHostedRunnerLabels`: [`labels.go`, line 48][hosted-labels]
+/// - `defaultRunnerOSCompats`: [`labels.go`, line 59][operating-system-compatibility]
+///
+/// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
+/// [operating-system-compatibility]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L59
 const GITHUB_HOSTED_RUNNER_LABELS: &[&str] = &[
     "windows-latest",
     "windows-latest-8-cores",
@@ -138,7 +145,14 @@ pub enum RunnerOperatingSystem {
     Undetermined,
 }
 
-// The label families follow allGitHubHostedRunnerLabels in upstream/actionlint internal/model/runners/labels.go:48, and ubuntu-slim runs without a Docker daemon: https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners
+/// The label families follow `allGitHubHostedRunnerLabels` in the Go implementation, and
+/// `ubuntu-slim` runs without a Docker daemon.
+///
+/// - The label families: [`labels.go`, line 48][hosted-labels]
+/// - `ubuntu-slim`: [single-CPU runners][single-cpu-runners]
+///
+/// [hosted-labels]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/runners/labels.go#L48
+/// [single-cpu-runners]: https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners
 fn operating_system_of_label(label: &str) -> RunnerOperatingSystem {
     if label.split('-').any(|segment| segment == "windows") {
         RunnerOperatingSystem::Windows

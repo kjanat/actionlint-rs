@@ -21,7 +21,8 @@ impl Rule for JobTimeout {
         codes: &[&JOB_WITHOUT_TIMEOUT],
     };
 
-    // A job without timeout-minutes runs for up to 360 minutes: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes
+    /// A job without timeout-minutes runs for up to 360 minutes:
+    /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes>
     fn check<'project>(
         &self,
         subject: &&'project JobDeclaration,

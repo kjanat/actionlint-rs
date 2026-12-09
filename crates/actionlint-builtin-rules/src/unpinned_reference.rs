@@ -98,12 +98,14 @@ impl Rule for UnpinnedReference {
     }
 }
 
-// Git object ids are 40 hexadecimal digits for SHA-1 and 64 for SHA-256: https://git-scm.com/docs/hash-function-transition
+/// Git object ids are 40 hexadecimal digits for SHA-1 and 64 for SHA-256:
+/// https://git-scm.com/docs/hash-function-transition
 fn is_full_commit_object_id(git_ref: &str) -> bool {
     matches!(git_ref.len(), 40 | 64) && git_ref.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-// The OCI digest grammar is algorithm ":" encoded, with algorithm components [a-z0-9]+ joined by [+._-]: https://github.com/opencontainers/image-spec/blob/main/descriptor.md#digests
+/// The OCI digest grammar is algorithm ":" encoded, with algorithm components [a-z0-9]+ joined by
+/// [+._-]: https://github.com/opencontainers/image-spec/blob/main/descriptor.md#digests
 fn is_pinned_to_digest(image: &str) -> bool {
     let Some((_, digest)) = image.split_once('@') else {
         return false;

@@ -1,3 +1,4 @@
+use indoc::indoc;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -482,16 +483,28 @@ fn action_repository() -> InMemoryFileSystem {
     InMemoryFileSystem::new()
         .with_file(
             "repo/action.yml",
-            "name: a\ndescription: d\nruns: {using: node24, main: dist/index.js, pre: setup.js, post: build.mjs}\n",
+            indoc! {r#"
+                name: a
+                description: d
+                runs: {using: node24, main: dist/index.js, pre: setup.js, post: build.mjs}
+            "#},
         )
         .with_file("repo/dist/index.js", "")
         .with_file(
             "repo/actions/container/action.yml",
-            "name: c\ndescription: d\nruns: {using: docker, image: Dockerfile}\n",
+            indoc! {r#"
+                name: c
+                description: d
+                runs: {using: docker, image: Dockerfile}
+            "#},
         )
         .with_file(
             "repo/actions/outside/action.yml",
-            "name: o\ndescription: d\nruns: {using: node24, main: ../../../outside.js}\n",
+            indoc! {r#"
+                name: o
+                description: d
+                runs: {using: node24, main: ../../../outside.js}
+            "#},
         )
 }
 

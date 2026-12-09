@@ -3,6 +3,7 @@ use std::time::Duration;
 use actionlint_builtin_rules::{RepositoryRunnerLabels, parse_runner_label_pattern};
 use actionlint_glob_matching::{FilterPattern, FilterPatternKind, parse_filter_pattern};
 use actionlint_source_text::{SourceText, Span};
+use actionlint_suppression_policy::{REMOTE_FINDING_VISIBILITY_NAMES, RemoteFindingVisibility};
 
 use crate::configuration_file_location::ConfigurationFormat;
 use crate::configuration_problems::{
@@ -84,7 +85,11 @@ impl RulePreset {
     }
 }
 
-// The report modes follow the forbidden-suppression table in upstream/actionlint docs/config.md:551.
+/// The report modes follow the forbidden-suppression table of the Go implementation.
+///
+/// - [`config.md`, lines 551 to 555][report-modes]
+///
+/// [report-modes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L551-L555
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ForbiddenSuppressionReport {
     SuppressionAndFinding,
@@ -150,7 +155,11 @@ impl FileSelection {
         self.included_patterns.is_none() && self.excluded_patterns.is_empty()
     }
 
-    // Exclusions win regardless of order and an omitted include list selects every file, following upstream/actionlint docs/config.md:229.
+    /// Exclusions win regardless of order and an omitted include list selects every file.
+    ///
+    /// - [`config.md`, lines 229 and 230][file-selection]
+    ///
+    /// [file-selection]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L229-L230
     pub fn selects(&self, repository_path: &str) -> bool {
         let included = self.included_patterns.as_ref().is_none_or(|patterns| {
             patterns
@@ -195,6 +204,7 @@ pub struct ConfigurationFile {
     pub plugins: Vec<LocalPluginDeclaration>,
     pub file_selection: FileSelection,
     pub network: NetworkSettings,
+    pub remote_findings: Option<Spanned<RemoteFindingVisibility>>,
 }
 
 impl ConfigurationFile {
@@ -210,6 +220,7 @@ impl ConfigurationFile {
             plugins: Vec::new(),
             file_selection: FileSelection::default(),
             network: NetworkSettings::default(),
+            remote_findings: None,
         }
     }
 }
@@ -220,7 +231,13 @@ pub struct ParsedConfigurationFile {
     pub problems: Vec<ConfigurationProblem>,
 }
 
-// These keys belong to the configuration format of upstream/actionlint internal/input/configuration/config.go:312 and its legacy keys at migration.go:16.
+/// These keys belong to the configuration format of the Go implementation.
+///
+/// - The keys: [`config.go`, line 308][configuration-keys]
+/// - The legacy keys: [`migration.go`, line 16][legacy-keys]
+///
+/// [configuration-keys]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/config.go#L308
+/// [legacy-keys]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/migration.go#L16
 const SUPPORTED_ELSEWHERE_ROOT_KEYS: &[&str] = &[
     "extends",
     "output",
@@ -470,7 +487,11 @@ impl Decoder {
         }
     }
 
-    // The legacy key moves to repository.runners at upstream/actionlint internal/input/configuration/repository_migration.go:85.
+    /// The legacy key moves to `repository.runners`.
+    ///
+    /// - [`repository_migration.go`, line 85][runner-migration]
+    ///
+    /// [runner-migration]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/repository_migration.go#L85
     fn decode_self_hosted_runner(
         &mut self,
         node: &ConfigurationNode,
@@ -490,7 +511,11 @@ impl Decoder {
         labels
     }
 
-    // The keys follow RepositoryConfig in upstream/actionlint internal/input/configuration/repository.go:44.
+    /// The keys follow `RepositoryConfig` in the Go implementation.
+    ///
+    /// - [`repository.go`, line 33][repository-keys]
+    ///
+    /// [repository-keys]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/configuration/repository.go#L33
     fn decode_repository(
         &mut self,
         node: &ConfigurationNode,
@@ -768,6 +793,14 @@ impl Decoder {
             let entry_path = path.key(&entry.key);
             match entry.key.as_str() {
                 "rules" => self.decode_rules(&entry.value, &entry_path, configuration),
+                "remote-findings" => {
+                    configuration.remote_findings = self.choice(
+                        &entry.value,
+                        &entry_path,
+                        REMOTE_FINDING_VISIBILITY_NAMES,
+                        RemoteFindingVisibility::parse,
+                    );
+                }
                 key if UNSUPPORTED_LINT_KEYS.contains(&key) => {
                     self.unsupported(entry, &entry_path);
                 }
@@ -1091,7 +1124,11 @@ impl Decoder {
     }
 }
 
-// The checks follow NormalizeLocalActionDirectory in upstream/actionlint internal/model/actionmeta/local_directory.go:9.
+/// The checks follow `NormalizeLocalActionDirectory` in the Go implementation.
+///
+/// - [`local_directory.go`, line 9][local-action-directory]
+///
+/// [local-action-directory]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/actionmeta/local_directory.go#L9
 fn normalized_local_action_directory(text: &str) -> Result<String, LocalActionDirectoryDefect> {
     let relative = text
         .strip_prefix("./")

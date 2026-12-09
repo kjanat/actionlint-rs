@@ -1,19 +1,54 @@
 use crate::common::{ProjectFixture, findings, texts};
+use indoc::indoc;
 
 const RULE: &str = "required-input";
 
-const LOCAL_ACTION: &str = "name: Local\ndescription: d\ninputs:\n  token:\n    required: true\n  defaulted:\n    required: true\n    default: x\n  optional:\n    required: false\n  plain: {}\nruns:\n  using: node24\n  main: index.js\n";
+const LOCAL_ACTION: &str = indoc! {r#"
+    name: Local
+    description: d
+    inputs:
+      token:
+        required: true
+      defaulted:
+        required: true
+        default: x
+      optional:
+        required: false
+      plain: {}
+    runs:
+      using: node24
+      main: index.js
+"#};
 
 #[test]
 fn one_rule_reports_job_steps_and_composite_action_steps() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n      - uses: ./local\n        with:\n          TOKEN: x\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+                  - uses: ./local
+                    with:
+                      TOKEN: x
+        "#},
     );
     fixture.manifest(
         "composite/action.yml",
-        "name: n\ndescription: d\nruns:\n  using: composite\n  steps:\n    - uses: ./local\n      with:\n        optional: x\n",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - uses: ./local
+                  with:
+                    optional: x
+        "#},
     );
     let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
     fixture.resolve_all_to_manifest("./local", local, "local");
@@ -43,7 +78,18 @@ fn local_action_inputs_example_from_the_go_implementation() {
     );
     let action = fixture.manifest(
         ".github/actions/my-action/action.yml",
-        "name: My action\ndescription: d\ninputs:\n  name: {}\n  message:\n    required: true\n  addition: {}\nruns:\n  using: node24\n  main: index.js\n",
+        indoc! {r#"
+            name: My action
+            description: d
+            inputs:
+              name: {}
+              message:
+                required: true
+              addition: {}
+            runs:
+              using: node24
+              main: index.js
+        "#},
     );
     fixture.resolve_all_to_manifest(
         "./.github/actions/my-action",
@@ -156,7 +202,19 @@ fn computed_or_expression_inputs_and_unknown_contracts_are_skipped() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
-        "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: ./local\n        with:\n          ${{ inputs.name }}: x\n      - uses: ./local\n        with: ${{ fromJSON('{}') }}\n      - uses: ./unresolved\n",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./local
+                    with:
+                      ${{ inputs.name }}: x
+                  - uses: ./local
+                    with: ${{ fromJSON('{}') }}
+                  - uses: ./unresolved
+        "#},
     );
     let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
     fixture.resolve_all_to_manifest("./local", local, "local");
