@@ -568,7 +568,7 @@ mod report_formats {
     }
 
     #[test]
-    fn the_json_and_sarif_reports_carry_the_help_text_in_its_own_field() {
+    fn the_json_report_has_a_help_field_and_the_sarif_report_adds_the_help_as_a_paragraph() {
         let json: serde_json::Value =
             serde_json::from_str(&rendered_finding_with_a_help_text(ReportFormat::Json)).unwrap();
         let diagnostic = &json["diagnostics"][0];
@@ -577,7 +577,10 @@ mod report_formats {
         let sarif: serde_json::Value =
             serde_json::from_str(&rendered_finding_with_a_help_text(ReportFormat::Sarif)).unwrap();
         let result = &sarif["runs"][0]["results"][0];
-        assert_eq!(result["message"]["text"], "the condition is always true");
+        assert_eq!(
+            result["message"]["text"],
+            concat!("the condition is always true\n", "\n", "help: remove it")
+        );
         assert_eq!(result["properties"]["help"], "remove it");
     }
 

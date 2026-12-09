@@ -85,12 +85,30 @@ fn properties(diagnostic: &Diagnostic) -> Value {
     properties
 }
 
+/// GitHub code scanning stores `message.text` of a result with its line breaks. It drops
+/// `message.markdown` and the `properties` of a result, so the help text is the second paragraph
+/// of `message.text`.
+///
+/// - one SARIF file with the help text in four places, uploaded to code scanning of
+///   `kjanat/action-ref-lab` at commit `33007b32338c7402ea0fe5877c453ab5de4ef917`
+///   ([uploaded file][sarif-help-text-placement]). The alerts API returned the second paragraph of
+///   `message.text` and the `help` of a rule, and returned neither `properties.help` nor
+///   `message.markdown`.
+///
+/// [sarif-help-text-placement]: ../../actionlint-conformance-testing/probes/github/2026-12-09-sarif-help-text-placement/sarif-help-text-placement.sarif
+fn message_text(diagnostic: &Diagnostic) -> String {
+    match diagnostic.help() {
+        None => diagnostic.message().to_owned(),
+        Some(help) => [diagnostic.message(), "", &format!("help: {help}")].join("\n"),
+    }
+}
+
 fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Value {
     let mut result = json!({
         "ruleId": diagnostic.rule().as_str(),
         "ruleIndex": rule_index,
         "level": level(diagnostic.severity()),
-        "message": { "text": diagnostic.message() },
+        "message": { "text": message_text(diagnostic) },
         "locations": physical_location(project, diagnostic.origin()).into_iter().collect::<Vec<_>>(),
         "properties": properties(diagnostic),
     });
