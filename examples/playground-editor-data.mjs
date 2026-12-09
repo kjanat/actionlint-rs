@@ -66,6 +66,15 @@ export function quickFixesAt(diagnostics, path, range) {
 		);
 }
 
+/**
+ * A fix holds positions in the text the check read. After an edit to one of its files those
+ * positions name other characters, so the fix is offered only while every file it edits still
+ * holds the checked text.
+ */
+export function quickFixesForTheCheckedText(fixes, holdsTheCheckedText) {
+	return fixes.filter(fix => fix.edits.every(edit => holdsTheCheckedText(edit.path)));
+}
+
 const SEVERITY_ORDER = ['error', 'warning', 'information'];
 
 export function problemsOf(diagnostics) {

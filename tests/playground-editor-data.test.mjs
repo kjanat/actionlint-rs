@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { markersOf, problemsOf, quickFixesAt, summaryOf } from '../examples/playground-editor-data.mjs';
+import {
+	markersOf,
+	problemsOf,
+	quickFixesAt,
+	quickFixesForTheCheckedText,
+	summaryOf,
+} from '../examples/playground-editor-data.mjs';
 
 const position = (line, column) => ({ line, column });
 const location = (file, start, end) => ({ file, byteSpan: { start: 0, end: 0 }, start, end });
@@ -109,6 +115,15 @@ test('quick fixes are offered where the selection touches the finding', () => {
 	assert.deepEqual(quickFixesAt(diagnostics, workflow, range(8, 1, 9, 1)), []);
 	assert.deepEqual(quickFixesAt(diagnostics, workflow, range(12, 30, 12, 30)), []);
 	assert.deepEqual(quickFixesAt(diagnostics, 'other.yml', range(1, 1, 99, 1)), []);
+});
+
+test('a quick fix is offered only while every file it edits holds the checked text', () => {
+	const fixes = quickFixesAt(diagnostics, workflow, range(7, 20, 7, 20));
+	const titles = holdsTheCheckedText => quickFixesForTheCheckedText(fixes, holdsTheCheckedText).map(fix => fix.title);
+	assert.deepEqual(titles(() => true), ['Write "actions/checkout@v4"', 'Swap the arguments (review)']);
+	assert.deepEqual(titles(path => path === workflow), ['Write "actions/checkout@v4"']);
+	assert.deepEqual(titles(path => path === 'other.yml'), ['Swap the arguments (review)']);
+	assert.deepEqual(titles(() => false), []);
 });
 
 test('problems are listed by file, then position, with their statement and help text', () => {

@@ -1,5 +1,11 @@
 import init, { lintFiles } from './pkg/actionlint_rs.js';
-import { markersOf, problemsOf, quickFixesAt, summaryOf } from './playground-editor-data.mjs';
+import {
+	markersOf,
+	problemsOf,
+	quickFixesAt,
+	quickFixesForTheCheckedText,
+	summaryOf,
+} from './playground-editor-data.mjs';
 import { createRetrievedRemoteDataStore, lintUntilRemoteDataIsRetrieved } from './playground-remote-retrieval.mjs';
 import { filesAndConfiguration, noteText } from './playground-text-edits.mjs';
 import {
@@ -97,6 +103,7 @@ async function start() {
 	const [monaco] = await Promise.all([loadMonacoEditor(), init()]);
 	let workspace = workspaceFromStored(localStorage.getItem(WORKSPACE_STORAGE_KEY), sampleWorkspace());
 	let lastResult = { diagnostics: [], incompleteness: [] };
+	let modelVersionsOfTheLastResult = new Map();
 	let lintGeneration = 0;
 	let pendingLint = 0;
 	const models = new Map();
@@ -278,8 +285,9 @@ async function start() {
 		return created('li', { className: 'empty-view', textContent: text });
 	}
 
-	function show(result, progress) {
+	function show(result, progress, checkedModelVersions) {
 		lastResult = result;
+		modelVersionsOfTheLastResult = checkedModelVersions;
 		for (const file of workspace.files) {
 			const markers = markersOf(result.diagnostics, file.path).map(({ relatedLocations, ...marker }) => ({
 				...marker,
@@ -313,10 +321,13 @@ async function start() {
 	function lint() {
 		const generation = lintGeneration += 1;
 		const { files, configuration } = filesAndConfiguration(workspace.files);
+		const checkedModelVersions = new Map(
+			workspace.files.map(file => [file.path, modelOf(file.path).getVersionId()]),
+		);
 		lintUntilRemoteDataIsRetrieved({
 			lint: retrieved => lintFiles(files, configuration, retrieved),
 			store,
-			onResult: show,
+			onResult: (result, progress) => show(result, progress, checkedModelVersions),
 			isSuperseded: () => generation !== lintGeneration,
 		}).catch(showFailure);
 	}
@@ -329,10 +340,14 @@ async function start() {
 	monaco.languages.registerCodeActionProvider('*', {
 		provideCodeActions(model, range) {
 			const path = pathOf(model);
-			const fixes = path === undefined ? [] : quickFixesAt(lastResult.diagnostics, path, range);
+			const holdsTheCheckedText = edited =>
+				workspace.files.some(file => file.path === edited)
+				&& modelOf(edited).getVersionId() === modelVersionsOfTheLastResult.get(edited);
+			const fixes = path === undefined || !holdsTheCheckedText(path)
+				? []
+				: quickFixesForTheCheckedText(quickFixesAt(lastResult.diagnostics, path, range), holdsTheCheckedText);
 			return {
 				actions: fixes
-					.filter(fix => fix.edits.every(edit => workspace.files.some(file => file.path === edit.path)))
 					.map(fix => ({
 						title: fix.title,
 						kind: 'quickfix',
@@ -340,7 +355,7 @@ async function start() {
 						edit: {
 							edits: fix.edits.map(edit => ({
 								resource: modelOf(edit.path).uri,
-								versionId: undefined,
+								versionId: modelVersionsOfTheLastResult.get(edit.path),
 								textEdit: { range: edit.range, text: edit.text },
 							})),
 						},
