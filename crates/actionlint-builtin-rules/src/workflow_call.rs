@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::ValueType;
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
@@ -534,24 +534,26 @@ fn check_expression_input_types(
             continue;
         };
         if !expression_type_converts_to_input_type(&supplied.value_type, input_type) {
-            let conversion = match (&supplied.value_type, input_type) {
+            let statement = DiagnosticWording::stating(format!(
+                "value of input \"{}\" must be {}, the type reusable workflow \"{}\" declares for it, \
+                 and this ${{{{ }}}} yields a value of type {}",
+                supplied.name.value,
+                expected_value_of_input_type(input_type),
+                uses.value,
+                supplied.value_type
+            ));
+            let wording = match (&supplied.value_type, input_type) {
                 (
                     ValueType::String,
                     WorkflowCallInputType::Number | WorkflowCallInputType::Boolean,
-                ) => "; wrap the expression in fromJSON(...) to read the text as JSON",
-                _ => "",
+                ) => statement
+                    .with_help("wrap the expression in fromJSON(...) to read the text as JSON"),
+                _ => statement,
             };
             report.report(
                 &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
                 supplied.expression.delimited_span,
-                format!(
-                    "value of input \"{}\" must be {}, the type reusable workflow \"{}\" declares \
-                     for it, and this ${{{{ }}}} yields a value of type {}{conversion}",
-                    supplied.name.value,
-                    expected_value_of_input_type(input_type),
-                    uses.value,
-                    supplied.value_type
-                ),
+                wording,
             );
         }
     }
@@ -592,11 +594,11 @@ fn check_parameters(
                 report.report(
                     kind.missing_code(),
                     uses.span,
-                    format!(
-                        "{noun} \"{}\" is required by reusable workflow \"{workflow}\"; {}",
-                        parameter.name,
-                        kind.how_to_supply()
-                    ),
+                    DiagnosticWording::stating(format!(
+                        "{noun} \"{}\" is required by reusable workflow \"{workflow}\"",
+                        parameter.name
+                    ))
+                    .with_help(kind.how_to_supply()),
                 );
             }
         }
@@ -622,11 +624,11 @@ fn check_parameters(
             report.report(
                 kind.undeclared_code(),
                 name.span,
-                format!(
-                    "{noun} \"{}\" is not declared by reusable workflow \"{workflow}\"; \
-                     {declared_list}",
+                DiagnosticWording::stating(format!(
+                    "{noun} \"{}\" is not declared by reusable workflow \"{workflow}\"",
                     name.value
-                ),
+                ))
+                .with_help(declared_list.as_str()),
             );
         }
     }

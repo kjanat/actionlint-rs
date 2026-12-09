@@ -8,6 +8,7 @@ use actionlint::project_model::{
 };
 use actionlint::source_text::SourceId;
 use actionlint_workflow_model::UsesReference;
+use indoc::formatdoc;
 use lsp_types::{
     CodeActionKind, DiagnosticRelatedInformation, DiagnosticSeverity, NumberOrString, Range,
     TextEdit, Uri,
@@ -243,6 +244,18 @@ fn lsp_severity(severity: Severity) -> DiagnosticSeverity {
     }
 }
 
+fn editor_message_of(diagnostic: &Diagnostic) -> String {
+    match diagnostic.help() {
+        Some(help) => formatdoc! {r#"
+            {statement}
+
+            help: {help}"#,
+            statement = diagnostic.message(),
+        },
+        None => diagnostic.message().to_owned(),
+    }
+}
+
 fn published_fix(
     project: &Project,
     fix: &Fix,
@@ -339,7 +352,7 @@ fn published_diagnostic(
         code: Some(NumberOrString::String(code.clone())),
         code_description: None,
         source: Some(DIAGNOSTIC_SOURCE.to_owned()),
-        message: diagnostic.message().to_owned(),
+        message: editor_message_of(diagnostic),
         related_information: (!related_information.is_empty()).then_some(related_information),
         tags: None,
         data: None,
@@ -384,7 +397,7 @@ pub fn published_analysis(
                     .push(published),
                 Err(reason) => unplaced.push(UnplacedDiagnostic {
                     rule: diagnostic.rule().to_string(),
-                    message: diagnostic.message().to_owned(),
+                    message: editor_message_of(diagnostic),
                     reason,
                 }),
             }
@@ -403,7 +416,9 @@ mod tests {
 
     use super::*;
     use actionlint::AnalysisReport;
-    use actionlint::diagnostic::{Completeness, DiagnosticCode, RuleId, TextEdit as FixEdit};
+    use actionlint::diagnostic::{
+        Completeness, DiagnosticCode, DiagnosticWording, RuleId, TextEdit as FixEdit,
+    };
     use actionlint::project_model::ProjectBuilder;
     use actionlint::source_text::{ByteOffset, SourceId, Span};
 
@@ -559,6 +574,56 @@ mod tests {
             unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
                 "/repository/a.yml"
             )))
+        );
+    }
+
+    #[test]
+    fn the_editor_message_of_a_finding_with_help_holds_the_statement_a_blank_line_and_the_help() {
+        let mut builder = ProjectBuilder::new();
+        let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
+        let project = builder.build();
+        let with_help = |origin| {
+            Diagnostic::new(
+                RuleId::new("job-id").unwrap(),
+                DiagnosticCode::new("invalid-job-id").unwrap(),
+                Severity::Information,
+                origin,
+                DiagnosticWording::stating("job id is invalid")
+                    .with_help(r#"an id starts with an ASCII letter or "_""#),
+            )
+        };
+        let editor_message = indoc! {r#"
+            job id is invalid
+
+            help: an id starts with an ASCII letter or "_""#};
+        let checked = CheckedProject {
+            project,
+            analysis: AnalysisReport {
+                diagnostics: vec![
+                    with_help(location(first, 0, 1)),
+                    with_help(location(first, 2, 3)),
+                ],
+                completeness: Completeness::complete(),
+                rule_defects: Vec::new(),
+            },
+            plugin_failures: Vec::new(),
+            unavailable_plugins: Vec::new(),
+            hidden_remote_findings: 0,
+        };
+        let published = published_analysis(&[checked], &|path| {
+            Uri::from_str(&format!("file://{}", path.display())).ok()
+        });
+        assert_eq!(
+            published.files[0].diagnostics[0].diagnostic.message,
+            editor_message
+        );
+        assert_eq!(
+            published.unplaced,
+            [UnplacedDiagnostic {
+                rule: "job-id".to_owned(),
+                message: editor_message.to_owned(),
+                reason: UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
+            }]
         );
     }
 

@@ -125,6 +125,7 @@ interface types {
         origin: span,
         reported-through: list<span>,
         message: string,
+        help: option<string>,
         fixes: list<fix>,
     }
 }

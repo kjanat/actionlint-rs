@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Location, Severity};
+use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
 use actionlint_project_model::{DocumentRole, ProjectDocument};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
@@ -77,11 +77,12 @@ impl Rule for DuplicateWorkflowName {
             &WORKFLOW_NAME_USED_TWICE,
             name.span,
             &related_locations,
-            format!(
-                "workflow name \"{}\" is also used by {}, and the Actions tab and workflow_run filters cannot tell these workflows apart; give each workflow its own name",
+            DiagnosticWording::stating(format!(
+                "workflow name \"{}\" is also used by {}, and the Actions tab and workflow_run filters cannot tell these workflows apart",
                 name.value,
                 descriptions.join(", ")
-            ),
+            ))
+            .with_help("give each workflow its own name"),
         );
     }
 }

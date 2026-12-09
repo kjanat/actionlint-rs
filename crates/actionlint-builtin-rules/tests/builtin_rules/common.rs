@@ -12,6 +12,7 @@ pub struct Finding {
     pub code: String,
     pub text: String,
     pub message: String,
+    pub help: Option<String>,
 }
 
 pub struct ProjectFixture {
@@ -195,6 +196,7 @@ pub fn findings(project: &Project, rule: &str) -> Vec<Finding> {
                 code: diagnostic.code().to_string(),
                 text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
                 message: diagnostic.message().to_owned(),
+                help: diagnostic.help().map(str::to_owned),
             }
         })
         .collect()

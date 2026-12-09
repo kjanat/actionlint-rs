@@ -62,7 +62,11 @@ fn the_rule_reports_in_workflows_and_finds_no_subject_in_composite_actions() {
     assert_eq!(findings[0].text, "'0 */3 * *'");
     assert_eq!(
         findings[0].message,
-        "cron expression \"0 */3 * *\" has 4 fields separated by spaces; a schedule needs 5: minute, hour, day of month, month and day of week"
+        "cron expression \"0 */3 * *\" has 4 fields separated by spaces"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("a schedule needs 5: minute, hour, day of month, month and day of week")
     );
 }
 
@@ -221,14 +225,18 @@ fn intervals_follow_actual_firing_times_across_hours_and_days() {
     assert_eq!(codes("0,58 0,23 15,16 * *"), frequent);
     assert_eq!(codes("0,58 0,23 1,31 * *"), frequent);
     assert_eq!(codes("0,58 0,23 15 * 1"), frequent);
+    let every_minute = schedule_findings("* 3 * * *").remove(0);
     assert_eq!(
-        schedule_findings("* 3 * * *").remove(0).message,
-        "cron expression \"* 3 * * *\" runs 1 minute apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes"
+        every_minute.message,
+        "cron expression \"* 3 * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
     );
+    assert_eq!(every_minute.help, None);
+    let every_three_minutes = schedule_findings("0,3 * * * *").remove(0);
     assert_eq!(
-        schedule_findings("0,3 * * * *").remove(0).message,
-        "cron expression \"0,3 * * * *\" runs 3 minutes apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes"
+        every_three_minutes.message,
+        "cron expression \"0,3 * * * *\" runs 3 minutes apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
     );
+    assert_eq!(every_three_minutes.help, None);
 }
 
 #[test]
@@ -297,7 +305,11 @@ fn a_schedule_time_zone_must_be_an_iana_name() {
     );
     assert_eq!(
         unknown[0].message,
-        "time zone \"Not/A/Timezone\" is unknown; name an IANA time zone such as \"Europe/Amsterdam\""
+        "time zone \"Not/A/Timezone\" is unknown"
+    );
+    assert_eq!(
+        unknown[0].help.as_deref(),
+        Some("name an IANA time zone such as \"Europe/Amsterdam\"")
     );
 }
 

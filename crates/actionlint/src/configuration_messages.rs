@@ -1,9 +1,10 @@
 use actionlint_builtin_rules::{
-    RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_message,
+    RunnerLabelPatternProblem, filter_pattern_problem_message, yaml_syntax_problem_wording,
 };
 use actionlint_configuration::{
     ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect, UnsupportedSettingReason,
 };
+use actionlint_diagnostic::DiagnosticWording;
 
 fn runner_label_pattern_problem(problem: RunnerLabelPatternProblem) -> &'static str {
     match problem {
@@ -51,11 +52,48 @@ fn quoted_choices(choices: &[&str]) -> String {
         .join(", ")
 }
 
-pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String {
+pub fn configuration_problem_wording(kind: &ConfigurationProblemKind) -> DiagnosticWording {
+    let statement = DiagnosticWording::stating(configuration_problem_statement(kind));
+    match configuration_problem_help(kind) {
+        Some(help) => statement.with_help(help),
+        None => statement,
+    }
+}
+
+fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String> {
+    match kind {
+        ConfigurationProblemKind::InvalidYamlSyntax(problem) => {
+            yaml_syntax_problem_wording(problem)
+                .help()
+                .map(str::to_owned)
+        }
+        ConfigurationProblemKind::MoreThanOneYamlDocument => {
+            Some("keep the settings in one document".to_owned())
+        }
+        ConfigurationProblemKind::DuplicateKey { .. } => Some("keep one".to_owned()),
+        ConfigurationProblemKind::UnsupportedSetting {
+            reason: UnsupportedSettingReason::RuleGroupsNotImplemented,
+            ..
+        } => Some("set the level of each rule".to_owned()),
+        ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. } => {
+            Some("name at least one, or disable the rule".to_owned())
+        }
+        ConfigurationProblemKind::UnknownRule {
+            closest: Some(closest),
+            ..
+        } => Some(format!("write \"{closest}\" instead")),
+        ConfigurationProblemKind::DuplicateLocalActionDirectory { .. } => {
+            Some("keep one mapping".to_owned())
+        }
+        _ => None,
+    }
+}
+
+fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
     match kind {
         ConfigurationProblemKind::InvalidYamlSyntax(problem) => format!(
             "the configuration is invalid YAML: {}",
-            yaml_syntax_problem_message(problem)
+            yaml_syntax_problem_wording(problem).statement()
         ),
         ConfigurationProblemKind::InvalidJsonSyntax { detail } => {
             format!("the configuration is invalid JSON: {detail}")
@@ -64,8 +102,7 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
             format!("the configuration is invalid TOML: {detail}")
         }
         ConfigurationProblemKind::MoreThanOneYamlDocument => {
-            "the configuration holds a second YAML document; keep the settings in one document"
-                .to_owned()
+            "the configuration holds a second YAML document".to_owned()
         }
         ConfigurationProblemKind::UnresolvableYamlAlias { name } => {
             format!("alias \"*{name}\" names no anchor defined before it, so its value is unknown")
@@ -78,7 +115,7 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
             format!("a configuration key must be a string, and this key is {found}")
         }
         ConfigurationProblemKind::DuplicateKey { key } => {
-            format!("key \"{key}\" appears twice in this mapping; keep one")
+            format!("key \"{key}\" appears twice in this mapping")
         }
         ConfigurationProblemKind::UnknownKey { path } => {
             format!("setting \"{path}\" is not a configuration setting")
@@ -91,7 +128,7 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
                 "plugin \"{path}\" names a registry release, and only component files declared with name and component load here, so the check ignores it"
             ),
             UnsupportedSettingReason::RuleGroupsNotImplemented => format!(
-                "setting \"{path}\" applies to a rule group, and rules here have no groups, so the check ignores it; set the level of each rule"
+                "setting \"{path}\" applies to a rule group, and rules here have no groups, so the check ignores it"
             ),
             UnsupportedSettingReason::RuleOptionsNotImplemented => format!(
                 "setting \"{path}\" passes options to a rule that takes none here, so the check ignores it"
@@ -128,21 +165,14 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
             filter_pattern_problem_message(problems.first().kind)
         ),
         ConfigurationProblemKind::IgnoreWithoutLocationSelector { path } => format!(
-            "ignore \"{path}\" names no file, job, step or uses, so it would ignore the rule everywhere; name at least one, or disable the rule"
+            "ignore \"{path}\" names no file, job, step or uses, so it would ignore the rule everywhere"
         ),
         ConfigurationProblemKind::InvalidDuration { path, text } => format!(
             "setting \"{path}\" is \"{text}\", and it must be a duration such as \"1d\", \"12h\" or \"1h30m\""
         ),
-        ConfigurationProblemKind::UnknownRule {
-            path,
-            name,
-            closest,
-        } => match closest {
-            Some(closest) => format!(
-                "setting \"{path}\" names the unknown rule \"{name}\"; did you mean \"{closest}\"?"
-            ),
-            None => format!("setting \"{path}\" names the unknown rule \"{name}\""),
-        },
+        ConfigurationProblemKind::UnknownRule { path, name, .. } => {
+            format!("setting \"{path}\" names the unknown rule \"{name}\"")
+        }
         ConfigurationProblemKind::InvalidRunnerLabelPattern {
             path,
             pattern,
@@ -159,9 +189,9 @@ pub fn configuration_problem_message(kind: &ConfigurationProblemKind) -> String 
             "setting \"{path}\" names the action directory \"{directory}\", and {}",
             local_action_directory_defect(*defect)
         ),
-        ConfigurationProblemKind::DuplicateLocalActionDirectory { path, directory } => format!(
-            "setting \"{path}\" maps the action directory \"./{directory}\" a second time; keep one mapping"
-        ),
+        ConfigurationProblemKind::DuplicateLocalActionDirectory { path, directory } => {
+            format!("setting \"{path}\" maps the action directory \"./{directory}\" a second time")
+        }
         ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"

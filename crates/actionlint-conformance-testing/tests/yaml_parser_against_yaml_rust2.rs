@@ -663,7 +663,7 @@ fn collect_corpus() -> Corpus {
 fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
     let corpus = collect_corpus();
     if !corpus.go_checkout_present {
-        println!("Go checkout upstream/actionlint is absent; testing local files only");
+        println!("Go checkout upstream/actionlint is absent, so the test reads local files only");
     }
     assert!(
         !corpus.files.is_empty(),

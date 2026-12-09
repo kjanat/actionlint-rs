@@ -84,7 +84,7 @@ mod yaml_syntax_problem_wording;
 #[cfg(test)]
 mod yaml_syntax_problem_wording_tests;
 
-use actionlint_diagnostic::{InvalidIdentifier, RuleId};
+use actionlint_diagnostic::{DiagnosticWording, InvalidIdentifier, RuleId};
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{InvalidRuleDeclaration, Rule, RuleSet};
 use actionlint_suppression_policy::{RuleEnablement, RuleState};
@@ -261,7 +261,7 @@ pub fn filter_pattern_problem_message(problem: FilterPatternProblemKind) -> Stri
     glob::filter_problem_description(problem)
 }
 
-pub fn yaml_syntax_problem_message(kind: &YamlSyntaxProblemKind) -> String {
+pub fn yaml_syntax_problem_wording(kind: &YamlSyntaxProblemKind) -> DiagnosticWording {
     yaml_syntax_problem_wording::yaml_syntax_problem_wording(kind).1
 }
 

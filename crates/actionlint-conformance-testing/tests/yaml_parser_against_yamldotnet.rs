@@ -9,7 +9,7 @@ use actionlint_conformance_testing::reference_conformance::{
 
 const YAMLDOTNET_VERDICTS_FILE: &str = "yamldotnet_verdicts.json";
 
-const UNDEFINED_ALIAS_REASON: &str = "YamlDotNet's Parser emits an alias event for an undefined anchor; the runner rejects the file in YamlObjectReader.cs:408 with \"Unknown anchor\", and the Rust parser reports UndefinedAlias as GitHub rejecting the file";
+const UNDEFINED_ALIAS_REASON: &str = "YamlDotNet's Parser emits an alias event for an undefined anchor. The runner rejects the file in YamlObjectReader.cs:408 with \"Unknown anchor\", and the Rust parser reports UndefinedAlias as GitHub rejecting the file";
 
 const REMAINING_DIFFERENCES: [(&str, &str); 2] = [
     (
@@ -30,7 +30,7 @@ static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
         recorded: read_yamldotnet_verdicts(&path).unwrap(),
         inputs: reference_case_inputs().unwrap_or_else(|error| {
             panic!(
-                "{error:?}; run `mise bootstrap --yes --only tools,repos` to create the pinned checkouts"
+                "{error:?}. Run `mise bootstrap --yes --only tools,repos` to create the pinned checkouts"
             )
         }),
     }

@@ -9,7 +9,7 @@ use actionlint::fix_application::{
 use actionlint::project_model::{DocumentOrigin, Project};
 use actionlint::source_text::{ColumnUnit, SourceId};
 use actionlint::{
-    CheckedProject, ProjectAnalysis, check_verdict, render_pretty_report, render_summary_line,
+    CheckedProject, ProjectAnalysis, check_verdict, render_check_summary, render_pretty_report,
 };
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, flag};
 
@@ -60,19 +60,26 @@ fn describe_skipped(project: &Project, skipped: &SkippedFix<'_>, text: &mut Stri
         skipped.diagnostic.code(),
         skipped.fix.title()
     );
-    let reason = match skipped.reason {
-        SkippedFixReason::NeedsReview => {
-            "the fix needs review; pass --include-suggested to apply it".to_owned()
-        }
+    let (reason, help) = match skipped.reason {
+        SkippedFixReason::NeedsReview => (
+            "the fix needs review",
+            Some("pass --include-suggested to apply it"),
+        ),
         SkippedFixReason::EditsASourceThatIsNotEditable => {
-            "the fix edits a file outside the checked project".to_owned()
+            ("the fix edits a file outside the checked project", None)
         }
-        SkippedFixReason::OverlapsAnEarlierFix => {
-            "the fix edits text that an earlier fix edits; run actionlint fix again".to_owned()
-        }
+        SkippedFixReason::OverlapsAnEarlierFix => (
+            "the fix edits text that an earlier fix edits",
+            Some(RUN_FIX_AGAIN),
+        ),
     };
     let _ = writeln!(text, "    reason: {reason}");
+    if let Some(help) = help {
+        let _ = writeln!(text, "    help: {help}");
+    }
 }
+
+const RUN_FIX_AGAIN: &str = "run actionlint fix again";
 
 fn fixed_sources(
     checked: &[CheckedProject],
@@ -160,8 +167,9 @@ pub fn fix_command() -> Command {
             for path in &replacements.changed_after_the_check {
                 let _ = writeln!(
                     written,
-                    "Skipped {path}: the file changed after the check read it; run actionlint fix again"
+                    "Skipped {path}: the file changed after the check read it"
                 );
+                let _ = writeln!(written, "    help: {RUN_FIX_AGAIN}");
             }
             if replacements.written.is_empty() {
                 written.push_str("No fixes written.\n");
@@ -175,7 +183,7 @@ pub fn fix_command() -> Command {
             ));
             context.out.raw_stderr(&written);
             context.out.raw_stderr(&status);
-            context.out.raw_stderr(&render_summary_line(
+            context.out.raw_stderr(&render_check_summary(
                 &analyses,
                 rechecked
                     .iter()
@@ -268,11 +276,13 @@ mod tests {
             text,
             concat!(
                 "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
-                "    reason: the fix needs review; pass --include-suggested to apply it\n",
+                "    reason: the fix needs review\n",
+                "    help: pass --include-suggested to apply it\n",
                 "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
                 "    reason: the fix edits a file outside the checked project\n",
                 "  sample-rule/sample-code: Rewrite\n",
-                "    reason: the fix edits text that an earlier fix edits; run actionlint fix again\n",
+                "    reason: the fix edits text that an earlier fix edits\n",
+                "    help: run actionlint fix again\n",
             )
         );
     }

@@ -39,7 +39,7 @@ use crate::check::{
     AnalysisSettings, CheckError, CheckPlugins, CheckedProject, PluginSupport, ProjectHosts,
     analyze_discovered_project,
 };
-use crate::configuration_messages::configuration_problem_message;
+use crate::configuration_messages::configuration_problem_wording;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigurationChoice {
@@ -476,10 +476,11 @@ fn configuration_diagnostics(
     let mut diagnostics = Vec::new();
     let mut completeness = Completeness::complete();
     for problem in problems {
-        let message = configuration_problem_message(&problem.kind);
+        let wording = configuration_problem_wording(&problem.kind);
         let severity = match problem.kind.severity() {
             ConfigurationProblemSeverity::UnsupportedSetting => {
-                completeness = completeness.combined_with(Completeness::incomplete(message));
+                completeness = completeness
+                    .combined_with(Completeness::incomplete(wording.statement().to_owned()));
                 continue;
             }
             ConfigurationProblemSeverity::Warning => Severity::Warning,
@@ -495,7 +496,7 @@ fn configuration_diagnostics(
                 source,
                 span: problem.span,
             },
-            message,
+            wording,
         ));
     }
     Ok((diagnostics, completeness))

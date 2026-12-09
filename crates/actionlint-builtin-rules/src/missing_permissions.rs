@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScopeOwner,
 };
@@ -48,9 +48,12 @@ impl Rule for MissingPermissions {
         report.report(
             &JOB_WITHOUT_PERMISSIONS,
             subject.id.span,
-            format!(
-                "job \"{}\" does not declare token permissions, so the token gets the repository default; add permissions to this job or the workflow, or use permissions: {{}} to grant none",
+            DiagnosticWording::stating(format!(
+                "job \"{}\" does not declare token permissions, so the token gets the repository default",
                 subject.id.value
+            ))
+            .with_help(
+                "add permissions to this job or the workflow, or use permissions: {} to grant none",
             ),
         );
     }

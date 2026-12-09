@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_glob_matching::{
     FilterPatternPolarity, FilterPatternProblemKind, GitReferenceNameViolation,
 };
@@ -87,7 +87,7 @@ impl Rule for Glob {
                                 &FILTER_PATTERN_THAT_MATCHES_NOTHING,
                                 problem.span,
                                 format!(
-                                    "{name} pattern {}; it matches no {}",
+                                    "{name} pattern {}, so it matches no {}",
                                     description_of_a_pattern_that_matches_nothing(problem.value),
                                     filtered_item(filter.kind.value)
                                 ),
@@ -117,9 +117,10 @@ impl Rule for Glob {
             report.report(
                 &NO_INCLUDING_FILTER_PATTERN,
                 filter.kind.span,
-                format!(
-                    "every {name} pattern starts with \"!\", so {name} selects nothing; add a pattern without \"!\""
-                ),
+                DiagnosticWording::stating(format!(
+                    "every {name} pattern starts with \"!\", so {name} selects nothing"
+                ))
+                .with_help("add a pattern without \"!\""),
             );
         }
     }

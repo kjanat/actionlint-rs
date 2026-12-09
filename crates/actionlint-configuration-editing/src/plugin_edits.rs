@@ -19,6 +19,7 @@ pub struct PluginEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigurationEditError {
     UnparsableConfiguration,
+    PluginsIsNull,
     RootIsNotAMapping,
     PluginsIsNotAList,
     PluginAlreadyDeclared { name: String },
@@ -29,8 +30,12 @@ pub enum ConfigurationEditError {
 impl fmt::Display for ConfigurationEditError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnparsableConfiguration => formatter
-                .write_str("the configuration file has syntax errors; fix them before editing it"),
+            Self::UnparsableConfiguration => {
+                formatter.write_str("the configuration file has syntax errors")
+            }
+            Self::PluginsIsNull => {
+                formatter.write_str("setting \"plugins\" in the configuration file holds null")
+            }
             Self::RootIsNotAMapping => {
                 formatter.write_str("the configuration file does not hold a mapping")
             }
@@ -53,6 +58,20 @@ impl fmt::Display for ConfigurationEditError {
                 formatter,
                 "the configuration file lays out \"plugins\" in a way this edit cannot preserve: {detail}"
             ),
+        }
+    }
+}
+
+impl ConfigurationEditError {
+    pub fn help(&self) -> Option<&'static str> {
+        match self {
+            Self::UnparsableConfiguration => Some("fix them before editing it"),
+            Self::PluginsIsNull => Some("write an empty list first"),
+            Self::RootIsNotAMapping
+            | Self::PluginsIsNotAList
+            | Self::PluginAlreadyDeclared { .. }
+            | Self::NoPluginNamed { .. }
+            | Self::UnsupportedLayout { .. } => None,
         }
     }
 }
@@ -314,9 +333,7 @@ pub fn add_plugin(
         return add_to_missing_plugins(text, format, parsed.as_ref(), entry);
     };
     if plugins.value.value == ConfigurationNodeValue::Null {
-        return Err(ConfigurationEditError::UnsupportedLayout {
-            detail: "\"plugins\" holds null; write an empty list first",
-        });
+        return Err(ConfigurationEditError::PluginsIsNull);
     }
     let items = sequence_items(&plugins.value)?;
     if items

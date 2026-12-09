@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Step,
 };
@@ -50,9 +50,10 @@ impl Rule for StepNameTruncatedInJobLog {
             report.report(
                 &STEP_NAME_WIDER_THAN_JOB_LOG_LINE,
                 name.span,
-                format!(
-                    "step name is {columns} columns wide, and the job log page ends names wider than {VISIBLE_STEP_NAME_COLUMNS} columns with an ellipsis; shorten the name"
-                ),
+                DiagnosticWording::stating(format!(
+                    "step name is {columns} columns wide, and the job log page ends names wider than {VISIBLE_STEP_NAME_COLUMNS} columns with an ellipsis"
+                ))
+                .with_help("shorten the name"),
             );
         }
     }

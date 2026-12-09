@@ -495,6 +495,7 @@ fn diagnostic_at(file: Option<&str>, start: Option<JsonPosition>) -> JsonDiagnos
         code: "code".to_owned(),
         severity: JsonSeverity::Error,
         message: "text".to_owned(),
+        help: None,
         location: JsonLocation {
             file: file.map(str::to_owned),
             byte_span: JsonByteSpan { start: 0, end: 0 },

@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{Blocking, Severity};
 
 use crate::ProjectAnalysis;
-use crate::line_report::NON_BLOCKING_MARK;
+use crate::line_report::{HELP_LINE_INDENTATION, NON_BLOCKING_MARK};
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
     if count == 1 {
@@ -49,7 +49,7 @@ impl SeverityCounts {
     }
 }
 
-pub fn render_summary_line(
+pub fn render_check_summary(
     projects: &[ProjectAnalysis<'_>],
     hidden_remote_findings: usize,
 ) -> String {
@@ -59,20 +59,28 @@ pub fn render_summary_line(
         .sum();
     let blocking = SeverityCounts::of(projects, Blocking::BlocksTheCheck);
     let non_blocking = SeverityCounts::of(projects, Blocking::ReportedWithoutBlocking);
-    let mut line = format!(
+    let mut lines = vec![format!(
         "Checked {}: {}",
         counted(files, "file", "files"),
         blocking.text()
-    );
+    )];
     if non_blocking.total() > 0 {
-        line.push_str(&format!("; {NON_BLOCKING_MARK}: {}", non_blocking.text()));
+        lines.push(format!("{NON_BLOCKING_MARK}: {}", non_blocking.text()));
     }
     if hidden_remote_findings > 0 {
-        line.push_str(&format!(
-            "; {} in remote files hidden; show them with --remote-findings all",
+        lines.push(format!(
+            "{} in remote files hidden",
             counted(hidden_remote_findings, "finding", "findings")
         ));
+        lines.push(format!(
+            "{HELP_LINE_INDENTATION}help: show them with --remote-findings all"
+        ));
     }
-    line.push('\n');
-    line
+    lines
+        .into_iter()
+        .map(|mut line| {
+            line.push('\n');
+            line
+        })
+        .collect()
 }

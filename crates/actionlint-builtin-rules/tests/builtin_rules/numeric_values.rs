@@ -33,12 +33,14 @@ fn numeric_values_reports_the_go_trailing_zero_probes() {
     assert!(found.iter().all(|finding| finding.code == TRAILING));
     assert_eq!(
         found[1].message,
-        "YAML reads the unquoted 3.10 as the number 3.1; quote it to keep \"3.10\""
+        "YAML reads the unquoted 3.10 as the number 3.1"
     );
+    assert_eq!(found[1].help.as_deref(), Some("quote it to keep \"3.10\""));
     assert_eq!(
         found[4].message,
-        "YAML reads the unquoted -0.0 as a number without its trailing zeros; quote it to keep \"-0.0\""
+        "YAML reads the unquoted -0.0 as a number without its trailing zeros"
     );
+    assert_eq!(found[4].help.as_deref(), Some("quote it to keep \"-0.0\""));
 }
 
 #[test]

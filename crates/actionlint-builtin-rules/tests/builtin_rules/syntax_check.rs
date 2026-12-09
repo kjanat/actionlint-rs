@@ -20,28 +20,40 @@ fn lowering_problems_become_diagnostics_with_rule_messages() {
         "#},
         RULE,
     );
-    let found: Vec<(&str, &str)> = findings
+    let found: Vec<(&str, &str, Option<&str>)> = findings
         .iter()
-        .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
         .collect();
     assert_eq!(
         found,
         [
             (
                 "unknown-key",
-                "key \"nmae\" is unknown in the workflow; valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\", \"cache-mode\""
+                "key \"nmae\" is unknown in the workflow",
+                Some(
+                    "valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\", \"cache-mode\""
+                )
             ),
             (
                 "wrong-value-shape",
-                "value is a sequence; expected a number"
+                "value is a sequence, and a number is expected here",
+                None
             ),
             (
                 "ambiguous-step-kind",
-                "step has the keys \"run\", \"uses\", and a step takes exactly one of them"
+                "step has the keys \"run\", \"uses\", and a step takes exactly one of them",
+                None
             ),
             (
                 "missing-one-of-keys",
-                "A step needs one of the keys \"run\", \"uses\", \"wait\", \"wait-all\", \"cancel\", \"parallel\""
+                "A step needs one of the keys \"run\", \"uses\", \"wait\", \"wait-all\", \"cancel\", \"parallel\"",
+                None
             ),
         ]
     );
@@ -279,7 +291,11 @@ fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_acti
     );
     assert_eq!(
         findings[0].message,
-        "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file"
+        "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("remove this document or move it to its own file")
     );
     assert_eq!(later_documents(findings), [ignored("---")]);
     assert_eq!(
@@ -315,6 +331,10 @@ fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_acti
     );
     assert_eq!(
         findings[0].message,
-        "another YAML document starts here, and the runner rejects an action manifest with more than one document; remove this document or move it to its own file"
+        "another YAML document starts here, and the runner rejects an action manifest with more than one document"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("remove this document or move it to its own file")
     );
 }

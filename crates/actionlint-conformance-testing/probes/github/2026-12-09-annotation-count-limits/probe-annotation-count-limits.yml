@@ -1,0 +1,95 @@
+name: probe annotation count limits
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Step 1 prints 12 warnings, 12 errors and 12 notices
+        run: |
+          echo '::warning title=step 1 warning 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 1 warning 01'
+          echo '::warning title=step 1 warning 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 1 warning 02'
+          echo '::warning title=step 1 warning 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 1 warning 03'
+          echo '::warning title=step 1 warning 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 1 warning 04'
+          echo '::warning title=step 1 warning 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 1 warning 05'
+          echo '::warning title=step 1 warning 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 1 warning 06'
+          echo '::warning title=step 1 warning 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 1 warning 07'
+          echo '::warning title=step 1 warning 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 1 warning 08'
+          echo '::warning title=step 1 warning 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 1 warning 09'
+          echo '::warning title=step 1 warning 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 1 warning 10'
+          echo '::warning title=step 1 warning 11,file=.github/workflows/probe-annotation-count-limits.yml,line=11::step 1 warning 11'
+          echo '::warning title=step 1 warning 12,file=.github/workflows/probe-annotation-count-limits.yml,line=12::step 1 warning 12'
+          echo '::error title=step 1 error 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 1 error 01'
+          echo '::error title=step 1 error 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 1 error 02'
+          echo '::error title=step 1 error 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 1 error 03'
+          echo '::error title=step 1 error 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 1 error 04'
+          echo '::error title=step 1 error 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 1 error 05'
+          echo '::error title=step 1 error 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 1 error 06'
+          echo '::error title=step 1 error 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 1 error 07'
+          echo '::error title=step 1 error 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 1 error 08'
+          echo '::error title=step 1 error 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 1 error 09'
+          echo '::error title=step 1 error 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 1 error 10'
+          echo '::error title=step 1 error 11,file=.github/workflows/probe-annotation-count-limits.yml,line=11::step 1 error 11'
+          echo '::error title=step 1 error 12,file=.github/workflows/probe-annotation-count-limits.yml,line=12::step 1 error 12'
+          echo '::notice title=step 1 notice 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 1 notice 01'
+          echo '::notice title=step 1 notice 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 1 notice 02'
+          echo '::notice title=step 1 notice 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 1 notice 03'
+          echo '::notice title=step 1 notice 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 1 notice 04'
+          echo '::notice title=step 1 notice 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 1 notice 05'
+          echo '::notice title=step 1 notice 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 1 notice 06'
+          echo '::notice title=step 1 notice 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 1 notice 07'
+          echo '::notice title=step 1 notice 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 1 notice 08'
+          echo '::notice title=step 1 notice 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 1 notice 09'
+          echo '::notice title=step 1 notice 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 1 notice 10'
+          echo '::notice title=step 1 notice 11,file=.github/workflows/probe-annotation-count-limits.yml,line=11::step 1 notice 11'
+          echo '::notice title=step 1 notice 12,file=.github/workflows/probe-annotation-count-limits.yml,line=12::step 1 notice 12'
+      - name: Step 2 prints 10 warnings
+        run: |
+          echo '::warning title=step 2 warning 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 2 warning 01'
+          echo '::warning title=step 2 warning 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 2 warning 02'
+          echo '::warning title=step 2 warning 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 2 warning 03'
+          echo '::warning title=step 2 warning 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 2 warning 04'
+          echo '::warning title=step 2 warning 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 2 warning 05'
+          echo '::warning title=step 2 warning 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 2 warning 06'
+          echo '::warning title=step 2 warning 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 2 warning 07'
+          echo '::warning title=step 2 warning 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 2 warning 08'
+          echo '::warning title=step 2 warning 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 2 warning 09'
+          echo '::warning title=step 2 warning 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 2 warning 10'
+      - name: Step 3 prints 10 warnings
+        run: |
+          echo '::warning title=step 3 warning 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 3 warning 01'
+          echo '::warning title=step 3 warning 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 3 warning 02'
+          echo '::warning title=step 3 warning 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 3 warning 03'
+          echo '::warning title=step 3 warning 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 3 warning 04'
+          echo '::warning title=step 3 warning 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 3 warning 05'
+          echo '::warning title=step 3 warning 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 3 warning 06'
+          echo '::warning title=step 3 warning 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 3 warning 07'
+          echo '::warning title=step 3 warning 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 3 warning 08'
+          echo '::warning title=step 3 warning 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 3 warning 09'
+          echo '::warning title=step 3 warning 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 3 warning 10'
+      - name: Step 4 prints 10 warnings
+        run: |
+          echo '::warning title=step 4 warning 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 4 warning 01'
+          echo '::warning title=step 4 warning 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 4 warning 02'
+          echo '::warning title=step 4 warning 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 4 warning 03'
+          echo '::warning title=step 4 warning 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 4 warning 04'
+          echo '::warning title=step 4 warning 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 4 warning 05'
+          echo '::warning title=step 4 warning 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 4 warning 06'
+          echo '::warning title=step 4 warning 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 4 warning 07'
+          echo '::warning title=step 4 warning 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 4 warning 08'
+          echo '::warning title=step 4 warning 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 4 warning 09'
+          echo '::warning title=step 4 warning 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 4 warning 10'
+      - name: Step 5 prints 10 warnings
+        run: |
+          echo '::warning title=step 5 warning 01,file=.github/workflows/probe-annotation-count-limits.yml,line=1::step 5 warning 01'
+          echo '::warning title=step 5 warning 02,file=.github/workflows/probe-annotation-count-limits.yml,line=2::step 5 warning 02'
+          echo '::warning title=step 5 warning 03,file=.github/workflows/probe-annotation-count-limits.yml,line=3::step 5 warning 03'
+          echo '::warning title=step 5 warning 04,file=.github/workflows/probe-annotation-count-limits.yml,line=4::step 5 warning 04'
+          echo '::warning title=step 5 warning 05,file=.github/workflows/probe-annotation-count-limits.yml,line=5::step 5 warning 05'
+          echo '::warning title=step 5 warning 06,file=.github/workflows/probe-annotation-count-limits.yml,line=6::step 5 warning 06'
+          echo '::warning title=step 5 warning 07,file=.github/workflows/probe-annotation-count-limits.yml,line=7::step 5 warning 07'
+          echo '::warning title=step 5 warning 08,file=.github/workflows/probe-annotation-count-limits.yml,line=8::step 5 warning 08'
+          echo '::warning title=step 5 warning 09,file=.github/workflows/probe-annotation-count-limits.yml,line=9::step 5 warning 09'
+          echo '::warning title=step 5 warning 10,file=.github/workflows/probe-annotation-count-limits.yml,line=10::step 5 warning 10'

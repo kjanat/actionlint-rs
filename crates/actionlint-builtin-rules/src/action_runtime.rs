@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionExecution, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -44,7 +44,10 @@ impl Rule for ActionRuntime {
         report.report(
             &RUNTIME_REPLACED_BY_NODE24,
             javascript.runtime.span,
-            format!("runs.using \"{name}\" is no longer a runner runtime, and the runner runs the action with node24; set runs.using to node24"),
+            DiagnosticWording::stating(format!(
+                "runs.using \"{name}\" is no longer a runner runtime, and the runner runs the action with node24"
+            ))
+            .with_help("set runs.using to node24"),
         );
     }
 }

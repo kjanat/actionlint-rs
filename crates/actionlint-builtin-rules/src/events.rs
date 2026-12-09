@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
     Trigger,
@@ -152,7 +152,9 @@ impl Rule for Events {
                     report.report(
                         &TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
                         inputs.span,
-                        format!("workflow_dispatch declares {count} inputs; GitHub Actions accepts at most {MAXIMUM_WORKFLOW_DISPATCH_INPUTS}"),
+                        format!(
+                            "workflow_dispatch declares {count} inputs, and GitHub Actions accepts at most {MAXIMUM_WORKFLOW_DISPATCH_INPUTS}"
+                        ),
                     );
                 }
             }
@@ -188,7 +190,10 @@ fn report_workflow_run_without_workflows(trigger: &TriggerDeclaration, report: &
     report.report(
         &WORKFLOW_RUN_WITHOUT_WORKFLOWS,
         trigger.event.span,
-        "workflow_run has no workflows filter, so no workflow run triggers it; list the workflow names under workflows",
+        DiagnosticWording::stating(
+            "workflow_run has no workflows filter, so no workflow run triggers it",
+        )
+        .with_help("list the workflow names under workflows"),
     );
 }
 
@@ -211,16 +216,16 @@ fn check_webhook(
                 continue;
             }
             let message = if supported_types.is_empty() {
-                format!(
+                DiagnosticWording::stating(format!(
                     "{event_name} has no activity types, so GitHub Actions ignores \"{}\"",
                     entry.text.value
-                )
+                ))
             } else {
-                format!(
-                    "\"{}\" is not an activity type of {event_name}, so GitHub Actions ignores it; the types are {}",
-                    entry.text.value,
-                    quoted_list(supported_types)
-                )
+                DiagnosticWording::stating(format!(
+                    "\"{}\" is not an activity type of {event_name}, so GitHub Actions ignores it",
+                    entry.text.value
+                ))
+                .with_help(format!("the types are {}", quoted_list(supported_types)))
             };
             report.report(&ACTIVITY_TYPE_NOT_OF_EVENT, entry.text.span, message);
         }
@@ -249,12 +254,15 @@ fn check_webhook(
             report.report(
                 &FILTER_WITH_ITS_IGNORE_FILTER,
                 ignore.kind.span,
-                format!(
-                    "{event_name} has both {} and {}, and GitHub Actions accepts only one of them; negate patterns with \"!\" in {} instead",
+                DiagnosticWording::stating(format!(
+                    "{event_name} has both {} and {}, and GitHub Actions accepts only one of them",
                     filter_name(including),
-                    filter_name(ignoring),
+                    filter_name(ignoring)
+                ))
+                .with_help(format!(
+                    "negate patterns with \"!\" in {} instead",
                     filter_name(including)
-                ),
+                )),
             );
         }
     }

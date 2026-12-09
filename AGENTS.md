@@ -99,6 +99,8 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - `background` on a step inside a `parallel` group loads and changes nothing.
 - A `./path` action with `runs.image: alpine:3` and without `docker://` pulls and runs the registry image.
 - The `ubuntu-slim` runner has the `docker` command and no Docker daemon at `/var/run/docker.sock`. A Docker container action there fails with "Docker pull failed with exit code 1".
+- GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
+- GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
 
 ## Commands
 
@@ -133,6 +135,18 @@ After a push to `master`, check both workflows: CI and Pages.
 
 Name crates, types and functions in full words that say what they hold or do:
 `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+
+## Diagnostics
+
+A rule writes the words of a finding as a `DiagnosticWording`: a statement and an optional help text.
+
+- The statement says what is wrong and what GitHub does with it, in one sentence of at most
+  120 columns. It starts in lower case and ends without a full stop.
+- The help text says what to do, or what is valid there. It is its own text:
+  `DiagnosticWording::stating(statement).with_help(help)`.
+- A statement holds no `;`. A sentence that needs one is a statement and a help text.
+- Text the reader types, such as a key, a command or a value, stands in the help text as written.
+- Every report format prints the two parts apart. A test asserts each part on its own.
 
 ## Code a person reads
 

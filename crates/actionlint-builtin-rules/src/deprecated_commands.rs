@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
@@ -73,10 +73,11 @@ impl Rule for DeprecatedCommands {
             report.report(
                 &DEPRECATED_WORKFLOW_COMMAND,
                 span,
-                format!(
-                    "workflow command \"{}\" is disabled on GitHub Actions; write `{}` instead",
-                    command.name, command.replacement
-                ),
+                DiagnosticWording::stating(format!(
+                    "workflow command \"{}\" is disabled on GitHub Actions",
+                    command.name
+                ))
+                .with_help(format!("write `{}` instead", command.replacement)),
             );
         }
     }

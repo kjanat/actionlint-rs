@@ -805,18 +805,19 @@ fn a_text_value_for_a_number_or_boolean_input_suggests_from_json() {
     );
     let output = tree.check(&[]);
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let messages: Vec<bool> = report["diagnostics"]
+    let helps: Vec<Option<&str>> = report["diagnostics"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|diagnostic| {
-            diagnostic["message"]
-                .as_str()
-                .unwrap()
-                .ends_with("; wrap the expression in fromJSON(...) to read the text as JSON")
-        })
+        .map(|diagnostic| diagnostic["help"].as_str())
         .collect();
-    assert_eq!(messages, [true, false]);
+    assert_eq!(
+        helps,
+        [
+            Some("wrap the expression in fromJSON(...) to read the text as JSON"),
+            None
+        ]
+    );
     assert_eq!(output.status.code(), Some(1));
 }
 
@@ -1050,7 +1051,11 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_remote_findi
     assert_eq!(report_of(&hidden).findings, Vec::<String>::new());
     assert_eq!(
         String::from_utf8(hidden.stderr).unwrap(),
-        "Checked 2 files: 0 errors, 0 warnings, 0 information; 1 finding in remote files hidden; show them with --remote-findings all\n"
+        concat!(
+            "Checked 2 files: 0 errors, 0 warnings, 0 information\n",
+            "1 finding in remote files hidden\n",
+            "    help: show them with --remote-findings all\n",
+        )
     );
     assert_eq!(hidden.status.code(), Some(0));
     let report = report_of(&tree.check(&["--remote-findings", "all"]));
@@ -1092,7 +1097,10 @@ fn the_pretty_report_and_the_summary_mark_a_remote_finding_as_non_blocking() {
     );
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "Checked 2 files: 0 errors, 0 warnings, 0 information; non-blocking: 1 error, 0 warnings, 0 information\n"
+        concat!(
+            "Checked 2 files: 0 errors, 0 warnings, 0 information\n",
+            "non-blocking: 1 error, 0 warnings, 0 information\n",
+        )
     );
     assert_eq!(output.status.code(), Some(0));
 }

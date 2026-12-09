@@ -11,5 +11,6 @@ publish     = { workspace = true }
 layer = 3
 
 [dependencies]
+actionlint-diagnostic       = { workspace = true }
 actionlint-plugin-interface = { workspace = true }
 wit-bindgen                 = { workspace = true }

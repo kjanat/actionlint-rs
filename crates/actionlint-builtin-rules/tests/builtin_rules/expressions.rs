@@ -89,13 +89,9 @@ fn expression_reference_reports_on_job_steps_and_composite_steps() {
         .iter()
         .find(|finding| finding.code == "unknown-property")
         .unwrap();
-    assert!(
-        unknown_property
-            .message
-            .starts_with("property \"nope\" does not exist; the properties are \"action\""),
-        "{}",
-        unknown_property.message
-    );
+    assert_eq!(unknown_property.message, "property \"nope\" does not exist");
+    let help = unknown_property.help.as_deref().unwrap_or_default();
+    assert!(help.starts_with("the properties are \"action\""), "{help}");
 }
 
 #[test]
@@ -114,9 +110,15 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
             ("action.yml", "unavailable-function", "always"),
         ]
     );
-    assert!(found[2].message.starts_with(
-        "context \"vars\" is not available in runs.steps.run; the available contexts are \"github\", \"inputs\""
-    ));
+    assert_eq!(
+        found[2].message,
+        "context \"vars\" is not available in runs.steps.run"
+    );
+    let help = found[2].help.as_deref().unwrap_or_default();
+    assert!(
+        help.starts_with("the available contexts are \"github\", \"inputs\""),
+        "{help}"
+    );
 }
 
 #[test]
@@ -146,24 +148,51 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
             "{document}"
         );
     }
-    let messages: Vec<&str> = found
+    let messages: Vec<(&str, Option<&str>)> = found
         .iter()
         .filter(|finding| finding.document == "workflow.yml")
-        .map(|finding| finding.message.as_str())
+        .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
     assert_eq!(
         messages,
         [
-            "contains() takes 2 arguments but 1 argument is given",
-            "format string \"{1}\" uses placeholder {1} but only 1 argument follows it",
-            "format string \"{0}\" has no placeholder {1}, so this argument is never used",
-            "fromJSON() fails on this string because an object member name is missing at byte 1",
-            "fromJSON() object members \"a\" and \"A\" have the same name without case; expressions read only one of them",
-            "\"success\" names the function success, which needs parentheses to be called",
-            "case() takes predicate and value pairs followed by a default, so its argument count is odd, but 4 arguments are given",
-            "format string \"{\" has a brace that is neither a placeholder like {0} nor escaped as {{ or }}",
-            "format string \"{0:x}\" uses format specifier \"x\", which the runner rejects",
-            "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it",
+            ("contains() takes 2 arguments but 1 argument is given", None),
+            (
+                "format string \"{1}\" uses placeholder {1} but only 1 argument follows it",
+                None
+            ),
+            (
+                "format string \"{0}\" has no placeholder {1}, so this argument is never used",
+                None
+            ),
+            (
+                "fromJSON() fails on this string because an object member name is missing at byte 1",
+                None
+            ),
+            (
+                "fromJSON() object members \"a\" and \"A\" have the same name without case, so expressions read only one of them",
+                None
+            ),
+            (
+                "\"success\" names the function success, which needs parentheses to be called",
+                None
+            ),
+            (
+                "case() takes predicate and value pairs followed by a default, so its argument count is odd, but 4 arguments are given",
+                None
+            ),
+            (
+                "format string \"{\" has a brace that is neither a placeholder like {0} nor escaped as {{ or }}",
+                None
+            ),
+            (
+                "format string \"{0:x}\" uses format specifier \"x\", which the runner rejects",
+                None
+            ),
+            (
+                "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it",
+                None
+            ),
         ]
     );
 }
@@ -194,7 +223,11 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
     }
     assert_eq!(
         found[0].message,
-        "argument 1 of startsWith() should be a string, number, boolean or null but has type object; the runner accepts it, and the result does not depend on its content"
+        "argument 1 of startsWith() has type object, which the runner accepts, and the result does not depend on its content"
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("pass a string, number, boolean or null as argument 1")
     );
     let found = job_step_and_composite_step_findings(
         "fromJSON(github.event) || join(github.event) || contains(github.event, 'x') || endsWith('x', github.event) || format(github.event)",
@@ -264,7 +297,8 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
             ("action.yml", "constant-condition", "${{ 'text' }}"),
         ]
     );
-    assert_eq!(found[2].message, "the condition is always true; remove it");
+    assert_eq!(found[2].message, "the condition is always true");
+    assert_eq!(found[2].help.as_deref(), Some("remove it"));
     assert_eq!(
         found[1].message,
         "the condition is always false, so what it guards never runs"

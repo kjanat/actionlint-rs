@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use actionlint::configuration::{ConfigurationFormat, default_configuration_file_path};
-use actionlint::configuration_editing::{PluginEntry, add_plugin, remove_plugin};
+use actionlint::configuration_editing::{
+    ConfigurationEditError, PluginEntry, add_plugin, remove_plugin,
+};
 use actionlint::{
     ConfigurationChoice, NativeFileSystem, PluginLimits, PluginReference, PluginRuntime,
     load_configuration, load_plugins,
@@ -10,7 +12,7 @@ use actionlint::{
 use fujo::{CliError, Command, arg, flag, group};
 use serde::Serialize;
 
-use crate::operational_failure::operational_failure;
+use crate::operational_failure::{operational_failure, with_help};
 
 const PROJECT_ROOT: &str = ".";
 
@@ -57,8 +59,11 @@ fn write_configuration(path: &Path, text: &str) -> Result<(), CliError> {
     })
 }
 
-fn edit_failure(error: impl std::fmt::Display) -> CliError {
-    CliError::new("CONFIGURATION_EDIT_FAILED", error.to_string()).exit_code(2)
+fn edit_failure(error: ConfigurationEditError) -> CliError {
+    with_help(
+        CliError::new("CONFIGURATION_EDIT_FAILED", error.to_string()).exit_code(2),
+        error.help(),
+    )
 }
 
 fn configuration_flag() -> fujo::Input<PathBuf> {
@@ -120,9 +125,13 @@ fn remove_command() -> Command {
         .inputs((name, configuration_flag()))
         .action(|context, (name, configuration), ()| {
             let Some(existing) = configuration_to_edit(configuration)? else {
-                return Err(edit_failure(format!(
-                    "there is no configuration file, so it declares no plugin named \"{name}\""
-                )));
+                return Err(CliError::new(
+                    "CONFIGURATION_EDIT_FAILED",
+                    format!(
+                        "there is no configuration file, so it declares no plugin named \"{name}\""
+                    ),
+                )
+                .exit_code(2));
             };
             let edited =
                 remove_plugin(&existing.text, existing.format, name).map_err(edit_failure)?;

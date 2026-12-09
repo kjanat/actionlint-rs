@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -315,15 +315,18 @@ impl NumberWalk<'_, '_> {
         if !is_plain_decimal_with_trailing_zero(spelling) || self.has_explicit_tag_or_quotes(span) {
             return;
         }
-        let message = match runner_number_text(spelling) {
-            Some(read) => format!(
-                "YAML reads the unquoted {spelling} as the number {read}; quote it to keep \"{spelling}\""
-            ),
-            None => format!(
-                "YAML reads the unquoted {spelling} as a number without its trailing zeros; quote it to keep \"{spelling}\""
-            ),
+        let statement = match runner_number_text(spelling) {
+            Some(read) => format!("YAML reads the unquoted {spelling} as the number {read}"),
+            None => {
+                format!("YAML reads the unquoted {spelling} as a number without its trailing zeros")
+            }
         };
-        self.report.report(&TRAILING_ZERO_FLOAT, span, message);
+        self.report.report(
+            &TRAILING_ZERO_FLOAT,
+            span,
+            DiagnosticWording::stating(statement)
+                .with_help(format!("quote it to keep \"{spelling}\"")),
+        );
     }
 
     fn without_anchor(&self, span: Span) -> Option<Span> {

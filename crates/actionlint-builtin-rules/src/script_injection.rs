@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::ExpressionSite;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -25,6 +25,9 @@ pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
 };
 
 const GITHUB_SCRIPT_ACTION_PREFIX: &str = "actions/github-script@";
+
+const PASS_THROUGH_ENVIRONMENT: &str =
+    "pass it through an environment variable and read the variable in the script";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScriptPlacement {
@@ -54,23 +57,28 @@ impl Rule for ScriptInjection {
             let span = source_span(subject.expression, value.span);
             match &value.source {
                 TaintSource::UntrustedEventInput { paths } => {
-                    let message = match paths.as_slice() {
+                    let statement = match paths.as_slice() {
                         [path] => format!(
-                            "\"{path}\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code; pass it through an environment variable and read the variable"
+                            "\"{path}\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
                         ),
                         paths => format!(
-                            "the object filter extracts the untrusted inputs {}, and the runner pastes them into the script text before the script runs, so they can run as code; pass the value through an environment variable and read the variable",
+                            "the object filter extracts the untrusted inputs {}, and the runner pastes them into the script text before the script runs, so they can run as code",
                             quoted_list(paths.iter().map(String::as_str))
                         ),
                     };
-                    report.report(&UNTRUSTED_INTERPOLATION, span, message);
+                    report.report(
+                        &UNTRUSTED_INTERPOLATION,
+                        span,
+                        DiagnosticWording::stating(statement).with_help(PASS_THROUGH_ENVIRONMENT),
+                    );
                 }
                 TaintSource::Secret { name } => report.report(
                     &SECRET_INTERPOLATION,
                     span,
-                    format!(
-                        "secret \"{name}\" is pasted into the script text, where tracing, error messages and process listings can show it; pass it through an environment variable and read the variable"
-                    ),
+                    DiagnosticWording::stating(format!(
+                        "secret \"{name}\" is pasted into the script text, where tracing, error messages and process listings can show it"
+                    ))
+                    .with_help(PASS_THROUGH_ENVIRONMENT),
                 ),
             }
         }

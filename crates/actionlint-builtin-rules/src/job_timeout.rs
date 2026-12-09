@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -38,10 +38,11 @@ impl Rule for JobTimeout {
         report.report(
             &JOB_WITHOUT_TIMEOUT,
             subject.id.span,
-            format!(
-                "job \"{}\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes; set timeout-minutes on the job",
+            DiagnosticWording::stating(format!(
+                "job \"{}\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes",
                 subject.id.value
-            ),
+            ))
+            .with_help("set timeout-minutes on the job"),
         );
     }
 }

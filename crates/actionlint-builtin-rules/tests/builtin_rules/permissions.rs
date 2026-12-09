@@ -34,17 +34,23 @@ fn permissions_reports_workflow_and_job_blocks() {
     );
     assert_eq!(
         findings[0].message,
-        "\"execute\" is not an access level of contents; it accepts \"read\", \"write\", \"none\""
+        "\"execute\" is not an access level of contents"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("it accepts \"read\", \"write\", \"none\"")
     );
     assert_eq!(
         findings[2].message,
-        "\"read\" is not an access level of id-token; it accepts \"write\", \"none\""
+        "\"read\" is not an access level of id-token"
     );
-    assert!(
-        findings[1]
-            .message
-            .starts_with("\"issue\" is not a permission scope; the scopes are \"actions\", ")
+    assert_eq!(
+        findings[2].help.as_deref(),
+        Some("it accepts \"write\", \"none\"")
     );
+    assert_eq!(findings[1].message, "\"issue\" is not a permission scope");
+    let help = findings[1].help.as_deref().unwrap_or_default();
+    assert!(help.starts_with("the scopes are \"actions\", "), "{help}");
     assert_eq!(
         texts(&workflow_findings(
             indoc! {r#"

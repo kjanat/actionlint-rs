@@ -3,7 +3,12 @@ use indoc::{formatdoc, indoc};
 
 const RULE: &str = "workflow-call";
 
-fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, &str)> {
+const SUPPLY_UNDER_WITH: Option<&str> = Some("supply it under \"with\"");
+
+const PASS_UNDER_SECRETS: Option<&str> =
+    Some("pass it under \"secrets\" or pass \"secrets: inherit\"");
+
+fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, &str, Option<&str>)> {
     findings
         .iter()
         .map(|finding| {
@@ -12,6 +17,7 @@ fn found(findings: &[Finding]) -> Vec<(&str, &str, &str, &str)> {
                 finding.code.as_str(),
                 finding.text.as_str(),
                 finding.message.as_str(),
+                finding.help.as_deref(),
             )
         })
         .collect()
@@ -36,13 +42,15 @@ fn missing_required_inputs_and_secrets_from_the_go_implementation() {
                 "workflows/test.yaml",
                 "required-input-not-supplied",
                 "./workflows/reusable.yaml",
-                "input \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"; supply it under \"with\""
+                "input \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"",
+                SUPPLY_UNDER_WITH
             ),
             (
                 "workflows/test.yaml",
                 "required-secret-not-supplied",
                 "./workflows/reusable.yaml",
-                "secret \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"; pass it under \"secrets\" or pass \"secrets: inherit\""
+                "secret \"required1\" is required by reusable workflow \"./workflows/reusable.yaml\"",
+                PASS_UNDER_SECRETS
             ),
         ]
     );
@@ -88,37 +96,43 @@ fn names_compare_without_case_as_in_the_go_upper_case_project() {
                 "workflows/missing.yaml",
                 "required-input-not-supplied",
                 "./reusable/upper.yaml",
-                "input \"MY_INPUT_2\" is required by reusable workflow \"./reusable/upper.yaml\"; supply it under \"with\""
+                "input \"MY_INPUT_2\" is required by reusable workflow \"./reusable/upper.yaml\"",
+                SUPPLY_UNDER_WITH
             ),
             (
                 "workflows/missing.yaml",
                 "required-secret-not-supplied",
                 "./reusable/upper.yaml",
-                "secret \"MY_SECRET_2\" is required by reusable workflow \"./reusable/upper.yaml\"; pass it under \"secrets\" or pass \"secrets: inherit\""
+                "secret \"MY_SECRET_2\" is required by reusable workflow \"./reusable/upper.yaml\"",
+                PASS_UNDER_SECRETS
             ),
             (
                 "workflows/undefined.yaml",
                 "input-not-declared-by-workflow",
                 "MY_INPUT_3",
-                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"; it declares \"MY_INPUT_1\", \"MY_INPUT_2\""
+                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"",
+                Some("it declares \"MY_INPUT_1\", \"MY_INPUT_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "secret-not-declared-by-workflow",
                 "MY_SECRET_3",
-                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"; it declares \"MY_SECRET_1\", \"MY_SECRET_2\""
+                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/upper.yaml\"",
+                Some("it declares \"MY_SECRET_1\", \"MY_SECRET_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "input-not-declared-by-workflow",
                 "MY_INPUT_3",
-                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"; it declares \"my_input_1\", \"my_input_2\""
+                "input \"MY_INPUT_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"",
+                Some("it declares \"my_input_1\", \"my_input_2\"")
             ),
             (
                 "workflows/undefined.yaml",
                 "secret-not-declared-by-workflow",
                 "MY_SECRET_3",
-                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"; it declares \"my_secret_1\", \"my_secret_2\""
+                "secret \"MY_SECRET_3\" is not declared by reusable workflow \"./reusable/lower.yaml\"",
+                Some("it declares \"my_secret_1\", \"my_secret_2\"")
             ),
         ]
     );
@@ -148,25 +162,29 @@ fn undeclared_inputs_and_secrets_from_the_go_undefined_project() {
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
                 "aaa",
-                "input \"aaa\" is not declared by reusable workflow \"./workflows/reusable.yaml\"; it declares \"foo\""
+                "input \"aaa\" is not declared by reusable workflow \"./workflows/reusable.yaml\"",
+                Some("it declares \"foo\"")
             ),
             (
                 "workflows/test.yaml",
                 "secret-not-declared-by-workflow",
                 "bbb",
-                "secret \"bbb\" is not declared by reusable workflow \"./workflows/reusable.yaml\"; it declares \"piyo\""
+                "secret \"bbb\" is not declared by reusable workflow \"./workflows/reusable.yaml\"",
+                Some("it declares \"piyo\"")
             ),
             (
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
                 "input1",
-                "input \"input1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"; it declares no inputs"
+                "input \"input1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"",
+                Some("it declares no inputs")
             ),
             (
                 "workflows/test.yaml",
                 "secret-not-declared-by-workflow",
                 "secret1",
-                "secret \"secret1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"; it declares no secrets"
+                "secret \"secret1\" is not declared by reusable workflow \"./workflows/empty_reusable.yaml\"",
+                Some("it declares no secrets")
             ),
         ]
     );
@@ -214,17 +232,21 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
             .message
             .starts_with("input \"name\" is required")
     );
+    assert_eq!(findings[0].help.as_deref(), SUPPLY_UNDER_WITH);
     assert!(
         findings[1]
             .message
             .starts_with("secret \"password\" is required")
     );
-    assert!(
-        findings[2]
-            .message
-            .ends_with("it declares \"id\", \"message\", \"name\"")
+    assert_eq!(findings[1].help.as_deref(), PASS_UNDER_SECRETS);
+    assert_eq!(
+        findings[2].help.as_deref(),
+        Some("it declares \"id\", \"message\", \"name\"")
     );
-    assert!(findings[3].message.ends_with("it declares \"password\""));
+    assert_eq!(
+        findings[3].help.as_deref(),
+        Some("it declares \"password\"")
+    );
 }
 
 const REUSABLE: &str = indoc! {r#"
@@ -275,11 +297,12 @@ fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_nee
     assert_eq!(
         findings
             .iter()
-            .map(|finding| finding.message.as_str())
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
             .collect::<Vec<_>>(),
-        [
-            "input \"defaulted\" is required by reusable workflow \"./reusable.yml\"; supply it under \"with\""
-        ]
+        [(
+            "input \"defaulted\" is required by reusable workflow \"./reusable.yml\"",
+            SUPPLY_UNDER_WITH
+        )]
     );
 }
 
@@ -415,13 +438,15 @@ fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boo
                 "caller.yml",
                 "input-value-does-not-match-input-type",
                 "null",
-                "value of input \"count\" must be a number, the type reusable workflow \"./reusable.yml\" declares for it"
+                "value of input \"count\" must be a number, the type reusable workflow \"./reusable.yml\" declares for it",
+                None
             ),
             (
                 "caller.yml",
                 "input-value-does-not-match-input-type",
                 "",
-                "value of input \"verbose\" must be true or false, the type reusable workflow \"./reusable.yml\" declares for it"
+                "value of input \"verbose\" must be true or false, the type reusable workflow \"./reusable.yml\" declares for it",
+                None
             ),
         ]
     );

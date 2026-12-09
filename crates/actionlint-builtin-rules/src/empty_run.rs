@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunScript, RunScriptView,
 };
@@ -40,7 +40,8 @@ impl Rule for EmptyRun {
         report.report(
             &EMPTY_RUN_SCRIPT,
             span,
-            "step runs an empty script, so it does nothing; add commands or remove the step",
+            DiagnosticWording::stating("step runs an empty script, so it does nothing")
+                .with_help("add commands or remove the step"),
         );
     }
 }

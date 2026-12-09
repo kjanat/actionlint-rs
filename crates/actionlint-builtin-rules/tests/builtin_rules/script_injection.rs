@@ -43,11 +43,15 @@ fn script_injection_reports_the_go_example_workflow() {
     );
     assert_eq!(
         findings[0].message,
-        "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code; pass it through an environment variable and read the variable"
+        "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("pass it through an environment variable and read the variable in the script")
     );
     assert_eq!(
         findings[2].message,
-        "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code; pass the value through an environment variable and read the variable"
+        "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
     );
 }
 
@@ -104,7 +108,11 @@ fn script_injection_reports_secrets_in_script_text() {
     );
     assert_eq!(
         findings[0].message,
-        "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it; pass it through an environment variable and read the variable"
+        "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("pass it through an environment variable and read the variable in the script")
     );
 }
 

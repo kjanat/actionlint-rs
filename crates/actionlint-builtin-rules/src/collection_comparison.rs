@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::ValueType;
 use actionlint_expression_syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind,
@@ -72,7 +72,10 @@ impl Rule for CollectionComparison {
             report.report(
                 &COLLECTION_IDENTITY_COMPARISON,
                 source_span(subject.expression, expression.span),
-                "the runner compares two objects or two arrays by instance; compare the fields or elements that decide equality".to_owned(),
+                DiagnosticWording::stating(
+                    "the runner compares two objects or two arrays by instance",
+                )
+                .with_help("compare the fields or elements that decide equality"),
             );
         }
     }

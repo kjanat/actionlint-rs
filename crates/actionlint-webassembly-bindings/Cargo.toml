@@ -19,6 +19,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 actionlint   = { workspace = true }
 indoc        = { workspace = true }
+js-sys       = { workspace = true }
 serde        = { workspace = true }
 tsify        = { workspace = true }
 wasm-bindgen = { workspace = true }

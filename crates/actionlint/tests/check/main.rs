@@ -427,7 +427,7 @@ fn cache_over(
     )
 }
 
-fn messages(checked: &[CheckedProject]) -> Vec<(String, String)> {
+fn messages(checked: &[CheckedProject]) -> Vec<(String, String, Option<String>)> {
     checked
         .iter()
         .flat_map(|checked| {
@@ -435,6 +435,7 @@ fn messages(checked: &[CheckedProject]) -> Vec<(String, String)> {
                 (
                     diagnostic.code().to_string(),
                     diagnostic.message().to_owned(),
+                    diagnostic.help().map(str::to_owned),
                 )
             })
         })
@@ -495,9 +496,9 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
     assert!(from_cache[0].analysis.completeness.is_complete());
     assert_eq!(messages(&from_cache), messages(&warmed));
     assert_eq!(from_cache[0].hidden_remote_findings, 1);
-    let call_sites: Vec<(String, String)> = messages(&from_cache)
+    let call_sites: Vec<(String, String, Option<String>)> = messages(&from_cache)
         .into_iter()
-        .filter(|(code, _)| {
+        .filter(|(code, _, _)| {
             !code.starts_with("action-not-pinned")
                 && !code.starts_with("reusable-workflow-not-pinned")
         })
@@ -507,19 +508,23 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         [
             (
                 "required-input-not-supplied".to_owned(),
-                "input \"MY_INPUT_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"; supply it under \"with\"".to_owned()
+                "input \"MY_INPUT_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"".to_owned(),
+                Some("supply it under \"with\"".to_owned())
             ),
             (
                 "required-secret-not-supplied".to_owned(),
-                "secret \"MY_SECRET_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"; pass it under \"secrets\" or pass \"secrets: inherit\"".to_owned()
+                "secret \"MY_SECRET_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"".to_owned(),
+                Some("pass it under \"secrets\" or pass \"secrets: inherit\"".to_owned())
             ),
             (
                 "required-input-not-supplied".to_owned(),
-                "action \"actions/cache@v6\" requires input \"key\", which has no default; supply it under \"with\"".to_owned()
+                "action \"actions/cache@v6\" requires input \"key\", which has no default".to_owned(),
+                Some("supply it under \"with\"".to_owned())
             ),
             (
                 "input-not-declared-by-action".to_owned(),
-                "input \"keys\" is not declared by action \"actions/cache@v6\"; it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned()
+                "input \"keys\" is not declared by action \"actions/cache@v6\"".to_owned(),
+                Some("it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned())
             ),
         ]
     );

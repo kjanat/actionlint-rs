@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
@@ -75,10 +75,11 @@ impl Rule for ContainerActionOverridePrecedence {
                 report.report(
                     &MANIFEST_COMMAND_OVERRIDES_INPUT,
                     name.span,
-                    format!(
-                        "the runner takes runs.{field} from the manifest of \"{}\" and ignores with.{}; set the command through the inputs the manifest reads",
+                    DiagnosticWording::stating(format!(
+                        "the runner takes runs.{field} from the manifest of \"{}\" and ignores with.{}",
                         subject.uses.text.value, name.value
-                    ),
+                    ))
+                    .with_help("set the command through the inputs the manifest reads"),
                 );
             }
         }

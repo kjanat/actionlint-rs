@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionInputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -34,10 +34,11 @@ impl Rule for ActionInputDeprecation {
             report.report(
                 &EMPTY_DEPRECATION_MESSAGE,
                 message.span,
-                format!(
-                    "input \"{}\" has an empty deprecationMessage; say what replaces the input, or remove deprecationMessage",
+                DiagnosticWording::stating(format!(
+                    "input \"{}\" has an empty deprecationMessage",
                     subject.id.value
-                ),
+                ))
+                .with_help("say what replaces the input, or remove deprecationMessage"),
             );
         }
     }

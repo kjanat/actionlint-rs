@@ -64,9 +64,13 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             ),
         ]
     );
-    let expected = "action \"./local\" requires input \"token\", which has no default; supply it under \"with\"";
-    assert_eq!(findings[0].message, expected);
-    assert_eq!(findings[1].message, expected);
+    for finding in &findings {
+        assert_eq!(
+            finding.message,
+            "action \"./local\" requires input \"token\", which has no default"
+        );
+        assert_eq!(finding.help.as_deref(), Some("supply it under \"with\""));
+    }
 }
 
 #[test]
@@ -179,22 +183,25 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         [
             (
                 "./action_all",
-                "action \"./action_all\" requires input \"args\", which has no default; supply it under \"with\""
+                "action \"./action_all\" requires input \"args\", which has no default"
             ),
             (
                 "./action_all",
-                "action \"./action_all\" requires input \"entrypoint\", which has no default; supply it under \"with\""
+                "action \"./action_all\" requires input \"entrypoint\", which has no default"
             ),
             (
                 "./action_args",
-                "action \"./action_args\" requires input \"args\", which has no default; supply it under \"with\""
+                "action \"./action_args\" requires input \"args\", which has no default"
             ),
             (
                 "./action_entrypoint",
-                "action \"./action_entrypoint\" requires input \"entrypoint\", which has no default; supply it under \"with\""
+                "action \"./action_entrypoint\" requires input \"entrypoint\", which has no default"
             ),
         ]
     );
+    for finding in &findings {
+        assert_eq!(finding.help.as_deref(), Some("supply it under \"with\""));
+    }
 }
 
 #[test]

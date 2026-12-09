@@ -92,11 +92,11 @@ fn triple(rule: &str, code: &str, text: &str) -> (String, String, String) {
     (rule.to_owned(), code.to_owned(), text.to_owned())
 }
 
-fn messages(outcome: &PolicyOutcome) -> Vec<&str> {
+fn messages(outcome: &PolicyOutcome) -> Vec<(&str, Option<&str>)> {
     outcome
         .diagnostics
         .iter()
-        .map(|diagnostic| diagnostic.message())
+        .map(|diagnostic| (diagnostic.message(), diagnostic.help()))
         .collect()
 }
 
@@ -130,7 +130,10 @@ fn every_directive_form_suppresses_in_a_workflow() {
     ));
     assert_eq!(
         messages(&outcome),
-        ["suppression of step-id matches no diagnostic on this line; remove it"]
+        [(
+            "suppression of step-id matches no diagnostic on this line",
+            Some("remove it")
+        )]
     );
 }
 
@@ -213,7 +216,7 @@ fn unused_directives_are_reported_in_a_manifest() {
 fn invalid_directives_are_reported() {
     let project = workflow_project(&formatdoc!(
         r#"
-            on: push # actionlint:ignore shellchek
+            on: push # actionlint:ignore step-idd
             jobs:
               a: # actionlint:ignore job-id --
             {CLEAN_JOB}  # actionlint:ignore job-id
@@ -234,17 +237,50 @@ fn invalid_directives_are_reported() {
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
     let expected = [
-        "suppression names the unknown rule \"shellchek\"; did you mean \"shellcheck\"?",
-        "suppression has \" -- \" and no reason after it; write the reason or remove \" --\"",
-        "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line; use actionlint:ignore-next-line before the declaration",
-        "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing; put it directly before the declaration",
-        "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
-        "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]",
-        "suppression has \"because\" after \"]\"; put a reason after \" -- \"",
-        "rule \"job-id\" has no diagnostic code \"no-such-code\"",
-        "\"actionlint:suppress\" is not a suppression directive; write ignore RULE, ignore[RULE ...] or ignore-next-line RULE",
-        "suppression names no rule; name at least one rule, separated by commas or spaces",
-        "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]",
+        (
+            "suppression names the unknown rule \"step-idd\"",
+            Some("write \"step-id\" instead"),
+        ),
+        (
+            "suppression has \" -- \" and no reason after it",
+            Some("write the reason or remove \" --\""),
+        ),
+        (
+            "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line",
+            Some("use actionlint:ignore-next-line before the declaration"),
+        ),
+        (
+            "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing",
+            Some("put it directly before the declaration"),
+        ),
+        (
+            "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
+            None,
+        ),
+        (
+            "suppression \"ignore[\" has no closing \"]\"",
+            Some("write ignore[RULE ...]"),
+        ),
+        (
+            "suppression has \"because\" after \"]\"",
+            Some("put a reason after \" -- \""),
+        ),
+        (
+            "rule \"job-id\" has no diagnostic code \"no-such-code\"",
+            None,
+        ),
+        (
+            "\"actionlint:suppress\" is not a suppression directive",
+            Some("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"),
+        ),
+        (
+            "suppression names no rule",
+            Some("name at least one rule, separated by commas or spaces"),
+        ),
+        (
+            "suppression \"ignore[\" has no closing \"]\"",
+            Some("write ignore[RULE ...]"),
+        ),
     ];
     assert_eq!(messages(&outcome), expected);
     assert!(
@@ -296,8 +332,9 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     );
     assert_eq!(
         both.diagnostics[1].message(),
-        "the suppression policy forbids suppressing job-id; fix the finding instead"
+        "the suppression policy forbids suppressing job-id"
     );
+    assert_eq!(both.diagnostics[1].help(), Some("fix the finding instead"));
     let suppressed = outcome(
         &project,
         &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding),
@@ -330,7 +367,11 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
     );
     assert_eq!(
         everything.diagnostics[1].message(),
-        "the suppression policy forbids suppressing job-id, step-id; fix the finding instead"
+        "the suppression policy forbids suppressing job-id, step-id"
+    );
+    assert_eq!(
+        everything.diagnostics[1].help(),
+        Some("fix the finding instead")
     );
 }
 
@@ -411,8 +452,9 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
     );
     assert_eq!(
         outcome.diagnostics[0].message(),
-        "ignore of step-id for file \"other/**\" matches no diagnostic; remove it"
+        "ignore of step-id for file \"other/**\" matches no diagnostic"
     );
+    assert_eq!(outcome.diagnostics[0].help(), Some("remove it"));
     assert_eq!(
         IgnoreLocation::new(None, None, None, None),
         Err(IgnoreLocationDefect::NoSelector)
@@ -681,8 +723,14 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
     assert_eq!(
         messages(&outcome),
         [
-            "suppression of id matches no diagnostic on this line; remove it",
-            "suppression of invalid-action-reference matches no diagnostic on this line; remove it",
+            (
+                "suppression of id matches no diagnostic on this line",
+                Some("remove it")
+            ),
+            (
+                "suppression of invalid-action-reference matches no diagnostic on this line",
+                Some("remove it")
+            ),
         ]
     );
 }
@@ -701,8 +749,11 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
     assert_eq!(
         messages(&outcome),
         [
-            "suppression names the unknown rule \"coercion\"",
-            "suppression names the unknown rule \"idd\"; did you mean \"id\"?",
+            ("suppression names the unknown rule \"coercion\"", None),
+            (
+                "suppression names the unknown rule \"idd\"",
+                Some("write \"id\" instead")
+            ),
         ]
     );
 }
@@ -845,7 +896,10 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
     );
     assert_eq!(
         messages(&outcome)[1],
-        "suppression of workflow-dispatch-input matches no diagnostic on this line; remove it"
+        (
+            "suppression of workflow-dispatch-input matches no diagnostic on this line",
+            Some("remove it")
+        )
     );
 }
 

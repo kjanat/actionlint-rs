@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionOutputDeclaration, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
     ScopeOwner,
@@ -44,10 +44,11 @@ impl Rule for CompositeActionOutputValue {
             report.report(
                 &COMPOSITE_OUTPUT_WITHOUT_VALUE,
                 subject.id.span,
-                format!(
-                    "composite action output \"{}\" lacks a \"value\" key, and the runner leaves the output empty; add a \"value\" key with the expression that produces it",
+                DiagnosticWording::stating(format!(
+                    "composite action output \"{}\" lacks a \"value\" key, and the runner leaves the output empty",
                     subject.id.value
-                ),
+                ))
+                .with_help("add a \"value\" key with the expression that produces it"),
             );
         }
     }

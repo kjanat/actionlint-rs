@@ -59,11 +59,16 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
     assert_eq!(
         findings
             .iter()
-            .map(|finding| (finding.code.as_str(), finding.message.as_str()))
+            .map(|finding| (
+                finding.code.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
             .collect::<Vec<_>>(),
         [(
             "background-inside-parallel-group",
-            "background has no effect on a step in a parallel group; GitHub Actions runs every step of the group in the background"
+            "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
+            None
         )]
     );
 }
@@ -190,7 +195,7 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
     );
     assert_eq!(
         findings[0].message,
-        "wait refers to \"missing\", and no earlier step of this step list has that ID; GitHub Actions rejects the workflow"
+        "wait refers to \"missing\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
     );
 }
 

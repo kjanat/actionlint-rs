@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_semantics::ExpressionSite;
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
 use actionlint_rule_api::{
@@ -50,7 +50,10 @@ struct RunState {
     cancelled: bool,
 }
 
-const MESSAGE: &str = "this job can still run after the workflow is cancelled, because always() ignores cancellation; use !cancelled() unless the job must clean up or report after cancellation";
+const STATEMENT: &str =
+    "this job can still run after the workflow is cancelled, because always() ignores cancellation";
+
+const HELP: &str = "use !cancelled() unless the job must clean up or report after cancellation";
 
 impl Rule for UncancellableCondition {
     type Subject = Condition;
@@ -86,17 +89,18 @@ impl Rule for UncancellableCondition {
         if !embedded.syntax_errors.is_empty() || !ignores_cancellation(&embedded.expression) {
             return;
         }
+        let wording = DiagnosticWording::stating(STATEMENT).with_help(HELP);
         match standalone_always_fix(embedded, wrapper) {
             Some(fix) => report.report_with_fix(
                 &JOB_RUNS_AFTER_CANCELLATION,
                 embedded.delimited_span,
-                MESSAGE,
+                wording,
                 fix,
             ),
             None => report.report(
                 &JOB_RUNS_AFTER_CANCELLATION,
                 embedded.delimited_span,
-                MESSAGE,
+                wording,
             ),
         }
     }

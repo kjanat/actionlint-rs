@@ -1,5 +1,5 @@
 use crate::pinned_sources;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ShellSelection,
     ShellSelectionView,
@@ -100,11 +100,13 @@ impl Rule for ShellName {
         report.report(
             &UNKNOWN_SHELL_NAME,
             selection.span,
-            format!(
-                "shell \"{text}\" is not a built-in shell{platform_clause}; use one of {} or a \
-                 command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
+            DiagnosticWording::stating(format!(
+                "shell \"{text}\" is not a built-in shell{platform_clause}"
+            ))
+            .with_help(format!(
+                "use one of {} or a command with {SCRIPT_PATH_PLACEHOLDER} for the script path",
                 quoted_list(available)
-            ),
+            )),
         );
     }
 }

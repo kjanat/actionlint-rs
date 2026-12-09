@@ -101,6 +101,11 @@ const ANNOTATION_WORDING_PROBE_PUSH: GithubProbePush = GithubProbePush {
     commit: "8f4ef58bc27881963e19bb5eb1a69694a7110667",
 };
 
+const ANNOTATION_COUNT_LIMITS_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "55d0179fc75a01f9e2dfdd0e074ccd1097e091fa",
+};
+
 pub(crate) const TAB_AFTER_SEQUENCE_DASH_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
     push: YAML_SERVICE_PARSER_PROBE_PUSH,
     workflow_file: ".github/workflows/probe-tab-after-sequence-dash.yml",
@@ -1342,6 +1347,14 @@ pub(crate) const ANNOTATION_WORDING_PROBE: GithubProbeMeasurement = GithubProbeM
     github_message: None,
 };
 
+pub(crate) const ANNOTATION_COUNT_LIMITS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: ANNOTATION_COUNT_LIMITS_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-annotation-count-limits.yml",
+    run: 48278826144,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
 pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     TAB_AFTER_SEQUENCE_DASH_PROBE,
     TAB_BEFORE_COMMENT_LINE_PROBE,
@@ -1485,4 +1498,5 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     EVENT_NAME_IN_UPPER_CASE_IN_SEQUENCE_PROBE,
     ANNOTATION_COLUMNS_ON_SEVERAL_LINES_PROBE,
     ANNOTATION_WORDING_PROBE,
+    ANNOTATION_COUNT_LIMITS_PROBE,
 ];

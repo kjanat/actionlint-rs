@@ -1,5 +1,5 @@
 use crate::github_probe_runs;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
@@ -265,7 +265,7 @@ fn check_reference(
             &REFERENCE_TO_UNKNOWN_STEP,
             target.span,
             format!(
-                "{key} refers to \"{name}\", and no earlier step of this step list has that ID; GitHub Actions rejects the workflow"
+                "{key} refers to \"{name}\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
             ),
         ),
         // The runner ignores a target without a background task.
@@ -281,9 +281,10 @@ fn check_reference(
         }) => report.report(
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
             target.span,
-            format!(
-                "{key} refers to step \"{name}\", which does not run in the background, so the runner has nothing to {key}; set background: true on that step"
-            ),
+            DiagnosticWording::stating(format!(
+                "{key} refers to step \"{name}\", which does not run in the background, so the runner has nothing to {key}"
+            ))
+            .with_help("set background: true on that step"),
         ),
         Some(EarlierStep {
             execution: Execution::InBackground,
@@ -324,7 +325,7 @@ fn check_group(group: &ParallelGroup, report: &mut Reporter) {
             report.report(
                 &BACKGROUND_INSIDE_PARALLEL_GROUP,
                 background.span,
-                "background has no effect on a step in a parallel group; GitHub Actions runs every step of the group in the background",
+                "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
             );
         }
         let key = match &step.execution {

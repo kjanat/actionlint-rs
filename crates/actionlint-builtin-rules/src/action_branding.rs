@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ActionBranding, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
@@ -303,10 +303,11 @@ impl Rule for ActionBrandingCheck {
         report.report(
             &UNKNOWN_BRANDING_ICON,
             icon.span,
-            format!(
-                "branding icon \"{}\" is not one of the Feather icons GitHub Marketplace shows; see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon",
+            DiagnosticWording::stating(format!(
+                "branding icon \"{}\" is not one of the Feather icons GitHub Marketplace shows",
                 icon.value
-            ),
+            ))
+            .with_help("see https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#brandingicon"),
         );
     }
 }

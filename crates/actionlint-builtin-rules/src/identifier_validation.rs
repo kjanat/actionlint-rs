@@ -1,3 +1,5 @@
+use actionlint_diagnostic::DiagnosticWording;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentifierDefect {
     Empty,
@@ -41,23 +43,27 @@ pub(crate) fn describe_identifier_defect(
     kind: &str,
     identifier: &str,
     defect: IdentifierDefect,
-) -> String {
+) -> DiagnosticWording {
     match defect {
-        IdentifierDefect::Empty => format!("{kind} id is empty"),
-        IdentifierDefect::InvalidFirstCharacter { character } => format!(
-            "{kind} id \"{identifier}\" starts with {}; an id starts with an ASCII letter or \"_\"",
+        IdentifierDefect::Empty => DiagnosticWording::stating(format!("{kind} id is empty")),
+        IdentifierDefect::InvalidFirstCharacter { character } => {
+            DiagnosticWording::stating(format!(
+                "{kind} id \"{identifier}\" starts with {}",
+                character_name(character)
+            ))
+            .with_help("an id starts with an ASCII letter or \"_\"")
+        }
+        IdentifierDefect::InvalidCharacter { character } => DiagnosticWording::stating(format!(
+            "{kind} id \"{identifier}\" contains {}",
             character_name(character)
-        ),
-        IdentifierDefect::InvalidCharacter { character } => format!(
-            "{kind} id \"{identifier}\" contains {}; an id holds only ASCII letters, digits, \"_\" and \"-\"",
-            character_name(character)
-        ),
-        IdentifierDefect::TooLong { length } => format!(
-            "{kind} id \"{identifier}\" is {length} characters long; GitHub Actions accepts ids of at most {MAXIMUM_IDENTIFIER_LENGTH} characters"
-        ),
-        IdentifierDefect::ReservedPrefix => format!(
+        ))
+        .with_help("an id holds only ASCII letters, digits, \"_\" and \"-\""),
+        IdentifierDefect::TooLong { length } => DiagnosticWording::stating(format!(
+            "{kind} id \"{identifier}\" is {length} characters long, and GitHub Actions accepts ids of at most {MAXIMUM_IDENTIFIER_LENGTH} characters"
+        )),
+        IdentifierDefect::ReservedPrefix => DiagnosticWording::stating(format!(
             "{kind} id \"{identifier}\" starts with \"__\", a prefix GitHub Actions reserves for ids it generates"
-        ),
+        )),
     }
 }
 

@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     EnvironmentBlock, EnvironmentBlockView, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
@@ -52,11 +52,12 @@ impl Rule for EnvironmentVariableNames {
                 report.report(
                     &INVALID_ENVIRONMENT_VARIABLE_NAME,
                     name.span,
-                    format!(
-                        "environment variable name \"{}\" contains {}; a name cannot contain \"&\", \"=\", U+0020 or U+0009",
+                    DiagnosticWording::stating(format!(
+                        "environment variable name \"{}\" contains {}",
                         name.value,
                         character_name(character)
-                    ),
+                    ))
+                    .with_help("a name cannot contain \"&\", \"=\", U+0020 or U+0009"),
                 );
             }
         }

@@ -115,9 +115,9 @@ fn offline_check_in(directory: &Path, extra: &[&str]) -> Output {
 }
 
 const WORKFLOW_FINDINGS_ONELINE: &str = concat!(
-    "configured-repository/.github/workflows/ci.yml:7:22: warning: workflow command \"set-output\" is disabled on GitHub Actions; write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead [deprecated-commands/deprecated-workflow-command]\n",
-    "configured-repository/.github/workflows/ci.yml:8:15: error: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\" [vendor-lock-in/repository-url-in-uses]\n",
-    "configured-repository/.github/workflows/ci.yml:9:23: warning: startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument; to test the second argument for the prefix \"refs/tags/\", swap the arguments [swapped-startswith-endswith-arguments/literal-searched-for-computed-affix]\n",
+    "configured-repository/.github/workflows/ci.yml:7:22: warning: workflow command \"set-output\" is disabled on GitHub Actions [deprecated-commands/deprecated-workflow-command]\n",
+    "configured-repository/.github/workflows/ci.yml:8:15: error: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref [vendor-lock-in/repository-url-in-uses]\n",
+    "configured-repository/.github/workflows/ci.yml:9:23: warning: startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument [swapped-startswith-endswith-arguments/literal-searched-for-computed-affix]\n",
 );
 
 const CONFIGURATION_WARNING_ONELINE: &str = "configured-repository/.github/actionlint.toml:6:1: warning: setting \"lint.rules.correctness.mystery-rule\" names the unknown rule \"mystery-rule\" [configuration/unknown-configured-rule]\n";
@@ -183,7 +183,7 @@ fn no_config_and_config_flags_choose_the_configuration_file() {
     );
     assert_eq!(
         text(&output.stdout),
-        "configured-repository/.github/workflows/ci.yml:8:15: warning: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\" [vendor-lock-in/repository-url-in-uses]\n"
+        "configured-repository/.github/workflows/ci.yml:8:15: warning: uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref [vendor-lock-in/repository-url-in-uses]\n"
     );
     assert_eq!(output.status.code(), Some(0));
     let from_variable = offline_check_with_configuration_variable(
@@ -275,8 +275,11 @@ fn repeated_output_flags_write_each_report_to_its_destination() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
-        format!(
-            "report {} already exists; choose another file or pass --force\n",
+        formatdoc!(
+            "
+                report {} already exists
+                Hint: choose another file or pass --force
+            ",
             sarif.display()
         )
     );
@@ -293,7 +296,10 @@ fn repeated_output_flags_write_each_report_to_its_destination() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
-        "a json, jsonl or sarif report needs standard output to itself; write the other reports to files with -o FORMAT=FILE\n"
+        concat!(
+            "a json, jsonl or sarif report needs standard output to itself\n",
+            "Hint: write the other reports to files with -o FORMAT=FILE\n",
+        )
     );
     fs::remove_dir_all(scratch).unwrap();
 }
@@ -312,6 +318,15 @@ fn the_json_flag_selects_the_json_report_and_conflicts_with_output_flags() {
         &["--json", "-o", "pretty", "configured-repository"],
     );
     assert_eq!(output.status.code(), Some(2));
+    let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        error["message"],
+        "--json selects the json report and cannot be combined with -o"
+    );
+    assert_eq!(
+        error["suggest"],
+        "write -o json instead of combining --json with -o"
+    );
 }
 
 const FIXED_WORKFLOW: &str = indoc! {r#"
@@ -354,7 +369,8 @@ fn fix_writes_safe_fixes_and_lists_the_fixes_that_need_review() {
         concat!(
             "Skipped 1 fix:\n",
             "  .github/workflows/ci.yml:9:23 swapped-startswith-endswith-arguments/literal-searched-for-computed-affix: Swap the arguments of startsWith()\n",
-            "    reason: the fix needs review; pass --include-suggested to apply it\n",
+            "    reason: the fix needs review\n",
+            "    help: pass --include-suggested to apply it\n",
         )
     );
     assert_eq!(fs::read_to_string(&workflow).unwrap(), original);
@@ -516,7 +532,8 @@ fn fix_writes_through_a_symbolic_link_once_and_skips_the_file_it_changed() {
     assert!(
         text(&output.stderr).starts_with(concat!(
             "Fixed .github/workflows/alias.yml\n",
-            "Skipped .github/workflows/ci.yml: the file changed after the check read it; run actionlint fix again\n",
+            "Skipped .github/workflows/ci.yml: the file changed after the check read it\n",
+            "    help: run actionlint fix again\n",
         )),
         "{}",
         text(&output.stderr)
@@ -553,7 +570,10 @@ fn config_init_writes_a_starter_file_once() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
-        ".github/actionlint.toml already exists; edit it, or remove it first\n"
+        concat!(
+            ".github/actionlint.toml already exists\n",
+            "Hint: edit it, or remove it first\n",
+        )
     );
     let output = invoke_in(&scratch, &["config", "validate"]);
     assert_eq!(text(&output.stdout), ".github/actionlint.toml is valid\n");
@@ -563,6 +583,13 @@ fn config_init_writes_a_starter_file_once() {
     assert_eq!(text(&output.stdout), "wrote .github/actionlint.yaml\n");
     let output = invoke_in(&yaml, &["config", "init", "--format", "ini"]);
     assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        concat!(
+            "--format \"ini\" is invalid: unknown configuration format \"ini\"\n",
+            "Hint: choose toml, yaml, json or jsonc\n",
+        )
+    );
     fs::remove_dir_all(scratch).unwrap();
     fs::remove_dir_all(yaml).unwrap();
 }
@@ -630,6 +657,22 @@ fn config_validate_prints_each_problem_and_fails_on_errors() {
         )
     );
     assert_eq!(output.status.code(), Some(1));
+    fs::write(
+        scratch.join(".github/actionlint.yaml"),
+        indoc! {r#"
+            files: {}
+            files: {}
+        "#},
+    )
+    .unwrap();
+    let output = invoke_in(&scratch, &["config", "validate"]);
+    assert_eq!(
+        text(&output.stdout),
+        concat!(
+            ".github/actionlint.yaml:2:1: error: key \"files\" appears twice in this mapping [configuration/invalid-configuration-syntax]\n",
+            "    help: keep one\n",
+        )
+    );
     let empty = scratch_directory("cli-config-validate-none");
     let output = invoke_in(&empty, &["config", "validate"]);
     assert_eq!(text(&output.stdout), "no configuration file\n");
@@ -646,7 +689,8 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
             vendor-lock-in (enabled by default)
               Report uses references that name a repository by URL
               subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
-              code: repository-url-in-uses (error); the step or job fails when reached
+              code: repository-url-in-uses (error)
+                effect on the run: the step or job fails when reached
                 evidence, the runner source:
                   https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1698
         "#}
@@ -658,7 +702,8 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
             cron-schedule (enabled by default)
               Validate the cron expression and the time zone of each schedule trigger
               subject: ScheduleTrigger, which occurs in each cron entry under on.schedule
-              code: invalid-cron-expression (error); the run fails at load or startup
+              code: invalid-cron-expression (error)
+                effect on the run: the run fails at load or startup
                 evidence, measured on GitHub:
                   - GitHub rejected the workflow file at load
                     probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-with-four-fields.yml
@@ -678,8 +723,10 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
                   - GitHub rejected the workflow file at load
                     probe file: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-cron-unknown-month-name.yml
                     run: https://github.com/kjanat/action-ref-lab/actions/runs/48170435222
-              code: schedule-more-frequent-than-five-minutes (warning); the run is unaffected
-              code: unknown-time-zone (error); the run fails at load or startup
+              code: schedule-more-frequent-than-five-minutes (warning)
+                effect on the run: the run is unaffected
+              code: unknown-time-zone (error)
+                effect on the run: the run fails at load or startup
                 evidence, measured on GitHub:
                   - GitHub rejected the workflow file at load
                     probe file: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-schedule-with-unknown-timezone.yml
@@ -690,23 +737,30 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
     let code_lines = |rule: &str| -> Vec<String> {
         text(&invoke_in(&fixtures(), &["rules", "explain", rule]).stdout)
             .lines()
-            .filter(|line| line.starts_with("  code: "))
+            .filter(|line| {
+                line.starts_with("  code: ") || line.starts_with("    effect on the run: ")
+            })
             .map(str::to_owned)
             .collect()
     };
     assert_eq!(
         code_lines("glob"),
         [
-            "  code: invalid-filter-pattern (error); the run fails at load or startup",
-            "  code: filter-pattern-that-matches-nothing (warning); the run is unaffected",
-            "  code: no-including-filter-pattern (error); the run is unaffected",
+            "  code: invalid-filter-pattern (error)",
+            "    effect on the run: the run fails at load or startup",
+            "  code: filter-pattern-that-matches-nothing (warning)",
+            "    effect on the run: the run is unaffected",
+            "  code: no-including-filter-pattern (error)",
+            "    effect on the run: the run is unaffected",
         ]
     );
     assert_eq!(
         code_lines("reusable-workflow-path"),
         [
-            "  code: reusable-workflow-not-a-yaml-file (error); the run fails at load or startup",
-            "  code: reusable-workflow-outside-workflows-directory (error); the run fails at load or startup",
+            "  code: reusable-workflow-not-a-yaml-file (error)",
+            "    effect on the run: the run fails at load or startup",
+            "  code: reusable-workflow-outside-workflows-directory (error)",
+            "    effect on the run: the run fails at load or startup",
         ]
     );
     let output = invoke_in(&fixtures(), &["rules", "explain", "step-id"]);
@@ -737,7 +791,10 @@ fn rules_list_and_explain_describe_subjects_codes_and_defaults() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         text(&output.stderr),
-        "there is no rule \"vendor-lockin\"; actionlint rules list prints every rule\n"
+        concat!(
+            "there is no rule \"vendor-lockin\"\n",
+            "Hint: run actionlint rules list to see every rule\n",
+        )
     );
     let output = invoke_in(&fixtures(), &["rules", "list", "--json"]);
     let listing: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -876,6 +933,16 @@ fn plugin_install_and_remove_edit_the_configuration_and_keep_its_comments() {
     );
     let output = invoke_in(&scratch, &["plugin", "list", "--json"]);
     assert_eq!(text(&output.stdout), "[]\n");
+    fs::write(&configuration, "plugins = [\n").unwrap();
+    let output = invoke_in(&scratch, &["plugin", "remove", "example"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        concat!(
+            "the configuration file has syntax errors\n",
+            "Hint: fix them before editing it\n",
+        )
+    );
     fs::remove_file(&configuration).unwrap();
     let output = invoke_in(&scratch, &["plugin", "remove", "example"]);
     assert_eq!(output.status.code(), Some(2));
@@ -940,18 +1007,18 @@ fn the_default_check_command_and_fix_print_their_help() {
             "\n",
             "Arguments:\n",
             "  paths  Directories to discover workflows and action manifests in, or files to\n",
-            "         lint; the current directory by default\n",
+            "         lint. Without a path, the check reads the current directory\n",
             "\n",
             "Options:\n",
             "  -o, --format, --output <format[=file]>  Report format pretty, text, oneline,\n",
             "                                          gcc, json, jsonl, sarif or github,\n",
             "                                          written to standard output, or\n",
-            "                                          FORMAT=FILE to write a file; repeat\n",
+            "                                          FORMAT=FILE to write a file. Repeat\n",
             "                                          the flag or pass a comma list for\n",
             "                                          several reports [default: pretty]\n",
             "  --cache-directory <path>                Directory for cached remote action\n",
-            "                                          manifests and reusable workflows;\n",
-            "                                          overrides network.cache-directory\n",
+            "                                          manifests and reusable workflows. The\n",
+            "                                          flag overrides network.cache-directory\n",
             "  --config <path>                         Configuration file to apply to every\n",
             "                                          input instead of\n",
             "                                          .github/actionlint.{yaml,yml,json,jsonc,toml}\n",
@@ -962,21 +1029,22 @@ fn the_default_check_command_and_fix_print_their_help() {
             "                                          with: --config; default: false]\n",
             "  --offline                               Resolve remote actions and reusable\n",
             "                                          workflows only from the cache, without\n",
-            "                                          network access; overrides\n",
+            "                                          network access. The flag overrides\n",
             "                                          network.offline [default: false]\n",
             "  --online                                Allow network access for remote\n",
-            "                                          actions and reusable workflows;\n",
-            "                                          overrides network.offline [conflicts\n",
-            "                                          with: --offline; default: false]\n",
+            "                                          actions and reusable workflows. The\n",
+            "                                          flag overrides network.offline\n",
+            "                                          [conflicts with: --offline; default:\n",
+            "                                          false]\n",
             "  --plugin <path>                         WebAssembly component file of a plugin\n",
             "                                          to run in addition to the configured\n",
-            "                                          plugins; repeat the flag for each\n",
+            "                                          plugins. Repeat the flag for each\n",
             "                                          plugin [default: []]\n",
             "  --remote-findings <value>               Report findings in remote actions and\n",
             "                                          reusable workflows: failing reports\n",
             "                                          only the codes that fail the GitHub\n",
-            "                                          run, all reports every finding;\n",
-            "                                          overrides lint.remote-findings\n",
+            "                                          run, all reports every finding. The\n",
+            "                                          flag overrides lint.remote-findings\n",
             "                                          [choices: failing, all]\n",
             "\n",
             "Global options:\n",
@@ -997,11 +1065,11 @@ fn the_default_check_command_and_fix_print_their_help() {
             "\n",
             "Arguments:\n",
             "  paths  Directories to discover workflows and action manifests in, or files to\n",
-            "         lint; the current directory by default\n",
+            "         lint. Without a path, the check reads the current directory\n",
             "\n",
             "Options:\n",
             "  --cache-directory <path>   Directory for cached remote action manifests and\n",
-            "                             reusable workflows; overrides\n",
+            "                             reusable workflows. The flag overrides\n",
             "                             network.cache-directory\n",
             "  --config <path>            Configuration file to apply to every input instead\n",
             "                             of .github/actionlint.{yaml,yml,json,jsonc,toml} in\n",
@@ -1012,17 +1080,18 @@ fn the_default_check_command_and_fix_print_their_help() {
             "  --no-config                Apply no configuration file [conflicts with:\n",
             "                             --config; default: false]\n",
             "  --offline                  Resolve remote actions and reusable workflows only\n",
-            "                             from the cache, without network access; overrides\n",
-            "                             network.offline [default: false]\n",
+            "                             from the cache, without network access. The flag\n",
+            "                             overrides network.offline [default: false]\n",
             "  --online                   Allow network access for remote actions and\n",
-            "                             reusable workflows; overrides network.offline\n",
-            "                             [conflicts with: --offline; default: false]\n",
+            "                             reusable workflows. The flag overrides\n",
+            "                             network.offline [conflicts with: --offline;\n",
+            "                             default: false]\n",
             "  --plugin <path>            WebAssembly component file of a plugin to run in\n",
-            "                             addition to the configured plugins; repeat the flag\n",
+            "                             addition to the configured plugins. Repeat the flag\n",
             "                             for each plugin [default: []]\n",
             "  --remote-findings <value>  Report findings in remote actions and reusable\n",
             "                             workflows: failing reports only the codes that fail\n",
-            "                             the GitHub run, all reports every finding;\n",
+            "                             the GitHub run, all reports every finding. The flag\n",
             "                             overrides lint.remote-findings [choices: failing,\n",
             "                             all]\n",
             "\n",

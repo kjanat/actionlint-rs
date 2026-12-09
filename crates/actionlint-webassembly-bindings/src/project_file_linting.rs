@@ -36,6 +36,15 @@ impl fmt::Display for ProjectFileLintError {
     }
 }
 
+impl ProjectFileLintError {
+    pub fn help(&self) -> Option<&'static str> {
+        match self {
+            Self::Check(error) => error.help(),
+            Self::InvalidBuiltinRules(_) => None,
+        }
+    }
+}
+
 impl Error for ProjectFileLintError {}
 
 const NOT_RETRIEVED_BY_THE_CALLER: &str = "the caller of lintFiles has not retrieved it";
@@ -338,15 +347,20 @@ mod tests {
         let error = lint_project_files(&[file("/a.yml", "")], None, &[]).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "file path \"/a.yml\" is invalid: the path starts with \"/\"; give a path relative to the repository root"
+            "file path \"/a.yml\" is invalid: the path starts with \"/\""
         );
         assert_eq!(
-            ProjectFileLintError::InvalidBuiltinRules(InvalidRuleDeclaration::DuplicateRuleId(
-                RuleId::new("job-id").unwrap()
-            ))
-            .to_string(),
+            error.help(),
+            Some("give a path relative to the repository root")
+        );
+        let invalid_rules = ProjectFileLintError::InvalidBuiltinRules(
+            InvalidRuleDeclaration::DuplicateRuleId(RuleId::new("job-id").unwrap()),
+        );
+        assert_eq!(
+            invalid_rules.to_string(),
             "the built-in rules are invalid: rule job-id is declared twice"
         );
+        assert_eq!(invalid_rules.help(), None);
         assert_eq!(lint_project_files(&[], None, &[]).unwrap().diagnostics, []);
     }
 }
@@ -472,11 +486,12 @@ mod remote_data_retrieved_by_the_caller {
             with_the_manifest
                 .diagnostics
                 .iter()
-                .map(|diagnostic| diagnostic.message.as_str())
+                .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.help.as_deref()))
                 .collect::<Vec<_>>(),
-            [
-                "input \"depth\" is not declared by action \"actions/checkout@v4\"; it accepts \"fetch-depth\""
-            ]
+            [(
+                r#"input "depth" is not declared by action "actions/checkout@v4""#,
+                Some(r#"it accepts "fetch-depth""#)
+            )]
         );
     }
 

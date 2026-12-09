@@ -22,7 +22,7 @@ static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
     )
     .unwrap_or_else(|error| {
         panic!(
-            "{error:?}; run `mise bootstrap --yes --only tools,repos` for the pinned checkout and `mise run record:go-findings` after a pin or fixture change"
+            "{error:?}. Run `mise bootstrap --yes --only tools,repos` for the pinned checkout and `mise run record:go-findings` after a pin or fixture change"
         )
     });
     let differences: BTreeMap<ComparisonInputIdentifier, FindingDifferences> = observed
@@ -42,7 +42,7 @@ fn every_difference_from_the_go_implementation_has_a_recorded_assessment() {
     let unrecorded = &GO_COMPARISON_RUN.report.unrecorded_differences;
     assert!(
         unrecorded.is_empty(),
-        "{} inputs have differences without an entry in {RECORDED_GO_DIFFERENCES_FILE}; `cargo run -p actionlint-conformance-testing --example go_comparison_differences` prints them with messages:\n{}",
+        "{} inputs have differences without an entry in {RECORDED_GO_DIFFERENCES_FILE}. `cargo run -p actionlint-conformance-testing --example go_comparison_differences` prints them with messages:\n{}",
         unrecorded.len(),
         serde_json::to_string_pretty(unrecorded).unwrap()
     );
@@ -53,7 +53,7 @@ fn every_recorded_difference_is_still_observed() {
     let report = &GO_COMPARISON_RUN.report;
     assert!(
         report.stale_records.is_empty(),
-        "these recorded differences are gone; remove them from {RECORDED_GO_DIFFERENCES_FILE}:\n{}",
+        "these recorded differences are gone. Remove them from {RECORDED_GO_DIFFERENCES_FILE}:\n{}",
         serde_json::to_string_pretty(&report.stale_records).unwrap()
     );
     assert_eq!(
@@ -67,7 +67,7 @@ fn every_recorded_difference_is_still_observed() {
 fn matching_inputs_and_differences_per_category() {
     let run = &*GO_COMPARISON_RUN;
     println!(
-        "{} of {} inputs match the Go implementation; {} assessment groups",
+        "{} of {} inputs match the Go implementation, and the recorded differences form {} assessment groups",
         run.report.matching_inputs,
         run.report.inputs,
         run.recorded.assessment_groups.len()

@@ -30,7 +30,7 @@ pub use actionlint_suppression_policy::{
     go_rule_correspondence, go_rule_ids_selecting,
 };
 
-pub use crate::configuration_messages::configuration_problem_message;
+pub use crate::configuration_messages::configuration_problem_wording;
 pub use crate::configured_check::{
     CONFIGURATION_VARIABLE, CheckEnvironment, CommandLineSettings, ConfigurationChoice,
     ConfigurationLoadError, EffectiveSettings, LoadedConfiguration, SettingOrigin, SettingValue,
@@ -60,6 +60,6 @@ pub use actionlint_reference_resolution::{
     RemoteFileCachePolicy, default_cache_directory,
 };
 pub use actionlint_report_rendering::{
-    JsonReport, ProjectAnalysis, TerminalColors, json_report, render_json_report,
-    render_pretty_report, render_summary_line,
+    JsonReport, ProjectAnalysis, TerminalColors, json_report, render_check_summary,
+    render_json_report, render_pretty_report,
 };

@@ -1,5 +1,6 @@
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, Fix, FixApplicability, InvalidFix, Location, RuleId, TextEdit,
+    Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix, Location,
+    RuleId, TextEdit,
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
@@ -52,15 +53,20 @@ impl Reporter {
         }
     }
 
-    pub fn report(&mut self, code: &'static RuleCode, span: Span, message: impl Into<String>) {
-        self.report_through(code, span, Vec::new(), message);
+    pub fn report(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        self.report_through(code, span, Vec::new(), wording);
     }
 
     pub fn report_with_fix(
         &mut self,
         code: &'static RuleCode,
         span: Span,
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
         fix: ProposedFix,
     ) {
         let edits = fix
@@ -85,7 +91,7 @@ impl Reporter {
             }
         };
         let reported_before = self.diagnostics.len();
-        self.report_through(code, span, Vec::new(), message);
+        self.report_through(code, span, Vec::new(), wording);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
@@ -98,10 +104,10 @@ impl Reporter {
         code: &'static RuleCode,
         origin: Span,
         related_locations: &[Location],
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
     ) {
         let reported_before = self.diagnostics.len();
-        self.report_through(code, origin, Vec::new(), message);
+        self.report_through(code, origin, Vec::new(), wording);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
@@ -119,10 +125,10 @@ impl Reporter {
         code: &'static RuleCode,
         origin: Span,
         calls: &[UsesLocation],
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
     ) {
         let reported_before = self.diagnostics.len();
-        self.report_through(code, origin, Vec::new(), message);
+        self.report_through(code, origin, Vec::new(), wording);
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
@@ -141,7 +147,7 @@ impl Reporter {
         code: &'static RuleCode,
         origin: Span,
         use_sites: Vec<Span>,
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
     ) {
         let declared = self.declared_codes.contains(&code);
         let diagnostic_code = DiagnosticCode::new(code.name).ok().filter(|_| declared);
@@ -168,7 +174,7 @@ impl Reporter {
                 source: self.source,
                 span: origin,
             },
-            message,
+            wording,
         );
         self.diagnostics
             .push(through.into_iter().fold(diagnostic, |diagnostic, span| {

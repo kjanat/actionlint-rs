@@ -64,10 +64,16 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             ),
         ]
     );
-    let expected =
-        "input \"nmae\" is not declared by action \"./local\"; it accepts \"message\", \"name\"";
-    assert_eq!(findings[0].message, expected);
-    assert_eq!(findings[1].message, expected);
+    for finding in &findings {
+        assert_eq!(
+            finding.message,
+            "input \"nmae\" is not declared by action \"./local\""
+        );
+        assert_eq!(
+            finding.help.as_deref(),
+            Some("it accepts \"message\", \"name\"")
+        );
+    }
 }
 
 #[test]
@@ -126,7 +132,11 @@ fn local_action_inputs_example_from_the_go_implementation() {
     );
     assert_eq!(
         findings[0].message,
-        "input \"additions\" is not declared by action \"./.github/actions/my-action\"; it accepts \"addition\", \"message\", \"name\""
+        "input \"additions\" is not declared by action \"./.github/actions/my-action\""
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("it accepts \"addition\", \"message\", \"name\"")
     );
 }
 
@@ -178,28 +188,38 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         fixture.resolve_all_to_manifest(&format!("./{directory}"), manifest, directory);
     }
     let findings = findings(&fixture.build(), RULE);
-    let found: Vec<(&str, &str)> = findings
+    let found: Vec<(&str, &str, Option<&str>)> = findings
         .iter()
-        .map(|finding| (finding.text.as_str(), finding.message.as_str()))
+        .map(|finding| {
+            (
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        })
         .collect();
     assert_eq!(
         found,
         [
             (
                 "entrypoint",
-                "input \"entrypoint\" is not declared by action \"./action_args\"; it accepts \"args\""
+                "input \"entrypoint\" is not declared by action \"./action_args\"",
+                Some("it accepts \"args\"")
             ),
             (
                 "args",
-                "input \"args\" is not declared by action \"./action_entrypoint\"; it accepts \"entrypoint\""
+                "input \"args\" is not declared by action \"./action_entrypoint\"",
+                Some("it accepts \"entrypoint\"")
             ),
             (
                 "entrypoint",
-                "input \"entrypoint\" is not declared by action \"./action_none\"; it accepts no inputs"
+                "input \"entrypoint\" is not declared by action \"./action_none\"",
+                Some("it accepts no inputs")
             ),
             (
                 "args",
-                "input \"args\" is not declared by action \"./action_none\"; it accepts no inputs"
+                "input \"args\" is not declared by action \"./action_none\"",
+                Some("it accepts no inputs")
             ),
         ]
     );
@@ -239,7 +259,11 @@ fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
     );
     assert_eq!(
         findings[0].message,
-        "input \"other\" is not declared by action \"./container\"; it accepts \"args\", \"entryPoint\""
+        "input \"other\" is not declared by action \"./container\""
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("it accepts \"args\", \"entryPoint\"")
     );
 }
 

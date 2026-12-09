@@ -1,3 +1,5 @@
+use actionlint_diagnostic::DiagnosticWording;
+
 use crate::bindings::actionlint::plugin::types::{Fix, Report, Span};
 use crate::rule::RuleCode;
 
@@ -7,22 +9,29 @@ pub struct Reporter {
 }
 
 impl Reporter {
-    pub fn report(&mut self, code: &'static RuleCode, span: Span, message: impl Into<String>) {
-        self.report_with_fixes(code, span, message, Vec::new());
+    pub fn report(
+        &mut self,
+        code: &'static RuleCode,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        self.report_with_fixes(code, span, wording, Vec::new());
     }
 
     pub fn report_with_fixes(
         &mut self,
         code: &'static RuleCode,
         span: Span,
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
         fixes: Vec<Fix>,
     ) {
+        let wording = wording.into();
         self.reports.push(Report {
             code: code.name.to_owned(),
             origin: span,
             reported_through: Vec::new(),
-            message: message.into(),
+            message: wording.statement().to_owned(),
+            help: wording.help().map(str::to_owned),
             fixes,
         });
     }

@@ -47,7 +47,11 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     assert_eq!(findings[0].message, findings[1].message);
     assert_eq!(
         findings[0].message,
-        "action \"actions/setup-node@v4\" uses ref \"v4\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits"
+        "action \"actions/setup-node@v4\" uses ref \"v4\""
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
     );
 }
 
@@ -84,7 +88,11 @@ fn require_commit_hash_project_from_the_go_implementation() {
     );
     assert_eq!(
         findings[3].message,
-        "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses ref \"v1\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits"
+        "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses ref \"v1\""
+    );
+    assert_eq!(
+        findings[3].help.as_deref(),
+        Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
     );
 }
 
@@ -111,7 +119,11 @@ fn require_commit_hash_docker_project_from_the_go_implementation() {
     );
     assert_eq!(
         findings[0].message,
-        "container image \"docker://alpine:3.20\" has no digest; pin it as docker://IMAGE@ALGORITHM:HEX"
+        "container image \"docker://alpine:3.20\" has no digest"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("pin it as docker://IMAGE@ALGORITHM:HEX")
     );
 }
 

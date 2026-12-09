@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_api::{
     DocumentFile, GithubProbeMeasurement, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
@@ -269,7 +269,10 @@ impl Rule for SyntaxCheck {
                     DocumentOrigin::ProjectFile,
                 ) => (
                     &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
-                    "runs.image names a registry image without the docker:// prefix; a call through ./path runs the image, and a call through owner/repository@ref fails when the job sets up".to_owned(),
+                    DiagnosticWording::stating(
+                        "runs.image names a registry image without the docker:// prefix, and a call through owner/repository@ref fails when the job sets up",
+                    )
+                    .with_help("write the image as docker://<image>"),
                 ),
                 _ => lowering_problem(problem),
             };
@@ -278,7 +281,14 @@ impl Rule for SyntaxCheck {
     }
 }
 
-pub(crate) fn template_problem(problem: &TemplateProblem) -> (&'static RuleCode, String) {
+pub(crate) fn template_problem(
+    problem: &TemplateProblem,
+) -> (&'static RuleCode, DiagnosticWording) {
+    let (code, statement) = template_problem_statement(problem);
+    (code, DiagnosticWording::stating(statement))
+}
+
+fn template_problem_statement(problem: &TemplateProblem) -> (&'static RuleCode, String) {
     match &problem.kind {
         TemplateProblemKind::UnterminatedExpression { .. } => (
             &INVALID_TEMPLATE,
@@ -298,7 +308,7 @@ pub(crate) fn template_problem(problem: &TemplateProblem) -> (&'static RuleCode,
         ),
         TemplateProblemKind::NonScalarMappingKey => (
             &INVALID_TEMPLATE,
-            "mapping key is a collection; GitHub Actions accepts only scalar keys".to_owned(),
+            "mapping key is a collection, and GitHub Actions accepts only scalar keys".to_owned(),
         ),
         TemplateProblemKind::RecursiveAlias { .. } => (
             &INVALID_TEMPLATE,
@@ -336,21 +346,34 @@ pub(crate) fn template_problem(problem: &TemplateProblem) -> (&'static RuleCode,
     }
 }
 
-pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode, String) {
+pub(crate) fn lowering_problem(
+    problem: &LoweringProblem,
+) -> (&'static RuleCode, DiagnosticWording) {
+    let (code, statement) = lowering_problem_statement(problem);
+    let wording = DiagnosticWording::stating(statement);
+    let wording = match &problem.kind {
+        LoweringProblemKind::UnknownKey { valid_keys, .. } if !valid_keys.is_empty() => {
+            wording.with_help(format!("valid keys are {}", quoted_list(valid_keys)))
+        }
+        LoweringProblemKind::AdditionalYamlDocument { .. } => {
+            wording.with_help("remove this document or move it to its own file")
+        }
+        _ => wording,
+    };
+    (code, wording)
+}
+
+fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, String) {
     match &problem.kind {
         LoweringProblemKind::UnknownKey {
             key,
             position,
-            valid_keys,
             acceptance,
+            ..
         } => {
             let code = match acceptance {
                 GithubAcceptance::Rejected => &UNKNOWN_KEY,
                 GithubAcceptance::Ignored => &IGNORED_UNKNOWN_KEY,
-            };
-            let valid = match valid_keys {
-                [] => String::new(),
-                keys => format!("; valid keys are {}", quoted_list(keys)),
             };
             let consequence = match acceptance {
                 GithubAcceptance::Rejected => "",
@@ -359,7 +382,7 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
             (
                 code,
                 format!(
-                    "key \"{key}\" is unknown in {}{consequence}{valid}",
+                    "key \"{key}\" is unknown in {}{consequence}",
                     mapping_position_name(*position)
                 ),
             )
@@ -389,7 +412,7 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
         LoweringProblemKind::WrongValueShape { expected, found } => (
             &WRONG_VALUE_SHAPE,
             format!(
-                "value is {}; expected {}",
+                "value is {}, and {} is expected here",
                 found_shape_name(*found),
                 expected
                     .iter()
@@ -451,13 +474,13 @@ pub(crate) fn lowering_problem(problem: &LoweringProblem) -> (&'static RuleCode,
             handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
         } => (
             &IGNORED_YAML_DOCUMENT,
-            "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones; remove this document or move it to its own file".to_owned(),
+            "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones".to_owned(),
         ),
         LoweringProblemKind::AdditionalYamlDocument {
             handling: AdditionalYamlDocuments::RejectTheFile,
         } => (
             &ADDITIONAL_YAML_DOCUMENT,
-            "another YAML document starts here, and the runner rejects an action manifest with more than one document; remove this document or move it to its own file".to_owned(),
+            "another YAML document starts here, and the runner rejects an action manifest with more than one document".to_owned(),
         ),
         LoweringProblemKind::DialectViolation {
             violation,

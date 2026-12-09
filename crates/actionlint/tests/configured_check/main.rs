@@ -159,6 +159,19 @@ fn messages(checked: &[CheckedProject]) -> Vec<String> {
         .collect()
 }
 
+fn wordings(checked: &[CheckedProject]) -> Vec<(String, Option<String>)> {
+    checked
+        .iter()
+        .flat_map(|checked| &checked.analysis.diagnostics)
+        .map(|diagnostic| {
+            (
+                diagnostic.message().to_owned(),
+                diagnostic.help().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
     let checked = check(&repository(CONFIGURATION), &CommandLineSettings::default()).unwrap();
@@ -192,11 +205,14 @@ fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
             ),
         ]
     );
-    let messages = messages(&checked);
     assert_eq!(
-        messages[2],
-        "ignore of job-id for job \"never\" matches no diagnostic; remove it"
+        wordings(&checked)[2],
+        (
+            "ignore of job-id for job \"never\" matches no diagnostic".to_owned(),
+            Some("remove it".to_owned())
+        )
     );
+    let messages = messages(&checked);
     assert_eq!(
         messages[3],
         "setting \"mystery\" is not a configuration setting"
@@ -555,7 +571,11 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
     assert!(matches!(no_cache, Err(CheckError::NoCacheDirectory)));
     assert_eq!(
         CheckError::NoCacheDirectory.to_string(),
-        "the platform has no cache directory; pass --cache-directory or set network.cache-directory"
+        "the platform has no cache directory"
+    );
+    assert_eq!(
+        CheckError::NoCacheDirectory.help(),
+        Some("pass --cache-directory or set network.cache-directory")
     );
 }
 
@@ -679,10 +699,11 @@ fn repository_runners_declare_the_labels_beyond_the_hosted_ones() {
             "repository: {runners: []}\n",
         );
     assert_eq!(
-        messages(&check(&file_system, &CommandLineSettings::default()).unwrap()),
-        [
-            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it; fix the label, or add it to repository.runners"
-        ]
+        wordings(&check(&file_system, &CommandLineSettings::default()).unwrap()),
+        [(
+            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it".to_owned(),
+            Some("fix the label, or add it to repository.runners".to_owned())
+        )]
     );
 }
 
@@ -820,10 +841,13 @@ fn local_actions_map_generated_action_directories_to_their_source() {
             ),
         ]
     );
-    let messages = messages(&checked);
+    let wordings = wordings(&checked);
     assert!(
-        messages.contains(&"local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository; map it to the checked-in directory that holds the action.yml".to_owned()),
-        "{messages:?}"
+        wordings.contains(&(
+            "local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository".to_owned(),
+            Some("map it to the checked-in directory that holds the action.yml".to_owned())
+        )),
+        "{wordings:?}"
     );
     assert_eq!(
         checked[0].project.local_action_source("generated"),
@@ -849,21 +873,36 @@ fn invalid_local_action_directories_are_configuration_errors() {
             "#},
         );
     let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
-    let configuration_messages: Vec<String> = checked[0]
+    let configuration_wordings: Vec<(&str, Option<&str>)> = checked[0]
         .analysis
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.rule().as_str() == "configuration")
-        .map(|diagnostic| diagnostic.message().to_owned())
+        .map(|diagnostic| (diagnostic.message(), diagnostic.help()))
         .collect();
     assert_eq!(
-        configuration_messages,
+        configuration_wordings,
         [
-            "setting \"local-actions.generated\" names the action directory \"generated\", and it must start with ./ or $/",
-            "setting \"local-actions../up\" names the action directory \"./a/../../b\", and it leads outside the repository",
-            "setting \"local-actions../x\" names the action directory \"./${{ inputs.dir }}\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
-            "setting \"local-actions.$/same\" maps the action directory \"./same\" a second time; keep one mapping",
-            "setting \"local-actions../number\" is a number, and it must be a string",
+            (
+                "setting \"local-actions.generated\" names the action directory \"generated\", and it must start with ./ or $/",
+                None
+            ),
+            (
+                "setting \"local-actions../up\" names the action directory \"./a/../../b\", and it leads outside the repository",
+                None
+            ),
+            (
+                "setting \"local-actions../x\" names the action directory \"./${{ inputs.dir }}\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
+                None
+            ),
+            (
+                "setting \"local-actions.$/same\" maps the action directory \"./same\" a second time",
+                Some("keep one mapping")
+            ),
+            (
+                "setting \"local-actions../number\" is a number, and it must be a string",
+                None
+            ),
         ]
     );
 }

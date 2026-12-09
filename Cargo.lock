@@ -252,6 +252,7 @@ version = "0.0.0"
 name = "actionlint-plugin-sdk"
 version = "0.0.0"
 dependencies = [
+ "actionlint-diagnostic",
  "actionlint-plugin-interface",
  "wit-bindgen",
 ]
@@ -390,6 +391,7 @@ version = "0.0.0"
 dependencies = [
  "actionlint",
  "indoc",
+ "js-sys",
  "serde",
  "tsify",
  "wasm-bindgen",

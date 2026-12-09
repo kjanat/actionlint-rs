@@ -153,6 +153,11 @@
 			font-size: 11px;
 			color: var(--error);
 		}
+		.path-entry .help {
+			margin: 2px 0 0;
+			font-size: 11px;
+			color: var(--muted-text);
+		}
 		#main {
 			grid-area: main;
 			display: grid;
@@ -239,8 +244,13 @@
 		.problem-row:hover {
 			background: var(--hover-background);
 		}
-		.problem-row .message {
+		.problem-row .finding-text {
 			flex: 1;
+			display: flex;
+			flex-direction: column;
+		}
+		.problem-row .help {
+			color: var(--muted-text);
 		}
 		.problem-row .code, .problem-row .place {
 			color: var(--muted-text);
@@ -358,6 +368,7 @@
 				aria-label="File path"
 			>
 			<p class="problem" role="alert"></p>
+			<p class="help"></p>
 		</form>
 	</template>
 	<script type="module" src="./playground-workbench.mjs"></script>

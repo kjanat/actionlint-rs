@@ -20,7 +20,7 @@ fn component_bytes(file_name: &str) -> Vec<u8> {
         .join(file_name);
     fs::read(&path).unwrap_or_else(|error| {
         panic!(
-            "{}: {error}; `mise run plugins:examples` builds the example plugin components",
+            "{}: {error}. `mise run plugins:examples` builds the example plugin components",
             path.display()
         )
     })
@@ -135,6 +135,10 @@ fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
     assert_eq!(diagnostic.code().as_str(), "missing-step-name");
     assert_eq!(diagnostic.severity(), Severity::Warning);
     assert_eq!(diagnostic.message(), "step has no name");
+    assert_eq!(
+        diagnostic.help(),
+        Some(r#"add a "name" key that says what the step does"#)
+    );
     let source = project.documents()[0].source();
     assert_eq!(
         source.slice(diagnostic.origin().span),

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use actionlint_diagnostic::{
-    Blocking, Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability,
+    Blocking, Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
     IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId, Severity, TextEdit,
 };
 use actionlint_glob_matching::{
@@ -297,7 +297,7 @@ pub fn apply_policy(
                 identifiers.invalid_suppression_directive.clone(),
                 Severity::Error,
                 location_in(document, invalid.comment),
-                defect_message(&invalid.defect),
+                defect_wording(&invalid.defect),
             ));
         }
         directives.extend(found.directives.into_iter().map(|directive| DirectiveUse {
@@ -371,11 +371,11 @@ pub fn apply_policy(
         )
         .collect();
     outcome.diagnostics.sort_by(|left, right| {
-        (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
+        (left.origin(), left.rule(), left.code(), left.wording()).cmp(&(
             right.origin(),
             right.rule(),
             right.code(),
-            right.message(),
+            right.wording(),
         ))
     });
     Ok(outcome)
@@ -639,10 +639,11 @@ fn report_directive_use(
                 identifiers.unused_suppression_selector.clone(),
                 Severity::Information,
                 location,
-                format!(
-                    "suppression of {} matches no diagnostic on {line_description}; remove it",
+                DiagnosticWording::stating(format!(
+                    "suppression of {} matches no diagnostic on {line_description}",
                     selector.text()
-                ),
+                ))
+                .with_help("remove it"),
             );
             diagnostics.push(match removal.take() {
                 Some(fix) => diagnostic.with_fix(fix),
@@ -656,10 +657,11 @@ fn report_directive_use(
             identifiers.forbidden_suppression_code.clone(),
             Severity::Error,
             location,
-            format!(
-                "the suppression policy forbids suppressing {}; fix the finding instead",
+            DiagnosticWording::stating(format!(
+                "the suppression policy forbids suppressing {}",
                 forbidden.join(", ")
-            ),
+            ))
+            .with_help("fix the finding instead"),
         ));
     }
 }
@@ -751,10 +753,11 @@ fn report_configured_ignore(
             identifiers.forbidden_suppression_code.clone(),
             Severity::Error,
             ignore.declared_at,
-            format!(
-                "the suppression policy forbids ignoring {}; fix the finding instead",
+            DiagnosticWording::stating(format!(
+                "the suppression policy forbids ignoring {}",
                 ignore.selector.text()
-            ),
+            ))
+            .with_help("fix the finding instead"),
         )),
         Some(ForbiddenSuppressionReporting::KeepFindingWithoutReport) | None => {}
     }
@@ -772,11 +775,12 @@ fn report_configured_ignore(
             identifiers.unused_configured_ignore.clone(),
             Severity::Information,
             ignore.declared_at,
-            format!(
-                "ignore of {} for {} matches no diagnostic; remove it",
+            DiagnosticWording::stating(format!(
+                "ignore of {} for {} matches no diagnostic",
                 ignore.selector.text(),
                 ignore.location.describe()
-            ),
+            ))
+            .with_help("remove it"),
         ));
     }
 }
@@ -874,42 +878,49 @@ fn with_dependency_blocking(
     }
 }
 
-fn defect_message(defect: &DirectiveDefect) -> String {
+fn defect_wording(defect: &DirectiveDefect) -> DiagnosticWording {
     match defect {
         DirectiveDefect::EmptyReason => {
-            "suppression has \" -- \" and no reason after it; write the reason or remove \" --\""
-                .to_owned()
+            DiagnosticWording::stating("suppression has \" -- \" and no reason after it")
+                .with_help("write the reason or remove \" --\"")
         }
         DirectiveDefect::UnclosedBracket => {
-            "suppression \"ignore[\" has no closing \"]\"; write ignore[RULE ...]".to_owned()
+            DiagnosticWording::stating("suppression \"ignore[\" has no closing \"]\"")
+                .with_help("write ignore[RULE ...]")
         }
         DirectiveDefect::TextAfterBracket { text } => {
-            format!("suppression has \"{text}\" after \"]\"; put a reason after \" -- \"")
+            DiagnosticWording::stating(format!("suppression has \"{text}\" after \"]\""))
+                .with_help("put a reason after \" -- \"")
         }
-        DirectiveDefect::UnknownCommand { command } => format!(
-            "\"{command}\" is not a suppression directive; write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"
-        ),
-        DirectiveDefect::SameLineFormAloneOnLine { command } => format!(
-            "\"{command}\" suppresses diagnostics on its own line, and this comment is alone on its line; use {command}-next-line before the declaration"
-        ),
-        DirectiveDefect::NextLineFormAfterContent { command } => format!(
+        DirectiveDefect::UnknownCommand { command } => {
+            DiagnosticWording::stating(format!("\"{command}\" is not a suppression directive"))
+                .with_help("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE")
+        }
+        DirectiveDefect::SameLineFormAloneOnLine { command } => DiagnosticWording::stating(format!(
+            "\"{command}\" suppresses diagnostics on its own line, and this comment is alone on its line"
+        ))
+        .with_help(format!("use {command}-next-line before the declaration")),
+        DirectiveDefect::NextLineFormAfterContent { command } => DiagnosticWording::stating(format!(
             "\"{command}\" suppresses the next line, so it must be alone on the line before the declaration"
-        ),
-        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => format!(
-            "\"{command}\" is followed by a blank line or a comment, so it suppresses nothing; put it directly before the declaration"
-        ),
-        DirectiveDefect::NoSelector => {
-            "suppression names no rule; name at least one rule, separated by commas or spaces"
-                .to_owned()
+        )),
+        DirectiveDefect::NextLineFormBeforeNoDeclaration { command } => {
+            DiagnosticWording::stating(format!(
+                "\"{command}\" is followed by a blank line or a comment, so it suppresses nothing"
+            ))
+            .with_help("put it directly before the declaration")
         }
-        DirectiveDefect::UnknownRule { name, closest } => match closest {
-            Some(closest) => format!(
-                "suppression names the unknown rule \"{name}\"; did you mean \"{closest}\"?"
-            ),
-            None => format!("suppression names the unknown rule \"{name}\""),
-        },
+        DirectiveDefect::NoSelector => DiagnosticWording::stating("suppression names no rule")
+            .with_help("name at least one rule, separated by commas or spaces"),
+        DirectiveDefect::UnknownRule { name, closest } => {
+            let statement =
+                DiagnosticWording::stating(format!("suppression names the unknown rule \"{name}\""));
+            match closest {
+                Some(closest) => statement.with_help(format!("write \"{closest}\" instead")),
+                None => statement,
+            }
+        }
         DirectiveDefect::UnknownCode { rule, code } => {
-            format!("rule \"{rule}\" has no diagnostic code \"{code}\"")
+            DiagnosticWording::stating(format!("rule \"{rule}\" has no diagnostic code \"{code}\""))
         }
     }
 }

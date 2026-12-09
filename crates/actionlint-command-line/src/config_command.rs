@@ -12,14 +12,14 @@ use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
 use actionlint::{
     EffectiveSettings, LoadedConfiguration, NativeFileSystem, NetworkAccess, RuleState,
-    builtin_rule_set, configuration_problem_message, default_cache_directory, effective_settings,
+    builtin_rule_set, configuration_problem_wording, default_cache_directory, effective_settings,
     resolved_lint_settings,
 };
 use actionlint_language_server::severity_name;
 use fujo::{CliError, Command, flag, group};
 use serde::Serialize;
 
-use crate::operational_failure::operational_failure;
+use crate::operational_failure::{operational_failure, with_help};
 use crate::project_input_flags::{ProjectInputValues, command_line_settings, project_input_flags};
 
 const PROJECT_ROOT: &str = ".";
@@ -118,8 +118,13 @@ fn effective_listing(
             );
         }
     }
-    let lint = resolved_lint_settings(settings, SourceId::new(0), declarations)
-        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
+    let lint =
+        resolved_lint_settings(settings, SourceId::new(0), declarations).map_err(|error| {
+            with_help(
+                operational_failure("CONFIGURATION_FAILED", &error),
+                error.help(),
+            )
+        })?;
     let mut rules: Vec<&str> = declarations
         .iter()
         .map(|declaration| declaration.id().as_str())
@@ -223,7 +228,12 @@ fn validate_command() -> Command {
             };
             let lint =
                 resolved_lint_settings(&settings, SourceId::new(0), &builtin_declarations()?)
-                    .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
+                    .map_err(|error| {
+                        with_help(
+                            operational_failure("CONFIGURATION_FAILED", &error),
+                            error.help(),
+                        )
+                    })?;
             let problems: Vec<&ConfigurationProblem> = loaded
                 .parsed
                 .problems
@@ -232,13 +242,17 @@ fn validate_command() -> Command {
                 .collect();
             let mut text = String::new();
             for problem in &problems {
+                let wording = configuration_problem_wording(&problem.kind);
                 text.push_str(&format!(
                     "{}: {}: {} [configuration/{}]\n",
                     loaded.location_label(problem.span),
                     problem_severity(problem),
-                    configuration_problem_message(&problem.kind),
+                    wording.statement(),
                     problem.kind.code()
                 ));
+                if let Some(help) = wording.help() {
+                    text.push_str(&format!("    help: {help}\n"));
+                }
             }
             if problems.is_empty() {
                 text.push_str(&format!("{} is valid\n", loaded.source.name()));
@@ -253,14 +267,15 @@ fn validate_command() -> Command {
 }
 
 fn init_command() -> Command {
-    let format = flag::parse::<ConfigurationFormatName>("format")
+    let format = flag::string("format")
         .describe("Configuration format: toml, yaml, json or jsonc")
-        .default(ConfigurationFormatName(ConfigurationFormat::Toml))
+        .default("toml".to_owned())
         .default_description("toml");
     Command::new("init")
         .describe("Write a starter configuration to .github/actionlint.<format>")
         .inputs(format)
-        .action(|context, format: &ConfigurationFormatName, ()| {
+        .action(|context, format: &String, ()| {
+            let format = configuration_format_named(format)?;
             let root = Path::new(PROJECT_ROOT);
             if let Some((existing, _)) = CONFIGURATION_FILE_CANDIDATES
                 .iter()
@@ -268,13 +283,14 @@ fn init_command() -> Command {
             {
                 return Err(CliError::new(
                     "CONFIGURATION_EXISTS",
-                    format!("{existing} already exists; edit it, or remove it first"),
+                    format!("{existing} already exists"),
                 )
-                .exit_code(2));
+                .exit_code(2)
+                .suggest("edit it, or remove it first"));
             }
-            let path: PathBuf = root.join(default_configuration_file_path(format.0));
+            let path: PathBuf = root.join(default_configuration_file_path(format));
             fs::create_dir_all(root.join(CONFIGURATION_DIRECTORY))
-                .and_then(|()| fs::write(&path, starter_configuration(format.0)))
+                .and_then(|()| fs::write(&path, starter_configuration(format)))
                 .map_err(|error| {
                     operational_failure(
                         "CONFIGURATION_WRITE_FAILED",
@@ -283,25 +299,21 @@ fn init_command() -> Command {
                 })?;
             context.out.raw_stdout(&format!(
                 "wrote {}\n",
-                default_configuration_file_path(format.0)
+                default_configuration_file_path(format)
             ));
             Ok(())
         })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConfigurationFormatName(pub ConfigurationFormat);
-
-impl std::str::FromStr for ConfigurationFormatName {
-    type Err = String;
-
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        ConfigurationFormat::parse_name(text)
-            .map(Self)
-            .ok_or_else(|| {
-                format!("unknown configuration format {text:?}; choose toml, yaml, json or jsonc")
-            })
-    }
+fn configuration_format_named(text: &str) -> Result<ConfigurationFormat, CliError> {
+    ConfigurationFormat::parse_name(text).ok_or_else(|| {
+        CliError::new(
+            "INVALID_VALUE",
+            format!("--format {text:?} is invalid: unknown configuration format {text:?}"),
+        )
+        .exit_code(2)
+        .suggest("choose toml, yaml, json or jsonc")
+    })
 }
 
 pub fn config_command() -> Command {

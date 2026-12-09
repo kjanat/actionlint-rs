@@ -16,6 +16,7 @@ pub mod bindings {
     });
 }
 
+pub use actionlint_diagnostic::DiagnosticWording;
 pub use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 pub use wit_bindgen;
 

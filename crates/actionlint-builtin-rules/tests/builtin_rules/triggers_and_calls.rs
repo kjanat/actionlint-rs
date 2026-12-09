@@ -25,7 +25,11 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
     );
     assert_eq!(
         activity[0].message,
-        "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it; the types are \"created\", \"edited\", \"deleted\""
+        "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it"
+    );
+    assert_eq!(
+        activity[0].help.as_deref(),
+        Some("the types are \"created\", \"edited\", \"deleted\"")
     );
     let filter = workflow_findings(
         include_str!("testdata/triggers_and_calls/image-version-unknown-key.yaml"),
@@ -104,7 +108,11 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
     );
     assert_eq!(
         findings[1].message,
-        "push has both branches and branches-ignore, and GitHub Actions accepts only one of them; negate patterns with \"!\" in branches instead"
+        "push has both branches and branches-ignore, and GitHub Actions accepts only one of them"
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("negate patterns with \"!\" in branches instead")
     );
 }
 
@@ -170,8 +178,9 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
     assert_eq!(findings[0].code, "too-many-workflow-dispatch-inputs");
     assert_eq!(
         findings[0].message,
-        "workflow_dispatch declares 26 inputs; GitHub Actions accepts at most 25"
+        "workflow_dispatch declares 26 inputs, and GitHub Actions accepts at most 25"
     );
+    assert_eq!(findings[0].help, None);
     assert_eq!(
         workflow_findings(
             &with_triggers(&formatdoc!(
@@ -220,8 +229,9 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
     );
     assert_eq!(
         string_default[0].message,
-        "default of input \"string\" is not a string, the type the input declares; GitHub Actions passes it as the text \"true\""
+        "default of input \"string\" is not a string, the type the input declares, so GitHub Actions passes it as the text \"true\""
     );
+    assert_eq!(string_default[0].help, None);
     assert_eq!(
         workflow_findings(
             include_str!("testdata/triggers_and_calls/workflow_dispatch-inputs-bool-default-.yaml"),
@@ -405,23 +415,25 @@ fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
             "reusable-workflow-path",
         )
         .into_iter()
-        .map(|finding| (finding.code, finding.message))
+        .map(|finding| (finding.code, finding.message, finding.help))
         .collect::<Vec<_>>()
     };
     let outside = |uses: &str| {
         vec![(
             "reusable-workflow-outside-workflows-directory".to_owned(),
             format!(
-                "reusable workflow \"{uses}\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows; GitHub reads any other path as a remote reference and rejects the file with \"invalid value workflow reference: no version specified\""
+                "reusable workflow \"{uses}\" lies outside .github/workflows, so GitHub reads it as a remote reference and rejects the file with \"invalid value workflow reference: no version specified\""
             ),
+            Some("move the workflow file directly into .github/workflows".to_owned()),
         )]
     };
     let nested = |uses: &str| {
         vec![(
             "reusable-workflow-outside-workflows-directory".to_owned(),
             format!(
-                "reusable workflow \"{uses}\" lies in a subdirectory of .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows; move the file up to .github/workflows"
+                "reusable workflow \"{uses}\" lies in a subdirectory of .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
             ),
+            Some("move the file up to .github/workflows".to_owned()),
         )]
     };
     let outside_dot = "./crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml";

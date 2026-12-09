@@ -1,5 +1,5 @@
 use crate::github_probe_runs;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
     RepositoryPathPresence, action_execution_files, repository_path_in_action_directory,
 };
@@ -56,17 +56,21 @@ impl Rule for MissingFile {
                 RepositoryPathPresence::Absent => report.report(
                     &EXECUTION_FILE_MISSING,
                     file.span,
-                    format!(
-                        "runs.{key} names \"{}\", and the repository has no file at \"{path}\"; fix the path or add the file",
+                    DiagnosticWording::stating(format!(
+                        "runs.{key} names \"{}\", and the repository has no file at \"{path}\"",
                         file.path
-                    ),
+                    ))
+                    .with_help("fix the path or add the file"),
                 ),
                 RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile => report.report(
                     &EXECUTION_FILE_IS_UNBUILT_OUTPUT,
                     file.span,
-                    format!(
-                        "runs.{key} names \"{}\", and \"{path}\" is absent and matched by a .gitignore file; build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use",
+                    DiagnosticWording::stating(format!(
+                        "runs.{key} names \"{}\", and \"{path}\" is absent and matched by a .gitignore file",
                         file.path
+                    ))
+                    .with_help(
+                        "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use",
                     ),
                 ),
                 RepositoryPathPresence::Present | RepositoryPathPresence::Unknown => {}

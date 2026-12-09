@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::ValueType;
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
@@ -18,6 +18,8 @@ pub const OBJECT_OR_ARRAY_IN_TEXT: RuleCode = RuleCode {
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
+
+const READ_A_PROPERTY_OR_CONVERT: &str = "read a property of it, or pass it through toJSON()";
 
 impl Rule for ObjectRenderedAsText {
     type Subject = Expression;
@@ -53,10 +55,11 @@ impl Rule for ObjectRenderedAsText {
                     report.report(
                         &OBJECT_OR_ARRAY_IN_TEXT,
                         subject.expression.delimited_span,
-                        format!(
-                            "this ${{{{ }}}} yields an {} in some matrix combinations, and the runner writes it into the text as the word \"{rendered}\" for them; read a property of it, or pass it through toJSON()",
+                        DiagnosticWording::stating(format!(
+                            "this ${{{{ }}}} yields an {} in some matrix combinations, and the runner writes it into the text as the word \"{rendered}\" for them",
                             rendered.to_ascii_lowercase()
-                        ),
+                        ))
+                        .with_help(READ_A_PROPERTY_OR_CONVERT),
                     );
                 }
                 return;
@@ -66,10 +69,11 @@ impl Rule for ObjectRenderedAsText {
         report.report(
             &OBJECT_OR_ARRAY_IN_TEXT,
             subject.expression.delimited_span,
-            format!(
-                "this ${{{{ }}}} yields a value of type {}, and the runner writes it into the text as the word \"{rendered}\"; read a property of it, or pass it through toJSON()",
+            DiagnosticWording::stating(format!(
+                "this ${{{{ }}}} yields a value of type {}, and the runner writes it into the text as the word \"{rendered}\"",
                 analysis.value_type
-            ),
+            ))
+            .with_help(READ_A_PROPERTY_OR_CONVERT),
         );
     }
 }

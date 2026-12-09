@@ -1,3 +1,4 @@
+use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_api::RuleCode;
 use actionlint_workflow_lowering::DocumentKind;
 use actionlint_yaml_syntax::{
@@ -30,7 +31,22 @@ pub(crate) fn yaml_syntax_problem_is_reported(
 
 pub(crate) fn yaml_syntax_problem_wording(
     kind: &YamlSyntaxProblemKind,
-) -> (&'static RuleCode, String) {
+) -> (&'static RuleCode, DiagnosticWording) {
+    let (code, statement) = yaml_syntax_problem_statement(kind);
+    let wording = DiagnosticWording::stating(statement);
+    let wording = match kind {
+        YamlSyntaxProblemKind::UnknownDirective { .. } => {
+            wording.with_help("it reads only %YAML and %TAG")
+        }
+        YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { .. } => {
+            wording.with_help("it reads only ASCII letters, digits, U+002D and U+005F")
+        }
+        _ => wording,
+    };
+    (code, wording)
+}
+
+fn yaml_syntax_problem_statement(kind: &YamlSyntaxProblemKind) -> (&'static RuleCode, String) {
     match kind {
         YamlSyntaxProblemKind::UnterminatedQuotedScalar => (
             &codes::UNTERMINATED_QUOTED_SCALAR,
@@ -176,7 +192,7 @@ pub(crate) fn yaml_syntax_problem_wording(
         ),
         YamlSyntaxProblemKind::UnknownDirective { name } => (
             &codes::UNKNOWN_DIRECTIVE,
-            format!("GitHub rejects the directive %{name}; it reads only %YAML and %TAG"),
+            format!("GitHub rejects the directive %{name}"),
         ),
         YamlSyntaxProblemKind::NonSpecificTag => (
             &codes::NON_SPECIFIC_TAG,
@@ -189,7 +205,7 @@ pub(crate) fn yaml_syntax_problem_wording(
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character } => (
             &codes::UNSUPPORTED_ANCHOR_NAME_CHARACTER,
             format!(
-                "GitHub rejects {} in an anchor or alias name; it reads only ASCII letters, digits, U+002D and U+005F",
+                "GitHub rejects {} in an anchor or alias name",
                 code_point(*character)
             ),
         ),

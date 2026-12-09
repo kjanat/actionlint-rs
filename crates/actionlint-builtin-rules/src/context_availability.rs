@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{ExpressionProblemKind, ExpressionSite};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -55,14 +55,14 @@ impl Rule for ContextAvailability {
                     ..
                 } => (
                     &CONTEXT_NOT_AVAILABLE,
-                    if available.is_empty() {
-                        format!("context \"{spelling}\" is not available in {place}; no context is")
+                    DiagnosticWording::stating(format!(
+                        "context \"{spelling}\" is not available in {place}"
+                    ))
+                    .with_help(if available.is_empty() {
+                        "no context is available there".to_owned()
                     } else {
-                        format!(
-                            "context \"{spelling}\" is not available in {place}; the available contexts are {}",
-                            context_list(available)
-                        )
-                    },
+                        format!("the available contexts are {}", context_list(available))
+                    }),
                 ),
                 ExpressionProblemKind::SpecialFunctionNotAvailable { spelling, function } => {
                     let allowed: Vec<&str> = ExpressionSite::ALL
@@ -72,10 +72,10 @@ impl Rule for ContextAvailability {
                         .collect();
                     (
                         &FUNCTION_NOT_AVAILABLE,
-                        format!(
-                            "function \"{spelling}\" is not available in {place}; it is available in {}",
-                            quoted_list(allowed)
-                        ),
+                        DiagnosticWording::stating(format!(
+                            "function \"{spelling}\" is not available in {place}"
+                        ))
+                        .with_help(format!("it is available in {}", quoted_list(allowed))),
                     )
                 }
                 ExpressionProblemKind::UnknownContext { .. }

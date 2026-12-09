@@ -72,13 +72,17 @@ fn sarif_fix(project: &Project, fix: &Fix) -> Value {
 }
 
 fn properties(diagnostic: &Diagnostic) -> Value {
-    match diagnostic.blocking() {
+    let mut properties = match diagnostic.blocking() {
         Blocking::BlocksTheCheck => json!({ "code": diagnostic.code().as_str() }),
         Blocking::ReportedWithoutBlocking => json!({
             "code": diagnostic.code().as_str(),
             "blocking": "reported-without-blocking",
         }),
+    };
+    if let (Some(object), Some(help)) = (properties.as_object_mut(), diagnostic.help()) {
+        object.insert("help".to_owned(), Value::String(help.to_owned()));
     }
+    properties
 }
 
 fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Value {

@@ -1,10 +1,10 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
 use indoc::{formatdoc, indoc};
 
-fn length_findings(text: &str) -> Vec<(String, String)> {
+fn length_findings(text: &str) -> Vec<(String, String, Option<String>)> {
     workflow_findings(text, "expression-syntax")
         .into_iter()
-        .map(|finding| (finding.code, finding.message))
+        .map(|finding| (finding.code, finding.message, finding.help))
         .collect()
 }
 
@@ -43,7 +43,8 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
         length_findings(&run_with_prefix(20976)),
         [(
             "expression-exceeds-maximum-length".to_owned(),
-            "the runner turns this text into a format() expression of 21001 characters, and it rejects expressions longer than 21000; move the text into a file or an environment variable".to_owned()
+            "the runner turns this text into a format() expression of 21001 characters, and it rejects expressions longer than 21000".to_owned(),
+            Some("move the text into a file or an environment variable".to_owned())
         )]
     );
     let quotes_and_braces = formatdoc!(
@@ -79,7 +80,8 @@ fn expression_length_measures_a_whole_value_expression() {
         length_findings(&over_limit),
         [(
             "expression-exceeds-maximum-length".to_owned(),
-            "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned()
+            "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
+            None
         )]
     );
 }

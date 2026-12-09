@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
@@ -55,10 +55,11 @@ impl Rule for RequiredInput {
             report.report(
                 &REQUIRED_INPUT_NOT_SUPPLIED,
                 subject.uses.text.span,
-                format!(
-                    "action \"{}\" requires input \"{name}\", which has no default; supply it under \"with\"",
+                DiagnosticWording::stating(format!(
+                    "action \"{}\" requires input \"{name}\", which has no default",
                     subject.uses.text.value
-                ),
+                ))
+                .with_help("supply it under \"with\""),
             );
         }
     }

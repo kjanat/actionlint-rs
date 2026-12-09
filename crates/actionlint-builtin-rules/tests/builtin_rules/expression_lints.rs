@@ -1,7 +1,7 @@
 use crate::common::{ProjectFixture, findings, texts};
 use indoc::{formatdoc, indoc};
 
-fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String)> {
+fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String, Option<String>)> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -22,7 +22,7 @@ fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String)> {
     );
     findings(&fixture.build(), rule)
         .into_iter()
-        .map(|finding| (finding.text, finding.message))
+        .map(|finding| (finding.text, finding.message, finding.help))
         .collect()
 }
 
@@ -36,16 +36,31 @@ fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
         ),
         [(
             "startsWith('windows-', matrix.os)".to_owned(),
-            "startsWith() tests whether the string literal \"windows-\" starts with the second argument; to test the second argument for the prefix \"windows-\", swap the arguments".to_owned()
+            "startsWith() tests whether the string literal \"windows-\" starts with the second argument".to_owned(),
+            Some(
+                "to test the second argument for the prefix \"windows-\", swap the arguments"
+                    .to_owned()
+            )
         )]
     );
+    let ends_with = expression_findings("endsWith('-latest', matrix.os)", rule).remove(0);
     assert_eq!(
-        expression_findings("endsWith('-latest', matrix.os)", rule)[0].1,
-        "endsWith() tests whether the string literal \"-latest\" ends with the second argument; to test the second argument for the suffix \"-latest\", swap the arguments"
+        ends_with.1,
+        "endsWith() tests whether the string literal \"-latest\" ends with the second argument"
     );
     assert_eq!(
-        expression_findings("STARTSWITH('refs/tags/', format('{0}', github.ref))", rule)[0].1,
-        "STARTSWITH() tests whether the string literal \"refs/tags/\" starts with the second argument; to test the second argument for the prefix \"refs/tags/\", swap the arguments"
+        ends_with.2.as_deref(),
+        Some("to test the second argument for the suffix \"-latest\", swap the arguments")
+    );
+    let upper_case =
+        expression_findings("STARTSWITH('refs/tags/', format('{0}', github.ref))", rule).remove(0);
+    assert_eq!(
+        upper_case.1,
+        "STARTSWITH() tests whether the string literal \"refs/tags/\" starts with the second argument"
+    );
+    assert_eq!(
+        upper_case.2.as_deref(),
+        Some("to test the second argument for the prefix \"refs/tags/\", swap the arguments")
     );
     for quiet in [
         "case(startsWith(matrix.os, 'windows-') && startsWith(matrix.task, 'test:tinygo:wasip'), 10, 5)",
@@ -105,7 +120,7 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
     ] {
         let found: Vec<String> = expression_findings(expression, rule)
             .into_iter()
-            .map(|(text, _)| text)
+            .map(|(text, _, _)| text)
             .collect();
         assert_eq!(
             found,
@@ -113,9 +128,14 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
             "{expression}"
         );
     }
+    let falsy_middle = expression_findings("matrix.os && '' || 'x'", rule).remove(0);
     assert_eq!(
-        expression_findings("matrix.os && '' || 'x'", rule)[0].1,
-        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c; use case(), or give b a truthy value"
+        falsy_middle.1,
+        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c"
+    );
+    assert_eq!(
+        falsy_middle.2.as_deref(),
+        Some("use case(), or give b a truthy value")
     );
 }
 
@@ -225,11 +245,19 @@ fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combin
     );
     assert_eq!(
         found[0].message,
-        "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them; read a property of it, or pass it through toJSON()"
+        "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them"
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("read a property of it, or pass it through toJSON()")
     );
     assert_eq!(
         found[3].message,
-        "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them; read a property of it, or pass it through toJSON()"
+        "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them"
+    );
+    assert_eq!(
+        found[3].help.as_deref(),
+        Some("read a property of it, or pass it through toJSON()")
     );
 }
 
@@ -247,34 +275,43 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
     assert_eq!(
         found
             .iter()
-            .map(|finding| (finding.text.as_str(), finding.message.as_str()))
+            .map(|finding| (
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
             .collect::<Vec<_>>(),
         [
             (
                 "${{ matrix.runner }}",
-                "runs-on reads the keys \"group\" and \"labels\" from an object, and this ${{ }} yields an object with the property \"foo\"; the runner rejects it when it evaluates runs-on"
+                "this ${{ }} yields an object with the property \"foo\", which the runner rejects when it evaluates runs-on",
+                Some("give runs-on an object with the keys \"group\" and \"labels\"")
             ),
             (
                 "${{ matrix.quoted }}",
-                "timeout-minutes needs a number, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+                "this ${{ }} yields a value of type string, which the runner rejects when it evaluates timeout-minutes",
+                Some("timeout-minutes needs a number")
             ),
             (
                 "${{ matrix.text_env }}",
-                "cancel-timeout-minutes needs a number, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+                "this ${{ }} yields a value of type string, which the runner rejects when it evaluates cancel-timeout-minutes",
+                Some("cancel-timeout-minutes needs a number")
             ),
             (
                 "${{ matrix.text_env }}",
-                "env needs a mapping, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value"
+                "this ${{ }} yields a value of type string, which the runner rejects when it evaluates env",
+                Some("env needs a mapping")
             ),
             (
                 "${{ matrix.object_env }}",
-                "timeout-minutes needs a number, and this ${{ }} yields a value of type {FOO: string}; the runner rejects it when it evaluates the value"
+                "this ${{ }} yields a value of type {FOO: string}, which the runner rejects when it evaluates timeout-minutes",
+                Some("timeout-minutes needs a number")
             ),
         ]
     );
 }
 
-fn step_field_result_types(field: &str, value: &str) -> Vec<(String, String)> {
+fn step_field_result_types(field: &str, value: &str) -> Vec<(String, String, Option<String>)> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -307,7 +344,7 @@ fn step_field_result_types(field: &str, value: &str) -> Vec<(String, String)> {
     findings(&fixture.build(), "expression-type")
         .into_iter()
         .filter(|finding| finding.code == "result-type")
-        .map(|finding| (finding.document, finding.message))
+        .map(|finding| (finding.document, finding.message, finding.help))
         .collect()
 }
 
@@ -316,11 +353,12 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
  {
     let rejected = |field: &str, needed: &str, found: &str| {
         let message = format!(
-            "{field} needs {needed}, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
+            "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates {field}"
         );
+        let help = Some(format!("{field} needs {needed}"));
         vec![
-            ("workflow.yml".to_owned(), message.clone()),
-            ("action.yml".to_owned(), message),
+            ("workflow.yml".to_owned(), message.clone(), help.clone()),
+            ("action.yml".to_owned(), message, help),
         ]
     };
     let cases = [
@@ -406,13 +444,14 @@ fn expression_type_checks_job_continue_on_error_as_boolean() {
     let found = findings(&fixture.build(), "expression-type")
         .into_iter()
         .filter(|finding| finding.code == "result-type")
-        .map(|finding| (finding.text, finding.message))
+        .map(|finding| (finding.text, finding.message, finding.help))
         .collect::<Vec<_>>();
     assert_eq!(
         found,
         [(
             "${{ github.ref }}".to_owned(),
-            "continue-on-error needs a boolean, and this ${{ }} yields a value of type string; the runner rejects it when it evaluates the value".to_owned()
+            "this ${{ }} yields a value of type string, which the runner rejects when it evaluates continue-on-error".to_owned(),
+            Some("continue-on-error needs a boolean".to_owned())
         )]
     );
 }

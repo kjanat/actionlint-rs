@@ -9,7 +9,7 @@ fn findings_for(
     manifest_path: Option<&str>,
     text: &str,
     presences: &[(&str, RepositoryPathPresence)],
-) -> Vec<(String, String, String)> {
+) -> Vec<(String, String, String, Option<String>)> {
     let mut fixture = ProjectFixture::new();
     let manifest = fixture.manifest("repo/action.yml", text);
     if let Some(path) = manifest_path {
@@ -20,12 +20,22 @@ fn findings_for(
     }
     findings(&fixture.build(), RULE)
         .into_iter()
-        .map(|finding| (finding.code, finding.text, finding.message))
+        .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect()
 }
 
-fn finding(code: &str, text: &str, message: &str) -> (String, String, String) {
-    (code.to_owned(), text.to_owned(), message.to_owned())
+fn finding(
+    code: &str,
+    text: &str,
+    message: &str,
+    help: &str,
+) -> (String, String, String, Option<String>) {
+    (
+        code.to_owned(),
+        text.to_owned(),
+        message.to_owned(),
+        Some(help.to_owned()),
+    )
 }
 
 /// Ported from the documentation of the Go implementation.
@@ -53,7 +63,8 @@ fn a_missing_main_file_is_an_error() {
         [finding(
             "execution-file-missing",
             "\"this-file-does-not-exist.js\"",
-            "runs.main names \"this-file-does-not-exist.js\", and the repository has no file at \".github/actions/my-invalid-action/this-file-does-not-exist.js\"; fix the path or add the file"
+            "runs.main names \"this-file-does-not-exist.js\", and the repository has no file at \".github/actions/my-invalid-action/this-file-does-not-exist.js\"",
+            "fix the path or add the file"
         )]
     );
 }
@@ -81,7 +92,8 @@ fn only_the_absent_entry_point_is_reported() {
         [finding(
             "execution-file-missing",
             "absent.js",
-            "runs.pre names \"absent.js\", and the repository has no file at \"absent.js\"; fix the path or add the file"
+            "runs.pre names \"absent.js\", and the repository has no file at \"absent.js\"",
+            "fix the path or add the file"
         )]
     );
 }
@@ -125,7 +137,8 @@ fn absent_build_output_is_information() {
         [finding(
             "execution-file-is-unbuilt-output",
             "action.mjs",
-            "runs.main names \"action.mjs\", and \"action.mjs\" is absent and matched by a .gitignore file; build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use"
+            "runs.main names \"action.mjs\", and \"action.mjs\" is absent and matched by a .gitignore file",
+            "build it before a workflow runs the action from this checkout, and commit it to the refs that other repositories use"
         )]
     );
 }
@@ -147,7 +160,8 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
         [finding(
             "execution-file-missing",
             "../shared/Dockerfile",
-            "runs.image names \"../shared/Dockerfile\", and the repository has no file at \"actions/shared/Dockerfile\"; fix the path or add the file"
+            "runs.image names \"../shared/Dockerfile\", and the repository has no file at \"actions/shared/Dockerfile\"",
+            "fix the path or add the file"
         )]
     );
     assert_eq!(

@@ -2,17 +2,17 @@ use std::path::PathBuf;
 
 use actionlint::{
     CheckVerdict, CheckedProject, ProjectAnalysis, TerminalColors, check_paths_with_configuration,
-    check_verdict, render_summary_line,
+    check_verdict, render_check_summary,
 };
 use fujo::{Arg, CliError, Command, Flag, Optional, Required, arg, flag, value};
 
-use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure};
+use crate::operational_failure::{OPERATIONAL_FAILURE_EXIT_STATUS, operational_failure, with_help};
 use crate::project_input_flags::{
     NativeCheckHost, ProjectInputFlags, command_line_settings, project_input_flags,
 };
 use crate::report_targets::{
-    ExistingReportFiles, ReportDestination, ReportTarget, ReportTargetSelection,
-    ensure_report_files_may_be_written, report_targets, write_reports,
+    ExistingReportFiles, ReportDestination, ReportTarget, ensure_report_files_may_be_written,
+    report_targets, write_reports,
 };
 use actionlint::report_rendering::ReportFormat;
 
@@ -36,7 +36,7 @@ pub fn paths_argument() -> fujo::Input<Vec<PathBuf>, Optional, fujo::schema::Arg
     arg::path("paths")
         .optional()
         .variadic()
-        .describe("Directories to discover workflows and action manifests in, or files to lint; the current directory by default")
+        .describe("Directories to discover workflows and action manifests in, or files to lint. Without a path, the check reads the current directory")
 }
 
 pub fn run_check(
@@ -50,24 +50,24 @@ pub fn run_check(
         paths,
         &command_line_settings(project_inputs),
     )
-    .map_err(|error| operational_failure("CHECK_FAILED", error))
+    .map_err(|error| with_help(operational_failure("CHECK_FAILED", &error), error.help()))
 }
 
 fujo::inputs! {
     pub struct CheckInputs => CheckValues {
         paths: Arg<Vec<PathBuf>, Optional>,
-        output: Flag<Vec<ReportTargetSelection>, Required>,
+        output: Flag<Vec<String>, Required>,
         force: Flag<bool, Required>,
         project: ProjectInputFlags,
     }
 }
 
 pub fn check_command() -> Command {
-    let output = flag::array("output", value::parse::<ReportTargetSelection>())
+    let output = flag::array("output", value::string())
         .alias("o")
         .alias("format")
         .value_hint("format[=file]")
-        .describe("Report format pretty, text, oneline, gcc, json, jsonl, sarif or github, written to standard output, or FORMAT=FILE to write a file; repeat the flag or pass a comma list for several reports")
+        .describe("Report format pretty, text, oneline, gcc, json, jsonl, sarif or github, written to standard output, or FORMAT=FILE to write a file. Repeat the flag or pass a comma list for several reports")
         .default_description("pretty");
     let force = flag::boolean("force").describe("Replace existing report files");
     Command::new("check")
@@ -87,9 +87,10 @@ pub fn check_command() -> Command {
                 (true, false) => {
                     return Err(CliError::new(
                         "JSON_WITH_OUTPUT",
-                        "--json selects the json report; write -o json instead of combining --json with -o",
+                        "--json selects the json report and cannot be combined with -o",
                     )
-                    .exit_code(2));
+                    .exit_code(2)
+                    .suggest("write -o json instead of combining --json with -o"));
                 }
                 (false, _) => report_targets(values.output)?,
             };
@@ -108,7 +109,7 @@ pub fn check_command() -> Command {
                 &analyses,
                 terminal_colors_for(context.out.options().color),
             )?;
-            context.out.raw_stderr(&render_summary_line(
+            context.out.raw_stderr(&render_check_summary(
                 &analyses,
                 checked
                     .iter()

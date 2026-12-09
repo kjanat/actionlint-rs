@@ -48,11 +48,16 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
     );
     assert_eq!(
         findings[1].message,
-        "paths pattern starts with \"/\"; it matches no changed file path"
+        "paths pattern starts with \"/\", so it matches no changed file path"
     );
+    assert_eq!(findings[1].help, None);
     assert_eq!(
         findings[2].message,
-        "every workflows pattern starts with \"!\", so workflows selects nothing; add a pattern without \"!\""
+        "every workflows pattern starts with \"!\", so workflows selects nothing"
+    );
+    assert_eq!(
+        findings[2].help.as_deref(),
+        Some("add a pattern without \"!\"")
     );
 }
 
@@ -76,18 +81,30 @@ fn glob_reports_patterns_that_match_nothing_and_keeps_unusual_patterns_that_gith
         "#},
         "glob",
     );
-    let messages: Vec<&str> = findings
+    let messages: Vec<(&str, Option<&str>)> = findings
         .iter()
-        .map(|finding| finding.message.as_str())
+        .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
     assert_eq!(
         messages,
         [
-            "branches pattern contains the line break U+000A; it matches no branch",
-            "tags pattern has U+002E, and Git reference names cannot contain \"..\"; it matches no tag",
-            "tags pattern is only \"+\"; it matches no tag",
-            "tags pattern has nothing after \"!\"; it matches no tag",
-            "paths-ignore pattern ends with \"/\"; it matches no changed file path",
+            (
+                "branches pattern contains the line break U+000A, so it matches no branch",
+                None
+            ),
+            (
+                "tags pattern has U+002E, and Git reference names cannot contain \"..\", so it matches no tag",
+                None
+            ),
+            ("tags pattern is only \"+\", so it matches no tag", None),
+            (
+                "tags pattern has nothing after \"!\", so it matches no tag",
+                None
+            ),
+            (
+                "paths-ignore pattern ends with \"/\", so it matches no changed file path",
+                None
+            ),
         ]
     );
     assert!(
@@ -178,7 +195,11 @@ fn matrix_reports_entries_the_runner_rejects() {
     );
     assert_eq!(
         findings[3].message,
-        "matrix exclude key \"arch\" names no matrix vector; the vectors are \"os\", \"node\""
+        "matrix exclude key \"arch\" names no matrix vector"
+    );
+    assert_eq!(
+        findings[3].help.as_deref(),
+        Some("the vectors are \"os\", \"node\"")
     );
     assert_eq!(
         findings[4].message,
@@ -379,7 +400,11 @@ fn credentials_reports_passwords_written_in_job_containers_and_services() {
     );
     assert_eq!(
         findings[1].message,
-        "the registry password of service container \"cache\" is written in the workflow; pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}"
+        "the registry password of service container \"cache\" is written in the workflow"
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}")
     );
     assert_eq!(
         workflow_findings(
@@ -420,11 +445,19 @@ fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_p
     );
     assert_eq!(
         findings[0].message,
-        "the registry credentials of the job container give only a username. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
+        "the registry credentials of the job container give only a username, so GitHub pulls this image anonymously"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("give both a username and a password")
     );
     assert_eq!(
         findings[1].message,
-        "the registry credentials of service container \"password-only\" give only a password. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
+        "the registry credentials of service container \"password-only\" give only a password, so GitHub pulls this image anonymously"
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("give both a username and a password")
     );
 }
 
@@ -531,7 +564,11 @@ fn runner_labels_of_different_images_conflict() {
     );
     assert_eq!(
         findings[0].message,
-        "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on; use a matrix to run the job on each"
+        "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("use a matrix to run the job on each")
     );
     for accepted in [
         "[self-hosted, linux, x64]",
@@ -605,8 +642,9 @@ fn concurrency_group_reports_workflow_and_job_blocks() {
     );
     assert_eq!(
         findings[1].message,
-        "concurrency group is 401 characters long; GitHub Actions accepts at most 400"
+        "concurrency group is 401 characters long, and GitHub Actions accepts at most 400"
     );
+    assert_eq!(findings[1].help, None);
 }
 
 #[test]

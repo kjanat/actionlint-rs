@@ -204,6 +204,10 @@ function __wbg_get_imports() {
 			const ret = new Array();
 			return ret;
 		},
+		__wbg_new_787b9fb330d55d78: function(arg0, arg1) {
+			const ret = new Error(getStringFromWasm0(arg0, arg1));
+			return ret;
+		},
 		__wbg_new_cd4348290afae586: function() {
 			const ret = new Object();
 			return ret;
@@ -220,6 +224,12 @@ function __wbg_get_imports() {
 		},
 		__wbg_prototypesetcall_13162965d1fe7aa3: function(arg0, arg1, arg2) {
 			Uint8Array.prototype.set.call(getArrayU8FromWasm0(arg0, arg1), arg2);
+		},
+		__wbg_set_2793479888329cb6: function() {
+			return handleError(function(arg0, arg1, arg2) {
+				const ret = Reflect.set(arg0, arg1, arg2);
+				return ret;
+			}, arguments);
 		},
 		__wbg_set_d2d33b52458e984a: function(arg0, arg1, arg2) {
 			arg0[arg1 >>> 0] = arg2;

@@ -109,9 +109,13 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             "./bad.sh"
         )]
     );
-    let expected = "script \"bad.sh\" runs as a program, and Git records it without the executable bit; run git update-index --chmod=+x -- \"bad.sh\", or call its interpreter";
-    assert_eq!(job[0].message, expected);
-    assert_eq!(composite[0].message, expected);
+    let statement =
+        "script \"bad.sh\" runs as a program, and Git records it without the executable bit";
+    let help = Some("run git update-index --chmod=+x -- \"bad.sh\", or call its interpreter");
+    assert_eq!(job[0].message, statement);
+    assert_eq!(job[0].help.as_deref(), help);
+    assert_eq!(composite[0].message, statement);
+    assert_eq!(composite[0].help.as_deref(), help);
 }
 
 #[test]

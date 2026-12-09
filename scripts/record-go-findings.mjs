@@ -61,7 +61,7 @@ export function main() {
 	const commit = runProcess('git', ['rev-parse', 'HEAD'], { cwd: reference }).stdout.trim();
 	const status = runProcess('git', ['status', '--porcelain=v1'], { cwd: reference }).stdout;
 	const pinned = pinnedCommit(readFileSync(join(root, 'mise.toml'), 'utf8'));
-	if (commit !== pinned) throw new Error(`upstream/actionlint is at ${commit}; mise.toml pins ${pinned}`);
+	if (commit !== pinned) throw new Error(`upstream/actionlint is at ${commit}, and mise.toml pins ${pinned}`);
 	if (status !== '') throw new Error(`upstream/actionlint has local changes:\n${status}`);
 	mkdirSync(dirname(goBinary), { recursive: true });
 	const build = runProcess('go', ['build', '-C', reference, '-mod=readonly', '-o', goBinary, './cmd/actionlint'], {

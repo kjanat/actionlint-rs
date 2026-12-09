@@ -31,7 +31,11 @@ fn deprecated_input_reports_the_go_fixture_against_the_recorded_manifest() {
     );
     assert_eq!(
         findings[0].message,
-        "action \"pypa/gh-action-pypi-publish@release/v1\" deprecates input \"packages_dir\", and the runner warns when a step supplies it: The inputs have been normalized to use kebab-case. Use `packages-dir` instead"
+        "action \"pypa/gh-action-pypi-publish@release/v1\" deprecates input \"packages_dir\", and the runner warns when a step supplies it"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("The inputs have been normalized to use kebab-case. Use `packages-dir` instead")
     );
 }
 
@@ -98,6 +102,7 @@ fn deprecated_input_reports_job_steps_and_composite_steps() {
         findings[0].message,
         "action \"./old\" deprecates input \"Token\", and the runner warns when a step supplies it"
     );
+    assert_eq!(findings[0].help, None);
 }
 
 #[test]
@@ -200,6 +205,10 @@ fn container_action_override_precedence_follows_the_runner_choice() {
     );
     assert_eq!(
         findings[0].message,
-        "the runner takes runs.entrypoint from the manifest of \"./both\" and ignores with.entrypoint; set the command through the inputs the manifest reads"
+        "the runner takes runs.entrypoint from the manifest of \"./both\" and ignores with.entrypoint"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("set the command through the inputs the manifest reads")
     );
 }

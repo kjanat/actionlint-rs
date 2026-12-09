@@ -227,12 +227,57 @@ impl Fix {
     }
 }
 
+/// The words of a finding: a statement of what is wrong, and an optional help text that says
+/// what to do about it or what is valid instead.
+///
+/// A report shows the two parts apart, so a rule writes each part as its own text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DiagnosticWording {
+    statement: String,
+    help: Option<String>,
+}
+
+impl DiagnosticWording {
+    pub fn stating(statement: impl Into<String>) -> Self {
+        Self {
+            statement: statement.into(),
+            help: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_help(mut self, help: impl Into<String>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
+    pub fn statement(&self) -> &str {
+        &self.statement
+    }
+
+    pub fn help(&self) -> Option<&str> {
+        self.help.as_deref()
+    }
+}
+
+impl From<String> for DiagnosticWording {
+    fn from(statement: String) -> Self {
+        Self::stating(statement)
+    }
+}
+
+impl From<&str> for DiagnosticWording {
+    fn from(statement: &str) -> Self {
+        Self::stating(statement)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     rule: RuleId,
     code: DiagnosticCode,
     severity: Severity,
-    message: String,
+    wording: DiagnosticWording,
     origin: Location,
     reported_through: Vec<Location>,
     related_locations: Vec<Location>,
@@ -246,13 +291,13 @@ impl Diagnostic {
         code: DiagnosticCode,
         severity: Severity,
         origin: Location,
-        message: impl Into<String>,
+        wording: impl Into<DiagnosticWording>,
     ) -> Self {
         Self {
             rule,
             code,
             severity,
-            message: message.into(),
+            wording: wording.into(),
             origin,
             reported_through: Vec::new(),
             related_locations: Vec::new(),
@@ -312,8 +357,16 @@ impl Diagnostic {
         self.severity
     }
 
+    pub fn wording(&self) -> &DiagnosticWording {
+        &self.wording
+    }
+
     pub fn message(&self) -> &str {
-        &self.message
+        self.wording.statement()
+    }
+
+    pub fn help(&self) -> Option<&str> {
+        self.wording.help()
     }
 
     pub fn origin(&self) -> Location {

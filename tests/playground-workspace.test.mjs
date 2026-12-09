@@ -39,15 +39,19 @@ test('a new workspace opens its first file', () => {
 
 test('a new path is refused with the reason', () => {
 	const refused = path => problemOfNewPath(workspace, path);
-	assert.equal(refused(''), 'the path is empty');
-	assert.equal(refused('/a.yml'), 'the path starts with "/"; give a path relative to the repository root');
-	assert.equal(refused('a\\b.yml'), 'the path holds "\\"; separate segments with "/"');
-	assert.equal(refused('a//b.yml'), 'the path holds an empty segment');
-	assert.equal(refused('./a.yml'), 'the path holds a "." or ".." segment');
-	assert.equal(refused('a/../b.yml'), 'the path holds a "." or ".." segment');
-	assert.equal(refused('.github/workflows/ci.yml'), 'a file with this path exists');
-	assert.equal(refused('.github/workflows/ci.yml/x.yml'), 'a file stands where this path needs a folder');
-	assert.equal(refused('.github/workflows'), 'a folder with this path exists');
+	const stated = (statement, help = null) => ({ statement, help });
+	assert.deepEqual(refused(''), stated('the path is empty'));
+	assert.deepEqual(
+		refused('/a.yml'),
+		stated('the path starts with "/"', 'give a path relative to the repository root'),
+	);
+	assert.deepEqual(refused('a\\b.yml'), stated('the path holds "\\"', 'separate segments with "/"'));
+	assert.deepEqual(refused('a//b.yml'), stated('the path holds an empty segment'));
+	assert.deepEqual(refused('./a.yml'), stated('the path holds a "." or ".." segment'));
+	assert.deepEqual(refused('a/../b.yml'), stated('the path holds a "." or ".." segment'));
+	assert.deepEqual(refused('.github/workflows/ci.yml'), stated('a file with this path exists'));
+	assert.deepEqual(refused('.github/workflows/ci.yml/x.yml'), stated('a file stands where this path needs a folder'));
+	assert.deepEqual(refused('.github/workflows'), stated('a folder with this path exists'));
 	assert.equal(refused('.github/workflows/release.yml'), null);
 });
 

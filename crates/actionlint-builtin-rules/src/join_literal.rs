@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
@@ -10,7 +10,9 @@ use crate::expression_rule_support::{
     evaluated_subexpressions, source_span, verbatim_expression_text,
 };
 
-const JOIN_LITERAL_MESSAGE: &str = "join() returns this string literal unchanged, so names inside the quotes stay text and the separator joins nothing; remove the call, or use format()";
+const JOIN_LITERAL_STATEMENT: &str = "join() returns this string literal unchanged, so names inside the quotes stay text and the separator joins nothing";
+
+const JOIN_LITERAL_HELP: &str = "remove the call, or use format()";
 
 pub struct JoinLiteral;
 
@@ -58,11 +60,13 @@ impl Rule for JoinLiteral {
                 let span = source_span(subject.expression, first.span);
                 let call = verbatim_expression_text(subject.expression, node.span);
                 let literal = verbatim_expression_text(subject.expression, first.span);
+                let wording =
+                    DiagnosticWording::stating(JOIN_LITERAL_STATEMENT).with_help(JOIN_LITERAL_HELP);
                 match call.zip(literal) {
                     Some((call, literal)) => report.report_with_fix(
                         &JOIN_OF_STRING_LITERAL,
                         span,
-                        JOIN_LITERAL_MESSAGE,
+                        wording,
                         ProposedFix {
                             title: "Replace the join() call with its string literal".to_owned(),
                             applicability: FixApplicability::Safe,
@@ -72,7 +76,7 @@ impl Rule for JoinLiteral {
                             }],
                         },
                     ),
-                    None => report.report(&JOIN_OF_STRING_LITERAL, span, JOIN_LITERAL_MESSAGE),
+                    None => report.report(&JOIN_OF_STRING_LITERAL, span, wording),
                 }
             }
         }

@@ -117,6 +117,24 @@ for (
 	});
 }
 
+test('a Rust help text stays with its statement and leaves the match to file, line, column and kind', () => {
+	const rust = output('rust', [{ ...rustDiagnostic, help: 'Rust help' }]);
+	assert.deepEqual(rust.diagnostics, [{
+		filepath: 'test.yml',
+		line: 3,
+		column: 4,
+		kind: 'expression',
+		message: 'Rust wording',
+		help: 'Rust help',
+	}]);
+	assert.equal(compareResults(output('go'), rust).compatible, true);
+	assert.deepEqual(compareResults(output('go', []), rust).onlyRust, rust.diagnostics);
+	assert.equal(
+		output('rust', [{ ...rustDiagnostic, help: 3 }]).outputError,
+		'Invalid diagnostic field types',
+	);
+});
+
 test('a repeated diagnostic counts once per occurrence', () => {
 	const result = compareResults(output('go', [goDiagnostic, goDiagnostic]), output('rust'));
 	assert.equal(result.compatible, false);

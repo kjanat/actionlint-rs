@@ -1,7 +1,10 @@
 use crate::common::{ProjectFixture, findings, texts, workflow_findings};
 use indoc::{formatdoc, indoc};
 
-fn step_uses(uses: &str) -> Vec<(String, String)> {
+const MIRROR_OR_RUN_LOCALLY: &str =
+    "mirror the action on GitHub, or check out its source and run it as a local action";
+
+fn step_uses(uses: &str) -> Vec<(String, String, Option<String>)> {
     workflow_findings(
         &formatdoc!(
             r#"
@@ -16,7 +19,7 @@ fn step_uses(uses: &str) -> Vec<(String, String)> {
         "vendor-lock-in",
     )
     .into_iter()
-    .map(|finding| (finding.code, finding.message))
+    .map(|finding| (finding.code, finding.message, finding.help))
     .collect()
 }
 
@@ -26,22 +29,26 @@ fn vendor_lock_in_follows_the_go_cases() {
         step_uses("https://codeberg.org/mlugg/setup-zig@v2"),
         [(
             "repository-url-in-uses".to_owned(),
-            "uses names a repository on host \"codeberg.org\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com; mirror the action on GitHub, or check out its source and run it as a local action".to_owned()
+            "uses names a repository on host \"codeberg.org\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com".to_owned(),
+            Some(MIRROR_OR_RUN_LOCALLY.to_owned())
         )]
     );
     assert_eq!(
         step_uses("https://github.com/mlugg/setup-zig@v2"),
         [(
             "repository-url-in-uses".to_owned(),
-            "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"mlugg/setup-zig@v2\"".to_owned()
+            "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref".to_owned(),
+            Some("write \"mlugg/setup-zig@v2\"".to_owned())
         )]
     );
     assert_eq!(step_uses("mlugg/setup-zig@v2"), []);
     assert_eq!(step_uses("docker://codeberg.org/team/image:v2"), []);
+    let http = step_uses("http://github.com/mlugg/setup-zig@v2").remove(0);
     assert_eq!(
-        step_uses("http://github.com/mlugg/setup-zig@v2")[0].1,
-        "uses names a repository on host \"github.com\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com; mirror the action on GitHub, or check out its source and run it as a local action"
+        http.1,
+        "uses names a repository on host \"github.com\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
     );
+    assert_eq!(http.2.as_deref(), Some(MIRROR_OR_RUN_LOCALLY));
 }
 
 #[test]
@@ -92,9 +99,8 @@ fn vendor_lock_in_reports_job_steps_composite_steps_and_workflow_calls() {
             ),
         ]
     );
-    assert!(
-        findings[1]
-            .message
-            .ends_with("write \"example/repo/.github/workflows/build.yml@v1\"")
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("write \"example/repo/.github/workflows/build.yml@v1\"")
     );
 }

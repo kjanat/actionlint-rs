@@ -2,9 +2,10 @@ use actionlint::configuration::{
     ConfigurationFormat, ConfigurationProblemKind, ExpectedValue, LocalActionDirectoryDefect,
     SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
-use actionlint::configuration_problem_message;
+use actionlint::configuration_problem_wording;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint_builtin_rules::RunnerLabelPatternProblem;
+use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {
     text.split('.')
@@ -24,48 +25,69 @@ fn every_configuration_problem_has_a_message() {
         (
             problem_kind("a: [\n", ConfigurationFormat::Yaml),
             "the configuration is invalid YAML: flow collection is never closed",
+            None,
+        ),
+        (
+            problem_kind(
+                indoc! {"
+                    %FOO bar
+                    ---
+                    a: 1
+                "},
+                ConfigurationFormat::Yaml,
+            ),
+            "the configuration is invalid YAML: GitHub rejects the directive %FOO",
+            Some("it reads only %YAML and %TAG"),
         ),
         (
             ConfigurationProblemKind::InvalidJsonSyntax {
                 detail: "Unexpected token".to_owned(),
             },
             "the configuration is invalid JSON: Unexpected token",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidTomlSyntax {
                 detail: "invalid array".to_owned(),
             },
             "the configuration is invalid TOML: invalid array",
+            None,
         ),
         (
             ConfigurationProblemKind::MoreThanOneYamlDocument,
-            "the configuration holds a second YAML document; keep the settings in one document",
+            "the configuration holds a second YAML document",
+            Some("keep the settings in one document"),
         ),
         (
             ConfigurationProblemKind::UnresolvableYamlAlias {
                 name: "base".to_owned(),
             },
             "alias \"*base\" names no anchor defined before it, so its value is unknown",
+            None,
         ),
         (
             ConfigurationProblemKind::TruncatedYamlTree,
             "the configuration nests deeper or holds more nodes than the YAML parser reads",
+            None,
         ),
         (
             ConfigurationProblemKind::KeyIsNotText { found: "a list" },
             "a configuration key must be a string, and this key is a list",
+            None,
         ),
         (
             ConfigurationProblemKind::DuplicateKey {
                 key: "files".to_owned(),
             },
-            "key \"files\" appears twice in this mapping; keep one",
+            "key \"files\" appears twice in this mapping",
+            Some("keep one"),
         ),
         (
             ConfigurationProblemKind::UnknownKey {
                 path: path("lint.mystery"),
             },
             "setting \"lint.mystery\" is not a configuration setting",
+            None,
         ),
         (
             ConfigurationProblemKind::UnsupportedSetting {
@@ -73,6 +95,7 @@ fn every_configuration_problem_has_a_message() {
                 reason: UnsupportedSettingReason::NotImplemented,
             },
             "setting \"tools\" belongs to the Go configuration format and has no implementation here, so the check ignores it",
+            None,
         ),
         (
             ConfigurationProblemKind::UnsupportedSetting {
@@ -80,13 +103,15 @@ fn every_configuration_problem_has_a_message() {
                 reason: UnsupportedSettingReason::RegistryPluginsNotImplemented,
             },
             "plugin \"plugins[0]\" names a registry release, and only component files declared with name and component load here, so the check ignores it",
+            None,
         ),
         (
             ConfigurationProblemKind::UnsupportedSetting {
                 path: path("lint.rules.security"),
                 reason: UnsupportedSettingReason::RuleGroupsNotImplemented,
             },
-            "setting \"lint.rules.security\" applies to a rule group, and rules here have no groups, so the check ignores it; set the level of each rule",
+            "setting \"lint.rules.security\" applies to a rule group, and rules here have no groups, so the check ignores it",
+            Some("set the level of each rule"),
         ),
         (
             ConfigurationProblemKind::UnsupportedSetting {
@@ -94,6 +119,7 @@ fn every_configuration_problem_has_a_message() {
                 reason: UnsupportedSettingReason::RuleOptionsNotImplemented,
             },
             "setting \"lint.rules.security.unpinned-reference.options\" passes options to a rule that takes none here, so the check ignores it",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -102,6 +128,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a list",
             },
             "setting \"files\" is a list, and it must be a mapping",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -110,6 +137,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a string",
             },
             "setting \"files.excludes\" is a string, and it must be a list",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -118,6 +146,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a number",
             },
             "setting \"ignores\" is a number, and it must be a string",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -126,6 +155,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a string",
             },
             "setting \"network.offline\" is a string, and it must be a boolean",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -134,6 +164,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a number",
             },
             "setting \"plugins\" is a number, and it must be a string or a mapping",
+            None,
         ),
         (
             ConfigurationProblemKind::UnexpectedValueType {
@@ -142,6 +173,7 @@ fn every_configuration_problem_has_a_message() {
                 found: "a number",
             },
             "setting \"lint.rules.correctness.job-id\" is a number, and it must be a rule level: default, off, on, info, warn, error, true, false or null",
+            None,
         ),
         (
             ConfigurationProblemKind::UnknownChoice {
@@ -150,6 +182,7 @@ fn every_configuration_problem_has_a_message() {
                 choices: &["recommended", "all", "none"],
             },
             "setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\"",
+            None,
         ),
         (
             ConfigurationProblemKind::MissingRequiredKey {
@@ -157,22 +190,26 @@ fn every_configuration_problem_has_a_message() {
                 key: "rule",
             },
             "setting \"ignores\" needs the key \"rule\"",
+            None,
         ),
         (
             ConfigurationProblemKind::EmptyText {
                 path: path("network.cache-directory"),
             },
             "setting \"network.cache-directory\" is an empty string",
+            None,
         ),
         (
             problem_kind("files: { excludes: [\"[\"] }\n", ConfigurationFormat::Yaml),
             "setting \"files.excludes[0]\" holds the invalid file pattern \"[\": has a character class without \"]\"",
+            None,
         ),
         (
             ConfigurationProblemKind::IgnoreWithoutLocationSelector {
                 path: path("ignores"),
             },
-            "ignore \"ignores\" names no file, job, step or uses, so it would ignore the rule everywhere; name at least one, or disable the rule",
+            "ignore \"ignores\" names no file, job, step or uses, so it would ignore the rule everywhere",
+            Some("name at least one, or disable the rule"),
         ),
         (
             ConfigurationProblemKind::InvalidDuration {
@@ -180,6 +217,7 @@ fn every_configuration_problem_has_a_message() {
                 text: "soon".to_owned(),
             },
             "setting \"network.refetch-named-references-after\" is \"soon\", and it must be a duration such as \"1d\", \"12h\" or \"1h30m\"",
+            None,
         ),
         (
             ConfigurationProblemKind::UnknownRule {
@@ -187,7 +225,8 @@ fn every_configuration_problem_has_a_message() {
                 name: "globb".to_owned(),
                 closest: Some("glob".to_owned()),
             },
-            "setting \"lint.rules.disable\" names the unknown rule \"globb\"; did you mean \"glob\"?",
+            "setting \"lint.rules.disable\" names the unknown rule \"globb\"",
+            Some("write \"glob\" instead"),
         ),
         (
             ConfigurationProblemKind::UnknownRule {
@@ -196,6 +235,7 @@ fn every_configuration_problem_has_a_message() {
                 closest: None,
             },
             "setting \"lint.rules.disable\" names the unknown rule \"missing-file\"",
+            None,
         ),
         (
             ConfigurationProblemKind::UnknownRuleCode {
@@ -204,6 +244,7 @@ fn every_configuration_problem_has_a_message() {
                 code: "nope".to_owned(),
             },
             "setting \"ignores\" names code \"nope\", which rule \"job-id\" does not declare",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidRunnerLabelPattern {
@@ -212,6 +253,7 @@ fn every_configuration_problem_has_a_message() {
                 problem: RunnerLabelPatternProblem::TrailingBackslash,
             },
             "setting \"repository.runners\" holds the invalid runner label pattern \"a\\\": it ends in a backslash that escapes nothing",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidRunnerLabelPattern {
@@ -220,6 +262,7 @@ fn every_configuration_problem_has_a_message() {
                 problem: RunnerLabelPatternProblem::UnterminatedCharacterClass,
             },
             "setting \"repository.runners\" holds the invalid runner label pattern \"[a\": a character class opened with [ has no closing ]",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidRunnerLabelPattern {
@@ -228,6 +271,7 @@ fn every_configuration_problem_has_a_message() {
                 problem: RunnerLabelPatternProblem::EmptyCharacterClass,
             },
             "setting \"repository.runners\" holds the invalid runner label pattern \"[]\": a character class lists no character",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidRunnerLabelPattern {
@@ -236,6 +280,7 @@ fn every_configuration_problem_has_a_message() {
                 problem: RunnerLabelPatternProblem::MalformedCharacterRange,
             },
             "setting \"repository.runners\" holds the invalid runner label pattern \"[a-]\": a character class holds an unescaped - or ] outside a range of two characters",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidLocalActionDirectory {
@@ -244,6 +289,7 @@ fn every_configuration_problem_has_a_message() {
                 defect: LocalActionDirectoryDefect::MissingPrefix,
             },
             "setting \"local-actions\" names the action directory \"a\", and it must start with ./ or $/",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidLocalActionDirectory {
@@ -252,6 +298,7 @@ fn every_configuration_problem_has_a_message() {
                 defect: LocalActionDirectoryDefect::NotLiteral,
             },
             "setting \"local-actions\" names the action directory \"./a:b\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
+            None,
         ),
         (
             ConfigurationProblemKind::InvalidLocalActionDirectory {
@@ -260,16 +307,20 @@ fn every_configuration_problem_has_a_message() {
                 defect: LocalActionDirectoryDefect::EscapesRepository,
             },
             "setting \"local-actions\" names the action directory \"./..\", and it leads outside the repository",
+            None,
         ),
         (
             ConfigurationProblemKind::DuplicateLocalActionDirectory {
                 path: path("local-actions"),
                 directory: "a".to_owned(),
             },
-            "setting \"local-actions\" maps the action directory \"./a\" a second time; keep one mapping",
+            "setting \"local-actions\" maps the action directory \"./a\" a second time",
+            Some("keep one mapping"),
         ),
     ];
-    for (kind, message) in cases {
-        assert_eq!(configuration_problem_message(&kind), message, "{kind:?}");
+    for (kind, statement, help) in cases {
+        let wording = configuration_problem_wording(&kind);
+        assert_eq!(wording.statement(), statement, "{kind:?}");
+        assert_eq!(wording.help(), help, "{kind:?}");
     }
 }

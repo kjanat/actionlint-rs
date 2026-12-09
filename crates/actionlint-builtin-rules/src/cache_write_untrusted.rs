@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     BlockSite, BlockView, CacheModeDeclaration, GithubRunEffect, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata, ScopeOwner,
@@ -58,15 +58,16 @@ impl Rule for CacheWriteUntrusted {
         report.report(
             &CACHE_WRITES_ON_LOW_TRUST_TRIGGER,
             subject.block.span,
-            format!(
-                "cache-mode grants cache writes, and the low-trust {} {} this workflow; untrusted input can poison caches that privileged workflows restore, so use read or none",
+            DiagnosticWording::stating(format!(
+                "cache-mode grants cache writes, and the low-trust {} {} this workflow, so untrusted input can poison caches that privileged workflows restore",
                 events
                     .iter()
                     .map(|event| format!("\"{event}\""))
                     .collect::<Vec<_>>()
                     .join(", "),
                 if events.len() == 1 { "event starts" } else { "events start" }
-            ),
+            ))
+            .with_help("set cache-mode to read or none"),
         );
     }
 }

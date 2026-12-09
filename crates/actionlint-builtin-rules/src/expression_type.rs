@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
     BuiltinFunction, ExpressionProblemKind, ExpressionSite, ParameterType, ValueType,
 };
@@ -64,7 +64,7 @@ impl Rule for ExpressionType {
     ) {
         check_result_type(subject, report);
         for problem in analyzed_problems(subject) {
-            let (code, message) = match &problem.kind {
+            let (code, message): (_, DiagnosticWording) = match &problem.kind {
                 ExpressionProblemKind::ArgumentTypeMismatch {
                     function,
                     argument_position,
@@ -77,46 +77,55 @@ impl Rule for ExpressionType {
                             "argument {argument_position} of {}() must be {} but has type {found}",
                             function.canonical_name(),
                             parameter_description(*expected)
-                        ),
+                        )
+                        .into(),
                     ),
                     ArgumentFailure::ContentUnused => (
                         &ARGUMENT_CONTENT_UNUSED,
-                        format!(
-                            "argument {argument_position} of {}() should be {} but has type {found}; the runner accepts it, and the result does not depend on its content",
-                            function.canonical_name(),
+                        DiagnosticWording::stating(format!(
+                            "argument {argument_position} of {}() has type {found}, which the runner accepts, and the result does not depend on its content",
+                            function.canonical_name()
+                        ))
+                        .with_help(format!(
+                            "pass {} as argument {argument_position}",
                             parameter_description(*expected)
-                        ),
+                        )),
                     ),
                 },
                 ExpressionProblemKind::PropertyAccessOnNonObject { property, found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "property \"{property}\" is read from a value of type {found}, which has no properties, so the result is always null"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::PropertyFilterOnNonObjectElements { property, element } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "property \"{property}\" is read from filtered elements of type {element}, which have no properties"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::IndexAccessOnNonCollection { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "a value of type {found} is indexed, but only arrays and objects have elements, so the result is always null"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::CompositeIndex { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "an index of type {found} selects no element, so the result is always null"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::ObjectFilterOnPrimitive { found } => (
                     &OPERAND_TYPE_MISMATCH,
                     format!(
                         "the object filter \".*\" applies to arrays and objects, but this value has type {found}"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }
@@ -250,10 +259,11 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             }) else {
                 return;
             };
-            format!(
-                "runs-on reads the keys \"group\" and \"labels\" from an object, and this ${{{{ }}}} yields an object with the property \"{}\"; the runner rejects it when it evaluates runs-on",
+            DiagnosticWording::stating(format!(
+                "this ${{{{ }}}} yields an object with the property \"{}\", which the runner rejects when it evaluates runs-on",
                 property.spelling
-            )
+            ))
+            .with_help("give runs-on an object with the keys \"group\" and \"labels\"")
         }
         (
             FilledValueDefinition::UncheckedValue
@@ -272,12 +282,17 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
     );
 }
 
-fn filled_field_message(site: ExpressionSite, needed: &str, found: &ValueType) -> String {
+fn filled_field_message(
+    site: ExpressionSite,
+    needed: &str,
+    found: &ValueType,
+) -> DiagnosticWording {
     let path = site_description(site);
     let field = path.rsplit('.').next().unwrap_or(path);
-    format!(
-        "{field} needs {needed}, and this ${{{{ }}}} yields a value of type {found}; the runner rejects it when it evaluates the value"
-    )
+    DiagnosticWording::stating(format!(
+        "this ${{{{ }}}} yields a value of type {found}, which the runner rejects when it evaluates {field}"
+    ))
+    .with_help(format!("{field} needs {needed}"))
 }
 
 /// GitHub fails the calling run for a boolean input whose default expression gives a string.
@@ -288,13 +303,13 @@ fn filled_field_message(site: ExpressionSite, needed: &str, found: &ValueType) -
 ///
 /// [boolean-input-default-from-a-string-input]: https://github.com/kjanat/actionlint-rs/blob/e5d324183b4376aea15bb68a6114701164723a64/.github/workflows/probe-boolean-input-default-from-a-string-input.yml
 /// [boolean-input-default-from-a-string-input-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48098935433
-fn input_default_message(fills: FilledValueDefinition) -> String {
+fn input_default_message(fills: FilledValueDefinition) -> DiagnosticWording {
     let input_type = if fills == FilledValueDefinition::BooleanInputDefault {
         "boolean"
     } else {
         "number"
     };
-    format!(
+    DiagnosticWording::stating(format!(
         "the default of a {input_type} input yields a value of type string here, and GitHub fails the run that calls this workflow"
-    )
+    ))
 }

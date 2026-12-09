@@ -18,6 +18,7 @@ const untrustedValue = {
 	code: 'untrusted-interpolation',
 	severity: 'error',
 	message: 'untrusted input',
+	help: null,
 	location: location(workflow, position(12, 21), position(12, 53)),
 	reportedThrough: [location('caller.yml', position(3, 5), position(3, 9)), location(null, null, null)],
 	fixes: [],
@@ -26,7 +27,8 @@ const repositoryUrl = {
 	rule: 'vendor-lock-in',
 	code: 'repository-url-in-uses',
 	severity: 'warning',
-	message: 'write the short form',
+	message: 'uses names the repository by its github.com URL',
+	help: 'write "actions/checkout@v4"',
 	location: location(workflow, position(7, 15), position(7, 53)),
 	reportedThrough: [],
 	fixes: [
@@ -46,6 +48,7 @@ const wholeFile = {
 	code: 'unknown-key',
 	severity: 'information',
 	message: 'somewhere in the file',
+	help: null,
 	location: location('.github/actionlint.yaml', null, null),
 	reportedThrough: [],
 	fixes: [],
@@ -69,7 +72,7 @@ test('the markers of a file hold its findings with severity, code and call sites
 		{
 			...range(7, 15, 7, 53),
 			severity: 4,
-			message: 'write the short form',
+			message: 'uses names the repository by its github.com URL\n\nhelp: write "actions/checkout@v4"',
 			code: 'vendor-lock-in/repository-url-in-uses',
 			source: 'actionlint',
 			relatedLocations: [],
@@ -108,12 +111,29 @@ test('quick fixes are offered where the selection touches the finding', () => {
 	assert.deepEqual(quickFixesAt(diagnostics, 'other.yml', range(1, 1, 99, 1)), []);
 });
 
-test('problems are listed by file, then position', () => {
-	assert.deepEqual(problemsOf(diagnostics).map(problem => [problem.path, problem.line, problem.column, problem.code]), [
-		['.github/actionlint.yaml', 1, 1, 'configuration/unknown-key'],
-		[workflow, 7, 15, 'vendor-lock-in/repository-url-in-uses'],
-		[workflow, 12, 21, 'script-injection/untrusted-interpolation'],
-	]);
+test('problems are listed by file, then position, with their statement and help text', () => {
+	assert.deepEqual(
+		problemsOf(diagnostics).map(problem => [
+			problem.path,
+			problem.line,
+			problem.column,
+			problem.code,
+			problem.message,
+			problem.help,
+		]),
+		[
+			['.github/actionlint.yaml', 1, 1, 'configuration/unknown-key', 'somewhere in the file', null],
+			[
+				workflow,
+				7,
+				15,
+				'vendor-lock-in/repository-url-in-uses',
+				'uses names the repository by its github.com URL',
+				'write "actions/checkout@v4"',
+			],
+			[workflow, 12, 21, 'script-injection/untrusted-interpolation', 'untrusted input', null],
+		],
+	);
 	const twoAtOnePlace = [
 		{ ...repositoryUrl, severity: 'information' },
 		{ ...repositoryUrl, severity: 'error' },

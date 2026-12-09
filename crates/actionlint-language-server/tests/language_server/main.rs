@@ -83,7 +83,8 @@ const VENDOR_LOCK_IN_EXPLANATION: &str = indoc! {r#"
     vendor-lock-in (enabled by default)
       Report uses references that name a repository by URL
       subject: UsesReference, which occurs in each uses: of a step, and of a job that calls a reusable workflow
-      code: repository-url-in-uses (error); the step or job fails when reached
+      code: repository-url-in-uses (error)
+        effect on the run: the step or job fails when reached
         evidence, the runner source:
           https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManager.cs#L1698
 "#};
@@ -509,7 +510,10 @@ fn vendor_lock_in_diagnostic() -> Value {
         "severity": 1,
         "code": "repository-url-in-uses",
         "source": "actionlint",
-        "message": "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"actions/checkout@v4\""
+        "message": indoc! {r#"
+            uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref
+
+            help: write "actions/checkout@v4""#}
     })
 }
 
@@ -519,7 +523,10 @@ fn swapped_arguments_diagnostic() -> Value {
         "severity": 2,
         "code": "literal-searched-for-computed-affix",
         "source": "actionlint",
-        "message": "startsWith() tests whether the string literal \"refs/tags/\" starts with the second argument; to test the second argument for the prefix \"refs/tags/\", swap the arguments"
+        "message": indoc! {r#"
+            startsWith() tests whether the string literal "refs/tags/" starts with the second argument
+
+            help: to test the second argument for the prefix "refs/tags/", swap the arguments"#}
     })
 }
 
@@ -562,7 +569,9 @@ fn a_session_publishes_diagnostics_explains_rules_offers_fixes_and_shuts_down() 
                         r#"
                             **vendor-lock-in** `repository-url-in-uses`
 
-                            uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write "actions/checkout@v4"
+                            uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref
+
+                            help: write "actions/checkout@v4"
 
                             ```text
                             {VENDOR_LOCK_IN_EXPLANATION}```"#
@@ -660,7 +669,10 @@ fn local_uses_resolve_against_open_buffers_before_the_disk() {
                 "severity": 2,
                 "code": "input-not-declared-by-action",
                 "source": "actionlint",
-                "message": "input \"version\" is not declared by action \"./actions/setup\"; it accepts no inputs"
+                "message": indoc! {r#"
+                    input "version" is not declared by action "./actions/setup"
+
+                    help: it accepts no inputs"#}
             }]),
         );
         client.notify(
@@ -712,7 +724,10 @@ fn configuration_changes_in_a_buffer_and_on_disk_reload_the_settings() {
         "severity": 2,
         "code": "input-not-declared-by-action",
         "source": "actionlint",
-        "message": "input \"version\" is not declared by action \"./actions/setup\"; it accepts no inputs"
+        "message": indoc! {r#"
+            input "version" is not declared by action "./actions/setup"
+
+            help: it accepts no inputs"#}
     }]);
     let exit = run_server(&file_system, |client| {
         let mut parameters = workspace_parameters();
@@ -880,7 +895,7 @@ fn protocol_misuse_gets_errors_and_log_messages() {
         );
         client.expect_log(
             1,
-            "a change of file:///repository/.github/workflows/ci.yml names range 3:0-1:0, which lies outside the document; the server keeps the earlier text",
+            "a change of file:///repository/.github/workflows/ci.yml names range 3:0-1:0, which lies outside the document, so the server keeps the earlier text",
         );
         client.notify("textDocument/didOpen", json!({ "textDocument": 5 }));
         let logged = client.receive();

@@ -91,11 +91,19 @@ fn script_interpolation_reports_the_go_contextual_matrix_example() {
     );
     assert_eq!(
         findings[0].message,
-        "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through an environment variable and read the variable as data. Quotes around ${{ }} do not help: the runner substitutes the value before the shell reads the quotes"
+        "the runner pastes this value into the script text, where its characters may change the script's syntax"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("pass it through an environment variable and read the variable as data")
     );
     assert_eq!(
         findings[1].message,
-        "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection; pass it through an environment variable and read the variable as data"
+        "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection"
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("pass it through an environment variable and read the variable as data")
     );
 }
 

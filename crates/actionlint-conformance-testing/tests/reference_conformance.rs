@@ -27,7 +27,7 @@ static CONFORMANCE_RUN: LazyLock<ConformanceRun> = LazyLock::new(|| {
     for reference in ReferenceProject::ALL {
         let observed = observe_reference(reference).unwrap_or_else(|error| {
             panic!(
-                "{reference:?}: {error:?}; run `mise bootstrap --yes --only tools,repos` to create the pinned checkouts"
+                "{reference:?}: {error:?}. Run `mise bootstrap --yes --only tools,repos` to create the pinned checkouts"
             )
         });
         observations.extend(observed);
@@ -77,7 +77,7 @@ fn every_recorded_difference_matches_the_current_observation() {
     assert_eq!(
         report.resolved_records,
         [],
-        "these cases agree with their reference now; remove their entries"
+        "these cases agree with their reference now. Remove their entries"
     );
     assert_eq!(
         report.records_without_case,

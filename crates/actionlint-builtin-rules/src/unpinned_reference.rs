@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, UsesReference,
     UsesReferenceSite, UsesReferenceView,
@@ -26,6 +26,8 @@ pub const CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST: RuleCode = RuleCode {
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
+
+const PIN_TO_FULL_COMMIT: &str = "pin it to a full commit SHA of 40 or 64 hexadecimal digits";
 
 impl Rule for UnpinnedReference {
     type Subject = UsesReference;
@@ -60,18 +62,20 @@ impl Rule for UnpinnedReference {
                     UsesReferenceSite::Step { .. } => report.report(
                         &ACTION_NOT_PINNED_TO_COMMIT,
                         text.span,
-                        format!(
-                            "action \"{}\" uses ref \"{git_ref}\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits",
+                        DiagnosticWording::stating(format!(
+                            "action \"{}\" uses ref \"{git_ref}\"",
                             text.value
-                        ),
+                        ))
+                        .with_help(PIN_TO_FULL_COMMIT),
                     ),
                     UsesReferenceSite::ReusableWorkflowCall { .. } => report.report(
                         &REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT,
                         text.span,
-                        format!(
-                            "reusable workflow \"{}\" uses ref \"{git_ref}\"; pin it to a full commit SHA of 40 or 64 hexadecimal digits",
+                        DiagnosticWording::stating(format!(
+                            "reusable workflow \"{}\" uses ref \"{git_ref}\"",
                             text.value
-                        ),
+                        ))
+                        .with_help(PIN_TO_FULL_COMMIT),
                     ),
                 }
             }
@@ -82,10 +86,11 @@ impl Rule for UnpinnedReference {
                 report.report(
                     &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
                     text.span,
-                    format!(
-                        "container image \"{}\" has no digest; pin it as docker://IMAGE@ALGORITHM:HEX",
+                    DiagnosticWording::stating(format!(
+                        "container image \"{}\" has no digest",
                         text.value
-                    ),
+                    ))
+                    .with_help("pin it as docker://IMAGE@ALGORITHM:HEX"),
                 );
             }
             UsesReferenceKind::Repository(_)

@@ -18,13 +18,16 @@ function rangeOf(location) {
 
 const codeOf = diagnostic => `${diagnostic.rule}/${diagnostic.code}`;
 
+const markerMessageOf = diagnostic =>
+	diagnostic.help === null ? diagnostic.message : `${diagnostic.message}\n\nhelp: ${diagnostic.help}`;
+
 export function markersOf(diagnostics, path) {
 	return diagnostics
 		.filter(diagnostic => diagnostic.location.file === path)
 		.map(diagnostic => ({
 			...rangeOf(diagnostic.location),
 			severity: MARKER_SEVERITY[diagnostic.severity],
-			message: diagnostic.message,
+			message: markerMessageOf(diagnostic),
 			code: codeOf(diagnostic),
 			source: 'actionlint',
 			relatedLocations: diagnostic.reportedThrough
@@ -74,6 +77,7 @@ export function problemsOf(diagnostics) {
 			column: position(diagnostic).column,
 			severity: diagnostic.severity,
 			message: diagnostic.message,
+			help: diagnostic.help,
 			code: codeOf(diagnostic),
 			range: rangeOf(diagnostic.location),
 		}))

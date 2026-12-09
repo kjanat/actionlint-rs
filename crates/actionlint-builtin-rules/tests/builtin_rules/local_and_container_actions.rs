@@ -230,12 +230,18 @@ fn local_action_pre_hook_reports_own_and_nested_pre_hooks() {
     );
     assert_eq!(
         findings[0].message,
-        "the runner skips the pre hook of \"./with-pre\", because the step calls it with ./; run its setup in an earlier step, or call the action by repository and ref"
+        "the runner skips the pre hook of \"./with-pre\", because the step calls it with ./"
     );
     assert_eq!(
         findings[1].message,
-        "the runner skips the pre hook of \"./with-pre\" inside \"./composite\", because the step calls the composite action with ./; run its setup in an earlier step, or call the action by repository and ref"
+        "the runner skips the pre hook of \"./with-pre\" inside \"./composite\", because the step calls the composite action with ./"
     );
+    for finding in &findings {
+        assert_eq!(
+            finding.help.as_deref(),
+            Some("run its setup in an earlier step, or call the action by repository and ref")
+        );
+    }
 }
 
 #[test]
@@ -354,7 +360,11 @@ fn a_registry_image_without_the_docker_prefix_is_a_warning_in_a_project_manifest
     );
     assert_eq!(
         findings[0].message,
-        "runs.image names a registry image without the docker:// prefix; a call through ./path runs the image, and a call through owner/repository@ref fails when the job sets up"
+        "runs.image names a registry image without the docker:// prefix, and a call through owner/repository@ref fails when the job sets up"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("write the image as docker://<image>")
     );
 }
 

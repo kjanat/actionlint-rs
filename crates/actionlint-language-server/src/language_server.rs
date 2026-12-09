@@ -675,7 +675,7 @@ impl<'server> LanguageServer<'server> {
                     return self.log(
                         MessageType::ERROR,
                         format!(
-                            "a change of {} names range {}:{}-{}:{}, which lies outside the document; the server keeps the earlier text",
+                            "a change of {} names range {}:{}-{}:{}, which lies outside the document, so the server keeps the earlier text",
                             parameters.text_document.uri.as_str(),
                             range.start.line,
                             range.start.character,

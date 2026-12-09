@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
     ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
 };
@@ -93,13 +93,14 @@ impl Rule for ExpressionCall {
         report: &mut Reporter,
     ) {
         for problem in analyzed_problems(subject) {
-            let (code, message) = match &problem.kind {
+            let (code, message): (_, DiagnosticWording) = match &problem.kind {
                 ExpressionProblemKind::FunctionNameWithoutCall { function, spelling } => (
                     &FUNCTION_NAME_WITHOUT_CALL,
                     format!(
                         "\"{spelling}\" names the function {}, which needs parentheses to be called",
                         function.canonical_name()
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::WrongArgumentCount {
                     function,
@@ -116,13 +117,15 @@ impl Rule for ExpressionCall {
                         } else {
                             "arguments are"
                         }
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::EvenArgumentCountForCase { given } => (
                     &WRONG_ARGUMENT_COUNT,
                     format!(
                         "case() takes predicate and value pairs followed by a default, so its argument count is odd, but {given} arguments are given"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::FormatPlaceholderWithoutArgument {
                     format,
@@ -137,19 +140,22 @@ impl Rule for ExpressionCall {
                         } else {
                             "arguments follow"
                         }
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::InvalidFormatString { format } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
                         "format string \"{format}\" has a brace that is neither a placeholder like {{0}} nor escaped as {{{{ or }}}}"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::UnsupportedFormatSpecifier { format, specifier } => (
                     &FORMAT_STRING_DEFECT,
                     format!(
                         "format string \"{format}\" uses format specifier \"{specifier}\", which the runner rejects"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::FormatArgumentNotReferenced {
                     format,
@@ -158,10 +164,11 @@ impl Rule for ExpressionCall {
                     &UNREFERENCED_FORMAT_ARGUMENT,
                     format!(
                         "format string \"{format}\" has no placeholder {{{argument_index}}}, so this argument is never used"
-                    ),
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::InvalidJsonArgument { defect } => {
-                    (&INVALID_JSON_ARGUMENT, json_defect_message(defect))
+                    (&INVALID_JSON_ARGUMENT, json_defect_message(defect).into())
                 }
                 ExpressionProblemKind::JsonMemberCollision {
                     first_spelling,
@@ -169,12 +176,13 @@ impl Rule for ExpressionCall {
                 } => (
                     &JSON_MEMBER_COLLISION,
                     format!(
-                        "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case; expressions read only one of them"
-                    ),
+                        "fromJSON() object members \"{first_spelling}\" and \"{second_spelling}\" have the same name without case, so expressions read only one of them"
+                    )
+                    .into(),
                 ),
                 ExpressionProblemKind::LenientJsonArgument => (
                     &PERMISSIVE_JSON_ARGUMENT,
-                    "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it".to_owned(),
+                    "the runner reads this fromJSON() argument with its lenient JSON reader, and a strict JSON parser rejects it".into(),
                 ),
                 ExpressionProblemKind::UnknownContext { .. }
                 | ExpressionProblemKind::UnknownProperty { .. }

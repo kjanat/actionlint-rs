@@ -3,8 +3,8 @@ use actionlint_plugin_sdk::types::{
     Severity, Span, SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
 };
 use actionlint_plugin_sdk::{
-    DocumentFile, Job, PLUGIN_INTERFACE_VERSION, Plugin, PluginRules, Reporter, Rule, RuleCode,
-    RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+    DiagnosticWording, DocumentFile, Job, PLUGIN_INTERFACE_VERSION, Plugin, PluginRules, Reporter,
+    Rule, RuleCode, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
 };
 
 const UNNAMED: RuleCode = RuleCode {
@@ -60,7 +60,8 @@ impl Rule for DocumentNotEmpty {
             report.report_with_fixes(
                 &EMPTY,
                 start,
-                "document is empty",
+                DiagnosticWording::stating("document is empty")
+                    .with_help(r#"add an "on" key that names the events"#),
                 vec![Fix {
                     title: "Add a trigger".to_owned(),
                     applicability: FixApplicability::NeedsReview,
@@ -223,6 +224,7 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
             origin: span(10, 20),
             reported_through: Vec::new(),
             message: "step has no name".to_owned(),
+            help: None,
             fixes: Vec::new(),
         }]
     );
@@ -246,6 +248,11 @@ fn a_document_rule_receives_the_document_and_can_attach_fixes() {
     .unwrap();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].code, "empty");
+    assert_eq!(reports[0].message, "document is empty");
+    assert_eq!(
+        reports[0].help.as_deref(),
+        Some(r#"add an "on" key that names the events"#)
+    );
     assert_eq!(reports[0].fixes[0].title, "Add a trigger");
     assert_eq!(reports[0].fixes[0].edits[0].replacement, "on: push\n");
     let reports = check_plugin_rule::<TestPlugin>(

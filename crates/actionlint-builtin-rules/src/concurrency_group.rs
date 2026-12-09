@@ -111,7 +111,9 @@ impl Rule for ConcurrencyGroup {
             report.report(
                 &CONCURRENCY_GROUP_TOO_LONG,
                 group.span,
-                format!("concurrency group is {length} characters long; GitHub Actions accepts at most {MAXIMUM_GROUP_LENGTH}"),
+                format!(
+                    "concurrency group is {length} characters long, and GitHub Actions accepts at most {MAXIMUM_GROUP_LENGTH}"
+                ),
             );
         }
     }

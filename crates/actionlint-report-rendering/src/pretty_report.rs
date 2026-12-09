@@ -157,6 +157,11 @@ fn diagnostic_lines(
             location_label(project, *location)
         )
     }));
+    lines.extend(
+        diagnostic
+            .help()
+            .map(|help| format!("{} = help: {help}", " ".repeat(gutter_width))),
+    );
     lines.push(String::new());
     lines
 }

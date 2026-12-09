@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
@@ -85,10 +85,11 @@ impl Rule for UnknownInput {
             report.report(
                 &INPUT_NOT_DECLARED_BY_ACTION,
                 name.span,
-                format!(
-                    "input \"{}\" is not declared by action \"{}\"; {declared_list}",
+                DiagnosticWording::stating(format!(
+                    "input \"{}\" is not declared by action \"{}\"",
                     name.value, subject.uses.text.value
-                ),
+                ))
+                .with_help(declared_list),
             );
         }
     }

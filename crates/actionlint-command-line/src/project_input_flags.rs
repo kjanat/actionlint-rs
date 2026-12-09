@@ -33,20 +33,20 @@ pub fn project_input_flags() -> ProjectInputFlags {
         .describe("Apply no configuration file")
         .conflicts_with(&config);
     let offline = flag::boolean("offline").describe(
-        "Resolve remote actions and reusable workflows only from the cache, without network access; overrides network.offline",
+        "Resolve remote actions and reusable workflows only from the cache, without network access. The flag overrides network.offline",
     );
     let online = flag::boolean("online")
-        .describe("Allow network access for remote actions and reusable workflows; overrides network.offline")
+        .describe("Allow network access for remote actions and reusable workflows. The flag overrides network.offline")
         .conflicts_with(&offline);
     let cache_directory = flag::path("cache-directory")
         .value_hint("path")
-        .describe("Directory for cached remote action manifests and reusable workflows; overrides network.cache-directory")
+        .describe("Directory for cached remote action manifests and reusable workflows. The flag overrides network.cache-directory")
         .default_description("the actionlint directory in the platform cache directory");
     let plugin = flag::array("plugin", value::path()).value_hint("path").describe(
-        "WebAssembly component file of a plugin to run in addition to the configured plugins; repeat the flag for each plugin",
+        "WebAssembly component file of a plugin to run in addition to the configured plugins. Repeat the flag for each plugin",
     );
     let remote_findings = flag::enumeration("remote-findings", REMOTE_FINDING_VISIBILITY_NAMES)
-        .describe("Report findings in remote actions and reusable workflows: failing reports only the codes that fail the GitHub run, all reports every finding; overrides lint.remote-findings");
+        .describe("Report findings in remote actions and reusable workflows: failing reports only the codes that fail the GitHub run, all reports every finding. The flag overrides lint.remote-findings");
     ProjectInputFlags {
         config,
         no_config,

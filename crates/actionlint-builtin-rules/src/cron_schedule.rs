@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
     ScheduleTrigger,
@@ -84,10 +84,8 @@ impl Rule for CronSchedule {
             report.report(
                 &UNKNOWN_TIME_ZONE,
                 time_zone.span,
-                format!(
-                    "time zone \"{}\" is unknown; name an IANA time zone such as \"Europe/Amsterdam\"",
-                    time_zone.value
-                ),
+                DiagnosticWording::stating(format!("time zone \"{}\" is unknown", time_zone.value))
+                    .with_help("name an IANA time zone such as \"Europe/Amsterdam\""),
             );
         }
         let Some(cron) = &subject.cron else {
@@ -111,7 +109,7 @@ impl Rule for CronSchedule {
                         &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
                         cron.span,
                         format!(
-                            "cron expression \"{}\" runs {} apart at its closest; GitHub runs scheduled workflows at most once every {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes",
+                            "cron expression \"{}\" runs {} apart at its closest, and GitHub runs scheduled workflows at most once every {SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES} minutes",
                             cron.value,
                             minutes(interval)
                         ),
@@ -139,20 +137,24 @@ fn field_name(field: CronField) -> &'static str {
     }
 }
 
-fn invalid_expression_message(expression: &str, problem: &CronExpressionProblem) -> String {
+fn invalid_expression_message(
+    expression: &str,
+    problem: &CronExpressionProblem,
+) -> DiagnosticWording {
     match problem {
-        CronExpressionProblem::WrongFieldCount { found } => format!(
-            "cron expression \"{expression}\" has {found} fields separated by spaces; a schedule needs 5: minute, hour, day of month, month and day of week"
-        ),
+        CronExpressionProblem::WrongFieldCount { found } => DiagnosticWording::stating(format!(
+            "cron expression \"{expression}\" has {found} fields separated by spaces"
+        ))
+        .with_help("a schedule needs 5: minute, hour, day of month, month and day of week"),
         CronExpressionProblem::InvalidField {
             field,
             text,
             problem,
-        } => format!(
+        } => DiagnosticWording::stating(format!(
             "{} field \"{text}\" of cron expression \"{expression}\" {}",
             field_name(*field),
             field_problem_description(*field, problem)
-        ),
+        )),
     }
 }
 

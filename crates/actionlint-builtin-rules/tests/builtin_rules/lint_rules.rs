@@ -122,7 +122,7 @@ fn missing_permissions_follows_the_go_cases() {
         none
     );
     assert_eq!(jobs_without_permissions("on: {}\n", "", &build), none);
-    let message = &workflow_findings(
+    let finding = workflow_findings(
         &formatdoc!(
             r#"
             on: push
@@ -130,11 +130,15 @@ fn missing_permissions_follows_the_go_cases() {
             {build}"#
         ),
         "missing-permissions",
-    )[0]
-    .message;
+    )
+    .remove(0);
     assert_eq!(
-        message,
-        "job \"build\" does not declare token permissions, so the token gets the repository default; add permissions to this job or the workflow, or use permissions: {} to grant none"
+        finding.message,
+        "job \"build\" does not declare token permissions, so the token gets the repository default"
+    );
+    assert_eq!(
+        finding.help.as_deref(),
+        Some("add permissions to this job or the workflow, or use permissions: {} to grant none")
     );
 }
 
@@ -222,7 +226,11 @@ fn duplicate_workflow_name_reports_each_workflow_that_shares_a_name() {
     );
     assert_eq!(
         findings[0].message,
-        "workflow name \"Publish packages\" is also used by \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart; give each workflow its own name"
+        "workflow name \"Publish packages\" is also used by \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("give each workflow its own name")
     );
 }
 
@@ -249,13 +257,17 @@ fn job_timeout_reports_step_running_jobs_without_timeout() {
     );
     assert_eq!(
         findings[0].message,
-        "job \"missing\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes; set timeout-minutes on the job"
+        "job \"missing\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("set timeout-minutes on the job")
     );
 }
 
 #[test]
 fn step_name_width_follows_the_go_cases() {
-    let columns = |name_line: &str| -> Vec<String> {
+    let columns = |name_line: &str| -> Vec<(String, Option<String>)> {
         workflow_findings(
             &formatdoc!(
                 r#"
@@ -271,15 +283,18 @@ fn step_name_width_follows_the_go_cases() {
             "step-name-truncated-in-job-log",
         )
         .into_iter()
-        .map(|finding| finding.message)
+        .map(|finding| (finding.message, finding.help))
         .collect()
     };
     let wide = |columns: usize| {
-        vec![format!(
-            "step name is {columns} columns wide, and the job log page ends names wider than 73 columns with an ellipsis; shorten the name"
+        vec![(
+            format!(
+                "step name is {columns} columns wide, and the job log page ends names wider than 73 columns with an ellipsis"
+            ),
+            Some("shorten the name".to_owned()),
         )]
     };
-    let none: Vec<String> = Vec::new();
+    let none: Vec<(String, Option<String>)> = Vec::new();
     let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
     assert_eq!(columns(&format!("name: {}", "a".repeat(73))), none);
     assert_eq!(columns(&format!("name: {}", "a".repeat(74))), wide(74));
@@ -400,7 +415,11 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
     );
     assert_eq!(
         findings[0].message,
-        "the call of \"./.github/workflows/local.yml\" sets no cache-mode, and the low-trust \"issue_comment\" event starts this workflow, so the called workflow can request cache writes; set cache-mode: read or cache-mode: none on this job or the workflow"
+        "the call of \"./.github/workflows/local.yml\" sets no cache-mode, and the low-trust \"issue_comment\" event starts this workflow, so the called workflow can request cache writes"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("set cache-mode: read or cache-mode: none on this job or the workflow")
     );
 }
 

@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind, LogicalOperator};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -72,7 +72,10 @@ impl Rule for UnsoundTernary {
                 report.report(
                     &FALSY_MIDDLE_OPERAND,
                     source_span(subject.expression, middle.span),
-                    "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c; use case(), or give b a truthy value",
+                    DiagnosticWording::stating(
+                        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c",
+                    )
+                    .with_help("use case(), or give b a truthy value"),
                 );
             }
         }

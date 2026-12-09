@@ -51,6 +51,7 @@ fujo                                   = {
 }
 indoc                                  = "2.0.8"
 jiff-tzdb                              = "1.0.0"
+js-sys                                 = "0.3.107"
 jsonc-parser                           = "0.34.2"
 lsp-server                             = "0.10.0"
 lsp-types                              = "0.97.0"

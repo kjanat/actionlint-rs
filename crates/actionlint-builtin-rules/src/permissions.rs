@@ -1,5 +1,5 @@
 use crate::github_probe_runs;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     BlockView, GithubRunEffect, PermissionsBlock, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, RunEffectEvidence,
@@ -72,10 +72,11 @@ impl Rule for Permissions {
                 LoweringProblemKind::UnknownKey { key, .. } => report.report(
                     &UNKNOWN_PERMISSION_SCOPE,
                     problem.span,
-                    format!(
-                        "\"{key}\" is not a permission scope; the scopes are {}",
-                        quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
-                    ),
+                    DiagnosticWording::stating(format!("\"{key}\" is not a permission scope"))
+                        .with_help(format!(
+                            "the scopes are {}",
+                            quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
+                        )),
                 ),
                 LoweringProblemKind::DisallowedValue {
                     domain: ValueDomain::PermissionLevel { scope },
@@ -84,11 +85,14 @@ impl Rule for Permissions {
                 } => report.report(
                     &INVALID_PERMISSION_LEVEL,
                     problem.span,
-                    format!(
-                        "\"{found}\" is not an access level of {}; it accepts {}",
-                        permission_scope_name(*scope),
+                    DiagnosticWording::stating(format!(
+                        "\"{found}\" is not an access level of {}",
+                        permission_scope_name(*scope)
+                    ))
+                    .with_help(format!(
+                        "it accepts {}",
                         quoted_list(permission_levels_of(*scope).iter().copied())
-                    ),
+                    )),
                 ),
                 LoweringProblemKind::DisallowedValue { .. }
                 | LoweringProblemKind::MissingRequiredKey { .. }

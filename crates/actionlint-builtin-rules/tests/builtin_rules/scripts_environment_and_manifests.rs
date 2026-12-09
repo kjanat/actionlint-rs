@@ -76,7 +76,11 @@ fn deprecated_commands_reports_job_steps_and_composite_steps() {
     );
     assert_eq!(
         findings[0].message,
-        "workflow command \"set-output\" is disabled on GitHub Actions; write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead"
+        "workflow command \"set-output\" is disabled on GitHub Actions"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead")
     );
 }
 
@@ -213,7 +217,11 @@ fn env_var_reports_every_environment_block() {
     );
     assert_eq!(
         findings[0].message,
-        "environment variable name \"BAD NAME\" contains U+0020; a name cannot contain \"&\", \"=\", U+0020 or U+0009"
+        "environment variable name \"BAD NAME\" contains U+0020"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("a name cannot contain \"&\", \"=\", U+0020 or U+0009")
     );
 }
 
@@ -334,7 +342,11 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
     );
     assert_eq!(
         findings[0].message,
-        "cache-mode grants cache writes, and the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow; untrusted input can poison caches that privileged workflows restore, so use read or none"
+        "cache-mode grants cache writes, and the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow, so untrusted input can poison caches that privileged workflows restore"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("set cache-mode to read or none")
     );
     assert_eq!(
         workflow_findings(
@@ -418,12 +430,17 @@ fn action_manifest_rules_report_manifest_parts() {
     let runtime = manifest_findings(manifest, "action-runtime");
     assert_eq!(
         runtime[0].message,
-        "runs.using \"node20\" is no longer a runner runtime, and the runner runs the action with node24; set runs.using to node24"
+        "runs.using \"node20\" is no longer a runner runtime, and the runner runs the action with node24"
     );
+    assert_eq!(runtime[0].help.as_deref(), Some("set runs.using to node24"));
     let misspelled = manifest_findings(manifest, "misspelled-action-metadata-key");
     assert_eq!(
         misspelled[0].message,
-        "key \"descriptio\" is one edit away from \"description\", which the manifest lacks, and GitHub Actions ignores \"descriptio\"; rename it to \"description\""
+        "key \"descriptio\" is one edit away from \"description\", which the manifest lacks, and GitHub Actions ignores \"descriptio\""
+    );
+    assert_eq!(
+        misspelled[0].help.as_deref(),
+        Some("rename it to \"description\"")
     );
 }
 
@@ -504,7 +521,11 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
     );
     assert_eq!(
         findings[0].message,
-        "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty; add a \"value\" key with the expression that produces it"
+        "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("add a \"value\" key with the expression that produces it")
     );
 }
 

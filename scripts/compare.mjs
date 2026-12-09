@@ -31,14 +31,17 @@ export function runProcess(command, args, options = {}) {
 	};
 }
 
-function sharedDiagnostic(filepath, line, column, kind, message) {
+function sharedDiagnostic(filepath, line, column, kind, message, help = undefined) {
 	if (
 		typeof filepath !== 'string' || typeof kind !== 'string' || typeof message !== 'string'
 		|| !Number.isInteger(line) || !Number.isInteger(column)
+		|| (help !== undefined && typeof help !== 'string')
 	) {
 		throw new Error('Invalid diagnostic field types');
 	}
-	return { filepath, line, column, kind, message };
+	return help === undefined
+		? { filepath, line, column, kind, message }
+		: { filepath, line, column, kind, message, help };
 }
 
 function byPosition(left, right) {
@@ -76,6 +79,7 @@ export function parseOutput(result, implementation) {
 					diagnostic?.location?.start?.column,
 					diagnostic?.rule,
 					diagnostic?.message,
+					diagnostic?.help,
 				)
 			);
 		}
@@ -157,7 +161,7 @@ export function discoverCorpus(referenceRoot) {
 			slash(relative(referenceRoot, path))
 		),
 		method:
-			`Direct YAML children of ok, err, examples, bench and repositories; workflows/reusable descendants of projects; .github/workflows and .github/reusable anywhere in ${CORPUS_DIRECTORY}. Hidden directories included. Archives are not expanded.`,
+			`The corpus holds the direct YAML children of ok, err, examples, bench and repositories, the workflows/reusable descendants of projects, and .github/workflows and .github/reusable anywhere in ${CORPUS_DIRECTORY}. Hidden directories are included. Archives are not expanded.`,
 	};
 }
 
@@ -421,12 +425,12 @@ export function main(argv = process.argv.slice(2)) {
 			executedWorkflowCount: options.corpus ? discovered.workflowFileCount : 0,
 		},
 		scope: [
-			'Go reads each input from standard input under its logical name; actionlint check reads the same text from a file of that name in the same working directory.',
-			'File, line, column and kind are compared as multisets; kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
+			'Go reads each input from standard input under its logical name. actionlint check reads the same text from a file of that name in the same working directory.',
+			'File, line, column and kind are compared as multisets. The kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
 			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
-			'The reference runs with --no-tools; the shellcheck rule is disabled in actionlint check through its --config file.',
+			'The reference runs with --no-tools, and the shellcheck rule is disabled in actionlint check through its --config file.',
 			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,
-			'One custom-runner configuration probe passes the same Go configuration to both; actionlint check reads it with its legacy keys.',
+			'One custom-runner configuration probe passes the same Go configuration to both, and actionlint check reads it with its legacy keys.',
 			'Corpus inputs are isolated files: project discovery, local actions and reusable workflows of the Go project fixtures are not reproduced.',
 		],
 		summary: {

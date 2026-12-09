@@ -166,6 +166,13 @@ impl CheckError {
             other => Self::Resolution(other),
         }
     }
+
+    pub fn help(&self) -> Option<&'static str> {
+        match self {
+            Self::NoCacheDirectory => Some("pass --cache-directory or set network.cache-directory"),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for CheckError {
@@ -185,9 +192,7 @@ impl fmt::Display for CheckError {
             #[cfg(not(target_arch = "wasm32"))]
             Self::PluginLoad(error) => error.fmt(formatter),
             Self::Configuration(error) => error.fmt(formatter),
-            Self::NoCacheDirectory => formatter.write_str(
-                "the platform has no cache directory; pass --cache-directory or set network.cache-directory",
-            ),
+            Self::NoCacheDirectory => formatter.write_str("the platform has no cache directory"),
             Self::Cancelled(cancelled) => cancelled.fmt(formatter),
         }
     }

@@ -85,10 +85,17 @@ test('the playground checks the sample with ShellCheck and a remote action manif
 			'shellcheck/shellcheck-information',
 			'shellcheck/shellcheck-information',
 		]);
+		const secondProblem = page.locator('#problems .problem-row').nth(1);
 		assert.equal(
-			await page.locator('#problems .problem-row .message').nth(1).textContent(),
-			'input "node_version" is not declared by action "actions/setup-node@v4"; it accepts "node-version"',
+			await secondProblem.locator('.message').textContent(),
+			'input "node_version" is not declared by action "actions/setup-node@v4"',
 		);
+		assert.equal(await secondProblem.locator('.help').textContent(), 'help: it accepts "node-version"');
+		const problemWithoutHelp = page.locator('#problems .problem-row').filter({
+			hasText: 'shellcheck/shellcheck-error',
+		});
+		assert.equal(await problemWithoutHelp.count(), 1);
+		assert.equal(await problemWithoutHelp.locator('.help').count(), 0);
 		assert.deepEqual(requestsToGitHub, [
 			'https://api.github.com/repos/actions/setup-node/commits/v4',
 			`https://raw.githubusercontent.com/actions/setup-node/${SETUP_NODE_COMMIT}/action.yml`,
@@ -112,6 +119,13 @@ test('the playground checks the sample with ShellCheck and a remote action manif
 		);
 		assert.deepEqual(markers[0], [7, 'vendor-lock-in/repository-url-in-uses']);
 		assert.equal(markers.length, 8);
+		const markerMessages = await page.evaluate(() =>
+			globalThis.monaco.editor.getModelMarkers({ owner: 'actionlint' }).map(marker => marker.message)
+		);
+		assert.equal(
+			markerMessages[0],
+			'uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref\n\nhelp: write "actions/checkout@v4"',
+		);
 	});
 });
 
@@ -141,6 +155,14 @@ test('files are created, renamed, deleted and kept across a reload', async () =>
 		await pathEntry.fill('.github/workflows/ci.yml');
 		await pathEntry.press('Enter');
 		assert.equal(await page.locator('.path-entry .problem').textContent(), 'a file with this path exists');
+		assert.equal(await page.locator('.path-entry .help').textContent(), '');
+		await pathEntry.fill('/release.yml');
+		await pathEntry.press('Enter');
+		assert.equal(await page.locator('.path-entry .problem').textContent(), 'the path starts with "/"');
+		assert.equal(
+			await page.locator('.path-entry .help').textContent(),
+			'give a path relative to the repository root',
+		);
 		await pathEntry.fill('.github/workflows/release.yml');
 		await pathEntry.press('Enter');
 		assert.deepEqual(await page.locator('#tabs .tab [role="tab"]').allTextContents(), ['ci.yml', 'release.yml']);

@@ -1,5 +1,5 @@
 use crate::pinned_sources;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
@@ -59,10 +59,11 @@ impl Rule for MissingLocalAction {
                 report.report(
                     &LOCAL_ACTION_BEFORE_CHECKOUT,
                     uses.span,
-                    format!(
-                        "\"{}\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there; check out the repository first",
+                    DiagnosticWording::stating(format!(
+                        "\"{}\" runs from the runner workspace, and no earlier step checks out a repository, so the runner finds no action there",
                         uses.value
-                    ),
+                    ))
+                    .with_help("check out the repository first"),
                 );
             }
             (
@@ -74,10 +75,11 @@ impl Rule for MissingLocalAction {
                 report.report(
                     &LOCAL_ACTION_NOT_FOUND,
                     uses.span,
-                    format!(
-                        "local-actions maps \"{}\" to directory \"{source}\", which has no action.yml, action.yaml or Dockerfile in this repository; map it to the checked-in directory that holds the action.yml",
+                    DiagnosticWording::stating(format!(
+                        "local-actions maps \"{}\" to directory \"{source}\", which has no action.yml, action.yaml or Dockerfile in this repository",
                         uses.value
-                    ),
+                    ))
+                    .with_help("map it to the checked-in directory that holds the action.yml"),
                 );
             }
             (

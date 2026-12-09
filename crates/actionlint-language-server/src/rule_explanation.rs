@@ -177,7 +177,11 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
     for code in &rule.codes {
         let _ = write!(text, "  code: {} ({})", code.code, code.default_severity);
         if detail == RuleCodeDetail::SeverityEffectAndEvidence {
-            let _ = write!(text, "; {}", code.effect_on_github_run);
+            let _ = write!(
+                text,
+                "\n    effect on the run: {}",
+                code.effect_on_github_run
+            );
             render_evidence(&code.evidence, text);
         }
         text.push('\n');

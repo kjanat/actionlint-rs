@@ -1,5 +1,5 @@
 use crate::pinned_sources;
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata, UsesReference, UsesReferenceView,
@@ -50,9 +50,10 @@ impl Rule for VendorLockIn {
         let uses = &subject.specification.text;
         match github_shorthand(*scheme, authority, reference) {
             Some(shorthand) => {
-                let message = format!(
-                    "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write \"{shorthand}\""
-                );
+                let message = DiagnosticWording::stating(
+                    "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref",
+                )
+                .with_help(format!("write \"{shorthand}\""));
                 match shorthand_edit(subject.specification, &shorthand) {
                     Some(edit) => report.report_with_fix(
                         &REPOSITORY_URL_IN_USES,
@@ -70,8 +71,11 @@ impl Rule for VendorLockIn {
             None => report.report(
                 &REPOSITORY_URL_IN_USES,
                 uses.span,
-                format!(
-                    "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com; mirror the action on GitHub, or check out its source and run it as a local action"
+                DiagnosticWording::stating(format!(
+                    "uses names a repository on host \"{authority}\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
+                ))
+                .with_help(
+                    "mirror the action on GitHub, or check out its source and run it as a local action",
                 ),
             ),
         }

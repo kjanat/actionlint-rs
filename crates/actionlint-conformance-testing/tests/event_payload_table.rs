@@ -23,7 +23,7 @@ fn tables(text: &str) -> &str {
 fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
     let Ok(catalogue) = std::fs::read_to_string(payload_catalogue_path()) else {
         println!(
-            "upstream/actionlint is absent; the checked-in event payload table stays unverified"
+            "upstream/actionlint is absent, so the checked-in event payload table stays unverified"
         );
         return;
     };

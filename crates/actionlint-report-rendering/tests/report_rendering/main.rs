@@ -2,8 +2,8 @@ use actionlint_analysis_engine::AnalysisReport;
 use actionlint_diagnostic::{Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity};
 use actionlint_project_model::{Project, ProjectBuilder};
 use actionlint_report_rendering::{
-    ProjectAnalysis, TerminalColors, json_report, render_json_report, render_pretty_report,
-    render_summary_line,
+    ProjectAnalysis, TerminalColors, json_report, render_check_summary, render_json_report,
+    render_pretty_report,
 };
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::{ByteOffset, SourceId, Span};
@@ -232,7 +232,7 @@ fn a_clean_complete_analysis_renders_an_empty_pretty_report_and_a_complete_json_
 }
 
 #[test]
-fn the_summary_line_counts_files_and_diagnostics_by_severity() {
+fn the_check_summary_counts_files_and_diagnostics_by_severity() {
     let fixture = fixture();
     let mut workflow = ProjectBuilder::new();
     workflow
@@ -256,12 +256,16 @@ fn the_summary_line_counts_files_and_diagnostics_by_severity() {
         analysis: &single_error,
     }];
     assert_eq!(
-        render_summary_line(&analysis, 0),
+        render_check_summary(&analysis, 0),
         "Checked 1 file: 1 error, 1 warning, 0 information\n"
     );
     assert_eq!(
-        render_summary_line(&analysis, 1),
-        "Checked 1 file: 1 error, 1 warning, 0 information; 1 finding in remote files hidden; show them with --remote-findings all\n"
+        render_check_summary(&analysis, 1),
+        concat!(
+            "Checked 1 file: 1 error, 1 warning, 0 information\n",
+            "1 finding in remote files hidden\n",
+            "    help: show them with --remote-findings all\n",
+        )
     );
     let mut many = fixture.notes_report.clone();
     many.diagnostics
@@ -277,16 +281,20 @@ fn the_summary_line_counts_files_and_diagnostics_by_severity() {
         },
     ];
     assert_eq!(
-        render_summary_line(&analysis, 36),
-        "Checked 2 files: 7 errors, 2 warnings, 2 information; 36 findings in remote files hidden; show them with --remote-findings all\n"
+        render_check_summary(&analysis, 36),
+        concat!(
+            "Checked 2 files: 7 errors, 2 warnings, 2 information\n",
+            "36 findings in remote files hidden\n",
+            "    help: show them with --remote-findings all\n",
+        )
     );
 }
 
 mod report_formats {
     use actionlint_analysis_engine::AnalysisReport;
     use actionlint_diagnostic::{
-        Completeness, Diagnostic, DiagnosticCode, Fix, FixApplicability, Location, RuleId,
-        Severity, TextEdit,
+        Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability,
+        Location, RuleId, Severity, TextEdit,
     };
     use actionlint_project_model::{Project, ProjectBuilder};
     use actionlint_report_rendering::{
@@ -411,7 +419,14 @@ mod report_formats {
             "<source 7>: information: unknown source [sample-rule/sample-information]\n",
         );
         assert_eq!(rendered(ReportFormat::Text), expected);
-        assert_eq!(rendered(ReportFormat::OneLine), expected);
+        assert_eq!(
+            rendered(ReportFormat::OneLine),
+            concat!(
+                "ci,1.yml:2:7: error: value 50% wrong: second line [sample-rule/sample-error]\n",
+                "ci,1.yml:1:5: warning: push [other-rule/other-warning]\n",
+                "<source 7>: information: unknown source [sample-rule/sample-information]\n",
+            )
+        );
         assert_eq!(
             rendered(ReportFormat::Gcc),
             expected.replace(": information:", ": note:")
@@ -438,28 +453,50 @@ mod report_formats {
         );
     }
 
-    fn rendered_github_annotations_of_one_finding(
-        workflow: &str,
+    struct SampleFinding<'text> {
+        severity: Severity,
         start: u32,
         end: u32,
-        message: &str,
+        wording: DiagnosticWording,
+        code: &'text str,
+    }
+
+    fn sample_error(start: u32, end: u32, statement: &str) -> SampleFinding<'static> {
+        SampleFinding {
+            severity: Severity::Error,
+            start,
+            end,
+            wording: DiagnosticWording::stating(statement),
+            code: "sample-error",
+        }
+    }
+
+    fn rendered_sample_findings(
+        format: ReportFormat,
+        workflow: &str,
+        findings: Vec<SampleFinding<'_>>,
     ) -> String {
         let mut builder = ProjectBuilder::new();
         let source = builder.add_source("ci.yml", workflow).unwrap();
         let project = builder.build();
         let report = AnalysisReport {
-            diagnostics: vec![Diagnostic::new(
-                RuleId::new("sample-rule").unwrap(),
-                DiagnosticCode::new("sample-error").unwrap(),
-                Severity::Error,
-                location(source, start, end),
-                message,
-            )],
+            diagnostics: findings
+                .into_iter()
+                .map(|finding| {
+                    Diagnostic::new(
+                        RuleId::new("sample-rule").unwrap(),
+                        DiagnosticCode::new(finding.code).unwrap(),
+                        finding.severity,
+                        location(source, finding.start, finding.end),
+                        finding.wording,
+                    )
+                })
+                .collect(),
             completeness: Completeness::complete(),
             rule_defects: Vec::new(),
         };
         render_report(
-            ReportFormat::GitHubAnnotations,
+            format,
             &[ProjectAnalysis {
                 project: &project,
                 analysis: &report,
@@ -472,19 +509,177 @@ mod report_formats {
         .unwrap()
     }
 
+    fn rendered_github_annotations(workflow: &str, findings: Vec<SampleFinding<'_>>) -> String {
+        rendered_sample_findings(ReportFormat::GitHubAnnotations, workflow, findings)
+    }
+
+    fn rendered_finding_with_a_help_text(format: ReportFormat) -> String {
+        let finding = SampleFinding {
+            wording: DiagnosticWording::stating("the condition is always true")
+                .with_help("remove it"),
+            ..sample_error(4, 8, "")
+        };
+        rendered_sample_findings(format, "on: push\n", vec![finding])
+    }
+
+    #[test]
+    fn the_text_report_prints_the_help_text_on_its_own_line() {
+        assert_eq!(
+            rendered_finding_with_a_help_text(ReportFormat::Text),
+            concat!(
+                "ci.yml:1:5: error: the condition is always true [sample-rule/sample-error]\n",
+                "    help: remove it\n",
+            )
+        );
+    }
+
+    #[test]
+    fn the_oneline_report_prints_one_line_for_a_finding_and_leaves_the_help_text_out() {
+        assert_eq!(
+            rendered_finding_with_a_help_text(ReportFormat::OneLine),
+            "ci.yml:1:5: error: the condition is always true [sample-rule/sample-error]\n"
+        );
+    }
+
+    #[test]
+    fn the_gcc_report_prints_the_help_text_as_a_note_at_the_same_position() {
+        assert_eq!(
+            rendered_finding_with_a_help_text(ReportFormat::Gcc),
+            concat!(
+                "ci.yml:1:5: error: the condition is always true [sample-rule/sample-error]\n",
+                "ci.yml:1:5: note: remove it\n",
+            )
+        );
+    }
+
+    #[test]
+    fn the_pretty_report_prints_the_help_text_under_the_excerpt() {
+        assert_eq!(
+            rendered_finding_with_a_help_text(ReportFormat::Pretty),
+            concat!(
+                "ci.yml:1:5: error: the condition is always true [sample-rule/sample-error]\n",
+                "  |\n",
+                "1 | on: push\n",
+                "  |     ^^^^\n",
+                "  = help: remove it\n",
+                "\n",
+            )
+        );
+    }
+
+    #[test]
+    fn the_json_and_sarif_reports_carry_the_help_text_in_its_own_field() {
+        let json: serde_json::Value =
+            serde_json::from_str(&rendered_finding_with_a_help_text(ReportFormat::Json)).unwrap();
+        let diagnostic = &json["diagnostics"][0];
+        assert_eq!(diagnostic["message"], "the condition is always true");
+        assert_eq!(diagnostic["help"], "remove it");
+        let sarif: serde_json::Value =
+            serde_json::from_str(&rendered_finding_with_a_help_text(ReportFormat::Sarif)).unwrap();
+        let result = &sarif["runs"][0]["results"][0];
+        assert_eq!(result["message"]["text"], "the condition is always true");
+        assert_eq!(result["properties"]["help"], "remove it");
+    }
+
+    fn rendered_github_annotations_of_one_finding(
+        workflow: &str,
+        start: u32,
+        end: u32,
+        message: &str,
+    ) -> String {
+        rendered_github_annotations(workflow, vec![sample_error(start, end, message)])
+    }
+
+    #[test]
+    fn a_github_annotation_shows_the_help_text_in_its_own_block() {
+        let finding = SampleFinding {
+            wording: DiagnosticWording::stating("the condition is always true")
+                .with_help("remove it"),
+            ..sample_error(4, 8, "")
+        };
+        assert_eq!(
+            rendered_github_annotations("on: push\n", vec![finding]),
+            concat!(
+                "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+                "the condition is always true%0A",
+                "%0A",
+                "help: remove it\n",
+            )
+        );
+    }
+
+    #[test]
+    fn findings_that_github_shows_under_one_line_share_one_annotation() {
+        let workflow = indoc! {r#"
+            on: push
+            name: ci
+        "#};
+        let findings = vec![
+            sample_error(0, 2, "first on line 1"),
+            sample_error(9, 13, "on line 2"),
+            sample_error(4, 8, "second on line 1"),
+            SampleFinding {
+                severity: Severity::Warning,
+                code: "sample-warning",
+                ..sample_error(4, 8, "a warning on line 1")
+            },
+        ];
+        assert_eq!(
+            rendered_github_annotations(workflow, findings),
+            concat!(
+                "::error title=2 findings,file=ci.yml,line=1,endLine=1,col=1,endColumn=9::",
+                "sample-rule: sample error%0A",
+                "first on line 1%0A",
+                "%0A",
+                "sample-rule: sample error%0A",
+                "second on line 1\n",
+                "::error title=sample-rule%3A sample error,file=ci.yml,line=2,endLine=2,col=1,endColumn=5::on line 2\n",
+                "::warning title=sample-rule%3A sample warning,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::a warning on line 1\n",
+            )
+        );
+    }
+
+    #[test]
+    fn the_tenth_error_annotation_lists_the_errors_past_the_nine_that_github_shows() {
+        let workflow = "line\n".repeat(12);
+        let findings = (0..12)
+            .map(|line: u32| SampleFinding {
+                wording: DiagnosticWording::stating(format!("error {}", line + 1))
+                    .with_help("fix it"),
+                ..sample_error(line * 5, line * 5 + 4, "")
+            })
+            .collect();
+        let rendered = rendered_github_annotations(&workflow, findings);
+        let lines: Vec<&str> = rendered.lines().collect();
+        assert_eq!(lines.len(), 10);
+        assert_eq!(
+            lines[8],
+            "::error title=sample-rule%3A sample error,file=ci.yml,line=9,endLine=9,col=1,endColumn=5::error 9%0A%0Ahelp: fix it"
+        );
+        assert_eq!(
+            lines[9],
+            concat!(
+                "::error title=3 more errors that GitHub shows no annotation for::",
+                "ci.yml:10:1: sample-rule: sample error: error 10%0A",
+                "ci.yml:11:1: sample-rule: sample error: error 11%0A",
+                "ci.yml:12:1: sample-rule: sample error: error 12",
+            )
+        );
+    }
+
     #[test]
     fn a_github_annotation_breaks_a_long_message_line_between_words_at_120_columns() {
         let message = concat!(
             "the runner pastes this value into the script text, where its characters may change ",
-            "the script's syntax; pass it through an environment variable and read the variable ",
-            "in the script",
+            "the script's syntax, also inside quotes, since the runner substitutes it before the ",
+            "shell reads the quotes",
         );
         assert_eq!(
             rendered_github_annotations_of_one_finding("on: push\n", 4, 8, message),
             concat!(
                 "::error title=sample-rule%3A sample error,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
-                "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through%0A",
-                "an environment variable and read the variable in the script\n",
+                "the runner pastes this value into the script text, where its characters may change the script's syntax, also inside%0A",
+                "quotes, since the runner substitutes it before the shell reads the quotes\n",
             )
         );
     }
@@ -567,8 +762,8 @@ mod findings_reported_without_blocking {
     };
     use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
     use actionlint_report_rendering::{
-        ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_report,
-        render_summary_line,
+        ProjectAnalysis, ReportFormat, ReportOptions, TerminalColors, render_check_summary,
+        render_report,
     };
     use actionlint_source_text::{ByteOffset, SourceId, Span};
 
@@ -730,8 +925,12 @@ mod findings_reported_without_blocking {
             rendered(ReportFormat::GitHubAnnotations, TerminalColors::Disabled),
             concat!(
                 "::error title=sample-rule%3A blocking error,file=ci.yml,line=1,endLine=1,col=1,endColumn=3::blocking-error\n",
-                "::warning title=sample-rule%3A dependency error (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-error\n",
-                "::warning title=sample-rule%3A dependency warning (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-warning\n",
+                "::warning title=2 findings,file=ci.yml,line=1,endLine=1,col=5,endColumn=9::",
+                "sample-rule: dependency error (non-blocking)%0A",
+                "dependency-error%0A",
+                "%0A",
+                "sample-rule: dependency warning (non-blocking)%0A",
+                "dependency-warning\n",
                 "::notice title=sample-rule%3A dependency information (non-blocking),file=ci.yml,line=1,endLine=1,col=5,endColumn=9::dependency-information\n",
             )
         );
@@ -808,17 +1007,20 @@ mod findings_reported_without_blocking {
     }
 
     #[test]
-    fn the_summary_line_counts_findings_reported_without_blocking_separately() {
+    fn the_check_summary_counts_findings_reported_without_blocking_separately() {
         let (project, report) = fixture();
         assert_eq!(
-            render_summary_line(
+            render_check_summary(
                 &[ProjectAnalysis {
                     project: &project,
                     analysis: &report,
                 }],
                 0
             ),
-            "Checked 1 file: 1 error, 0 warnings, 0 information; non-blocking: 1 error, 1 warning, 1 information\n"
+            concat!(
+                "Checked 1 file: 1 error, 0 warnings, 0 information\n",
+                "non-blocking: 1 error, 1 warning, 1 information\n",
+            )
         );
     }
 }

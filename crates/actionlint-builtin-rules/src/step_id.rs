@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
@@ -100,10 +100,11 @@ impl Rule for StepId {
             report.report(
                 &DUPLICATE_STEP_ID,
                 id.span,
-                format!(
-                    "step id \"{}\" repeats the id \"{}\" of an earlier step; step ids in one sequence compare without case",
+                DiagnosticWording::stating(format!(
+                    "step id \"{}\" repeats the id \"{}\" of an earlier step",
                     id.value, earlier_id.value
-                ),
+                ))
+                .with_help("step ids in one sequence compare without case"),
             );
         }
     }

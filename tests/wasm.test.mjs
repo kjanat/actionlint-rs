@@ -57,8 +57,8 @@ test('lintFiles checks a workflow together with its local action and states its 
 		rule: 'vendor-lock-in',
 		code: 'repository-url-in-uses',
 		severity: 'error',
-		message:
-			'uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref; write "actions/checkout@v4"',
+		message: 'uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref',
+		help: 'write "actions/checkout@v4"',
 		location: location(workflow, 91, 129, [7, 15], [7, 53]),
 		reportedThrough: [],
 		fixes: [{
@@ -82,6 +82,8 @@ test('the configuration argument configures the check, and a declared plugin is 
 	assert.equal(configuration.length, 1);
 	assert.equal(configuration[0].location.file, '.github/actionlint.yaml');
 	assert.equal(configuration[0].location.start.line, 4);
+	assert.equal(configuration[0].message, 'setting "lint.rules.mystery" is not a configuration setting');
+	assert.equal(configuration[0].help, null);
 	assert.deepEqual(result.incompleteness.slice(-2), [
 		...browserNotes,
 		{ kind: 'plugin-not-available-here', plugin: './plugins/example.wasm' },
@@ -91,21 +93,23 @@ test('the configuration argument configures the check, and a declared plugin is 
 test('lintFiles rejects invalid and repeated paths and stays usable afterwards', () => {
 	const file = text => ({ path: '.github/workflows/ci.yml', text });
 	for (
-		const [path, message] of [
-			['', 'file path "" is invalid: the path is empty'],
+		const [path, message, help] of [
+			['', 'file path "" is invalid: the path is empty', null],
 			[
 				'/abs.yml',
-				'file path "/abs.yml" is invalid: the path starts with "/"; give a path relative to the repository root',
+				'file path "/abs.yml" is invalid: the path starts with "/"',
+				'give a path relative to the repository root',
 			],
-			['a//b.yml', 'file path "a//b.yml" is invalid: the path holds an empty segment'],
-			['./a.yml', 'file path "./a.yml" is invalid: the path holds a "." or ".." segment'],
-			['a\\b.yml', 'file path "a\\\\b.yml" is invalid: the path holds "\\"; separate segments with "/"'],
+			['a//b.yml', 'file path "a//b.yml" is invalid: the path holds an empty segment', null],
+			['./a.yml', 'file path "./a.yml" is invalid: the path holds a "." or ".." segment', null],
+			['a\\b.yml', 'file path "a\\\\b.yml" is invalid: the path holds "\\"', 'separate segments with "/"'],
 		]
 	) {
-		assert.throws(() => lintFiles([{ path, text: 'on: push\n' }]), { message });
+		assert.throws(() => lintFiles([{ path, text: 'on: push\n' }]), { message, help });
 	}
 	assert.throws(() => lintFiles([file('on: push\n'), file('on: push\n')]), {
 		message: 'file path ".github/workflows/ci.yml" is given twice',
+		help: null,
 	});
 	assert.throws(() => lintFiles([{ path: 'a.yml' }]));
 	assert.throws(() => lintFiles([file('on: push\n')], file('lint: {}\n')), {
@@ -144,6 +148,7 @@ test('the browser package and actionlint check report the same findings for the 
 		code: diagnostic.code,
 		severity: diagnostic.severity,
 		message: diagnostic.message,
+		help: diagnostic.help ?? null,
 		file: diagnostic.location.file.slice(projectDirectory.length + 1),
 		byteSpan: diagnostic.location.byte_span,
 	}));
@@ -152,6 +157,7 @@ test('the browser package and actionlint check report the same findings for the 
 		code: diagnostic.code,
 		severity: diagnostic.severity,
 		message: diagnostic.message,
+		help: diagnostic.help,
 		file: diagnostic.location.file,
 		byteSpan: diagnostic.location.byteSpan,
 	}));
@@ -196,8 +202,8 @@ test('lintFiles names the remote data it lacks and checks against the data its c
 	const complete = lintFiles([workflowThatCallsSetupNode], null, [commit, manifest]);
 	assert.deepEqual(complete.unansweredRemoteRequests, []);
 	assert.deepEqual(complete.incompleteness, browserNotes);
-	assert.deepEqual(complete.diagnostics.map(diagnostic => diagnostic.message), [
-		'input "node_version" is not declared by action "actions/setup-node@v4"; it accepts "node-version"',
+	assert.deepEqual(complete.diagnostics.map(diagnostic => [diagnostic.message, diagnostic.help]), [
+		['input "node_version" is not declared by action "actions/setup-node@v4"', 'it accepts "node-version"'],
 	]);
 
 	const failed = {
@@ -232,6 +238,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			'export interface ProjectFile {\n\tpath: string;\n\ttext: string;\n}',
 			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n\tunansweredRemoteRequests: RemoteRequest[];\n}',
 			"export type ColumnUnitName = 'utf-16-code-units';",
+			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
 			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
 		]

@@ -33,7 +33,7 @@ impl fmt::Display for FixedFileReplacementFailure {
         if !self.written.is_empty() {
             write!(
                 formatter,
-                "; the fixes of {} were written before the failure",
+                ", and the fixes of {} were written before the failure",
                 self.written.join(", ")
             )?;
         }
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(
             failure.to_string(),
             format!(
-                "{}: {}; the fixes of {} were written before the failure",
+                "{}: {}, and the fixes of {} were written before the failure",
                 second.display(),
                 failure.detail,
                 first.display()

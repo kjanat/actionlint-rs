@@ -167,13 +167,15 @@ async function start() {
 		const form = element('path-entry-template').content.cloneNode(true).querySelector('form');
 		const input = form.querySelector('input');
 		const problem = form.querySelector('.problem');
+		const problemHelp = form.querySelector('.help');
 		const close = () => form.remove();
 		input.value = initialPath;
 		form.addEventListener('submit', event => {
 			event.preventDefault();
 			const refused = input.value === initialPath ? null : problemOfNewPath(workspace, input.value);
 			if (refused !== null) {
-				problem.textContent = refused;
+				problem.textContent = refused.statement;
+				problemHelp.textContent = refused.help ?? '';
 				return;
 			}
 			close();
@@ -254,7 +256,12 @@ async function start() {
 	function problemItem(problem) {
 		const row = created('button', { type: 'button', className: 'problem-row' }, [
 			created('span', { className: `severity-${problem.severity}`, textContent: problem.severity }),
-			created('span', { className: 'message', textContent: problem.message }),
+			created('span', { className: 'finding-text' }, [
+				created('span', { className: 'message', textContent: problem.message }),
+				...(problem.help === null
+					? []
+					: [created('span', { className: 'help', textContent: `help: ${problem.help}` })]),
+			]),
 			created('span', { className: 'code', textContent: problem.code }),
 			created('span', {
 				className: 'place',

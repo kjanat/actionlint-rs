@@ -263,7 +263,7 @@ fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
                 && earlier.code() == diagnostic.code()
                 && earlier.severity() == diagnostic.severity()
                 && earlier.origin() == diagnostic.origin()
-                && earlier.message() == diagnostic.message()
+                && earlier.wording() == diagnostic.wording()
         });
         let Some(earlier) = earlier else {
             merged.push(diagnostic);
@@ -282,7 +282,7 @@ fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
             earlier.code().clone(),
             earlier.severity(),
             earlier.origin(),
-            earlier.message(),
+            earlier.wording().clone(),
         );
         let combined = earlier
             .fixes()

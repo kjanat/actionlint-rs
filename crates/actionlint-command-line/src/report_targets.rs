@@ -7,7 +7,7 @@ use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::{ProjectAnalysis, TerminalColors};
 use fujo::{CliError, Output};
 
-use crate::operational_failure::operational_failure;
+use crate::operational_failure::{operational_failure, with_help};
 
 const STANDARD_OUTPUT: &str = "-";
 
@@ -39,10 +39,25 @@ impl fmt::Display for InvalidReportTarget {
                 Err(error) => error.fmt(formatter),
                 Ok(_) => write!(formatter, "invalid report target {text:?}"),
             },
-            Self::EmptyFileName(target) => write!(
-                formatter,
-                "report target {target:?} names no file after \"=\"; write FORMAT=FILE or FORMAT=- for standard output"
-            ),
+            Self::EmptyFileName(target) => {
+                write!(
+                    formatter,
+                    "report target {target:?} names no file after \"=\""
+                )
+            }
+        }
+    }
+}
+
+impl InvalidReportTarget {
+    pub fn help(&self) -> Option<String> {
+        match self {
+            Self::UnknownFormat(text) => {
+                text.parse::<ReportFormat>().err().map(|error| error.help())
+            }
+            Self::EmptyFileName(_) => {
+                Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
+            }
         }
     }
 }
@@ -86,7 +101,22 @@ pub enum ExistingReportFiles {
     Replace,
 }
 
-pub fn report_targets(selections: &[ReportTargetSelection]) -> Result<Vec<ReportTarget>, CliError> {
+pub fn report_targets(selections: &[String]) -> Result<Vec<ReportTarget>, CliError> {
+    let selections = selections
+        .iter()
+        .map(|text| {
+            text.parse::<ReportTargetSelection>().map_err(|error| {
+                with_help(
+                    CliError::new(
+                        "INVALID_VALUE",
+                        format!("--output {text:?} is invalid: {error}"),
+                    )
+                    .exit_code(2),
+                    error.help().as_deref(),
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut targets: Vec<ReportTarget> = Vec::new();
     for target in selections.iter().flat_map(|selection| &selection.0) {
         if targets.contains(target) {
@@ -99,12 +129,10 @@ pub fn report_targets(selections: &[ReportTargetSelection]) -> Result<Vec<Report
         {
             return Err(CliError::new(
                 "DUPLICATE_DESTINATION",
-                format!(
-                    "two reports target {}; choose a file for each",
-                    path.display()
-                ),
+                format!("two reports target {}", path.display()),
             )
-            .exit_code(2));
+            .exit_code(2)
+            .suggest("choose a file for each"));
         }
         targets.push(target.clone());
     }
@@ -125,9 +153,10 @@ pub fn report_targets(selections: &[ReportTargetSelection]) -> Result<Vec<Report
     {
         return Err(CliError::new(
             "MIXED_STANDARD_OUTPUT",
-            "a json, jsonl or sarif report needs standard output to itself; write the other reports to files with -o FORMAT=FILE",
+            "a json, jsonl or sarif report needs standard output to itself",
         )
-        .exit_code(2));
+        .exit_code(2)
+        .suggest("write the other reports to files with -o FORMAT=FILE"));
     }
     Ok(targets)
 }
@@ -145,12 +174,10 @@ pub fn ensure_report_files_may_be_written(
         {
             return Err(CliError::new(
                 "REPORT_EXISTS",
-                format!(
-                    "report {} already exists; choose another file or pass --force",
-                    path.display()
-                ),
+                format!("report {} already exists", path.display()),
             )
-            .exit_code(2));
+            .exit_code(2)
+            .suggest("choose another file or pass --force"));
         }
     }
     Ok(())
@@ -236,38 +263,68 @@ mod tests {
         );
         assert_eq!(
             InvalidReportTarget::UnknownFormat("xml".to_owned()).to_string(),
-            "unknown report format \"xml\"; choose pretty, text, oneline, gcc, json, jsonl, sarif, github"
+            "unknown report format \"xml\""
+        );
+        assert_eq!(
+            InvalidReportTarget::UnknownFormat("xml".to_owned()).help(),
+            Some("choose pretty, text, oneline, gcc, json, jsonl, sarif, github".to_owned())
         );
         assert_eq!(
             InvalidReportTarget::EmptyFileName("json=".to_owned()).to_string(),
-            "report target \"json=\" names no file after \"=\"; write FORMAT=FILE or FORMAT=- for standard output"
+            "report target \"json=\" names no file after \"=\""
         );
+        assert_eq!(
+            InvalidReportTarget::EmptyFileName("json=".to_owned()).help(),
+            Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
+        );
+    }
+
+    fn texts(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|text| (*text).to_owned()).collect()
+    }
+
+    fn failure(texts: &[String]) -> (String, String, Option<String>) {
+        let error = report_targets(texts).unwrap_err();
+        (error.code, error.message, error.suggest)
     }
 
     #[test]
     fn targets_default_to_pretty_and_reject_conflicts() {
         assert_eq!(report_targets(&[]).unwrap(), [stdout(ReportFormat::Pretty)]);
         assert_eq!(
-            report_targets(&[selection("pretty"), selection("pretty,github")]).unwrap(),
+            report_targets(&texts(&["pretty", "pretty,github"])).unwrap(),
             [
                 stdout(ReportFormat::Pretty),
                 stdout(ReportFormat::GitHubAnnotations)
             ]
         );
         assert_eq!(
-            report_targets(&[selection("pretty"), selection("json")])
-                .unwrap_err()
-                .code,
-            "MIXED_STANDARD_OUTPUT"
+            failure(&texts(&["pretty", "json"])),
+            (
+                "MIXED_STANDARD_OUTPUT".to_owned(),
+                "a json, jsonl or sarif report needs standard output to itself".to_owned(),
+                Some("write the other reports to files with -o FORMAT=FILE".to_owned())
+            )
         );
         assert_eq!(
-            report_targets(&[selection("json=a.json"), selection("sarif=a.json")])
-                .unwrap_err()
-                .code,
-            "DUPLICATE_DESTINATION"
+            failure(&texts(&["json=a.json", "sarif=a.json"])),
+            (
+                "DUPLICATE_DESTINATION".to_owned(),
+                "two reports target a.json".to_owned(),
+                Some("choose a file for each".to_owned())
+            )
         );
         assert_eq!(
-            report_targets(&[selection("pretty"), selection("sarif=a.sarif")]).unwrap(),
+            failure(&texts(&["json="])),
+            (
+                "INVALID_VALUE".to_owned(),
+                "--output \"json=\" is invalid: report target \"json=\" names no file after \"=\""
+                    .to_owned(),
+                Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
+            )
+        );
+        assert_eq!(
+            report_targets(&texts(&["pretty", "sarif=a.sarif"])).unwrap(),
             [
                 stdout(ReportFormat::Pretty),
                 file(ReportFormat::Sarif, "a.sarif")
@@ -278,14 +335,19 @@ mod tests {
     #[test]
     fn existing_report_files_need_permission_to_be_replaced() {
         let existing = file(ReportFormat::Json, env!("CARGO_MANIFEST_PATH"));
+        let refused = ensure_report_files_may_be_written(
+            std::slice::from_ref(&existing),
+            ExistingReportFiles::Refuse,
+        )
+        .unwrap_err();
+        assert_eq!(refused.code, "REPORT_EXISTS");
         assert_eq!(
-            ensure_report_files_may_be_written(
-                std::slice::from_ref(&existing),
-                ExistingReportFiles::Refuse
-            )
-            .unwrap_err()
-            .code,
-            "REPORT_EXISTS"
+            refused.message,
+            format!("report {} already exists", env!("CARGO_MANIFEST_PATH"))
+        );
+        assert_eq!(
+            refused.suggest.as_deref(),
+            Some("choose another file or pass --force")
         );
         assert!(
             ensure_report_files_may_be_written(&[existing], ExistingReportFiles::Replace).is_ok()

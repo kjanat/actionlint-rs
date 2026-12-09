@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
     RuleContext, RuleMetadata, ScopeOwner,
@@ -54,12 +54,13 @@ impl Rule for CacheCallUnrestricted {
         report.report(
             &REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE,
             subject.uses.text.span,
-            format!(
-                "the call of \"{}\" sets no cache-mode, and the low-trust {} {} this workflow, so the called workflow can request cache writes; set cache-mode: read or cache-mode: none on this job or the workflow",
+            DiagnosticWording::stating(format!(
+                "the call of \"{}\" sets no cache-mode, and the low-trust {} {} this workflow, so the called workflow can request cache writes",
                 subject.uses.text.value,
                 quoted_list(events.iter().copied()),
                 if events.len() == 1 { "event starts" } else { "events start" }
-            ),
+            ))
+            .with_help("set cache-mode: read or cache-mode: none on this job or the workflow"),
         );
     }
 }

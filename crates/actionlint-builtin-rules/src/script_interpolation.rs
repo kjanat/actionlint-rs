@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
     ConstantValue, ExpressionAnalysis, ExpressionProblemKind, ValueType, evaluate_constant,
 };
@@ -118,7 +118,7 @@ impl Rule for ScriptInterpolation {
 
     const METADATA: RuleMetadata = RuleMetadata {
         id: "script-interpolation",
-        description: "Report template values that the runner pastes into script text where they may change its syntax",
+        description: "Report template values that the runner pastes into script text where they may change its syntax, also inside quotes, because the runner substitutes the value before the shell reads the quotes",
         codes: &[
             &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
             &SCALAR_OUTSIDE_DATA_ARGUMENT,
@@ -173,12 +173,18 @@ impl Rule for ScriptInterpolation {
             Verdict::MayChangeSyntax => report.report(
                 &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
                 span,
-                "the runner pastes this value into the script text, where its characters may change the script's syntax; pass it through an environment variable and read the variable as data. Quotes around ${{ }} do not help: the runner substitutes the value before the shell reads the quotes".to_owned(),
+                DiagnosticWording::stating(
+                    "the runner pastes this value into the script text, where its characters may change the script's syntax",
+                )
+                .with_help("pass it through an environment variable and read the variable as data"),
             ),
             Verdict::ScalarOutsideDataArgument => report.report(
                 &SCALAR_OUTSIDE_DATA_ARGUMENT,
                 span,
-                "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection; pass it through an environment variable and read the variable as data".to_owned(),
+                DiagnosticWording::stating(
+                    "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection",
+                )
+                .with_help("pass it through an environment variable and read the variable as data"),
             ),
         }
     }

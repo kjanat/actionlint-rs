@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
@@ -238,10 +238,11 @@ fn check_unknown_labels(
             report.report(
                 &UNKNOWN_RUNNER_LABEL,
                 label.span,
-                format!(
-                    "runner label \"{}\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it; fix the label, or add it to repository.runners",
+                DiagnosticWording::stating(format!(
+                    "runner label \"{}\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it",
                     label.value
-                ),
+                ))
+                .with_help("fix the label, or add it to repository.runners"),
             );
         }
     }
@@ -263,10 +264,11 @@ fn check_label_conflicts(labels: &[Templated<String>], report: &mut Reporter) {
             report.report(
                 &CONFLICTING_RUNNER_LABELS,
                 label.span,
-                format!(
-                    "runner label \"{}\" selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on; use a matrix to run the job on each",
+                DiagnosticWording::stating(format!(
+                    "runner label \"{}\" selects a different runner image than runner label \"{}\", and a runner needs every label of runs-on",
                     label.value, earlier_label.value
-                ),
+                ))
+                .with_help("use a matrix to run the job on each"),
             );
             continue;
         }
@@ -349,15 +351,16 @@ fn check_group_name(group: &Spanned<String>, report: &mut Reporter) {
             if !name.is_empty() {
                 return;
             }
-            format!(
+            DiagnosticWording::stating(format!(
                 "runner group \"{}\" names no group after the prefix \"{prefix}/\"",
                 group.value
-            )
+            ))
         }
-        _ => format!(
-            "runner group \"{}\" has an unknown prefix; name a group directly, or prefix it with \"organization/\" or \"enterprise/\"",
+        _ => DiagnosticWording::stating(format!(
+            "runner group \"{}\" has an unknown prefix",
             group.value
-        ),
+        ))
+        .with_help("name a group directly, or prefix it with \"organization/\" or \"enterprise/\""),
     };
     report.report(&INVALID_RUNNER_GROUP_NAME, group.span, message);
 }

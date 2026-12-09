@@ -1,5 +1,5 @@
 use crate::github_probe_runs;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView, Rule, RuleCode,
     RuleContext, RuleMetadata, RunEffectEvidence,
@@ -119,26 +119,28 @@ impl Rule for ReusableWorkflowPath {
             return;
         }
         let message = if directory.starts_with(WORKFLOWS_SUBDIRECTORY_PREFIX) {
-            format!(
+            DiagnosticWording::stating(format!(
                 "reusable workflow \"{}\" lies in a subdirectory of {WORKFLOWS_DIRECTORY}, and \
-                 GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}; \
-                 move the file up to {WORKFLOWS_DIRECTORY}",
+                 GitHub Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}",
                 uses.value
-            )
+            ))
+            .with_help(format!("move the file up to {WORKFLOWS_DIRECTORY}"))
         } else {
             match form {
-                ReferenceForm::Local => format!(
-                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, and GitHub \
-                     Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}; GitHub \
-                     reads any other path as a remote reference and rejects the file with \
-                     \"invalid value workflow reference: no version specified\"",
+                ReferenceForm::Local => DiagnosticWording::stating(format!(
+                    "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, so GitHub reads it \
+                     as a remote reference and rejects the file with \"invalid value workflow \
+                     reference: no version specified\"",
                     uses.value
-                ),
-                ReferenceForm::OtherRepository => format!(
+                ))
+                .with_help(format!(
+                    "move the workflow file directly into {WORKFLOWS_DIRECTORY}"
+                )),
+                ReferenceForm::OtherRepository => DiagnosticWording::stating(format!(
                     "reusable workflow \"{}\" lies outside {WORKFLOWS_DIRECTORY}, and GitHub \
                      Actions calls a workflow only from directly in {WORKFLOWS_DIRECTORY}",
                     uses.value
-                ),
+                )),
             }
         };
         report.report(

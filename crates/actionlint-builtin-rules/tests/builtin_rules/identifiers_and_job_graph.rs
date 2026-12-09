@@ -37,13 +37,15 @@ fn job_ids_from_the_language_service_fixture_are_rejected() {
         include_str!("testdata/identifiers_and_job_graph/errors-job-id-format.yml"),
         "job-id",
     );
+    assert_eq!(findings[0].message, "job id \"my.job\" contains \".\"");
     assert_eq!(
-        findings[0].message,
-        "job id \"my.job\" contains \".\"; an id holds only ASCII letters, digits, \"_\" and \"-\""
+        findings[0].help.as_deref(),
+        Some("an id holds only ASCII letters, digits, \"_\" and \"-\"")
     );
+    assert_eq!(findings[6].message, "job id \" \" starts with U+0020");
     assert_eq!(
-        findings[6].message,
-        "job id \" \" starts with U+0020; an id starts with an ASCII letter or \"_\""
+        findings[6].help.as_deref(),
+        Some("an id starts with an ASCII letter or \"_\"")
     );
 }
 
@@ -92,9 +94,10 @@ fn job_ids_of_one_hundred_characters_are_too_long() {
     assert_eq!(
         findings[0].message,
         format!(
-            "job id \"{rejected}\" is 100 characters long; GitHub Actions accepts ids of at most 99 characters"
+            "job id \"{rejected}\" is 100 characters long, and GitHub Actions accepts ids of at most 99 characters"
         )
     );
+    assert_eq!(findings[0].help, None);
 }
 
 #[test]
@@ -116,11 +119,19 @@ fn step_ids_from_the_language_service_fixture_are_rejected() {
     );
     assert_eq!(
         findings[1].message,
-        "step id \"STEP1\" repeats the id \"step1\" of an earlier step; step ids in one sequence compare without case"
+        "step id \"STEP1\" repeats the id \"step1\" of an earlier step"
+    );
+    assert_eq!(
+        findings[1].help.as_deref(),
+        Some("step ids in one sequence compare without case")
     );
     assert_eq!(
         findings[2].message,
-        "step id \"_invalid$stuff\" contains \"$\"; an id holds only ASCII letters, digits, \"_\" and \"-\""
+        "step id \"_invalid$stuff\" contains \"$\""
+    );
+    assert_eq!(
+        findings[2].help.as_deref(),
+        Some("an id holds only ASCII letters, digits, \"_\" and \"-\"")
     );
 }
 
@@ -328,9 +339,10 @@ fn a_workflow_without_a_job_free_of_needs_has_no_entry_job() {
     );
     assert_eq!(cycle.len(), 1);
     assert_eq!(cycle[0].code, "no-job-without-needs");
+    assert_eq!(cycle[0].message, "every job has needs, so no job can start");
     assert_eq!(
-        cycle[0].message,
-        "every job has needs, so no job can start; give at least one job no needs"
+        cycle[0].help.as_deref(),
+        Some("give at least one job no needs")
     );
     let empty = workflow_findings(
         include_str!("testdata/identifiers_and_job_graph/errors-jobs-at-least-one.yml"),
@@ -340,9 +352,10 @@ fn a_workflow_without_a_job_free_of_needs_has_no_entry_job() {
         texts(&empty),
         [("workflow.yml", "no-job-without-needs", "{}")]
     );
+    assert_eq!(empty[0].message, "jobs has no job");
     assert_eq!(
-        empty[0].message,
-        "jobs has no job; a workflow needs at least one job without needs to start"
+        empty[0].help.as_deref(),
+        Some("a workflow needs at least one job without needs to start")
     );
     assert_eq!(
         workflow_findings(

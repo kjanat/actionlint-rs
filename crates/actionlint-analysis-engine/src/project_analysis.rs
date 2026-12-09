@@ -99,11 +99,11 @@ fn expression_rules_reading_unavailable_outputs(
 
 pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     diagnostics.sort_by(|left, right| {
-        (left.origin(), left.rule(), left.code(), left.message()).cmp(&(
+        (left.origin(), left.rule(), left.code(), left.wording()).cmp(&(
             right.origin(),
             right.rule(),
             right.code(),
-            right.message(),
+            right.wording(),
         ))
     });
 }

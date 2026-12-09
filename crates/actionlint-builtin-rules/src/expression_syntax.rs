@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_syntax::{SyntaxError, SyntaxErrorKind, TokenKind, UnexpectedInput};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
@@ -98,11 +98,11 @@ fn check_length(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) {
         report.report(
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
             text.span,
-            format!(
+            DiagnosticWording::stating(format!(
                 "the runner turns this text into a format() expression of {format_length} \
-                 characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}; \
-                 move the text into a file or an environment variable"
-            ),
+                 characters, and it rejects expressions longer than {MAXIMUM_EXPRESSION_LENGTH}"
+            ))
+            .with_help("move the text into a file or an environment variable"),
         );
     }
 }

@@ -73,7 +73,11 @@ fn job_conditions_that_survive_cancellation_are_reported() {
     );
     assert_eq!(
         findings[0].message,
-        "this job can still run after the workflow is cancelled, because always() ignores cancellation; use !cancelled() unless the job must clean up or report after cancellation"
+        "this job can still run after the workflow is cancelled, because always() ignores cancellation"
+    );
+    assert_eq!(
+        findings[0].help.as_deref(),
+        Some("use !cancelled() unless the job must clean up or report after cancellation")
     );
 }
 

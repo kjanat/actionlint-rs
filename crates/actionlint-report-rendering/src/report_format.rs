@@ -8,7 +8,7 @@ use crate::github_annotations_report::render_github_annotations_report;
 use crate::json_report::{
     JsonColumnUnit, JsonDiagnostic, JsonRuleDefect, json_diagnostic, json_report, json_rule_defect,
 };
-use crate::line_report::{LineSeverityNames, render_line_report};
+use crate::line_report::{LineReportKind, render_line_report};
 use crate::pretty_report::{TerminalColors, render_pretty_report};
 use crate::sarif_report::render_sarif_report;
 
@@ -70,10 +70,14 @@ pub struct UnknownReportFormat(pub String);
 
 impl fmt::Display for UnknownReportFormat {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "unknown report format {:?}; choose {}",
-            self.0,
+        write!(formatter, "unknown report format {:?}", self.0)
+    }
+}
+
+impl UnknownReportFormat {
+    pub fn help(&self) -> String {
+        format!(
+            "choose {}",
             REPORT_FORMATS
                 .iter()
                 .map(|format| format.name())
@@ -151,10 +155,9 @@ pub fn render_report(
 ) -> Result<String, serde_json::Error> {
     match format {
         ReportFormat::Pretty => Ok(render_pretty_report(projects, options.colors)),
-        ReportFormat::Text | ReportFormat::OneLine => {
-            Ok(render_line_report(projects, LineSeverityNames::Actionlint))
-        }
-        ReportFormat::Gcc => Ok(render_line_report(projects, LineSeverityNames::Gcc)),
+        ReportFormat::Text => Ok(render_line_report(projects, LineReportKind::Text)),
+        ReportFormat::OneLine => Ok(render_line_report(projects, LineReportKind::OneLine)),
+        ReportFormat::Gcc => Ok(render_line_report(projects, LineReportKind::Gcc)),
         ReportFormat::Json => crate::json_report::render_json_report(projects),
         ReportFormat::JsonLines => render_json_lines_report(projects),
         ReportFormat::Sarif => render_sarif_report(projects, options.tool_version),

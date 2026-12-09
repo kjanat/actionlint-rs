@@ -1,5 +1,5 @@
 use crate::github_probe_runs;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::RepositoryFileMode;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
@@ -74,9 +74,12 @@ impl Rule for ExecutableBit {
         report.report(
             &SCRIPT_WITHOUT_EXECUTABLE_BIT,
             span,
-            format!(
-                "script \"{path}\" runs as a program, and Git records it without the executable bit; run git update-index --chmod=+x -- \"{path}\", or call its interpreter"
-            ),
+            DiagnosticWording::stating(format!(
+                "script \"{path}\" runs as a program, and Git records it without the executable bit"
+            ))
+            .with_help(format!(
+                "run git update-index --chmod=+x -- \"{path}\", or call its interpreter"
+            )),
         );
     }
 }

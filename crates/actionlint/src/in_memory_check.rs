@@ -49,20 +49,42 @@ impl fmt::Display for InMemoryCheckError {
                 let problem = match problem {
                     InMemoryFilePathProblem::Empty => "the path is empty",
                     InMemoryFilePathProblem::StartsAtTheFileSystemRoot => {
-                        "the path starts with \"/\"; give a path relative to the repository root"
+                        "the path starts with \"/\""
                     }
                     InMemoryFilePathProblem::HasAnEmptySegment => "the path holds an empty segment",
                     InMemoryFilePathProblem::HasADotSegment => {
                         "the path holds a \".\" or \"..\" segment"
                     }
-                    InMemoryFilePathProblem::HasABackslash => {
-                        "the path holds \"\\\"; separate segments with \"/\""
-                    }
+                    InMemoryFilePathProblem::HasABackslash => "the path holds \"\\\"",
                 };
                 write!(formatter, "file path {path:?} is invalid: {problem}")
             }
             Self::DuplicateFilePath(path) => write!(formatter, "file path {path:?} is given twice"),
             Self::Check(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl InMemoryCheckError {
+    pub fn help(&self) -> Option<&'static str> {
+        match self {
+            Self::InvalidFilePath {
+                problem: InMemoryFilePathProblem::StartsAtTheFileSystemRoot,
+                ..
+            } => Some("give a path relative to the repository root"),
+            Self::InvalidFilePath {
+                problem: InMemoryFilePathProblem::HasABackslash,
+                ..
+            } => Some("separate segments with \"/\""),
+            Self::InvalidFilePath {
+                problem:
+                    InMemoryFilePathProblem::Empty
+                    | InMemoryFilePathProblem::HasAnEmptySegment
+                    | InMemoryFilePathProblem::HasADotSegment,
+                ..
+            }
+            | Self::DuplicateFilePath(_) => None,
+            Self::Check(error) => error.help(),
         }
     }
 }

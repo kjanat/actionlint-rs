@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
     RuleCode, RuleContext, RuleMetadata,
@@ -60,9 +60,10 @@ impl Rule for ContainerCredentials {
         report.report(
             &HARDCODED_CONTAINER_PASSWORD,
             password.span,
-            format!(
-                "the registry password of {container} is written in the workflow; pass it from a secret, such as ${{{{ secrets.REGISTRY_PASSWORD }}}}"
-            ),
+            DiagnosticWording::stating(format!(
+                "the registry password of {container} is written in the workflow"
+            ))
+            .with_help("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}"),
         );
     }
 }
@@ -95,9 +96,10 @@ fn report_incomplete_credentials(
     report.report(
         &INCOMPLETE_REGISTRY_CREDENTIALS,
         span,
-        format!(
-            "the registry credentials of {container} give only {present}. The runner logs in to a registry with both a username and a password, and GitHub pulls this image anonymously"
-        ),
+        DiagnosticWording::stating(format!(
+            "the registry credentials of {container} give only {present}, so GitHub pulls this image anonymously"
+        ))
+        .with_help("give both a username and a password"),
     );
 }
 

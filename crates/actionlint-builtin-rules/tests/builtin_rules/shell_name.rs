@@ -38,9 +38,15 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             ("action.yml", "unknown-shell-name", "dash"),
         ]
     );
-    let expected = "shell \"dash\" is not a built-in shell; use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path";
-    assert_eq!(findings[0].message, expected);
-    assert_eq!(findings[1].message, expected);
+    for finding in &findings {
+        assert_eq!(finding.message, "shell \"dash\" is not a built-in shell");
+        assert_eq!(
+            finding.help.as_deref(),
+            Some(
+                "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path"
+            )
+        );
+    }
 }
 
 #[test]
@@ -49,17 +55,34 @@ fn shell_name_validation_example_from_the_go_implementation() {
         include_str!("testdata/shell_name/shell_name_validation.yaml"),
         RULE,
     );
-    let messages: Vec<&str> = findings
+    let wordings: Vec<(&str, Option<&str>)> = findings
         .iter()
-        .map(|finding| finding.message.as_str())
+        .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
+    let mac_os_or_linux = Some(
+        "use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
+    );
     assert_eq!(
-        messages,
+        wordings,
         [
-            "shell \"dash\" is not a built-in shell on macOS or Linux; use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
-            "shell \"powershell\" is not a built-in shell on macOS or Linux; use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
-            "shell \"fish\" is not a built-in shell on macOS or Linux; use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path",
-            "shell \"sh\" is not a built-in shell on Windows; use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\" or a command with {0} for the script path",
+            (
+                "shell \"dash\" is not a built-in shell on macOS or Linux",
+                mac_os_or_linux
+            ),
+            (
+                "shell \"powershell\" is not a built-in shell on macOS or Linux",
+                mac_os_or_linux
+            ),
+            (
+                "shell \"fish\" is not a built-in shell on macOS or Linux",
+                mac_os_or_linux
+            ),
+            (
+                "shell \"sh\" is not a built-in shell on Windows",
+                Some(
+                    "use one of \"bash\", \"cmd\", \"powershell\", \"pwsh\", \"python\" or a command with {0} for the script path"
+                )
+            ),
         ]
     );
 }
@@ -195,7 +218,10 @@ fn composite_steps_take_the_platform_of_their_caller() {
         texts(&findings),
         [("local/action.yml", "unknown-shell-name", "sh")]
     );
-    assert!(findings[0].message.contains(" on Windows;"));
+    assert_eq!(
+        findings[0].message,
+        "shell \"sh\" is not a built-in shell on Windows"
+    );
 }
 
 #[test]

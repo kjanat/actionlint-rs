@@ -71,7 +71,10 @@ fn remote_with_checkout(
     Box::new(InMemoryRemoteRepositoryFiles::new().with_file(&checkout, CHECKOUT))
 }
 
-fn findings(files: &[InMemoryFile], configuration: Option<&InMemoryFile>) -> Vec<String> {
+fn findings(
+    files: &[InMemoryFile],
+    configuration: Option<&InMemoryFile>,
+) -> Vec<(String, Option<String>)> {
     let checked = check_in_memory_files(files, configuration, &remote_with_checkout).unwrap();
     assert_eq!(checked.len(), 1);
     checked[0]
@@ -83,12 +86,15 @@ fn findings(files: &[InMemoryFile], configuration: Option<&InMemoryFile>) -> Vec
                 .project
                 .source(diagnostic.origin().source)
                 .unwrap();
-            format!(
-                "{} {}/{}: {}",
-                source.name(),
-                diagnostic.rule(),
-                diagnostic.code(),
-                diagnostic.message()
+            (
+                format!(
+                    "{} {}/{}: {}",
+                    source.name(),
+                    diagnostic.rule(),
+                    diagnostic.code(),
+                    diagnostic.message()
+                ),
+                diagnostic.help().map(str::to_owned),
             )
         })
         .collect()
@@ -103,8 +109,14 @@ fn files_resolve_local_actions_among_themselves_and_remote_actions_through_the_g
     assert_eq!(
         findings(&files, None),
         [
-            ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"fetch-depht\" is not declared by action \"actions/checkout@v4\"; it accepts \"fetch-depth\"",
-            ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"version\" is not declared by action \"./actions/setup\"; it accepts no inputs",
+            (
+                ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"fetch-depht\" is not declared by action \"actions/checkout@v4\"".to_owned(),
+                Some("it accepts \"fetch-depth\"".to_owned())
+            ),
+            (
+                ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"version\" is not declared by action \"./actions/setup\"".to_owned(),
+                Some("it accepts no inputs".to_owned())
+            ),
         ]
     );
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
@@ -129,7 +141,7 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
                 component: plugins/example.wasm
         "#},
     );
-    assert_eq!(findings(&files, Some(&configuration)), Vec::<String>::new());
+    assert_eq!(findings(&files, Some(&configuration)), []);
     let checked =
         check_in_memory_files(&files, Some(&configuration), &remote_with_checkout).unwrap();
     assert_eq!(
@@ -147,31 +159,36 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
 
 #[test]
 fn paths_must_be_relative_repository_paths_given_once() {
-    for (path, problem, message) in [
+    for (path, problem, statement, help) in [
         (
             "",
             InMemoryFilePathProblem::Empty,
             "file path \"\" is invalid: the path is empty",
+            None,
         ),
         (
             "/a.yml",
             InMemoryFilePathProblem::StartsAtTheFileSystemRoot,
-            "file path \"/a.yml\" is invalid: the path starts with \"/\"; give a path relative to the repository root",
+            "file path \"/a.yml\" is invalid: the path starts with \"/\"",
+            Some("give a path relative to the repository root"),
         ),
         (
             "a\\b.yml",
             InMemoryFilePathProblem::HasABackslash,
-            "file path \"a\\\\b.yml\" is invalid: the path holds \"\\\"; separate segments with \"/\"",
+            "file path \"a\\\\b.yml\" is invalid: the path holds \"\\\"",
+            Some("separate segments with \"/\""),
         ),
         (
             "a//b.yml",
             InMemoryFilePathProblem::HasAnEmptySegment,
             "file path \"a//b.yml\" is invalid: the path holds an empty segment",
+            None,
         ),
         (
             "a/../b.yml",
             InMemoryFilePathProblem::HasADotSegment,
             "file path \"a/../b.yml\" is invalid: the path holds a \".\" or \"..\" segment",
+            None,
         ),
     ] {
         let error =
@@ -183,7 +200,8 @@ fn paths_must_be_relative_repository_paths_given_once() {
                 problem
             }
         );
-        assert_eq!(error.to_string(), message);
+        assert_eq!(error.to_string(), statement);
+        assert_eq!(error.help(), help);
     }
     let repeated = file("a.yml", "");
     let error = check_in_memory_files(
@@ -197,9 +215,14 @@ fn paths_must_be_relative_repository_paths_given_once() {
         InMemoryCheckError::DuplicateFilePath("a.yml".to_owned())
     );
     assert_eq!(error.to_string(), "file path \"a.yml\" is given twice");
+    assert_eq!(error.help(), None);
     assert_eq!(
         InMemoryCheckError::Check(CheckError::NoCacheDirectory).to_string(),
         CheckError::NoCacheDirectory.to_string()
+    );
+    assert_eq!(
+        InMemoryCheckError::Check(CheckError::NoCacheDirectory).help(),
+        Some("pass --cache-directory or set network.cache-directory")
     );
     assert_eq!(
         check_in_memory_files(&[], None, &remote_with_checkout),
@@ -224,7 +247,7 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
                 uses: ./.github/workflows/elsewhere.yml
         "#},
     )];
-    assert_eq!(findings(&files, None), Vec::<String>::new());
+    assert_eq!(findings(&files, None), []);
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
     assert_eq!(
         checked[0]

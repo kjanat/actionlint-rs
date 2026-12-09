@@ -1,4 +1,6 @@
-use actionlint_diagnostic::{Diagnostic, Fix, FixApplicability, Location, TextEdit};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit,
+};
 use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_model::AliasUseSite;
@@ -82,12 +84,16 @@ pub fn diagnostics_from_reports(
                 .into_iter()
                 .map(|fix| fix_in(source, fix))
                 .collect::<Result<Vec<_>, _>>()?;
+            let wording = DiagnosticWording::stating(report.message);
             let diagnostic = Diagnostic::new(
                 rule.id().clone(),
                 declared.code.clone(),
                 declared.default_severity,
                 location(origin),
-                report.message,
+                match report.help {
+                    Some(help) => wording.with_help(help),
+                    None => wording,
+                },
             );
             let diagnostic = through.into_iter().fold(diagnostic, |diagnostic, span| {
                 diagnostic.with_reported_through(location(span))
@@ -140,6 +146,7 @@ mod tests {
             origin,
             reported_through: Vec::new(),
             message: "message".to_owned(),
+            help: None,
             fixes: Vec::new(),
         }
     }
@@ -158,6 +165,7 @@ mod tests {
             },
         ];
         let mut with_everything = report("declared", plugin_span(0, 2));
+        with_everything.help = Some("help".to_owned());
         with_everything.reported_through = vec![plugin_span(4, 8)];
         with_everything.fixes = vec![types::Fix {
             title: "Rename".to_owned(),
@@ -188,6 +196,9 @@ mod tests {
         assert_eq!(first.code().as_str(), "declared");
         assert_eq!(first.severity(), Severity::Warning);
         assert_eq!(first.message(), "message");
+        assert_eq!(first.help(), Some("help"));
+        assert_eq!(diagnostics[1].message(), "message");
+        assert_eq!(diagnostics[1].help(), None);
         assert_eq!(first.origin().source, source.id());
         assert_eq!(first.origin().span, span(0, 2));
         let through: Vec<Span> = first

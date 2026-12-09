@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_rule_api::{
     ActionManifestFile, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
@@ -50,10 +50,11 @@ impl Rule for MisspelledActionMetadataKey {
                 report.report_with_fix(
                     &KEY_ONE_EDIT_FROM_DOCUMENTED_KEY,
                     key.key.span,
-                    format!(
-                        "key \"{}\" is one edit away from \"{name}\", which the manifest lacks, and GitHub Actions ignores \"{}\"; rename it to \"{name}\"",
+                    DiagnosticWording::stating(format!(
+                        "key \"{}\" is one edit away from \"{name}\", which the manifest lacks, and GitHub Actions ignores \"{}\"",
                         key.key.value, key.key.value
-                    ),
+                    ))
+                    .with_help(format!("rename it to \"{name}\"")),
                     ProposedFix {
                         title: format!("Rename \"{}\" to \"{name}\"", key.key.value),
                         applicability: FixApplicability::NeedsReview,

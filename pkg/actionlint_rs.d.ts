@@ -23,6 +23,7 @@ export interface LintDiagnostic {
 	code: string;
 	severity: DiagnosticSeverity;
 	message: string;
+	help: string | null;
 	location: SourceLocation;
 	reportedThrough: SourceLocation[];
 	fixes: LintFix[];

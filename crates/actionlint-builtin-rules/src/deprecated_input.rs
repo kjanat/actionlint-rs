@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
@@ -66,19 +66,16 @@ impl Rule for DeprecatedInput {
                 .collect::<Vec<_>>()
                 .join(" ");
             let reason = reason.trim_end_matches(['.', ' ']);
-            let suffix = if reason.is_empty() {
-                String::new()
+            let statement = DiagnosticWording::stating(format!(
+                "action \"{}\" deprecates input \"{}\", and the runner warns when a step supplies it",
+                subject.uses.text.value, name.value
+            ));
+            let wording = if reason.is_empty() {
+                statement
             } else {
-                format!(": {reason}")
+                statement.with_help(reason)
             };
-            report.report(
-                &DEPRECATED_INPUT_SUPPLIED,
-                name.span,
-                format!(
-                    "action \"{}\" deprecates input \"{}\", and the runner warns when a step supplies it{suffix}",
-                    subject.uses.text.value, name.value
-                ),
-            );
+            report.report(&DEPRECATED_INPUT_SUPPLIED, name.span, wording);
         }
     }
 }

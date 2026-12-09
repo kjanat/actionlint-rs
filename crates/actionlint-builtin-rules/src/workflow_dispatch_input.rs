@@ -156,7 +156,10 @@ impl Rule for WorkflowDispatchInputCheck {
         report.report(
             &DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
             default.span,
-            format!("default of input \"{name}\" is not {expected}, the type the input declares; GitHub Actions passes it as the text \"{}\"", scalar_text(&default.value)),
+            format!(
+                "default of input \"{name}\" is not {expected}, the type the input declares, so GitHub Actions passes it as the text \"{}\"",
+                scalar_text(&default.value)
+            ),
         );
     }
 }

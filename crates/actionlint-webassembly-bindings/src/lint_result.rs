@@ -86,6 +86,7 @@ pub struct LintDiagnostic {
     pub code: String,
     pub severity: DiagnosticSeverity,
     pub message: String,
+    pub help: Option<String>,
     pub location: SourceLocation,
     pub reported_through: Vec<SourceLocation>,
     pub fixes: Vec<LintFix>,
@@ -290,6 +291,7 @@ pub fn lint_diagnostic(project: &Project, diagnostic: &Diagnostic) -> LintDiagno
         code: diagnostic.code().to_string(),
         severity: diagnostic_severity(diagnostic.severity()),
         message: diagnostic.message().to_owned(),
+        help: diagnostic.help().map(str::to_owned),
         location: source_location(project, diagnostic.origin()),
         reported_through: diagnostic
             .reported_through()

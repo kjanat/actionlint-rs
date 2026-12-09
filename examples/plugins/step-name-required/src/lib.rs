@@ -1,5 +1,7 @@
 use actionlint_plugin_sdk::types::{Document, Severity, Step};
-use actionlint_plugin_sdk::{Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata};
+use actionlint_plugin_sdk::{
+    DiagnosticWording, Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata,
+};
 
 const MISSING_STEP_NAME: RuleCode = RuleCode {
     name: "missing-step-name",
@@ -20,7 +22,12 @@ impl Rule for StepNameRequired {
 
     fn check(&self, step: &Step, _document: &Document, report: &mut Reporter) {
         if step.name.is_none() {
-            report.report(&MISSING_STEP_NAME, step.span, "step has no name");
+            report.report(
+                &MISSING_STEP_NAME,
+                step.span,
+                DiagnosticWording::stating("step has no name")
+                    .with_help(r#"add a "name" key that says what the step does"#),
+            );
         }
     }
 }

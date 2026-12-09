@@ -22,13 +22,15 @@ export function languageOfPath(path) {
 	return LANGUAGE_OF_EXTENSION.get(dot === -1 ? '' : name.slice(dot + 1).toLowerCase()) ?? 'plaintext';
 }
 
+const stated = (statement, help = null) => ({ statement, help });
+
 export function problemOfPath(path) {
-	if (path === '') return 'the path is empty';
-	if (path.startsWith('/')) return 'the path starts with "/"; give a path relative to the repository root';
-	if (path.includes('\\')) return 'the path holds "\\"; separate segments with "/"';
+	if (path === '') return stated('the path is empty');
+	if (path.startsWith('/')) return stated('the path starts with "/"', 'give a path relative to the repository root');
+	if (path.includes('\\')) return stated('the path holds "\\"', 'separate segments with "/"');
 	const segments = path.split('/');
-	if (segments.includes('')) return 'the path holds an empty segment';
-	if (segments.includes('.') || segments.includes('..')) return 'the path holds a "." or ".." segment';
+	if (segments.includes('')) return stated('the path holds an empty segment');
+	if (segments.includes('.') || segments.includes('..')) return stated('the path holds a "." or ".." segment');
 	return null;
 }
 
@@ -42,11 +44,11 @@ const textOf = (workspace, path) => workspace.files.find(file => file.path === p
 export function problemOfNewPath(workspace, path) {
 	const problem = problemOfPath(path);
 	if (problem !== null) return problem;
-	if (textOf(workspace, path) !== undefined) return 'a file with this path exists';
+	if (textOf(workspace, path) !== undefined) return stated('a file with this path exists');
 	const liesBelowAFile = workspace.files.some(file => path.startsWith(`${file.path}/`));
 	const isAFolder = workspace.files.some(file => file.path.startsWith(`${path}/`));
-	if (liesBelowAFile) return 'a file stands where this path needs a folder';
-	if (isAFolder) return 'a folder with this path exists';
+	if (liesBelowAFile) return stated('a file stands where this path needs a folder');
+	if (isAFolder) return stated('a folder with this path exists');
 	return null;
 }
 

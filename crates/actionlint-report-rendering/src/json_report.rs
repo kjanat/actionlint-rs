@@ -80,6 +80,8 @@ pub struct JsonDiagnostic {
     pub code: String,
     pub severity: JsonSeverity,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
     pub location: JsonLocation,
     pub reported_through: Vec<JsonLocation>,
     pub fixes: Vec<JsonFix>,
@@ -155,6 +157,7 @@ pub(crate) fn json_diagnostic(project: &Project, diagnostic: &Diagnostic) -> Jso
         code: diagnostic.code().to_string(),
         severity: json_severity(diagnostic.severity()),
         message: diagnostic.message().to_owned(),
+        help: diagnostic.help().map(str::to_owned),
         location: json_location(project, diagnostic.origin()),
         reported_through: diagnostic
             .reported_through()

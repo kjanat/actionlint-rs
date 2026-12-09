@@ -14,6 +14,7 @@ fn report_with_code(code: &str, origin: Span) -> Report {
         origin,
         reported_through: Vec::new(),
         message: "misbehaving plugin report".to_owned(),
+        help: None,
         fixes: Vec::new(),
     }
 }

@@ -118,29 +118,31 @@ fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }
 
-const FINDINGS_PRETTY_REPORT: &str = r#"findings-repository/.github/workflows/ci.yml:4:13: warning: cron expression "* * * * *" runs 1 minute apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes [cron-schedule/schedule-more-frequent-than-five-minutes]
+const FINDINGS_PRETTY_REPORT: &str = r#"findings-repository/.github/workflows/ci.yml:4:13: warning: cron expression "* * * * *" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes [cron-schedule/schedule-more-frequent-than-five-minutes]
   |
 4 |     - cron: "* * * * *"
   |             ^^^^^^^^^^^
 
-findings-repository/.github/workflows/ci.yml:12:11: warning: input "versoin" is not declared by action "./actions/setup"; it accepts "version" [unknown-input/input-not-declared-by-action]
+findings-repository/.github/workflows/ci.yml:12:11: warning: input "versoin" is not declared by action "./actions/setup" [unknown-input/input-not-declared-by-action]
    |
 12 |           versoin: "1"
    |           ^^^^^^^
+   = help: it accepts "version"
 
-findings-repository/.github/workflows/ci.yml:14:16: error: shell "fish" is not a built-in shell on macOS or Linux; use one of "bash", "pwsh", "python", "sh" or a command with {0} for the script path [shell-name/unknown-shell-name]
+findings-repository/.github/workflows/ci.yml:14:16: error: shell "fish" is not a built-in shell on macOS or Linux [shell-name/unknown-shell-name]
    |
 14 |         shell: fish
    |                ^^^^
+   = help: use one of "bash", "pwsh", "python", "sh" or a command with {0} for the script path
 
 note: the analysis is incomplete: "actions/checkout@v4" is not in the cache and the check runs offline, so its contract is unknown
 "#;
 
 const FINDINGS_JSON_REPORT: &str = concat!(
     r#"{"column_unit":"unicode-scalar-values","complete":false,"reasons_for_incompleteness":["\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"],"diagnostics":["#,
-    r#"{"rule":"cron-schedule","code":"schedule-more-frequent-than-five-minutes","severity":"warning","message":"cron expression \"* * * * *\" runs 1 minute apart at its closest; GitHub runs scheduled workflows at most once every 5 minutes","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":36,"end":47},"start":{"line":4,"column":13},"end":{"line":4,"column":24}},"reported_through":[],"fixes":[]},"#,
-    r#"{"rule":"unknown-input","code":"input-not-declared-by-action","severity":"warning","message":"input \"versoin\" is not declared by action \"./actions/setup\"; it accepts \"version\"","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":189,"end":196},"start":{"line":12,"column":11},"end":{"line":12,"column":18}},"reported_through":[],"fixes":[]},"#,
-    r#"{"rule":"shell-name","code":"unknown-shell-name","severity":"error","message":"shell \"fish\" is not a built-in shell on macOS or Linux; use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":240,"end":244},"start":{"line":14,"column":16},"end":{"line":14,"column":20}},"reported_through":[],"fixes":[]}],"#,
+    r#"{"rule":"cron-schedule","code":"schedule-more-frequent-than-five-minutes","severity":"warning","message":"cron expression \"* * * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":36,"end":47},"start":{"line":4,"column":13},"end":{"line":4,"column":24}},"reported_through":[],"fixes":[]},"#,
+    r#"{"rule":"unknown-input","code":"input-not-declared-by-action","severity":"warning","message":"input \"versoin\" is not declared by action \"./actions/setup\"","help":"it accepts \"version\"","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":189,"end":196},"start":{"line":12,"column":11},"end":{"line":12,"column":18}},"reported_through":[],"fixes":[]},"#,
+    r#"{"rule":"shell-name","code":"unknown-shell-name","severity":"error","message":"shell \"fish\" is not a built-in shell on macOS or Linux","help":"use one of \"bash\", \"pwsh\", \"python\", \"sh\" or a command with {0} for the script path","location":{"file":"findings-repository/.github/workflows/ci.yml","byte_span":{"start":240,"end":244},"start":{"line":14,"column":16},"end":{"line":14,"column":20}},"reported_through":[],"fixes":[]}],"#,
     r#""rule_defects":[]}"#,
     "\n",
 );
@@ -226,10 +228,11 @@ fn warnings_alone_exit_with_status_zero() {
     assert_eq!(
         text(&output.stdout),
         [
-            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing; add commands or remove the step [empty-run/empty-run-script]\n",
+            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing [empty-run/empty-run-script]\n",
             "  |\n",
             "7 |       - run: \"\"\n",
             "  |              ^^\n",
+            "  = help: add commands or remove the step\n",
             "\n",
             CHECKOUT_V4_NOT_CACHED,
         ]
@@ -268,12 +271,12 @@ fn operational_failures_exit_with_status_two() {
     let output = offline_check(&fixtures, &["--format", "xml", "clean-repository"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(text(&output.stdout), "");
-    assert!(
-        text(&output.stderr).contains(
-            "unknown report format \"xml\"; choose pretty, text, oneline, gcc, json, jsonl, sarif, github"
-        ),
-        "{}",
-        text(&output.stderr)
+    assert_eq!(
+        text(&output.stderr),
+        concat!(
+            "--output \"xml\" is invalid: unknown report format \"xml\"\n",
+            "Hint: choose pretty, text, oneline, gcc, json, jsonl, sarif, github\n",
+        )
     );
 }
 
@@ -491,7 +494,7 @@ fn yaml_syntax_errors_reach_the_report_through_the_syntax_check_rule() {
             "2 | jobs: [\n",
             "  |       ^\n",
             "\n",
-            "syntax-error-repository/.github/workflows/ci.yml:2:7: error: value is a sequence; expected a mapping [syntax-check/wrong-value-shape]\n",
+            "syntax-error-repository/.github/workflows/ci.yml:2:7: error: value is a sequence, and a mapping is expected here [syntax-check/wrong-value-shape]\n",
             "  |\n",
             "2 | jobs: [\n",
             "  |       ^\n",
@@ -571,15 +574,17 @@ fn check_reads_remote_contracts_offline_from_a_warm_cache_directory() {
     assert_eq!(
         text(&output.stdout),
         concat!(
-            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" requires input \"repository\", which has no default; supply it under \"with\" [required-input/required-input-not-supplied]\n",
+            "warnings-repository/.github/workflows/ci.yml:6:15: warning: action \"actions/checkout@v4\" requires input \"repository\", which has no default [required-input/required-input-not-supplied]\n",
             "  |\n",
             "6 |       - uses: actions/checkout@v4\n",
             "  |               ^^^^^^^^^^^^^^^^^^^\n",
+            "  = help: supply it under \"with\"\n",
             "\n",
-            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing; add commands or remove the step [empty-run/empty-run-script]\n",
+            "warnings-repository/.github/workflows/ci.yml:7:14: warning: step runs an empty script, so it does nothing [empty-run/empty-run-script]\n",
             "  |\n",
             "7 |       - run: \"\"\n",
             "  |              ^^\n",
+            "  = help: add commands or remove the step\n",
             "\n",
         )
     );
@@ -644,6 +649,7 @@ fn the_example_plugin_reports_through_check_and_an_inline_directive_suppresses_i
             "  |\n",
             "9 |       - run: echo unnamed\n",
             "  |         ^^^^^^^^^^^^^^^^^\n",
+            "  = help: add a \"name\" key that says what the step does\n",
             "\n",
         )
     );

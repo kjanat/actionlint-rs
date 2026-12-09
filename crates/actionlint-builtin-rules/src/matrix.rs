@@ -1,6 +1,6 @@
 use crate::github_probe_runs;
 use crate::pinned_sources;
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::{
     ComparisonOperator, ConditionComparison, LooseJsonValue, compare_condition_values,
     equals_ordinal_ignore_case, parse_runner_number,
@@ -180,7 +180,8 @@ fn check_matrix(
             report.report(
                 &EMPTY_MATRIX_INCLUDE_ENTRY,
                 entry.span,
-                "matrix include entry is empty; give it at least one key",
+                DiagnosticWording::stating("matrix include entry is empty")
+                    .with_help("give it at least one key"),
             );
         }
     }
@@ -234,11 +235,11 @@ fn check_exclude_entry(
                 report.report(
                     &UNKNOWN_MATRIX_EXCLUDE_KEY,
                     name.span,
-                    format!(
-                        "matrix exclude key \"{}\" names no matrix vector; {}",
-                        name.value,
-                        vector_list(vectors)
-                    ),
+                    DiagnosticWording::stating(format!(
+                        "matrix exclude key \"{}\" names no matrix vector",
+                        name.value
+                    ))
+                    .with_help(vector_list(vectors)),
                 );
             }
             continue;

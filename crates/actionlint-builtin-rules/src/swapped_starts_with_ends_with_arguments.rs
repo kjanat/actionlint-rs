@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{FixApplicability, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_syntax::ExpressionKind;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
@@ -63,10 +63,13 @@ impl Rule for SwappedStartsWithEndsWithArguments {
                 continue;
             }
             let span = source_span(subject.expression, node.span);
-            let message = format!(
-                "{}() tests whether the string literal \"{literal}\" {position} with the second argument; to test the second argument for the {affix} \"{literal}\", swap the arguments",
+            let message = DiagnosticWording::stating(format!(
+                "{}() tests whether the string literal \"{literal}\" {position} with the second argument",
                 function.spelling
-            );
+            ))
+            .with_help(format!(
+                "to test the second argument for the {affix} \"{literal}\", swap the arguments"
+            ));
             let first = verbatim_expression_text(subject.expression, searched.span);
             let second = verbatim_expression_text(subject.expression, value.span);
             match first.zip(second) {

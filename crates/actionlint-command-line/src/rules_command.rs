@@ -32,11 +32,9 @@ fn explain_command() -> Command {
         .action(|context, rule: &String, ()| {
             let listing = listings()?;
             let unknown_rule = || {
-                CliError::new(
-                    "UNKNOWN_RULE",
-                    format!("there is no rule \"{rule}\"; actionlint rules list prints every rule"),
-                )
-                .exit_code(2)
+                CliError::new("UNKNOWN_RULE", format!("there is no rule \"{rule}\""))
+                    .exit_code(2)
+                    .suggest("run actionlint rules list to see every rule")
             };
             if context.out.options().json {
                 let found = listing

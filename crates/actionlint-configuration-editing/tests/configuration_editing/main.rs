@@ -694,10 +694,28 @@ fn edits_refuse_what_they_cannot_do_safely() {
     );
     assert_eq!(
         add_plugin("plugins:\n", ConfigurationFormat::Yaml, &python()),
-        Err(ConfigurationEditError::UnsupportedLayout {
-            detail: "\"plugins\" holds null; write an empty list first"
-        })
+        Err(ConfigurationEditError::PluginsIsNull)
     );
+    for (error, statement, help) in [
+        (
+            ConfigurationEditError::UnparsableConfiguration,
+            "the configuration file has syntax errors",
+            Some("fix them before editing it"),
+        ),
+        (
+            ConfigurationEditError::PluginsIsNull,
+            "setting \"plugins\" in the configuration file holds null",
+            Some("write an empty list first"),
+        ),
+        (
+            ConfigurationEditError::RootIsNotAMapping,
+            "the configuration file does not hold a mapping",
+            None,
+        ),
+    ] {
+        assert_eq!(error.to_string(), statement);
+        assert_eq!(error.help(), help);
+    }
     assert_eq!(
         add_plugin(YAML_BLOCK, ConfigurationFormat::Yaml, &ruff()),
         Err(ConfigurationEditError::PluginAlreadyDeclared {

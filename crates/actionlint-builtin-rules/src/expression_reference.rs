@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
@@ -78,9 +78,11 @@ impl Rule for ExpressionReference {
             let (code, message) = match &problem.kind {
                 ExpressionProblemKind::UnknownContext { spelling } => (
                     &UNKNOWN_CONTEXT,
-                    format!(
-                        "\"{spelling}\" is not a context; the contexts are {}",
-                        quoted_list(ContextName::ALL.iter().map(|context| context.name()))
+                    DiagnosticWording::stating(format!("\"{spelling}\" is not a context")).with_help(
+                        format!(
+                            "the contexts are {}",
+                            quoted_list(ContextName::ALL.iter().map(|context| context.name()))
+                        ),
                     ),
                 ),
                 ExpressionProblemKind::UnknownProperty { property, receiver } => (
@@ -92,26 +94,28 @@ impl Rule for ExpressionReference {
                         owning_workflow(subject.owner).map_or_else(Vec::new, declared_event_names);
                     (
                         &UNDOCUMENTED_EVENT_PROPERTY,
-                        format!(
+                        DiagnosticWording::stating(format!(
                             "property \"{property}\" is absent from the webhook payload documentation of {}",
                             quoted_list(events)
-                        ),
+                        )),
                     )
                 }
                 ExpressionProblemKind::UnknownFunction { spelling } => (
                     &UNKNOWN_FUNCTION,
-                    format!(
-                        "\"{spelling}\" is not a function; the functions are {}",
-                        quoted_list(
-                            actionlint_expression_semantics::BuiltinFunction::ALL
-                                .iter()
-                                .map(|function| function.canonical_name())
-                        )
+                    DiagnosticWording::stating(format!("\"{spelling}\" is not a function")).with_help(
+                        format!(
+                            "the functions are {}",
+                            quoted_list(
+                                actionlint_expression_semantics::BuiltinFunction::ALL
+                                    .iter()
+                                    .map(|function| function.canonical_name())
+                            )
+                        ),
                     ),
                 ),
                 ExpressionProblemKind::InvalidConfigurationVariableName { name, defect } => (
                     &INVALID_CONFIGURATION_VARIABLE_NAME,
-                    match defect {
+                    DiagnosticWording::stating(match defect {
                         ConfigurationVariableNameDefect::ReservedGithubPrefix => format!(
                             "configuration variable \"{name}\" cannot exist because names starting with GITHUB_ are reserved"
                         ),
@@ -121,7 +125,7 @@ impl Rule for ExpressionReference {
                             "configuration variable \"{name}\" cannot exist because names hold only letters, digits and \"_\", and it contains {}",
                             character_name(*character)
                         ),
-                    },
+                    }),
                 ),
                 ExpressionProblemKind::ContextNotAvailable { .. }
                 | ExpressionProblemKind::SpecialFunctionNotAvailable { .. }
@@ -163,18 +167,19 @@ fn owning_workflow(owner: ExpressionOwner<'_>) -> Option<&Workflow> {
     }
 }
 
-fn unknown_property_message(property: &str, receiver: &ValueType) -> String {
+fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticWording {
+    let statement = DiagnosticWording::stating(format!("property \"{property}\" does not exist"));
     let ValueType::Object(object) = receiver else {
-        return format!("property \"{property}\" does not exist");
+        return statement;
     };
     let known = known_property_names(object);
     if known.is_empty() {
-        format!("property \"{property}\" does not exist; this object has no properties")
+        statement.with_help("this object has no properties")
     } else {
-        format!(
-            "property \"{property}\" does not exist; the properties are {}",
+        statement.with_help(format!(
+            "the properties are {}",
             quoted_list(known.iter().map(String::as_str))
-        )
+        ))
     }
 }
 

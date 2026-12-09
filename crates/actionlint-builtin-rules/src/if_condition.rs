@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_rule_api::{
@@ -49,7 +49,10 @@ impl Rule for IfCondition {
                     report.report(
                         &TEXT_AROUND_EXPRESSION,
                         text.span,
-                        "the condition is always true because text outside ${{ }} turns it into a non-empty string; put the whole condition inside ${{ }}",
+                        DiagnosticWording::stating(
+                            "the condition is always true because text outside ${{ }} turns it into a non-empty string",
+                        )
+                        .with_help("put the whole condition inside ${{ }}"),
                     );
                 }
             }
@@ -76,9 +79,9 @@ fn report_constant(expression: &EmbeddedExpression, report: &mut Reporter) {
 
 fn report_constant_value(truthy: bool, span: Span, report: &mut Reporter) {
     let message = if truthy {
-        "the condition is always true; remove it"
+        DiagnosticWording::stating("the condition is always true").with_help("remove it")
     } else {
-        "the condition is always false, so what it guards never runs"
+        DiagnosticWording::stating("the condition is always false, so what it guards never runs")
     };
     report.report(&CONSTANT_CONDITION, span, message);
 }

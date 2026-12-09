@@ -1,4 +1,4 @@
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, DocumentId, Project, UsesResolution, UsesSiteId,
 };
@@ -55,18 +55,24 @@ impl Rule for LocalActionPreHook {
             return;
         };
         let uses = &subject.uses.text;
-        let message = match pre_hook_of(context.project(), action, NESTED_COMPOSITE_DEPTH_LIMIT) {
+        let statement = match pre_hook_of(context.project(), action, NESTED_COMPOSITE_DEPTH_LIMIT) {
             PreHookOwner::CalledAction => format!(
-                "the runner skips the pre hook of \"{}\", because the step calls it with ./; run its setup in an earlier step, or call the action by repository and ref",
+                "the runner skips the pre hook of \"{}\", because the step calls it with ./",
                 uses.value
             ),
             PreHookOwner::NestedAction { uses: nested } => format!(
-                "the runner skips the pre hook of \"{nested}\" inside \"{}\", because the step calls the composite action with ./; run its setup in an earlier step, or call the action by repository and ref",
+                "the runner skips the pre hook of \"{nested}\" inside \"{}\", because the step calls the composite action with ./",
                 uses.value
             ),
             PreHookOwner::NoPreHook => return,
         };
-        report.report(&PRE_HOOK_OF_LOCAL_ACTION_SKIPPED, uses.span, message);
+        report.report(
+            &PRE_HOOK_OF_LOCAL_ACTION_SKIPPED,
+            uses.span,
+            DiagnosticWording::stating(statement).with_help(
+                "run its setup in an earlier step, or call the action by repository and ref",
+            ),
+        );
     }
 }
 
