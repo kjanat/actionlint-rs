@@ -317,13 +317,19 @@ fn carriage_return_line_feed_folds_like_a_line_feed() {
 
 #[test]
 fn an_escaped_line_break_contributes_nothing() {
-    let (source, scalar, _) = only_value(concat!("k: \"ab \\\n", "   cd\""));
+    let (source, scalar, _) = only_value(indoc! {r#"
+        k: "ab \
+           cd""#});
     assert_eq!(scalar.value, "ab cd");
     assert_eq!(
         scalar.source_map.source_offset_of_decoded_offset(3),
         Some(source_offset(&source, "cd"))
     );
-    let (source, scalar, _) = only_value(concat!("k: \"ab\\\n", "\n", "\n", "  cd\""));
+    let (source, scalar, _) = only_value(indoc! {r#"
+        k: "ab\
+
+
+          cd""#});
     assert_eq!(
         scalar.value,
         indoc! {r#"
