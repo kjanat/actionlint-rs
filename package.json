@@ -19,12 +19,12 @@
 	"devDependencies": {
 		"@kprint/kprint": "^0.65.0"
 	},
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.28.0",
 	"devEngines": {
 		"packageManager": [
 			{
 				"name": "pnpm",
-				"version": "12.26.0"
+				"version": "12.28.0"
 			}
 		]
 	}
