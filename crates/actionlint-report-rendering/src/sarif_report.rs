@@ -157,7 +157,8 @@ fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Valu
 
 /// SARIF 2.1.0 reports a condition of the tool run as a notification with a level.
 ///
-/// - `error` for a failure of the tool: [section 3.58.6, `level` property][sarif-notification-level]
+/// - `error` for a failure of the tool:
+///   [section 3.58.6, `level` property][sarif-notification-level]
 ///
 /// [sarif-notification-level]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317900
 fn rule_defect_notification(defect: &RuleDefect) -> Value {

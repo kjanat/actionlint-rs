@@ -17,7 +17,7 @@ actionlint-project-model         = { workspace = true }
 actionlint-source-text           = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

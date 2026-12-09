@@ -14,8 +14,8 @@ layer = 1
 actionlint-github-runner-compatibility = { workspace = true }
 actionlint-source-text                 = { workspace = true }
 
-[lints]
-workspace = true
-
 [dev-dependencies]
 similar-asserts.workspace = true
+
+[lints]
+workspace = true

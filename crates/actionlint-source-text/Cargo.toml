@@ -13,7 +13,7 @@ layer = 1
 [dependencies]
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

@@ -32,8 +32,8 @@ serde_json                 = { workspace = true, optional = true }
 tsify                      = { workspace = true }
 wasm-bindgen               = { workspace = true }
 
-[lints]
-workspace = true
-
 [dev-dependencies]
 similar-asserts.workspace = true
+
+[lints]
+workspace = true

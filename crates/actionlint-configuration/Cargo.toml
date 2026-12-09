@@ -22,7 +22,7 @@ jsonc-parser                  = { workspace = true }
 toml_edit                     = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

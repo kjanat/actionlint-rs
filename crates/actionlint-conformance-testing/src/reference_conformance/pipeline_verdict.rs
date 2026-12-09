@@ -62,7 +62,10 @@ fn reference_rejection_effect(input_kind: InputKind, effect: GithubRunEffect) ->
     match (input_kind, effect) {
         (_, GithubRunEffect::RunFailsAtLoadOrStartup(_))
         | (InputKind::ActionManifest, GithubRunEffect::StepOrJobFailsWhenReached(_)) => true,
-        (InputKind::Workflow | InputKind::YamlStream, GithubRunEffect::StepOrJobFailsWhenReached(_))
+        (
+            InputKind::Workflow | InputKind::YamlStream,
+            GithubRunEffect::StepOrJobFailsWhenReached(_),
+        )
         | (_, GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_))
         | (_, GithubRunEffect::NoEffectOnTheRun) => false,
     }
@@ -78,7 +81,10 @@ fn witnessed_limit(code: &str) -> Option<FixtureLimit> {
     }
 }
 
-fn no_remote_files(_: RemoteFileCachePolicy, _: &std::path::Path) -> Box<dyn RemoteRepositoryFiles> {
+fn no_remote_files(
+    _: RemoteFileCachePolicy,
+    _: &std::path::Path,
+) -> Box<dyn RemoteRepositoryFiles> {
     Box::new(InMemoryRemoteRepositoryFiles::new())
 }
 
@@ -214,7 +220,10 @@ impl RejectingProblem {
     }
 }
 
-fn rejecting_yaml_stream_problem(kind: &YamlSyntaxProblemKind, text: &str) -> Option<RejectingProblem> {
+fn rejecting_yaml_stream_problem(
+    kind: &YamlSyntaxProblemKind,
+    text: &str,
+) -> Option<RejectingProblem> {
     match kind.github_verdict() {
         GithubYamlVerdict::RejectsTheFile => {}
         GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
@@ -222,7 +231,11 @@ fn rejecting_yaml_stream_problem(kind: &YamlSyntaxProblemKind, text: &str) -> Op
         | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => return None,
     }
     let rejecting = |name: &str| {
-        Some(RejectingProblem::new(PipelineStage::YamlSyntax, name, text.to_owned()))
+        Some(RejectingProblem::new(
+            PipelineStage::YamlSyntax,
+            name,
+            text.to_owned(),
+        ))
     };
     match kind {
         YamlSyntaxProblemKind::UnusedAnchor { .. }

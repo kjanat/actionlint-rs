@@ -19,7 +19,7 @@ actionlint-workflow-model    = { workspace = true }
 actionlint-yaml-syntax       = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

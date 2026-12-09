@@ -3,7 +3,8 @@ use actionlint_plugin_sdk::types::{
     Severity, Span, SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
 };
 use actionlint_plugin_sdk::{
-    DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+    DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule, RuleCode,
+    RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
 };
 
 const UNNAMED: RuleCode = RuleCode {

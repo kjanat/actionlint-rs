@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use actionlint_conformance_testing::reference_conformance::{
     CaseIdentifier, InputFingerprint, ParserVerdict, ReferenceCaseInputs, YamlDotNetVerdict,
     YamlDotNetVerdicts, read_yamldotnet_verdicts, reference_case_inputs, rust_parser_verdict,
 };
+use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 
 const YAMLDOTNET_VERDICTS_FILE: &str = "yamldotnet_verdicts.json";
 
@@ -29,9 +29,8 @@ static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(YAMLDOTNET_VERDICTS_FILE);
     VerdictRun {
         recorded: read_yamldotnet_verdicts(&path).unwrap(),
-        inputs: reference_case_inputs().unwrap_or_else(|error| {
-            panic!("{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}")
-        }),
+        inputs: reference_case_inputs()
+            .unwrap_or_else(|error| panic!("{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}")),
     }
 });
 

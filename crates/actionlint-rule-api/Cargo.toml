@@ -19,7 +19,7 @@ actionlint-source-text           = { workspace = true }
 actionlint-workflow-model        = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [lints]

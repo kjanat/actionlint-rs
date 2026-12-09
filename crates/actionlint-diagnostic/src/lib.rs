@@ -423,12 +423,9 @@ struct RulesSkippedReason {
 fn rules_skipped_reasons(notes: &[SkippedRuleNote]) -> Vec<RulesSkippedReason> {
     let mut merged: Vec<RulesSkippedReason> = Vec::new();
     for note in notes {
-        let index = match merged
-            .iter()
-            .position(|skipped| {
-                skipped.explanation == note.explanation && skipped.document == note.document
-            })
-        {
+        let index = match merged.iter().position(|skipped| {
+            skipped.explanation == note.explanation && skipped.document == note.document
+        }) {
             Some(index) => index,
             None => {
                 merged.push(RulesSkippedReason {

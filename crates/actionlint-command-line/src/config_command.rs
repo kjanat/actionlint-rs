@@ -7,9 +7,9 @@ use actionlint::configuration::{
 };
 use actionlint::configuration_editing::starter_configuration;
 use actionlint::diagnostic::Severity;
+use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
-use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::{
     EffectiveSettings, LoadedConfiguration, NativeFileSystem, NetworkAccess, RuleState,
     TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
@@ -220,14 +220,13 @@ fn validate_command() -> Command {
         .action(|context, project: ProjectInputValues<'_>, ()| {
             let settings = current_settings(&project)?;
             let json = context.out.options().json;
-            let checked = check_configuration_file(&settings, &builtin_declarations()?).map_err(
-                |error| {
+            let checked =
+                check_configuration_file(&settings, &builtin_declarations()?).map_err(|error| {
                     with_help(
                         operational_failure("CONFIGURATION_FAILED", &error),
                         error.help(),
                     )
-                },
-            )?;
+                })?;
             let (Some(loaded), Some(checked)) = (&settings.configuration, checked) else {
                 if json {
                     context.out.json(&NoConfigurationFile {
@@ -271,7 +270,9 @@ fn validate_command() -> Command {
             }
             context
                 .out
-                .set_exit_code(exit_status_of(check_verdict(std::slice::from_ref(&checked))));
+                .set_exit_code(exit_status_of(check_verdict(std::slice::from_ref(
+                    &checked,
+                ))));
             Ok(())
         })
 }

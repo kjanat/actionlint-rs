@@ -2,8 +2,7 @@ use indoc::indoc;
 use std::path::Path;
 
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, ScratchTree, actionlint_in, finding, offline_json_check_report,
-    text,
+    Finding, JsonCheckReport, ScratchTree, actionlint_in, finding, offline_json_check_report, text,
 };
 
 const WINDOWS_DOCKER_WORKFLOW: &str = indoc! {r#"

@@ -33,7 +33,7 @@ actionlint-source-text           = { workspace = true }
 actionlint-suppression-policy    = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
+indoc                     = { workspace = true }
 similar-asserts.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

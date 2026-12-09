@@ -15,8 +15,8 @@ actionlint-diagnostic       = { workspace = true }
 actionlint-plugin-interface = { workspace = true }
 wit-bindgen                 = { workspace = true }
 
-[lints]
-workspace = true
-
 [dev-dependencies]
 similar-asserts.workspace = true
+
+[lints]
+workspace = true

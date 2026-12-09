@@ -1,8 +1,9 @@
 use actionlint_template_tree::KeyComparison;
 use actionlint_workflow_lowering::{
     ACTION_MANIFEST_DIALECT, AdditionalYamlDocuments, DialectViolation, DocumentKind, Evidence,
-    ExpectedShape, FILE_DIALECTS, FoundShape, GithubAcceptance, InsertedCollection, LooseMappingDefinition,
-    LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect, recognised_keys,
+    ExpectedShape, FILE_DIALECTS, FoundShape, GithubAcceptance, InsertedCollection,
+    LooseMappingDefinition, LoweringProblemKind, Support, WORKFLOW_DIALECT, file_dialect,
+    recognised_keys,
 };
 use actionlint_workflow_model::MappingPosition;
 use indoc::indoc;

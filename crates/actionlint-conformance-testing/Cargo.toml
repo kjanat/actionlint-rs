@@ -30,7 +30,7 @@ yaml-rust2                    = { workspace = true }
 actionlint-expression-semantics        = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
-similar-asserts.workspace = true
+similar-asserts.workspace              = true
 
 [lints]
 workspace = true

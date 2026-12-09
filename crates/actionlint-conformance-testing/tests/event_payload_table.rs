@@ -45,10 +45,12 @@ fn object(
     EventPayloadTableObject {
         properties: properties
             .iter()
-            .map(|(property_name_index, shape_index)| EventPayloadTableProperty {
-                property_name_index: *property_name_index,
-                shape_index: *shape_index,
-            })
+            .map(
+                |(property_name_index, shape_index)| EventPayloadTableProperty {
+                    property_name_index: *property_name_index,
+                    shape_index: *shape_index,
+                },
+            )
             .collect(),
         other_properties,
     }

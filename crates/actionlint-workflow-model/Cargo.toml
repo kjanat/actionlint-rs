@@ -15,8 +15,8 @@ actionlint-expression-syntax = { workspace = true }
 actionlint-glob-matching     = { workspace = true }
 actionlint-source-text       = { workspace = true }
 
-[lints]
-workspace = true
-
 [dev-dependencies]
 similar-asserts.workspace = true
+
+[lints]
+workspace = true

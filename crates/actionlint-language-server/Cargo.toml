@@ -28,7 +28,7 @@ serde_json                      = { workspace = true }
 [dev-dependencies]
 actionlint-reference-resolution = { workspace = true }
 serde_json                      = { workspace = true }
-similar-asserts.workspace = true
+similar-asserts.workspace       = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 lsp-server = { workspace = true }

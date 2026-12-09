@@ -572,8 +572,9 @@ fn config_init_writes_the_starter_configuration_of_each_format() {
         ("json", ConfigurationFormat::Json),
         ("jsonc", ConfigurationFormat::JsonWithComments),
     ] {
-        let tree =
-            ScratchTree::git_repository_in_target_directory(&format!("commands-config-init-{name}"));
+        let tree = ScratchTree::git_repository_in_target_directory(&format!(
+            "commands-config-init-{name}"
+        ));
         let file = default_configuration_file_path(format);
         let output = run_in(tree.root(), &["config", "init", "--format", name]);
         similar_asserts::assert_eq!(
@@ -669,10 +670,7 @@ fn shown_settings(output: &Output) -> (Value, Vec<(String, String, String)>) {
     (listing["configuration_file"].clone(), settings)
 }
 
-fn shown(
-    settings: &[(String, String, String)],
-    names: &[&str],
-) -> Vec<(String, String, String)> {
+fn shown(settings: &[(String, String, String)], names: &[&str]) -> Vec<(String, String, String)> {
     settings
         .iter()
         .filter(|(setting, _, _)| names.contains(&setting.as_str()))
@@ -741,7 +739,13 @@ fn config_show_with_the_config_flag_shows_the_named_file() {
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);
     let (file, settings) = shown_settings(&run_in(
         tree.root(),
-        &["config", "show", "--json", "--config", "settings/lenient.toml"],
+        &[
+            "config",
+            "show",
+            "--json",
+            "--config",
+            "settings/lenient.toml",
+        ],
     ));
     similar_asserts::assert_eq!(
         actual: (file, shown(&settings, &["lint.rules.deprecated-commands"])),
@@ -784,10 +788,9 @@ fn config_validate_prints_the_text_report_of_the_configuration_problems() {
         None,
     )
     .unwrap();
-    let checked =
-        check_configuration_file(&settings, &builtin_rule_set().unwrap().declarations())
-            .unwrap()
-            .unwrap();
+    let checked = check_configuration_file(&settings, &builtin_rule_set().unwrap().declarations())
+        .unwrap()
+        .unwrap();
     let text_report = render_report(
         ReportFormat::Text,
         &[checked.view()],
@@ -918,7 +921,10 @@ fn manifest_directory() -> &'static Path {
 #[test]
 fn rules_explain_prints_the_explanation_of_the_rule_and_rejects_an_unknown_rule() {
     let listing = builtin_rule_listings().unwrap();
-    let output = run_in(manifest_directory(), &["rules", "explain", "vendor-lock-in"]);
+    let output = run_in(
+        manifest_directory(),
+        &["rules", "explain", "vendor-lock-in"],
+    );
     similar_asserts::assert_eq!(
         actual: (Some(text(&output.stdout)), output.status.code()),
         expected: (
@@ -1045,7 +1051,10 @@ fn plugin_install_without_a_configuration_file_writes_one_and_answers_json_as_an
         actual: parsed_json(&run_in(tree.root(), &["plugin", "list", "--json"])),
         expected: json!([]),
     );
-    let installed = run_in(tree.root(), &["plugin", "install", "--json", "example.wasm"]);
+    let installed = run_in(
+        tree.root(),
+        &["plugin", "install", "--json", "example.wasm"],
+    );
     similar_asserts::assert_eq!(
         actual: (parsed_json(&installed), installed.status.code()),
         expected: (
@@ -1073,7 +1082,13 @@ fn plugin_install_with_the_config_flag_edits_the_named_file() {
     tree.write("settings/shared.toml", CONFIGURATION_WITH_COMMENTS);
     let installed = run_in(
         tree.root(),
-        &["plugin", "install", "example.wasm", "--config", "settings/shared.toml"],
+        &[
+            "plugin",
+            "install",
+            "example.wasm",
+            "--config",
+            "settings/shared.toml",
+        ],
     );
     similar_asserts::assert_eq!(
         actual: streams_and_exit_code(&installed),
@@ -1162,7 +1177,7 @@ fn plugin_edits_that_cannot_be_made_are_operational_failures() {
 
 #[test]
 fn a_plugin_declared_in_the_configuration_file_reports_through_the_json_report_until_it_is_removed()
- {
+{
     let tree = repository_with_the_example_plugin_file("commands-plugin-declared");
     tree.write(WORKFLOW, WORKFLOW_WITH_AN_UNNAMED_STEP);
     similar_asserts::assert_eq!(

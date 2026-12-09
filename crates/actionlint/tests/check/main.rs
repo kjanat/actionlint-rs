@@ -1139,7 +1139,8 @@ fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
                       - run: echo build
             "#},
         );
-    let checked = check_paths(&file_system, &OutsideGit, &remote, &[PathBuf::from("repo")]).unwrap();
+    let checked =
+        check_paths(&file_system, &OutsideGit, &remote, &[PathBuf::from("repo")]).unwrap();
     let findings_with_blocking: Vec<(&str, &str, Blocking)> = checked[0]
         .analysis
         .diagnostics

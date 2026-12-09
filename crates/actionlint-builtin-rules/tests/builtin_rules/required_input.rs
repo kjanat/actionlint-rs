@@ -284,6 +284,7 @@ fn an_action_that_was_not_found_at_its_reference_has_no_input_contract_to_check(
         .iter()
         .map(|rule| (*rule, findings(&project, rule)))
         .collect();
-    let expected: Vec<(&str, Vec<Finding>)> = rules.iter().map(|rule| (*rule, Vec::new())).collect();
+    let expected: Vec<(&str, Vec<Finding>)> =
+        rules.iter().map(|rule| (*rule, Vec::new())).collect();
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }

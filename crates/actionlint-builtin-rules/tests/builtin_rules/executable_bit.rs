@@ -329,7 +329,10 @@ fn only_checkouts_on_hosted_unix_runners_count() {
     let cases = [
         ("macos-latest", checkout_then_script),
         ("windows-latest", checkout_then_script),
-        ("ubuntu-latest without a checkout", "- run: ./bad.sh\n  shell: bash"),
+        (
+            "ubuntu-latest without a checkout",
+            "- run: ./bad.sh\n  shell: bash",
+        ),
     ];
     let actual: Vec<(&str, OwnedFindingTexts)> = cases
         .iter()
@@ -478,7 +481,10 @@ fn shells_and_directories_outside_the_model_are_skipped() {
                     .map(|line| format!("  {line}\n"))
                     .collect::<String>()
             );
-            (*settings, owned_texts(&job_findings("ubuntu-latest", &steps)))
+            (
+                *settings,
+                owned_texts(&job_findings("ubuntu-latest", &steps)),
+            )
         })
         .collect();
     let reported = || script_without_executable_bit("workflow.yml", "./bad.sh");
@@ -705,7 +711,10 @@ fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
                   working-directory: ~/scripts"#}),
         ),
         ("run defaults written as an expression", computed_defaults),
-        ("a composite shell written as an expression", computed_composite_shell),
+        (
+            "a composite shell written as an expression",
+            computed_composite_shell,
+        ),
     ];
     similar_asserts::assert_eq!(
         actual: actual,

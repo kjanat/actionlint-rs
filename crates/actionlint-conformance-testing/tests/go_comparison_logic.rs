@@ -9,10 +9,10 @@ use actionlint_conformance_testing::go_comparison::{
     CodedFindingPosition, ComparisonInputIdentifier, FindingDifferences, FindingPosition,
     GoAssessmentGroup, GoTestProject, InputTexts, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
     RecordedGoDifferences, RecordedGoDifferencesError, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, RustFinding, RustFindingsError, check_recorded_commit_against_pin,
-    compare_with_recorded_go_differences, finding_differences, observe_rust_findings,
-    parse_recorded_go_differences, pinned_upstream_actionlint_commit, read_input_texts,
-    read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
+    RecordedGoFindingsError, RecordedGoInput, RustFinding, RustFindingsError,
+    check_recorded_commit_against_pin, compare_with_recorded_go_differences, finding_differences,
+    observe_rust_findings, parse_recorded_go_differences, pinned_upstream_actionlint_commit,
+    read_input_texts, read_recorded_go_findings, rust_configuration_text, rust_findings_of_report,
     sha256_hexadecimal,
 };
 use actionlint_conformance_testing::go_comparison::{GoTestProjectFile, go_test_project};
@@ -394,7 +394,10 @@ fn input_texts_must_match_the_recorded_hashes() {
         inputs: vec![missing.clone(), missing],
         ..recorded_findings("603c16478d8ab8e98119a4743af5b6a55dbcae88")
     };
-    fixture.write("twice.json", serde_json::to_string(&twice).unwrap().as_bytes());
+    fixture.write(
+        "twice.json",
+        serde_json::to_string(&twice).unwrap().as_bytes(),
+    );
     similar_asserts::assert_eq!(
         actual: read_recorded_go_findings(&directory.join("twice.json")),
         expected: Err(RecordedGoFindingsError::InputRecordedTwice {

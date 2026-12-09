@@ -23,11 +23,11 @@ use actionlint::{
     check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
     effective_settings, load_configuration, resolved_lint_settings,
 };
-use actionlint_suppression_policy::SuppressionPermission;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
     RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
+use actionlint_suppression_policy::SuppressionPermission;
 
 #[path = "../shared_support/located_text.rs"]
 mod located_text;

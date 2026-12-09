@@ -23,7 +23,7 @@ actionlint-yaml-syntax                 = { workspace = true }
 actionlint-conformance-testing = { path = "../actionlint-conformance-testing" }
 indoc                          = { workspace = true }
 serde_json                     = { workspace = true }
-similar-asserts.workspace = true
+similar-asserts.workspace      = true
 
 [lints]
 workspace = true

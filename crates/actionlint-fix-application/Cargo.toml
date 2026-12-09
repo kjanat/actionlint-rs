@@ -15,8 +15,8 @@ actionlint-diagnostic  = { workspace = true }
 actionlint-source-text = { workspace = true }
 indoc                  = { workspace = true }
 
-[lints]
-workspace = true
-
 [dev-dependencies]
 similar-asserts.workspace = true
+
+[lints]
+workspace = true

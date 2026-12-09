@@ -100,15 +100,20 @@ impl ScratchTree {
     }
 
     pub fn warm_cache_with_file_at_commit(&self, location: &CommittedFileLocation, text: &str) {
-        let warming = self
-            .warming_cache(InMemoryRemoteRepositoryFiles::new().with_file_at_commit(location, text));
+        let warming = self.warming_cache(
+            InMemoryRemoteRepositoryFiles::new().with_file_at_commit(location, text),
+        );
         similar_asserts::assert_eq!(
             actual: warming.fetch_file(location),
             expected: Ok(RemoteFileContent::Found(text.to_owned())),
         );
     }
 
-    pub fn warm_cache_with_file_at_named_reference(&self, location: &RemoteFileLocation, text: &str) {
+    pub fn warm_cache_with_file_at_named_reference(
+        &self,
+        location: &RemoteFileLocation,
+        text: &str,
+    ) {
         let warming =
             self.warming_cache(InMemoryRemoteRepositoryFiles::new().with_file(location, text));
         let Ok(RevisionResolution::Commit(commit)) = warming.resolve_revision(&location.revision)
@@ -142,7 +147,11 @@ pub fn github_repository(owner: &str, name: &str) -> RemoteRepository {
     }
 }
 
-pub fn file_at_commit(repository: RemoteRepository, commit: &str, path: &str) -> CommittedFileLocation {
+pub fn file_at_commit(
+    repository: RemoteRepository,
+    commit: &str,
+    path: &str,
+) -> CommittedFileLocation {
     CommittedFileLocation {
         commit: RemoteCommit {
             repository,
@@ -190,7 +199,11 @@ pub fn text(bytes: &[u8]) -> &str {
 pub type Finding = (String, String, String);
 
 pub fn finding(file: &str, rule_and_code: &str, severity: &str) -> Finding {
-    (file.to_owned(), rule_and_code.to_owned(), severity.to_owned())
+    (
+        file.to_owned(),
+        rule_and_code.to_owned(),
+        severity.to_owned(),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq)]
