@@ -104,23 +104,21 @@ mod tests {
     #[test]
     fn dotnet_8_keeps_forty_seven_unicode_17_case_pairs_apart() {
         let pairs = kept_apart_small_letters();
-        assert_eq!(pairs.len(), 47);
+        similar_asserts::assert_eq!(actual: pairs.len(), expected: 47);
         for (capital, small) in pairs {
             let (capital, small) = (scalar(capital), scalar(small));
-            assert_eq!(
-                standard_library_simple_uppercase(small),
-                capital,
-                "{small:?}"
+            similar_asserts::assert_eq!(
+                actual: [capital, small].map(ordinal_ignore_case_scalar),
+                expected: [capital, small],
             );
-            assert_eq!(ordinal_ignore_case_scalar(capital), capital);
-            assert_eq!(ordinal_ignore_case_scalar(small), small);
-            assert!(!equals_ordinal_ignore_case(
-                &capital.to_string(),
-                &small.to_string()
-            ));
+            assert!(
+                !equals_ordinal_ignore_case(&capital.to_string(), &small.to_string()),
+                "{capital:?} {small:?}"
+            );
             assert_ne!(
                 compare_ordinal_ignore_case(&capital.to_string(), &small.to_string()),
-                Ordering::Equal
+                Ordering::Equal,
+                "{capital:?} {small:?}"
             );
         }
     }
@@ -143,81 +141,81 @@ mod tests {
             )
             .chain(STANDARD_LIBRARY_FOLDS_BUT_DOTNET_8_DOES_NOT)
             .collect();
-        assert_eq!(documented.len(), 47 + 27 + 20);
-        assert_eq!(deviating, documented);
+        similar_asserts::assert_eq!(actual: documented.len(), expected: 47 + 27 + 20);
+        similar_asserts::assert_eq!(actual: deviating, expected: documented);
     }
 
     #[test]
     fn greek_lowercase_with_iota_subscript_maps_to_its_single_scalar_titlecase_form() {
         let pairs = greek_iota_subscript_pairs();
-        assert_eq!(pairs.len(), 27);
+        similar_asserts::assert_eq!(actual: pairs.len(), expected: 27);
         for (lowercase, titlecase) in pairs {
-            assert_eq!(
-                ordinal_ignore_case_scalar(scalar(lowercase)),
-                scalar(titlecase)
+            similar_asserts::assert_eq!(
+                actual: [lowercase, titlecase].map(|code| ordinal_ignore_case_scalar(scalar(code))),
+                expected: [scalar(titlecase); 2],
             );
-            assert_eq!(
-                ordinal_ignore_case_scalar(scalar(titlecase)),
-                scalar(titlecase)
-            );
-            assert_eq!(scalar(lowercase).to_uppercase().count(), 2);
         }
     }
 
     #[test]
     fn non_ascii_scalars_never_fold_to_ascii() {
-        assert!(
-            every_scalar_value()
-                .filter(|scalar| !scalar.is_ascii())
-                .all(|scalar| !ordinal_ignore_case_scalar(scalar).is_ascii())
+        let non_ascii_scalars_with_an_ascii_fold: Vec<char> = every_scalar_value()
+            .filter(|scalar| !scalar.is_ascii() && ordinal_ignore_case_scalar(*scalar).is_ascii())
+            .collect();
+        similar_asserts::assert_eq!(actual: non_ascii_scalars_with_an_ascii_fold, expected: []);
+        similar_asserts::assert_eq!(
+            actual: ['\u{131}', '\u{17f}', '\u{212a}'].map(ordinal_ignore_case_scalar),
+            expected: ['\u{131}', '\u{17f}', '\u{212a}'],
         );
-        for (scalar, uppercase_in_standard_library) in
-            [('\u{131}', 'I'), ('\u{17f}', 'S'), ('\u{212a}', 'k')]
-        {
-            assert_ne!(
-                ordinal_ignore_case_scalar(scalar),
-                uppercase_in_standard_library
-            );
-        }
-        assert_eq!(
-            ('a'..='z')
+        similar_asserts::assert_eq!(
+            actual: ('a'..='z')
                 .map(ordinal_ignore_case_scalar)
                 .collect::<String>(),
-            ('A'..='Z').collect::<String>()
+            expected: ('A'..='Z').collect::<String>(),
         );
     }
 
     #[test]
     fn folding_is_idempotent_and_lands_on_scalar_values() {
-        assert!(every_scalar_value().all(|scalar| {
-            let folded = ordinal_ignore_case_scalar(scalar);
-            ordinal_ignore_case_scalar(folded) == folded
-        }));
+        let scalars_whose_fold_folds_again: Vec<char> = every_scalar_value()
+            .filter(|scalar| {
+                let folded = ordinal_ignore_case_scalar(*scalar);
+                ordinal_ignore_case_scalar(folded) != folded
+            })
+            .collect();
+        similar_asserts::assert_eq!(actual: scalars_whose_fold_folds_again, expected: []);
     }
 
     #[test]
     fn simple_uppercase_runs_are_sorted_disjoint_and_cover_1456_scalars() {
         let runs = &SIMPLE_UPPERCASE_RUNS;
-        assert!(runs.iter().all(|run| {
-            run.first_lowercase <= run.last_lowercase
-                && (run.last_lowercase - run.first_lowercase) % run.stride == 0
-                && (1..=2).contains(&run.stride)
-        }));
-        assert!(
-            runs.windows(2)
-                .all(|pair| pair[0].last_lowercase < pair[1].first_lowercase)
-        );
+        let malformed_runs: Vec<(u32, u32, u32)> = runs
+            .iter()
+            .filter(|run| {
+                run.first_lowercase > run.last_lowercase
+                    || (run.last_lowercase - run.first_lowercase) % run.stride != 0
+                    || !(1..=2).contains(&run.stride)
+            })
+            .map(|run| (run.first_lowercase, run.last_lowercase, run.stride))
+            .collect();
+        similar_asserts::assert_eq!(actual: malformed_runs, expected: []);
+        let neighbours_out_of_order: Vec<(u32, u32)> = runs
+            .windows(2)
+            .filter(|pair| pair[0].last_lowercase >= pair[1].first_lowercase)
+            .map(|pair| (pair[0].last_lowercase, pair[1].first_lowercase))
+            .collect();
+        similar_asserts::assert_eq!(actual: neighbours_out_of_order, expected: []);
         let covered: u32 = runs
             .iter()
             .map(|run| (run.last_lowercase - run.first_lowercase) / run.stride + 1)
             .sum();
-        assert_eq!(covered, 1456);
+        similar_asserts::assert_eq!(actual: covered, expected: 1456);
     }
 
     #[test]
     fn ordinal_ignore_case_key_table_from_dotnet_8() {
         for (text, expected) in STRING_KEY_CASES {
-            assert_eq!(ordinal_ignore_case_key(text), expected, "{text:?}");
+            similar_asserts::assert_eq!(actual: ordinal_ignore_case_key(text), expected: expected, "{text:?}");
         }
     }
 
@@ -242,9 +240,9 @@ mod tests {
             ("\u{ff61}", "\u{10000}", Ordering::Less),
             ("", "", Ordering::Equal),
         ] {
-            assert_eq!(
-                compare_ordinal_ignore_case(left, right),
-                expected,
+            similar_asserts::assert_eq!(
+                actual: compare_ordinal_ignore_case(left, right),
+                expected: expected,
                 "{left:?} {right:?}"
             );
         }

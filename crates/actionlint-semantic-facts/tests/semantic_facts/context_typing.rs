@@ -1,184 +1,380 @@
+use actionlint_expression_semantics::{ObjectType, ValueType};
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
-    UsesCaller, UsesResolution,
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    ProjectBuilder, UsesResolution,
 };
 use actionlint_semantic_facts::{ExpressionMeaning, SemanticFacts};
 use indoc::{formatdoc, indoc};
 
-const CALLER: &str = indoc! {r#"
-    on:
-      workflow_call:
-        inputs:
-          flag: {type: boolean}
-          count: {type: number}
-          name: {type: string}
-          untyped: {description: d}
-        outputs:
-          result:
-            value: ${{ jobs.produce.outputs.value }} ${{ jobs.call.outputs.from_callee }} ${{ jobs.unresolved.outputs.anything }}
-      workflow_dispatch:
-        inputs:
-          choice: {type: choice, options: [a]}
-          target: {type: environment}
-          bare:
-          flag: {type: string}
-    jobs:
-      produce:
-        runs-on: ubuntu-latest
-        outputs:
-          value: x
-        steps:
-          - run: echo
-      computed:
-        runs-on: ubuntu-latest
-        outputs:
-          ${{ github.ref }}: y
-        steps:
-          - run: echo
-      call:
-        uses: ./.github/workflows/called.yml
-      unresolved:
-        uses: ./.github/workflows/missing.yml
-      consume:
-        needs: [produce, computed, call, unresolved, ghost]
-        runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            os: [ubuntu, 1]
-            flag: [true, false]
-            version: ${{ fromJSON('[1]') }}
-            mixed: [null, 'text ${{ github.ref }}', '${{ github.ref }}', [1], {key: 1, '${{ github.ref }}': 2}, {key: 1}]
-            include:
-              - extra: 1.5
-        steps:
-          - id: run_step
-            run: echo
-          - parallel:
-              - id: inside
-                run: echo
-          - id: javascript
-            uses: ./javascript
-          - id: composite
-            uses: ./composite
-          - id: docker
-            uses: docker://alpine
-          - run: echo ${{ inputs.flag }} ${{ inputs.count }} ${{ inputs.name }} ${{ inputs.untyped }} ${{ inputs.choice }} ${{ inputs.target }} ${{ inputs.bare }} ${{ needs.produce.outputs }} ${{ needs.computed.outputs }} ${{ needs.call.outputs }} ${{ needs.unresolved.outputs }} ${{ needs.ghost.outputs }} ${{ needs.produce.result }} ${{ matrix.os }} ${{ matrix.flag }} ${{ matrix.version }} ${{ matrix.mixed }} ${{ matrix.extra }} ${{ steps.run_step.outputs }} ${{ steps.inside.outcome }} ${{ steps.javascript.outputs }} ${{ steps.composite.outputs }} ${{ steps.docker.outputs }} ${{ strategy.job-index }} ${{ runner.os }} ${{ job.services }} ${{ secrets.GITHUB_TOKEN }} ${{ github.event }}
-      dynamic:
-        runs-on: ubuntu-latest
-        strategy: ${{ fromJSON('{}') }}
-        steps:
-          - run: echo ${{ matrix.anything }}
-      dynamic-matrix:
-        runs-on: ubuntu-latest
-        strategy:
-          matrix: ${{ fromJSON('{}') }}
-        steps:
-          - run: echo ${{ matrix.anything }}
-      no-matrix:
-        runs-on: ubuntu-latest
-        strategy:
-          fail-fast: false
-        steps:
-          - run: echo ${{ matrix }}
-      computed-axis:
-        runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            ${{ github.ref }}: [1]
-        steps:
-          - run: echo ${{ matrix.anything }}
-      include-expression:
-        runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            os: [a]
-            include: ${{ fromJSON('[]') }}
-        steps:
-          - run: echo ${{ matrix.anything }}
-      include-entry-expression:
-        runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            os: [a]
-            include: ['${{ fromJSON(''{}'') }}']
-        steps:
-          - run: echo ${{ matrix.anything }}
-      include-computed-key:
-        runs-on: ubuntu-latest
-        strategy:
-          matrix:
-            os: [a]
-            include:
-              - ${{ github.ref }}: 1
-        steps:
-          - run: echo ${{ matrix.anything }}
-"#};
-
-const CALLED: &str = indoc! {r#"
-    on:
-      workflow_call:
-        outputs:
-          from_callee:
-            value: x
-    jobs:
-      inner:
-        runs-on: ubuntu-latest
-        steps:
-          - run: echo
-"#};
-
-const JAVASCRIPT_ACTION: &str = indoc! {r#"
-    name: j
-    description: d
-    outputs:
-      declared:
-        description: d
-    runs:
-      using: node20
-      main: index.js
-"#};
-
-const COMPOSITE_ACTION: &str = indoc! {r#"
-    name: c
-    description: d
-    outputs:
-      declared:
-        description: d
-        value: x
-    runs:
-      using: composite
-      steps:
-        - run: echo
-          shell: bash
-"#};
-
-#[test]
-fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
+fn workflow_builder(workflow: &str) -> (ProjectBuilder, DocumentId) {
     let mut builder = ProjectBuilder::new();
-    let caller = builder
+    let document = builder
         .add_document(
-            "caller.yml",
-            CALLER,
+            "workflow.yml",
+            workflow,
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
+    (builder, document)
+}
+
+fn resolve_uses(builder: &mut ProjectBuilder, specification: &str, resolution: UsesResolution) {
+    let site = builder
+        .uses_sites()
+        .into_iter()
+        .find(|site| site.specification.text.value == specification)
+        .unwrap()
+        .id;
+    builder.resolve_uses(site, resolution).unwrap();
+}
+
+fn analysed_types(
+    project: &Project,
+    document: DocumentId,
+    prefixes: &[&str],
+) -> Vec<(String, ValueType, usize)> {
+    let facts = SemanticFacts::new(project);
+    facts
+        .expression_occurrences()
+        .iter()
+        .filter(|occurrence| occurrence.document.id() == document)
+        .filter(|occurrence| {
+            let text = occurrence.expression.text.trim();
+            prefixes.iter().any(|prefix| text.starts_with(prefix))
+        })
+        .map(|occurrence| {
+            let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
+                panic!("{}", occurrence.expression.text);
+            };
+            (
+                occurrence.expression.text.trim().to_owned(),
+                analysis.value_type.clone(),
+                analysis.problems.len(),
+            )
+        })
+        .collect()
+}
+
+fn typed(expected: Vec<(&str, ValueType, usize)>) -> Vec<(String, ValueType, usize)> {
+    expected
+        .into_iter()
+        .map(|(text, value_type, problems)| (text.to_owned(), value_type, problems))
+        .collect()
+}
+
+#[test]
+fn inputs_take_the_types_of_the_workflow_call_and_workflow_dispatch_inputs() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on:
+          workflow_call:
+            inputs:
+              flag: {type: boolean}
+              count: {type: number}
+              name: {type: string}
+              untyped: {description: d}
+          workflow_dispatch:
+            inputs:
+              choice: {type: choice, options: [a]}
+              target: {type: environment}
+              bare:
+              flag: {type: string}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ inputs.flag }} ${{ inputs.count }} ${{ inputs.name }} ${{ inputs.untyped }} ${{ inputs.choice }} ${{ inputs.target }} ${{ inputs.bare }}
+    "#});
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["inputs."]),
+        expected: typed(vec![
+            ("inputs.flag", ValueType::Any, 0),
+            ("inputs.count", ValueType::Number, 0),
+            ("inputs.name", ValueType::String, 0),
+            ("inputs.untyped", ValueType::Any, 0),
+            ("inputs.choice", ValueType::String, 0),
+            ("inputs.target", ValueType::String, 0),
+            ("inputs.bare", ValueType::String, 0),
+        ]),
+    );
+}
+
+#[test]
+fn github_event_inputs_holds_the_declared_workflow_dispatch_inputs_as_strings() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on:
+          workflow_call:
+          workflow_dispatch:
+            inputs:
+              choice: {type: choice, options: [a]}
+              target: {type: environment}
+              bare:
+              flag: {type: boolean}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ github.event }}
+    "#});
+    let project = builder.build();
+    let dispatch_inputs = ObjectType::strict().with_properties([
+        ("bare", ValueType::String),
+        ("choice", ValueType::String),
+        ("flag", ValueType::String),
+        ("target", ValueType::String),
+    ]);
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["github.event"]),
+        expected: typed(vec![(
+            "github.event",
+            ObjectType::loose()
+                .with_property("inputs", dispatch_inputs.into_value_type())
+                .into_value_type(),
+            0,
+        )]),
+    );
+}
+
+#[test]
+fn job_outputs_take_the_outputs_each_job_declares_or_its_called_workflow_returns() {
+    let (mut builder, workflow) = workflow_builder(indoc! {r#"
+        on:
+          workflow_call:
+            outputs:
+              result:
+                value: ${{ jobs.produce.outputs.value }} ${{ jobs.call.outputs.from_callee }} ${{ jobs.unresolved.outputs.anything }}
+        jobs:
+          produce:
+            runs-on: ubuntu-latest
+            outputs:
+              value: x
+            steps:
+              - run: echo
+          computed:
+            runs-on: ubuntu-latest
+            outputs:
+              ${{ github.ref }}: y
+            steps:
+              - run: echo
+          call:
+            uses: ./.github/workflows/called.yml
+          unresolved:
+            uses: ./.github/workflows/missing.yml
+          consume:
+            needs: [produce, computed, call, unresolved, ghost]
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ needs.produce.outputs }} ${{ needs.computed.outputs }} ${{ needs.call.outputs }} ${{ needs.unresolved.outputs }} ${{ needs.ghost.outputs }} ${{ needs.produce.result }}
+    "#});
     let called = builder
         .add_document(
             "called.yml",
-            CALLED,
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    outputs:
+                      from_callee:
+                        value: x
+                jobs:
+                  inner:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    for (uses, text, path) in [
-        ("./javascript", JAVASCRIPT_ACTION, "javascript"),
-        ("./composite", COMPOSITE_ACTION, "composite"),
+    resolve_uses(
+        &mut builder,
+        "./.github/workflows/called.yml",
+        UsesResolution::ReusableWorkflow(called),
+    );
+    let project = builder.build();
+    let outputs_named = |name: &str| {
+        ObjectType::strict()
+            .with_property(name, ValueType::String)
+            .into_value_type()
+    };
+    let any_string_outputs = || ObjectType::map_of(ValueType::String).into_value_type();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["jobs.", "needs."]),
+        expected: typed(vec![
+            ("jobs.produce.outputs.value", ValueType::String, 0),
+            ("jobs.call.outputs.from_callee", ValueType::String, 0),
+            ("jobs.unresolved.outputs.anything", ValueType::String, 0),
+            ("needs.produce.outputs", outputs_named("value"), 0),
+            (
+                "needs.computed.outputs",
+                ObjectType::strict().into_value_type(),
+                0,
+            ),
+            ("needs.call.outputs", outputs_named("from_callee"), 0),
+            ("needs.unresolved.outputs", any_string_outputs(), 0),
+            ("needs.ghost.outputs", any_string_outputs(), 0),
+            ("needs.produce.result", ValueType::String, 0),
+        ]),
+    );
+}
+
+#[test]
+fn matrix_properties_merge_the_types_of_the_axis_values_and_includes() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [ubuntu, 1]
+                flag: [true, false]
+                version: ${{ fromJSON('[1]') }}
+                mixed: [null, 'text ${{ github.ref }}', '${{ github.ref }}', [1], {key: 1, '${{ github.ref }}': 2}, {key: 1}]
+                include:
+                  - extra: 1.5
+            steps:
+              - run: echo ${{ matrix.os }} ${{ matrix.flag }} ${{ matrix.version }} ${{ matrix.mixed }} ${{ matrix.extra }}
+    "#});
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["matrix"]),
+        expected: typed(vec![
+            ("matrix.os", ValueType::Any, 0),
+            ("matrix.flag", ValueType::Boolean, 0),
+            ("matrix.version", ValueType::Number, 0),
+            ("matrix.mixed", ValueType::Any, 0),
+            ("matrix.extra", ValueType::Number, 0),
+        ]),
+    );
+}
+
+#[test]
+fn a_matrix_without_known_keys_reads_any_property_and_no_matrix_is_an_empty_object() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
+          dynamic:
+            runs-on: ubuntu-latest
+            strategy: ${{ fromJSON('{}') }}
+            steps:
+              - run: echo ${{ matrix.in_a_computed_strategy }}
+          dynamic-matrix:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix: ${{ fromJSON('{}') }}
+            steps:
+              - run: echo ${{ matrix.in_a_computed_matrix }}
+          no-matrix:
+            runs-on: ubuntu-latest
+            strategy:
+              fail-fast: false
+            steps:
+              - run: echo ${{ matrix }}
+          computed-axis:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                ${{ github.ref }}: [1]
+            steps:
+              - run: echo ${{ matrix.beside_a_computed_axis }}
+          include-expression:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [a]
+                include: ${{ fromJSON('[]') }}
+            steps:
+              - run: echo ${{ matrix.beside_a_computed_include }}
+          include-entry-expression:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [a]
+                include: ['${{ fromJSON(''{}'') }}']
+            steps:
+              - run: echo ${{ matrix.beside_a_computed_include_entry }}
+          include-computed-key:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                os: [a]
+                include:
+                  - ${{ github.ref }}: 1
+            steps:
+              - run: echo ${{ matrix.beside_an_include_with_a_computed_key }}
+    "#});
+    let project = builder.build();
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["matrix"]),
+        expected: typed(vec![
+            ("matrix.in_a_computed_strategy", ValueType::Any, 0),
+            ("matrix.in_a_computed_matrix", ValueType::Any, 0),
+            ("matrix", ObjectType::strict().into_value_type(), 0),
+            ("matrix.beside_a_computed_axis", ValueType::Any, 0),
+            ("matrix.beside_a_computed_include", ValueType::Any, 0),
+            ("matrix.beside_a_computed_include_entry", ValueType::Any, 0),
+            ("matrix.beside_an_include_with_a_computed_key", ValueType::Any, 0),
+        ]),
+    );
+}
+
+#[test]
+fn step_outputs_follow_the_outputs_the_action_of_each_step_declares() {
+    let (mut builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - id: run_step
+                run: echo
+              - parallel:
+                  - id: inside
+                    run: echo
+              - id: javascript
+                uses: ./javascript
+              - id: composite
+                uses: ./composite
+              - id: docker
+                uses: docker://alpine
+              - run: echo ${{ steps.run_step.outputs }} ${{ steps.inside.outcome }} ${{ steps.javascript.outputs }} ${{ steps.composite.outputs }} ${{ steps.docker.outputs }}
+    "#});
+    for (path, manifest) in [
+        (
+            "javascript",
+            indoc! {r#"
+                name: j
+                description: d
+                outputs:
+                  declared:
+                    description: d
+                runs:
+                  using: node20
+                  main: index.js
+            "#},
+        ),
+        (
+            "composite",
+            indoc! {r#"
+                name: c
+                description: d
+                outputs:
+                  declared:
+                    description: d
+                    value: x
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo
+                      shell: bash
+            "#},
+        ),
     ] {
         let manifest = builder
             .add_document(
                 format!("{path}/action.yml"),
-                text,
+                manifest,
                 DocumentKind::ActionManifest,
                 DocumentRole::ActionManifestByFileName,
             )
@@ -191,15 +387,11 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
                 declaration: ActionDeclaration::ManifestFile { manifest },
             })
             .unwrap();
-        let location = builder
-            .uses_sites()
-            .into_iter()
-            .find(|site| site.specification.text.value == uses)
-            .unwrap()
-            .id;
-        builder
-            .resolve_uses(location, UsesResolution::Action(action))
-            .unwrap();
+        resolve_uses(
+            &mut builder,
+            &format!("./{path}"),
+            UsesResolution::Action(action),
+        );
     }
     let docker = builder
         .add_action(Action {
@@ -211,111 +403,69 @@ fn contexts_are_typed_from_triggers_jobs_matrices_and_steps() {
             },
         })
         .unwrap();
-    let docker_location = builder
-        .uses_sites()
-        .into_iter()
-        .find(|site| site.specification.text.value == "docker://alpine")
-        .unwrap()
-        .id;
-    builder
-        .resolve_uses(docker_location, UsesResolution::Action(docker))
-        .unwrap();
-    let call_location = builder
-        .uses_sites()
-        .into_iter()
-        .find(|site| {
-            site.location.document == caller
-                && matches!(site.caller, UsesCaller::Job(_))
-                && site.specification.text.value == "./.github/workflows/called.yml"
-        })
-        .unwrap()
-        .id;
-    builder
-        .resolve_uses(call_location, UsesResolution::ReusableWorkflow(called))
-        .unwrap();
+    resolve_uses(
+        &mut builder,
+        "docker://alpine",
+        UsesResolution::Action(docker),
+    );
     let project = builder.build();
-    let facts = SemanticFacts::new(&project);
-    let typed: Vec<(String, String, usize)> = facts
-        .expression_occurrences()
-        .iter()
-        .filter(|occurrence| occurrence.document.id() == caller)
-        .map(|occurrence| {
-            let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
-                panic!("{}", occurrence.expression.text);
-            };
+    let any_string_outputs = || ObjectType::map_of(ValueType::String);
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["steps."]),
+        expected: typed(vec![
+            ("steps.run_step.outputs", any_string_outputs().into_value_type(), 0),
+            ("steps.inside.outcome", ValueType::String, 0),
             (
-                occurrence.expression.text.trim().to_owned(),
-                analysis.value_type.to_string(),
-                analysis.problems.len(),
-            )
-        })
-        .collect();
-    let expected: Vec<(String, String, usize)> = [
-        ("jobs.produce.outputs.value", "string", 0),
-        ("jobs.call.outputs.from_callee", "string", 0),
-        ("jobs.unresolved.outputs.anything", "string", 0),
-        ("fromJSON('[1]')", "array<number>", 0),
-        ("github.ref", "string", 0),
-        ("github.ref", "string", 0),
-        ("github.ref", "string", 0),
-        ("fromJSON('{}')", "{}", 0),
-        ("fromJSON('{}')", "{}", 0),
-        ("github.ref", "string", 0),
-        ("fromJSON('[]')", "array<any>", 0),
-        ("fromJSON('{}')", "{}", 0),
-        ("github.ref", "string", 0),
-        ("inputs.flag", "any", 0),
-        ("inputs.count", "number", 0),
-        ("inputs.name", "string", 0),
-        ("inputs.untyped", "any", 0),
-        ("inputs.choice", "string", 0),
-        ("inputs.target", "string", 0),
-        ("inputs.bare", "string", 0),
-        ("needs.produce.outputs", "{value: string}", 0),
-        ("needs.computed.outputs", "{}", 0),
-        ("needs.call.outputs", "{from_callee: string}", 0),
-        ("needs.unresolved.outputs", "{string => string}", 0),
-        ("needs.ghost.outputs", "{string => string}", 0),
-        ("needs.produce.result", "string", 0),
-        ("matrix.os", "any", 0),
-        ("matrix.flag", "bool", 0),
-        ("matrix.version", "number", 0),
-        ("matrix.mixed", "any", 0),
-        ("matrix.extra", "number", 0),
-        ("steps.run_step.outputs", "{string => string}", 0),
-        ("steps.inside.outcome", "string", 0),
+                "steps.javascript.outputs",
+                any_string_outputs()
+                    .with_property("declared", ValueType::String)
+                    .into_value_type(),
+                0,
+            ),
+            (
+                "steps.composite.outputs",
+                ObjectType::strict()
+                    .with_property("declared", ValueType::String)
+                    .into_value_type(),
+                0,
+            ),
+            ("steps.docker.outputs", any_string_outputs().into_value_type(), 0),
+        ]),
+    );
+}
+
+#[test]
+fn the_strategy_runner_job_and_secrets_contexts_have_their_documented_properties() {
+    let (builder, workflow) = workflow_builder(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ${{ strategy.job-index }} ${{ runner.os }} ${{ job.services }} ${{ secrets.GITHUB_TOKEN }}
+    "#});
+    let project = builder.build();
+    let service = ObjectType::strict().with_properties([
+        ("id", ValueType::String),
+        ("network", ValueType::String),
         (
-            "steps.javascript.outputs",
-            "{declared: string; string => string}",
-            0,
+            "ports",
+            ObjectType::map_of(ValueType::String).into_value_type(),
         ),
-        ("steps.composite.outputs", "{declared: string}", 0),
-        ("steps.docker.outputs", "{string => string}", 0),
-        ("strategy.job-index", "number", 0),
-        ("runner.os", "string", 0),
-        (
-            "job.services",
-            "{string => {id: string; network: string; ports: {string => string}}}",
-            0,
-        ),
-        ("secrets.GITHUB_TOKEN", "string", 0),
-        (
-            "github.event",
-            "{inputs: {bare: string; choice: string; flag: string; target: string}; string => any}",
-            0,
-        ),
-        ("matrix.anything", "any", 0),
-        ("matrix.anything", "any", 0),
-        ("matrix", "{}", 0),
-        ("matrix.anything", "any", 0),
-        ("matrix.anything", "any", 0),
-        ("matrix.anything", "any", 0),
-        ("matrix.anything", "any", 0),
-    ]
-    .into_iter()
-    .map(|(text, value_type, problems)| (text.to_owned(), value_type.to_owned(), problems))
-    .collect();
-    assert_eq!(typed, expected);
+    ]);
+    similar_asserts::assert_eq!(
+        actual: analysed_types(&project, workflow, &["strategy.", "runner.", "job.", "secrets."]),
+        expected: typed(vec![
+            ("strategy.job-index", ValueType::Number, 0),
+            ("runner.os", ValueType::String, 0),
+            (
+                "job.services",
+                ObjectType::map_of(service.into_value_type()).into_value_type(),
+                0,
+            ),
+            ("secrets.GITHUB_TOKEN", ValueType::String, 0),
+        ]),
+    );
 }
 
 #[test]
@@ -355,9 +505,9 @@ fn matrix_values_written_as_expressions_take_the_type_of_the_expression() {
         })
         .filter(|(text, _)| text.starts_with("matrix.") || text == "github.event")
         .collect();
-    assert_eq!(
-        typed,
-        [
+    similar_asserts::assert_eq!(
+        actual: typed,
+        expected: [
             ("matrix.listed".to_owned(), "string".to_owned()),
             ("matrix.scalar".to_owned(), "any".to_owned()),
             ("matrix.row".to_owned(), "string".to_owned()),
@@ -425,8 +575,8 @@ fn owned(expected: &[(&str, &str, usize)]) -> Vec<(String, String, usize)> {
 
 #[test]
 fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity_types() {
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   issues:
@@ -439,15 +589,15 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
                 "github.event[github.ref]"
             ]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.issue.number", "number", 0),
             ("github.event.action", "string", 0),
             ("github.event.undocumented", "any", 1),
             ("github.event[github.ref]", "any", 0),
         ])
     );
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   push:
@@ -460,14 +610,14 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
                 "github.event.undocumented"
             ]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.head_commit.id", "string", 0),
             ("github.event.pull_request.number", "number", 0),
             ("github.event.undocumented", "any", 1),
         ])
     );
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   issues:
@@ -475,14 +625,14 @@ fn github_event_takes_the_documented_payload_of_the_declared_events_and_activity
             "#},
             &["github.event.issue.number"]
         ),
-        owned(&[("github.event.issue.number", "number", 0)])
+        expected: owned(&[("github.event.issue.number", "number", 0)])
     );
 }
 
 #[test]
 fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   repository_dispatch:
@@ -494,14 +644,14 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
                 "github.event.undocumented"
             ]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.client_payload.chosen.by.sender", "any", 0),
             ("github.event.action", "string", 0),
             ("github.event.undocumented", "any", 1),
         ])
     );
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   workflow_run:
@@ -513,7 +663,7 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
                 "github.event.workflow_run.pull_requests.*.number"
             ]
         ),
-        owned(&[
+        expected: owned(&[
             (
                 "github.event.workflow_run.head_repository.homepage",
                 "string",
@@ -530,15 +680,15 @@ fn repository_dispatch_and_workflow_run_payloads_follow_their_special_shapes() {
 
 #[test]
 fn an_event_without_a_payload_without_activity_types_takes_every_activity_payload() {
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   project_column:
             "#},
             &["github.event.anything", "github.event.project_column.name"]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.anything", "any", 1),
             ("github.event.project_column.name", "string", 0)
         ])
@@ -562,9 +712,9 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
         "on: not_an_event\n",
         "name: no triggers\n",
     ] {
-        assert_eq!(
-            event_expressions_typed_under(triggers, &["github.event.anything"]),
-            owned(&[("github.event.anything", "any", 0)]),
+        similar_asserts::assert_eq!(
+            actual: event_expressions_typed_under(triggers, &["github.event.anything"]),
+            expected: owned(&[("github.event.anything", "any", 0)]),
             "{triggers}"
         );
     }
@@ -572,8 +722,8 @@ fn github_event_stays_loose_without_documented_payloads_for_every_declared_event
 
 #[test]
 fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             indoc! {r#"
                 on:
                   push:
@@ -588,18 +738,18 @@ fn declared_workflow_dispatch_inputs_replace_the_documented_inputs_property() {
                 "github.event.head_commit.id"
             ]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.inputs.name", "string", 0),
             ("github.event.inputs.undeclared", "any", 1),
             ("github.event.head_commit.id", "string", 0),
         ])
     );
-    assert_eq!(
-        event_expressions_typed_under(
+    similar_asserts::assert_eq!(
+        actual: event_expressions_typed_under(
             "on: workflow_dispatch\n",
             &["github.event.inputs.anything", "github.event.ref"]
         ),
-        owned(&[
+        expected: owned(&[
             ("github.event.inputs.anything", "any", 0),
             ("github.event.ref", "string", 0),
         ])
@@ -626,9 +776,9 @@ fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
             }
         }
     }
-    assert_eq!(
-        typed_events.into_iter().collect::<Vec<_>>(),
-        [
+    similar_asserts::assert_eq!(
+        actual: typed_events.into_iter().collect::<Vec<_>>(),
+        expected: [
             "branch_protection_rule",
             "check_run",
             "check_suite",
@@ -655,5 +805,95 @@ fn every_event_and_activity_type_resolves_inside_the_payload_tables() {
             "workflow_dispatch",
             "workflow_run",
         ]
+    );
+}
+
+#[test]
+fn undeclared_needs_jobs_later_steps_and_missing_matrix_keys_or_inputs_are_problems() {
+    similar_asserts::assert_eq!(
+        actual: typed_expressions(indoc! {r#"
+            on:
+              workflow_dispatch:
+                inputs:
+                  level:
+                    type: number
+            jobs:
+              first:
+                runs-on: ubuntu-latest
+                outputs:
+                  version: ${{ steps.read.outputs.version }}
+                steps:
+                  - id: read
+                    run: echo
+              second:
+                needs: first
+                runs-on: ${{ matrix.os }}
+                strategy:
+                  matrix:
+                    os: [ubuntu-latest]
+                    include:
+                      - extra: 1
+                steps:
+                  - run: echo ${{ needs.first.outputs.version }} ${{ needs.first.outputs.missing }} ${{ needs.other.result }}
+                  - run: echo ${{ steps.later.outputs.x }} ${{ matrix.extra }} ${{ matrix.missing }} ${{ inputs.level }} ${{ inputs.missing }}
+                  - id: later
+                    run: echo
+        "#}),
+        expected: owned(&[
+            ("steps.read.outputs.version", "string", 0),
+            ("matrix.os", "string", 0),
+            ("needs.first.outputs.version", "string", 0),
+            ("needs.first.outputs.missing", "any", 1),
+            ("needs.other.result", "any", 1),
+            ("steps.later.outputs.x", "any", 1),
+            ("matrix.extra", "number", 0),
+            ("matrix.missing", "any", 1),
+            ("inputs.level", "number", 0),
+            ("inputs.missing", "any", 1),
+        ]),
+    );
+}
+
+#[test]
+fn a_composite_action_reads_its_declared_inputs_without_case() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "inner/action.yml",
+            indoc! {r#"
+                name: inner
+                description: test
+                inputs:
+                  Token:
+                    description: t
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo ${{ inputs.token }} ${{ inputs.other }}
+                      shell: bash
+            "#},
+            DocumentKind::ActionManifest,
+            DocumentRole::ActionManifestByFileName,
+        )
+        .unwrap();
+    let project = builder.build();
+    let facts = SemanticFacts::new(&project);
+    let typed: Vec<(String, String, usize)> = facts
+        .expression_occurrences()
+        .iter()
+        .map(|occurrence| {
+            let ExpressionMeaning::Analyzed(analysis) = &occurrence.meaning else {
+                panic!("{}", occurrence.expression.text);
+            };
+            (
+                occurrence.expression.text.trim().to_owned(),
+                analysis.value_type.to_string(),
+                analysis.problems.len(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: typed,
+        expected: owned(&[("inputs.token", "string", 0), ("inputs.other", "any", 1)]),
     );
 }

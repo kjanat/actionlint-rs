@@ -50,30 +50,53 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
                     nmae: x
         "#},
     );
-    let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
+    let local = fixture.manifest(
+        "local/action.yml",
+        indoc! {r#"
+            name: Local
+            description: d
+            inputs:
+              name:
+                description: who
+              message:
+                required: true
+            runs:
+              using: node24
+              main: index.js
+        "#},
+    );
     fixture.resolve_all_to_manifest("./local", local, "local");
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [
-            ("workflow.yml", "input-not-declared-by-action", "nmae"),
+    let statement = "input \"nmae\" is not declared by action \"./local\"";
+    let help = Some("it accepts \"message\", \"name\"");
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![
+            (
+                "workflow.yml",
+                "input-not-declared-by-action",
+                "nmae",
+                statement,
+                help
+            ),
             (
                 "composite/action.yml",
                 "input-not-declared-by-action",
-                "nmae"
+                "nmae",
+                statement,
+                help
             ),
         ]
     );
-    for finding in &findings {
-        assert_eq!(
-            finding.message,
-            "input \"nmae\" is not declared by action \"./local\""
-        );
-        assert_eq!(
-            finding.help.as_deref(),
-            Some("it accepts \"message\", \"name\"")
-        );
-    }
 }
 
 #[test]
@@ -95,7 +118,7 @@ fn input_names_compare_without_case() {
     );
     let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
     fixture.resolve_all_to_manifest("./local", local, "local");
-    assert_eq!(findings(&fixture.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
 }
 
 #[test]
@@ -126,17 +149,17 @@ fn local_action_inputs_example_from_the_go_implementation() {
         ".github/actions/my-action",
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [("test.yaml", "input-not-declared-by-action", "additions")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("test.yaml", "input-not-declared-by-action", "additions")]
     );
-    assert_eq!(
-        findings[0].message,
-        "input \"additions\" is not declared by action \"./.github/actions/my-action\""
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "input \"additions\" is not declared by action \"./.github/actions/my-action\""
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("it accepts \"addition\", \"message\", \"name\"")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("it accepts \"addition\", \"message\", \"name\"")
     );
 }
 
@@ -153,9 +176,9 @@ fn issue_173_project_from_the_go_implementation() {
     );
     fixture.resolve_all_to_manifest("./action", action, "action");
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [("workflow1.yaml", "input-not-declared-by-action", "goodbye")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow1.yaml", "input-not-declared-by-action", "goodbye")]
     );
 }
 
@@ -198,9 +221,9 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
             )
         })
         .collect();
-    assert_eq!(
-        found,
-        [
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [
             (
                 "entrypoint",
                 "input \"entrypoint\" is not declared by action \"./action_args\"",
@@ -225,6 +248,14 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
     );
 }
 
+/// The runner ran the manifest of this test with the caller inputs `entrypoint` and `args`, and
+/// its container ran the caller executable with the caller arguments.
+///
+/// - the caller inputs: [`ActionInvocationCapture.cs`, line 78][capture]
+/// - the recorded run: [`reference.json`, lines 9 to 13][reference]
+///
+/// [capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/testdata/action-invocation/ActionInvocationCapture.cs#L78
+/// [reference]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/testdata/action-invocation/reference.json#L9-L13
 #[test]
 fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
     let mut fixture = ProjectFixture::new();
@@ -253,17 +284,19 @@ fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
     );
     fixture.resolve_all_to_manifest("./container", container, "container");
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "input-not-declared-by-action", "other")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: vec![("workflow.yml", "input-not-declared-by-action", "other")]
     );
-    assert_eq!(
-        findings[0].message,
-        "input \"other\" is not declared by action \"./container\""
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("it accepts \"args\", \"entryPoint\"")
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: vec![(
+            "input \"other\" is not declared by action \"./container\"",
+            Some("it accepts \"args\", \"entryPoint\""),
+        )]
     );
 }
 
@@ -394,7 +427,7 @@ fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
     builder
         .resolve_uses(caller_checkout, UsesResolution::DependsOnCallerCheckout)
         .unwrap();
-    assert_eq!(findings(&builder.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&builder.build(), RULE), expected: []);
 }
 
 #[test]
@@ -428,7 +461,7 @@ fn computed_input_names_and_declared_container_inputs() {
         "#},
     );
     fixture.resolve_all_to_manifest("./container", container, "container");
-    assert_eq!(findings(&fixture.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
 }
 
 #[test]
@@ -455,5 +488,5 @@ fn a_step_resolved_to_a_reusable_workflow_has_no_action_callee() {
     builder
         .resolve_uses(location, UsesResolution::ReusableWorkflow(workflow))
         .unwrap();
-    assert_eq!(findings(&builder.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&builder.build(), RULE), expected: []);
 }

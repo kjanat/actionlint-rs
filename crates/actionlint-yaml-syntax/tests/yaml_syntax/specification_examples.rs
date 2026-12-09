@@ -5,16 +5,16 @@ fn assert_events(input: &str, expected: &[&str]) {
     let mut lines = vec!["+STR"];
     lines.extend_from_slice(expected);
     lines.push("-STR");
-    assert_eq!(events(input), lines.join("\n"), "input: {input:?}");
+    similar_asserts::assert_eq!(actual: events(input), expected: lines.join("\n"), "input: {input:?}");
 }
 
 fn assert_events_that_github_rejects(input: &str, expected_codes: &[&str], expected: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);
-    assert_eq!(codes, expected_codes, "input: {input:?}\n{rendered}");
+    similar_asserts::assert_eq!(actual: codes, expected: expected_codes, "input: {input:?}\n{rendered}");
     let mut lines = vec!["+STR"];
     lines.extend_from_slice(expected);
     lines.push("-STR");
-    assert_eq!(rendered, lines.join("\n"), "input: {input:?}");
+    similar_asserts::assert_eq!(actual: rendered, expected: lines.join("\n"), "input: {input:?}");
 }
 
 #[test]
@@ -985,10 +985,13 @@ fn example_5_13_escaped_characters() {
     \n \r \t \v \0 \
     \  \_ \N \L \P \
     \x41 \u0041 \U00000041""#});
-    assert!(diagnostics.is_empty());
-    assert_eq!(
-        stream.documents[0].root.as_scalar().unwrap().value,
-        concat!(
+    similar_asserts::assert_eq!(
+        actual: crate::common::codes(&diagnostics),
+        expected: Vec::<String>::new()
+    );
+    similar_asserts::assert_eq!(
+        actual: stream.documents[0].root.as_scalar().unwrap().value,
+        expected: concat!(
             "Fun with \\ \" \u{7} \u{8} \u{1b} \u{c} \n",
             " \r \t \u{b} \0 \u{20} \u{a0} \u{85} \u{2028} \u{2029} A A A",
         )
@@ -1001,7 +1004,7 @@ fn example_5_14_invalid_escaped_characters() {
         Bad escapes:
           "\c
           \xq-""#});
-    assert_eq!(diagnostics, ["invalid-escape", "invalid-escape"]);
+    similar_asserts::assert_eq!(actual: diagnostics, expected: ["invalid-escape", "invalid-escape"]);
 }
 
 #[test]
@@ -1969,19 +1972,27 @@ fn example_8_2_block_indentation_indicator() {
 
 #[test]
 fn example_8_3_invalid_block_scalar_indentation_reports_errors() {
-    for input in [
+    let reported: Vec<_> = [
         concat!("- |\n", "  \n", " text",),
         indoc! {r#"
-        - >
-          text
-         text"#},
+            - >
+              text
+             text"#},
         indoc! {r#"
-        - |2
-         text"#},
-    ] {
-        let (_, diagnostics) = events_with_diagnostics(input);
-        assert!(!diagnostics.is_empty(), "{input:?}");
-    }
+            - |2
+             text"#},
+    ]
+    .into_iter()
+    .map(|input| events_with_diagnostics(input).1)
+    .collect();
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [
+            ["missing-sequence-entry-indicator"],
+            ["missing-sequence-entry-indicator"],
+            ["missing-sequence-entry-indicator"],
+        ]
+    );
 }
 
 #[test]

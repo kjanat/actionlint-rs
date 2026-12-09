@@ -1,15 +1,15 @@
 use std::path::{Path, PathBuf};
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
-use actionlint_host_interfaces::{GitFileMode, GitWorkingTreeListing, InMemoryFileSystem};
+use actionlint_host_interfaces::InMemoryFileSystem;
 use actionlint_project_discovery::{
-    DiscoveryError, LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
+    LocatedProjectRoot, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
     discover_requested_paths, display_path_from_working_directory, lexically_normalized_path,
     locate_project_root,
 };
-use actionlint_project_model::{DocumentKind, DocumentRole, RepositoryFileMode};
+use actionlint_project_model::{DocumentKind, DocumentRole};
 
-use crate::{FixedGitListing, built, documents, manifest, outside_git, tracked, workflow};
+use crate::{built, documents, outside_git, workflow};
 
 fn located(root: &str, searched_directory_inside_root: &str) -> Option<LocatedProjectRoot> {
     Some(LocatedProjectRoot {
@@ -40,48 +40,48 @@ fn the_nearest_directory_with_a_git_entry_or_a_github_directory_marks_the_root()
     let file_system = nested_repositories();
     let locate =
         |directory: &str| locate_project_root(&file_system, Path::new(directory), None).unwrap();
-    assert_eq!(locate("outer"), located("outer", ""));
-    assert_eq!(
-        locate("./outer/.github/workflows/"),
-        located("outer", ".github/workflows")
+    similar_asserts::assert_eq!(actual: locate("outer"), expected: located("outer", ""));
+    similar_asserts::assert_eq!(
+        actual: locate("./outer/.github/workflows/"),
+        expected: located("outer", ".github/workflows")
     );
-    assert_eq!(
-        locate("outer/inner/sub/.github"),
-        located("outer/inner/sub", ".github")
+    similar_asserts::assert_eq!(
+        actual: locate("outer/inner/sub/.github"),
+        expected: located("outer/inner/sub", ".github")
     );
-    assert_eq!(locate("outer/inner/sub"), located("outer/inner/sub", ""));
-    assert_eq!(locate("outer/inner/src"), located("outer/inner", "src"));
-    assert_eq!(
-        locate("outer/inner/../.github"),
-        located("outer", ".github")
+    similar_asserts::assert_eq!(actual: locate("outer/inner/sub"), expected: located("outer/inner/sub", ""));
+    similar_asserts::assert_eq!(actual: locate("outer/inner/src"), expected: located("outer/inner", "src"));
+    similar_asserts::assert_eq!(
+        actual: locate("outer/inner/../.github"),
+        expected: located("outer", ".github")
     );
-    assert_eq!(
-        locate("/absolute/repository/.github/workflows"),
-        located("/absolute/repository", ".github/workflows")
+    similar_asserts::assert_eq!(
+        actual: locate("/absolute/repository/.github/workflows"),
+        expected: located("/absolute/repository", ".github/workflows")
     );
     let entry_path =
         |root: Option<LocatedProjectRoot>| root.map(|root| root.repository_path_of_entry("ci.yml"));
-    assert_eq!(
-        entry_path(locate("outer/.github/workflows")).as_deref(),
-        Some(".github/workflows/ci.yml")
+    similar_asserts::assert_eq!(
+        actual: entry_path(locate("outer/.github/workflows")).as_deref(),
+        expected: Some(".github/workflows/ci.yml")
     );
-    assert_eq!(entry_path(locate("outer")).as_deref(), Some("ci.yml"));
+    similar_asserts::assert_eq!(actual: entry_path(locate("outer")).as_deref(), expected: Some("ci.yml"));
 }
 
 #[test]
 fn without_a_git_entry_the_nearest_directory_that_holds_github_marks_the_root() {
     let file_system = nested_repositories();
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("loose/deep/er"), None).unwrap(),
-        located("loose", "deep/er")
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("loose/deep/er"), None).unwrap(),
+        expected: located("loose", "deep/er")
     );
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("bare"), None).unwrap(),
-        None
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("bare"), None).unwrap(),
+        expected: None
     );
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("/absolute"), None).unwrap(),
-        None
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("/absolute"), None).unwrap(),
+        expected: None
     );
 }
 
@@ -91,71 +91,92 @@ fn a_relative_directory_continues_upward_through_the_current_directory() {
         .with_file("../../.git/HEAD", "")
         .with_file("../../actions/setup/action.yml", "name: setup\n");
     let current_directory = Path::new("/home/user/repository/.github/workflows");
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("."), Some(current_directory)).unwrap(),
-        located("../..", ".github/workflows")
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("."), Some(current_directory)).unwrap(),
+        expected: located("../..", ".github/workflows")
     );
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("../x"), Some(current_directory)).unwrap(),
-        located("../..", ".github/x")
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("../x"), Some(current_directory)).unwrap(),
+        expected: located("../..", ".github/x")
     );
-    assert_eq!(
-        locate_project_root(&file_system, Path::new("."), None).unwrap(),
-        None
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(&file_system, Path::new("."), None).unwrap(),
+        expected: None
     );
-    assert_eq!(
-        locate_project_root(
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(
             &file_system,
             Path::new("."),
             Some(Path::new("relative/directory"))
         )
         .unwrap(),
-        None
+        expected: None
     );
-    assert_eq!(
-        locate_project_root(
+    similar_asserts::assert_eq!(
+        actual: locate_project_root(
             &InMemoryFileSystem::new(),
             Path::new("../../../../.."),
             Some(current_directory)
         )
         .unwrap(),
-        None
+        expected: None
     );
 }
 
 #[test]
 fn lexical_normalization_drops_current_directories_and_resolves_parents() {
-    assert_eq!(lexically_normalized_path(Path::new("")), Path::new("."));
-    assert_eq!(
-        lexically_normalized_path(Path::new("./a/./b/")),
-        Path::new("a/b")
+    similar_asserts::assert_eq!(actual: lexically_normalized_path(Path::new("")), expected: Path::new("."));
+    similar_asserts::assert_eq!(
+        actual: lexically_normalized_path(Path::new("./a/./b/")),
+        expected: Path::new("a/b")
     );
-    assert_eq!(
-        lexically_normalized_path(Path::new("a/../../b")),
-        Path::new("../b")
+    similar_asserts::assert_eq!(
+        actual: lexically_normalized_path(Path::new("a/../../b")),
+        expected: Path::new("../b")
     );
-    assert_eq!(
-        lexically_normalized_path(Path::new("/../a")),
-        Path::new("/a")
+    similar_asserts::assert_eq!(
+        actual: lexically_normalized_path(Path::new("/../a")),
+        expected: Path::new("/a")
     );
 }
 
 #[test]
 fn a_requested_directory_contains_itself_and_its_descendants_only() {
-    let requested = RequestedPathsInProjectRoot {
-        directories: vec![".github/workflows".to_owned()],
-        files: Vec::new(),
+    let contained = |directories: &[&str], paths: &[&'static str]| -> Vec<(&'static str, bool)> {
+        let requested = RequestedPathsInProjectRoot {
+            directories: directories.iter().map(|&name| name.to_owned()).collect(),
+            files: Vec::new(),
+        };
+        paths
+            .iter()
+            .map(|&path| (path, requested.directory_contains(path)))
+            .collect()
     };
-    assert!(requested.directory_contains(".github/workflows"));
-    assert!(requested.directory_contains(".github/workflows/ci.yml"));
-    assert!(!requested.directory_contains(".github/workflows-old/ci.yml"));
-    assert!(!requested.directory_contains("action.yml"));
-    let whole_root = RequestedPathsInProjectRoot {
-        directories: vec![String::new()],
-        files: Vec::new(),
-    };
-    assert!(whole_root.directory_contains("actions/setup/action.yml"));
-    assert!(!RequestedPathsInProjectRoot::default().directory_contains("action.yml"));
+    similar_asserts::assert_eq!(
+        actual: contained(
+            &[".github/workflows"],
+            &[
+                ".github/workflows",
+                ".github/workflows/ci.yml",
+                ".github/workflows-old/ci.yml",
+                "action.yml",
+            ]
+        ),
+        expected: [
+            (".github/workflows", true),
+            (".github/workflows/ci.yml", true),
+            (".github/workflows-old/ci.yml", false),
+            ("action.yml", false),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: contained(&[""], &["actions/setup/action.yml"]),
+        expected: [("actions/setup/action.yml", true)]
+    );
+    similar_asserts::assert_eq!(
+        actual: contained(&[], &["action.yml"]),
+        expected: [("action.yml", false)]
+    );
 }
 
 fn repository_with_actions() -> InMemoryFileSystem {
@@ -186,9 +207,9 @@ fn requested_directories_select_documents_and_roles_come_from_the_root() {
         )
         .unwrap(),
     );
-    assert_eq!(
-        documents(&project),
-        [
+    similar_asserts::assert_eq!(
+        actual: documents(&project),
+        expected: [
             workflow("repo/.github/workflows/ci.yml"),
             (
                 "repo/docs/example.yml".to_owned(),
@@ -200,98 +221,33 @@ fn requested_directories_select_documents_and_roles_come_from_the_root() {
 }
 
 #[test]
-fn requested_files_alone_record_git_modes_and_skip_a_file_given_twice() {
-    let git = FixedGitListing(Ok(GitWorkingTreeListing::Listed(vec![tracked(
-        "actions/setup/action.yml",
-        GitFileMode::ExecutableFile,
-    )])));
-    let action = RequestedFileInProjectRoot {
-        location: PathBuf::from("repo/actions/setup/action.yml"),
-        repository_path: "actions/setup/action.yml".to_owned(),
-    };
-    let project = built(
-        discover_requested_paths(
-            &repository_with_actions(),
-            &git,
-            Path::new("repo"),
-            &RequestedPathsInProjectRoot {
-                directories: Vec::new(),
-                files: vec![action.clone(), action],
-            },
-            &|_| true,
-            &AnalysisCancellation::never_cancelled(),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        documents(&project),
-        [manifest("repo/actions/setup/action.yml")]
-    );
-    assert_eq!(
-        project.repository_file_mode("actions/setup/action.yml"),
-        Some(RepositoryFileMode::ExecutableFile)
-    );
-}
-
-#[test]
-fn a_requested_file_that_is_missing_or_a_directory_fails_discovery() {
-    let discover = |location: &str| {
-        discover_requested_paths(
-            &repository_with_actions(),
-            &outside_git(),
-            Path::new("repo"),
-            &RequestedPathsInProjectRoot {
-                directories: Vec::new(),
-                files: vec![RequestedFileInProjectRoot {
-                    location: PathBuf::from(location),
-                    repository_path: location.trim_start_matches("repo/").to_owned(),
-                }],
-            },
-            &|_| true,
-            &AnalysisCancellation::never_cancelled(),
-        )
-        .map(|_| ())
-    };
-    assert_eq!(
-        discover("repo/missing.yml"),
-        Err(DiscoveryError::PathNotFound(PathBuf::from(
-            "repo/missing.yml"
-        )))
-    );
-    assert_eq!(
-        discover("repo/actions"),
-        Err(DiscoveryError::ExpectedFile(PathBuf::from("repo/actions")))
-    );
-}
-
-#[test]
 fn a_display_path_is_relative_to_the_working_directory_unless_the_absolute_path_is_shorter() {
     let display = |working_directory: &str, path: &str| {
         display_path_from_working_directory(Path::new(working_directory), Path::new(path))
     };
-    assert_eq!(
-        display("/home/user/repository", "/home/user/repository"),
-        Path::new(".")
+    similar_asserts::assert_eq!(
+        actual: display("/home/user/repository", "/home/user/repository"),
+        expected: Path::new(".")
     );
-    assert_eq!(
-        display("/home/user", "/home/user/repository/.github"),
-        Path::new("repository/.github")
+    similar_asserts::assert_eq!(
+        actual: display("/home/user", "/home/user/repository/.github"),
+        expected: Path::new("repository/.github")
     );
-    assert_eq!(
-        display(
+    similar_asserts::assert_eq!(
+        actual: display(
             "/home/user/repository/.github/workflows",
             "/home/user/repository"
         ),
-        Path::new("../..")
+        expected: Path::new("../..")
     );
-    assert_eq!(
-        display("/home/user/repository", "/home/user/other"),
-        Path::new("../other")
+    similar_asserts::assert_eq!(
+        actual: display("/home/user/repository", "/home/user/other"),
+        expected: Path::new("../other")
     );
-    assert_eq!(display("/home/user/a/b/c/d", "/x"), Path::new("/x"));
-    assert_eq!(
-        display("/home/user", "relative/path"),
-        Path::new("relative/path")
+    similar_asserts::assert_eq!(actual: display("/home/user/a/b/c/d", "/x"), expected: Path::new("/x"));
+    similar_asserts::assert_eq!(
+        actual: display("/home/user", "relative/path"),
+        expected: Path::new("relative/path")
     );
-    assert_eq!(display("relative", "/home/user"), Path::new("/home/user"));
+    similar_asserts::assert_eq!(actual: display("relative", "/home/user"), expected: Path::new("/home/user"));
 }

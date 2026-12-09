@@ -20,7 +20,7 @@ pub use crate::execution_settings::{
     ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
     EnvironmentVariableEntry, EnvironmentVariables, Matrix, MatrixCombination, PermissionGrant,
     PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
-    Snapshot, Strategy,
+    Snapshot, SnapshotVersion, Strategy,
 };
 pub use crate::jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,

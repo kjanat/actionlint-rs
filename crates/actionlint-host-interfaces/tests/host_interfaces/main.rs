@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use actionlint_host_interfaces::{
     DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure, GitCommandLine, GitError, GitFileMode, GitIgnoreFileMatches,
+    FileSystemFailure, GitCommandLine, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile,
     GitRecordedMode, GitRepository, GitWorkingTreeListing, InMemoryFileSystem, NativeFileSystem,
 };
 use std::collections::BTreeSet;
@@ -27,29 +27,29 @@ fn in_memory_files_imply_their_directories() {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.github/workflows/ci.yml", "on: push\n")
         .with_file("./repo/action.yml", "name: a\n");
-    assert_eq!(
-        file_system.entry_kind(Path::new("repo")),
-        Ok(Some(EntryKindAfterFollowingLinks::Directory))
+    similar_asserts::assert_eq!(
+        actual: file_system.entry_kind(Path::new("repo")),
+        expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
     );
-    assert_eq!(
-        file_system.entry_kind(Path::new("./repo/action.yml")),
-        Ok(Some(EntryKindAfterFollowingLinks::File))
+    similar_asserts::assert_eq!(
+        actual: file_system.entry_kind(Path::new("./repo/action.yml")),
+        expected: Ok(Some(EntryKindAfterFollowingLinks::File))
     );
-    assert_eq!(file_system.entry_kind(Path::new("repo/missing")), Ok(None));
-    assert_eq!(
-        file_system.read_directory(Path::new("repo")),
-        Ok(vec![
+    similar_asserts::assert_eq!(actual: file_system.entry_kind(Path::new("repo/missing")), expected: Ok(None));
+    similar_asserts::assert_eq!(
+        actual: file_system.read_directory(Path::new("repo")),
+        expected: Ok(vec![
             entry(".github", DirectoryEntryKind::Directory),
             entry("action.yml", DirectoryEntryKind::File),
         ])
     );
-    assert_eq!(
-        file_system.read_directory(Path::new(".")),
-        Ok(vec![entry("repo", DirectoryEntryKind::Directory)])
+    similar_asserts::assert_eq!(
+        actual: file_system.read_directory(Path::new(".")),
+        expected: Ok(vec![entry("repo", DirectoryEntryKind::Directory)])
     );
-    assert_eq!(
-        file_system.read_text_file(Path::new("repo/action.yml")),
-        Ok("name: a\n".to_owned())
+    similar_asserts::assert_eq!(
+        actual: file_system.read_text_file(Path::new("repo/action.yml")),
+        expected: Ok("name: a\n".to_owned())
     );
 }
 
@@ -59,92 +59,180 @@ fn in_memory_reads_fail_like_the_operating_system() {
     let missing = file_system
         .read_text_file(Path::new("repo/action.yaml"))
         .unwrap_err();
-    assert!(missing.is_not_found());
-    assert_eq!(missing.to_string(), "repo/action.yaml: entity not found");
-    assert!(
-        file_system
-            .read_directory(Path::new("elsewhere"))
-            .unwrap_err()
-            .is_not_found()
+    assert!(missing.is_not_found(), "{missing:?}");
+    similar_asserts::assert_eq!(
+        actual: missing.to_string(),
+        expected: format!("repo/action.yaml: {}", io::ErrorKind::NotFound)
+    );
+    similar_asserts::assert_eq!(
+        actual: file_system.read_directory(Path::new("elsewhere")),
+        expected: Err(FileSystemError::new(
+            Path::new("elsewhere"),
+            FileSystemFailure::Io(io::ErrorKind::NotFound)
+        ))
+    );
+    similar_asserts::assert_eq!(
+        actual: file_system.read_text_file(Path::new("repo")),
+        expected: Err(FileSystemError::new(
+            Path::new("repo"),
+            FileSystemFailure::Io(io::ErrorKind::IsADirectory)
+        ))
     );
     let not_a_directory = file_system
         .read_directory(Path::new("repo/action.yml"))
         .unwrap_err();
-    assert_eq!(
-        not_a_directory.failure,
-        FileSystemFailure::Io(io::ErrorKind::NotADirectory)
+    similar_asserts::assert_eq!(
+        actual: not_a_directory.failure,
+        expected: FileSystemFailure::Io(io::ErrorKind::NotADirectory)
     );
-    assert!(!not_a_directory.is_not_found());
+    assert!(!not_a_directory.is_not_found(), "{not_a_directory:?}");
+}
+
+fn emptied_directory(name: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    if std::fs::symlink_metadata(&directory).is_ok() {
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+    std::fs::create_dir_all(&directory).unwrap();
+    directory
 }
 
 #[test]
 fn native_file_system_reads_kinds_directories_and_text() {
+    let directory = emptied_directory("kinds-directories-and-text");
+    std::fs::create_dir(directory.join("nested")).unwrap();
+    std::fs::write(directory.join("nested/inner.txt"), "inner\n").unwrap();
+    std::fs::write(directory.join("text.txt"), "hello\n").unwrap();
     let file_system = NativeFileSystem;
-    let fixtures = fixtures();
-    assert_eq!(
-        file_system.entry_kind(&fixtures),
-        Ok(Some(EntryKindAfterFollowingLinks::Directory))
+    similar_asserts::assert_eq!(
+        actual: [
+            file_system.entry_kind(&directory),
+            file_system.entry_kind(&directory.join("text.txt")),
+            file_system.entry_kind(&directory.join("missing")),
+        ],
+        expected: [
+            Ok(Some(EntryKindAfterFollowingLinks::Directory)),
+            Ok(Some(EntryKindAfterFollowingLinks::File)),
+            Ok(None),
+        ]
     );
-    assert_eq!(
-        file_system.entry_kind(&fixtures.join("utf8-text.txt")),
-        Ok(Some(EntryKindAfterFollowingLinks::File))
-    );
-    assert_eq!(file_system.entry_kind(&fixtures.join("missing")), Ok(None));
-    assert_eq!(
-        file_system.read_directory(&fixtures),
-        Ok(vec![
-            entry("git-that-fails-to-list-files", DirectoryEntryKind::File),
-            entry(
-                "git-that-lists-a-path-that-is-not-utf8",
-                DirectoryEntryKind::File
-            ),
-            entry("latin1-text.txt", DirectoryEntryKind::File),
-            entry("utf8-text.txt", DirectoryEntryKind::File),
+    similar_asserts::assert_eq!(
+        actual: file_system.read_directory(&directory),
+        expected: Ok(vec![
+            entry("nested", DirectoryEntryKind::Directory),
+            entry("text.txt", DirectoryEntryKind::File),
         ])
     );
-    assert_eq!(
-        file_system.read_text_file(&fixtures.join("utf8-text.txt")),
-        Ok("hello\n".to_owned())
+    similar_asserts::assert_eq!(
+        actual: file_system.read_text_file(&directory.join("text.txt")),
+        expected: Ok("hello\n".to_owned())
     );
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
 fn native_file_system_reports_typed_failures() {
+    let directory = emptied_directory("typed-failures");
+    let latin1 = directory.join("latin1.txt");
+    std::fs::write(&latin1, b"caf\xe9\n").unwrap();
     let file_system = NativeFileSystem;
-    let fixtures = fixtures();
-    let latin1 = fixtures.join("latin1-text.txt");
-    let error = file_system.read_text_file(&latin1).unwrap_err();
-    assert_eq!(
-        error,
-        FileSystemError {
-            path: latin1.clone(),
-            failure: FileSystemFailure::TextIsNotUtf8
-        }
+    let not_utf8 = FileSystemError::new(&latin1, FileSystemFailure::TextIsNotUtf8);
+    similar_asserts::assert_eq!(
+        actual: file_system.read_text_file(&latin1),
+        expected: Err(not_utf8.clone())
     );
-    assert_eq!(
-        error.to_string(),
-        format!("{}: the file is not UTF-8 text", latin1.display())
+    similar_asserts::assert_eq!(
+        actual: not_utf8.to_string(),
+        expected: format!("{}: the file is not UTF-8 text", latin1.display())
     );
-    assert!(
+    let failures = [
         file_system
-            .read_text_file(&fixtures.join("missing"))
-            .unwrap_err()
-            .is_not_found()
+            .read_text_file(&directory.join("missing"))
+            .map(|_| ()),
+        file_system.read_directory(&latin1).map(|_| ()),
+        file_system.entry_kind(&latin1.join("child")).map(|_| ()),
+    ]
+    .map(|result| result.map_err(|error| error.failure));
+    similar_asserts::assert_eq!(
+        actual: failures,
+        expected: [
+            Err(FileSystemFailure::Io(io::ErrorKind::NotFound)),
+            Err(FileSystemFailure::Io(io::ErrorKind::NotADirectory)),
+            Err(FileSystemFailure::Io(io::ErrorKind::NotADirectory)),
+        ]
     );
-    assert_eq!(
-        file_system
-            .read_directory(&fixtures.join("utf8-text.txt"))
-            .unwrap_err()
-            .failure,
-        FileSystemFailure::Io(io::ErrorKind::NotADirectory)
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_native_path_with_a_nul_or_through_a_symbolic_link_loop_is_a_typed_failure() {
+    let directory = emptied_directory("nul-and-link-loop");
+    std::os::unix::fs::symlink("action.yml", directory.join("action.yml")).unwrap();
+    let file_system = NativeFileSystem;
+    let with_nul = directory.join("nul\0name");
+    let link_loop = directory.join("action.yml");
+    let kind_of_a_link_loop =
+        FileSystemFailure::Io(std::fs::metadata(&link_loop).unwrap_err().kind());
+    similar_asserts::assert_eq!(
+        actual: [
+            kind_of_a_link_loop == FileSystemFailure::Io(io::ErrorKind::NotFound),
+            kind_of_a_link_loop == FileSystemFailure::Io(io::ErrorKind::InvalidInput),
+        ],
+        expected: [false, false],
+        "{kind_of_a_link_loop:?}"
     );
-    assert_eq!(
-        file_system
-            .entry_kind(&fixtures.join("utf8-text.txt/child"))
-            .unwrap_err()
-            .failure,
-        FileSystemFailure::Io(io::ErrorKind::NotADirectory)
+    similar_asserts::assert_eq!(
+        actual: [
+            file_system.read_text_file(&with_nul).map(|_| ()),
+            file_system.entry_kind(&with_nul).map(|_| ()),
+            file_system.read_text_file(&link_loop).map(|_| ()),
+            file_system.entry_kind(&link_loop).map(|_| ()),
+        ],
+        expected: [
+            Err(FileSystemError::new(
+                &with_nul,
+                FileSystemFailure::Io(io::ErrorKind::InvalidInput)
+            )),
+            Err(FileSystemError::new(
+                &with_nul,
+                FileSystemFailure::Io(io::ErrorKind::InvalidInput)
+            )),
+            Err(FileSystemError::new(&link_loop, kind_of_a_link_loop)),
+            Err(FileSystemError::new(&link_loop, kind_of_a_link_loop)),
+        ]
     );
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn the_native_file_system_resolves_symbolic_links_and_knows_its_working_directory() {
+    let directory = emptied_directory("resolved-links");
+    std::fs::write(directory.join("target.txt"), "").unwrap();
+    let file_system = NativeFileSystem;
+    let resolved_directory = file_system
+        .path_with_symbolic_links_resolved(&directory)
+        .unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("target.txt", directory.join("link.txt")).unwrap();
+        similar_asserts::assert_eq!(
+            actual: file_system.path_with_symbolic_links_resolved(&directory.join("link.txt")),
+            expected: Ok(resolved_directory.join("target.txt"))
+        );
+    }
+    similar_asserts::assert_eq!(
+        actual: file_system.path_with_symbolic_links_resolved(&directory.join("missing")),
+        expected: Err(FileSystemError::new(
+            &directory.join("missing"),
+            FileSystemFailure::Io(io::ErrorKind::NotFound)
+        ))
+    );
+    similar_asserts::assert_eq!(
+        actual: file_system.working_directory(),
+        expected: std::env::current_dir().ok()
+    );
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 #[cfg(unix)]
@@ -157,10 +245,10 @@ fn native_directory_listing_rejects_names_that_are_not_utf8() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(directory.join(OsStr::from_bytes(b"caf\xe9")), "").unwrap();
     let error = NativeFileSystem.read_directory(&directory).unwrap_err();
-    assert_eq!(error.failure, FileSystemFailure::EntryNameIsNotUtf8);
-    assert_eq!(
-        error.to_string(),
-        format!(
+    similar_asserts::assert_eq!(actual: error.failure, expected: FileSystemFailure::EntryNameIsNotUtf8);
+    similar_asserts::assert_eq!(
+        actual: error.to_string(),
+        expected: format!(
             "{}: the directory holds a name that is not UTF-8",
             directory.display()
         )
@@ -177,71 +265,102 @@ fn native_directory_listing_marks_symbolic_links_as_symbolic_links() {
     if std::fs::symlink_metadata(&link).is_err() {
         std::os::unix::fs::symlink(".", &link).unwrap();
     }
-    assert_eq!(
-        NativeFileSystem.read_directory(&directory),
-        Ok(vec![entry("link", DirectoryEntryKind::SymbolicLink)])
+    similar_asserts::assert_eq!(
+        actual: NativeFileSystem.read_directory(&directory),
+        expected: Ok(vec![entry("link", DirectoryEntryKind::SymbolicLink)])
     );
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
-#[test]
-fn git_lists_tracked_files_with_their_recorded_modes() {
-    let listing = GitCommandLine::new("git")
-        .list_files(Path::new(env!("CARGO_MANIFEST_DIR")))
+fn run_git(repository: &Path, arguments: &[&str]) {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repository)
+        .args(arguments)
+        .output()
         .unwrap();
-    let GitWorkingTreeListing::Listed(files) = listing else {
-        panic!("the crate directory is inside the repository: {listing:?}");
-    };
-    let manifest = files.iter().find(|file| file.path == "Cargo.toml").unwrap();
-    assert_eq!(
-        manifest.recorded_mode,
-        GitRecordedMode::Tracked(GitFileMode::RegularFile)
+    similar_asserts::assert_eq!(
+        actual: output.status.code(),
+        expected: Some(0),
+        "git {arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    let mut paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
-    let sorted = {
-        let mut sorted = paths.clone();
-        sorted.sort_unstable();
-        sorted
-    };
-    assert_eq!(paths, sorted);
-    paths.retain(|path| path.starts_with("tests/fixtures/"));
-    assert!(paths.contains(&"tests/fixtures/utf8-text.txt"), "{paths:?}");
+}
+
+fn listed(path: &str, recorded_mode: GitRecordedMode) -> GitListedFile {
+    GitListedFile {
+        path: path.to_owned(),
+        recorded_mode,
+    }
+}
+
+#[test]
+fn git_lists_tracked_files_with_their_recorded_modes_and_untracked_files() {
+    let repository = emptied_directory("listed-repository");
+    run_git(&repository, &["init", "--quiet"]);
+    std::fs::create_dir(repository.join("scripts")).unwrap();
+    std::fs::write(repository.join("README.md"), "").unwrap();
+    std::fs::write(repository.join("scripts/run.sh"), "").unwrap();
+    std::fs::write(repository.join("ignored.log"), "").unwrap();
+    std::fs::write(repository.join(".gitignore"), "*.log\n").unwrap();
+    run_git(&repository, &["add", "README.md", "scripts/run.sh"]);
+    run_git(
+        &repository,
+        &["update-index", "--chmod=+x", "scripts/run.sh"],
+    );
+    std::fs::write(repository.join("added-later.yml"), "").unwrap();
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new("git").list_files(&repository),
+        expected: Ok(GitWorkingTreeListing::Listed(vec![
+            listed(".gitignore", GitRecordedMode::Untracked),
+            listed(
+                "README.md",
+                GitRecordedMode::Tracked(GitFileMode::RegularFile)
+            ),
+            listed("added-later.yml", GitRecordedMode::Untracked),
+            listed(
+                "scripts/run.sh",
+                GitRecordedMode::Tracked(GitFileMode::ExecutableFile)
+            ),
+        ]))
+    );
+    std::fs::remove_dir_all(&repository).unwrap();
 }
 
 #[test]
 fn git_outside_a_working_tree_lists_nothing() {
-    assert_eq!(
-        GitCommandLine::new("git").list_files(&std::env::temp_dir()),
-        Ok(GitWorkingTreeListing::NotInsideWorkingTree)
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new("git").list_files(&std::env::temp_dir()),
+        expected: Ok(GitWorkingTreeListing::NotInsideWorkingTree)
     );
 }
 
 #[test]
 fn a_missing_git_program_means_git_is_unavailable() {
-    assert_eq!(
-        GitCommandLine::new("actionlint-test-program-that-does-not-exist")
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new("actionlint-test-program-that-does-not-exist")
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
-        Ok(GitWorkingTreeListing::GitUnavailable)
+        expected: Ok(GitWorkingTreeListing::GitUnavailable)
     );
 }
 
 #[cfg(unix)]
 #[test]
 fn a_git_program_that_cannot_start_is_an_error() {
-    assert_eq!(
-        GitCommandLine::new(env!("CARGO_MANIFEST_DIR"))
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(env!("CARGO_MANIFEST_DIR"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
-        Err(GitError::CouldNotStart(io::ErrorKind::PermissionDenied))
+        expected: Err(GitError::CouldNotStart(io::ErrorKind::PermissionDenied))
     );
 }
 
 #[cfg(unix)]
 #[test]
 fn a_failed_listing_is_an_error_with_the_git_output() {
-    assert_eq!(
-        GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
-        Err(GitError::CommandFailed {
+        expected: Err(GitError::CommandFailed {
             arguments: vec!["ls-files".to_owned(), "--stage".to_owned(), "-z".to_owned()],
             exit_status: Some(3),
             standard_error: "listing failed\n".to_owned(),
@@ -252,10 +371,10 @@ fn a_failed_listing_is_an_error_with_the_git_output() {
 #[cfg(unix)]
 #[test]
 fn a_listed_path_that_is_not_utf8_is_an_error() {
-    assert_eq!(
-        GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
             .list_files(Path::new(env!("CARGO_MANIFEST_DIR"))),
-        Err(GitError::OutputIsNotUtf8)
+        expected: Err(GitError::OutputIsNotUtf8)
     );
 }
 
@@ -265,18 +384,8 @@ fn paths(names: &[&str]) -> Vec<String> {
 
 #[test]
 fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
-    let repository = Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-ignore-repository");
-    if repository.exists() {
-        std::fs::remove_dir_all(&repository).unwrap();
-    }
-    std::fs::create_dir_all(repository.join("action")).unwrap();
-    let initialized = std::process::Command::new("git")
-        .arg("init")
-        .arg("--quiet")
-        .arg(&repository)
-        .status()
-        .unwrap();
-    assert!(initialized.success());
+    let repository = emptied_directory("check-ignore-repository");
+    run_git(&repository, &["init", "--quiet"]);
     std::fs::write(
         repository.join(".gitignore"),
         indoc! {r#"
@@ -290,8 +399,8 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
     .unwrap();
     std::fs::write(repository.join(".git/info/exclude"), "local.js\n").unwrap();
     let git = GitCommandLine::new("git");
-    assert_eq!(
-        git.paths_matched_by_ignore_files(
+    similar_asserts::assert_eq!(
+        actual: git.paths_matched_by_ignore_files(
             &repository,
             &paths(&[
                 "action.mjs",
@@ -303,69 +412,69 @@ fn git_reports_absent_paths_that_a_git_ignore_file_matches() {
                 "main.js"
             ])
         ),
-        Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
+        expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
             "action.mjs".to_owned(),
             "dist/index.js".to_owned(),
             "dist/kept.js".to_owned(),
             "other.gen.js".to_owned()
         ])))
     );
-    assert_eq!(
-        git.paths_matched_by_ignore_files(&repository, &paths(&["main.js"])),
-        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    similar_asserts::assert_eq!(
+        actual: git.paths_matched_by_ignore_files(&repository, &paths(&["main.js"])),
+        expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
     );
-    assert_eq!(
-        git.paths_matched_by_ignore_files(&repository, &[]),
-        Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
+    similar_asserts::assert_eq!(
+        actual: git.paths_matched_by_ignore_files(&repository, &[]),
+        expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::new()))
     );
     std::fs::remove_dir_all(&repository).unwrap();
 }
 
 #[test]
 fn ignore_matching_outside_a_working_tree_or_without_git_matches_nothing() {
-    assert_eq!(
-        GitCommandLine::new("git")
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new("git")
             .paths_matched_by_ignore_files(&std::env::temp_dir(), &paths(&["a.js"])),
-        Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
+        expected: Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     );
-    assert_eq!(
-        GitCommandLine::new("actionlint-test-program-that-does-not-exist")
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new("actionlint-test-program-that-does-not-exist")
             .paths_matched_by_ignore_files(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
-        Ok(GitIgnoreFileMatches::GitUnavailable)
+        expected: Ok(GitIgnoreFileMatches::GitUnavailable)
     );
 }
 
 #[cfg(unix)]
 #[test]
 fn a_failed_ignore_check_is_an_error_with_the_git_output() {
-    assert_eq!(
-        GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(fixtures().join("git-that-fails-to-list-files"))
             .paths_matched_by_ignore_files(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
-        Err(GitError::CommandFailed {
+        expected: Err(GitError::CommandFailed {
             arguments: paths(&["check-ignore", "--verbose", "-z", "--stdin"]),
             exit_status: Some(3),
             standard_error: "listing failed\n".to_owned(),
         })
     );
-    assert_eq!(
-        GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(fixtures().join("git-that-lists-a-path-that-is-not-utf8"))
             .paths_matched_by_ignore_files(
                 Path::new(env!("CARGO_MANIFEST_DIR")),
                 &paths(&["a.js"])
             ),
-        Err(GitError::OutputIsNotUtf8)
+        expected: Err(GitError::OutputIsNotUtf8)
     );
-    assert_eq!(
-        GitCommandLine::new(env!("CARGO_MANIFEST_DIR")).paths_matched_by_ignore_files(
+    similar_asserts::assert_eq!(
+        actual: GitCommandLine::new(env!("CARGO_MANIFEST_DIR")).paths_matched_by_ignore_files(
             Path::new(env!("CARGO_MANIFEST_DIR")),
             &paths(&["a.js"])
         ),
-        Err(GitError::CouldNotStart(io::ErrorKind::PermissionDenied))
+        expected: Err(GitError::CouldNotStart(io::ErrorKind::PermissionDenied))
     );
 }

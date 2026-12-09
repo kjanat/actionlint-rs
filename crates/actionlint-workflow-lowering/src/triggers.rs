@@ -1,5 +1,7 @@
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
-use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
+use actionlint_glob_matching::{
+    FilterPattern, FilterPatternKind, FilterPatternProblemKind, parse_filter_pattern,
+};
 use actionlint_source_text::Span;
 use actionlint_template_tree::{TemplateNode, TemplateNodeKind, TemplateScalar};
 use actionlint_workflow_model::{
@@ -42,6 +44,30 @@ pub fn filter_pattern_kind(filter: TriggerFilterKind) -> Option<FilterPatternKin
         TriggerFilterKind::Workflows => Some(FilterPatternKind::WorkflowName),
         TriggerFilterKind::Names | TriggerFilterKind::Versions => None,
     }
+}
+
+pub(crate) fn filter_pattern_with_source_spans(
+    node: &TemplateNode<'_>,
+    text: &str,
+    kind: FilterPatternKind,
+) -> Result<FilterPattern, Vec<Spanned<FilterPatternProblemKind>>> {
+    parse_filter_pattern(text, kind).map_err(|problems| {
+        let source_map = node
+            .yaml
+            .as_scalar()
+            .filter(|scalar| scalar.value == text)
+            .map(text_source_map_of_scalar);
+        problems
+            .into_iter()
+            .map(|problem| Spanned {
+                value: problem.kind,
+                span: source_map
+                    .as_ref()
+                    .and_then(|map| map.source_span_of(problem.span))
+                    .unwrap_or(node.problem_span()),
+            })
+            .collect()
+    })
 }
 
 /// GitHub loaded `on: [push, PULL_REQUEST]` as `pull_request`.
@@ -235,27 +261,9 @@ impl Lowerer {
             };
             let pattern = match filter_pattern_kind(filter) {
                 None => ParsedFilterPattern::NotParsed,
-                Some(kind) => match parse_filter_pattern(&text.value, kind) {
+                Some(kind) => match filter_pattern_with_source_spans(item, &text.value, kind) {
                     Ok(pattern) => ParsedFilterPattern::Parsed(pattern),
-                    Err(problems) => {
-                        let source_map = item
-                            .yaml
-                            .as_scalar()
-                            .filter(|scalar| scalar.value == text.value)
-                            .map(text_source_map_of_scalar);
-                        ParsedFilterPattern::Invalid {
-                            problems: problems
-                                .into_iter()
-                                .map(|problem| Spanned {
-                                    value: problem.kind,
-                                    span: source_map
-                                        .as_ref()
-                                        .and_then(|map| map.source_span_of(problem.span))
-                                        .unwrap_or(item.problem_span()),
-                                })
-                                .collect(),
-                        }
-                    }
+                    Err(problems) => ParsedFilterPattern::Invalid { problems },
                 },
             };
             patterns.push(TriggerFilterPattern { text, pattern });

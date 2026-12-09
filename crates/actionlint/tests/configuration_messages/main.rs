@@ -4,7 +4,7 @@ use actionlint::configuration::{
 };
 use actionlint::configuration_problem_wording;
 use actionlint::source_text::{SourceId, SourceText};
-use actionlint_builtin_rules::RunnerLabelPatternProblem;
+use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use indoc::indoc;
 
 fn path(text: &str) -> SettingPath {
@@ -317,10 +317,90 @@ fn every_configuration_problem_has_a_message() {
             "setting \"local-actions\" maps the action directory \"./a\" a second time",
             Some("keep one mapping"),
         ),
+        (
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: SettingPath::root().key("local-actions").key("./number"),
+                expected: ExpectedValue::Text,
+                found: "a number",
+            },
+            "setting \"local-actions../number\" is a number, and it must be a string",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: path("repository.variables.BAR"),
+                expected: ExpectedValue::TextOrNull,
+                found: "a number",
+            },
+            "setting \"repository.variables.BAR\" is a number, and it must be a string or null",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: path("repository.secrets"),
+                expected: ExpectedValue::List,
+                found: "a mapping",
+            },
+            "setting \"repository.secrets\" is a mapping, and it must be a list",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::InvalidTimeoutMinutes {
+                path: path("lint.rules.conventions.job-timeout.options.min-minutes"),
+                text: "0".to_owned(),
+            },
+            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is \"0\", and it must be a finite number of minutes above zero",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::InvalidTimeoutMinutes {
+                path: path("lint.rules.conventions.job-timeout.options.max-minutes"),
+                text: ".inf".to_owned(),
+            },
+            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is \".inf\", and it must be a finite number of minutes above zero",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: path("lint.rules.conventions.job-timeout.options.max-minutes"),
+                expected: ExpectedValue::Number,
+                found: "a string",
+            },
+            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is a string, and it must be a number",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::TimeoutMinimumAboveMaximum {
+                path: path("lint.rules.conventions.job-timeout.options.min-minutes"),
+                minimum: TimeoutMinutes::new(90.0).unwrap(),
+                maximum: TimeoutMinutes::new(60.0).unwrap(),
+            },
+            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is 90, above max-minutes 60, so no timeout can satisfy both",
+            Some("lower min-minutes or raise max-minutes"),
+        ),
+        (
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: path("lint.rules.conventions.job-timeout.options"),
+                expected: ExpectedValue::Mapping,
+                found: "a number",
+            },
+            "setting \"lint.rules.conventions.job-timeout.options\" is a number, and it must be a mapping",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::UnknownKey {
+                path: path("lint.rules.conventions.job-timeout.options.minutes"),
+            },
+            "setting \"lint.rules.conventions.job-timeout.options.minutes\" is not a configuration setting",
+            None,
+        ),
     ];
     for (kind, statement, help) in cases {
         let wording = configuration_problem_wording(&kind);
-        assert_eq!(wording.statement(), statement, "{kind:?}");
-        assert_eq!(wording.help(), help, "{kind:?}");
+        similar_asserts::assert_eq!(
+            actual: (wording.statement(), wording.help()),
+            expected: (statement, help),
+            "{kind:?}"
+        );
     }
 }

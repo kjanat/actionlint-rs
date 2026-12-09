@@ -25,9 +25,9 @@ fn filter_pattern_problems_name_characters_by_code_point() {
         (TriggerFilterKind::Workflows, "workflows"),
     ];
     for (filter, name) in filters {
-        assert_eq!(
-            message(filter, FilterPatternProblemKind::EmptyPattern),
-            format!("{name} pattern is empty")
+        similar_asserts::assert_eq!(
+            actual: message(filter, FilterPatternProblemKind::EmptyPattern),
+            expected: format!("{name} pattern is empty")
         );
     }
     let problems = [
@@ -111,9 +111,9 @@ fn filter_pattern_problems_name_characters_by_code_point() {
         ),
     ];
     for (problem, description) in problems {
-        assert_eq!(
-            message(TriggerFilterKind::Paths, problem),
-            format!("paths pattern {description}")
+        similar_asserts::assert_eq!(
+            actual: message(TriggerFilterKind::Paths, problem),
+            expected: format!("paths pattern {description}")
         );
     }
     let violations = [
@@ -160,15 +160,15 @@ fn filter_pattern_problems_name_characters_by_code_point() {
         ),
     ];
     for (violation, description) in violations {
-        assert_eq!(
-            message(
+        similar_asserts::assert_eq!(
+            actual: message(
                 TriggerFilterKind::Tags,
                 FilterPatternProblemKind::InvalidGitReferenceNameCharacter {
                     character: '\u{7}',
                     violation,
                 }
             ),
-            format!("tags pattern has U+0007, and Git reference names {description}")
+            expected: format!("tags pattern has U+0007, and Git reference names {description}")
         );
     }
 }

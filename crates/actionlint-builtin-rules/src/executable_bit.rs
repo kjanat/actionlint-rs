@@ -157,9 +157,10 @@ enum Skip {
 /// whatever options the shell itself started with, and the runner's own shell line carries options
 /// of this kind.
 ///
-/// - The shell line of the runner: `shell: /usr/bin/bash -euo pipefail {0}` in the log of
-///   [run 48307322250][control-run]
+/// - `shell: bash -euo pipefail {0}`: the workflow ran, and its log shows the shell line
+///   `shell: /usr/bin/bash -euo pipefail {0}` ([probe file][control], [run][control-run])
 ///
+/// [control]: https://github.com/kjanat/action-ref-lab/blob/34d38d1d9b15e311ff64f16efe66ae1a2c1cc945/.github/workflows/probe-bash-valid-options.yml
 /// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48307322250
 fn preconditions_hold(
     settings: &StepSettings<'_>,

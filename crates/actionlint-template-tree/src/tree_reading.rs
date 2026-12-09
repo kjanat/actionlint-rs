@@ -237,7 +237,11 @@ impl<'yaml> TreeReader<'yaml> {
                 });
             }
             let value = self.read_node(&entry.value, alias_use, NodePosition::Value);
-            entries.push(TemplateMappingEntry { key, value });
+            entries.push(TemplateMappingEntry {
+                key,
+                key_origin: entry.key_origin,
+                value,
+            });
         }
         self.leave_collection(node);
         TemplateNodeKind::Mapping(TemplateMapping {

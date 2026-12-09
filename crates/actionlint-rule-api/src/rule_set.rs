@@ -1,6 +1,8 @@
+use std::any::Any;
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
+use std::panic::{self, AssertUnwindSafe};
 
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
@@ -255,17 +257,41 @@ impl RuleSet {
         let mut output = RuleRun::default();
         let stop_requested = || cancellation.stop_when_requested().is_err();
         for registered in &self.rules {
-            registered.rule.run(
-                &registered.declaration.id,
-                facts,
-                &mut output,
-                &stop_requested,
-            );
+            run_recording_a_panic_as_a_rule_defect(registered, facts, &mut output, &stop_requested);
             cancellation.stop_when_requested()?;
         }
         output.diagnostics = merged_by_origin(output.diagnostics);
         Ok(output)
     }
+}
+
+/// `wasm32-unknown-unknown` builds with `panic = "abort"`. There a panic in a rule traps the
+/// WebAssembly instance, and [`catch_unwind`] catches nothing.
+///
+/// [`catch_unwind`]: https://doc.rust-lang.org/std/panic/fn.catch_unwind.html
+fn run_recording_a_panic_as_a_rule_defect(
+    registered: &ValidatedRule,
+    facts: &SemanticFacts<'_>,
+    output: &mut RuleRun,
+    stop_requested: &dyn Fn() -> bool,
+) {
+    let rule = &registered.declaration.id;
+    let ran = panic::catch_unwind(AssertUnwindSafe(|| {
+        registered.rule.run(rule, facts, output, stop_requested);
+    }));
+    if let Err(payload) = ran {
+        output.defects.push(RuleDefect::Panicked {
+            rule: rule.clone(),
+            message: text_of_panic_payload(payload.as_ref()),
+        });
+    }
+}
+
+fn text_of_panic_payload(payload: &(dyn Any + Send)) -> Option<String> {
+    payload
+        .downcast_ref::<&'static str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
 }
 
 fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
@@ -366,6 +392,34 @@ mod tests {
             .iter()
             .map(|diagnostic| diagnostic.fixes().iter().map(Fix::title).collect())
             .collect();
-        assert_eq!(titles, [["Write a", "Write b"]]);
+        similar_asserts::assert_eq!(actual: titles, expected: [["Write a", "Write b"]]);
+    }
+
+    #[test]
+    fn equal_diagnostics_at_one_origin_merge_their_related_locations() {
+        let in_second_source = |start: u32, end: u32| Location {
+            source: SourceId::new(1),
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        };
+        let with_related = |related: Location| {
+            Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Warning,
+                location(0, 1),
+                "shared name",
+            )
+            .with_related_location(related)
+        };
+        let merged = merged_by_origin(vec![
+            with_related(in_second_source(3, 5)),
+            with_related(in_second_source(0, 2)),
+            with_related(in_second_source(3, 5)),
+        ]);
+        similar_asserts::assert_eq!(
+            actual: merged,
+            expected: [with_related(in_second_source(0, 2))
+                .with_related_location(in_second_source(3, 5))]
+        );
     }
 }

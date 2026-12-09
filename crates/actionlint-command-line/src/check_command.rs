@@ -103,19 +103,20 @@ pub fn check_command() -> Command {
             let checked = run_check(values.paths, &values.project)?;
             let analyses: Vec<ProjectAnalysis<'_>> =
                 checked.iter().map(CheckedProject::view).collect();
+            let hidden_remote_findings = checked
+                .iter()
+                .map(|checked| checked.hidden_remote_findings)
+                .sum();
             write_reports(
                 context.out,
                 &targets,
                 &analyses,
                 terminal_colors_for(context.out.options().color),
+                hidden_remote_findings,
             )?;
-            context.out.raw_stderr(&render_check_summary(
-                &analyses,
-                checked
-                    .iter()
-                    .map(|checked| checked.hidden_remote_findings)
-                    .sum(),
-            ));
+            context
+                .out
+                .raw_stderr(&render_check_summary(&analyses, hidden_remote_findings));
             context
                 .out
                 .set_exit_code(exit_status_of(check_verdict(&checked)));
@@ -129,15 +130,15 @@ mod tests {
 
     #[test]
     fn exit_statuses_follow_the_verdict() {
-        assert_eq!(exit_status_of(CheckVerdict::NoErrorDiagnostics), 0);
-        assert_eq!(exit_status_of(CheckVerdict::ErrorDiagnostics), 1);
-        assert_eq!(exit_status_of(CheckVerdict::RuleDefects), 2);
-        assert_eq!(exit_status_of(CheckVerdict::PluginFailures), 2);
+        similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::NoErrorDiagnostics), expected: 0);
+        similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::ErrorDiagnostics), expected: 1);
+        similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::RuleDefects), expected: 2);
+        similar_asserts::assert_eq!(actual: exit_status_of(CheckVerdict::PluginFailures), expected: 2);
     }
 
     #[test]
     fn colors_follow_the_terminal_decision_of_the_output() {
-        assert_eq!(terminal_colors_for(true), TerminalColors::Enabled);
-        assert_eq!(terminal_colors_for(false), TerminalColors::Disabled);
+        similar_asserts::assert_eq!(actual: terminal_colors_for(true), expected: TerminalColors::Enabled);
+        similar_asserts::assert_eq!(actual: terminal_colors_for(false), expected: TerminalColors::Disabled);
     }
 }

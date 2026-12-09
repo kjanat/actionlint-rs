@@ -18,8 +18,12 @@ actionlint-rule-api              = { workspace = true }
 actionlint-semantic-facts        = { workspace = true }
 
 [dev-dependencies]
-actionlint-source-text = { workspace = true }
-indoc                  = { workspace = true }
+actionlint-expression-semantics = { workspace = true }
+actionlint-source-text          = { workspace = true }
+actionlint-suppression-policy   = { workspace = true }
+actionlint-workflow-model       = { workspace = true }
+indoc                           = { workspace = true }
+similar-asserts.workspace       = true
 
 [lints]
 workspace = true

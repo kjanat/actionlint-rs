@@ -329,7 +329,7 @@ fn every_expression_site_of_workflows_and_manifests_is_collected() {
     collected.sort_unstable();
     let mut expected = EXPECTED_OCCURRENCES.to_vec();
     expected.sort_unstable();
-    assert_eq!(collected, expected);
+    similar_asserts::assert_eq!(actual: collected, expected: expected);
     let placement_of = |text: &str| {
         facts
             .expression_occurrences()
@@ -337,34 +337,34 @@ fn every_expression_site_of_workflows_and_manifests_is_collected() {
             .find(|occurrence| occurrence.expression.text.trim() == text)
             .map(|occurrence| occurrence.placement)
     };
-    assert_eq!(
-        placement_of("github.s05"),
-        Some(ExpressionPlacement::MappingKey)
+    similar_asserts::assert_eq!(
+        actual: placement_of("github.s05"),
+        expected: Some(ExpressionPlacement::MappingKey)
     );
-    assert_eq!(
-        placement_of("github.t14"),
-        Some(ExpressionPlacement::MappingKey)
+    similar_asserts::assert_eq!(
+        actual: placement_of("github.t14"),
+        expected: Some(ExpressionPlacement::MappingKey)
     );
-    assert_eq!(
-        placement_of("github.s09"),
-        Some(ExpressionPlacement::ImplicitCondition)
+    similar_asserts::assert_eq!(
+        actual: placement_of("github.s09"),
+        expected: Some(ExpressionPlacement::ImplicitCondition)
     );
-    assert_eq!(
-        placement_of("github.s31"),
-        Some(ExpressionPlacement::PartOfInterpolatedText)
+    similar_asserts::assert_eq!(
+        actual: placement_of("github.s31"),
+        expected: Some(ExpressionPlacement::PartOfInterpolatedText)
     );
-    assert_eq!(
-        placement_of("github.s47"),
-        Some(ExpressionPlacement::InsertedMappingValue)
+    similar_asserts::assert_eq!(
+        actual: placement_of("github.s47"),
+        expected: Some(ExpressionPlacement::InsertedMappingValue)
     );
     let conditions: Vec<ExpressionSite> = facts
         .condition_occurrences()
         .iter()
         .map(|occurrence| occurrence.site)
         .collect();
-    assert_eq!(
-        conditions,
-        [
+    similar_asserts::assert_eq!(
+        actual: conditions,
+        expected: [
             ExpressionSite::JobCondition,
             ExpressionSite::JobSnapshotCondition,
             ExpressionSite::ActionLifecycleCondition,
@@ -384,5 +384,5 @@ fn every_expression_site_of_workflows_and_manifests_is_collected() {
         })
         .map(|occurrence| occurrence.expression.text.as_str())
         .collect();
-    assert_eq!(not_analyzed, ["github.j02("]);
+    similar_asserts::assert_eq!(actual: not_analyzed, expected: ["github.j02("]);
 }

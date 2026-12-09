@@ -218,9 +218,9 @@ mod tests {
     #[test]
     fn exported_names_follow_the_options_on_one_line() {
         let startup = ShellStartup::default().exporting(["lowercase", "UPPERCASE", "miXedCase"]);
-        assert_eq!(
-            startup.command_line().as_deref(),
-            Some("export lowercase UPPERCASE miXedCase")
+        similar_asserts::assert_eq!(
+            actual: startup.command_line().as_deref(),
+            expected: Some("export lowercase UPPERCASE miXedCase")
         );
         let with_options = ShellStartup::from_invocation_settings(&[
             ShellOptionSetting {
@@ -235,9 +235,9 @@ mod tests {
             },
         ])
         .exporting(["DECLARED"]);
-        assert_eq!(
-            with_options.command_line().as_deref(),
-            Some("set -e -o pipefail; export DECLARED")
+        similar_asserts::assert_eq!(
+            actual: with_options.command_line().as_deref(),
+            expected: Some("set -e -o pipefail; export DECLARED")
         );
     }
 
@@ -256,18 +256,18 @@ mod tests {
             "_under_score9",
             "ünicode",
         ]);
-        assert_eq!(startup.exported_variable_names(), ["ok", "_under_score9"]);
-        assert_eq!(startup.settings(), []);
+        similar_asserts::assert_eq!(actual: startup.exported_variable_names(), expected: ["ok", "_under_score9"]);
+        similar_asserts::assert_eq!(actual: startup.settings(), expected: []);
     }
 
     #[test]
     fn an_empty_startup_has_no_command_line() {
-        assert_eq!(ShellStartup::default().command_line(), None);
-        assert_eq!(
-            ShellStartup::default()
+        similar_asserts::assert_eq!(actual: ShellStartup::default().command_line(), expected: None);
+        similar_asserts::assert_eq!(
+            actual: ShellStartup::default()
                 .exporting(Vec::<String>::new())
                 .command_line(),
-            None
+            expected: None
         );
     }
 }

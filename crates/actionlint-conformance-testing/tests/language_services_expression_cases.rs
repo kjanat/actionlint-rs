@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use actionlint_conformance_testing::upstream_checkouts;
@@ -93,15 +93,14 @@ enum CaseExpectation {
 fn expression_cases() -> Vec<ExpressionCase> {
     let directory =
         upstream_checkouts::actions_languageservices().join(EXPRESSION_TEST_DATA_DIRECTORY);
-    let mut paths: Vec<_> = fs::read_dir(&directory)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+    let paths: Vec<_> = upstream_checkouts::read_pinned_upstream_directory(&directory)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .into_iter()
         .filter(|path| {
             path.extension()
                 .is_some_and(|extension| extension == "json")
         })
         .collect();
-    paths.sort();
     let mut cases = Vec::new();
     for path in paths {
         let file = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -155,64 +154,79 @@ fn same_value(left: &LooseJsonValue, right: &LooseJsonValue) -> bool {
     }
 }
 
-#[test]
-fn language_service_expression_cases_parse_and_fold_like_the_reference() {
+struct ReferenceComparison {
+    case_count: usize,
+    folded_count: usize,
+    parse_disagreements: BTreeSet<(String, String, &'static str)>,
+    value_disagreements: Vec<(String, String, LooseJsonValue, LooseJsonValue)>,
+}
+
+fn comparison_with_the_reference() -> ReferenceComparison {
     let cases = expression_cases();
-    assert_eq!(
-        cases.len(),
-        1020,
-        "the case inventory of the pinned checkout changed"
-    );
-    let mut parse_disagreements = Vec::new();
-    let mut value_disagreements = Vec::new();
-    let mut folded = 0;
-    for case in &cases {
+    let mut comparison = ReferenceComparison {
+        case_count: cases.len(),
+        folded_count: 0,
+        parse_disagreements: BTreeSet::new(),
+        value_disagreements: Vec::new(),
+    };
+    for case in cases {
         let parsed = parse_expression(&case.expression);
         let rejected = !parsed.errors.is_empty()
             || rejected_by_name_or_arity(&parsed.expression, &case.supplied_contexts);
-        match &case.expectation {
-            CaseExpectation::RejectedWhileParsing => {
-                if !rejected {
-                    parse_disagreements.push((&case.file, &case.expression, "accepted"));
-                }
+        let disagreement = match &case.expectation {
+            CaseExpectation::RejectedWhileParsing => (!rejected).then_some("accepted"),
+            CaseExpectation::ParsedWithEvaluationError | CaseExpectation::ParsedWithResult(_)
+                if rejected =>
+            {
+                Some("rejected")
             }
-            CaseExpectation::ParsedWithEvaluationError => {
-                if rejected {
-                    parse_disagreements.push((&case.file, &case.expression, "rejected"));
-                }
-            }
+            CaseExpectation::ParsedWithEvaluationError => None,
             CaseExpectation::ParsedWithResult(result) => {
-                if rejected {
-                    parse_disagreements.push((&case.file, &case.expression, "rejected"));
-                    continue;
-                }
-                let (ConstantValue::Known(value), Some(expected)) = (
+                if let (ConstantValue::Known(value), Some(expected)) = (
                     evaluate_constant(&parsed.expression),
                     reference_value(result),
-                ) else {
-                    continue;
-                };
-                folded += 1;
-                if !same_value(&value, &expected) {
-                    value_disagreements.push((&case.file, &case.expression, value, expected));
+                ) {
+                    comparison.folded_count += 1;
+                    if !same_value(&value, &expected) {
+                        comparison.value_disagreements.push((
+                            case.file.clone(),
+                            case.expression.clone(),
+                            value,
+                            expected,
+                        ));
+                    }
                 }
+                None
             }
+        };
+        if let Some(verdict) = disagreement {
+            comparison
+                .parse_disagreements
+                .insert((case.file, case.expression, verdict));
         }
     }
-    let recorded: Vec<(&String, &String, &str)> = parse_disagreements
+    comparison
+}
+
+#[test]
+fn language_service_expression_cases_parse_and_fold_like_the_reference() {
+    let comparison = comparison_with_the_reference();
+    let recorded: BTreeSet<(String, String, &'static str)> = RECORDED_PARSE_DIFFERENCES
         .iter()
-        .copied()
-        .filter(|(file, expression, verdict)| {
-            RECORDED_PARSE_DIFFERENCES.contains(&(file.as_str(), expression.as_str(), verdict))
-        })
+        .map(|(file, expression, verdict)| ((*file).to_owned(), (*expression).to_owned(), *verdict))
         .collect();
-    assert_eq!(
-        recorded.len(),
-        RECORDED_PARSE_DIFFERENCES.len(),
-        "a recorded difference is gone"
+    similar_asserts::assert_eq!(
+        actual: (comparison.parse_disagreements, comparison.value_disagreements),
+        expected: (recorded, Vec::new()),
     );
-    parse_disagreements.retain(|disagreement| !recorded.contains(disagreement));
-    assert_eq!(parse_disagreements, [], "parse verdicts differ");
-    assert_eq!(value_disagreements, [], "constant values differ");
-    assert!(folded > 400, "only {folded} cases folded to constants");
+}
+
+#[test]
+#[ignore = "mise run test:compatibility counts the expression cases of upstream/actions-languageservices"]
+fn the_pinned_language_services_hold_1020_expression_cases_and_644_fold_to_constants() {
+    let comparison = comparison_with_the_reference();
+    similar_asserts::assert_eq!(
+        actual: (comparison.case_count, comparison.folded_count),
+        expected: (1020, 644),
+    );
 }

@@ -39,9 +39,9 @@ fn repository_references_github_cannot_resolve_are_reported_at_the_uses_value() 
         "#},
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "unresolvable-repository-reference",
@@ -88,9 +88,9 @@ fn repository_references_github_cannot_resolve_are_reported_at_the_uses_value() 
         .iter()
         .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
-    assert_eq!(
-        wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [
             (
                 "repository path \"org with space/repo with space\" holds U+0020, and GitHub resolves no repository with it",
                 Some("write the owner and repository name without U+0020")
@@ -140,11 +140,11 @@ fn a_builtin_name_without_a_ref_is_an_invalid_uses_reference() {
         "#},
         "syntax-check",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "invalid-uses-reference", "builtin:checkout")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "invalid-uses-reference", "builtin:checkout")]
     );
-    assert_eq!(findings[0].message, "repository reference has no @ref");
+    similar_asserts::assert_eq!(actual: findings[0].message, expected: "repository reference has no @ref");
 }
 
 #[test]
@@ -175,9 +175,9 @@ fn a_docker_image_with_an_empty_tag_or_a_character_outside_image_names_is_report
             )
         })
         .collect();
-    assert_eq!(
-        wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [
             (
                 "empty-docker-image-tag",
                 "'docker://alpine:'",
@@ -206,9 +206,9 @@ fn a_docker_image_with_an_empty_tag_or_a_character_outside_image_names_is_report
     .into_iter()
     .map(|finding| (finding.code, finding.message))
     .collect();
-    assert_eq!(
-        composite,
-        [(
+    similar_asserts::assert_eq!(
+        actual: composite,
+        expected: [(
             "empty-docker-image-tag".to_owned(),
             "image \"alpine:\" ends in \":\" without a tag, and the job fails while it pulls the image".to_owned(),
         )]
@@ -256,9 +256,9 @@ fn a_step_that_names_a_workflow_file_finds_no_action() {
             )
         })
         .collect();
-    assert_eq!(
-        wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [
             (
                 "workflow.yml",
                 "step-uses-names-a-workflow-file",

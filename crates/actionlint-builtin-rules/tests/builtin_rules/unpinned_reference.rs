@@ -32,9 +32,9 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
         "#},
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "action-not-pinned-to-commit",
@@ -47,14 +47,14 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
             ),
         ]
     );
-    assert_eq!(findings[0].message, findings[1].message);
-    assert_eq!(
-        findings[0].message,
-        "action \"actions/setup-node@v4\" uses ref \"v4\""
+    similar_asserts::assert_eq!(actual: findings[1].message, expected: findings[0].message);
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "action \"actions/setup-node@v4\" uses ref \"v4\""
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
     );
 }
 
@@ -64,9 +64,9 @@ fn require_commit_hash_project_from_the_go_implementation() {
         include_str!("testdata/unpinned_reference/require_commit_hash_test.yaml"),
         RULE,
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "action-not-pinned-to-commit",
@@ -89,13 +89,13 @@ fn require_commit_hash_project_from_the_go_implementation() {
             ),
         ]
     );
-    assert_eq!(
-        findings[3].message,
-        "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses ref \"v1\""
+    similar_asserts::assert_eq!(
+        actual: findings[3].message,
+        expected: "reusable workflow \"some-owner/some-repo/.github/workflows/ci.yaml@v1\" uses ref \"v1\""
     );
-    assert_eq!(
-        findings[3].help.as_deref(),
-        Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
+    similar_asserts::assert_eq!(
+        actual: findings[3].help.as_deref(),
+        expected: Some("pin it to a full commit SHA of 40 or 64 hexadecimal digits")
     );
 }
 
@@ -106,9 +106,9 @@ fn require_commit_hash_docker_project_from_the_go_implementation() {
         RULE,
     );
     let code = "container-image-not-pinned-to-digest";
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", code, "docker://alpine:3.20"),
             ("workflow.yml", code, "docker://alpine"),
             ("workflow.yml", code, "docker://alpine@sha256:beef"),
@@ -120,13 +120,13 @@ fn require_commit_hash_docker_project_from_the_go_implementation() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "container image \"docker://alpine:3.20\" has no digest"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "container image \"docker://alpine:3.20\" has no digest"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("pin it as docker://IMAGE@ALGORITHM:HEX")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("pin it as docker://IMAGE@ALGORITHM:HEX")
     );
 }
 
@@ -153,13 +153,13 @@ fn reported_codes_for_step_uses(uses: &str) -> Vec<String> {
 fn reference_forms_from_the_go_unit_test_table() {
     let action = ["action-not-pinned-to-commit".to_owned()];
     let container = ["container-image-not-pinned-to-digest".to_owned()];
-    assert_eq!(reported_codes_for_step_uses("o/r@v"), action);
-    assert_eq!(reported_codes_for_step_uses("o/r/p@v"), action);
-    assert_eq!(reported_codes_for_step_uses("o//r@v"), action);
-    assert_eq!(reported_codes_for_step_uses("self:o/r@v"), action);
-    assert_eq!(
-        reported_codes_for_step_uses("docker://x@sha256:ab"),
-        container
+    similar_asserts::assert_eq!(actual: reported_codes_for_step_uses("o/r@v"), expected: action);
+    similar_asserts::assert_eq!(actual: reported_codes_for_step_uses("o/r/p@v"), expected: action);
+    similar_asserts::assert_eq!(actual: reported_codes_for_step_uses("o//r@v"), expected: action);
+    similar_asserts::assert_eq!(actual: reported_codes_for_step_uses("self:o/r@v"), expected: action);
+    similar_asserts::assert_eq!(
+        actual: reported_codes_for_step_uses("docker://x@sha256:ab"),
+        expected: container
     );
     for unreported in [
         "./a@v",
@@ -177,9 +177,9 @@ fn reference_forms_from_the_go_unit_test_table() {
         "./local",
         "$/local",
     ] {
-        assert_eq!(
-            reported_codes_for_step_uses(unreported),
-            [] as [String; 0],
+        similar_asserts::assert_eq!(
+            actual: reported_codes_for_step_uses(unreported),
+            expected: [] as [String; 0],
             "{unreported}"
         );
     }
@@ -194,9 +194,9 @@ fn full_commit_ids_and_digests_pass() {
         "docker://alpine@sha256:f3302f1e3ff5f4d94d6a7d3f2e148b2cca81073dc03822b6b16300b6319dd178",
         "docker://a@sha256+b.c_d-e:f3302f1e3ff5f4d94d6a7d3f2e148b2c",
     ] {
-        assert_eq!(
-            reported_codes_for_step_uses(pinned),
-            [] as [String; 0],
+        similar_asserts::assert_eq!(
+            actual: reported_codes_for_step_uses(pinned),
+            expected: [] as [String; 0],
             "{pinned}"
         );
     }
@@ -205,9 +205,9 @@ fn full_commit_ids_and_digests_pass() {
         "o/r@11bd71901bbe5b1630ceea73d27597364c9af68",
         "o/r@11bd71901bbe5b1630ceea73d27597364c9af68g",
     ] {
-        assert_eq!(
-            reported_codes_for_step_uses(unpinned),
-            ["action-not-pinned-to-commit".to_owned()],
+        similar_asserts::assert_eq!(
+            actual: reported_codes_for_step_uses(unpinned),
+            expected: ["action-not-pinned-to-commit".to_owned()],
             "{unpinned}"
         );
     }
@@ -217,9 +217,9 @@ fn full_commit_ids_and_digests_pass() {
         "docker://alpine@sha256::f3302f1e3ff5f4d94d6a7d3f2e148b2c",
         "docker://alpine@sha256:f3302f1e3ff5f4d94d6a7d3f2e148b2g",
     ] {
-        assert_eq!(
-            reported_codes_for_step_uses(unpinned),
-            container,
+        similar_asserts::assert_eq!(
+            actual: reported_codes_for_step_uses(unpinned),
+            expected: container,
             "{unpinned}"
         );
     }
@@ -280,9 +280,9 @@ fn a_ref_the_resolver_resolved_offers_its_commit_as_a_pin() {
             }
         })
         .collect();
-    assert_eq!(
-        pins,
-        [
+    similar_asserts::assert_eq!(
+        actual: pins,
+        expected: [
             ReportedPin {
                 message: "action \"actions/setup-node@v4\" uses ref \"v4\"".to_owned(),
                 help: Some(format!(
@@ -333,9 +333,9 @@ fn a_ref_written_with_an_escape_names_its_commit_without_a_fix() {
         .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
         .map(|diagnostic| (diagnostic.help(), diagnostic.fixes().len()))
         .collect();
-    assert_eq!(
-        pins,
-        [(
+    similar_asserts::assert_eq!(
+        actual: pins,
+        expected: [(
             Some(
                 "pin it to commit 08c6903cd8c0fde910a37f88322edcfb5dd907a8, which \"v4\" resolved to when the check ran"
             ),

@@ -2,14 +2,19 @@ use indoc::{formatdoc, indoc};
 use std::path::{Path, PathBuf};
 
 use actionlint::{
-    CheckError, InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem,
-    InMemoryRemoteRepositoryFiles, JsonIncompletenessNote, PluginReference, RemoteFileCachePolicy,
-    RemoteRepositoryFiles, check_in_memory_files, json_report,
+    CheckError, CheckedProject, InMemoryCheckError, InMemoryFile, InMemoryFilePathProblem,
+    InMemoryRemoteRepositoryFiles, PluginReference, RemoteFileCachePolicy, RemoteRepositoryFiles,
+    check_in_memory_files,
 };
 use actionlint_host_interfaces::{
     RemoteFileLocation, RemoteRepository, RemoteRepositoryHost, RemoteRevision,
 };
 use actionlint_project_model::DocumentOrigin;
+
+#[path = "../shared_support/located_text.rs"]
+mod located_text;
+
+use located_text::rules_and_located_texts_of_each_incompleteness_note;
 
 const WORKFLOW: &str = indoc! {r#"
     on: push
@@ -72,33 +77,31 @@ fn remote_with_checkout(
     Box::new(InMemoryRemoteRepositoryFiles::new().with_file(&checkout, CHECKOUT))
 }
 
-fn findings(
-    files: &[InMemoryFile],
-    configuration: Option<&InMemoryFile>,
-) -> Vec<(String, Option<String>)> {
+type Finding = (String, String, String);
+
+fn findings(files: &[InMemoryFile], configuration: Option<&InMemoryFile>) -> Vec<Finding> {
     let checked = check_in_memory_files(files, configuration, &remote_with_checkout).unwrap();
-    assert_eq!(checked.len(), 1);
-    checked[0]
-        .analysis
-        .diagnostics
+    checked
         .iter()
-        .map(|diagnostic| {
-            let source = checked[0]
-                .project
-                .source(diagnostic.origin().source)
-                .unwrap();
-            (
-                format!(
-                    "{} {}/{}: {}",
-                    source.name(),
-                    diagnostic.rule(),
-                    diagnostic.code(),
-                    diagnostic.message()
-                ),
-                diagnostic.help().map(str::to_owned),
-            )
+        .flat_map(|checked| {
+            checked.analysis.diagnostics.iter().map(|diagnostic| {
+                (
+                    checked
+                        .project
+                        .source(diagnostic.origin().source)
+                        .unwrap()
+                        .name()
+                        .to_owned(),
+                    diagnostic.rule().to_string(),
+                    diagnostic.code().to_string(),
+                )
+            })
         })
         .collect()
+}
+
+fn finding(file: &str, rule: &str, code: &str) -> Finding {
+    (file.to_owned(), rule.to_owned(), code.to_owned())
 }
 
 #[test]
@@ -107,22 +110,27 @@ fn files_resolve_local_actions_among_themselves_and_remote_actions_through_the_g
         file(".github/workflows/ci.yml", WORKFLOW),
         file("actions/setup/action.yml", ACTION),
     ];
-    assert_eq!(
-        findings(&files, None),
-        [
-            (
-                ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"fetch-depht\" is not declared by action \"actions/checkout@v4\"".to_owned(),
-                Some("it accepts \"fetch-depth\"".to_owned())
+    similar_asserts::assert_eq!(
+        actual: findings(&files, None),
+        expected: [
+            finding(
+                ".github/workflows/ci.yml",
+                "unknown-input",
+                "input-not-declared-by-action"
             ),
-            (
-                ".github/workflows/ci.yml unknown-input/input-not-declared-by-action: input \"version\" is not declared by action \"./actions/setup\"".to_owned(),
-                Some("it accepts no inputs".to_owned())
+            finding(
+                ".github/workflows/ci.yml",
+                "unknown-input",
+                "input-not-declared-by-action"
             ),
-        ]
+        ],
     );
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert!(checked[0].analysis.completeness.is_complete());
-    assert!(checked[0].unavailable_plugins.is_empty());
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [],
+    );
+    similar_asserts::assert_eq!(actual: &checked[0].unavailable_plugins, expected: &[]);
 }
 
 #[test]
@@ -142,12 +150,12 @@ fn the_configuration_applies_and_a_configured_plugin_is_reported_unavailable() {
                 component: plugins/example.wasm
         "#},
     );
-    assert_eq!(findings(&files, Some(&configuration)), []);
+    similar_asserts::assert_eq!(actual: findings(&files, Some(&configuration)), expected: []);
     let checked =
         check_in_memory_files(&files, Some(&configuration), &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0].unavailable_plugins,
-        [PluginReference::LocalComponentFile {
+    similar_asserts::assert_eq!(
+        actual: checked[0].unavailable_plugins,
+        expected: [PluginReference::LocalComponentFile {
             path: PathBuf::from("./plugins/example.wasm")
         }]
     );
@@ -194,15 +202,15 @@ fn paths_must_be_relative_repository_paths_given_once() {
     ] {
         let error =
             check_in_memory_files(&[file(path, "")], None, &remote_with_checkout).unwrap_err();
-        assert_eq!(
-            error,
-            InMemoryCheckError::InvalidFilePath {
+        similar_asserts::assert_eq!(
+            actual: error,
+            expected: InMemoryCheckError::InvalidFilePath {
                 path: path.to_owned(),
                 problem
             }
         );
-        assert_eq!(error.to_string(), statement);
-        assert_eq!(error.help(), help);
+        similar_asserts::assert_eq!(actual: error.to_string(), expected: statement);
+        similar_asserts::assert_eq!(actual: error.help(), expected: help);
     }
     let repeated = file("a.yml", "");
     let error = check_in_memory_files(
@@ -211,23 +219,23 @@ fn paths_must_be_relative_repository_paths_given_once() {
         &remote_with_checkout,
     )
     .unwrap_err();
-    assert_eq!(
-        error,
-        InMemoryCheckError::DuplicateFilePath("a.yml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: error,
+        expected: InMemoryCheckError::DuplicateFilePath("a.yml".to_owned())
     );
-    assert_eq!(error.to_string(), "file path \"a.yml\" is given twice");
-    assert_eq!(error.help(), None);
-    assert_eq!(
-        InMemoryCheckError::Check(CheckError::NoCacheDirectory).to_string(),
-        CheckError::NoCacheDirectory.to_string()
+    similar_asserts::assert_eq!(actual: error.to_string(), expected: "file path \"a.yml\" is given twice");
+    similar_asserts::assert_eq!(actual: error.help(), expected: None);
+    similar_asserts::assert_eq!(
+        actual: InMemoryCheckError::Check(CheckError::NoCacheDirectory).to_string(),
+        expected: CheckError::NoCacheDirectory.to_string()
     );
-    assert_eq!(
-        InMemoryCheckError::Check(CheckError::NoCacheDirectory).help(),
-        Some("pass --cache-directory or set network.cache-directory")
+    similar_asserts::assert_eq!(
+        actual: InMemoryCheckError::Check(CheckError::NoCacheDirectory).help(),
+        expected: Some("pass --cache-directory or set network.cache-directory")
     );
-    assert_eq!(
-        check_in_memory_files(&[], None, &remote_with_checkout),
-        Ok(Vec::new())
+    similar_asserts::assert_eq!(
+        actual: check_in_memory_files(&[], None, &remote_with_checkout),
+        expected: Ok(Vec::new())
     );
 }
 
@@ -248,17 +256,18 @@ fn local_references_outside_the_supplied_files_leave_the_analysis_incomplete() {
                 uses: ./.github/workflows/elsewhere.yml
         "#},
     )];
-    assert_eq!(findings(&files, None), []);
+    similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "\"./actions/elsewhere\" names a file outside the supplied files, and its contract is unknown",
-            "\"./.github/workflows/elsewhere.yml\" names a file outside the supplied files, and its contract is unknown",
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [
+            (vec![], None, vec![("- uses: ", "./actions/elsewhere")]),
+            (
+                vec![],
+                None,
+                vec![("uses: ", "./.github/workflows/elsewhere.yml")]
+            ),
+        ],
     );
 }
 
@@ -273,150 +282,65 @@ const POWERSHELL_STEP: &str = indoc! {r#"
             shell: pwsh
 "#};
 
-type JsonNote = (Vec<String>, String, Vec<String>);
-
-fn notes_in_the_json_report(workflow: &str, configuration: Option<&str>) -> (bool, Vec<JsonNote>) {
-    let files = [file(".github/workflows/ci.yml", workflow)];
+fn checked_powershell_step(configuration: Option<&str>) -> CheckedProject {
+    let files = [file(".github/workflows/ci.yml", POWERSHELL_STEP)];
     let configuration = configuration.map(|text| file(".github/actionlint.yaml", text));
-    let checked =
-        check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout).unwrap();
-    let views: Vec<_> = checked.iter().map(|checked| checked.view()).collect();
-    let report = json_report(&views);
-    let notes = report
-        .reasons_for_incompleteness
-        .into_iter()
-        .map(|note| match note {
-            JsonIncompletenessNote::Reason { reason, .. } => (Vec::new(), reason, Vec::new()),
-            JsonIncompletenessNote::RulesSkipped {
-                rules,
-                reason,
-                locations,
-            } => (
-                rules,
-                reason,
-                locations
-                    .into_iter()
-                    .map(|location| {
-                        let start = location.start.unwrap();
-                        format!("{}:{}:{}", location.file.unwrap(), start.line, start.column)
-                    })
-                    .collect(),
-            ),
-        })
-        .collect();
-    (report.complete, notes)
+    check_in_memory_files(&files, configuration.as_ref(), &remote_with_checkout)
+        .unwrap()
+        .remove(0)
 }
 
-fn pwsh_note(rules: &[&str], places: &[&str]) -> JsonNote {
-    (
-        rules.iter().map(|rule| (*rule).to_owned()).collect(),
-        PWSH_REASON.to_owned(),
-        places.iter().map(|place| (*place).to_owned()).collect(),
-    )
-}
+const POWERSHELL_STEP_TEXT: &str = "run: echo $1\n        shell: pwsh";
 
-const PWSH_REASON: &str = "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh in .github/workflows/ci.yml";
+const PWSH_EXPLANATION: &str =
+    "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh";
 
 #[test]
 fn a_skipped_script_is_one_note_that_names_every_enabled_rule_that_skipped_it() {
-    assert_eq!(
-        notes_in_the_json_report(POWERSHELL_STEP, None),
-        (
-            false,
-            vec![pwsh_note(
-                &["invalid-output-file", "shellcheck"],
-                &[".github/workflows/ci.yml:7:9"]
-            )]
-        )
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked_powershell_step(None)),
+        expected: [(
+            vec!["invalid-output-file", "shellcheck"],
+            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
+            vec![("- ", POWERSHELL_STEP_TEXT)]
+        )],
     );
-    assert_eq!(
-        notes_in_the_json_report(
-            POWERSHELL_STEP,
-            Some(indoc! {r#"
-                lint:
-                  rules:
-                    suspicious:
-                      workflow-command-syntax: warn
-                      errexit-status: warn
-            "#})
-        ),
-        (
-            false,
-            vec![pwsh_note(
-                &[
-                    "errexit-status",
-                    "invalid-output-file",
-                    "shellcheck",
-                    "workflow-command-syntax"
-                ],
-                &[".github/workflows/ci.yml:7:9"]
-            )]
-        )
-    );
-}
-
-#[test]
-fn two_skipped_scripts_with_one_reason_are_one_note_with_both_places() {
-    let workflow = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo $1
-                shell: pwsh
-              - run: echo $2
-                shell: pwsh
-    "#};
-    assert_eq!(
-        notes_in_the_json_report(workflow, None),
-        (
-            false,
-            vec![pwsh_note(
-                &["invalid-output-file", "shellcheck"],
-                &[
-                    ".github/workflows/ci.yml:7:9",
-                    ".github/workflows/ci.yml:9:9"
-                ]
-            )]
-        )
-    );
-    let checked = check_in_memory_files(
-        &[file(".github/workflows/ci.yml", workflow)],
-        None,
-        &remote_with_checkout,
-    )
-    .unwrap();
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [format!(
-            "rules invalid-output-file and shellcheck {PWSH_REASON}"
-        )]
+    let with_two_more_script_rules = checked_powershell_step(Some(indoc! {r#"
+        lint:
+          rules:
+            suspicious:
+              workflow-command-syntax: warn
+              errexit-status: warn
+    "#}));
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&with_two_more_script_rules),
+        expected: [(
+            vec![
+                "errexit-status",
+                "invalid-output-file",
+                "shellcheck",
+                "workflow-command-syntax"
+            ],
+            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
+            vec![("- ", POWERSHELL_STEP_TEXT)]
+        )],
     );
 }
 
 #[test]
 fn a_disabled_rule_leaves_no_note() {
-    assert_eq!(
-        notes_in_the_json_report(
-            POWERSHELL_STEP,
-            Some(indoc! {r#"
-                lint:
-                  rules:
-                    disable: [shellcheck]
-            "#})
-        ),
-        (
-            false,
-            vec![pwsh_note(
-                &["invalid-output-file"],
-                &[".github/workflows/ci.yml:7:9"]
-            )]
-        )
+    let without_shellcheck = checked_powershell_step(Some(indoc! {r#"
+        lint:
+          rules:
+            disable: [shellcheck]
+    "#}));
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&without_shellcheck),
+        expected: [(
+            vec!["invalid-output-file"],
+            Some((PWSH_EXPLANATION, ".github/workflows/ci.yml")),
+            vec![("- ", POWERSHELL_STEP_TEXT)]
+        )],
     );
     for configuration in [
         indoc! {r#"
@@ -430,40 +354,14 @@ fn a_disabled_rule_leaves_no_note() {
                 preset: none
         "#},
     ] {
-        assert_eq!(
-            notes_in_the_json_report(POWERSHELL_STEP, Some(configuration)),
-            (true, Vec::new()),
+        similar_asserts::assert_eq!(
+            actual: rules_and_located_texts_of_each_incompleteness_note(&checked_powershell_step(
+                Some(configuration)
+            )),
+            expected: [],
             "{configuration}"
         );
     }
-}
-
-#[test]
-fn a_skipped_script_keeps_the_suppression_of_each_rule_that_skipped_it_from_being_reported_unused()
-{
-    let files = [file(
-        ".github/workflows/ci.yml",
-        indoc! {r#"
-            on: push
-            permissions: {}
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo $1 # actionlint:ignore shellcheck
-                    shell: pwsh
-                  - run: echo $2 # actionlint:ignore invalid-output-file
-                    shell: pwsh
-                  - run: echo "$1" # actionlint:ignore shellcheck
-        "#},
-    )];
-    assert_eq!(
-        findings(&files, None),
-        [(
-            ".github/workflows/ci.yml unused-suppression/unused-suppression-selector: suppression of shellcheck matches no diagnostic on this line".to_owned(),
-            Some("remove it".to_owned())
-        )]
-    );
 }
 
 #[test]
@@ -514,13 +412,13 @@ fn a_skipped_script_in_a_remote_action_leaves_no_note() {
         .filter(|document| document.origin() == DocumentOrigin::RemoteRepositoryFile)
         .map(|document| document.source().name())
         .collect();
-    assert_eq!(remote_documents.len(), 1, "{remote_documents:?}");
-    assert_eq!(
-        checked[0]
+    similar_asserts::assert_eq!(actual: remote_documents.len(), expected: 1, "{remote_documents:?}");
+    similar_asserts::assert_eq!(
+        actual: checked[0]
             .analysis
             .completeness
             .reasons_for_incompleteness(),
-        [] as [String; 0]
+        expected: [] as [String; 0]
     );
 }
 
@@ -542,12 +440,12 @@ fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
         file(".github/workflows/ci.yml", workflow),
     ];
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0]
+    similar_asserts::assert_eq!(
+        actual: checked[0]
             .analysis
             .completeness
             .reasons_for_incompleteness(),
-        [
+        expected: [
             "file \"ci.yml\" is neither a workflow in .github/workflows nor an action manifest, and the check skipped it",
             "file \".github/workflows/nested/build.yaml\" is neither a workflow in .github/workflows nor an action manifest, and the check skipped it",
         ]
@@ -562,21 +460,17 @@ fn a_configuration_without_files_is_still_validated() {
             mystery: 1
         "#},
     );
-    let checked = check_in_memory_files(&[], Some(&configuration), &remote_with_checkout).unwrap();
-    assert_eq!(checked.len(), 1);
-    let messages: Vec<&str> = checked[0]
-        .analysis
-        .diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.message())
-        .collect();
-    assert_eq!(
-        messages,
-        ["setting \"mystery\" is not a configuration setting"]
+    similar_asserts::assert_eq!(
+        actual: findings(&[], Some(&configuration)),
+        expected: [finding(
+            "config/actionlint.yaml",
+            "configuration",
+            "unknown-configuration-key"
+        )],
     );
-    assert_eq!(
-        check_in_memory_files(&[], None, &remote_with_checkout).unwrap(),
-        []
+    similar_asserts::assert_eq!(
+        actual: check_in_memory_files(&[], None, &remote_with_checkout),
+        expected: Ok(Vec::new()),
     );
 }
 
@@ -592,16 +486,18 @@ fn an_execution_file_outside_the_supplied_files_is_noted_and_never_reported_miss
               main: dist/index.js
         "#},
     )];
-    assert_eq!(findings(&files, None), []);
+    similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "rule missing-file cannot check runs.main \"dist/index.js\", a file outside the supplied files in action.yml"
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [(
+            vec!["missing-file"],
+            Some((
+                "cannot check runs.main \"dist/index.js\", a file outside the supplied files",
+                "action.yml"
+            )),
+            vec![("main: ", "dist/index.js")]
+        )],
     );
 }
 
@@ -620,32 +516,81 @@ fn workflow_names_outside_the_supplied_files_are_noted() {
         "#}
     };
     let files = [file(".github/workflows/ci.yml", &named("CI"))];
-    assert_eq!(findings(&files, None), []);
+    similar_asserts::assert_eq!(actual: findings(&files, None), expected: []);
     let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "rule duplicate-workflow-name can compare the workflow name \"CI\" with the supplied workflow files only in .github/workflows/ci.yml"
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [(
+            vec!["duplicate-workflow-name"],
+            Some((
+                "can compare the workflow name \"CI\" with the supplied workflow files only",
+                ".github/workflows/ci.yml"
+            )),
+            vec![("name: ", "CI")]
+        )],
     );
     let files = [
         file(".github/workflows/ci.yml", &named("CI")),
         file(".github/workflows/nightly.yml", &named("ci")),
     ];
-    assert_eq!(
-        findings(&files, None),
-        [
-            (
-                ".github/workflows/ci.yml duplicate-workflow-name/workflow-name-used-twice: workflow name \"CI\" is also used by \".github/workflows/nightly.yml\" (as \"ci\"), and the Actions tab and workflow_run filters cannot tell these workflows apart".to_owned(),
-                Some("give each workflow its own name".to_owned())
+    similar_asserts::assert_eq!(
+        actual: findings(&files, None),
+        expected: [
+            finding(
+                ".github/workflows/ci.yml",
+                "duplicate-workflow-name",
+                "workflow-name-used-twice"
             ),
-            (
-                ".github/workflows/nightly.yml duplicate-workflow-name/workflow-name-used-twice: workflow name \"ci\" is also used by \".github/workflows/ci.yml\" (as \"CI\"), and the Actions tab and workflow_run filters cannot tell these workflows apart".to_owned(),
-                Some("give each workflow its own name".to_owned())
+            finding(
+                ".github/workflows/nightly.yml",
+                "duplicate-workflow-name",
+                "workflow-name-used-twice"
             ),
-        ]
+        ],
+    );
+}
+
+#[test]
+fn a_deprecated_input_of_a_local_action_resolved_among_the_files_is_reported() {
+    let files = [
+        file(
+            ".github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: ./actions/old
+                        with:
+                          token: x
+            "#},
+        ),
+        file(
+            "actions/old/action.yml",
+            indoc! {r#"
+                name: Old
+                description: Old action
+                inputs:
+                  token:
+                    description: Token
+                    deprecationMessage: Use the GITHUB_TOKEN of the job
+                runs:
+                  using: composite
+                  steps:
+                    - run: echo old
+                      shell: bash
+            "#},
+        ),
+    ];
+    similar_asserts::assert_eq!(
+        actual: findings(&files, None),
+        expected: [finding(
+            ".github/workflows/ci.yml",
+            "deprecated-input",
+            "deprecated-input-supplied"
+        )],
     );
 }

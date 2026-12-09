@@ -858,19 +858,19 @@ mod tests {
 
     #[test]
     fn reference_paths_normalize_inside_the_repository() {
-        assert_eq!(
-            repository_path("actions/setup/"),
-            Some("actions/setup".to_owned())
+        similar_asserts::assert_eq!(
+            actual: repository_path("actions/setup/"),
+            expected: Some("actions/setup".to_owned())
         );
-        assert_eq!(repository_path("./a/./b//c"), Some("a/b/c".to_owned()));
-        assert_eq!(repository_path("a/../b"), Some("b".to_owned()));
-        assert_eq!(repository_path(""), Some(String::new()));
-        assert_eq!(repository_path("../outside"), None);
+        similar_asserts::assert_eq!(actual: repository_path("./a/./b//c"), expected: Some("a/b/c".to_owned()));
+        similar_asserts::assert_eq!(actual: repository_path("a/../b"), expected: Some("b".to_owned()));
+        similar_asserts::assert_eq!(actual: repository_path(""), expected: Some(String::new()));
+        similar_asserts::assert_eq!(actual: repository_path("../outside"), expected: None);
     }
 
     #[test]
     fn joined_paths_omit_the_root_directory() {
-        assert_eq!(joined("", "action.yml"), "action.yml");
-        assert_eq!(joined("a/b", "action.yml"), "a/b/action.yml");
+        similar_asserts::assert_eq!(actual: joined("", "action.yml"), expected: "action.yml");
+        similar_asserts::assert_eq!(actual: joined("a/b", "action.yml"), expected: "a/b/action.yml");
     }
 }

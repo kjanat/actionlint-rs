@@ -109,6 +109,10 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - A cache action that the cache-mode forbids logs a warning, and its step succeeds.
 - A called job that asks for more cache access than its caller grants fails the run at startup, also through a nested call.
 - A local `uses` path that matches its directory only without case fails the step on Linux and runs on Windows.
+- GitHub rejects a workflow file that is empty or holds only a comment.
+- A branch filter with a backslash before a letter, such as `release-\a`, loads and matches no branch.
+- A job container or a service on `ubuntu-slim` fails the job at "Initialize containers".
+- GitHub rejects `snapshot.version` with a pattern syntax defect, such as `v[0-`.
 - GitHub keeps the first 10 errors, 10 warnings and 10 notices of a step and 50 annotations of a job, and drops the others without a message.
 - GitHub stores an annotation over several lines without its columns and shows every annotation under the last line of its span. The diff view keeps the line breaks and leading spaces of a message. The file view shows no annotations.
 
@@ -152,6 +156,22 @@ pin moves. A test of our own behaviour against a reference stays in `mise run te
 
 Name crates, types and functions in full words that say what they hold or do:
 `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+
+## Tests
+
+A test fails for one reason: the behaviour in its name changed.
+Read [the writing-tests skill](.claude/skills/writing-tests/SKILL.md) before you
+write, move or delete a test. Its main rules:
+
+- The crate that holds a piece of logic tests it. A crate above it trusts it.
+- A test compares a span by the source text under it. A line number, a column
+  number or a byte offset appears only in tests of the code that computes it.
+- The crate that renders a text or writes a wording tests it, in memory.
+  A test above it compares typed data, such as rule codes from `--json`.
+- A test owns its input, inline or in a fixture that it alone reads.
+- An equality assertion names its sides:
+  `similar_asserts::assert_eq!(actual: …, expected: …)`.
+- A check of `upstream/` content against its pin runs in `mise run test:compatibility`.
 
 ## Diagnostics
 

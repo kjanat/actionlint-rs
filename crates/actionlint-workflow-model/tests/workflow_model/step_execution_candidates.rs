@@ -33,25 +33,25 @@ fn every_step_kind_candidate_becomes_the_matching_step_execution() {
     let wait = WaitForBackgroundSteps { step_ids: None };
     let wait_all = WaitForAllBackgroundSteps { value: None };
     let cancel = CancelBackgroundStep { step_id: None };
-    assert_eq!(
-        StepExecutionCandidate::RunScript(run_script_step()).into_step_execution(),
-        Ok(StepExecution::RunScript(run_script_step()))
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::RunScript(run_script_step()).into_step_execution(),
+        expected: Ok(StepExecution::RunScript(run_script_step()))
     );
-    assert_eq!(
-        StepExecutionCandidate::UsesAction(uses_action_step()).into_step_execution(),
-        Ok(StepExecution::UsesAction(uses_action_step()))
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::UsesAction(uses_action_step()).into_step_execution(),
+        expected: Ok(StepExecution::UsesAction(uses_action_step()))
     );
-    assert_eq!(
-        StepExecutionCandidate::WaitForBackgroundSteps(wait.clone()).into_step_execution(),
-        Ok(StepExecution::WaitForBackgroundSteps(wait))
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::WaitForBackgroundSteps(wait.clone()).into_step_execution(),
+        expected: Ok(StepExecution::WaitForBackgroundSteps(wait))
     );
-    assert_eq!(
-        StepExecutionCandidate::WaitForAllBackgroundSteps(wait_all.clone()).into_step_execution(),
-        Ok(StepExecution::WaitForAllBackgroundSteps(wait_all))
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::WaitForAllBackgroundSteps(wait_all.clone()).into_step_execution(),
+        expected: Ok(StepExecution::WaitForAllBackgroundSteps(wait_all))
     );
-    assert_eq!(
-        StepExecutionCandidate::CancelBackgroundStep(cancel.clone()).into_step_execution(),
-        Ok(StepExecution::CancelBackgroundStep(cancel))
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::CancelBackgroundStep(cancel.clone()).into_step_execution(),
+        expected: Ok(StepExecution::CancelBackgroundStep(cancel))
     );
 }
 
@@ -61,8 +61,8 @@ fn a_parallel_candidate_is_returned_as_parallel_steps() {
         span: Span::new(ByteOffset::new(3), ByteOffset::new(9)).unwrap(),
         steps: Vec::new(),
     };
-    assert_eq!(
-        StepExecutionCandidate::Parallel(parallel.clone()).into_step_execution(),
-        Err(parallel)
+    similar_asserts::assert_eq!(
+        actual: StepExecutionCandidate::Parallel(parallel.clone()).into_step_execution(),
+        expected: Err(parallel)
     );
 }

@@ -29,12 +29,12 @@ fn expression_findings(expression: &str, rule: &str) -> Vec<(String, String, Opt
 #[test]
 fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
     let rule = "swapped-startswith-endswith-arguments";
-    assert_eq!(
-        expression_findings(
+    similar_asserts::assert_eq!(
+        actual: expression_findings(
             "case(startsWith('windows-', matrix.os) && startsWith(matrix.task, 'test:tinygo:wasip'), 10, 5)",
             rule
         ),
-        [(
+        expected: [(
             "startsWith('windows-', matrix.os)".to_owned(),
             "startsWith() tests whether the string literal \"windows-\" starts with the second argument".to_owned(),
             Some(
@@ -44,23 +44,23 @@ fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
         )]
     );
     let ends_with = expression_findings("endsWith('-latest', matrix.os)", rule).remove(0);
-    assert_eq!(
-        ends_with.1,
-        "endsWith() tests whether the string literal \"-latest\" ends with the second argument"
+    similar_asserts::assert_eq!(
+        actual: ends_with.1,
+        expected: "endsWith() tests whether the string literal \"-latest\" ends with the second argument"
     );
-    assert_eq!(
-        ends_with.2.as_deref(),
-        Some("to test the second argument for the suffix \"-latest\", swap the arguments")
+    similar_asserts::assert_eq!(
+        actual: ends_with.2.as_deref(),
+        expected: Some("to test the second argument for the suffix \"-latest\", swap the arguments")
     );
     let upper_case =
         expression_findings("STARTSWITH('refs/tags/', format('{0}', github.ref))", rule).remove(0);
-    assert_eq!(
-        upper_case.1,
-        "STARTSWITH() tests whether the string literal \"refs/tags/\" starts with the second argument"
+    similar_asserts::assert_eq!(
+        actual: upper_case.1,
+        expected: "STARTSWITH() tests whether the string literal \"refs/tags/\" starts with the second argument"
     );
-    assert_eq!(
-        upper_case.2.as_deref(),
-        Some("to test the second argument for the prefix \"refs/tags/\", swap the arguments")
+    similar_asserts::assert_eq!(
+        actual: upper_case.2.as_deref(),
+        expected: Some("to test the second argument for the prefix \"refs/tags/\", swap the arguments")
     );
     for quiet in [
         "case(startsWith(matrix.os, 'windows-') && startsWith(matrix.task, 'test:tinygo:wasip'), 10, 5)",
@@ -72,30 +72,49 @@ fn swapped_starts_with_ends_with_arguments_follows_the_go_cases() {
         "contains('push pull_request', github.event_name)",
         "false && startsWith('windows-', matrix.os)",
     ] {
-        assert_eq!(expression_findings(quiet, rule), [], "{quiet}");
+        similar_asserts::assert_eq!(actual: expression_findings(quiet, rule), expected: [], "{quiet}");
     }
 }
 
 #[test]
 fn join_literal_follows_the_go_cases() {
     let rule = "join-literal";
-    for (expression, count) in [
-        ("join('[github.server_url,github.repository]', '/')", 1),
-        ("join('ordinary text', '/')", 1),
-        ("join('')", 1),
-        ("JOIN('x', fromJSON('broken'))", 1),
-        ("false && join('unused', '/')", 0),
-        ("join(env.VALUE, '/')", 0),
-        ("join(fromJSON('[\"a\", \"b\"]'), '/')", 0),
-        ("join(true, '/')", 0),
-        ("join('a', '/', 'extra')", 0),
-    ] {
-        assert_eq!(
-            expression_findings(expression, rule).len(),
-            count,
-            "{expression}"
-        );
-    }
+    let cases: [(&str, &[&str]); 9] = [
+        (
+            "join('[github.server_url,github.repository]', '/')",
+            &["'[github.server_url,github.repository]'"],
+        ),
+        ("join('ordinary text', '/')", &["'ordinary text'"]),
+        ("join('')", &["''"]),
+        ("JOIN('x', fromJSON('broken'))", &["'x'"]),
+        ("false && join('unused', '/')", &[]),
+        ("join(env.VALUE, '/')", &[]),
+        ("join(fromJSON('[\"a\", \"b\"]'), '/')", &[]),
+        ("join(true, '/')", &[]),
+        ("join('a', '/', 'extra')", &[]),
+    ];
+    let actual: Vec<(&str, Vec<String>)> = cases
+        .iter()
+        .map(|(expression, _)| {
+            (
+                *expression,
+                expression_findings(expression, rule)
+                    .into_iter()
+                    .map(|(text, _, _)| text)
+                    .collect(),
+            )
+        })
+        .collect();
+    let expected: Vec<(&str, Vec<String>)> = cases
+        .iter()
+        .map(|(expression, texts)| {
+            (
+                *expression,
+                texts.iter().map(|text| (*text).to_owned()).collect(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]
@@ -122,20 +141,20 @@ fn unsound_ternary_reports_an_always_falsy_middle_operand() {
             .into_iter()
             .map(|(text, _, _)| text)
             .collect();
-        assert_eq!(
-            found,
-            middle.into_iter().collect::<Vec<_>>(),
+        similar_asserts::assert_eq!(
+            actual: found,
+            expected: middle.into_iter().collect::<Vec<_>>(),
             "{expression}"
         );
     }
     let falsy_middle = expression_findings("matrix.os && '' || 'x'", rule).remove(0);
-    assert_eq!(
-        falsy_middle.1,
-        "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c"
+    similar_asserts::assert_eq!(
+        actual: falsy_middle.1,
+        expected: "the middle operand of a && b || c is always falsy, so the expression always yields the fallback c"
     );
-    assert_eq!(
-        falsy_middle.2.as_deref(),
-        Some("use case(), or give b a truthy value")
+    similar_asserts::assert_eq!(
+        actual: falsy_middle.2.as_deref(),
+        expected: Some("use case(), or give b a truthy value")
     );
 }
 
@@ -179,18 +198,18 @@ fn expression_lints_report_every_expression_owner() {
             .collect()
     };
     let pair = |document: &str, text: &str| (document.to_owned(), text.to_owned());
-    assert_eq!(
-        collect("unsound-ternary"),
-        [pair("workflow.yml", "''"), pair("action.yml", "false")]
+    similar_asserts::assert_eq!(
+        actual: collect("unsound-ternary"),
+        expected: [pair("workflow.yml", "''"), pair("action.yml", "false")]
     );
-    assert_eq!(
-        collect("swapped-startswith-endswith-arguments"),
-        [
+    similar_asserts::assert_eq!(
+        actual: collect("swapped-startswith-endswith-arguments"),
+        expected: [
             pair("workflow.yml", "startsWith('refs/', github.ref)"),
             pair("action.yml", "endsWith('-x', github.ref)"),
         ]
     );
-    assert_eq!(collect("join-literal"), [pair("workflow.yml", "'a'")]);
+    similar_asserts::assert_eq!(actual: collect("join-literal"), expected: [pair("workflow.yml", "'a'")]);
 }
 
 #[test]
@@ -213,9 +232,9 @@ fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combin
         "#},
     );
     let found = findings(&fixture.build(), "object-rendered-as-text");
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
             (
                 "workflow.yml",
                 "object-or-array-in-text",
@@ -243,21 +262,21 @@ fn object_rendered_as_text_reports_matrix_values_that_are_objects_in_some_combin
             ),
         ]
     );
-    assert_eq!(
-        found[0].message,
-        "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them"
+    similar_asserts::assert_eq!(
+        actual: found[0].message,
+        expected: "this ${{ }} yields an object in some matrix combinations, and the runner writes it into the text as the word \"Object\" for them"
     );
-    assert_eq!(
-        found[0].help.as_deref(),
-        Some("read a property of it, or pass it through toJSON()")
+    similar_asserts::assert_eq!(
+        actual: found[0].help.as_deref(),
+        expected: Some("read a property of it, or pass it through toJSON()")
     );
-    assert_eq!(
-        found[3].message,
-        "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them"
+    similar_asserts::assert_eq!(
+        actual: found[3].message,
+        expected: "this ${{ }} yields an array in some matrix combinations, and the runner writes it into the text as the word \"Array\" for them"
     );
-    assert_eq!(
-        found[3].help.as_deref(),
-        Some("read a property of it, or pass it through toJSON()")
+    similar_asserts::assert_eq!(
+        actual: found[3].help.as_deref(),
+        expected: Some("read a property of it, or pass it through toJSON()")
     );
 }
 
@@ -272,8 +291,8 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
         .into_iter()
         .filter(|finding| finding.code == "result-type")
         .collect();
-    assert_eq!(
-        found
+    similar_asserts::assert_eq!(
+        actual: found
             .iter()
             .map(|finding| (
                 finding.text.as_str(),
@@ -281,7 +300,7 @@ fn expression_type_reports_results_that_the_value_definition_rejects() {
                 finding.help.as_deref()
             ))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (
                 "${{ matrix.runner }}",
                 "this ${{ }} yields an object with the property \"foo\", which the runner rejects when it evaluates runs-on",
@@ -413,9 +432,9 @@ fn expression_type_checks_step_fields_with_non_string_definitions_like_go_action
         ),
     ];
     for (field, value, expected) in cases {
-        assert_eq!(
-            step_field_result_types(field, value),
-            expected,
+        similar_asserts::assert_eq!(
+            actual: step_field_result_types(field, value),
+            expected: expected,
             "{field}: {value}"
         );
     }
@@ -446,9 +465,9 @@ fn expression_type_checks_job_continue_on_error_as_boolean() {
         .filter(|finding| finding.code == "result-type")
         .map(|finding| (finding.text, finding.message, finding.help))
         .collect::<Vec<_>>();
-    assert_eq!(
-        found,
-        [(
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [(
             "${{ github.ref }}".to_owned(),
             "this ${{ }} yields a value of type string, which the runner rejects when it evaluates continue-on-error".to_owned(),
             Some("continue-on-error needs a boolean".to_owned())

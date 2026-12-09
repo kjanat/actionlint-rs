@@ -55,6 +55,6 @@ fn plain_scalars_classify_like_the_runner_core_schema() {
         ("text", CoreSchemaScalarKind::String),
     ];
     for (text, expected) in cases {
-        assert_eq!(classify_plain_scalar(text), expected, "{text:?}");
+        similar_asserts::assert_eq!(actual: classify_plain_scalar(text), expected: expected, "{text:?}");
     }
 }

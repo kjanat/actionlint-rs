@@ -60,19 +60,22 @@ mod tests {
 
     #[test]
     fn the_plugin_interface_stays_at_version_0_0_0_until_the_first_release() {
-        assert_eq!(PLUGIN_INTERFACE_VERSION, "0.0.0");
+        similar_asserts::assert_eq!(actual: PLUGIN_INTERFACE_VERSION, expected: "0.0.0");
     }
 
     #[test]
     fn the_wit_package_declares_the_package_name_and_version_of_this_crate() {
         let declaration = package_declaration(PLUGIN_INTERFACE_VERSION);
-        assert_eq!(
-            PLUGIN_INTERFACE_WIT.lines().next(),
-            Some(declaration.as_str())
+        similar_asserts::assert_eq!(
+            actual: PLUGIN_INTERFACE_WIT.lines().next(),
+            expected: Some(declaration.as_str())
         );
-        assert!(
-            PLUGIN_INTERFACE_WIT.contains(&format!("world {PLUGIN_WORLD} {{")),
-            "the WIT package declares the world {PLUGIN_WORLD}"
+        let world = format!("world {PLUGIN_WORLD} {{");
+        similar_asserts::assert_eq!(
+            actual: PLUGIN_INTERFACE_WIT
+                .lines()
+                .find(|line| line.starts_with("world ")),
+            expected: Some(world.as_str())
         );
     }
 
@@ -84,15 +87,15 @@ mod tests {
                 .join("plugin.wit");
             let text = fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            assert_eq!(
-                sha256_in_hexadecimal(&text),
-                released.wit_sha256,
+            similar_asserts::assert_eq!(
+                actual: sha256_in_hexadecimal(&text),
+                expected: released.wit_sha256,
                 "{} differs from the released text of {PLUGIN_INTERFACE_PACKAGE}@{}. Restore it.",
                 path.display(),
                 released.version,
             );
             let declaration = package_declaration(released.version);
-            assert_eq!(text.lines().next(), Some(declaration.as_str()));
+            similar_asserts::assert_eq!(actual: text.lines().next(), expected: Some(declaration.as_str()));
         }
     }
 
@@ -103,11 +106,17 @@ mod tests {
             .map(|released| released.version.to_owned())
             .collect();
         recorded.sort();
-        assert_eq!(subdirectory_names(&released_texts_directory()), recorded);
-        assert!(
-            !recorded
-                .iter()
-                .any(|version| version == PLUGIN_INTERFACE_VERSION),
+        similar_asserts::assert_eq!(
+            actual: subdirectory_names(&released_texts_directory()),
+            expected: recorded
+        );
+        let released_working_versions: Vec<&String> = recorded
+            .iter()
+            .filter(|version| *version == PLUGIN_INTERFACE_VERSION)
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: released_working_versions,
+            expected: Vec::<&String>::new(),
             "{PLUGIN_INTERFACE_PACKAGE}@{PLUGIN_INTERFACE_VERSION} is released. Give the next \
              change to wit/plugin.wit a new version."
         );

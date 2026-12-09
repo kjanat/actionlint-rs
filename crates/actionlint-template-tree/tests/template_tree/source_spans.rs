@@ -1,5 +1,6 @@
 use actionlint_expression_syntax::SyntaxErrorKind;
 use actionlint_template_tree::{InterpolationSegment, TemplateScalar};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::indoc;
 
 use crate::common::{Fixture, only_expression, scalar, source_of_expression_part, span_of, value};
@@ -10,19 +11,19 @@ fn plain_scalar_expression_spans_slice_to_the_delimiters_and_inner_text() {
     let tree = fixture.tree();
     let run = value(&tree.root, "run");
     let expression = only_expression(run);
-    assert_eq!(
-        fixture.slice(expression.delimited_span),
-        "${{ github.event.issue.title }}"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ github.event.issue.title }}"
     );
-    assert_eq!(
-        fixture.slice(expression.inner_span),
-        " github.event.issue.title "
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.inner_span),
+        expected: " github.event.issue.title "
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "issue"),
-        "issue"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "issue"),
+        expected: "issue"
     );
-    assert!(expression.syntax_errors.is_empty());
+    similar_asserts::assert_eq!(actual: expression.syntax_errors, expected: Vec::new());
     let TemplateScalar::Interpolated(interpolated) = scalar(run) else {
         panic!("{run:?}");
     };
@@ -34,7 +35,7 @@ fn plain_scalar_expression_spans_slice_to_the_delimiters_and_inner_text() {
             InterpolationSegment::Expression(_) => None,
         })
         .collect();
-    assert_eq!(texts, [("echo ", "echo "), (" done", " done")]);
+    similar_asserts::assert_eq!(actual: texts, expected: [("echo ", "echo "), (" done", " done")]);
 }
 
 #[test]
@@ -42,18 +43,18 @@ fn single_quoted_escapes_map_to_their_covering_source_bytes() {
     let fixture = Fixture::new("run: 'it''s ${{ format(''{0}'', x.y) }}'\n");
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
-    assert_eq!(expression.inner_text, " format('{0}', x.y) ");
-    assert_eq!(
-        fixture.slice(expression.delimited_span),
-        "${{ format(''{0}'', x.y) }}"
+    similar_asserts::assert_eq!(actual: expression.inner_text, expected: " format('{0}', x.y) ");
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ format(''{0}'', x.y) }}"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "'{0}'"),
-        "''{0}''"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "'{0}'"),
+        expected: "''{0}''"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "x.y"),
-        "x.y"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "x.y"),
+        expected: "x.y"
     );
 }
 
@@ -62,22 +63,22 @@ fn double_quoted_escapes_map_to_their_covering_source_bytes() {
     let fixture = Fixture::new("run: \"a\\tb ${{ format('\\u0041{0}', github.ref) }}\"\n");
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
-    assert_eq!(expression.inner_text, " format('A{0}', github.ref) ");
-    assert_eq!(
-        fixture.slice(expression.delimited_span),
-        "${{ format('\\u0041{0}', github.ref) }}"
+    similar_asserts::assert_eq!(actual: expression.inner_text, expected: " format('A{0}', github.ref) ");
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ format('\\u0041{0}', github.ref) }}"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "A"),
-        "\\u0041"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "A"),
+        expected: "\\u0041"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "'A{0}'"),
-        "'\\u0041{0}'"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "'A{0}'"),
+        expected: "'\\u0041{0}'"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "github.ref"),
-        "github.ref"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "github.ref"),
+        expected: "github.ref"
     );
 }
 
@@ -91,11 +92,11 @@ fn literal_block_scalar_expression_spans_point_into_the_block() {
     "#});
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
-    assert_eq!(fixture.slice(expression.delimited_span), "${{ matrix.os }}");
-    assert_eq!(source_of_expression_part(&fixture, expression, "os"), "os");
-    assert_eq!(
-        expression.delimited_span,
-        span_of(fixture.source.text(), "${{ matrix.os }}")
+    similar_asserts::assert_eq!(actual: fixture.slice(expression.delimited_span), expected: "${{ matrix.os }}");
+    similar_asserts::assert_eq!(actual: source_of_expression_part(&fixture, expression, "os"), expected: "os");
+    similar_asserts::assert_eq!(
+        actual: expression.delimited_span,
+        expected: span_of(fixture.source.text(), "${{ matrix.os }}")
     );
 }
 
@@ -108,20 +109,20 @@ fn folded_block_scalar_line_breaks_map_to_the_covering_source_text() {
     "#});
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
-    assert_eq!(expression.inner_text, " github.ref == 'x' ");
-    assert_eq!(
-        fixture.slice(expression.delimited_span),
-        indoc! {r#"
+    similar_asserts::assert_eq!(actual: expression.inner_text, expected: " github.ref == 'x' ");
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: indoc! {r#"
             ${{ github.ref ==
               'x' }}"#}
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "'x'"),
-        "'x'"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "'x'"),
+        expected: "'x'"
     );
-    assert_eq!(
-        source_of_expression_part(&fixture, expression, "== 'x'"),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: source_of_expression_part(&fixture, expression, "== 'x'"),
+        expected: indoc! {r#"
             ==
               'x'"#}
     );
@@ -135,13 +136,13 @@ fn syntax_errors_are_kept_on_the_expression_and_translate_to_source() {
     assert!(condition.is_single_expression());
     let expression = only_expression(condition);
     let error = &expression.syntax_errors[0];
-    assert_eq!(
-        error.kind,
-        SyntaxErrorKind::UnexpectedCharacterInExpression { found: '@' }
+    similar_asserts::assert_eq!(
+        actual: error.kind,
+        expected: SyntaxErrorKind::UnexpectedCharacterInExpression { found: '@' }
     );
-    assert_eq!(
-        fixture.slice(expression.source_span_of(error.span).unwrap()),
-        "\\u0040"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.source_span_of(error.span).unwrap()),
+        expected: "\\u0040"
     );
 }
 
@@ -150,10 +151,10 @@ fn spans_outside_the_expression_text_have_no_source_span() {
     let fixture = Fixture::new("run: ${{ a }}\n");
     let tree = fixture.tree();
     let expression = only_expression(value(&tree.root, "run"));
-    assert_eq!(expression.source_span_of(span_of("0123456789", "9")), None);
-    assert_eq!(
-        fixture.slice(expression.source_span_of(span_of(" a ", " a ")).unwrap()),
-        " a "
+    similar_asserts::assert_eq!(actual: expression.source_span_of(span_of("0123456789", "9")), expected: None);
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.source_span_of(span_of(" a ", " a ")).unwrap()),
+        expected: " a "
     );
 }
 
@@ -164,18 +165,18 @@ fn inner_decoded_range_indexes_the_decoded_scalar_value_and_maps_to_source() {
     let run = value(&tree.root, "run");
     let expression = only_expression(run);
     let decoded_value = &run.yaml.as_scalar().unwrap().value;
-    assert_eq!(
-        &decoded_value[expression.inner_decoded_range()],
-        expression.inner_text
+    similar_asserts::assert_eq!(
+        actual: expression.inner_text,
+        expected: &decoded_value[expression.inner_decoded_range()]
     );
     let inner_source_span = expression
         .scalar_source_map()
         .source_span_of_decoded_range(expression.inner_decoded_range())
         .unwrap();
-    assert_eq!(inner_source_span, expression.inner_span);
-    assert_eq!(
-        fixture.slice(inner_source_span),
-        " format('\\u0041{0}', github.ref) "
+    similar_asserts::assert_eq!(actual: expression.inner_span, expected: inner_source_span);
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(inner_source_span),
+        expected: " format('\\u0041{0}', github.ref) "
     );
 }
 
@@ -184,4 +185,47 @@ fn template_document_links_to_the_yaml_document_it_was_read_from() {
     let fixture = Fixture::new("run: x\n");
     let tree = fixture.tree();
     assert!(std::ptr::eq(tree.yaml_document, fixture.document()));
+}
+
+#[test]
+fn expression_spans_survive_a_byte_order_mark_and_carriage_return_line_feeds() {
+    let fixture = Fixture::new(concat!("\u{FEFF}run: |\r\n", "  echo ${{ matrix.os }}\r\n",));
+    let tree = fixture.tree();
+    let expression = only_expression(value(&tree.root, "run"));
+    similar_asserts::assert_eq!(
+        actual: (
+            fixture.slice(expression.delimited_span),
+            source_of_expression_part(&fixture, expression, "os")
+        ),
+        expected: ("${{ matrix.os }}", "os")
+    );
+    similar_asserts::assert_eq!(
+        actual: expression.delimited_span,
+        expected: span_of(fixture.source.text(), "${{ matrix.os }}")
+    );
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
+}
+
+#[test]
+fn a_scalar_with_an_invalid_escape_still_reads_its_expression() {
+    let fixture = Fixture::new("run: \"a\\q ${{ x }}\"\n");
+    let yaml_problems: Vec<_> = fixture
+        .stream
+        .syntax_problems
+        .iter()
+        .map(|problem| problem.kind.clone())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: yaml_problems,
+        expected: [YamlSyntaxProblemKind::InvalidEscape {
+            sequence: "\\q".to_owned()
+        }]
+    );
+    let tree = fixture.tree();
+    let expression = only_expression(value(&tree.root, "run"));
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ x }}"
+    );
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }

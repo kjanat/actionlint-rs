@@ -1,9 +1,10 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_project_model::{Project, WorkflowNameCoverage, WorkflowNameInventory};
+use actionlint_project_model::{WorkflowNameCoverage, WorkflowNameInventory};
 use indoc::{formatdoc, indoc};
 
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::{
+    OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture, findings, owned_texts,
+    skipped_rule_note_parts, skipped_rule_notes_naming_rule, texts,
+};
 
 const BODY: &str = indoc! {r#"
     on: push
@@ -35,16 +36,6 @@ fn consumer(patterns: &str) -> String {
             steps: [{{run: echo ok}}]
         "#
     )
-}
-
-fn notes(project: &Project, rule: &str) -> Vec<String> {
-    analyze(project, &builtin_rule_set().unwrap())
-        .completeness
-        .reasons_for_incompleteness()
-        .iter()
-        .filter(|reason| reason.starts_with(&format!("rule {rule} ")))
-        .cloned()
-        .collect()
 }
 
 fn checked_workflow(fixture: &mut ProjectFixture, path: &str, text: &str) {
@@ -89,9 +80,9 @@ fn duplicate_workflow_name_compares_checked_workflows_with_every_workflow_file()
     );
     let project = fixture.build();
     let findings = findings(&project, "duplicate-workflow-name");
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: vec![
             (
                 ".github/workflows/checked.yml",
                 "workflow-name-used-twice",
@@ -104,26 +95,35 @@ fn duplicate_workflow_name_compares_checked_workflows_with_every_workflow_file()
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "workflow name \"Publish packages\" is also used by \".github/workflows/expression.yml\", \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart"
+    similar_asserts::assert_eq!(
+        actual: findings
+            .first()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref())),
+        expected: Some((
+            "workflow name \"Publish packages\" is also used by \".github/workflows/expression.yml\", \".github/workflows/publish-crates.yml\" (as \"publish packages\"), \".github/workflows/release-go.yml\", and the Actions tab and workflow_run filters cannot tell these workflows apart",
+            Some("give each workflow its own name"),
+        ))
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("give each workflow its own name")
-    );
-    assert_eq!(
-        notes(&project, "duplicate-workflow-name"),
-        [
-            "rule duplicate-workflow-name cannot compare the workflow name \"Publish packages\" with the name of \".github/workflows/list.yml\", which the check could not parse in .github/workflows/checked.yml",
-            "rule duplicate-workflow-name cannot compare the workflow name \"Publish packages\" with the name of \".github/workflows/list.yml\", which the check could not parse in .github/workflows/release-go.yml",
+    let unparsed_list = |document: &str| {
+        skipped_rule_note_parts(
+            "cannot compare the workflow name \"Publish packages\" with the name of \
+             \".github/workflows/list.yml\", which the check could not parse",
+            document,
+            &["Publish packages"],
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&project, "duplicate-workflow-name"),
+        expected: vec![
+            unparsed_list(".github/workflows/checked.yml"),
+            unparsed_list(".github/workflows/release-go.yml"),
         ]
     );
 }
 
 #[test]
 fn duplicate_workflow_name_notes_an_inventory_it_cannot_complete() {
-    let inventory_notes = |inventory: Option<WorkflowNameInventory>| {
+    let findings_and_notes = |inventory: Option<WorkflowNameInventory>| {
         let mut fixture = ProjectFixture::new();
         let text = named("CI");
         checked_workflow(&mut fixture, ".github/workflows/ci.yml", &text);
@@ -139,41 +139,65 @@ fn duplicate_workflow_name_notes_an_inventory_it_cannot_complete() {
         }
         let project = fixture.build();
         (
-            texts(&findings(&project, "duplicate-workflow-name"))
-                .into_iter()
-                .map(|(document, code, text)| format!("{document} {code} {text}"))
-                .collect::<Vec<_>>(),
-            notes(&project, "duplicate-workflow-name"),
+            owned_texts(&findings(&project, "duplicate-workflow-name")),
+            skipped_rule_notes_naming_rule(&project, "duplicate-workflow-name"),
         )
     };
-    assert_eq!(
-        inventory_notes(Some(WorkflowNameInventory::NotRead)),
+    let note = |explanation: &str| {
+        vec![skipped_rule_note_parts(
+            explanation,
+            ".github/workflows/ci.yml",
+            &["CI"],
+        )]
+    };
+    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
         (
-            vec![],
-            vec![
-                "rule duplicate-workflow-name cannot check the workflow name \"CI\", and the check did not read the workflows directory in .github/workflows/ci.yml".to_owned()
-            ]
-        )
-    );
-    assert_eq!(
-        inventory_notes(Some(WorkflowNameInventory::DirectoryUnreadable {
-            detail: "permission denied".to_owned()
-        })),
+            "not read",
+            findings_and_notes(Some(WorkflowNameInventory::NotRead)),
+        ),
         (
-            vec![],
-            vec![
-                "rule duplicate-workflow-name cannot check the workflow name \"CI\", and the workflows directory could not be read: permission denied in .github/workflows/ci.yml".to_owned()
-            ]
-        )
-    );
-    assert_eq!(
-        inventory_notes(None),
-        (
-            vec![".github/workflows/ci.yml workflow-name-used-twice CI".to_owned()],
-            vec![
-                "rule duplicate-workflow-name can compare the workflow name \"CI\" with the supplied workflow files only in .github/workflows/ci.yml".to_owned()
-            ]
-        )
+            "directory unreadable",
+            findings_and_notes(Some(WorkflowNameInventory::DirectoryUnreadable {
+                detail: "permission denied".to_owned(),
+            })),
+        ),
+        ("supplied files only", findings_and_notes(None)),
+    ];
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            (
+                "not read",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the workflow name \"CI\", and the check did not read the workflows directory",
+                    ),
+                ),
+            ),
+            (
+                "directory unreadable",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the workflow name \"CI\", and the workflows directory could not be read: permission denied",
+                    ),
+                ),
+            ),
+            (
+                "supplied files only",
+                (
+                    vec![(
+                        ".github/workflows/ci.yml".to_owned(),
+                        "workflow-name-used-twice".to_owned(),
+                        "CI".to_owned(),
+                    )],
+                    note(
+                        "can compare the workflow name \"CI\" with the supplied workflow files only",
+                    ),
+                ),
+            ),
+        ]
     );
 }
 
@@ -192,25 +216,28 @@ fn workflow_run_names_reports_a_pattern_that_matches_no_workflow_name() {
     );
     let project = fixture.build();
     let findings = findings(&project, "workflow-run-names");
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             ".github/workflows/consumer.yml",
             "workflow-pattern-matches-no-workflow",
             "Deploy"
         )]
     );
-    assert_eq!(
-        findings[0].message,
-        "the workflow_run pattern \"Deploy\" matches no workflow name, and GitHub never starts this workflow for it"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "the workflow_run pattern \"Deploy\" matches no workflow name, and GitHub never starts this workflow for it"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some(
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some(
             "use the name of an existing workflow or a pattern that matches one, and leave out its file name"
         )
     );
-    assert_eq!(notes(&project, "workflow-run-names"), Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&project, "workflow-run-names"),
+        expected: []
+    );
 }
 
 #[test]
@@ -229,28 +256,28 @@ fn workflow_run_names_reports_patterns_that_exclude_every_workflow_they_include(
         findings(&fixture.build(), "workflow-run-names")
     };
     let excluded = findings_for("['B*', '!Build']");
-    assert_eq!(
-        texts(&excluded),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&excluded),
+        expected: [(
             ".github/workflows/consumer.yml",
             "workflow-patterns-exclude-every-workflow",
             "'B*'"
         )]
     );
-    assert_eq!(
-        excluded[0].message,
-        "the workflow_run patterns exclude every workflow they include, and GitHub never starts this workflow from them"
+    similar_asserts::assert_eq!(
+        actual: excluded[0].message,
+        expected: "the workflow_run patterns exclude every workflow they include, and GitHub never starts this workflow from them"
     );
-    assert_eq!(
-        excluded[0].help.as_deref(),
-        Some("remove the exclusion, or include a workflow that it leaves")
+    similar_asserts::assert_eq!(
+        actual: excluded[0].help.as_deref(),
+        expected: Some("remove the exclusion, or include a workflow that it leaves")
     );
-    assert_eq!(findings_for("['B*', '!Build', 'Build']"), []);
-    assert_eq!(findings_for("['C*', '!Build']"), []);
+    similar_asserts::assert_eq!(actual: findings_for("['B*', '!Build', 'Build']"), expected: []);
+    similar_asserts::assert_eq!(actual: findings_for("['C*', '!Build']"), expected: []);
 }
 
 #[test]
-fn workflow_run_names_reads_a_literal_expression_name_and_notes_names_it_cannot_determine() {
+fn workflow_run_names_notes_names_it_cannot_determine() {
     let notes_for = |names: &[(&str, &str)], coverage| {
         let mut fixture = ProjectFixture::new();
         let consumer = consumer("[Deploy]");
@@ -259,32 +286,53 @@ fn workflow_run_names_reads_a_literal_expression_name_and_notes_names_it_cannot_
         files.extend_from_slice(names);
         fixture.workflow_names(&files, coverage);
         let project = fixture.build();
-        assert_eq!(findings(&project, "workflow-run-names"), []);
-        notes(&project, "workflow-run-names")
+        (
+            owned_texts(&findings(&project, "workflow-run-names")),
+            skipped_rule_notes_naming_rule(&project, "workflow-run-names"),
+        )
     };
-    assert_eq!(
-        notes_for(
-            &[(
-                ".github/workflows/expression.yml",
-                &named("${{ 'Deploy' }}")
-            )],
-            WorkflowNameCoverage::EveryWorkflowFile
-        ),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        notes_for(
-            &[(".github/workflows/list.yml", "- not a workflow\n")],
-            WorkflowNameCoverage::EveryWorkflowFile
-        ),
-        [
-            "rule workflow-run-names cannot check the workflow_run patterns, and the check could not parse \".github/workflows/list.yml\" in .github/workflows/consumer.yml"
-        ]
-    );
-    assert_eq!(
-        notes_for(&[], WorkflowNameCoverage::SuppliedFilesOnly),
-        [
-            "rule workflow-run-names cannot check the workflow_run patterns, and the names of workflow files outside the supplied files are unknown in .github/workflows/consumer.yml"
+    let note = |explanation: &str| {
+        vec![skipped_rule_note_parts(
+            explanation,
+            ".github/workflows/consumer.yml",
+            &["Deploy"],
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: vec![
+            (
+                "an unparsed workflow file",
+                notes_for(
+                    &[(".github/workflows/list.yml", "- not a workflow\n")],
+                    WorkflowNameCoverage::EveryWorkflowFile,
+                ),
+            ),
+            (
+                "supplied files only",
+                notes_for(&[], WorkflowNameCoverage::SuppliedFilesOnly),
+            ),
+        ],
+        expected: vec![
+            (
+                "an unparsed workflow file",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the workflow_run patterns, and the check could not parse \
+                         \".github/workflows/list.yml\"",
+                    ),
+                ),
+            ),
+            (
+                "supplied files only",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the workflow_run patterns, and the names of workflow files \
+                         outside the supplied files are unknown",
+                    ),
+                ),
+            ),
         ]
     );
 }

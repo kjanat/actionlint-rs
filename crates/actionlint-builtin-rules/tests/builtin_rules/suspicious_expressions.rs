@@ -21,9 +21,9 @@ fn coercion_reports_an_object_compared_with_a_string_from_the_go_fixture() {
         include_str!("../../../../tests/fixtures/go-codes/coercion/coercion-comparison.yml"),
         "coercion",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "comparison-relies-on-coercion",
             "github.event == 'push'",
             "comparing object and string with == relies on Actions coercion",
@@ -40,9 +40,9 @@ fn coercion_reports_an_array_compared_with_a_string_in_an_action_manifest_from_t
         ),
         "coercion",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "comparison-relies-on-coercion",
             "fromJSON('[1]') == 'one'",
             "comparing array and string with == relies on Actions coercion",
@@ -57,9 +57,9 @@ fn coercion_reports_a_boolean_argument_converted_to_a_string_from_the_go_fixture
         include_str!("../../../../tests/fixtures/go-codes/coercion/coercion-string-argument.yml"),
         "coercion",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "argument-converted-to-string",
             "github.ref_protected",
             "the first argument of startsWith() converts bool to a string",
@@ -94,12 +94,12 @@ fn coercion_reports_ordering_with_null_booleans_or_collections_and_skips_any_and
         "#},
         "coercion",
     );
-    assert_eq!(
-        found(&findings)
+    similar_asserts::assert_eq!(
+        actual: found(&findings)
             .iter()
             .map(|(code, text, message, _)| (*code, *text, *message))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (
                 "comparison-relies-on-coercion",
                 "github.ref_protected < 1",
@@ -151,12 +151,12 @@ fn coercion_reports_string_parameters_of_every_converting_function_and_skips_ski
         "#},
         "coercion",
     );
-    assert_eq!(
-        found(&findings)
+    similar_asserts::assert_eq!(
+        actual: found(&findings)
             .iter()
             .map(|(_, text, message, _)| (*text, *message))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (
                 "github.ref_protected",
                 "the second argument of endsWith() converts bool to a string",
@@ -195,9 +195,9 @@ fn string_conditions_reports_a_bare_string_reference_from_the_go_fixtures() {
         include_str!("../../../../tests/fixtures/go-codes/string-conditions/string-conditions.yml"),
         "string-conditions",
     );
-    assert_eq!(
-        found(&workflow),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&workflow),
+        expected: [(
             "bare-string-condition",
             "github.head_ref",
             "a bare string condition is true for every non-empty string, \"false\" and \"0\" included",
@@ -210,12 +210,12 @@ fn string_conditions_reports_a_bare_string_reference_from_the_go_fixtures() {
         ),
         "string-conditions",
     );
-    assert_eq!(
-        manifest
+    similar_asserts::assert_eq!(
+        actual: manifest
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        ["inputs.enabled"]
+        expected: ["inputs.enabled"]
     );
 }
 
@@ -238,12 +238,12 @@ fn string_conditions_reports_documented_event_text_and_skips_other_conditions() 
         "#},
         "string-conditions",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        ["github.event.issue.title", "env.FLAG"]
+        expected: ["github.event.issue.title", "env.FLAG"]
     );
 }
 
@@ -255,9 +255,9 @@ fn case_insensitive_conditions_reports_identity_compared_with_a_literal_from_the
         ),
         "case-insensitive-conditions",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "case-insensitive-identity-comparison",
             "github.ref == 'refs/heads/main'",
             "the comparison ignores case, so case variants of this ref, identity, label or environment also match",
@@ -290,12 +290,12 @@ fn case_insensitive_conditions_covers_string_functions_and_skips_other_operands_
         "#},
         "case-insensitive-conditions",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        [
+        expected: [
             "startsWith(github.head_ref, 'release/')",
             "contains('dependabot[bot]', github.actor)",
         ]
@@ -313,7 +313,7 @@ fn case_insensitive_conditions_covers_string_functions_and_skips_other_operands_
         "#},
         "case-insensitive-conditions",
     );
-    assert_eq!(manifest, []);
+    similar_asserts::assert_eq!(actual: manifest, expected: []);
 }
 
 #[test]
@@ -324,9 +324,9 @@ fn mixed_type_comparisons_reports_a_string_compared_with_a_number_from_the_go_fi
         ),
         "mixed-type-comparisons",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "string-compared-with-number-or-boolean",
             "github.ref_name == 1",
             "the condition compares a string with a number or boolean, and Actions converts the string to a number",
@@ -355,12 +355,12 @@ fn mixed_type_comparisons_covers_both_sides_and_booleans_and_skips_other_operand
         "#},
         "mixed-type-comparisons",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        [
+        expected: [
             "true != github.event.pull_request.title",
             "github.ref_name > 1.5",
         ]
@@ -375,9 +375,9 @@ fn mixed_type_matrix_filters_reports_a_filter_of_another_scalar_type_from_the_go
         ),
         "mixed-type-matrix-filters",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "matrix-filter-compares-different-types",
             "'1'",
             "the matrix filter for \"version\" compares values of different scalar types with the loose equality of Actions",
@@ -413,11 +413,11 @@ fn mixed_type_matrix_filters_follows_nested_values_and_expression_values() {
         "#},
         "mixed-type-matrix-filters",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        ["{ version: 'one' }", "true", "1"]
+        expected: ["{ version: 'one' }", "true", "1"]
     );
 }

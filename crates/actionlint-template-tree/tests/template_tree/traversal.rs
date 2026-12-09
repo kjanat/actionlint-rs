@@ -17,9 +17,9 @@ fn subtree_expressions_are_walked_in_source_order_with_keys_before_values() {
         .expressions()
         .map(|expression| fixture.slice(expression.delimited_span))
         .collect();
-    assert_eq!(
-        walked,
-        [
+    similar_asserts::assert_eq!(
+        actual: walked,
+        expected: [
             "${{ k1 }}",
             "${{ v1 }}",
             "${{ i1 }}",
@@ -35,5 +35,5 @@ fn subtree_expressions_are_walked_in_source_order_with_keys_before_values() {
 fn unavailable_nodes_have_no_expressions() {
     let fixture = Fixture::new("a: *missing\n");
     let tree = fixture.tree();
-    assert_eq!(tree.root.expressions().count(), 0);
+    similar_asserts::assert_eq!(actual: tree.root.expressions().count(), expected: 0);
 }

@@ -12,3 +12,6 @@ layer = 1
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+similar-asserts.workspace = true

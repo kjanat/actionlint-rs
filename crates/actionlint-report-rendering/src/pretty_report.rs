@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{Blocking, Diagnostic, Location, Severity};
+use actionlint_diagnostic::{Blocking, Diagnostic, Location, RuleId, Severity};
 use actionlint_project_model::Project;
 use actionlint_rule_api::RuleDefect;
 use actionlint_source_text::{SourceText, Span};
@@ -166,17 +166,39 @@ fn diagnostic_lines(
     lines
 }
 
-fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
+pub(crate) fn rule_defect_sentence(defect: &RuleDefect) -> String {
     match defect {
-        RuleDefect::UndeclaredCode { rule, code } => format!(
-            "{}: rule {rule} reported code {code}, which it does not declare",
-            colors.paint(Style::Error, "rule defect")
-        ),
-        RuleDefect::InvalidFix { rule, defect } => format!(
-            "{}: rule {rule} proposed an invalid fix: {defect}",
-            colors.paint(Style::Error, "rule defect")
-        ),
+        RuleDefect::UndeclaredCode { rule, code } => {
+            format!("rule {rule} reported code {code}, which it does not declare")
+        }
+        RuleDefect::InvalidFix { rule, defect } => {
+            format!("rule {rule} proposed an invalid fix: {defect}")
+        }
+        RuleDefect::Panicked {
+            rule,
+            message: Some(message),
+        } => format!("rule {rule} panicked: {message}"),
+        RuleDefect::Panicked {
+            rule,
+            message: None,
+        } => format!("rule {rule} panicked"),
     }
+}
+
+pub(crate) fn rule_of_defect(defect: &RuleDefect) -> &RuleId {
+    match defect {
+        RuleDefect::UndeclaredCode { rule, .. }
+        | RuleDefect::InvalidFix { rule, .. }
+        | RuleDefect::Panicked { rule, .. } => rule,
+    }
+}
+
+fn rule_defect_line(defect: &RuleDefect, colors: TerminalColors) -> String {
+    format!(
+        "{}: {}",
+        colors.paint(Style::Error, "rule defect"),
+        rule_defect_sentence(defect)
+    )
 }
 
 pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalColors) -> String {
@@ -191,27 +213,37 @@ pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalCo
         })
         .collect();
     for checked in projects {
-        lines.extend(
-            checked
-                .analysis
-                .rule_defects
-                .iter()
-                .map(|defect| rule_defect_line(defect, colors)),
-        );
-        lines.extend(
-            checked
-                .analysis
-                .completeness
-                .reasons_for_incompleteness()
-                .iter()
-                .map(|reason| {
-                    format!(
-                        "{}: the analysis is incomplete: {reason}",
-                        colors.paint(Style::Information, "note")
-                    )
-                }),
-        );
+        lines.extend(rule_defect_lines(checked, colors));
+        lines.extend(incompleteness_note_lines(checked, colors));
     }
+    newline_terminated(lines)
+}
+
+fn rule_defect_lines(checked: &ProjectAnalysis<'_>, colors: TerminalColors) -> Vec<String> {
+    checked
+        .analysis
+        .rule_defects
+        .iter()
+        .map(|defect| rule_defect_line(defect, colors))
+        .collect()
+}
+
+fn incompleteness_note_lines(checked: &ProjectAnalysis<'_>, colors: TerminalColors) -> Vec<String> {
+    checked
+        .analysis
+        .completeness
+        .reasons_for_incompleteness()
+        .iter()
+        .map(|reason| {
+            format!(
+                "{}: the analysis is incomplete: {reason}",
+                colors.paint(Style::Information, "note")
+            )
+        })
+        .collect()
+}
+
+fn newline_terminated(lines: Vec<String>) -> String {
     lines
         .into_iter()
         .map(|mut line| {
@@ -219,4 +251,28 @@ pub fn render_pretty_report(projects: &[ProjectAnalysis<'_>], colors: TerminalCo
             line
         })
         .collect()
+}
+
+pub fn render_rule_defect_lines(
+    projects: &[ProjectAnalysis<'_>],
+    colors: TerminalColors,
+) -> String {
+    newline_terminated(
+        projects
+            .iter()
+            .flat_map(|checked| rule_defect_lines(checked, colors))
+            .collect(),
+    )
+}
+
+pub fn render_incompleteness_note_lines(
+    projects: &[ProjectAnalysis<'_>],
+    colors: TerminalColors,
+) -> String {
+    newline_terminated(
+        projects
+            .iter()
+            .flat_map(|checked| incompleteness_note_lines(checked, colors))
+            .collect(),
+    )
 }

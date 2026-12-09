@@ -45,9 +45,9 @@ fn a_local_action_or_workflow_the_check_cannot_read_is_reported_at_its_uses() {
         .into_iter()
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect();
-    assert_eq!(
-        reported,
-        [
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [
             (
                 "local-action-unreadable".to_owned(),
                 "./unreadable".to_owned(),

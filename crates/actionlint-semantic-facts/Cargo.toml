@@ -21,6 +21,7 @@ actionlint-workflow-model              = { workspace = true }
 [dev-dependencies]
 actionlint-expression-semantics = { workspace = true }
 indoc                           = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

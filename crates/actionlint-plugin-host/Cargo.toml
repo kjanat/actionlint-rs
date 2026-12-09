@@ -23,6 +23,7 @@ wasmtime                    = { workspace = true, features = ["cache"] }
 
 [dev-dependencies]
 indoc = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

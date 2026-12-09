@@ -23,6 +23,7 @@ rshellcheck-core                       = { workspace = true, optional = true }
 [dev-dependencies]
 indoc      = { workspace = true }
 serde_json = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

@@ -101,24 +101,69 @@ const CALLING_WORKFLOW: &str = indoc! {r#"
         uses: octo/flows/.github/workflows/called.yml@v1
 "#};
 
-const EXPECTED_OUTCOMES: [Option<CallChainOutcome>; 17] = [
-    Some(CallChainOutcome::EveryCallInTheChainRuns),
-    Some(CallChainOutcome::CallSkippedByConstantCondition),
-    Some(CallChainOutcome::CallSkippedByConstantCondition),
-    Some(CallChainOutcome::CallSkippedByConstantCondition),
-    Some(CallChainOutcome::EveryCallInTheChainRuns),
-    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
-    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
-    Some(CallChainOutcome::EveryCallInTheChainRuns),
-    Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfJob),
-    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
-    Some(CallChainOutcome::EveryCallInTheChainRuns),
-    Some(CallChainOutcome::CallSkippedByConstantCondition),
-    None,
-    Some(CallChainOutcome::CallSkippedByConstantCondition),
+const EXPECTED_OUTCOMES: [(&str, Option<CallChainOutcome>); 17] = [
+    ("ordinary", Some(CallChainOutcome::EveryCallInTheChainRuns)),
+    (
+        "skipped-job",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
+    (
+        "skipped-step",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
+    (
+        "empty-string-condition",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
+    (
+        "text-condition",
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "tolerated-step",
+        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
+    ),
+    (
+        "tolerated-step-by-expression",
+        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfStep),
+    ),
+    (
+        "untolerated-step",
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "tolerated-job",
+        Some(CallChainOutcome::FailureToleratedByContinueOnErrorOfJob),
+    ),
+    (
+        "runtime-condition",
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+    ),
+    (
+        "interpolated-condition",
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+    ),
+    (
+        "condition-with-syntax-error",
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+    ),
+    (
+        "runtime-continue-on-error",
+        Some(CallChainOutcome::CallDependsOnConditionDecidedAtRuntime),
+    ),
+    (
+        "through-outer",
+        Some(CallChainOutcome::EveryCallInTheChainRuns),
+    ),
+    (
+        "through-skipping-outer",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
+    ("unresolved", None),
+    (
+        "skipped-reusable-workflow-call",
+        Some(CallChainOutcome::CallSkippedByConstantCondition),
+    ),
 ];
 
 const INNER_ACTION: &str = indoc! {r#"
@@ -163,7 +208,34 @@ struct CallingProject {
     project: Project,
     inner: DocumentId,
     called_workflow: DocumentId,
-    calls: Vec<Location>,
+    calls: Vec<(String, Location)>,
+}
+
+impl CallingProject {
+    fn call_of(&self, job: &str) -> Location {
+        self.calls
+            .iter()
+            .find(|(call_job, _)| call_job == job)
+            .map(|(_, call)| *call)
+            .unwrap()
+    }
+
+    fn origin_of(&self, job: &str) -> DocumentId {
+        if job == "skipped-reusable-workflow-call" {
+            self.called_workflow
+        } else {
+            self.inner
+        }
+    }
+}
+
+fn job_of(call: Location) -> String {
+    CALLING_WORKFLOW[..call.span.start().to_usize()]
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("  ") && !line.starts_with("   "))
+        .map(|line| line.trim().trim_end_matches(':').to_owned())
+        .unwrap()
 }
 
 fn action(builder: &mut ProjectBuilder, name: &str, text: &str) -> (DocumentId, Action) {
@@ -230,16 +302,19 @@ fn calling_project() -> CallingProject {
         builder.resolve_uses(site, resolution).unwrap();
     }
     let project = builder.build();
-    let mut calls: Vec<Location> = project
+    let mut calls: Vec<(String, Location)> = project
         .uses_sites()
         .iter()
         .filter(|site| site.id.document == workflow)
-        .map(|site| Location {
-            source: site.location.document.source(),
-            span: site.location.span,
+        .map(|site| {
+            let call = Location {
+                source: site.location.document.source(),
+                span: site.location.span,
+            };
+            (job_of(call), call)
         })
         .collect();
-    calls.sort_by_key(|call| call.span.start());
+    calls.sort_by_key(|(_, call)| call.span.start());
     CallingProject {
         project,
         inner,
@@ -283,22 +358,21 @@ fn remote_finding(origin: DocumentId, calls: &[Location]) -> Diagnostic {
     )
 }
 
-fn blocking_per_call(calling: &CallingProject, effect: GithubRunEffect) -> Vec<bool> {
+fn blocking_per_call<'job>(
+    calling: &CallingProject,
+    effect: GithubRunEffect,
+    jobs: &[&'job str],
+) -> Vec<(&'job str, Vec<Blocking>)> {
     let rules = [declaration(effect)];
-    calling
-        .calls
-        .iter()
-        .enumerate()
-        .map(|(index, call)| {
-            let origin = if index == calling.calls.len() - 1 {
-                calling.called_workflow
-            } else {
-                calling.inner
-            };
+    jobs.iter()
+        .map(|job| {
             let outcome = apply_policy(
                 &calling.project,
                 &rules,
-                vec![remote_finding(origin, &[*call])],
+                vec![remote_finding(
+                    calling.origin_of(job),
+                    &[calling.call_of(job)],
+                )],
                 &Completeness::complete(),
                 &SuppressionPolicy {
                     remote_findings: RemoteFindingVisibility::EveryFinding,
@@ -306,7 +380,12 @@ fn blocking_per_call(calling: &CallingProject, effect: GithubRunEffect) -> Vec<b
                 },
             )
             .unwrap();
-            outcome.diagnostics[0].blocking() == Blocking::BlocksTheCheck
+            let blocking = outcome
+                .diagnostics
+                .iter()
+                .map(Diagnostic::blocking)
+                .collect();
+            (*job, blocking)
         })
         .collect()
 }
@@ -327,35 +406,66 @@ const MEASURED: RunEffectEvidence = RunEffectEvidence::MeasuredOnGithub {
 #[test]
 fn each_call_chain_has_the_outcome_its_conditions_give() {
     let calling = calling_project();
-    let outcomes: Vec<Option<CallChainOutcome>> = calling
+    let outcomes: Vec<(&str, Option<CallChainOutcome>)> = calling
         .calls
         .iter()
-        .enumerate()
-        .map(|(index, call)| {
-            let origin = if index == calling.calls.len() - 1 {
-                calling.called_workflow
-            } else {
-                calling.inner
-            };
-            call_chain_outcome(&calling.project, *call, origin)
+        .map(|(job, call)| {
+            (
+                job.as_str(),
+                call_chain_outcome(&calling.project, *call, calling.origin_of(job)),
+            )
         })
         .collect();
-    assert_eq!(outcomes, EXPECTED_OUTCOMES);
+    similar_asserts::assert_eq!(actual: outcomes, expected: EXPECTED_OUTCOMES);
 }
 
 #[test]
 fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_runs() {
     let calling = calling_project();
-    let expected: Vec<bool> = EXPECTED_OUTCOMES
-        .iter()
-        .map(|outcome| *outcome == Some(CallChainOutcome::EveryCallInTheChainRuns))
-        .collect();
-    assert_eq!(
-        blocking_per_call(
+    let jobs = [
+        "ordinary",
+        "skipped-job",
+        "skipped-step",
+        "empty-string-condition",
+        "text-condition",
+        "tolerated-step",
+        "tolerated-step-by-expression",
+        "untolerated-step",
+        "tolerated-job",
+        "runtime-condition",
+        "interpolated-condition",
+        "condition-with-syntax-error",
+        "runtime-continue-on-error",
+        "through-outer",
+        "through-skipping-outer",
+        "unresolved",
+    ];
+    let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
+    let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    similar_asserts::assert_eq!(
+        actual: blocking_per_call(
             &calling,
-            GithubRunEffect::StepOrJobFailsWhenReached(MEASURED)
+            GithubRunEffect::StepOrJobFailsWhenReached(MEASURED),
+            &jobs
         ),
-        expected
+        expected: [
+            blocks("ordinary"),
+            reports("skipped-job"),
+            reports("skipped-step"),
+            reports("empty-string-condition"),
+            blocks("text-condition"),
+            reports("tolerated-step"),
+            reports("tolerated-step-by-expression"),
+            blocks("untolerated-step"),
+            reports("tolerated-job"),
+            reports("runtime-condition"),
+            reports("interpolated-condition"),
+            reports("condition-with-syntax-error"),
+            reports("runtime-continue-on-error"),
+            blocks("through-outer"),
+            reports("through-skipping-outer"),
+            reports("unresolved"),
+        ]
     );
 }
 
@@ -363,19 +473,32 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
 fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_through_running_calls()
  {
     let calling = calling_project();
-    let last = EXPECTED_OUTCOMES.len() - 1;
-    let expected: Vec<bool> = EXPECTED_OUTCOMES
-        .iter()
-        .enumerate()
-        .map(|(index, outcome)| match outcome {
-            Some(_) if index == last => true,
-            Some(outcome) => *outcome == CallChainOutcome::EveryCallInTheChainRuns,
-            None => false,
-        })
-        .collect();
-    assert_eq!(
-        blocking_per_call(&calling, GithubRunEffect::RunFailsAtLoadOrStartup(MEASURED)),
-        expected
+    let jobs = [
+        "skipped-reusable-workflow-call",
+        "ordinary",
+        "skipped-step",
+        "tolerated-job",
+        "runtime-condition",
+        "through-outer",
+        "unresolved",
+    ];
+    let blocks = |job| (job, vec![Blocking::BlocksTheCheck]);
+    let reports = |job| (job, vec![Blocking::ReportedWithoutBlocking]);
+    similar_asserts::assert_eq!(
+        actual: blocking_per_call(
+            &calling,
+            GithubRunEffect::RunFailsAtLoadOrStartup(MEASURED),
+            &jobs
+        ),
+        expected: [
+            blocks("skipped-reusable-workflow-call"),
+            blocks("ordinary"),
+            reports("skipped-step"),
+            reports("tolerated-job"),
+            reports("runtime-condition"),
+            blocks("through-outer"),
+            reports("unresolved"),
+        ]
     );
 }
 
@@ -388,20 +511,31 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
         file: "src/Runner.Worker/Handlers/ContainerActionHandler.cs",
         line: 36,
     });
+    let jobs: Vec<&str> = EXPECTED_OUTCOMES.iter().map(|(job, _)| *job).collect();
     for effect in [
         GithubRunEffect::RunFailsAtLoadOrStartup(runner_source),
         GithubRunEffect::NoEffectOnTheRun,
     ] {
-        assert!(
-            blocking_per_call(&calling, effect)
-                .iter()
-                .all(|blocks| !blocks)
+        let reported_without_blocking: Vec<_> = jobs
+            .iter()
+            .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: blocking_per_call(&calling, effect, &jobs),
+            expected: reported_without_blocking
         );
-        for outcome in EXPECTED_OUTCOMES.into_iter().flatten() {
+        let mut established = Vec::new();
+        for outcome in EXPECTED_OUTCOMES
+            .into_iter()
+            .filter_map(|(_, outcome)| outcome)
+        {
             for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
-                assert!(!caller_establishes_the_failure(effect, origin, outcome));
+                if caller_establishes_the_failure(effect, origin, outcome) {
+                    established.push((origin, outcome));
+                }
             }
         }
+        similar_asserts::assert_eq!(actual: established, expected: []);
     }
     let outcome = apply_policy(
         &calling.project,
@@ -413,9 +547,14 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
         &SuppressionPolicy::default(),
     )
     .unwrap();
-    assert_eq!(
-        outcome.diagnostics[0].blocking(),
-        Blocking::ReportedWithoutBlocking
+    let blocking: Vec<Blocking> = outcome
+        .diagnostics
+        .iter()
+        .map(Diagnostic::blocking)
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking,
+        expected: [Blocking::ReportedWithoutBlocking]
     );
 }
 
@@ -423,7 +562,12 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
 fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_finding_is_shown() {
     let calling = calling_project();
     let rules = [declaration(GithubRunEffect::NoEffectOnTheRun)];
-    let finding = || vec![remote_finding(calling.inner, &[calling.calls[0]])];
+    let finding = || {
+        vec![remote_finding(
+            calling.inner,
+            &[calling.call_of("ordinary")],
+        )]
+    };
     let hidden = apply_policy(
         &calling.project,
         &rules,
@@ -432,8 +576,8 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
         &SuppressionPolicy::default(),
     )
     .unwrap();
-    assert_eq!(hidden.diagnostics, Vec::new());
-    assert_eq!(hidden.hidden_remote_findings, 1);
+    similar_asserts::assert_eq!(actual: hidden.diagnostics, expected: Vec::new());
+    similar_asserts::assert_eq!(actual: hidden.hidden_remote_findings, expected: 1);
     let shown = apply_policy(
         &calling.project,
         &rules,
@@ -445,10 +589,10 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
         },
     )
     .unwrap();
-    assert_eq!(shown.hidden_remote_findings, 0);
-    assert_eq!(
-        shown.diagnostics[0].blocking(),
-        Blocking::ReportedWithoutBlocking
+    similar_asserts::assert_eq!(actual: shown.hidden_remote_findings, expected: 0);
+    similar_asserts::assert_eq!(
+        actual: shown.diagnostics[0].blocking(),
+        expected: Blocking::ReportedWithoutBlocking
     );
     let failing = apply_policy(
         &calling.project,
@@ -460,6 +604,6 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
         &SuppressionPolicy::default(),
     )
     .unwrap();
-    assert_eq!(failing.hidden_remote_findings, 0);
-    assert_eq!(failing.diagnostics.len(), 1);
+    similar_asserts::assert_eq!(actual: failing.hidden_remote_findings, expected: 0);
+    similar_asserts::assert_eq!(actual: failing.diagnostics.len(), expected: 1);
 }

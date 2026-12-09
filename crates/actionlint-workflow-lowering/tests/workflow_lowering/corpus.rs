@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use actionlint_conformance_testing::upstream_checkouts;
-use actionlint_source_text::{SourceId, SourceText};
+use actionlint_source_text::{ByteOffset, SourceId, SourceText, Span};
 use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
@@ -15,11 +15,10 @@ fn is_yaml_file(path: &Path) -> bool {
 }
 
 fn collect_files(directory: &Path, inside_testdata: bool, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
+    let entries = std::fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("{}: {error}", directory.display()));
+    for entry in entries {
+        let path = entry.unwrap().path();
         if path.is_dir() {
             let is_testdata = path.file_name().is_some_and(|name| name == "testdata");
             collect_files(&path, inside_testdata || is_testdata, files);
@@ -82,6 +81,12 @@ fn problem_kind_name(problem: &LoweringProblem) -> String {
 fn every_corpus_file_lowers_with_spans_inside_the_file() {
     let files = corpus_files();
     assert!(files.len() > 100, "{}", files.len());
+    let known_span = Span::new(ByteOffset::new(7), ByteOffset::new(9)).unwrap();
+    similar_asserts::assert_eq!(
+        actual: span_bounds_in_debug_output(&format!("{known_span:?}")),
+        expected: [(7, 9)]
+    );
+    let mut files_with_a_value_and_no_span = Vec::new();
     let mut lowered_files = 0;
     let mut files_without_problems = 0;
     let mut unreadable_files = 0;
@@ -104,6 +109,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         manifests += usize::from(manifest);
         let mut problems = Vec::new();
         let mut debug_output = String::new();
+        let mut lowered_to_a_value = false;
         let kind = if manifest {
             DocumentKind::ActionManifest
         } else {
@@ -116,15 +122,21 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
             );
             if manifest {
                 let lowered = lower_action_manifest(&template);
+                lowered_to_a_value |= lowered.value.is_some();
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);
             } else {
                 let lowered = lower_workflow(&template);
+                lowered_to_a_value |= lowered.value.is_some();
                 debug_output.push_str(&format!("{:?}", lowered.value));
                 problems.extend(lowered.problems);
             }
         }
-        for (start, end) in span_bounds_in_debug_output(&debug_output) {
+        let span_bounds = span_bounds_in_debug_output(&debug_output);
+        if lowered_to_a_value && span_bounds.is_empty() {
+            files_with_a_value_and_no_span.push(path.clone());
+        }
+        for (start, end) in span_bounds {
             assert!(
                 start <= end && usize::try_from(end).unwrap() <= file_length,
                 "{}: span {start}..{end} outside {file_length}",
@@ -144,6 +156,7 @@ fn every_corpus_file_lowers_with_spans_inside_the_file() {
         lowered_files += 1;
         files_without_problems += usize::from(problems.is_empty());
     }
+    similar_asserts::assert_eq!(actual: files_with_a_value_and_no_span, expected: Vec::<PathBuf>::new());
     let mut ranked: Vec<_> = problem_counts.into_iter().collect();
     ranked.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
     println!(

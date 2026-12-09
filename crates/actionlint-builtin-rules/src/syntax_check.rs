@@ -133,8 +133,26 @@ pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode {
     default_severity: Severity::Warning,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
-pub const NO_YAML_DOCUMENT: RuleCode = RuleCode {
-    name: "no-yaml-document",
+/// GitHub rejects a workflow file that holds no YAML document.
+///
+/// - zero bytes: GitHub rejected the workflow file at load ([probe file][empty],
+///   [run][empty-run])
+/// - only a comment: GitHub rejected the workflow file at load ([probe file][comment],
+///   [run][comment-run])
+///
+/// [empty]: https://github.com/kjanat/action-ref-lab/blob/e6065cc0fbe5970a8e3eaabfb47751f73484fe7e/.github/workflows/probe-empty-workflow-file.yml
+/// [empty-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48389530051
+/// [comment]: https://github.com/kjanat/action-ref-lab/blob/e6065cc0fbe5970a8e3eaabfb47751f73484fe7e/.github/workflows/probe-workflow-file-with-only-a-comment.yml
+/// [comment-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48389526706
+pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github(
+    "no-yaml-document",
+    measured_on_github(&[
+        github_probe_runs::EMPTY_WORKFLOW_FILE_PROBE,
+        github_probe_runs::WORKFLOW_FILE_WITH_ONLY_A_COMMENT_PROBE,
+    ]),
+);
+pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode {
+    name: "no-yaml-document-in-action-manifest",
     default_severity: Severity::Error,
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
         github_probe_runs::EMPTY_ACTION_MANIFEST_PROBE,
@@ -172,6 +190,14 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github(
         371,
     ),
 );
+pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode {
+    name: "template-limit-exceeded-in-action-manifest",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+        github_probe_runs::ACTION_MANIFEST_NESTED_101_LEVELS_PROBE,
+        github_probe_runs::UNKNOWN_KEY_NESTED_101_LEVELS_PROBE,
+    ])),
+};
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
@@ -302,12 +328,14 @@ impl Rule for SyntaxCheck {
             &INVALID_CONTAINER_IMAGE,
             &CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX,
             &NO_YAML_DOCUMENT,
+            &NO_YAML_DOCUMENT_IN_ACTION_MANIFEST,
             &ADDITIONAL_YAML_DOCUMENT,
             &IGNORED_YAML_DOCUMENT,
             &UNKNOWN_EVENT,
             &FILE_DIALECT_VIOLATION,
             &INVALID_TEMPLATE,
             &TEMPLATE_LIMIT_EXCEEDED,
+            &TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST,
             &INVALID_SCALAR_TAG,
             &INSERTED_COLLECTION_NOT_EXPECTED,
             &INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST,
@@ -376,6 +404,12 @@ impl Rule for SyntaxCheck {
         }
         for problem in &problems.template_problems {
             let (code, message) = template_problem(problem);
+            let code = match subject.kind() {
+                DocumentKind::ActionManifest if code == &TEMPLATE_LIMIT_EXCEEDED => {
+                    &TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST
+                }
+                DocumentKind::ActionManifest | DocumentKind::Workflow => code,
+            };
             report.report(code, problem.span, message);
         }
         for problem in problems
@@ -394,7 +428,7 @@ impl Rule for SyntaxCheck {
                     )
                     .with_help("write the image as docker://<image>"),
                 ),
-                _ => lowering_problem(problem),
+                _ => lowering_problem(problem, subject.kind()),
             };
             report.report(code, problem.span, message);
         }
@@ -468,8 +502,9 @@ fn template_problem_statement(problem: &TemplateProblem) -> (&'static RuleCode, 
 
 pub(crate) fn lowering_problem(
     problem: &LoweringProblem,
+    document: DocumentKind,
 ) -> (&'static RuleCode, DiagnosticWording) {
-    let (code, statement) = lowering_problem_statement(problem);
+    let (code, statement) = lowering_problem_statement(problem, document);
     let wording = DiagnosticWording::stating(statement);
     let wording = match &problem.kind {
         LoweringProblemKind::UnknownKey { valid_keys, .. } if !valid_keys.is_empty() => {
@@ -490,9 +525,12 @@ pub(crate) fn lowering_problem(
         | LoweringProblemKind::DisallowedValue { .. }
         | LoweringProblemKind::InvalidUsesReference { .. }
         | LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
-        | LoweringProblemKind::NoYamlDocument
         | LoweringProblemKind::UnknownEvent { .. }
         | LoweringProblemKind::DialectViolation { .. } => wording,
+        LoweringProblemKind::NoYamlDocument => wording.with_help(match document {
+            DocumentKind::Workflow => "add the keys on and jobs, or delete the file",
+            DocumentKind::ActionManifest => "add the keys name, description and runs, or delete the file",
+        }),
         LoweringProblemKind::InsertedCollectionNotExpected { definition, .. } => wording
             .with_help(format!(
                 "write the entries under \"{}\" without ${{{{ insert }}}}, or insert them from an expression such as ${{{{ fromJSON('{{\"A\":\"b\"}}') }}}}",
@@ -502,7 +540,10 @@ pub(crate) fn lowering_problem(
     (code, wording)
 }
 
-fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, String) {
+fn lowering_problem_statement(
+    problem: &LoweringProblem,
+    document: DocumentKind,
+) -> (&'static RuleCode, String) {
     match &problem.kind {
         LoweringProblemKind::UnknownKey {
             key,
@@ -530,14 +571,14 @@ fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, 
             &MISSING_REQUIRED_KEY,
             format!(
                 "{} needs key \"{key}\"",
-                capitalized(mapping_position_name(*position))
+                mapping_position_name(*position)
             ),
         ),
         LoweringProblemKind::MissingOneOfKeys { keys, position } => (
             &MISSING_ONE_OF_KEYS,
             format!(
                 "{} needs one of the keys {}",
-                capitalized(mapping_position_name(*position)),
+                mapping_position_name(*position),
                 quoted_list(keys)
             ),
         ),
@@ -610,11 +651,18 @@ fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, 
                 "event \"{name}\" is unknown, and GitHub Actions rejects a workflow with an unknown event"
             ),
         ),
-        LoweringProblemKind::NoYamlDocument => (
-            &NO_YAML_DOCUMENT,
-            "the file holds no YAML document, and GitHub Actions rejects a file without one"
-                .to_owned(),
-        ),
+        LoweringProblemKind::NoYamlDocument => match document {
+            DocumentKind::Workflow => (
+                &NO_YAML_DOCUMENT,
+                "the workflow file holds no YAML document, and GitHub rejects the workflow file"
+                    .to_owned(),
+            ),
+            DocumentKind::ActionManifest => (
+                &NO_YAML_DOCUMENT_IN_ACTION_MANIFEST,
+                "the action manifest holds no YAML document, and the runner fails the step that uses the action"
+                    .to_owned(),
+            ),
+        },
         LoweringProblemKind::AdditionalYamlDocument {
             handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
         } => (
@@ -672,14 +720,6 @@ fn lowering_problem_statement(problem: &LoweringProblem) -> (&'static RuleCode, 
                 ),
             )
         }
-    }
-}
-
-pub(crate) fn capitalized(text: &str) -> String {
-    let mut characters = text.chars();
-    match characters.next() {
-        Some(first) => first.to_uppercase().chain(characters).collect(),
-        None => String::new(),
     }
 }
 

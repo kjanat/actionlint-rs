@@ -14,7 +14,7 @@ use actionlint_host_interfaces::{
     RemoteRepositoryFiles, RemoteRetrievalFailure, RemoteRevision, RevisionResolution, SystemClock,
 };
 use actionlint_project_discovery::discover_directory_selecting;
-use actionlint_project_model::{CachedAnswerAfterRefetchFailure, UsesSiteId};
+use actionlint_project_model::ReferenceUnavailability;
 use actionlint_reference_resolution::{
     CachedRemoteRepositoryFiles, DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness,
     NetworkAccess, RemoteFileCachePolicy, default_cache_directory, resolve_references,
@@ -117,11 +117,15 @@ fn pinned(
 
 #[test]
 fn the_default_freshness_refetches_named_references_after_a_day() {
-    assert_eq!(
-        DEFAULT_NAMED_REFERENCE_FRESHNESS,
-        NamedReferenceFreshness::RefetchAfter(DAY)
+    similar_asserts::assert_eq!(
+        actual: DEFAULT_NAMED_REFERENCE_FRESHNESS,
+        expected: NamedReferenceFreshness::RefetchAfter(DAY)
     );
-    assert!(default_cache_directory().is_some_and(|directory| directory.ends_with("actionlint")));
+    similar_asserts::assert_eq!(
+        actual: default_cache_directory()
+            .and_then(|directory| directory.file_name().map(std::ffi::OsStr::to_owned)),
+        expected: Some("actionlint".into())
+    );
 }
 
 #[test]
@@ -136,17 +140,17 @@ fn a_cache_hit_needs_no_second_resolution_or_fetch() {
         NetworkAccess::Online,
     );
     let at_commit = pinned(&cached, &file);
-    assert_eq!(cached.fetch_file(&at_commit), found("first"));
+    similar_asserts::assert_eq!(actual: cached.fetch_file(&at_commit), expected: found("first"));
     clock.advance(DAY);
-    assert_eq!(pinned(&cached, &file), at_commit);
-    assert_eq!(cached.fetch_file(&at_commit), found("first"));
+    similar_asserts::assert_eq!(actual: pinned(&cached, &file), expected: at_commit);
+    similar_asserts::assert_eq!(actual: cached.fetch_file(&at_commit), expected: found("first"));
     let lower_case = location("octo", "act", "v1", "action.yml");
-    assert_eq!(
-        cached.fetch_file(&at(&lower_case, &at_commit.commit.commit)),
-        found("first")
+    similar_asserts::assert_eq!(
+        actual: cached.fetch_file(&at(&lower_case, &at_commit.commit.commit)),
+        expected: found("first")
     );
-    assert_eq!(cached.upstream().resolutions().len(), 1);
-    assert_eq!(cached.upstream().fetches().len(), 1);
+    similar_asserts::assert_eq!(actual: cached.upstream().resolutions().len(), expected: 1);
+    similar_asserts::assert_eq!(actual: cached.upstream().fetches().len(), expected: 1);
 }
 
 #[test]
@@ -162,7 +166,7 @@ fn a_named_reference_is_resolved_again_once_it_is_stale() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(pinned(&first, &file), at(&file, &old));
+    similar_asserts::assert_eq!(actual: pinned(&first, &file), expected: at(&file, &old));
     clock.advance(DAY + Duration::from_secs(1));
     let second = cache(
         InMemoryRemoteRepositoryFiles::new().with_revision(&file.revision, new.clone()),
@@ -170,9 +174,9 @@ fn a_named_reference_is_resolved_again_once_it_is_stale() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(pinned(&second, &file), at(&file, &new));
-    assert_eq!(pinned(&second, &file), at(&file, &new));
-    assert_eq!(second.upstream().resolutions().len(), 1);
+    similar_asserts::assert_eq!(actual: pinned(&second, &file), expected: at(&file, &new));
+    similar_asserts::assert_eq!(actual: pinned(&second, &file), expected: at(&file, &new));
+    similar_asserts::assert_eq!(actual: second.upstream().resolutions().len(), expected: 1);
 }
 
 #[test]
@@ -187,8 +191,8 @@ fn a_full_commit_reference_is_never_resolved_and_its_file_never_refetched() {
         NetworkAccess::Online,
     );
     let upper_case = location("octo", "act", &COMMIT.to_ascii_uppercase(), "action.yml");
-    assert_eq!(pinned(&first, &upper_case), at(&file, &commit(COMMIT)));
-    assert_eq!(first.fetch_file(&pinned(&first, &file)), found("pinned"));
+    similar_asserts::assert_eq!(actual: pinned(&first, &upper_case), expected: at(&file, &commit(COMMIT)));
+    similar_asserts::assert_eq!(actual: first.fetch_file(&pinned(&first, &file)), expected: found("pinned"));
     clock.advance(DAY * 3650);
     let second = cache(
         InMemoryRemoteRepositoryFiles::new(),
@@ -196,12 +200,12 @@ fn a_full_commit_reference_is_never_resolved_and_its_file_never_refetched() {
         &directory,
         NetworkAccess::Offline,
     );
-    assert_eq!(
-        second.fetch_file(&pinned(&second, &upper_case)),
-        found("pinned")
+    similar_asserts::assert_eq!(
+        actual: second.fetch_file(&pinned(&second, &upper_case)),
+        expected: found("pinned")
     );
-    assert_eq!(first.upstream().resolutions(), []);
-    assert_eq!(second.upstream().fetches(), []);
+    similar_asserts::assert_eq!(actual: first.upstream().resolutions(), expected: []);
+    similar_asserts::assert_eq!(actual: second.upstream().fetches(), expected: []);
 }
 
 #[test]
@@ -216,16 +220,16 @@ fn a_missing_file_is_cached_until_it_is_stale_even_at_a_commit() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        first.fetch_file(&at_commit),
-        Ok(RemoteFileContent::NotFound)
+    similar_asserts::assert_eq!(
+        actual: first.fetch_file(&at_commit),
+        expected: Ok(RemoteFileContent::NotFound)
     );
     clock.advance(DAY);
-    assert_eq!(
-        first.fetch_file(&at_commit),
-        Ok(RemoteFileContent::NotFound)
+    similar_asserts::assert_eq!(
+        actual: first.fetch_file(&at_commit),
+        expected: Ok(RemoteFileContent::NotFound)
     );
-    assert_eq!(first.upstream().fetches().len(), 1);
+    similar_asserts::assert_eq!(actual: first.upstream().fetches().len(), expected: 1);
     clock.advance(Duration::from_secs(1));
     let second = cache(
         InMemoryRemoteRepositoryFiles::new().with_file(&file, "published"),
@@ -233,7 +237,7 @@ fn a_missing_file_is_cached_until_it_is_stale_even_at_a_commit() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(second.fetch_file(&at_commit), found("published"));
+    similar_asserts::assert_eq!(actual: second.fetch_file(&at_commit), expected: found("published"));
 }
 
 #[test]
@@ -247,15 +251,15 @@ fn a_missing_revision_is_cached_like_a_found_one() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        cached.resolve_revision(&missing),
-        Ok(RevisionResolution::RevisionNotFound)
+    similar_asserts::assert_eq!(
+        actual: cached.resolve_revision(&missing),
+        expected: Ok(RevisionResolution::RevisionNotFound)
     );
-    assert_eq!(
-        cached.resolve_revision(&missing),
-        Ok(RevisionResolution::RevisionNotFound)
+    similar_asserts::assert_eq!(
+        actual: cached.resolve_revision(&missing),
+        expected: Ok(RevisionResolution::RevisionNotFound)
     );
-    assert_eq!(cached.upstream().resolutions().len(), 1);
+    similar_asserts::assert_eq!(actual: cached.upstream().resolutions().len(), expected: 1);
 }
 
 #[test]
@@ -270,7 +274,7 @@ fn offline_mode_reads_the_recorded_commit_and_accepts_stale_entries() {
         NetworkAccess::Online,
     );
     let at_commit = pinned(&online, &file);
-    assert_eq!(online.fetch_file(&at_commit), found("warm"));
+    similar_asserts::assert_eq!(actual: online.fetch_file(&at_commit), expected: found("warm"));
     clock.advance(DAY * 30);
     let offline = cache(
         InMemoryRemoteRepositoryFiles::new()
@@ -280,18 +284,18 @@ fn offline_mode_reads_the_recorded_commit_and_accepts_stale_entries() {
         &directory,
         NetworkAccess::Offline,
     );
-    assert_eq!(pinned(&offline, &file), at_commit);
-    assert_eq!(offline.fetch_file(&at_commit), found("warm"));
-    assert_eq!(
-        offline.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),
-        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    similar_asserts::assert_eq!(actual: pinned(&offline, &file), expected: at_commit);
+    similar_asserts::assert_eq!(actual: offline.fetch_file(&at_commit), expected: found("warm"));
+    similar_asserts::assert_eq!(
+        actual: offline.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),
+        expected: Err(RemoteRetrievalFailure::NotCachedWhileOffline)
     );
-    assert_eq!(
-        offline.fetch_file(&at(&file, &commit(COMMIT))),
-        Err(RemoteRetrievalFailure::NotCachedWhileOffline)
+    similar_asserts::assert_eq!(
+        actual: offline.fetch_file(&at(&file, &commit(COMMIT))),
+        expected: Err(RemoteRetrievalFailure::NotCachedWhileOffline)
     );
-    assert_eq!(offline.upstream().resolutions(), []);
-    assert_eq!(offline.upstream().fetches(), []);
+    similar_asserts::assert_eq!(actual: offline.upstream().resolutions(), expected: []);
+    similar_asserts::assert_eq!(actual: offline.upstream().fetches(), expected: []);
 }
 
 #[test]
@@ -306,7 +310,7 @@ fn a_failed_resolution_falls_back_to_the_stale_entry() {
         NetworkAccess::Online,
     );
     let at_commit = pinned(&first, &file);
-    assert_eq!(first.fetch_file(&at_commit), found("stale"));
+    similar_asserts::assert_eq!(actual: first.fetch_file(&at_commit), expected: found("stale"));
     clock.advance(DAY * 2);
     let unreachable = RemoteRetrievalFailure::Transport {
         detail: "unreachable".to_owned(),
@@ -317,21 +321,21 @@ fn a_failed_resolution_falls_back_to_the_stale_entry() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        failing.resolve_revision(&file.revision),
-        Ok(RevisionResolution::ServedFromCacheAfterRefetchFailed {
+    similar_asserts::assert_eq!(
+        actual: failing.resolve_revision(&file.revision),
+        expected: Ok(RevisionResolution::ServedFromCacheAfterRefetchFailed {
             cached: CachedRevisionResolution::Commit(at_commit.commit.commit.clone()),
             refetch_failure: unreachable.clone(),
         })
     );
-    assert_eq!(failing.fetch_file(&at_commit), found("stale"));
-    assert_eq!(
-        failing.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),
-        Err(unreachable.clone())
+    similar_asserts::assert_eq!(actual: failing.fetch_file(&at_commit), expected: found("stale"));
+    similar_asserts::assert_eq!(
+        actual: failing.resolve_revision(&location("octo", "act", "v2", "action.yml").revision),
+        expected: Err(unreachable.clone())
     );
-    assert_eq!(
-        failing.fetch_file(&at(&file, &commit(COMMIT))),
-        Err(unreachable)
+    similar_asserts::assert_eq!(
+        actual: failing.fetch_file(&at(&file, &commit(COMMIT))),
+        expected: Err(unreachable)
     );
 }
 
@@ -349,9 +353,9 @@ fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure(
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        first.fetch_file(&at_commit),
-        Ok(RemoteFileContent::NotFound)
+    similar_asserts::assert_eq!(
+        actual: first.fetch_file(&at_commit),
+        expected: Ok(RemoteFileContent::NotFound)
     );
     clock.advance(DAY * 2);
     let unreachable = RemoteRetrievalFailure::Transport {
@@ -363,9 +367,9 @@ fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure(
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        failing.fetch_file(&at_commit),
-        Ok(
+    similar_asserts::assert_eq!(
+        actual: failing.fetch_file(&at_commit),
+        expected: Ok(
             RemoteFileContent::NotFoundServedFromCacheAfterRefetchFailed {
                 refetch_failure: unreachable
             }
@@ -374,36 +378,32 @@ fn a_failed_refetch_of_a_missing_file_serves_the_cached_answer_with_the_failure(
 }
 
 #[test]
-fn a_reference_read_from_the_cache_after_a_failed_refetch_is_resolved_and_recorded() {
-    let directory = CacheDirectory::new("resolution-fallback");
+fn an_offline_analysis_resolves_cached_references_and_reports_the_others() {
+    let directory = CacheDirectory::new("offline-analysis");
     let clock = TestClock::new();
+    let manifest = indoc! {r#"
+        name: Act
+        description: Act
+        runs:
+          using: node24
+          main: index.js
+    "#};
     let file = location("octo", "act", "v1", "action.yml");
-    let first = cache(
-        InMemoryRemoteRepositoryFiles::new().with_file(
-            &file,
-            indoc! {r#"
-                name: Act
-                description: Act
-                runs:
-                  using: node24
-                  main: index.js
-            "#},
-        ),
+    let online = cache(
+        InMemoryRemoteRepositoryFiles::new().with_file(&file, manifest),
         &clock,
         &directory,
         NetworkAccess::Online,
     );
-    let at_commit = pinned(&first, &file);
-    assert!(matches!(
-        first.fetch_file(&at_commit),
-        Ok(RemoteFileContent::Found(_))
-    ));
-    clock.advance(DAY * 2);
-    let failing = cache(
-        FailingRemote(RemoteRetrievalFailure::UnexpectedStatus { status: 503 }),
+    similar_asserts::assert_eq!(
+        actual: online.fetch_file(&pinned(&online, &file)),
+        expected: found(manifest)
+    );
+    let offline = cache(
+        InMemoryRemoteRepositoryFiles::new(),
         &clock,
         &directory,
-        NetworkAccess::Online,
+        NetworkAccess::Offline,
     );
     let file_system = InMemoryFileSystem::new().with_file(
         "repo/.github/workflows/ci.yml",
@@ -414,40 +414,37 @@ fn a_reference_read_from_the_cache_after_a_failed_refetch_is_resolved_and_record
                 runs-on: ubuntu-latest
                 steps:
                   - uses: octo/act@v1
-                  - uses: octo/act@v1
+                  - uses: octo/other@v1
         "#},
     );
     let discovered =
         discover_directory_selecting(&file_system, &OutsideGit, Path::new("repo"), &|_| true)
             .unwrap();
-    let project = resolve_references(discovered, &file_system, &failing).unwrap();
-    assert_eq!(project.unavailable_references(), []);
-    assert!(
-        project
+    let project = resolve_references(discovered, &file_system, &offline).unwrap();
+    similar_asserts::assert_eq!(
+        actual: project
             .documents()
             .iter()
-            .any(|document| document.source().name() == "github.com/octo/act/action.yml@v1")
-    );
-    let sites: Vec<UsesSiteId> = project
-        .uses_sites()
-        .into_iter()
-        .map(|site| site.id)
-        .collect();
-    assert_eq!(sites.len(), 2);
-    assert_eq!(
-        project
-            .cached_answers_after_refetch_failure()
-            .cloned()
+            .map(|document| document.source().name())
             .collect::<Vec<_>>(),
-        sites
-            .into_iter()
-            .map(|site| CachedAnswerAfterRefetchFailure {
-                site,
-                remote: "octo/act@v1".to_owned(),
-                refetch_failure: "the server answered with status 503".to_owned(),
-            })
-            .collect::<Vec<_>>()
+        expected: [
+            "repo/.github/workflows/ci.yml",
+            "github.com/octo/act/action.yml@v1"
+        ]
     );
+    similar_asserts::assert_eq!(
+        actual: project
+            .unavailable_references()
+            .iter()
+            .map(|unavailable| (unavailable.reference.as_str(), &unavailable.reason))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "octo/other@v1",
+            &ReferenceUnavailability::NotCachedWhileOffline
+        )]
+    );
+    similar_asserts::assert_eq!(actual: offline.upstream().resolutions(), expected: []);
+    similar_asserts::assert_eq!(actual: offline.upstream().fetches(), expected: []);
 }
 
 struct FailingRemote(RemoteRetrievalFailure);
@@ -480,15 +477,13 @@ fn an_unreadable_entry_is_refetched_and_replaced() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(first.fetch_file(&at_commit), found("good"));
-    let entries = entry_files(&directory.0);
-    assert_eq!(entries.len(), 1);
-    fs::write(&entries[0], "{not json").unwrap();
-    assert_eq!(first.fetch_file(&at_commit), found("good"));
-    assert_eq!(first.upstream().fetches().len(), 2);
-    assert!(fs::read_to_string(&entries[0]).unwrap().starts_with('{'));
-    assert_eq!(first.fetch_file(&at_commit), found("good"));
-    assert_eq!(first.upstream().fetches().len(), 2);
+    similar_asserts::assert_eq!(actual: first.fetch_file(&at_commit), expected: found("good"));
+    let [entry] = entry_files(&directory.0).try_into().unwrap();
+    fs::write(&entry, "{not json").unwrap();
+    similar_asserts::assert_eq!(actual: first.fetch_file(&at_commit), expected: found("good"));
+    similar_asserts::assert_eq!(actual: first.upstream().fetches().len(), expected: 2);
+    similar_asserts::assert_eq!(actual: first.fetch_file(&at_commit), expected: found("good"));
+    similar_asserts::assert_eq!(actual: first.upstream().fetches().len(), expected: 2);
 }
 
 #[test]
@@ -502,13 +497,13 @@ fn a_recorded_commit_that_is_not_a_full_commit_id_is_resolved_again() {
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(pinned(&cached, &file), at(&file, &commit(COMMIT)));
+    similar_asserts::assert_eq!(actual: pinned(&cached, &file), expected: at(&file, &commit(COMMIT)));
     let entries = entry_files(&directory.0);
     let recorded = fs::read_to_string(&entries[0]).unwrap();
     assert!(recorded.contains(COMMIT), "{recorded}");
     fs::write(&entries[0], recorded.replace(COMMIT, "main")).unwrap();
-    assert_eq!(pinned(&cached, &file), at(&file, &commit(COMMIT)));
-    assert_eq!(cached.upstream().resolutions().len(), 2);
+    similar_asserts::assert_eq!(actual: pinned(&cached, &file), expected: at(&file, &commit(COMMIT)));
+    similar_asserts::assert_eq!(actual: cached.upstream().resolutions().len(), expected: 2);
 }
 
 #[test]
@@ -524,10 +519,10 @@ fn a_cache_that_cannot_be_written_is_a_typed_failure() {
         &directory,
         NetworkAccess::Online,
     );
-    assert!(matches!(
-        cached.fetch_file(&at(&file, &commit(COMMIT))),
-        Err(RemoteRetrievalFailure::Cache { .. })
-    ));
+    let written = cached.fetch_file(&at(&file, &commit(COMMIT)));
+    let Err(RemoteRetrievalFailure::Cache { .. }) = written else {
+        panic!("{written:?}");
+    };
     fs::remove_file(&directory.0).unwrap();
 }
 
@@ -546,16 +541,16 @@ fn an_entry_that_cannot_be_replaced_is_a_typed_failure_and_leaves_no_temporary_f
     let entry = entry_files(&directory.0).remove(0);
     fs::remove_file(&entry).unwrap();
     fs::create_dir_all(entry.join("occupied")).unwrap();
-    assert!(matches!(
-        cached.resolve_revision(&file.revision),
-        Err(RemoteRetrievalFailure::Cache { .. })
-    ));
+    let replaced = cached.resolve_revision(&file.revision);
+    let Err(RemoteRetrievalFailure::Cache { .. }) = replaced else {
+        panic!("{replaced:?}");
+    };
     let siblings: Vec<PathBuf> = fs::read_dir(entry.parent().unwrap())
         .unwrap()
         .map(|sibling| sibling.unwrap().path())
         .collect();
-    assert_eq!(siblings, [entry]);
-    assert_eq!(cached.fetch_file(&at_commit), found("text"));
+    similar_asserts::assert_eq!(actual: siblings, expected: [entry]);
+    similar_asserts::assert_eq!(actual: cached.fetch_file(&at_commit), expected: found("text"));
 }
 
 #[test]
@@ -596,7 +591,7 @@ fn analyses_that_write_one_entry_at_once_each_receive_the_fetched_content() {
                 .all(|resolution| matches!(resolution, Ok(RevisionResolution::Commit(_)))),
             "{resolutions:?}"
         );
-        assert_eq!(entry_files(&directory.0).len(), 1);
+        similar_asserts::assert_eq!(actual: entry_files(&directory.0).len(), expected: 1);
     }
 }
 
@@ -639,9 +634,9 @@ fn a_moved_tag_keeps_every_file_of_one_analysis_at_the_commit_the_cache_recorded
         &directory,
         NetworkAccess::Online,
     );
-    assert_eq!(
-        warming.fetch_file(&pinned(&warming, &suite)),
-        found(SUITE_CALLING_INNER)
+    similar_asserts::assert_eq!(
+        actual: warming.fetch_file(&pinned(&warming, &suite)),
+        expected: found(SUITE_CALLING_INNER)
     );
     let moved = cache(
         InMemoryRemoteRepositoryFiles::new()
@@ -676,8 +671,8 @@ fn a_moved_tag_keeps_every_file_of_one_analysis_at_the_commit_the_cache_recorded
         .filter(|document| document.source().name().ends_with("inner/action.yml@v1"))
         .map(|document| document.source().text())
         .collect();
-    assert_eq!(inner_texts, [inner_manifest("old")]);
-    assert_eq!(moved.upstream().resolutions(), []);
+    similar_asserts::assert_eq!(actual: inner_texts, expected: [inner_manifest("old")]);
+    similar_asserts::assert_eq!(actual: moved.upstream().resolutions(), expected: []);
 }
 
 fn entry_files(directory: &Path) -> Vec<PathBuf> {

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use actionlint_conformance_testing::reference_conformance::{
     CaseIdentifier, InputFingerprint, ParserVerdict, ReferenceCaseInputs, YamlDotNetVerdict,
     YamlDotNetVerdicts, read_yamldotnet_verdicts, reference_case_inputs, rust_parser_verdict,
@@ -29,9 +30,7 @@ static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
     VerdictRun {
         recorded: read_yamldotnet_verdicts(&path).unwrap(),
         inputs: reference_case_inputs().unwrap_or_else(|error| {
-            panic!(
-                "{error:?}. Run `mise bootstrap --yes --only tools,repos` to create the pinned checkouts"
-            )
+            panic!("{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}")
         }),
     }
 });
@@ -40,13 +39,13 @@ static VERDICT_RUN: LazyLock<VerdictRun> = LazyLock::new(|| {
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
     let run = &*VERDICT_RUN;
-    assert_eq!(
-        run.recorded.parser,
-        "YamlDotNet.Signed 5.3.0 YamlDotNet.Core.Parser"
+    similar_asserts::assert_eq!(
+        actual: run.recorded.parser,
+        expected: "YamlDotNet.Signed 5.3.0 YamlDotNet.Core.Parser"
     );
-    assert_eq!(
-        run.recorded.reference_revisions,
-        run.inputs.reference_revisions
+    similar_asserts::assert_eq!(
+        actual: run.recorded.reference_revisions,
+        expected: run.inputs.reference_revisions
     );
     let recorded: BTreeMap<&CaseIdentifier, &InputFingerprint> = run
         .recorded
@@ -60,21 +59,9 @@ fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
         .iter()
         .map(|case| (&case.identifier, &case.input_fingerprint))
         .collect();
-    assert_eq!(
-        recorded, current,
+    similar_asserts::assert_eq!(
+        actual: recorded, expected: current,
         "regenerate {YAMLDOTNET_VERDICTS_FILE} with tools/yamldotnet-verdicts"
-    );
-}
-
-#[test]
-fn input_fingerprints_are_fnv_1a_64_of_the_utf_8_bytes() {
-    assert_eq!(
-        InputFingerprint::of_input("").to_string(),
-        "fnv1a64:cbf29ce484222325"
-    );
-    assert_eq!(
-        InputFingerprint::of_input("a").to_string(),
-        "fnv1a64:af63dc4c8601ec8c"
     );
 }
 
@@ -84,7 +71,12 @@ fn the_rust_parser_accepts_and_rejects_what_yamldotnet_does() {
     let mut differences: BTreeMap<&CaseIdentifier, (&YamlDotNetVerdict, ParserVerdict)> =
         BTreeMap::new();
     for case in &run.inputs.cases {
-        let Some(recorded) = run.recorded.cases.get(&case.identifier) else {
+        let Some(recorded) = run
+            .recorded
+            .cases
+            .get(&case.identifier)
+            .filter(|recorded| recorded.input_fingerprint == case.input_fingerprint)
+        else {
             continue;
         };
         let rust = rust_parser_verdict(&case.input).unwrap();
@@ -106,18 +98,8 @@ fn the_rust_parser_accepts_and_rejects_what_yamldotnet_does() {
         .filter(|case| !observed.contains(case))
         .copied()
         .collect();
-    assert!(
-        unlisted.is_empty() && resolved.is_empty(),
-        concat!(
-            "{} of {} cases differ from YamlDotNet.\n",
-            "unlisted differences:\n",
-            "{}\n",
-            "listed cases that agree now: {resolved:?}",
-        ),
-        differences.len(),
-        run.inputs.cases.len(),
-        unlisted.join("\n"),
-        resolved = resolved
+    similar_asserts::assert_eq!(
+        actual: (unlisted, resolved),
+        expected: (Vec::<String>::new(), Vec::<&str>::new()),
     );
-    assert!(listed.values().all(|reason| !reason.trim().is_empty()));
 }

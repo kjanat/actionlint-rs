@@ -132,8 +132,17 @@ fn schema_names(contexts: &BTreeSet<AllowedContext>) -> BTreeSet<AvailableName> 
         .collect()
 }
 
-/// The schema gives these positions no context, and GitHub loaded `wait: ${{ github.run_id }}` in
-/// run 48074542905 and `cancel: ${{ github.run_id }}` in run 48080443480.
+/// The schema gives these positions no context, and GitHub loaded an expression there.
+///
+/// - `wait: ${{ github.run_id }}`: the workflow ran
+///   ([probe file][wait-with-expression], [run][wait-with-expression-run])
+/// - `cancel: ${{ github.run_id }}`: the workflow ran
+///   ([probe file][expression-in-cancel], [run][expression-in-cancel-run])
+///
+/// [wait-with-expression]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-wait-with-expression.yml
+/// [wait-with-expression-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542905
+/// [expression-in-cancel]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-expression-in-cancel.yml
+/// [expression-in-cancel-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080443480
 const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSite; 2] = [
     ExpressionSite::JobStepWaitTargets,
     ExpressionSite::JobStepCancelTarget,
@@ -167,47 +176,33 @@ fn schema_availability(
 }
 
 #[test]
+#[ignore = "mise run test:compatibility reads the workflow and action manifest schemas from upstream/"]
 fn every_expression_site_has_the_contexts_and_functions_of_its_schema_position() {
     let workflow = GithubTemplateSchema::workflow().unwrap();
     let action_manifest = GithubTemplateSchema::action_manifest().unwrap();
     let mut mismatches = Vec::new();
-    for site in ExpressionSite::ALL
-        .into_iter()
-        .filter(|site| !SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(site))
-    {
+    for site in ExpressionSite::ALL {
         let schema_availability = schema_availability(&workflow, &action_manifest, site);
-        let table_availability = table_names(site.availability());
-        if schema_availability != table_availability {
-            mismatches.push((site, schema_availability, table_availability));
+        let expected_schema_availability =
+            if SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS.contains(&site) {
+                BTreeSet::new()
+            } else {
+                table_names(site.availability())
+            };
+        if schema_availability != expected_schema_availability {
+            mismatches.push((site, schema_availability, expected_schema_availability));
         }
     }
-    assert!(
-        mismatches.is_empty(),
-        "sites whose availability differs from the schema:\n{mismatches:#?}"
-    );
+    similar_asserts::assert_eq!(actual: mismatches, expected: Vec::new());
 }
 
 #[test]
 fn wait_and_cancel_targets_take_the_step_contexts_where_github_loaded_an_expression_the_schema_forbids()
  {
-    let workflow = GithubTemplateSchema::workflow().unwrap();
-    let action_manifest = GithubTemplateSchema::action_manifest().unwrap();
-    for site in SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS {
-        assert_eq!(
-            schema_availability(&workflow, &action_manifest, site),
-            BTreeSet::new(),
-            "{site:?}"
-        );
-        assert_eq!(
-            site.availability(),
-            ExpressionSite::JobStepContinueOnError.availability(),
-            "{site:?}"
-        );
-    }
-}
-
-#[test]
-fn every_site_is_listed_once() {
-    let distinct: BTreeSet<ExpressionSite> = ExpressionSite::ALL.into_iter().collect();
-    assert_eq!(distinct.len(), ExpressionSite::ALL.len());
+    similar_asserts::assert_eq!(
+        actual: SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS
+            .map(|site| (site, site.availability())),
+        expected: SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS
+            .map(|site| (site, ExpressionSite::JobStepContinueOnError.availability())),
+    );
 }

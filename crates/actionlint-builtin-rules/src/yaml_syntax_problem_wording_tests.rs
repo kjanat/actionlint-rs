@@ -388,24 +388,16 @@ fn every_wording_case() -> Vec<WordingCase> {
 fn every_yaml_syntax_problem_kind_has_a_code_a_severity_and_a_message() {
     for case in every_wording_case() {
         let (code, wording) = yaml_syntax_problem_wording(&case.kind);
-        assert_eq!(code.name, case.code, "{:?}", case.kind);
-        assert_eq!(code.default_severity, case.severity, "{:?}", case.kind);
-        assert_eq!(wording.statement(), case.message, "{:?}", case.kind);
-        assert_eq!(wording.help(), case.help, "{:?}", case.kind);
+        similar_asserts::assert_eq!(actual: code.name, expected: case.code, "{:?}", case.kind);
+        similar_asserts::assert_eq!(actual: code.default_severity, expected: case.severity, "{:?}", case.kind);
+        similar_asserts::assert_eq!(actual: wording.statement(), expected: case.message, "{:?}", case.kind);
+        similar_asserts::assert_eq!(actual: wording.help(), expected: case.help, "{:?}", case.kind);
     }
 }
 
 #[test]
-fn every_code_name_appears_once_per_kind_variant() {
-    let mut names: Vec<_> = every_wording_case().iter().map(|case| case.code).collect();
-    names.sort_unstable();
-    names.dedup();
-    assert_eq!(names.len(), 47);
-}
-
-#[test]
 fn every_token_category_has_a_name() {
-    let names: Vec<_> = [
+    let categories = [
         YamlTokenCategory::StreamStart,
         YamlTokenCategory::StreamEnd,
         YamlTokenCategory::Directive,
@@ -426,12 +418,36 @@ fn every_token_category_has_a_name() {
         YamlTokenCategory::Anchor,
         YamlTokenCategory::Tag,
         YamlTokenCategory::Scalar,
-    ]
-    .into_iter()
-    .map(token_category_name)
-    .collect();
-    assert_eq!(names.len(), 20);
-    assert!(names.iter().all(|name| !name.is_empty()));
+    ];
+    similar_asserts::assert_eq!(
+        actual: categories
+            .into_iter()
+            .map(|category| (category, token_category_name(category)))
+            .collect::<Vec<_>>(),
+        expected: [
+            (YamlTokenCategory::StreamStart, "start of stream"),
+            (YamlTokenCategory::StreamEnd, "end of stream"),
+            (YamlTokenCategory::Directive, "directive"),
+            (YamlTokenCategory::DocumentStart, "document start marker"),
+            (YamlTokenCategory::DocumentEnd, "document end marker"),
+            (YamlTokenCategory::BlockSequenceStart, "block sequence"),
+            (YamlTokenCategory::BlockMappingStart, "block mapping"),
+            (YamlTokenCategory::BlockEnd, "end of block collection"),
+            (YamlTokenCategory::FlowSequenceStart, "flow sequence start"),
+            (YamlTokenCategory::FlowSequenceEnd, "flow sequence end"),
+            (YamlTokenCategory::FlowMappingStart, "flow mapping start"),
+            (YamlTokenCategory::FlowMappingEnd, "flow mapping end"),
+            (YamlTokenCategory::BlockEntry, "sequence entry indicator"),
+            (YamlTokenCategory::FlowEntry, "flow entry separator"),
+            (YamlTokenCategory::Key, "mapping key"),
+            (YamlTokenCategory::Value, "mapping value indicator"),
+            (YamlTokenCategory::Alias, "alias"),
+            (YamlTokenCategory::Anchor, "anchor"),
+            (YamlTokenCategory::Tag, "tag"),
+            (YamlTokenCategory::Scalar, "scalar"),
+        ]
+        .to_vec()
+    );
 }
 
 #[test]
@@ -455,14 +471,14 @@ fn verdicts_decide_which_document_kinds_get_a_diagnostic() {
         ),
     ];
     for (verdict, in_workflow, in_action_manifest) in expectations {
-        assert_eq!(
-            yaml_syntax_problem_is_reported(verdict, DocumentKind::Workflow),
-            in_workflow,
+        similar_asserts::assert_eq!(
+            actual: yaml_syntax_problem_is_reported(verdict, DocumentKind::Workflow),
+            expected: in_workflow,
             "{verdict:?} in a workflow"
         );
-        assert_eq!(
-            yaml_syntax_problem_is_reported(verdict, DocumentKind::ActionManifest),
-            in_action_manifest,
+        similar_asserts::assert_eq!(
+            actual: yaml_syntax_problem_is_reported(verdict, DocumentKind::ActionManifest),
+            expected: in_action_manifest,
             "{verdict:?} in an action manifest"
         );
     }

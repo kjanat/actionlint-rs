@@ -164,16 +164,32 @@ mod tests {
         literal_runner_file_writes(text, ShellDialect::Bash).unwrap()
     }
 
-    fn contents(
+    fn written_contents(script: &str) -> Vec<(RunnerFile, String, (&str, &str))> {
+        let RunnerFileWrites::Literal(contents) = writes_of(script) else {
+            panic!("{script:?} holds no literal writes");
+        };
+        contents
+            .into_iter()
+            .map(|contents| {
+                let range = contents.destination_byte_range;
+                let line_start = script[..range.start]
+                    .rfind('\n')
+                    .map_or(0, |index| index + 1);
+                (
+                    contents.file,
+                    contents.text,
+                    (&script[line_start..range.start], &script[range]),
+                )
+            })
+            .collect()
+    }
+
+    fn contents<'script>(
         file: RunnerFile,
         text: &str,
-        destination_byte_range: Range<usize>,
-    ) -> RunnerFileContents {
-        RunnerFileContents {
-            file,
-            text: text.to_owned(),
-            destination_byte_range,
-        }
+        destination: (&'script str, &'script str),
+    ) -> (RunnerFile, String, (&'script str, &'script str)) {
+        (file, text.to_owned(), destination)
     }
 
     #[test]
@@ -187,12 +203,9 @@ mod tests {
             EOF
             true
         "#};
-        let output = script.find("\"$GITHUB_OUTPUT\"").unwrap();
-        let environment = script.find("\"${GITHUB_ENV}\"").unwrap();
-        let state = script.find("\"$GITHUB_STATE\"").unwrap();
-        assert_eq!(
-            writes_of(script),
-            RunnerFileWrites::Literal(vec![
+        similar_asserts::assert_eq!(
+            actual: written_contents(script),
+            expected: [
                 contents(
                     RunnerFile::Output,
                     indoc! {r#"
@@ -200,7 +213,7 @@ mod tests {
                         b=1
                         c=2
                     "#},
-                    output..output + 16
+                    ("echo 'name=a' >> ", r#""$GITHUB_OUTPUT""#)
                 ),
                 contents(
                     RunnerFile::Environment,
@@ -208,10 +221,14 @@ mod tests {
                         x=1
                         y=2
                     "#},
-                    environment..environment + 15
+                    ("{ echo x=1; printf 'y=2\\n'; } > ", r#""${GITHUB_ENV}""#)
                 ),
-                contents(RunnerFile::State, "s=$literal\n", state..state + 15),
-            ])
+                contents(
+                    RunnerFile::State,
+                    "s=$literal\n",
+                    ("cat <<'EOF' | tee -a ", r#""$GITHUB_STATE""#)
+                ),
+            ]
         );
     }
 
@@ -222,17 +239,16 @@ mod tests {
             echo 'second=2' > "$GITHUB_OUTPUT"
             echo 'third=3' | tee -a "$GITHUB_OUTPUT"
         "#};
-        let second = script.find("2' > ").unwrap() + 5;
-        assert_eq!(
-            writes_of(script),
-            RunnerFileWrites::Literal(vec![contents(
+        similar_asserts::assert_eq!(
+            actual: written_contents(script),
+            expected: [contents(
                 RunnerFile::Output,
                 indoc! {r#"
                     second=2
                     third=3
                 "#},
-                second..second + 16
-            )])
+                ("echo 'second=2' > ", r#""$GITHUB_OUTPUT""#)
+            )]
         );
     }
 
@@ -244,14 +260,13 @@ mod tests {
             exit 0
             echo 'unreached' >> "$GITHUB_OUTPUT"
         "#};
-        let output = script.find("\"$GITHUB_OUTPUT\"").unwrap();
-        assert_eq!(
-            writes_of(script),
-            RunnerFileWrites::Literal(vec![contents(
+        similar_asserts::assert_eq!(
+            actual: written_contents(script),
+            expected: [contents(
                 RunnerFile::Output,
                 "a=1\n",
-                output..output + 16
-            )])
+                ("echo 'a=1' >> ", r#""$GITHUB_OUTPUT""#)
+            )]
         );
     }
 
@@ -286,23 +301,23 @@ mod tests {
             "echo a=1 >> \"$GITHUB_OUTPUT\" &\n",
             ": ok\n",
         ] {
-            assert_eq!(
-                writes_of(script),
-                RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
+            similar_asserts::assert_eq!(
+                actual: writes_of(script),
+                expected: RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
                 "{script:?}"
             );
         }
-        assert_eq!(
-            writes_of("echo '${{ inputs.a }}' >> \"$GITHUB_OUTPUT\"\n"),
-            RunnerFileWrites::HoldsATemplate
+        similar_asserts::assert_eq!(
+            actual: writes_of("echo '${{ inputs.a }}' >> \"$GITHUB_OUTPUT\"\n"),
+            expected: RunnerFileWrites::HoldsATemplate
         );
-        assert_eq!(writes_of("echo a\n"), RunnerFileWrites::Literal(Vec::new()));
+        similar_asserts::assert_eq!(actual: writes_of("echo a\n"), expected: RunnerFileWrites::Literal(Vec::new()));
         assert!(literal_runner_file_writes("echo \"a\n", ShellDialect::Sh).is_err());
     }
 
     #[test]
     fn each_word_redirection_and_command_outside_the_literal_forms_ends_them() {
-        for script in [
+        let scripts = [
             "true && echo a=1 >> \"$GITHUB_OUTPUT\"\n",
             "cat a >> \"$GITHUB_OUTPUT\"\n",
             "cat >> \"$GITHUB_OUTPUT\"\n",
@@ -328,31 +343,55 @@ mod tests {
                 x
                 EOF
             "#},
-        ] {
-            assert_eq!(
-                writes_of(script),
-                RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
-                "{script:?}"
-            );
-        }
-        let output = |text: &str, start: usize| {
-            RunnerFileWrites::Literal(vec![contents(RunnerFile::Output, text, start..start + 16)])
-        };
-        assert_eq!(writes_of("echo >> \"$GITHUB_OUTPUT\"\n"), output("\n", 8));
-        assert_eq!(
-            writes_of("echo a=1 | tee -a >> \"$GITHUB_OUTPUT\"\n"),
-            output("a=1\n", 21)
-        );
-        assert_eq!(
-            writes_of("echo \"a=\"'1' >> \"$GITHUB_OUTPUT\"\n"),
-            output("a=1\n", 16)
+        ];
+        let writes: Vec<_> = scripts
+            .into_iter()
+            .map(|script| (script, writes_of(script)))
+            .collect();
+        let expected: Vec<_> = scripts
+            .into_iter()
+            .map(|script| {
+                (
+                    script,
+                    RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(actual: writes, expected: expected);
+        let literal_scripts = [
+            "echo >> \"$GITHUB_OUTPUT\"\n",
+            "echo a=1 | tee -a >> \"$GITHUB_OUTPUT\"\n",
+            "echo \"a=\"'1' >> \"$GITHUB_OUTPUT\"\n",
+        ];
+        let literal_writes: Vec<_> = literal_scripts
+            .into_iter()
+            .map(|script| (script, written_contents(script)))
+            .collect();
+        let output = RunnerFile::Output;
+        let destination = r#""$GITHUB_OUTPUT""#;
+        similar_asserts::assert_eq!(
+            actual: literal_writes,
+            expected: [
+                (
+                    literal_scripts[0],
+                    vec![contents(output, "\n", ("echo >> ", destination))]
+                ),
+                (
+                    literal_scripts[1],
+                    vec![contents(output, "a=1\n", ("echo a=1 | tee -a >> ", destination))]
+                ),
+                (
+                    literal_scripts[2],
+                    vec![contents(output, "a=1\n", (r#"echo "a="'1' >> "#, destination))]
+                ),
+            ]
         );
     }
 
     #[test]
     fn records_follow_the_runner_format() {
-        assert_eq!(
-            runner_file_record_problem(indoc! {"
+        similar_asserts::assert_eq!(
+            actual: runner_file_record_problem(indoc! {"
                 a=1
 
                 b<<EOF
@@ -362,39 +401,39 @@ mod tests {
                 a<<b=c
                 b=c
             "}),
-            None
+            expected: None
         );
-        assert_eq!(
-            runner_file_record_problem("available\n"),
-            Some(RunnerFileRecordProblem::LineIsNeitherForm {
+        similar_asserts::assert_eq!(
+            actual: runner_file_record_problem("available\n"),
+            expected: Some(RunnerFileRecordProblem::LineIsNeitherForm {
                 line: "available".to_owned()
             })
         );
         for line in ["name<<", "<<EOF"] {
-            assert_eq!(
-                runner_file_record_problem(&format!("{line}\n")),
-                Some(
+            similar_asserts::assert_eq!(
+                actual: runner_file_record_problem(&format!("{line}\n")),
+                expected: Some(
                     RunnerFileRecordProblem::DelimitedRecordWithEmptyNameOrDelimiter {
                         line: line.to_owned()
                     }
                 )
             );
         }
-        assert_eq!(
-            runner_file_record_problem(indoc! {"
+        similar_asserts::assert_eq!(
+            actual: runner_file_record_problem(indoc! {"
                 name<<EOF
                 value
             "}),
-            Some(
+            expected: Some(
                 RunnerFileRecordProblem::DelimitedRecordWithoutItsDelimiter {
                     name: "name".to_owned(),
                     delimiter: "EOF".to_owned()
                 }
             )
         );
-        assert_eq!(
-            runner_file_record_problem(concat!("name<<EOF\r\n", "value\r\n", "EOF\r\n")),
-            None
+        similar_asserts::assert_eq!(
+            actual: runner_file_record_problem(concat!("name<<EOF\r\n", "value\r\n", "EOF\r\n")),
+            expected: None
         );
     }
 }

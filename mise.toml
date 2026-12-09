@@ -65,6 +65,7 @@ run = [
   "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
   "pnpm run check:layers",
   "node scripts/check-readable-string-literals.mjs",
+  "node scripts/check-binary-under-test-use.mjs",
   "cargo clippy -p actionlint-webassembly-bindings --lib --target wasm32-unknown-unknown -- -D warnings",
   "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
@@ -87,7 +88,10 @@ depends = ["plugins:examples"]
 run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
 
 [tasks."test:compatibility"]
-run = "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions -- --ignored"
+run = [
+  "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases --test run_effect_evidence -- --ignored",
+  "cargo test -p actionlint-workflow-lowering --test workflow_lowering -- --ignored",
+]
 
 [tasks."test:js"]
 run = [

@@ -36,42 +36,42 @@ fn a_javascript_action_lowers_metadata_inputs_outputs_and_branding() {
               icon: activity
               color: gray-dark
         "#});
-    assert_eq!(manifest.name.as_ref().unwrap().value, "Greeter");
-    assert_eq!(manifest.author.as_ref().unwrap().value, "Octo");
-    assert_eq!(manifest.description.as_ref().unwrap().value, "Says hello");
+    similar_asserts::assert_eq!(actual: manifest.name.as_ref().unwrap().value, expected: "Greeter");
+    similar_asserts::assert_eq!(actual: manifest.author.as_ref().unwrap().value, expected: "Octo");
+    similar_asserts::assert_eq!(actual: manifest.description.as_ref().unwrap().value, expected: "Says hello");
     let input = &manifest.inputs.as_ref().unwrap().declarations[0];
-    assert_eq!(input.id.value, "who");
+    similar_asserts::assert_eq!(actual: input.id.value, expected: "who");
     assert!(input.required.as_ref().unwrap().value);
     assert!(matches!(
         input.default,
         Some(Templated::SingleExpression(_))
     ));
     let output = &manifest.outputs.as_ref().unwrap().declarations[0];
-    assert_eq!(output.description.as_ref().unwrap().value, "When");
+    similar_asserts::assert_eq!(actual: output.description.as_ref().unwrap().value, expected: "When");
     assert!(matches!(
         output.value,
         ActionOutputValue::Given(Templated::SingleExpression(_))
     ));
     let runs = manifest.runs.as_ref().unwrap();
-    assert_eq!(runs.using.as_ref().unwrap().value, "Node24");
+    similar_asserts::assert_eq!(actual: runs.using.as_ref().unwrap().value, expected: "Node24");
     let ActionExecution::JavaScript(javascript) = &runs.execution else {
         panic!()
     };
-    assert_eq!(javascript.runtime.value, NodeRuntime::Node24);
-    assert_eq!(fixture.slice(javascript.runtime.span), "Node24");
-    assert_eq!(javascript.main.as_ref().unwrap().value, "dist/index.js");
-    assert_eq!(javascript.pre.as_ref().unwrap().value, "dist/setup.js");
+    similar_asserts::assert_eq!(actual: javascript.runtime.value, expected: NodeRuntime::Node24);
+    similar_asserts::assert_eq!(actual: fixture.slice(javascript.runtime.span), expected: "Node24");
+    similar_asserts::assert_eq!(actual: javascript.main.as_ref().unwrap().value, expected: "dist/index.js");
+    similar_asserts::assert_eq!(actual: javascript.pre.as_ref().unwrap().value, expected: "dist/setup.js");
     assert!(matches!(
         javascript.pre_condition,
         Some(Condition::Implicit(_))
     ));
-    assert_eq!(javascript.post.as_ref().unwrap().value, "dist/cleanup.js");
+    similar_asserts::assert_eq!(actual: javascript.post.as_ref().unwrap().value, expected: "dist/cleanup.js");
     assert!(javascript.post_condition.is_some());
     let branding = manifest.branding.as_ref().unwrap();
-    assert_eq!(branding.icon.as_ref().unwrap().value, "activity");
-    assert_eq!(
-        branding.color.as_ref().unwrap().value,
-        BrandingColor::GrayDark
+    similar_asserts::assert_eq!(actual: branding.icon.as_ref().unwrap().value, expected: "activity");
+    similar_asserts::assert_eq!(
+        actual: branding.color.as_ref().unwrap().value,
+        expected: BrandingColor::GrayDark
     );
 }
 
@@ -93,7 +93,7 @@ fn every_node_runtime_is_recognised() {
         let ActionExecution::JavaScript(javascript) = &manifest.runs.unwrap().execution else {
             panic!()
         };
-        assert_eq!(javascript.runtime.value, runtime);
+        similar_asserts::assert_eq!(actual: javascript.runtime.value, expected: runtime);
     }
 }
 
@@ -115,22 +115,22 @@ fn a_container_action_classifies_its_image() {
     let ActionExecution::Container(container) = &manifest.runs.as_ref().unwrap().execution else {
         panic!()
     };
-    assert_eq!(
-        container.image.as_ref().unwrap().value,
-        ContainerImageSource::RegistryImage {
+    similar_asserts::assert_eq!(
+        actual: container.image.as_ref().unwrap().value,
+        expected: ContainerImageSource::RegistryImage {
             image: "alpine:3".to_owned()
         }
     );
-    assert_eq!(container.entrypoint.as_ref().unwrap().value, "/entry.sh");
+    similar_asserts::assert_eq!(actual: container.entrypoint.as_ref().unwrap().value, expected: "/entry.sh");
     let arguments = &container.arguments.as_ref().unwrap().value;
-    assert_eq!(text(&arguments[0]), "--input");
+    similar_asserts::assert_eq!(actual: text(&arguments[0]), expected: "--input");
     assert!(matches!(arguments[1], Templated::SingleExpression(_)));
     assert!(container.environment_variables.is_some());
-    assert_eq!(container.pre_entrypoint.as_ref().unwrap().value, "/pre.sh");
+    similar_asserts::assert_eq!(actual: container.pre_entrypoint.as_ref().unwrap().value, expected: "/pre.sh");
     assert!(container.pre_condition.is_some());
-    assert_eq!(
-        container.post_entrypoint.as_ref().unwrap().value,
-        "/post.sh"
+    similar_asserts::assert_eq!(
+        actual: container.post_entrypoint.as_ref().unwrap().value,
+        expected: "/post.sh"
     );
     assert!(container.post_condition.is_some());
     let cases = [
@@ -166,7 +166,7 @@ fn a_container_action_classifies_its_image() {
         ),
     ];
     for (image, expected) in cases {
-        assert_eq!(container_image_source(image), expected, "{image}");
+        similar_asserts::assert_eq!(actual: container_image_source(image), expected: expected, "{image}");
     }
 }
 
@@ -179,7 +179,7 @@ fn plugin_runs_and_unsupported_runtimes() {
     let ActionExecution::Plugin(plugin) = &manifest.runs.unwrap().execution else {
         panic!()
     };
-    assert_eq!(plugin.plugin.as_ref().unwrap().value, "checkout");
+    similar_asserts::assert_eq!(actual: plugin.plugin.as_ref().unwrap().value, expected: "checkout");
     let fixture = Fixture::new(indoc! {r#"
             inputs:
               bad: [x]
@@ -192,9 +192,9 @@ fn plugin_runs_and_unsupported_runtimes() {
               color: pink
         "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "[x]",
                 LoweringProblemKind::WrongValueShape {
@@ -245,9 +245,9 @@ fn plugin_runs_and_unsupported_runtimes() {
         ]
     );
     let manifest = lowered.value.unwrap();
-    assert_eq!(
-        manifest.runs.unwrap().execution,
-        ActionExecution::Undetermined
+    similar_asserts::assert_eq!(
+        actual: manifest.runs.unwrap().execution,
+        expected: ActionExecution::Undetermined
     );
 }
 
@@ -259,9 +259,9 @@ fn runs_problems_name_the_runtime_position() {
             ---
         "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "main: index.js",
             LoweringProblemKind::MissingRequiredKey {
                 key: "using",
@@ -276,9 +276,9 @@ fn runs_problems_name_the_runtime_position() {
               pre-if: ${{ always() }}
         "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 indoc! {r#"
                     using: docker
@@ -312,14 +312,14 @@ fn runs_problems_name_the_runtime_position() {
           image: alpine
     "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "alpine",
             LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry
         )]
     );
     let fixture = Fixture::new("just text\n");
     let lowered = fixture.manifest();
-    assert_eq!(lowered.value, None);
+    similar_asserts::assert_eq!(actual: lowered.value, expected: None);
 }

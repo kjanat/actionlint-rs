@@ -1,11 +1,11 @@
-use actionlint_source_text::{ByteOffset, ColumnUnit, LineColumn, Span};
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_yaml_syntax::{
     BlockScalarChompingIndicator, BlockScalarHeader, GithubYamlVerdict, ScalarNode,
-    ScalarSourceSegmentOrigin, ScalarStyle, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    ScalarSourceSegmentOrigin, ScalarStyle, YamlSyntaxProblemKind,
 };
 use indoc::indoc;
 
-use crate::common::{error_codes, first_root, parse, slice};
+use crate::common::{codes, error_codes, first_root, parse, slice};
 
 const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
     (
@@ -135,9 +135,10 @@ const RUNNER_REFERENCE_CASES: [(&str, &str, &str); 18] = [
 
 fn only_value(input: &str) -> (actionlint_source_text::SourceText, ScalarNode, Span) {
     let (source, stream, diagnostics) = parse(input);
-    assert!(
-        error_codes(&diagnostics).is_empty(),
-        "{input:?}: {diagnostics:?}"
+    similar_asserts::assert_eq!(
+        actual: error_codes(&diagnostics),
+        expected: Vec::<String>::new(),
+        "{input:?}"
     );
     let entry = &first_root(&stream).as_mapping().unwrap().entries[0];
     (
@@ -159,13 +160,10 @@ fn source_offset(source: &actionlint_source_text::SourceText, needle: &str) -> B
 fn runner_reference_scalars_decode_and_start_where_the_runner_reports() {
     for (identifier, input, expected) in RUNNER_REFERENCE_CASES {
         let (source, scalar, node_span) = only_value(input);
-        assert_eq!(scalar.value, expected, "{identifier}");
-        assert_eq!(
-            source.line_column(node_span.start(), ColumnUnit::UnicodeScalarValues),
-            Some(LineColumn {
-                one_based_line: 1,
-                one_based_column: 6
-            }),
+        similar_asserts::assert_eq!(actual: scalar.value, expected: expected, "{identifier}");
+        similar_asserts::assert_eq!(
+            actual: &source.text()[..node_span.start().to_usize()],
+            expected: "run: ",
             "{identifier}"
         );
         let expression = decoded_offset(&scalar, "${{");
@@ -173,7 +171,11 @@ fn runner_reference_scalars_decode_and_start_where_the_runner_reports() {
             .source_map
             .source_offset_of_decoded_offset(expression)
             .unwrap();
-        assert_eq!(mapped, source_offset(&source, "${{"), "{identifier}");
+        similar_asserts::assert_eq!(
+            actual: mapped,
+            expected: source_offset(&source, "${{"),
+            "{identifier}"
+        );
         let end = scalar
             .value
             .find("}}")
@@ -182,7 +184,11 @@ fn runner_reference_scalars_decode_and_start_where_the_runner_reports() {
             .source_map
             .source_span_of_decoded_range(expression..end)
             .unwrap();
-        assert!(slice(&source, span).starts_with("${{"), "{identifier}");
+        similar_asserts::assert_eq!(
+            actual: slice(&source, span).get(..3),
+            expected: Some("${{"),
+            "{identifier}"
+        );
     }
 }
 
@@ -191,71 +197,71 @@ fn an_escape_maps_every_decoded_byte_to_the_whole_escape_sequence() {
     let (source, scalar, _) = only_value("run: \"echo ${{ \\u0067ithub_repository }}\"\n");
     let decoded_g = decoded_offset(&scalar, "github");
     let escape = source_offset(&source, "\\u0067");
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(decoded_g),
-        Some(escape)
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(decoded_g),
+        expected: Some(escape)
     );
     let span = scalar
         .source_map
         .source_span_of_decoded_range(decoded_g..decoded_g + 1)
         .unwrap();
-    assert_eq!(slice(&source, span), "\\u0067");
+    similar_asserts::assert_eq!(actual: slice(&source, span), expected: "\\u0067");
     let word = scalar
         .source_map
         .source_span_of_decoded_range(decoded_g..decoded_g + 6)
         .unwrap();
-    assert_eq!(slice(&source, word), "\\u0067ithub");
+    similar_asserts::assert_eq!(actual: slice(&source, word), expected: "\\u0067ithub");
     let segment = scalar
         .source_map
         .segments()
         .iter()
         .find(|segment| segment.origin() == ScalarSourceSegmentOrigin::EscapeSequence)
         .unwrap();
-    assert_eq!(segment.decoded_range(), decoded_g..decoded_g + 1);
+    similar_asserts::assert_eq!(actual: segment.decoded_range(), expected: decoded_g..decoded_g + 1);
 }
 
 #[test]
 fn multi_byte_escapes_cover_every_decoded_byte() {
     let (source, scalar, _) = only_value("k: \"a\\u263Ab\\U0001F600c\"");
-    assert_eq!(scalar.value, "a\u{263A}b\u{1F600}c");
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "a\u{263A}b\u{1F600}c");
     for decoded in 1..4 {
         let span = scalar
             .source_map
             .source_span_of_decoded_range(decoded..decoded + 1)
             .unwrap();
-        assert_eq!(slice(&source, span), "\\u263A");
+        similar_asserts::assert_eq!(actual: slice(&source, span), expected: "\\u263A");
     }
     let emoji = decoded_offset(&scalar, "\u{1F600}");
     let span = scalar
         .source_map
         .source_span_of_decoded_range(emoji..emoji + 4)
         .unwrap();
-    assert_eq!(slice(&source, span), "\\U0001F600");
+    similar_asserts::assert_eq!(actual: slice(&source, span), expected: "\\U0001F600");
     let c = decoded_offset(&scalar, "c");
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(c),
-        Some(source_offset(&source, "c\""))
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(c),
+        expected: Some(source_offset(&source, "c\""))
     );
 }
 
 #[test]
 fn a_doubled_single_quote_maps_to_both_quotes() {
     let (source, scalar, _) = only_value("k: 'it''s'");
-    assert_eq!(scalar.value, "it's");
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "it's");
     let span = scalar
         .source_map
         .source_span_of_decoded_range(2..3)
         .unwrap();
-    assert_eq!(slice(&source, span), "''");
-    assert_eq!(scalar.style, ScalarStyle::SingleQuoted);
+    similar_asserts::assert_eq!(actual: slice(&source, span), expected: "''");
+    similar_asserts::assert_eq!(actual: scalar.style, expected: ScalarStyle::SingleQuoted);
 }
 
 #[test]
 fn folded_line_breaks_map_to_the_separation_they_replace() {
     let (source, scalar, _) = only_value(concat!("k: a  \n", "   b\n", "\n", "   c",));
-    assert_eq!(
-        scalar.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: scalar.value,
+        expected: indoc! {r#"
         a b
         c"#}
     );
@@ -263,40 +269,40 @@ fn folded_line_breaks_map_to_the_separation_they_replace() {
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, space), concat!("  \n", "   ",));
+    similar_asserts::assert_eq!(actual: slice(&source, space), expected: concat!("  \n", "   ",));
     let line_feed = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
         .unwrap();
-    assert_eq!(slice(&source, line_feed), concat!("\n", "\n", "   ",));
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(1),
-        Some(source_offset(&source, "  \n"))
+    similar_asserts::assert_eq!(actual: slice(&source, line_feed), expected: concat!("\n", "\n", "   ",));
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(1),
+        expected: Some(source_offset(&source, "  \n"))
     );
-    assert_eq!(
-        scalar.source_map.segments()[1].origin(),
-        ScalarSourceSegmentOrigin::LineBreaks
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.segments()[1].origin(),
+        expected: ScalarSourceSegmentOrigin::LineBreaks
     );
     let whole = scalar
         .source_map
         .source_span_of_decoded_range(0..scalar.value.len())
         .unwrap();
-    assert_eq!(whole, scalar.content_span);
+    similar_asserts::assert_eq!(actual: whole, expected: scalar.content_span);
 }
 
 #[test]
 fn carriage_return_line_feed_folds_like_a_line_feed() {
     let (source, scalar, _) = only_value(concat!("k: \"a\r\n", "  b\"\r\n",));
-    assert_eq!(scalar.value, "a b");
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "a b");
     let space = scalar
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, space), concat!("\r\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, space), expected: concat!("\r\n", "  ",));
     let (source, scalar, _) = only_value(concat!("k: |\r\n", "  a\r\n", "  b\r\n",));
-    assert_eq!(
-        scalar.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: scalar.value,
+        expected: indoc! {r#"
         a
         b
     "#}
@@ -305,14 +311,14 @@ fn carriage_return_line_feed_folds_like_a_line_feed() {
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, first_break), concat!("\r\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, first_break), expected: concat!("\r\n", "  ",));
     let final_break = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
         .unwrap();
-    assert_eq!(slice(&source, final_break), "\r\n");
+    similar_asserts::assert_eq!(actual: slice(&source, final_break), expected: "\r\n");
     let (_, scalar, _) = only_value("k: 'a\r  b'");
-    assert_eq!(scalar.value, "a b");
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "a b");
 }
 
 #[test]
@@ -320,19 +326,19 @@ fn an_escaped_line_break_contributes_nothing() {
     let (source, scalar, _) = only_value(indoc! {r#"
         k: "ab \
            cd""#});
-    assert_eq!(scalar.value, "ab cd");
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(3),
-        Some(source_offset(&source, "cd"))
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "ab cd");
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(3),
+        expected: Some(source_offset(&source, "cd"))
     );
     let (source, scalar, _) = only_value(indoc! {r#"
         k: "ab\
 
 
           cd""#});
-    assert_eq!(
-        scalar.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: scalar.value,
+        expected: indoc! {r#"
         ab
 
         cd"#}
@@ -341,7 +347,7 @@ fn an_escaped_line_break_contributes_nothing() {
         .source_map
         .source_span_of_decoded_range(2..4)
         .unwrap();
-    assert_eq!(slice(&source, breaks), concat!("\\\n", "\n", "\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, breaks), expected: concat!("\\\n", "\n", "\n", "  ",));
 }
 
 #[test]
@@ -351,9 +357,9 @@ fn literal_block_scalars_skip_indentation_and_map_each_line() {
           x ${{ y }}
             z
     "#});
-    assert_eq!(
-        scalar.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: scalar.value,
+        expected: indoc! {r#"
         x ${{ y }}
           z
     "#}
@@ -363,38 +369,38 @@ fn literal_block_scalars_skip_indentation_and_map_each_line() {
         .source_map
         .source_span_of_decoded_range(expression..expression + 10)
         .unwrap();
-    assert_eq!(slice(&source, span), concat!("${{ y }}\n", "   ",));
+    similar_asserts::assert_eq!(actual: slice(&source, span), expected: concat!("${{ y }}\n", "   ",));
     let expression_only = scalar
         .source_map
         .source_span_of_decoded_range(expression..expression + 8)
         .unwrap();
-    assert_eq!(slice(&source, expression_only), "${{ y }}");
+    similar_asserts::assert_eq!(actual: slice(&source, expression_only), expected: "${{ y }}");
     let z = decoded_offset(&scalar, "z");
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(z),
-        Some(source_offset(&source, "z"))
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(z),
+        expected: Some(source_offset(&source, "z"))
     );
     let line_break = scalar
         .source_map
         .source_span_of_decoded_range(10..11)
         .unwrap();
-    assert_eq!(slice(&source, line_break), concat!("\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, line_break), expected: concat!("\n", "  ",));
     let final_break = scalar
         .source_map
         .source_span_of_decoded_range(14..15)
         .unwrap();
-    assert_eq!(slice(&source, final_break), "\n");
-    assert_eq!(
-        slice(&source, scalar.content_span),
-        indoc! {r#"
+    similar_asserts::assert_eq!(actual: slice(&source, final_break), expected: "\n");
+    similar_asserts::assert_eq!(
+        actual: slice(&source, scalar.content_span),
+        expected: indoc! {r#"
             |
               x ${{ y }}
                 z"#}
     );
-    assert_eq!(node_span, scalar.content_span);
-    assert_eq!(
-        scalar.style,
-        ScalarStyle::Literal(BlockScalarHeader {
+    similar_asserts::assert_eq!(actual: node_span, expected: scalar.content_span);
+    similar_asserts::assert_eq!(
+        actual: scalar.style,
+        expected: ScalarStyle::Literal(BlockScalarHeader {
             chomping: BlockScalarChompingIndicator::Clip,
             explicit_indentation_indicator: None
         })
@@ -410,37 +416,37 @@ fn block_scalar_chomping_decides_which_trailing_breaks_have_sources() {
 
         next: 1
     "#});
-    assert_eq!(
-        keep.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: keep.value,
+        expected: indoc! {r#"
         a
 
 
     "#}
     );
     let trailing = keep.source_map.source_span_of_decoded_range(1..4).unwrap();
-    assert_eq!(slice(&source, trailing), concat!("\n", "\n", "\n",));
+    similar_asserts::assert_eq!(actual: slice(&source, trailing), expected: concat!("\n", "\n", "\n",));
     let (_, strip, _) = only_value(indoc! {r#"
         k: |-
           a
 
     "#});
-    assert_eq!(strip.value, "a");
-    assert_eq!(strip.source_map.segments().len(), 1);
+    similar_asserts::assert_eq!(actual: strip.value, expected: "a");
+    similar_asserts::assert_eq!(actual: strip.source_map.segments().len(), expected: 1);
     let (_, clip_at_end, _) = only_value(indoc! {r#"
         k: >
           a
           b"#});
-    assert_eq!(clip_at_end.value, "a b");
+    similar_asserts::assert_eq!(actual: clip_at_end.value, expected: "a b");
     let (source, leading, _) = only_value(indoc! {r#"
         k: |
 
 
           a
     "#});
-    assert_eq!(
-        leading.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: leading.value,
+        expected: indoc! {r#"
 
 
         a
@@ -450,22 +456,22 @@ fn block_scalar_chomping_decides_which_trailing_breaks_have_sources() {
         .source_map
         .source_span_of_decoded_range(0..2)
         .unwrap();
-    assert_eq!(slice(&source, leading_breaks), concat!("\n", "\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, leading_breaks), expected: concat!("\n", "\n", "  ",));
     let (_, keep_without_content, _) = only_value(indoc! {r#"
         k: |+
 
 
     "#});
-    assert_eq!(keep_without_content.value, concat!("\n", "\n",));
+    similar_asserts::assert_eq!(actual: keep_without_content.value, expected: concat!("\n", "\n",));
     let (_, keep_at_end, _) = only_value(indoc! {r#"
         k: |+
           a"#});
-    assert_eq!(keep_at_end.value, "a");
+    similar_asserts::assert_eq!(actual: keep_at_end.value, expected: "a");
     let (_, clip_without_content, _) = only_value(indoc! {r#"
         k: |
 
     "#});
-    assert_eq!(clip_without_content.value, "");
+    similar_asserts::assert_eq!(actual: clip_without_content.value, expected: "");
 }
 
 #[test]
@@ -478,9 +484,9 @@ fn folded_block_scalars_map_folds_and_preserved_breaks() {
           c
            d
     "#});
-    assert_eq!(
-        scalar.value,
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: scalar.value,
+        expected: indoc! {r#"
         a b
         c
          d
@@ -490,12 +496,12 @@ fn folded_block_scalars_map_folds_and_preserved_breaks() {
         .source_map
         .source_span_of_decoded_range(1..2)
         .unwrap();
-    assert_eq!(slice(&source, fold), concat!("\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, fold), expected: concat!("\n", "  ",));
     let blank_line = scalar
         .source_map
         .source_span_of_decoded_range(3..4)
         .unwrap();
-    assert_eq!(slice(&source, blank_line), concat!("\n", "\n", "  ",));
+    similar_asserts::assert_eq!(actual: slice(&source, blank_line), expected: concat!("\n", "\n", "  ",));
 }
 
 #[test]
@@ -504,28 +510,31 @@ fn explicit_indentation_keeps_extra_spaces_as_content() {
         k: |2
             indented
     "#});
-    assert_eq!(scalar.value, "  indented\n");
-    assert_eq!(
-        scalar.style,
-        ScalarStyle::Literal(BlockScalarHeader {
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "  indented\n");
+    similar_asserts::assert_eq!(
+        actual: scalar.style,
+        expected: ScalarStyle::Literal(BlockScalarHeader {
             chomping: BlockScalarChompingIndicator::Clip,
             explicit_indentation_indicator: Some(2)
         })
     );
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(0),
-        Some(source_offset(&source, "  indented"))
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(0),
+        expected: Some(source_offset(&source, "  indented"))
     );
     let (_, top_level, _) = {
         let (source, stream, diagnostics) = parse(indoc! {r#"
             --- |1
               two
         "#});
-        assert!(diagnostics.is_empty());
+        similar_asserts::assert_eq!(
+            actual: codes(&diagnostics),
+            expected: Vec::<String>::new()
+        );
         let scalar = first_root(&stream).as_scalar().unwrap().clone();
         (source, scalar, ())
     };
-    assert_eq!(top_level.value, " two\n");
+    similar_asserts::assert_eq!(actual: top_level.value, expected: " two\n");
 }
 
 #[test]
@@ -561,38 +570,45 @@ fn a_value_copied_from_one_source_range_has_a_verbatim_source_span() {
     ] {
         let (source, scalar, _) = only_value(text);
         let span = scalar.source_map.verbatim_source_span();
-        assert_eq!(span.map(|span| slice(&source, span)), verbatim, "{text}");
+        similar_asserts::assert_eq!(actual: span.map(|span| slice(&source, span)), expected: verbatim, "{text}");
         if let Some(span) = span {
-            assert_eq!(slice(&source, span), scalar.value, "{text}");
+            similar_asserts::assert_eq!(actual: slice(&source, span), expected: scalar.value, "{text}");
         }
     }
     let (source, scalar, _) = only_value("k: ''\n");
-    assert_eq!(
-        scalar.source_map.verbatim_source_span().map(Span::start),
-        Some(source_offset(&source, "'\n"))
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.verbatim_source_span().map(Span::start),
+        expected: Some(source_offset(&source, "'\n"))
     );
 }
 
 #[test]
 fn offsets_outside_the_value_have_no_source() {
     let (source, scalar, _) = only_value("k: abc");
-    assert_eq!(scalar.source_map.source_offset_of_decoded_offset(4), None);
-    assert_eq!(scalar.source_map.source_span_of_decoded_range(1..4), None);
-    assert_eq!(scalar.source_map.source_span_of_decoded_range(5..6), None);
-    let reversed = std::ops::Range { start: 2, end: 1 };
-    assert_eq!(
-        scalar.source_map.source_span_of_decoded_range(reversed),
-        None
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(4),
+        expected: None
     );
-    let empty = scalar
-        .source_map
-        .source_span_of_decoded_range(1..1)
-        .unwrap();
-    assert!(empty.is_empty());
-    assert_eq!(empty.start(), source_offset(&source, "bc"));
-    assert_eq!(
-        scalar.source_map.source_offset_of_decoded_offset(3),
-        Some(source.end_offset())
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_span_of_decoded_range(1..4),
+        expected: None
+    );
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_span_of_decoded_range(5..6),
+        expected: None
+    );
+    let reversed = std::ops::Range { start: 2, end: 1 };
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_span_of_decoded_range(reversed),
+        expected: None
+    );
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_span_of_decoded_range(1..1),
+        expected: Some(Span::empty_at(source_offset(&source, "bc")))
+    );
+    similar_asserts::assert_eq!(
+        actual: scalar.source_map.source_offset_of_decoded_offset(3),
+        expected: Some(source.end_offset())
     );
 }
 
@@ -605,9 +621,9 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
     let mapping = first_root(&stream).as_mapping().unwrap();
     let empty = mapping.entries[0].value.as_scalar().unwrap();
     assert!(empty.is_empty_node());
-    assert_eq!(
-        empty.source_map.source_offset_of_decoded_offset(0),
-        Some(source_offset(
+    similar_asserts::assert_eq!(
+        actual: empty.source_map.source_offset_of_decoded_offset(0),
+        expected: Some(source_offset(
             &source,
             indoc! {r#"
 
@@ -616,9 +632,9 @@ fn an_empty_value_maps_its_only_offset_to_where_it_would_start() {
     );
     let quoted = mapping.entries[1].value.as_scalar().unwrap();
     assert!(!quoted.is_empty_node());
-    assert_eq!(
-        quoted.source_map.source_offset_of_decoded_offset(0),
-        Some(source_offset(&source, "'\n"))
+    similar_asserts::assert_eq!(
+        actual: quoted.source_map.source_offset_of_decoded_offset(0),
+        expected: Some(source_offset(&source, "'\n"))
     );
 }
 
@@ -631,18 +647,18 @@ fn an_invalid_escape_is_kept_as_copied_source_text() {
         .as_scalar()
         .unwrap()
         .clone();
-    assert_eq!(scalar.value, "a\\qb\\x4");
+    similar_asserts::assert_eq!(actual: scalar.value, expected: "a\\qb\\x4");
     crate::common::assert_source_map_invariants(&source, &scalar);
     let problems = crate::common::reported_problems(&stream);
-    assert_eq!(
-        crate::common::codes(&problems),
-        ["invalid-escape", "invalid-escape"]
+    similar_asserts::assert_eq!(
+        actual: crate::common::codes(&problems),
+        expected: ["invalid-escape", "invalid-escape"]
     );
-    assert_eq!(slice(&source, problems[0].span), "\\q");
-    assert_eq!(slice(&source, problems[1].span), "\\x4");
-    assert_eq!(
-        problems[0].kind,
-        YamlSyntaxProblemKind::InvalidEscape {
+    similar_asserts::assert_eq!(actual: slice(&source, problems[0].span), expected: "\\q");
+    similar_asserts::assert_eq!(actual: slice(&source, problems[1].span), expected: "\\x4");
+    similar_asserts::assert_eq!(
+        actual: problems[0].kind,
+        expected: YamlSyntaxProblemKind::InvalidEscape {
             sequence: "\\q".to_owned()
         }
     );
@@ -668,17 +684,18 @@ fn unicode_escape_bounds_follow_the_go_decoder() {
         let value = &first_root(&stream).as_scalar().unwrap().value;
         match expected {
             Some(expected) => {
-                assert_eq!(value, expected, "{escape}");
-                assert!(
-                    crate::common::reported_problems(&stream).is_empty(),
+                similar_asserts::assert_eq!(actual: value, expected: expected, "{escape}");
+                similar_asserts::assert_eq!(
+                    actual: codes(&crate::common::reported_problems(&stream)),
+                    expected: Vec::<String>::new(),
                     "{escape}"
                 );
             }
             None => {
-                assert_eq!(value, escape, "{escape}");
-                assert_eq!(
-                    crate::common::codes(&crate::common::reported_problems(&stream)),
-                    ["invalid-escape"],
+                similar_asserts::assert_eq!(actual: value, expected: escape, "{escape}");
+                similar_asserts::assert_eq!(
+                    actual: codes(&crate::common::reported_problems(&stream)),
+                    expected: ["invalid-escape"],
                     "{escape}"
                 );
             }
@@ -689,10 +706,10 @@ fn unicode_escape_bounds_follow_the_go_decoder() {
 #[test]
 fn every_simple_escape_decodes() {
     let (_, stream, diagnostics) = parse(r#""\0\a\b\t\	\n\v\f\r\e\ \"\\\N\_\L\P""#);
-    assert!(diagnostics.is_empty());
-    assert_eq!(
-        first_root(&stream).as_scalar().unwrap().value,
-        concat!(
+    similar_asserts::assert_eq!(actual: codes(&diagnostics), expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: first_root(&stream).as_scalar().unwrap().value,
+        expected: concat!(
             "\0\u{7}\u{8}\t\t\n",
             "\u{b}\u{c}\r\u{1b} \"\\\u{85}\u{a0}\u{2028}\u{2029}",
         )
@@ -701,31 +718,42 @@ fn every_simple_escape_decodes() {
 
 #[test]
 fn github_decodes_an_escaped_single_quote_and_rejects_an_escaped_slash() {
-    let (_, stream, diagnostics) = parse(r#""it\'s""#);
-    assert!(diagnostics.is_empty());
-    assert_eq!(first_root(&stream).as_scalar().unwrap().value, "it's");
-    assert_eq!(
-        stream.syntax_problems,
-        [YamlSyntaxProblem {
-            span: Span::new(ByteOffset::new(3), ByteOffset::new(5)).unwrap(),
-            kind: YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
-        }]
+    let (source, stream, diagnostics) = parse(r#""it\'s""#);
+    similar_asserts::assert_eq!(actual: codes(&diagnostics), expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: first_root(&stream).as_scalar().unwrap().value,
+        expected: "it's"
     );
-    assert_eq!(
-        stream.syntax_problems[0].github_verdict(),
-        GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+    let problems: Vec<_> = stream
+        .syntax_problems
+        .iter()
+        .map(|problem| {
+            (
+                problem.kind.clone(),
+                slice(&source, problem.span),
+                problem.github_verdict(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [(
+            YamlSyntaxProblemKind::EscapedSingleQuoteInDoubleQuotedScalar,
+            "\\'",
+            GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+        )]
     );
     let (_, _, diagnostics) = parse(r#""a\/b""#);
-    assert_eq!(crate::common::codes(&diagnostics), ["invalid-escape"]);
+    similar_asserts::assert_eq!(actual: codes(&diagnostics), expected: ["invalid-escape"]);
 }
 
 #[test]
 fn a_backslash_at_the_end_of_input_is_an_invalid_escape() {
     let source = crate::common::source("\"a\\");
     let stream = actionlint_yaml_syntax::parse_yaml(&source);
-    assert_eq!(
-        crate::common::codes(&crate::common::reported_problems(&stream)),
-        ["unterminated-quoted-scalar", "invalid-escape"]
+    similar_asserts::assert_eq!(
+        actual: crate::common::codes(&crate::common::reported_problems(&stream)),
+        expected: ["unterminated-quoted-scalar", "invalid-escape"]
     );
-    assert_eq!(first_root(&stream).as_scalar().unwrap().value, "a\\");
+    similar_asserts::assert_eq!(actual: first_root(&stream).as_scalar().unwrap().value, expected: "a\\");
 }

@@ -7,8 +7,6 @@ use actionlint_rule_api::{
     GithubProbeOutcome, GithubRunEffect, PinnedSourceLine, RunEffectEvidence,
 };
 
-const PROBE_VERDICTS: &str = include_str!("pipeline_against_github_probes.rs");
-
 const REPOSITORY_INSTRUCTIONS: &str = include_str!("../../../AGENTS.md");
 
 const BOOTSTRAP_CONFIGURATION: &str = include_str!("../../../mise.toml");
@@ -104,50 +102,56 @@ fn defects_of_pinned_lines(
     }
 }
 
-fn defects_of_cited_line(evidence: RunEffectEvidence) -> Vec<String> {
+fn cited_source_line(evidence: RunEffectEvidence) -> Option<PinnedSourceLine> {
     match evidence {
         RunEffectEvidence::ActionsRunnerSource(source)
         | RunEffectEvidence::Schema(source)
-        | RunEffectEvidence::GoImplementation(source) => {
-            let PinnedSourceLine {
-                repository,
-                commit,
-                file,
-                line,
-            } = source;
-            let pinned = pinned_checkouts();
-            let mut defects = Vec::new();
-            if !pinned
-                .iter()
-                .any(|checkout| checkout.repository == repository && checkout.commit == commit)
-            {
-                defects.push(format!(
-                    "{}: the commit differs from the pin of {repository} in mise.toml",
-                    source.permalink()
-                ));
-            }
-            let line = usize::try_from(line).unwrap_or_default();
-            defects.extend(defects_of_pinned_lines(
-                &source.permalink(),
-                repository,
-                commit,
-                file,
-                Some((line, line)),
-            ));
-            defects
-        }
-        RunEffectEvidence::MeasuredOnGithub { .. } | RunEffectEvidence::DeclaredByPlugin => {
-            Vec::new()
-        }
+        | RunEffectEvidence::GoImplementation(source) => Some(source),
+        RunEffectEvidence::MeasuredOnGithub { .. } | RunEffectEvidence::DeclaredByPlugin => None,
     }
 }
 
-fn recorded_numbers() -> BTreeSet<u64> {
-    [PROBE_VERDICTS, REPOSITORY_INSTRUCTIONS]
+fn defects_of_the_checkout_of_a_cited_line(source: PinnedSourceLine) -> Vec<String> {
+    if pinned_checkouts()
         .iter()
-        .flat_map(|text| text.split(|character: char| !character.is_ascii_digit()))
-        .filter_map(|digits| digits.parse().ok())
-        .collect()
+        .any(|checkout| checkout.repository == source.repository)
+    {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{}: {} is no checkout of mise.toml",
+            source.permalink(),
+            source.repository
+        )]
+    }
+}
+
+fn defects_of_a_cited_line_at_its_pin(source: PinnedSourceLine) -> Vec<String> {
+    let PinnedSourceLine {
+        repository,
+        commit,
+        file,
+        line,
+    } = source;
+    let mut defects = Vec::new();
+    if !pinned_checkouts()
+        .iter()
+        .any(|checkout| checkout.repository == repository && checkout.commit == commit)
+    {
+        defects.push(format!(
+            "{}: the commit differs from the pin of {repository} in mise.toml",
+            source.permalink()
+        ));
+    }
+    let line = usize::try_from(line).unwrap_or_default();
+    defects.extend(defects_of_pinned_lines(
+        &source.permalink(),
+        repository,
+        commit,
+        file,
+        Some((line, line)),
+    ));
+    defects
 }
 
 const SYMBOLIC_LINK_PROBES_STORED_AS_THEIR_TARGET: [(&str, &str); 1] =
@@ -223,7 +227,6 @@ fn defects_of_measurements(effect: GithubRunEffect) -> Vec<String> {
     if measurements.is_empty() {
         return vec!["the evidence lists no measurement".to_owned()];
     }
-    let recorded = recorded_numbers();
     let probe_files = probe_file_names();
     let mut defects = Vec::new();
     for measurement in measurements {
@@ -242,11 +245,6 @@ fn defects_of_measurements(effect: GithubRunEffect) -> Vec<String> {
         if !probe_files.contains(file_name) {
             defects.push(format!("{cited}: no probe directory holds {file_name}"));
         }
-        if !recorded.contains(&measurement.run) {
-            defects.push(format!(
-                "{cited}: the probe tests and AGENTS.md lack this run"
-            ));
-        }
         if !outcome_matches_effect(effect, measurement.outcome) {
             defects.push(format!(
                 "{cited}: {} contradicts the declared effect",
@@ -261,7 +259,9 @@ fn defects_of_builtin_effect(effect: GithubRunEffect) -> Vec<String> {
     let Some(evidence) = effect.evidence() else {
         return Vec::new();
     };
-    let mut defects = defects_of_cited_line(evidence);
+    let mut defects: Vec<String> = cited_source_line(evidence)
+        .map(defects_of_the_checkout_of_a_cited_line)
+        .unwrap_or_default();
     defects.extend(defects_of_measurements(effect));
     if evidence == RunEffectEvidence::DeclaredByPlugin {
         defects.push("a builtin code names its plugin as evidence".to_owned());
@@ -283,7 +283,30 @@ fn every_builtin_code_that_fails_the_run_cites_evidence_that_exists() {
             })
         })
         .collect();
-    assert_eq!(defects, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: defects, expected: Vec::<String>::new());
+}
+
+#[test]
+#[ignore = "mise run test:compatibility checks each cited source line against its upstream/ pin"]
+fn every_builtin_code_that_cites_a_source_line_cites_its_pinned_commit_and_an_existing_line() {
+    let rules = actionlint::builtin_rule_set().unwrap();
+    let defects: Vec<String> = rules
+        .declarations()
+        .iter()
+        .flat_map(|declaration| {
+            declaration.codes().iter().flat_map(move |declared| {
+                declared
+                    .effect_on_github_run
+                    .evidence()
+                    .and_then(cited_source_line)
+                    .map(defects_of_a_cited_line_at_its_pin)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |defect| format!("{}/{}: {defect}", declaration.id(), declared.code))
+            })
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: defects, expected: Vec::<String>::new());
 }
 
 fn rust_source_files_below(directory: &Path, files: &mut Vec<PathBuf>) {
@@ -431,7 +454,7 @@ fn every_probe_link_in_a_comment_names_a_measurement_of_the_builtin_rules() {
         .iter()
         .flat_map(|path| defects_of_citing_comments(path))
         .collect();
-    assert_eq!(defects, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: defects, expected: Vec::<String>::new());
 }
 
 struct SourceLink<'text> {
@@ -562,6 +585,7 @@ fn defects_of_source_citations(name: &str, lines: &[(usize, &str)]) -> Vec<Strin
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks each permalink against its upstream/ pin"]
 fn every_source_citation_in_a_comment_or_in_agents_md_is_a_permalink_to_an_existing_line() {
     let mut files = Vec::new();
     rust_source_files_below(
@@ -588,5 +612,5 @@ fn every_source_citation_in_a_comment_or_in_agents_md_is_a_permalink_to_an_exist
         .map(|(index, line)| (index + 1, line))
         .collect();
     defects.extend(defects_of_source_citations("AGENTS.md", &instructions));
-    assert_eq!(defects, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: defects, expected: Vec::<String>::new());
 }

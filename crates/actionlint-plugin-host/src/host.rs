@@ -81,6 +81,8 @@ pub struct PluginHost {
     limits: PluginLimits,
     compiled_components: Mutex<HashMap<ComponentDigest, Component>>,
     compilation_count: AtomicUsize,
+    compilation_cache_in_directory: Option<Cache>,
+    load_from_cache_directory_count: AtomicUsize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,10 +156,13 @@ impl PluginHost {
         let mut config = Config::new();
         config.epoch_interruption(true);
         config.wasm_backtrace_max_frames(None);
-        if let CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory { directory } = storage
-        {
-            config.cache(compilation_cache_in(directory));
-        }
+        let compilation_cache_in_directory = match storage {
+            CompiledComponentStorage::ProcessMemory => None,
+            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory { directory } => {
+                compilation_cache_in(directory)
+            }
+        };
+        config.cache(compilation_cache_in_directory.clone());
         let engine = Engine::new(&config).map_err(|error| PluginHostError {
             detail: error.to_string(),
         })?;
@@ -166,6 +171,8 @@ impl PluginHost {
             limits,
             compiled_components: Mutex::new(HashMap::new()),
             compilation_count: AtomicUsize::new(0),
+            compilation_cache_in_directory,
+            load_from_cache_directory_count: AtomicUsize::new(0),
         })
     }
 
@@ -177,6 +184,16 @@ impl PluginHost {
         self.compilation_count.load(Ordering::Relaxed)
     }
 
+    pub fn load_from_cache_directory_count(&self) -> usize {
+        self.load_from_cache_directory_count.load(Ordering::Relaxed)
+    }
+
+    fn cache_directory_hit_count(&self) -> usize {
+        self.compilation_cache_in_directory
+            .as_ref()
+            .map_or(0, Cache::cache_hits)
+    }
+
     fn compiled_component(&self, bytes: &[u8]) -> wasmtime::Result<Component> {
         let digest: ComponentDigest = Sha256::digest(bytes).into();
         let mut compiled_components = self
@@ -186,8 +203,15 @@ impl PluginHost {
         if let Some(component) = compiled_components.get(&digest) {
             return Ok(component.clone());
         }
-        self.compilation_count.fetch_add(1, Ordering::Relaxed);
-        let component = Component::new(&self.engine, bytes)?;
+        let cache_directory_hits_before = self.cache_directory_hit_count();
+        let compiled = Component::new(&self.engine, bytes);
+        if self.cache_directory_hit_count() > cache_directory_hits_before {
+            self.load_from_cache_directory_count
+                .fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.compilation_count.fetch_add(1, Ordering::Relaxed);
+        }
+        let component = compiled?;
         compiled_components.insert(digest, component.clone());
         Ok(component)
     }
@@ -465,14 +489,8 @@ mod tests {
             ),
         )
         .unwrap();
-        assert_eq!(name.as_str(), "example");
-        assert!(
-            rules
-                .iter()
-                .all(|rule| rule.declaration.codes()[0].effect_on_github_run
-                    == GithubRunEffect::NoEffectOnTheRun)
-        );
-        let summary: Vec<(&str, &str, &str, &str, Severity)> = rules
+        similar_asserts::assert_eq!(actual: name.as_str(), expected: "example");
+        let summary: Vec<(&str, &str, &str, &str, Severity, GithubRunEffect)> = rules
             .iter()
             .map(|rule| {
                 let declared = &rule.declaration.codes()[0];
@@ -482,32 +500,36 @@ mod tests {
                     rule.declaration.subject(),
                     rule.declaration.description(),
                     declared.default_severity,
+                    declared.effect_on_github_run,
                 )
             })
             .collect();
-        assert_eq!(
-            summary,
-            [
+        similar_asserts::assert_eq!(
+            actual: summary,
+            expected: [
                 (
                     "whole-file",
                     "example:whole-file",
                     "DocumentFile",
                     "whole-file description",
-                    Severity::Information
+                    Severity::Information,
+                    GithubRunEffect::NoEffectOnTheRun,
                 ),
                 (
                     "every-job",
                     "example:every-job",
                     "Job",
                     "every-job description",
-                    Severity::Warning
+                    Severity::Warning,
+                    GithubRunEffect::NoEffectOnTheRun,
                 ),
                 (
                     "every-step",
                     "example:every-step",
                     "Step",
                     "every-step description",
-                    Severity::Error
+                    Severity::Error,
+                    GithubRunEffect::NoEffectOnTheRun,
                 ),
             ]
         );
@@ -549,9 +571,9 @@ mod tests {
             .iter()
             .map(|declared| declared.effect_on_github_run)
             .collect();
-        assert_eq!(
-            effects,
-            [
+        similar_asserts::assert_eq!(
+            actual: effects,
+            expected: [
                 GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin),
                 GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin),
                 GithubRunEffect::NoEffectOnTheRun,
@@ -564,36 +586,41 @@ mod tests {
         let invalid = |plugin_description| {
             validated_description("plugin.wasm", plugin_description).unwrap_err()
         };
-        assert!(matches!(
-            invalid(description("Example", Vec::new())),
-            PluginLoadError::InvalidPluginName { component, error }
-                if component == "plugin.wasm" && error.text == "Example"
-        ));
-        assert!(matches!(
-            invalid(description(
+        let example = || RuleNamespace::new("example").unwrap();
+        let in_example =
+            |local: &str| RuleId::in_namespace(&example(), &RuleId::new(local).unwrap());
+        let invalid_rule = |error| PluginLoadError::InvalidRuleDeclaration {
+            plugin: example(),
+            error,
+        };
+        similar_asserts::assert_eq!(
+            actual: invalid(description("Example", Vec::new())),
+            expected: PluginLoadError::InvalidPluginName {
+                component: "plugin.wasm".to_owned(),
+                error: RuleNamespace::new("Example").unwrap_err(),
+            }
+        );
+        similar_asserts::assert_eq!(
+            actual: invalid(description(
                 "example",
                 vec![rule("example:nested", SubjectKind::Step, Vec::new())]
             )),
-            PluginLoadError::InvalidRuleDeclaration {
-                error: InvalidRuleDeclaration::InvalidRuleId(_),
-                ..
-            }
-        ));
-        assert!(matches!(
-            invalid(description(
+            expected: invalid_rule(InvalidRuleDeclaration::InvalidRuleId(
+                RuleId::new("example:nested").unwrap_err()
+            ))
+        );
+        similar_asserts::assert_eq!(
+            actual: invalid(description(
                 "example",
                 vec![
                     rule("twice", SubjectKind::Step, Vec::new()),
                     rule("twice", SubjectKind::Job, Vec::new()),
                 ]
             )),
-            PluginLoadError::InvalidRuleDeclaration {
-                error: InvalidRuleDeclaration::DuplicateRuleId(id),
-                ..
-            } if id.as_str() == "example:twice"
-        ));
-        assert!(matches!(
-            invalid(description(
+            expected: invalid_rule(InvalidRuleDeclaration::DuplicateRuleId(in_example("twice")))
+        );
+        similar_asserts::assert_eq!(
+            actual: invalid(description(
                 "example",
                 vec![rule(
                     "bad-code",
@@ -601,13 +628,12 @@ mod tests {
                     vec![code("-bad", types::Severity::Error)]
                 )]
             )),
-            PluginLoadError::InvalidRuleDeclaration {
-                error: InvalidRuleDeclaration::InvalidCode(_),
-                ..
-            }
-        ));
-        assert!(matches!(
-            invalid(description(
+            expected: invalid_rule(InvalidRuleDeclaration::InvalidCode(
+                DiagnosticCode::new("-bad").unwrap_err()
+            ))
+        );
+        similar_asserts::assert_eq!(
+            actual: invalid(description(
                 "example",
                 vec![rule(
                     "code-twice",
@@ -618,18 +644,18 @@ mod tests {
                     ]
                 )]
             )),
-            PluginLoadError::InvalidRuleDeclaration {
-                error: InvalidRuleDeclaration::DuplicateCode { .. },
-                ..
-            }
-        ));
+            expected: invalid_rule(InvalidRuleDeclaration::DuplicateCode {
+                rule: in_example("code-twice"),
+                code: DiagnosticCode::new("same").unwrap(),
+            })
+        );
     }
 
     #[test]
     fn the_default_limits_allow_256_mebibytes_and_ten_seconds_per_call() {
-        assert_eq!(
-            PluginLimits::default(),
-            PluginLimits {
+        similar_asserts::assert_eq!(
+            actual: PluginLimits::default(),
+            expected: PluginLimits {
                 memory_bytes: 256 * MEBIBYTE,
                 call_deadline: Duration::from_secs(10),
             }
@@ -659,9 +685,9 @@ mod tests {
         let error = PluginHostError {
             detail: "no executable memory".to_owned(),
         };
-        assert_eq!(
-            error.to_string(),
-            "the plugin runtime cannot start: no executable memory"
+        similar_asserts::assert_eq!(
+            actual: error.to_string(),
+            expected: "the plugin runtime cannot start: no executable memory"
         );
     }
 }

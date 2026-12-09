@@ -40,8 +40,10 @@ pub struct GoRuleCorrespondence {
 /// the Go rule documentation.
 ///
 /// - `container-runner`: [`docs/rules.md`, lines 152 to 159][container-runner]
+/// - `glob` checks the pattern of `snapshot.version`: [`glob.go`, lines 82 to 99][glob-snapshot]
 ///
 /// [container-runner]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L152-L159
+/// [glob-snapshot]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/glob.go#L82-L99
 pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
     GoRuleCorrespondence {
         go_rule: "action-branding",
@@ -132,6 +134,10 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
                 code: "result-type",
             },
             CorrespondingCheck::OneCode {
+                rule: "expression-type",
+                code: "input-default-result-type",
+            },
+            CorrespondingCheck::OneCode {
                 rule: "inserted-mapping",
                 code: "empty-key-in-inserted-mapping",
             },
@@ -181,6 +187,12 @@ pub const GO_RULE_CORRESPONDENCES: &[GoRuleCorrespondence] = &[
         checks: &[CorrespondingCheck::OneCode {
             rule: "syntax-check",
             code: "invalid-template",
+        }],
+    },
+    GoRuleCorrespondence {
+        go_rule: "glob",
+        checks: &[CorrespondingCheck::WholeRule {
+            rule: "snapshot-version-pattern",
         }],
     },
     GoRuleCorrespondence {

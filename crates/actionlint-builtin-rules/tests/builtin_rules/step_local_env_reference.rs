@@ -1,4 +1,4 @@
-use crate::common::workflow_findings;
+use crate::common::{ProjectFixture, findings_with_related_location_texts, workflow_findings};
 use indoc::indoc;
 
 const RULE: &str = "step-local-env-reference";
@@ -12,8 +12,10 @@ fn reported(text: &str) -> Vec<(String, String, String, Option<String>)> {
 
 #[test]
 fn an_env_name_that_only_an_earlier_step_declares_is_empty_in_a_later_step() {
-    assert_eq!(
-        reported(indoc! {r#"
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
             on: push
             permissions: {}
             jobs:
@@ -25,21 +27,41 @@ fn an_env_name_that_only_an_earlier_step_declares_is_empty_in_a_later_step() {
                       FILE: artifact.txt
                   - name: Show ${{ env.FILE }}
                     run: echo ${{ env['FILE'] }} ${{ env.file }}
-        "#}),
-        [
+        "#},
+    );
+    let actual: Vec<_> = findings_with_related_location_texts(&fixture.build(), RULE)
+        .into_iter()
+        .map(|reported| {
+            (
+                reported.finding.code,
+                reported.finding.text,
+                reported.finding.message,
+                reported.finding.help,
+                reported.related_location_texts,
+            )
+        })
+        .collect();
+    let declaration = vec![("workflow.yml".to_owned(), "FILE: artifact.txt".to_owned())];
+    let help =
+        "declare FILE in the job or workflow env, or write it to GITHUB_ENV in the earlier step";
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
             (
                 "env-declared-only-by-an-earlier-step".to_owned(),
                 "env.FILE".to_owned(),
-                "\"FILE\" is declared only in the env of the earlier step at line 9, and the runner keeps a step's env to that step, so env.FILE is empty here".to_owned(),
-                Some("declare FILE in the job or workflow env, or write it to GITHUB_ENV in the earlier step".to_owned()),
+                "\"FILE\" is declared only in the env of an earlier step, and the runner keeps it to that step, so env.FILE is empty here".to_owned(),
+                Some(help.to_owned()),
+                declaration.clone(),
             ),
             (
                 "env-declared-only-by-an-earlier-step".to_owned(),
                 "env['FILE']".to_owned(),
-                "\"FILE\" is declared only in the env of the earlier step at line 9, and the runner keeps a step's env to that step, so env['FILE'] is empty here".to_owned(),
-                Some("declare FILE in the job or workflow env, or write it to GITHUB_ENV in the earlier step".to_owned()),
+                "\"FILE\" is declared only in the env of an earlier step, and the runner keeps it to that step, so env['FILE'] is empty here".to_owned(),
+                Some(help.to_owned()),
+                declaration,
             ),
-        ]
+        ],
     );
 }
 
@@ -108,14 +130,14 @@ fn a_name_the_job_declares_or_an_earlier_step_may_export_is_not_reported() {
                   - run: echo ${{ false && env.FILE }}
         "#},
     ] {
-        assert_eq!(reported(workflow), [], "{workflow}");
+        similar_asserts::assert_eq!(actual: reported(workflow), expected: [], "{workflow}");
     }
 }
 
 #[test]
 fn windows_runners_compare_names_without_case() {
-    assert_eq!(
-        reported(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: reported(indoc! {r#"
             on: push
             jobs:
               test:
@@ -129,10 +151,10 @@ fn windows_runners_compare_names_without_case() {
         .into_iter()
         .map(|(_, text, _, _)| text)
         .collect::<Vec<_>>(),
-        ["env.file"]
+        expected: ["env.file"]
     );
-    assert_eq!(
-        reported(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: reported(indoc! {r#"
             on: push
             jobs:
               test:
@@ -145,7 +167,7 @@ fn windows_runners_compare_names_without_case() {
                       FILE: artifact.txt
                   - run: echo ${{ env.FILE }}
         "#}),
-        []
+        expected: []
     );
 }
 
@@ -218,14 +240,14 @@ fn an_environment_the_check_cannot_list_stops_the_check() {
                 uses: ./.github/workflows/called.yml
         "#},
     ] {
-        assert_eq!(reported(workflow), [], "{workflow}");
+        similar_asserts::assert_eq!(actual: reported(workflow), expected: [], "{workflow}");
     }
 }
 
 #[test]
 fn a_step_in_a_parallel_group_reads_the_steps_before_the_group() {
-    assert_eq!(
-        reported(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: reported(indoc! {r#"
             on: push
             jobs:
               test:
@@ -240,7 +262,7 @@ fn a_step_in_a_parallel_group_reads_the_steps_before_the_group() {
         .into_iter()
         .map(|(_, text, _, _)| text)
         .collect::<Vec<_>>(),
-        ["env.FILE"]
+        expected: ["env.FILE"]
     );
 }
 
@@ -262,5 +284,5 @@ fn composite_action_steps_are_not_checked() {
         "#},
         RULE,
     );
-    assert_eq!(found, []);
+    similar_asserts::assert_eq!(actual: found, expected: []);
 }

@@ -176,6 +176,7 @@ fn check_document(
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this against the pinned upstream checkouts"]
 fn lowering_recognises_every_property_of_githubs_schemas() {
     let workflow_schema = GithubTemplateSchema::workflow().unwrap();
     let action_schema = GithubTemplateSchema::action_manifest().unwrap();
@@ -194,7 +195,7 @@ fn lowering_recognises_every_property_of_githubs_schemas() {
         &[ACTION_MANIFEST_ROOT_DEFINITION_NAME],
         &mut failures,
     );
-    assert_eq!(unhandled, UNHANDLED_PROPERTIES.len());
+    similar_asserts::assert_eq!(actual: unhandled, expected: UNHANDLED_PROPERTIES.len());
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
@@ -263,6 +264,7 @@ fn schema_references(schema: &serde_json::Value, pointer: &str, key: &str) -> bo
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this against the pinned upstream checkouts"]
 fn every_recognised_key_is_a_schema_property_or_has_another_source() {
     let workflow_schema = GithubTemplateSchema::workflow().unwrap();
     let action_schema = GithubTemplateSchema::action_manifest().unwrap();
@@ -318,6 +320,7 @@ fn every_recognised_key_is_a_schema_property_or_has_another_source() {
 }
 
 #[test]
+#[ignore = "mise run test:compatibility checks this against the pinned upstream checkouts"]
 fn every_schema_definition_position_names_a_mapping_of_its_schema() {
     let workflow_schema = GithubTemplateSchema::workflow().unwrap();
     let action_schema = GithubTemplateSchema::action_manifest().unwrap();

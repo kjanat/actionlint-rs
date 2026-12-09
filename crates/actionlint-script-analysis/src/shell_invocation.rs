@@ -863,21 +863,21 @@ mod tests {
 
     #[test]
     fn the_runner_argument_defaults_decide_the_startup_options() {
-        assert_eq!(
-            startup_of("bash", ShellCommandOrigin::Selected),
-            Some(Some("set -e -o pipefail".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: startup_of("bash", ShellCommandOrigin::Selected),
+            expected: Some(Some("set -e -o pipefail".to_owned()))
         );
-        assert_eq!(
-            startup_of("bash", ShellCommandOrigin::RunnerDefault),
-            Some(Some("set -e".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: startup_of("bash", ShellCommandOrigin::RunnerDefault),
+            expected: Some(Some("set -e".to_owned()))
         );
-        assert_eq!(
-            startup_of("sh", ShellCommandOrigin::Selected),
-            Some(Some("set -e".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: startup_of("sh", ShellCommandOrigin::Selected),
+            expected: Some(Some("set -e".to_owned()))
         );
-        assert_eq!(
-            startup_of("sh", ShellCommandOrigin::RunnerDefault),
-            Some(Some("set -e".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: startup_of("sh", ShellCommandOrigin::RunnerDefault),
+            expected: Some(Some("set -e".to_owned()))
         );
     }
 
@@ -891,49 +891,49 @@ mod tests {
             ShellInvocation::ReadsRunBlockAsScriptFile { dialect, .. } => Some(dialect),
             ShellInvocation::StopsBeforeTheScript(_) | ShellInvocation::Unsupported(_) => None,
         };
-        assert_eq!(dialect_of("BASH"), Some(ShellDialect::Bash));
-        assert_eq!(dialect_of("/usr/bin/bash {0}"), Some(ShellDialect::Bash));
-        assert_eq!(
-            dialect_of("C:\\Git\\bin\\bash.exe {0}"),
-            Some(ShellDialect::Bash)
+        similar_asserts::assert_eq!(actual: dialect_of("BASH"), expected: Some(ShellDialect::Bash));
+        similar_asserts::assert_eq!(actual: dialect_of("/usr/bin/bash {0}"), expected: Some(ShellDialect::Bash));
+        similar_asserts::assert_eq!(
+            actual: dialect_of("C:\\Git\\bin\\bash.exe {0}"),
+            expected: Some(ShellDialect::Bash)
         );
-        assert_eq!(dialect_of("SH"), Some(ShellDialect::Sh));
-        assert_eq!(dialect_of("/bin/sh/"), Some(ShellDialect::Sh));
-        assert_eq!(dialect_of("pwsh"), None);
-        assert_eq!(dialect_of("dash {0}"), None);
-        assert_eq!(
-            unsupported("python {0}", ShellArgumentPlatform::Unix),
-            UnsupportedShellInvocation::UnrecognizedInterpreter
+        similar_asserts::assert_eq!(actual: dialect_of("SH"), expected: Some(ShellDialect::Sh));
+        similar_asserts::assert_eq!(actual: dialect_of("/bin/sh/"), expected: Some(ShellDialect::Sh));
+        similar_asserts::assert_eq!(actual: dialect_of("pwsh"), expected: None);
+        similar_asserts::assert_eq!(actual: dialect_of("dash {0}"), expected: None);
+        similar_asserts::assert_eq!(
+            actual: unsupported("python {0}", ShellArgumentPlatform::Unix),
+            expected: UnsupportedShellInvocation::UnrecognizedInterpreter
         );
     }
 
     #[test]
     fn explicit_arguments_replace_the_defaults() {
-        assert_eq!(selected_startup("bash {0}"), Some(None));
-        assert_eq!(selected_startup("sh {0}"), Some(None));
-        assert_eq!(
-            selected_startup("bash --noprofile --norc -eo pipefail {0}"),
-            Some(Some("set -e -o pipefail".to_owned()))
+        similar_asserts::assert_eq!(actual: selected_startup("bash {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_startup("sh {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(
+            actual: selected_startup("bash --noprofile --norc -eo pipefail {0}"),
+            expected: Some(Some("set -e -o pipefail".to_owned()))
         );
-        assert_eq!(
-            selected_startup("bash -e {0}"),
-            Some(Some("set -e".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: selected_startup("bash -e {0}"),
+            expected: Some(Some("set -e".to_owned()))
         );
-        assert_eq!(
-            selected_startup("sh -eu {0}"),
-            Some(Some("set -eu".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: selected_startup("sh -eu {0}"),
+            expected: Some(Some("set -eu".to_owned()))
         );
-        assert_eq!(selected_startup("bash -- {0}"), Some(None));
-        assert_eq!(
-            selected_startup("bash -e -- {0}"),
-            Some(Some("set -e".to_owned()))
+        similar_asserts::assert_eq!(actual: selected_startup("bash -- {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(
+            actual: selected_startup("bash -e -- {0}"),
+            expected: Some(Some("set -e".to_owned()))
         );
-        assert_eq!(selected_startup("bash -i -l -r -D {0}"), Some(None));
-        assert_eq!(
-            selected_startup("bash --posix {0}"),
-            Some(Some("set -o posix".to_owned()))
+        similar_asserts::assert_eq!(actual: selected_startup("bash -i -l -r -D {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(
+            actual: selected_startup("bash --posix {0}"),
+            expected: Some(Some("set -o posix".to_owned()))
         );
-        assert_eq!(selected_startup("bash --rcfile x.rc {0}"), Some(None));
+        similar_asserts::assert_eq!(actual: selected_startup("bash --rcfile x.rc {0}"), expected: Some(None));
     }
 
     #[test]
@@ -971,9 +971,9 @@ mod tests {
             ("sh -o noclobber -x {0}", Some("set -Cx")),
         ];
         for (command, expected) in cases {
-            assert_eq!(
-                selected_startup(command),
-                Some(expected.map(str::to_owned)),
+            similar_asserts::assert_eq!(
+                actual: selected_startup(command),
+                expected: Some(expected.map(str::to_owned)),
                 "{command}"
             );
         }
@@ -1097,7 +1097,7 @@ mod tests {
             ),
         ];
         for (command, word, problem) in cases {
-            assert_eq!(invalid(command), (word, problem), "{command}");
+            similar_asserts::assert_eq!(actual: invalid(command), expected: (word, problem), "{command}");
         }
         for command in [
             "bash --help -z {0}",
@@ -1111,9 +1111,9 @@ mod tests {
             "bash -- script.sh",
             "bash -e 'x' {0}",
         ] {
-            assert_eq!(
-                unsupported(command, ShellArgumentPlatform::Unix),
-                UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
+            similar_asserts::assert_eq!(
+                actual: unsupported(command, ShellArgumentPlatform::Unix),
+                expected: UnsupportedShellInvocation::RunBlockIsNotReadAsScriptFile,
                 "{command}"
             );
         }
@@ -1121,9 +1121,9 @@ mod tests {
 
     #[test]
     fn input_options_with_a_plus_sign_do_not_change_the_input() {
-        assert_eq!(selected_startup("bash +c {0}"), Some(None));
-        assert_eq!(selected_startup("bash +s {0}"), Some(None));
-        assert_eq!(selected_startup("bash -e +s -s {0}"), None);
+        similar_asserts::assert_eq!(actual: selected_startup("bash +c {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_startup("bash +s {0}"), expected: Some(None));
+        similar_asserts::assert_eq!(actual: selected_startup("bash -e +s -s {0}"), expected: None);
     }
 
     #[test]
@@ -1142,15 +1142,15 @@ mod tests {
             ("sh -z {0}", OptionOutsideTheInterpreterTable),
             ("sh -o pipefail {0}", OptionOutsideTheInterpreterTable),
         ] {
-            assert_eq!(
-                unsupported(command, unix),
-                UnsupportedShellInvocation::UndeterminedArguments(reason),
+            similar_asserts::assert_eq!(
+                actual: unsupported(command, unix),
+                expected: UnsupportedShellInvocation::UndeterminedArguments(reason),
                 "{command}"
             );
         }
-        assert_eq!(
-            invalid("sh -o"),
-            (
+        similar_asserts::assert_eq!(
+            actual: invalid("sh -o"),
+            expected: (
                 "-o",
                 InvalidShellArgument::MissingOptionNameListsTheOptions {
                     option: "-o".to_owned(),
@@ -1158,12 +1158,12 @@ mod tests {
                 }
             )
         );
-        assert_eq!(
-            unsupported(
+        similar_asserts::assert_eq!(
+            actual: unsupported(
                 "bash -e 'x' {0}",
                 ShellArgumentPlatform::WindowsOrUndetermined
             ),
-            UnsupportedShellInvocation::UndeterminedArguments(SingleQuoteOutsideUnixArgumentRules)
+            expected: UnsupportedShellInvocation::UndeterminedArguments(SingleQuoteOutsideUnixArgumentRules)
         );
         assert!(matches!(
             analyze_shell_invocation(
@@ -1192,7 +1192,7 @@ mod tests {
                 .into_iter()
                 .map(|word| word.text)
                 .collect();
-            assert_eq!(words, expected, "{text}");
+            similar_asserts::assert_eq!(actual: words, expected: expected, "{text}");
         }
     }
 }

@@ -132,6 +132,15 @@ impl fmt::Display for SourceTextTooLarge {
 
 impl Error for SourceTextTooLarge {}
 
+fn require_length_in_bytes_that_a_byte_offset_holds(
+    length_in_bytes: usize,
+) -> Result<(), SourceTextTooLarge> {
+    match u32::try_from(length_in_bytes) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(SourceTextTooLarge { length_in_bytes }),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceText {
     id: SourceId,
@@ -147,11 +156,7 @@ impl SourceText {
         text: impl Into<String>,
     ) -> Result<Self, SourceTextTooLarge> {
         let text = text.into();
-        if u32::try_from(text.len()).is_err() {
-            return Err(SourceTextTooLarge {
-                length_in_bytes: text.len(),
-            });
-        }
+        require_length_in_bytes_that_a_byte_offset_holds(text.len())?;
         let line_starts = line_starts_of(&text);
         Ok(Self {
             id,
@@ -284,7 +289,7 @@ mod tests {
     fn span_requires_start_at_or_before_end() {
         assert!(Span::new(ByteOffset::new(3), ByteOffset::new(2)).is_none());
         let span = Span::new(ByteOffset::new(2), ByteOffset::new(5)).unwrap();
-        assert_eq!(span.len(), 3);
+        similar_asserts::assert_eq!(actual: span.len(), expected: 3);
         assert!(!span.is_empty());
         assert!(Span::empty_at(ByteOffset::new(4)).is_empty());
     }
@@ -300,20 +305,20 @@ mod tests {
         assert!(!inner.contains_span(outer));
         assert!(outer.overlaps(inner));
         assert!(!outer.overlaps(after));
-        assert_eq!(
-            inner.cover(after),
-            Span::new(ByteOffset::new(3), ByteOffset::new(9)).unwrap()
+        similar_asserts::assert_eq!(
+            actual: inner.cover(after),
+            expected: Span::new(ByteOffset::new(3), ByteOffset::new(9)).unwrap()
         );
     }
 
     #[test]
     fn lines_end_at_line_feed_carriage_return_and_the_pair() {
         let text = source(concat!("a\n", "bb\r\n", "ccc\rd",));
-        assert_eq!(text.line_count(), 4);
-        assert_eq!(text.slice(text.line_span(1).unwrap()), Some("a"));
-        assert_eq!(text.slice(text.line_span(2).unwrap()), Some("bb"));
-        assert_eq!(text.slice(text.line_span(3).unwrap()), Some("ccc"));
-        assert_eq!(text.slice(text.line_span(4).unwrap()), Some("d"));
+        similar_asserts::assert_eq!(actual: text.line_count(), expected: 4);
+        similar_asserts::assert_eq!(actual: text.slice(text.line_span(1).unwrap()), expected: Some("a"));
+        similar_asserts::assert_eq!(actual: text.slice(text.line_span(2).unwrap()), expected: Some("bb"));
+        similar_asserts::assert_eq!(actual: text.slice(text.line_span(3).unwrap()), expected: Some("ccc"));
+        similar_asserts::assert_eq!(actual: text.slice(text.line_span(4).unwrap()), expected: Some("d"));
         assert!(text.line_span(0).is_none());
         assert!(text.line_span(5).is_none());
     }
@@ -321,9 +326,9 @@ mod tests {
     #[test]
     fn a_trailing_terminator_starts_an_empty_last_line() {
         let text = source("a\n");
-        assert_eq!(text.line_count(), 2);
-        assert_eq!(text.slice(text.line_span(2).unwrap()), Some(""));
-        assert_eq!(source("").line_count(), 1);
+        similar_asserts::assert_eq!(actual: text.line_count(), expected: 2);
+        similar_asserts::assert_eq!(actual: text.slice(text.line_span(2).unwrap()), expected: Some(""));
+        similar_asserts::assert_eq!(actual: source("").line_count(), expected: 1);
     }
 
     #[test]
@@ -332,17 +337,17 @@ mod tests {
             ab
             é😀x"#});
         let offset_of_x = ByteOffset::new(3 + 2 + 4);
-        assert_eq!(
-            text.line_column(offset_of_x, ColumnUnit::Utf8Bytes),
-            Some(position(2, 7))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(offset_of_x, ColumnUnit::Utf8Bytes),
+            expected: Some(position(2, 7))
         );
-        assert_eq!(
-            text.line_column(offset_of_x, ColumnUnit::Utf16CodeUnits),
-            Some(position(2, 4))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(offset_of_x, ColumnUnit::Utf16CodeUnits),
+            expected: Some(position(2, 4))
         );
-        assert_eq!(
-            text.line_column(offset_of_x, ColumnUnit::UnicodeScalarValues),
-            Some(position(2, 3))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(offset_of_x, ColumnUnit::UnicodeScalarValues),
+            expected: Some(position(2, 3))
         );
     }
 
@@ -351,21 +356,98 @@ mod tests {
         let text = source(indoc! {r#"
             ab
             cd"#});
-        assert_eq!(
-            text.line_column(ByteOffset::new(0), ColumnUnit::Utf8Bytes),
-            Some(position(1, 1))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(ByteOffset::new(0), ColumnUnit::Utf8Bytes),
+            expected: Some(position(1, 1))
         );
-        assert_eq!(
-            text.line_column(ByteOffset::new(2), ColumnUnit::Utf8Bytes),
-            Some(position(1, 3))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(ByteOffset::new(2), ColumnUnit::Utf8Bytes),
+            expected: Some(position(1, 3))
         );
-        assert_eq!(
-            text.line_column(ByteOffset::new(3), ColumnUnit::Utf8Bytes),
-            Some(position(2, 1))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(ByteOffset::new(3), ColumnUnit::Utf8Bytes),
+            expected: Some(position(2, 1))
         );
-        assert_eq!(
-            text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes),
-            Some(position(2, 3))
+        similar_asserts::assert_eq!(
+            actual: text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes),
+            expected: Some(position(2, 3))
+        );
+    }
+
+    fn line_and_column_in_every_unit(text: &SourceText, offset: u32) -> [Option<LineColumn>; 3] {
+        [
+            ColumnUnit::Utf8Bytes,
+            ColumnUnit::Utf16CodeUnits,
+            ColumnUnit::UnicodeScalarValues,
+        ]
+        .map(|unit| text.line_column(ByteOffset::new(offset), unit))
+    }
+
+    #[test]
+    fn line_column_starts_a_new_line_after_a_carriage_return_line_feed_pair() {
+        let text = source(concat!("ab\r\n", "cd"));
+        similar_asserts::assert_eq!(
+            actual: [4, 5].map(|offset| text.line_column(ByteOffset::new(offset), ColumnUnit::Utf8Bytes)),
+            expected: [Some(position(2, 1)), Some(position(2, 2))],
+        );
+    }
+
+    #[test]
+    fn line_column_starts_a_new_line_after_a_lone_carriage_return() {
+        let text = source(concat!("ab\r", "cd"));
+        similar_asserts::assert_eq!(
+            actual: [2, 3, 4].map(|offset| text.line_column(ByteOffset::new(offset), ColumnUnit::Utf8Bytes)),
+            expected: [
+                Some(position(1, 3)),
+                Some(position(2, 1)),
+                Some(position(2, 2)),
+            ],
+        );
+    }
+
+    #[test]
+    fn line_column_between_carriage_return_and_line_feed_stays_on_the_line_of_the_pair() {
+        let text = source(concat!("ab\r\n", "cd"));
+        similar_asserts::assert_eq!(
+            actual: line_and_column_in_every_unit(&text, 3),
+            expected: [Some(position(1, 4)); 3],
+        );
+    }
+
+    #[test]
+    fn line_column_at_the_end_of_a_text_with_a_trailing_terminator_is_the_empty_last_line() {
+        similar_asserts::assert_eq!(
+            actual: [source("a\n"), source("a\r\n"), source("a\r")]
+                .map(|text| text.line_column(text.end_offset(), ColumnUnit::Utf8Bytes)),
+            expected: [Some(position(2, 1)); 3],
+        );
+    }
+
+    #[test]
+    fn a_tab_counts_as_one_column_in_every_unit() {
+        let text = source("\t\tx");
+        similar_asserts::assert_eq!(
+            actual: line_and_column_in_every_unit(&text, 2),
+            expected: [Some(position(1, 3)); 3],
+        );
+    }
+
+    #[test]
+    fn a_length_of_the_largest_byte_offset_is_accepted() {
+        similar_asserts::assert_eq!(
+            actual: require_length_in_bytes_that_a_byte_offset_holds(4_294_967_295),
+            expected: Ok(()),
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_length_one_above_the_largest_byte_offset_is_rejected() {
+        similar_asserts::assert_eq!(
+            actual: require_length_in_bytes_that_a_byte_offset_holds(4_294_967_296),
+            expected: Err(SourceTextTooLarge {
+                length_in_bytes: 4_294_967_296,
+            }),
         );
     }
 
@@ -397,7 +479,7 @@ mod tests {
                     continue;
                 }
                 let position = text.line_column(offset, unit).unwrap();
-                assert_eq!(text.offset_at(position, unit), Some(offset));
+                similar_asserts::assert_eq!(actual: text.offset_at(position, unit), expected: Some(offset));
             }
         }
     }
@@ -407,9 +489,9 @@ mod tests {
         let text = source(indoc! {r#"
             a😀
             b"#});
-        assert_eq!(
-            text.offset_at(position(1, 3), ColumnUnit::UnicodeScalarValues),
-            Some(ByteOffset::new(5))
+        similar_asserts::assert_eq!(
+            actual: text.offset_at(position(1, 3), ColumnUnit::UnicodeScalarValues),
+            expected: Some(ByteOffset::new(5))
         );
         assert!(
             text.offset_at(position(1, 4), ColumnUnit::UnicodeScalarValues)
@@ -432,19 +514,19 @@ mod tests {
     #[test]
     fn source_text_exposes_its_identity_and_slices() {
         let text = source("name: ci");
-        assert_eq!(text.id(), SourceId::new(7));
-        assert_eq!(text.id().index(), 7);
-        assert_eq!(text.name(), "workflow.yml");
-        assert_eq!(text.slice(text.full_span()), Some("name: ci"));
+        similar_asserts::assert_eq!(actual: text.id(), expected: SourceId::new(7));
+        similar_asserts::assert_eq!(actual: text.id().index(), expected: 7);
+        similar_asserts::assert_eq!(actual: text.name(), expected: "workflow.yml");
+        similar_asserts::assert_eq!(actual: text.slice(text.full_span()), expected: Some("name: ci"));
         let past_the_end = Span::new(ByteOffset::new(4), ByteOffset::new(99)).unwrap();
         assert!(text.slice(past_the_end).is_none());
     }
 
     #[test]
     fn byte_offset_converts_from_usize_within_range() {
-        assert_eq!(ByteOffset::from_usize(12), Some(ByteOffset::new(12)));
-        assert_eq!(ByteOffset::new(12).to_usize(), 12);
-        assert_eq!(ByteOffset::new(12).to_u32(), 12);
+        similar_asserts::assert_eq!(actual: ByteOffset::from_usize(12), expected: Some(ByteOffset::new(12)));
+        similar_asserts::assert_eq!(actual: ByteOffset::new(12).to_usize(), expected: 12);
+        similar_asserts::assert_eq!(actual: ByteOffset::new(12).to_u32(), expected: 12);
         assert!(ByteOffset::from_usize(u32::MAX as usize + 1).is_none());
     }
 
@@ -453,9 +535,9 @@ mod tests {
         let error = SourceTextTooLarge {
             length_in_bytes: 5_000_000_000,
         };
-        assert_eq!(
-            error.to_string(),
-            "source text has 5000000000 bytes, the limit is 4294967295 bytes"
+        similar_asserts::assert_eq!(
+            actual: error.to_string(),
+            expected: "source text has 5000000000 bytes, the limit is 4294967295 bytes"
         );
     }
 }

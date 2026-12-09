@@ -74,9 +74,9 @@ fn a_line_the_runner_parses_is_no_problem_and_the_malformed_lines_are() {
         ("::debug ignored-property::ok", true, None),
         ("::add-matcher::matcher.json", true, None),
     ];
-    assert_eq!(
-        read,
-        expected
+    similar_asserts::assert_eq!(
+        actual: read,
+        expected: expected
             .into_iter()
             .map(|(input, parsed, problem)| (input.to_owned(), parsed, problem))
             .collect::<Vec<_>>()
@@ -106,6 +106,8 @@ fn recorded_lines(standard_output: &str) -> Vec<String> {
 
 #[test]
 fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
+    let mut outputs_that_differ_from_the_recording = Vec::new();
+    let mut finding_counts_that_differ_from_the_recording = Vec::new();
     let mut fewer_findings_than_recorded = Vec::new();
     for record in records(BASH_STANDARD_OUTPUT) {
         let name = text_field(&record, "name");
@@ -116,20 +118,19 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
         else {
             panic!("{name}: the script holds no template");
         };
-        let modeled: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
-        match rest {
-            StandardOutputRest::Nothing => assert_eq!(modeled, recorded, "{name}"),
+        let modeled: Vec<String> = lines.into_iter().map(|line| line.text).collect();
+        let recorded_part: Vec<String> = match rest {
+            StandardOutputRest::Nothing => recorded.clone(),
             StandardOutputRest::OutputOutsideTheLiteralForms => {
-                assert!(
-                    recorded.starts_with(
-                        &modeled
-                            .iter()
-                            .map(|line| (*line).to_owned())
-                            .collect::<Vec<_>>()
-                    ),
-                    "{name}: {modeled:?} {recorded:?}"
-                );
+                recorded.iter().take(modeled.len()).cloned().collect()
             }
+        };
+        if recorded_part != modeled {
+            outputs_that_differ_from_the_recording.push((
+                name.to_owned(),
+                modeled.clone(),
+                recorded,
+            ));
         }
         let mut reader = WorkflowCommandReader::default();
         let findings = u64::try_from(
@@ -139,19 +140,28 @@ fn literal_output_is_a_prefix_of_the_recorded_output_and_finds_its_problems() {
                 .count(),
         )
         .unwrap();
-        match rest {
-            StandardOutputRest::Nothing => assert_eq!(findings, recorded_findings, "{name}"),
-            StandardOutputRest::OutputOutsideTheLiteralForms => {
-                assert!(findings <= recorded_findings, "{name}");
-                if findings < recorded_findings {
-                    fewer_findings_than_recorded.push(name.to_owned());
-                }
-            }
+        let counts_agree = match rest {
+            StandardOutputRest::Nothing => findings == recorded_findings,
+            StandardOutputRest::OutputOutsideTheLiteralForms => findings <= recorded_findings,
+        };
+        if !counts_agree {
+            finding_counts_that_differ_from_the_recording.push((
+                name.to_owned(),
+                findings,
+                recorded_findings,
+            ));
+        } else if findings < recorded_findings {
+            fewer_findings_than_recorded.push(name.to_owned());
         }
     }
-    assert_eq!(
-        fewer_findings_than_recorded,
-        [
+    similar_asserts::assert_eq!(actual: outputs_that_differ_from_the_recording, expected: []);
+    similar_asserts::assert_eq!(
+        actual: finding_counts_that_differ_from_the_recording,
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: fewer_findings_than_recorded,
+        expected: [
             "disabled errexit",
             "invocation disabled errexit",
             "ignored group",

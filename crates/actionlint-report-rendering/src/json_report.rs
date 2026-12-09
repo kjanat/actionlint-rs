@@ -94,8 +94,18 @@ pub struct JsonDiagnostic {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum JsonRuleDefect {
-    UndeclaredCode { rule: String, code: String },
-    InvalidFix { rule: String, defect: String },
+    UndeclaredCode {
+        rule: String,
+        code: String,
+    },
+    InvalidFix {
+        rule: String,
+        defect: String,
+    },
+    Panicked {
+        rule: String,
+        message: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -130,7 +140,7 @@ pub(crate) fn json_incompleteness_note(
             locations,
         } => JsonIncompletenessNote::RulesSkipped {
             rules: rules.iter().map(ToString::to_string).collect(),
-            reason: reason.to_owned(),
+            reason: reason.to_string(),
             locations: locations
                 .iter()
                 .map(|location| json_location(project, *location))
@@ -146,6 +156,15 @@ pub struct JsonReport {
     pub reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
     pub diagnostics: Vec<JsonDiagnostic>,
     pub rule_defects: Vec<JsonRuleDefect>,
+    pub checked_files: usize,
+    pub hidden_remote_findings: usize,
+}
+
+pub(crate) fn checked_file_count(projects: &[ProjectAnalysis<'_>]) -> usize {
+    projects
+        .iter()
+        .map(|checked| checked.project.documents().len())
+        .sum()
 }
 
 fn json_position(position: LineColumn) -> JsonPosition {
@@ -229,10 +248,14 @@ pub(crate) fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
             rule: rule.to_string(),
             defect: defect.to_string(),
         },
+        RuleDefect::Panicked { rule, message } => JsonRuleDefect::Panicked {
+            rule: rule.to_string(),
+            message: message.clone(),
+        },
     }
 }
 
-pub fn json_report(projects: &[ProjectAnalysis<'_>]) -> JsonReport {
+pub fn json_report(projects: &[ProjectAnalysis<'_>], hidden_remote_findings: usize) -> JsonReport {
     let reasons_for_incompleteness: Vec<JsonIncompletenessNote> = projects
         .iter()
         .flat_map(|checked| {
@@ -262,11 +285,16 @@ pub fn json_report(projects: &[ProjectAnalysis<'_>]) -> JsonReport {
             .iter()
             .flat_map(|checked| checked.analysis.rule_defects.iter().map(json_rule_defect))
             .collect(),
+        checked_files: checked_file_count(projects),
+        hidden_remote_findings,
     }
 }
 
-pub fn render_json_report(projects: &[ProjectAnalysis<'_>]) -> Result<String, serde_json::Error> {
-    let mut text = serde_json::to_string(&json_report(projects))?;
+pub fn render_json_report(
+    projects: &[ProjectAnalysis<'_>],
+    hidden_remote_findings: usize,
+) -> Result<String, serde_json::Error> {
+    let mut text = serde_json::to_string(&json_report(projects, hidden_remote_findings))?;
     text.push('\n');
     Ok(text)
 }

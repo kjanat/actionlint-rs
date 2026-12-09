@@ -80,41 +80,41 @@ fn script_interpolation_reports_the_go_contextual_matrix_example() {
         include_str!("testdata/script_interpolation/examples-contextual_matrix_values.yaml"),
         RULE,
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", SYNTAX, "matrix.os"),
             ("workflow.yml", SCALAR, "matrix.node"),
             ("workflow.yml", SYNTAX, "matrix.package.name"),
             ("workflow.yml", SCALAR, "matrix.package.optional"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "the runner pastes this value into the script text, where its characters may change the script's syntax"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "the runner pastes this value into the script text, where its characters may change the script's syntax"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("pass it through an environment variable and read the variable as data")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("pass it through an environment variable and read the variable as data")
     );
-    assert_eq!(
-        findings[1].message,
-        "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection"
     );
-    assert_eq!(
-        findings[1].help.as_deref(),
-        Some("pass it through an environment variable and read the variable as data")
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("pass it through an environment variable and read the variable as data")
     );
 }
 
 #[cfg(feature = "shellcheck")]
 #[test]
 fn constant_matrix_rows_are_folded_like_the_go_fromjson_fixture() {
-    assert_eq!(
-        codes_and_texts(include_str!(
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(include_str!(
             "testdata/script_interpolation/err-invalid_json_in_fromjson.yaml"
         )),
-        owned(&[(SYNTAX, "matrix.invalid-1")])
+        expected: owned(&[(SYNTAX, "matrix.invalid-1")])
     );
 }
 
@@ -194,7 +194,7 @@ fn data_arguments_of_echo_accept_the_values_go_proves_safe() {
         "github.repository_owner",
     ];
     let all: Vec<&str> = reported.iter().chain(&accepted).copied().collect();
-    assert_eq!(findings_for("echo x${{ EXPRESSION }}", &all), reported);
+    similar_asserts::assert_eq!(actual: findings_for("echo x${{ EXPRESSION }}", &all), expected: reported);
 }
 
 #[test]
@@ -221,9 +221,9 @@ fn command_words_need_values_that_are_words_even_when_echo_would_take_them() {
         "case(inputs.enabled, inputs.text, 'c')",
         "fromJSON('{}')",
     ];
-    assert_eq!(
-        findings_for("x${{ EXPRESSION }} y", &expressions),
-        [
+    similar_asserts::assert_eq!(
+        actual: findings_for("x${{ EXPRESSION }} y", &expressions),
+        expected: [
             "'a=b'",
             "'*.go'",
             "inputs.enabled && '--exclude=x' || ''",
@@ -251,51 +251,60 @@ fn whole_literal_arguments_of_a_named_command_accept_closed_argument_lists() {
         "inputs.text",
         "inputs.count",
     ];
-    assert_eq!(
-        findings_for("ls \"${{ EXPRESSION }}\"", &expressions),
-        ["'a; id'", "inputs.text", "inputs.count"]
+    similar_asserts::assert_eq!(
+        actual: findings_for("ls \"${{ EXPRESSION }}\"", &expressions),
+        expected: ["'a; id'", "inputs.text", "inputs.count"]
     );
-    assert_eq!(
-        findings_for("${{ EXPRESSION }} ls", &["'--allow-no-files --diff'"]),
-        ["'--allow-no-files --diff'"]
+    similar_asserts::assert_eq!(
+        actual: findings_for("${{ EXPRESSION }} ls", &["'--allow-no-files --diff'"]),
+        expected: ["'--allow-no-files --diff'"]
     );
 }
 
 #[cfg(feature = "shellcheck")]
 #[test]
 fn the_step_environment_proves_values_and_argument_lists() {
-    let text = job_with_steps(concat!(
-        "      - env:\n",
-        "          WORD: linux\n",
-        "          ARGUMENT: a=b\n",
-        "          SPACES: a b\n",
-        "          BAD: a;b\n",
-        "          FLAGS: --a --b\n",
-        "          COMPUTED: ${{ inputs.text }}\n",
-        "        run: |\n",
-        "          x${{ env.WORD }}\n",
-        "          x${{ env.ARGUMENT }}\n",
-        "          echo x${{ env.ARGUMENT }}\n",
-        "          echo x${{ env.SPACES }}\n",
-        "          ls ${{ env.FLAGS }}\n",
-        "          ls ${{ env.SPACES }}\n",
-        "          ls ${{ env.BAD }}\n",
-        "          x${{ env.COMPUTED }}\n",
-        "          x${{ env.word }}\n",
-        "          x${{ env['WORD'] }}\n",
-    ));
-    assert_eq!(
-        workflow_findings(&text, RULE)
+    let text = indoc! {r#"
+        on:
+          workflow_dispatch:
+            inputs:
+              text: {type: string}
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - env:
+                  WORD: linux
+                  ARGUMENT: a=b
+                  SPACES: a b
+                  BAD: a;b
+                  FLAGS: --a --b
+                  COMPUTED: ${{ inputs.text }}
+                run: |
+                  x${{ env.WORD }}
+                  x${{ env.ARGUMENT }}
+                  echo x${{ env.ARGUMENT }}
+                  echo x${{ env.SPACES }}
+                  ls ${{ env.FLAGS }}
+                  ls ${{ env.SPACES }}
+                  ls ${{ env.BAD }}
+                  x${{ env.COMPUTED }}
+                  x${{ env.word }}
+                  x${{ env['WORD'] }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(text, RULE)
             .into_iter()
             .map(|finding| finding.text)
             .collect::<Vec<_>>(),
-        [
+        expected: vec![
             "env.ARGUMENT",
             "env.SPACES",
             "env.BAD",
             "env.COMPUTED",
             "env.word",
-        ]
+        ],
     );
 }
 
@@ -315,7 +324,7 @@ fn windows_runners_compare_environment_names_ignoring_case() {
               - shell: bash
                 run: x${{ env.WORD }}
     "#};
-    assert_eq!(codes_and_texts(text), owned(&[(SYNTAX, "env.WORD")]));
+    similar_asserts::assert_eq!(actual: codes_and_texts(text), expected: owned(&[(SYNTAX, "env.WORD")]));
 }
 
 #[cfg(feature = "shellcheck")]
@@ -355,9 +364,9 @@ fn matrix_values_that_may_be_missing_or_vary_hold_only_as_data_arguments() {
                   x${{ matrix.config.list[github.run_number] }}
                   echo x${{ matrix.config[github.ref_name] }}
     "#};
-    assert_eq!(
-        codes_and_texts(text),
-        owned(&[
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(text),
+        expected: owned(&[
             (SYNTAX, "matrix.os"),
             (SYNTAX, "matrix.extra"),
             (SYNTAX, "matrix.extra"),
@@ -408,9 +417,9 @@ fn literal_matrix_values_prove_paths_through_objects_and_arrays() {
                   x${{ matrix.config.flag }}
                   x${{ matrix.extra }}
     "#};
-    assert_eq!(
-        codes_and_texts(text),
-        owned(&[
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(text),
+        expected: owned(&[
             (SYNTAX, "matrix.config[github.ref_name]"),
             (SYNTAX, "matrix.config.list[github.run_number]"),
             (SCALAR, "matrix.config.flag"),
@@ -434,7 +443,7 @@ fn computed_matrices_and_unknown_shells_prove_nothing() {
             steps:
               - run: x${{ matrix.os }}
     "#};
-    assert_eq!(codes_and_texts(computed), owned(&[(SYNTAX, "matrix.os")]));
+    similar_asserts::assert_eq!(actual: codes_and_texts(computed), expected: owned(&[(SYNTAX, "matrix.os")]));
     let pwsh = indoc! {r#"
         on: push
         permissions: {}
@@ -448,29 +457,34 @@ fn computed_matrices_and_unknown_shells_prove_nothing() {
                   echo ${{ inputs.count }}
                   echo ${{ github }}
     "#};
-    assert_eq!(
-        codes_and_texts(&format!(
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&format!(
             "{DISPATCH_INPUTS}{}",
             pwsh.trim_start_matches("on: push\n")
         )),
-        owned(&[(SYNTAX, "'linux'"), (SCALAR, "inputs.count")])
+        expected: owned(&[(SYNTAX, "'linux'"), (SCALAR, "inputs.count")])
     );
 }
 
 #[test]
 fn untrusted_values_and_invalid_expressions_are_left_to_other_rules() {
-    let text = job_with_steps(concat!(
-        "      - run: |\n",
-        "          x${{ github.event.issue.title }}\n",
-        "          x${{ secrets.TOKEN }}\n",
-        "          x${{ inputs.missing }}\n",
-        "          x${{ unknown.context }}\n",
-    ));
-    assert_eq!(
-        findings_for("x${{ EXPRESSION }}", &[]),
-        Vec::<String>::new()
-    );
-    assert_eq!(workflow_findings(&text, RULE), []);
+    let text = indoc! {r#"
+        on:
+          workflow_dispatch:
+            inputs:
+              text: {type: string}
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  x${{ github.event.issue.title }}
+                  x${{ secrets.TOKEN }}
+                  x${{ inputs.missing }}
+                  x${{ unknown.context }}
+    "#};
+    similar_asserts::assert_eq!(actual: workflow_findings(text, RULE), expected: vec![]);
 }
 
 #[cfg(feature = "shellcheck")]
@@ -496,9 +510,9 @@ fn composite_action_run_steps_and_github_script_inputs_are_checked() {
                 github-token: ${{ inputs.value }}
     "#};
     let findings = manifest_findings(manifest, RULE);
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("action.yml", SYNTAX, "inputs.value"),
             ("action.yml", SYNTAX, "github.sha"),
             ("action.yml", SYNTAX, "github.sha"),
@@ -516,9 +530,9 @@ fn composite_action_run_steps_and_github_script_inputs_are_checked() {
                   script: console.log(${{ github.run_id }}, '${{ github.sha }}', ${{ fromJSON('[1]') }})
                   retries: ${{ github.run_id }}
     "#};
-    assert_eq!(
-        codes_and_texts(workflow),
-        owned(&[(SYNTAX, "github.run_id"), (SYNTAX, "github.sha")])
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(workflow),
+        expected: owned(&[(SYNTAX, "github.run_id"), (SYNTAX, "github.sha")])
     );
 }
 
@@ -552,9 +566,9 @@ fn composite_steps_run_through_the_rule_from_a_calling_workflow() {
         "#},
         caller,
     );
-    assert_eq!(
-        texts(&findings(&fixture.build(), RULE)),
-        [("local/action.yml", SYNTAX, "github.ref_name")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [("local/action.yml", SYNTAX, "github.ref_name")]
     );
 }
 
@@ -562,15 +576,15 @@ fn composite_steps_run_through_the_rule_from_a_calling_workflow() {
 fn data_arguments_are_proved_only_by_the_shell_parser() {
     let found = findings_for("echo x${{ EXPRESSION }}", &["inputs.count", "github.sha"]);
     #[cfg(feature = "shellcheck")]
-    assert_eq!(found, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: found, expected: Vec::<String>::new());
     #[cfg(not(feature = "shellcheck"))]
-    assert_eq!(found, ["inputs.count", "github.sha"]);
+    similar_asserts::assert_eq!(actual: found, expected: ["inputs.count", "github.sha"]);
 }
 
 #[test]
 fn a_run_value_that_is_one_expression_is_a_command_word() {
-    assert_eq!(
-        findings_for("${{ EXPRESSION }}", &["inputs.text", "'linux'"]),
-        ["inputs.text"]
+    similar_asserts::assert_eq!(
+        actual: findings_for("${{ EXPRESSION }}", &["inputs.text", "'linux'"]),
+        expected: ["inputs.text"]
     );
 }

@@ -17,3 +17,6 @@ indoc                    = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+similar-asserts.workspace = true

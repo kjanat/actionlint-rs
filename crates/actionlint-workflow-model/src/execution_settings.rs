@@ -1,3 +1,4 @@
+use actionlint_glob_matching::{FilterPattern, FilterPatternProblemKind};
 use actionlint_source_text::Span;
 
 use crate::source_values::{
@@ -166,6 +167,12 @@ pub enum Snapshot {
         span: Span,
         image_name: Option<Spanned<String>>,
         condition: Option<Condition>,
-        version: Option<Spanned<String>>,
+        version: Option<SnapshotVersion>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapshotVersion {
+    pub text: Spanned<String>,
+    pub pattern: Result<FilterPattern, Vec<Spanned<FilterPatternProblemKind>>>,
 }

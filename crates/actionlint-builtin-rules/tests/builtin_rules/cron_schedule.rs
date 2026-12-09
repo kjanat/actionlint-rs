@@ -56,17 +56,17 @@ fn the_rule_reports_in_workflows_and_finds_no_subject_in_composite_actions() {
                   shell: bash
         "#},
     );
-    let findings = findings(&fixture.build(), RULE);
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].document, "workflow.yml");
-    assert_eq!(findings[0].text, "'0 */3 * *'");
-    assert_eq!(
-        findings[0].message,
-        "cron expression \"0 */3 * *\" has 4 fields separated by spaces"
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("a schedule needs 5: minute, hour, day of month, month and day of week")
+    similar_asserts::assert_eq!(
+        actual: findings(&fixture.build(), RULE),
+        expected: [Finding {
+            document: "workflow.yml".to_owned(),
+            code: "invalid-cron-expression".to_owned(),
+            text: "'0 */3 * *'".to_owned(),
+            message: "cron expression \"0 */3 * *\" has 4 fields separated by spaces".to_owned(),
+            help: Some(
+                "a schedule needs 5: minute, hour, day of month, month and day of week".to_owned()
+            ),
+        }]
     );
 }
 
@@ -90,7 +90,7 @@ fn valid_expressions_from_the_language_service_tests() {
         "0 2-4/5 * * *",
         "0   0  *  *               *",
     ] {
-        assert_eq!(codes(valid), [] as [String; 0], "{valid}");
+        similar_asserts::assert_eq!(actual: codes(valid), expected: [] as [String; 0], "{valid}");
     }
 }
 
@@ -121,67 +121,67 @@ fn invalid_expressions_from_the_language_service_tests() {
         "0 2/4/6 * * *",
         "0 * * */FEB */TUE",
     ] {
-        assert_eq!(codes(invalid), ["invalid-cron-expression"], "{invalid}");
+        similar_asserts::assert_eq!(actual: codes(invalid), expected: ["invalid-cron-expression"], "{invalid}");
     }
 }
 
 #[test]
 fn a_list_with_empty_items_is_valid_as_github_ran_it() {
     for cron in ["0,,30 0 1 1 *", "0 ,1 * * *", "0 1, * * *", "0 1,,2 * * *"] {
-        assert_eq!(codes(cron), [] as [String; 0], "{cron}");
+        similar_asserts::assert_eq!(actual: codes(cron), expected: [] as [String; 0], "{cron}");
     }
 }
 
 #[test]
 fn field_problems_name_the_field_and_the_cause() {
     let message = |cron| schedule_findings(cron).remove(0).message;
-    assert_eq!(
-        message("60 * * * *"),
-        "minute field \"60\" of cron expression \"60 * * * *\" has 60, outside the range 0 to 59"
+    similar_asserts::assert_eq!(
+        actual: message("60 * * * *"),
+        expected: "minute field \"60\" of cron expression \"60 * * * *\" has 60, outside the range 0 to 59"
     );
-    assert_eq!(
-        message("0 0 * * BUN"),
-        "day of week field \"BUN\" of cron expression \"0 0 * * BUN\" has \"BUN\", which is neither a number from 0 to 6 nor a three-letter day of week name"
+    similar_asserts::assert_eq!(
+        actual: message("0 0 * * BUN"),
+        expected: "day of week field \"BUN\" of cron expression \"0 0 * * BUN\" has \"BUN\", which is neither a number from 0 to 6 nor a three-letter day of week name"
     );
-    assert_eq!(
-        message("0 0 32 * *"),
-        "day of month field \"32\" of cron expression \"0 0 32 * *\" has 32, outside the range 1 to 31"
+    similar_asserts::assert_eq!(
+        actual: message("0 0 32 * *"),
+        expected: "day of month field \"32\" of cron expression \"0 0 32 * *\" has 32, outside the range 1 to 31"
     );
-    assert_eq!(
-        message("0 0 * 0 *"),
-        "month field \"0\" of cron expression \"0 0 * 0 *\" has 0, outside the range 1 to 12"
+    similar_asserts::assert_eq!(
+        actual: message("0 0 * 0 *"),
+        expected: "month field \"0\" of cron expression \"0 0 * 0 *\" has 0, outside the range 1 to 12"
     );
-    assert_eq!(
-        message("0 x * * *"),
-        "hour field \"x\" of cron expression \"0 x * * *\" has \"x\", which is not a number from 0 to 23"
+    similar_asserts::assert_eq!(
+        actual: message("0 x * * *"),
+        expected: "hour field \"x\" of cron expression \"0 x * * *\" has \"x\", which is not a number from 0 to 23"
     );
-    assert_eq!(
-        message("0 12-4 * * *"),
-        "hour field \"12-4\" of cron expression \"0 12-4 * * *\" has a range that starts at 12 after its end 4"
+    similar_asserts::assert_eq!(
+        actual: message("0 12-4 * * *"),
+        expected: "hour field \"12-4\" of cron expression \"0 12-4 * * *\" has a range that starts at 12 after its end 4"
     );
-    assert_eq!(
-        message("0 *-4 * * *"),
-        "hour field \"*-4\" of cron expression \"0 *-4 * * *\" uses \"*\" as a range bound"
+    similar_asserts::assert_eq!(
+        actual: message("0 *-4 * * *"),
+        expected: "hour field \"*-4\" of cron expression \"0 *-4 * * *\" uses \"*\" as a range bound"
     );
-    assert_eq!(
-        message("0 1- * * *"),
-        "hour field \"1-\" of cron expression \"0 1- * * *\" needs exactly one start and one end around \"-\""
+    similar_asserts::assert_eq!(
+        actual: message("0 1- * * *"),
+        expected: "hour field \"1-\" of cron expression \"0 1- * * *\" needs exactly one start and one end around \"-\""
     );
-    assert_eq!(
-        message("0 2/4/6 * * *"),
-        "hour field \"2/4/6\" of cron expression \"0 2/4/6 * * *\" needs exactly one start and one step size around \"/\""
+    similar_asserts::assert_eq!(
+        actual: message("0 2/4/6 * * *"),
+        expected: "hour field \"2/4/6\" of cron expression \"0 2/4/6 * * *\" needs exactly one start and one step size around \"/\""
     );
-    assert_eq!(
-        message("0 */24 * * *"),
-        "hour field \"*/24\" of cron expression \"0 */24 * * *\" has step size \"24\", and a step size is a whole number from 1 to 23"
+    similar_asserts::assert_eq!(
+        actual: message("0 */24 * * *"),
+        expected: "hour field \"*/24\" of cron expression \"0 */24 * * *\" has step size \"24\", and a step size is a whole number from 1 to 23"
     );
-    assert_eq!(
-        message(" 0 * * *"),
-        "minute field \"\" of cron expression \" 0 * * *\" is empty"
+    similar_asserts::assert_eq!(
+        actual: message(" 0 * * *"),
+        expected: "minute field \"\" of cron expression \" 0 * * *\" is empty"
     );
-    assert_eq!(
-        message("99999999999999999999999 * * * *"),
-        "minute field \"99999999999999999999999\" of cron expression \"99999999999999999999999 * * * *\" has 18446744073709551615, outside the range 0 to 59"
+    similar_asserts::assert_eq!(
+        actual: message("99999999999999999999999 * * * *"),
+        expected: "minute field \"99999999999999999999999\" of cron expression \"99999999999999999999999 * * * *\" has 18446744073709551615, outside the range 0 to 59"
     );
 }
 
@@ -198,7 +198,7 @@ fn intervals_from_the_language_service_tests() {
         "* * * * *",
         "0-4 * * * *",
     ] {
-        assert_eq!(codes(cron), frequent, "{cron}");
+        similar_asserts::assert_eq!(actual: codes(cron), expected: frequent, "{cron}");
     }
     for cron in [
         "*/5 * * * *",
@@ -207,36 +207,36 @@ fn intervals_from_the_language_service_tests() {
         "0,30 * * * *",
         "0 * * * *",
     ] {
-        assert_eq!(codes(cron), [] as [String; 0], "{cron}");
+        similar_asserts::assert_eq!(actual: codes(cron), expected: [] as [String; 0], "{cron}");
     }
 }
 
 #[test]
 fn intervals_follow_actual_firing_times_across_hours_and_days() {
     let frequent = ["schedule-more-frequent-than-five-minutes"];
-    assert_eq!(codes("0,58 0 * * *"), [] as [String; 0]);
-    assert_eq!(codes("58 0,1 * * *"), [] as [String; 0]);
-    assert_eq!(codes("58 23 * * *"), [] as [String; 0]);
-    assert_eq!(codes("0,58 0,23 * * *"), frequent);
-    assert_eq!(codes("0,58 0,23 * * 1"), [] as [String; 0]);
-    assert_eq!(codes("0,58 0,23 * * 1-2"), frequent);
-    assert_eq!(codes("0,58 0,23 * * 6,0"), frequent);
-    assert_eq!(codes("0,58 0,23 15 * *"), [] as [String; 0]);
-    assert_eq!(codes("0,58 0,23 15,16 * *"), frequent);
-    assert_eq!(codes("0,58 0,23 1,31 * *"), frequent);
-    assert_eq!(codes("0,58 0,23 15 * 1"), frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0 * * *"), expected: [] as [String; 0]);
+    similar_asserts::assert_eq!(actual: codes("58 0,1 * * *"), expected: [] as [String; 0]);
+    similar_asserts::assert_eq!(actual: codes("58 23 * * *"), expected: [] as [String; 0]);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 * * *"), expected: frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 * * 1"), expected: [] as [String; 0]);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 * * 1-2"), expected: frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 * * 6,0"), expected: frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 15 * *"), expected: [] as [String; 0]);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 15,16 * *"), expected: frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 1,31 * *"), expected: frequent);
+    similar_asserts::assert_eq!(actual: codes("0,58 0,23 15 * 1"), expected: frequent);
     let every_minute = schedule_findings("* 3 * * *").remove(0);
-    assert_eq!(
-        every_minute.message,
-        "cron expression \"* 3 * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
+    similar_asserts::assert_eq!(
+        actual: every_minute.message,
+        expected: "cron expression \"* 3 * * *\" runs 1 minute apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
     );
-    assert_eq!(every_minute.help, None);
+    similar_asserts::assert_eq!(actual: every_minute.help, expected: None);
     let every_three_minutes = schedule_findings("0,3 * * * *").remove(0);
-    assert_eq!(
-        every_three_minutes.message,
-        "cron expression \"0,3 * * * *\" runs 3 minutes apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
+    similar_asserts::assert_eq!(
+        actual: every_three_minutes.message,
+        expected: "cron expression \"0,3 * * * *\" runs 3 minutes apart at its closest, and GitHub runs scheduled workflows at most once every 5 minutes"
     );
-    assert_eq!(every_three_minutes.help, None);
+    similar_asserts::assert_eq!(actual: every_three_minutes.help, expected: None);
 }
 
 #[test]
@@ -245,12 +245,19 @@ fn go_implementation_fixtures() {
         include_str!("testdata/cron_schedule/cron_5minutes_limit.yaml"),
         RULE,
     );
-    assert_eq!(five_minutes.len(), 1);
-    assert_eq!(
-        five_minutes[0].code,
-        "schedule-more-frequent-than-five-minutes"
+    let codes_and_texts = |findings: &[Finding]| {
+        findings
+            .iter()
+            .map(|finding| (finding.code.clone(), finding.text.clone()))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&five_minutes),
+        expected: [(
+            "schedule-more-frequent-than-five-minutes".to_owned(),
+            "\"*/4 * * * *\"".to_owned()
+        )]
     );
-    assert_eq!(five_minutes[0].text, "\"*/4 * * * *\"");
     let schedule_check = workflow_findings(
         include_str!("testdata/cron_schedule/cron_schedule_check.yaml"),
         RULE,
@@ -259,9 +266,9 @@ fn go_implementation_fixtures() {
         .iter()
         .map(|finding| (finding.code.as_str(), finding.text.as_str()))
         .collect();
-    assert_eq!(
-        found,
-        [
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [
             ("invalid-cron-expression", "\"0 */3 * *\""),
             (
                 "schedule-more-frequent-than-five-minutes",
@@ -293,23 +300,23 @@ fn a_schedule_time_zone_must_be_an_iana_name() {
         )
     };
     for known in ["Europe/Amsterdam", "America/New_York", "UTC"] {
-        assert_eq!(findings(known), [], "{known}");
+        similar_asserts::assert_eq!(actual: findings(known), expected: [], "{known}");
     }
     let unknown = findings("Not/A/Timezone");
-    assert_eq!(
-        unknown
+    similar_asserts::assert_eq!(
+        actual: unknown
             .iter()
             .map(|finding| (finding.code.as_str(), finding.text.as_str()))
             .collect::<Vec<_>>(),
-        [("unknown-time-zone", "Not/A/Timezone")]
+        expected: [("unknown-time-zone", "Not/A/Timezone")]
     );
-    assert_eq!(
-        unknown[0].message,
-        "time zone \"Not/A/Timezone\" is unknown"
+    similar_asserts::assert_eq!(
+        actual: unknown[0].message,
+        expected: "time zone \"Not/A/Timezone\" is unknown"
     );
-    assert_eq!(
-        unknown[0].help.as_deref(),
-        Some("name an IANA time zone such as \"Europe/Amsterdam\"")
+    similar_asserts::assert_eq!(
+        actual: unknown[0].help.as_deref(),
+        expected: Some("name an IANA time zone such as \"Europe/Amsterdam\"")
     );
 }
 
@@ -328,7 +335,7 @@ fn an_empty_or_missing_cron_is_left_to_the_syntax_check() {
         "#},
         RULE,
     );
-    assert_eq!(empty, []);
+    similar_asserts::assert_eq!(actual: empty, expected: []);
     let missing = workflow_findings(
         indoc! {r#"
             on:
@@ -342,5 +349,5 @@ fn an_empty_or_missing_cron_is_left_to_the_syntax_check() {
         "#},
         RULE,
     );
-    assert_eq!(missing, []);
+    similar_asserts::assert_eq!(actual: missing, expected: []);
 }

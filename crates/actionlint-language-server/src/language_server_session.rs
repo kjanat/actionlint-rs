@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint::{AnalysisCancellationRequester, CheckError};
 use lsp_types::notification::{
-    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument, Exit,
-    LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
+    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
+    DidSaveTextDocument, Exit, LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, HoverRequest, Initialize, PrepareRenameRequest, RegisterCapability, Rename,
@@ -18,15 +18,16 @@ use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
     CodeActionProviderCapability, DiagnosticSeverity, DidChangeTextDocumentParams,
     DidChangeWatchedFilesParams, DidChangeWatchedFilesRegistrationOptions,
-    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentChanges, FileSystemWatcher,
-    GlobPattern, Hover, HoverContents, HoverParams, HoverProviderCapability, InitializeParams,
-    InitializeResult, LogMessageParams, MarkupContent, MarkupKind, MessageType, NumberOrString,
-    OneOf, OptionalVersionedTextDocumentIdentifier, Position, PositionEncodingKind,
-    PrepareRenameResponse, PublishDiagnosticsParams, Range, Registration, RegistrationParams,
-    RenameOptions, RenameParams, ServerCapabilities, ServerInfo, ShowMessageParams,
-    TextDocumentContentChangeEvent, TextDocumentEdit, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions, TextEdit, Uri,
-    WorkDoneProgressOptions, WorkspaceEdit,
+    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    DocumentChanges, FileSystemWatcher, GlobPattern, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, InitializeParams, InitializeResult, LogMessageParams, MarkupContent,
+    MarkupKind, MessageType, NumberOrString, OneOf, OptionalVersionedTextDocumentIdentifier,
+    Position, PositionEncodingKind, PrepareRenameResponse, PublishDiagnosticsParams, Range,
+    Registration, RegistrationParams, RelativePattern, RenameOptions, RenameParams,
+    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentChangeEvent,
+    TextDocumentEdit, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri, WorkDoneProgressOptions,
+    WorkspaceEdit,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -35,7 +36,7 @@ use crate::analysis_notes::AnalysisNote;
 use crate::environment_variable_rename::{
     EnvironmentVariableRename, RenameRefusal, environment_variable_rename, refusal_message,
 };
-use crate::file_uri::{FileUriProblem, path_of_file_uri};
+use crate::file_uri::{FileUriProblem, file_uri_of_path, path_of_file_uri};
 use crate::json_rpc_message::{
     JsonRpcErrorCode, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
     RequestId, ResponseError, ResponseOutcome,
@@ -138,6 +139,18 @@ struct FindingData<'finding> {
     help: Option<&'finding str>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WatchedFilePatternForm {
+    ClientMatchesRelativePatterns,
+    ClientMatchesTextPatternsOnly,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct FilePublication {
+    version: Option<i32>,
+    diagnostics: Vec<lsp_types::Diagnostic>,
+}
+
 #[derive(Serialize)]
 struct AnalysisNotesParams<'notes> {
     notes: &'notes [AnalysisNote],
@@ -156,7 +169,8 @@ pub struct LanguageServerSession {
     rules: RulesListing,
     phase: ServerPhase,
     shown_check_failure: Option<String>,
-    published_uris: Vec<Uri>,
+    last_publication_of_each_file: Vec<(Uri, FilePublication)>,
+    last_sent_analysis_notes: Option<Vec<AnalysisNote>>,
     shown_notes: BTreeSet<String>,
     outgoing_messages: Vec<JsonRpcMessage>,
     analyses_to_start: Vec<AnalysisSnapshot>,
@@ -169,6 +183,7 @@ fn server_capabilities() -> ServerCapabilities {
             TextDocumentSyncOptions {
                 open_close: Some(true),
                 change: Some(TextDocumentSyncKind::INCREMENTAL),
+                save: Some(TextDocumentSyncSaveOptions::Supported(true)),
                 ..TextDocumentSyncOptions::default()
             },
         )),
@@ -205,6 +220,32 @@ fn client_registers_watched_files_dynamically(parameters: &InitializeParams) -> 
         .and_then(|workspace| workspace.did_change_watched_files)
         .and_then(|watched| watched.dynamic_registration)
         == Some(true)
+}
+
+fn watched_file_pattern_form(parameters: &InitializeParams) -> WatchedFilePatternForm {
+    let relative_pattern_support = parameters
+        .capabilities
+        .workspace
+        .as_ref()
+        .and_then(|workspace| workspace.did_change_watched_files)
+        .and_then(|watched| watched.relative_pattern_support);
+    if relative_pattern_support == Some(true) {
+        WatchedFilePatternForm::ClientMatchesRelativePatterns
+    } else {
+        WatchedFilePatternForm::ClientMatchesTextPatternsOnly
+    }
+}
+
+fn watcher_of_one_file(path: &Path) -> Option<FileSystemWatcher> {
+    let directory = file_uri_of_path(path.parent()?)?;
+    let file_name = path.file_name()?.to_str()?.to_owned();
+    Some(FileSystemWatcher {
+        glob_pattern: GlobPattern::Relative(RelativePattern {
+            base_uri: OneOf::Right(directory),
+            pattern: file_name,
+        }),
+        kind: None,
+    })
 }
 
 fn workspace_edit_form(parameters: &InitializeParams) -> WorkspaceEditForm {
@@ -375,7 +416,8 @@ impl LanguageServerSession {
             rules: builtin_rule_listings().map_err(LanguageServerSessionError::RuleListing)?,
             phase: ServerPhase::AwaitingInitialize,
             shown_check_failure: None,
-            published_uris: Vec::new(),
+            last_publication_of_each_file: Vec::new(),
+            last_sent_analysis_notes: None,
             shown_notes: BTreeSet::new(),
             outgoing_messages: Vec::new(),
             analyses_to_start: Vec::new(),
@@ -402,7 +444,7 @@ impl LanguageServerSession {
         self.diagnostic_data_delivery = diagnostic_data_delivery(&parameters);
         self.phase = ServerPhase::Running;
         if client_registers_watched_files_dynamically(&parameters) {
-            self.register_watched_files()?;
+            self.register_watched_files(watched_file_pattern_form(&parameters))?;
         }
         Ok(result)
     }
@@ -463,7 +505,7 @@ impl LanguageServerSession {
             Ok(analysis) => analysis,
             Err(error) => return self.report_check_failure(&error),
         };
-        self.shown_check_failure = None;
+        let the_client_shows_a_failed_check = self.shown_check_failure.take().is_some();
         for unplaced in &analysis.unplaced {
             self.log(MessageType::WARNING, unplaced_log_message(unplaced))?;
         }
@@ -509,8 +551,9 @@ impl LanguageServerSession {
             }
         }
         let withdrawn: Vec<Uri> = self
-            .published_uris
+            .last_publication_of_each_file
             .iter()
+            .map(|(uri, _)| uri)
             .filter(|previous| !publications.iter().any(|(uri, _)| uri == *previous))
             .cloned()
             .collect();
@@ -524,18 +567,30 @@ impl LanguageServerSession {
                 },
             )?;
         }
-        self.published_uris = publications.iter().map(|(uri, _)| uri.clone()).collect();
+        let mut publication_of_each_file = Vec::new();
         for (uri, diagnostics) in publications {
-            let version = self.version_of_open_document(&uri);
-            self.notify(
-                PublishDiagnostics::METHOD,
-                PublishDiagnosticsParams {
-                    uri,
-                    diagnostics,
-                    version,
-                },
-            )?;
+            let publication = FilePublication {
+                version: self.version_of_open_document(&uri),
+                diagnostics,
+            };
+            let already_sent = !the_client_shows_a_failed_check
+                && self
+                    .last_publication_of_each_file
+                    .iter()
+                    .any(|(sent_uri, sent)| *sent_uri == uri && *sent == publication);
+            if !already_sent {
+                self.notify(
+                    PublishDiagnostics::METHOD,
+                    PublishDiagnosticsParams {
+                        uri: uri.clone(),
+                        diagnostics: publication.diagnostics.clone(),
+                        version: publication.version,
+                    },
+                )?;
+            }
+            publication_of_each_file.push((uri, publication));
         }
+        self.last_publication_of_each_file = publication_of_each_file;
         let newly_shown: Vec<String> = notes_without_an_open_place
             .difference(&self.shown_notes)
             .cloned()
@@ -550,13 +605,17 @@ impl LanguageServerSession {
             )?;
         }
         self.shown_notes = notes_without_an_open_place;
-        if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientReadsAnalysisNotes {
+        if self.analysis_notes_delivery == AnalysisNotesDelivery::ClientReadsAnalysisNotes
+            && (the_client_shows_a_failed_check
+                || self.last_sent_analysis_notes.as_ref() != Some(&analysis.notes))
+        {
             self.notify(
                 ANALYSIS_NOTES_METHOD,
                 AnalysisNotesParams {
                     notes: &analysis.notes,
                 },
             )?;
+            self.last_sent_analysis_notes = Some(analysis.notes.clone());
         }
         self.published = analysis;
         Ok(())
@@ -621,7 +680,17 @@ impl LanguageServerSession {
         self.notify(LogMessage::METHOD, LogMessageParams { typ: kind, message })
     }
 
-    fn register_watched_files(&mut self) -> Result<(), LanguageServerSessionError> {
+    fn register_watched_files(
+        &mut self,
+        pattern_form: WatchedFilePatternForm,
+    ) -> Result<(), LanguageServerSessionError> {
+        let explicit_configuration_file = match pattern_form {
+            WatchedFilePatternForm::ClientMatchesRelativePatterns => self
+                .configuration_file
+                .as_deref()
+                .and_then(watcher_of_one_file),
+            WatchedFilePatternForm::ClientMatchesTextPatternsOnly => None,
+        };
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: WATCHED_FILE_GLOBS
                 .iter()
@@ -629,6 +698,7 @@ impl LanguageServerSession {
                     glob_pattern: GlobPattern::String((*glob).to_owned()),
                     kind: None,
                 })
+                .chain(explicit_configuration_file)
                 .collect(),
         };
         let registration = Registration {
@@ -824,15 +894,33 @@ impl LanguageServerSession {
             .withhold_findings_that_read(path, self.configuration_file.as_deref());
     }
 
-    fn did_change_watched_files(&mut self, parameters: &DidChangeWatchedFilesParams) {
-        for change in &parameters.changes {
-            if let Ok(path) = path_of_file_uri(&change.uri)
-                && !self.open_documents.contains_key(&path)
-            {
+    fn files_changed_on_disk(&mut self, uris: &[&Uri]) {
+        let paths: Vec<PathBuf> = uris
+            .iter()
+            .filter_map(|uri| path_of_file_uri(uri).ok())
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        for path in paths {
+            if !self.open_documents.contains_key(&path) {
                 self.withhold_findings_after_a_change_outside_the_editor(&path);
             }
         }
         self.schedule_analysis();
+    }
+
+    fn did_change_watched_files(&mut self, parameters: &DidChangeWatchedFilesParams) {
+        let uris: Vec<&Uri> = parameters
+            .changes
+            .iter()
+            .map(|change| &change.uri)
+            .collect();
+        self.files_changed_on_disk(&uris);
+    }
+
+    fn did_save(&mut self, parameters: &DidSaveTextDocumentParams) {
+        self.files_changed_on_disk(&[&parameters.text_document.uri]);
     }
 
     fn hover(&self, parameters: &HoverParams) -> Option<Hover> {
@@ -1164,6 +1252,12 @@ impl LanguageServerSession {
             DidCloseTextDocument::METHOD => {
                 parameters_of(notification.params).map(|parameters| self.did_close(&parameters))
             }
+            DidSaveTextDocument::METHOD => {
+                parameters_of::<DidSaveTextDocumentParams>(notification.params).map(|parameters| {
+                    self.did_save(&parameters);
+                    Ok(())
+                })
+            }
             DidChangeWatchedFiles::METHOD => parameters_of::<DidChangeWatchedFilesParams>(
                 notification.params,
             )
@@ -1221,9 +1315,9 @@ mod tests {
     }
 
     fn handle(session: &mut LanguageServerSession, message: JsonRpcMessage) {
-        assert_eq!(
-            session.handle_client_message(message).unwrap(),
-            ClientMessageOutcome::KeepServing
+        similar_asserts::assert_eq!(
+            actual: session.handle_client_message(message).unwrap(),
+            expected: ClientMessageOutcome::KeepServing
         );
     }
 
@@ -1317,6 +1411,28 @@ mod tests {
         }
     }
 
+    fn published_diagnostic_with_fixes(fixes: Vec<PublishedFix>) -> PublishedDiagnostic {
+        PublishedDiagnostic {
+            rule: "rule".to_owned(),
+            code: "code".to_owned(),
+            statement: "rename".to_owned(),
+            help: None,
+            diagnostic: lsp_types::Diagnostic {
+                range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
+                    .edit
+                    .range,
+                message: "rename".to_owned(),
+                ..lsp_types::Diagnostic::default()
+            },
+            fixes,
+            origin_text: "name: a".to_owned(),
+            syntax_context:
+                crate::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
+            depends_on: BTreeSet::new(),
+            validity: PublishedValidity::MatchesTheCurrentText,
+        }
+    }
+
     #[test]
     fn an_edit_of_a_second_file_a_fix_modifies_withholds_that_fix() {
         let mut session = initialized_session();
@@ -1331,34 +1447,16 @@ mod tests {
             files: vec![PublishedFile {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: Uri::from_str("file:///repository/a.yml").unwrap(),
-                diagnostics: vec![PublishedDiagnostic {
-                    rule: "rule".to_owned(),
-                    code: "code".to_owned(),
-                    statement: "rename both".to_owned(),
-                    help: None,
-                    diagnostic: lsp_types::Diagnostic {
-                        range: tracked_edit("/repository/a.yml", 0, "name: a").edits[0]
-                            .edit
-                            .range,
-                        message: "rename both".to_owned(),
-                        ..lsp_types::Diagnostic::default()
-                    },
-                    fixes: vec![PublishedFix {
-                        title: "Rename both".to_owned(),
-                        kind: CodeActionKind::QUICKFIX,
-                        preferred: FixPreference::PreferredSafeFix,
-                        edits: vec![
-                            tracked_edit("/repository/a.yml", 0, "name: a"),
-                            tracked_edit("/repository/b.yml", 0, "name: b"),
-                        ],
-                        validity: PublishedValidity::MatchesTheCurrentText,
-                    }],
-                    origin_text: "name: a".to_owned(),
-                    syntax_context:
-                        crate::finding_syntax_context::FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
-                    depends_on: BTreeSet::new(),
+                diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    title: "Rename both".to_owned(),
+                    kind: CodeActionKind::QUICKFIX,
+                    preferred: FixPreference::PreferredSafeFix,
+                    edits: vec![
+                        tracked_edit("/repository/a.yml", 0, "name: a"),
+                        tracked_edit("/repository/b.yml", 0, "name: b"),
+                    ],
                     validity: PublishedValidity::MatchesTheCurrentText,
-                }],
+                }])],
             }],
             unplaced: Vec::new(),
             notes: Vec::new(),
@@ -1381,9 +1479,15 @@ mod tests {
         };
         handle(&mut session, changed("file:///repository/c.yml"));
         handle(&mut session, changed_on_disk("file:///repository/b.yml"));
-        assert_eq!(offered_fix_titles(&mut session), rename_both);
+        similar_asserts::assert_eq!(
+            actual: offered_fix_titles(&mut session),
+            expected: rename_both
+        );
         handle(&mut session, changed("file:///repository/b.yml"));
-        assert!(offered_fix_titles(&mut session).is_empty());
+        similar_asserts::assert_eq!(
+            actual: offered_fix_titles(&mut session),
+            expected: Vec::<serde_json::Value>::new()
+        );
     }
 
     #[test]
@@ -1413,13 +1517,14 @@ mod tests {
             json!(formatdoc! {r#"
                 the check failed: {}
 
-                help: pass --cache-directory or set network.cache-directory"#,
-                CheckError::NoCacheDirectory
+                help: {}"#,
+                CheckError::NoCacheDirectory,
+                CheckError::NoCacheDirectory.help().unwrap()
             })
         );
-        assert_eq!(
-            sent_texts(&mut session),
-            [&log, &shown, &log, &log, &shown].map(String::clone)
+        similar_asserts::assert_eq!(
+            actual: sent_texts(&mut session),
+            expected: [&log, &shown, &log, &log, &shown].map(String::clone)
         );
     }
 
@@ -1451,7 +1556,7 @@ mod tests {
                 outcome: Err(CheckError::NoCacheDirectory),
             })
             .unwrap();
-        assert_eq!(sent_texts(&mut session), ["response 1"]);
+        similar_asserts::assert_eq!(actual: sent_texts(&mut session), expected: ["response 1"]);
     }
 
     #[test]
@@ -1481,9 +1586,9 @@ mod tests {
                 (id.to_string(), error.code)
             })
             .collect();
-        assert_eq!(
-            errors,
-            [
+        similar_asserts::assert_eq!(
+            actual: errors,
+            expected: [
                 (
                     "1".to_owned(),
                     JsonRpcErrorCode::ServerNotInitialized.number()
@@ -1491,11 +1596,11 @@ mod tests {
                 ("2".to_owned(), JsonRpcErrorCode::InvalidParams.number()),
             ]
         );
-        assert_eq!(
-            session
+        similar_asserts::assert_eq!(
+            actual: session
                 .handle_client_message(notification(Exit::METHOD, serde_json::Value::Null))
                 .unwrap(),
-            ClientMessageOutcome::Exit(ServerExit::ExitWithoutShutdownRequest)
+            expected: ClientMessageOutcome::Exit(ServerExit::ExitWithoutShutdownRequest)
         );
     }
 
@@ -1511,12 +1616,143 @@ mod tests {
                 json!({ "capabilities": { "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } } } }),
             ),
         );
-        assert_eq!(
-            sent_texts(&mut session),
-            ["response 1", "response 2", RegisterCapability::METHOD]
+        similar_asserts::assert_eq!(
+            actual: sent_texts(&mut session),
+            expected: ["response 1", "response 2", RegisterCapability::METHOD]
         );
         handle(&mut session, request(3, Initialize::METHOD, json!({})));
-        assert_eq!(sent_texts(&mut session), ["response 3"]);
+        similar_asserts::assert_eq!(actual: sent_texts(&mut session), expected: ["response 3"]);
+    }
+
+    fn watchers_registered_by(
+        configuration_file: Option<PathBuf>,
+        watched_files_capability: serde_json::Value,
+    ) -> Vec<serde_json::Value> {
+        let mut session = LanguageServerSession::new(configuration_file).unwrap();
+        session
+            .initialize(json!({
+                "capabilities": { "workspace": { "didChangeWatchedFiles": watched_files_capability } }
+            }))
+            .unwrap();
+        session
+            .take_outgoing_messages()
+            .into_iter()
+            .filter_map(|message| match message {
+                JsonRpcMessage::Request(request) => Some(request),
+                JsonRpcMessage::Notification(_) | JsonRpcMessage::Response(_) => None,
+            })
+            .flat_map(|request| {
+                similar_asserts::assert_eq!(
+                    actual: (request.id.to_string(), request.method.as_str()),
+                    expected: (
+                        format!("{WATCHED_FILES_REGISTRATION_ID:?}"),
+                        RegisterCapability::METHOD
+                    )
+                );
+                let registration = &request.params["registrations"][0];
+                similar_asserts::assert_eq!(
+                    actual: (&registration["id"], &registration["method"]),
+                    expected: (
+                        &json!(WATCHED_FILES_REGISTRATION_ID),
+                        &json!(DidChangeWatchedFiles::METHOD)
+                    )
+                );
+                registration["registerOptions"]["watchers"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    fn watchers_of_the_globs() -> Vec<serde_json::Value> {
+        WATCHED_FILE_GLOBS
+            .iter()
+            .map(|glob| json!({ "globPattern": glob }))
+            .collect()
+    }
+
+    #[test]
+    fn the_server_registers_its_globs_when_the_client_registers_watched_files_dynamically() {
+        similar_asserts::assert_eq!(
+            actual: watchers_registered_by(None, json!({ "dynamicRegistration": true })),
+            expected: watchers_of_the_globs()
+        );
+        similar_asserts::assert_eq!(
+            actual: watchers_registered_by(None, json!({})),
+            expected: Vec::<serde_json::Value>::new()
+        );
+    }
+
+    #[test]
+    fn an_explicit_configuration_file_is_watched_through_a_relative_pattern_the_client_supports() {
+        let configuration_file = if cfg!(windows) {
+            r"C:\settings\lint.yaml"
+        } else {
+            "/settings/lint.yaml"
+        };
+        let directory = file_uri_of_path(Path::new(configuration_file).parent().unwrap()).unwrap();
+        let mut with_the_file = watchers_of_the_globs();
+        with_the_file.push(json!({
+            "globPattern": { "baseUri": directory.as_str(), "pattern": "lint.yaml" }
+        }));
+        similar_asserts::assert_eq!(
+            actual: watchers_registered_by(
+                Some(PathBuf::from(configuration_file)),
+                json!({ "dynamicRegistration": true, "relativePatternSupport": true })
+            ),
+            expected: with_the_file
+        );
+        similar_asserts::assert_eq!(
+            actual: watchers_registered_by(
+                Some(PathBuf::from(configuration_file)),
+                json!({ "dynamicRegistration": true })
+            ),
+            expected: watchers_of_the_globs()
+        );
+    }
+
+    #[test]
+    fn a_save_of_the_explicit_configuration_file_withholds_the_findings_and_schedules_a_recheck() {
+        let mut session =
+            LanguageServerSession::new(Some(PathBuf::from("/settings/lint.yaml"))).unwrap();
+        session.initialize(json!({ "capabilities": {} })).unwrap();
+        handle(
+            &mut session,
+            opened("file:///repository/a.yml", "name: a\n"),
+        );
+        session.take_analyses_to_start();
+        session.published = PublishedAnalysis {
+            files: vec![PublishedFile {
+                path: PathBuf::from("/repository/a.yml"),
+                uri: Uri::from_str("file:///repository/a.yml").unwrap(),
+                diagnostics: vec![published_diagnostic_with_fixes(vec![PublishedFix {
+                    title: "Rename".to_owned(),
+                    kind: CodeActionKind::QUICKFIX,
+                    preferred: FixPreference::PreferredSafeFix,
+                    edits: vec![tracked_edit("/repository/a.yml", 0, "name: a")],
+                    validity: PublishedValidity::MatchesTheCurrentText,
+                }])],
+            }],
+            unplaced: Vec::new(),
+            notes: Vec::new(),
+        };
+        similar_asserts::assert_eq!(
+            actual: offered_fix_titles(&mut session),
+            expected: vec![json!("Rename")]
+        );
+        handle(
+            &mut session,
+            notification(
+                DidSaveTextDocument::METHOD,
+                json!({ "textDocument": { "uri": "file:///settings/lint.yaml" } }),
+            ),
+        );
+        similar_asserts::assert_eq!(
+            actual: offered_fix_titles(&mut session),
+            expected: Vec::<serde_json::Value>::new()
+        );
+        similar_asserts::assert_eq!(actual: session.take_analyses_to_start().len(), expected: 1);
     }
 
     #[test]
@@ -1526,24 +1762,24 @@ mod tests {
             message: "job id is invalid".to_owned(),
             reason,
         };
-        assert_eq!(
-            unplaced_log_message(&unplaced(UnplacedLocationReason::SourceIsMissing)),
-            "a job-id finding has no place in the editor because its source is missing from the project: job id is invalid"
+        similar_asserts::assert_eq!(
+            actual: unplaced_log_message(&unplaced(UnplacedLocationReason::SourceIsMissing)),
+            expected: "a job-id finding has no place in the editor because its source is missing from the project: job id is invalid"
         );
-        assert_eq!(
-            unplaced_log_message(&unplaced(UnplacedLocationReason::PathHasNoFileUri(
+        similar_asserts::assert_eq!(
+            actual: unplaced_log_message(&unplaced(UnplacedLocationReason::PathHasNoFileUri(
                 PathBuf::from("/a")
             ))),
-            "a job-id finding has no place in the editor because /a has no file URI: job id is invalid"
+            expected: "a job-id finding has no place in the editor because /a has no file URI: job id is invalid"
         );
-        assert_eq!(
-            unplaced_log_message(&unplaced(
+        similar_asserts::assert_eq!(
+            actual: unplaced_log_message(&unplaced(
                 UnplacedLocationReason::SpanIsNotOnCharacterBoundaries
             )),
-            "a job-id finding has no place in the editor because its span does not start and end on character boundaries: job id is invalid"
+            expected: "a job-id finding has no place in the editor because its span does not start and end on character boundaries: job id is invalid"
         );
-        assert_eq!(
-            [
+        similar_asserts::assert_eq!(
+            actual: [
                 FileUriProblem::NotAFileUri,
                 FileUriProblem::NamesAnotherHost,
                 FileUriProblem::InvalidPercentEncoding,
@@ -1551,7 +1787,7 @@ mod tests {
                 FileUriProblem::PathIsNotAbsolute,
             ]
             .map(|problem| uri_problem(&problem)),
-            [
+            expected: [
                 "it is not a file URI",
                 "it names a host other than this machine",
                 "it holds an invalid percent encoding",

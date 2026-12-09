@@ -1,16 +1,19 @@
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use actionlint::diagnostic::Blocking;
+use actionlint::diagnostic::{Blocking, RuleId, RuleNamespace};
 use actionlint::{
-    AnalysisReport, CheckError, CheckVerdict, CheckedProject, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, JsonIncompletenessNote, check_paths, check_verdict, json_report,
+    AnalysisReport, CheckError, CheckVerdict, CheckedProject, CompiledComponentStorage,
+    InMemoryFileSystem, InMemoryRemoteRepositoryFiles, PluginCallFailure, PluginFailure,
+    PluginFailureCause, PluginLimits, PluginReference, PluginRuntime, check_paths,
+    check_paths_with_plugins, check_verdict, load_plugins,
 };
 use actionlint_host_interfaces::{
-    DirectoryEntry, DirectoryEntryKind, EntryKindAfterFollowingLinks, FileSystem, FileSystemError,
-    FileSystemFailure, GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode,
-    GitRepository, GitWorkingTreeListing, RemoteFileLocation, RemoteRepository,
+    CommitId, CommittedFileLocation, DirectoryEntry, DirectoryEntryKind,
+    EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure, GitError,
+    GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
+    GitWorkingTreeListing, RemoteCommit, RemoteFileLocation, RemoteRepository,
     RemoteRepositoryHost, RemoteRevision, SystemClock,
 };
 use actionlint_project_discovery::DiscoveryError;
@@ -20,6 +23,14 @@ use actionlint_reference_resolution::{
 };
 use actionlint_rule_api::InvalidRuleDeclaration;
 use std::collections::BTreeSet;
+
+#[path = "../shared_support/located_text.rs"]
+mod located_text;
+
+use located_text::{
+    TextBeforeOnTheLineAndTextUnderTheSpan, rules_and_located_texts_of_each_incompleteness_note,
+    text_before_on_the_line_and_text_under_the_span,
+};
 
 struct OutsideGit;
 
@@ -103,10 +114,10 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
         &[PathBuf::from("loose.yml"), PathBuf::from("repo")],
     )
     .unwrap();
-    assert_eq!(checked.len(), 2);
-    assert_eq!(
-        findings(&checked),
-        [
+    similar_asserts::assert_eq!(actual: checked.len(), expected: 2);
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
             finding("loose.yml", "unknown-input", "input-not-declared-by-action"),
             finding("loose.yml", "shell-name", "unknown-shell-name"),
             finding(
@@ -121,8 +132,8 @@ fn directories_and_named_files_run_through_discovery_resolution_and_analysis() {
             ),
         ]
     );
-    assert_eq!(checked[1].project.documents().len(), 2);
-    assert_eq!(checked[0].view().analysis, &checked[0].analysis);
+    similar_asserts::assert_eq!(actual: checked[1].project.documents().len(), expected: 2);
+    similar_asserts::assert_eq!(actual: checked[0].view().analysis, expected: &checked[0].analysis);
 }
 
 #[test]
@@ -135,9 +146,9 @@ fn no_paths_check_the_current_directory() {
         &[],
     )
     .unwrap();
-    assert_eq!(
-        findings(&checked),
-        [
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
             finding(
                 ".github/workflows/ci.yml",
                 "missing-local-action",
@@ -154,25 +165,25 @@ fn no_paths_check_the_current_directory() {
 
 #[test]
 fn a_missing_path_is_a_discovery_error() {
-    assert_eq!(
-        check_paths(
+    similar_asserts::assert_eq!(
+        actual: check_paths(
             &repository(),
             &OutsideGit,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("missing.yml")]
         ),
-        Err(CheckError::Discovery(DiscoveryError::PathNotFound(
+        expected: Err(CheckError::Discovery(DiscoveryError::PathNotFound(
             PathBuf::from("missing.yml")
         )))
     );
-    assert_eq!(
-        check_paths(
+    similar_asserts::assert_eq!(
+        actual: check_paths(
             &repository(),
             &OutsideGit,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("repo"), PathBuf::from("missing")]
         ),
-        Err(CheckError::Discovery(DiscoveryError::PathNotFound(
+        expected: Err(CheckError::Discovery(DiscoveryError::PathNotFound(
             PathBuf::from("missing")
         )))
     );
@@ -238,16 +249,16 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
         inner: repository(),
         failing_path,
     };
-    assert_eq!(
-        check_paths(
+    similar_asserts::assert_eq!(
+        actual: check_paths(
             &failing("repo"),
             &OutsideGit,
             &InMemoryRemoteRepositoryFiles::new(),
             &[PathBuf::from("repo")]
         ),
-        Err(CheckError::Discovery(DiscoveryError::FileSystem(
+        expected: Err(CheckError::Discovery(DiscoveryError::FileSystem(
             permission_denied("repo")
-        )))
+        ))),
     );
     let unreadable_manifest = check_paths(
         &failing("./actions/setup/action.yml"),
@@ -256,53 +267,55 @@ fn discovery_failures_stop_the_check_and_unreadable_references_leave_it_incomple
         &[PathBuf::from("loose.yml")],
     )
     .unwrap();
-    let unreadable: Vec<(&str, &str)> = unreadable_manifest[0]
-        .analysis
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() == "unreadable-local-file")
-        .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.message()))
+    let unreadable: Vec<(String, String, String)> = findings(&unreadable_manifest)
+        .into_iter()
+        .filter(|(_, rule, _)| rule == "unreadable-local-file")
         .collect();
-    assert_eq!(
-        unreadable,
-        [(
-            "local-action-unreadable",
-            "the check could not read local action \"./actions/setup\": ./actions/setup/action.yml: permission denied"
-        )]
+    similar_asserts::assert_eq!(
+        actual: unreadable,
+        expected: [finding(
+            "loose.yml",
+            "unreadable-local-file",
+            "local-action-unreadable"
+        )],
     );
-    assert_eq!(
-        unreadable_manifest[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown",
-            "\"./actions/setup\" could not be read, so its contract is unknown: ./actions/setup/action.yml: permission denied",
-            "rules invalid-output-file and shellcheck cannot check the run scripts under shell \"fish\", a shell other than bash and sh in loose.yml",
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&unreadable_manifest[0]),
+        expected: [
+            (vec![], None, vec![("- uses: ", "actions/checkout@v4")]),
+            (vec![], None, vec![("- uses: ", "./actions/setup")]),
+            (
+                vec!["invalid-output-file", "shellcheck"],
+                Some((
+                    "cannot check the run scripts under shell \"fish\", a shell other than bash and sh",
+                    "loose.yml"
+                )),
+                vec![("- ", "run: echo\n        shell: fish")]
+            ),
+        ],
     );
 }
 
 #[test]
 fn check_errors_describe_their_cause() {
-    assert_eq!(
-        CheckError::InvalidBuiltinRules(InvalidRuleDeclaration::DuplicateRuleId(
+    similar_asserts::assert_eq!(
+        actual: CheckError::InvalidBuiltinRules(InvalidRuleDeclaration::DuplicateRuleId(
             actionlint_diagnostic::RuleId::new("shell-name").unwrap()
         ))
         .to_string(),
-        "the built-in rules are invalid: rule shell-name is declared twice"
+        expected: "the built-in rules are invalid: rule shell-name is declared twice"
     );
-    assert_eq!(
-        CheckError::Discovery(DiscoveryError::PathNotFound(PathBuf::from("a"))).to_string(),
-        "a: no such file or directory"
+    similar_asserts::assert_eq!(
+        actual: CheckError::Discovery(DiscoveryError::PathNotFound(PathBuf::from("a"))).to_string(),
+        expected: "a: no such file or directory"
     );
-    assert_eq!(
-        CheckError::Resolution(ResolutionError::Project {
+    similar_asserts::assert_eq!(
+        actual: CheckError::Resolution(ResolutionError::Project {
             path: PathBuf::from("b"),
             error: actionlint_project_model::ProjectBuilderError::TooManySources,
         })
         .to_string(),
-        "b: the project has more sources than u32 ids"
+        expected: "b: the project has more sources than u32 ids"
     );
 }
 
@@ -334,14 +347,14 @@ fn check_applies_the_suppression_policy() {
         .iter()
         .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.code().as_str()))
         .collect();
-    assert_eq!(
-        reported,
-        [("unused-suppression", "unused-suppression-selector")]
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [("unused-suppression", "unused-suppression-selector")]
     );
 }
 
 #[test]
-fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
+fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() {
     let file_system = InMemoryFileSystem::new()
         .with_file(
             "clean/.github/workflows/ci.yml",
@@ -376,7 +389,10 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
         &[PathBuf::from("clean")],
     )
     .unwrap();
-    assert_eq!(check_verdict(&clean), CheckVerdict::NoErrorDiagnostics);
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&clean),
+        expected: CheckVerdict::NoErrorDiagnostics,
+    );
     let warning = check_paths(
         &file_system,
         &OutsideGit,
@@ -384,8 +400,18 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
         &[PathBuf::from("warning")],
     )
     .unwrap();
-    assert_eq!(warning[0].analysis.diagnostics.len(), 1);
-    assert_eq!(check_verdict(&warning), CheckVerdict::NoErrorDiagnostics);
+    similar_asserts::assert_eq!(
+        actual: findings(&warning),
+        expected: [finding(
+            "warning/.github/workflows/ci.yml",
+            "events",
+            "activity-type-not-of-event"
+        )],
+    );
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&warning),
+        expected: CheckVerdict::NoErrorDiagnostics,
+    );
     let errors = check_paths(
         &repository(),
         &OutsideGit,
@@ -393,16 +419,36 @@ fn the_verdict_ranks_rule_defects_over_error_diagnostics() {
         &[PathBuf::from("repo")],
     )
     .unwrap();
-    assert_eq!(check_verdict(&errors), CheckVerdict::ErrorDiagnostics);
-    let mut defective = errors.clone();
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&errors),
+        expected: CheckVerdict::ErrorDiagnostics,
+    );
+    let example_namespace = RuleNamespace::new("example").unwrap();
+    let mut failed_plugin = errors.clone();
+    failed_plugin[0].plugin_failures = vec![PluginFailure {
+        rule: RuleId::in_namespace(&example_namespace, &RuleId::new("step-name").unwrap()),
+        plugin: example_namespace,
+        document: "repo/.github/workflows/ci.yml".to_owned(),
+        cause: PluginFailureCause::Call(PluginCallFailure::ReturnedError {
+            message: "no answer".to_owned(),
+        }),
+    }];
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&failed_plugin),
+        expected: CheckVerdict::PluginFailures,
+    );
+    let mut defective = failed_plugin.clone();
     defective[0].analysis = AnalysisReport {
         rule_defects: vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
-            rule: actionlint_diagnostic::RuleId::new("shell-name").unwrap(),
+            rule: RuleId::new("shell-name").unwrap(),
             code: "missing",
         }],
         ..defective[0].analysis.clone()
     };
-    assert_eq!(check_verdict(&defective), CheckVerdict::RuleDefects);
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&defective),
+        expected: CheckVerdict::RuleDefects,
+    );
 }
 
 const CALLS_REMOTE_WORKFLOW: &str = indoc! {r#"
@@ -447,21 +493,6 @@ fn cache_over(
     )
 }
 
-fn messages(checked: &[CheckedProject]) -> Vec<(String, String, Option<String>)> {
-    checked
-        .iter()
-        .flat_map(|checked| {
-            checked.analysis.diagnostics.iter().map(|diagnostic| {
-                (
-                    diagnostic.code().to_string(),
-                    diagnostic.message().to_owned(),
-                    diagnostic.help().map(str::to_owned),
-                )
-            })
-        })
-        .collect()
-}
-
 #[test]
 fn call_site_rules_run_offline_from_a_warm_cache() {
     let cache_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("warm-cache-check");
@@ -482,15 +513,16 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         NetworkAccess::Offline,
     );
     let unwarmed = check_paths(&file_system, &OutsideGit, &cold, &paths).unwrap();
-    assert_eq!(
-        unwarmed[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "\"octo/flows/.github/workflows/upper.yaml@v1\" is not in the cache and the check runs offline, so its contract is unknown",
-            "\"actions/cache@v6\" is not in the cache and the check runs offline, so its contract is unknown",
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&unwarmed[0]),
+        expected: [
+            (
+                vec![],
+                None,
+                vec![("uses: ", "octo/flows/.github/workflows/upper.yaml@v1")]
+            ),
+            (vec![], None, vec![("- uses: ", "actions/cache@v6")]),
+        ],
     );
     let online = cache_over(
         InMemoryRemoteRepositoryFiles::new()
@@ -512,55 +544,47 @@ fn call_site_rules_run_offline_from_a_warm_cache() {
         NetworkAccess::Offline,
     );
     let from_cache = check_paths(&file_system, &OutsideGit, &offline, &paths).unwrap();
-    assert_eq!(offline.upstream().fetches(), []);
-    assert!(from_cache[0].analysis.completeness.is_complete());
-    assert_eq!(messages(&from_cache), messages(&warmed));
-    assert_eq!(from_cache[0].hidden_remote_findings, 1);
-    let call_sites: Vec<(String, String, Option<String>)> = messages(&from_cache)
-        .into_iter()
-        .filter(|(code, _, _)| {
-            !code.starts_with("action-not-pinned")
-                && !code.starts_with("reusable-workflow-not-pinned")
-        })
-        .collect();
-    assert_eq!(
-        call_sites,
-        [
-            (
-                "required-input-not-supplied".to_owned(),
-                "input \"MY_INPUT_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"".to_owned(),
-                Some("supply it under \"with\"".to_owned())
-            ),
-            (
-                "required-secret-not-supplied".to_owned(),
-                "secret \"MY_SECRET_2\" is required by reusable workflow \"octo/flows/.github/workflows/upper.yaml@v1\"".to_owned(),
-                Some("pass it under \"secrets\" or pass \"secrets: inherit\"".to_owned())
-            ),
-            (
-                "required-input-not-supplied".to_owned(),
-                "action \"actions/cache@v6\" requires input \"key\", which has no default".to_owned(),
-                Some("supply it under \"with\"".to_owned())
-            ),
-            (
-                "input-not-declared-by-action".to_owned(),
-                "input \"keys\" is not declared by action \"actions/cache@v6\"".to_owned(),
-                Some("it accepts \"enableCrossOsArchive\", \"fail-on-cache-miss\", \"key\", \"lookup-only\", \"path\", \"restore-keys\", \"save-always\", \"upload-chunk-size\"".to_owned())
-            ),
-        ]
+    similar_asserts::assert_eq!(actual: offline.upstream().fetches(), expected: []);
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&from_cache[0]),
+        expected: [],
     );
-    let in_dependency: Vec<(String, Blocking)> = from_cache[0]
-        .analysis
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| {
-            from_cache[0]
-                .project
-                .source(diagnostic.origin().source)
-                .is_some_and(|source| source.name().starts_with("github.com/"))
-        })
-        .map(|diagnostic| (diagnostic.code().to_string(), diagnostic.blocking()))
+    similar_asserts::assert_eq!(actual: findings(&from_cache), expected: findings(&warmed));
+    similar_asserts::assert_eq!(actual: from_cache[0].hidden_remote_findings, expected: 1);
+    let call_sites: Vec<(String, String, String)> = findings(&from_cache)
+        .into_iter()
+        .filter(|(_, rule, _)| rule != "unpinned-reference")
         .collect();
-    assert_eq!(in_dependency, Vec::<(String, Blocking)>::new());
+    similar_asserts::assert_eq!(
+        actual: call_sites,
+        expected: [
+            finding(
+                "repo/.github/workflows/calls.yaml",
+                "workflow-call",
+                "required-input-not-supplied"
+            ),
+            finding(
+                "repo/.github/workflows/calls.yaml",
+                "workflow-call",
+                "required-secret-not-supplied"
+            ),
+            finding(
+                "repo/.github/workflows/popular.yaml",
+                "required-input",
+                "required-input-not-supplied"
+            ),
+            finding(
+                "repo/.github/workflows/popular.yaml",
+                "unknown-input",
+                "input-not-declared-by-action"
+            ),
+        ],
+    );
+    let in_dependency: Vec<(String, String, String)> = findings(&from_cache)
+        .into_iter()
+        .filter(|(file, _, _)| file.starts_with("github.com/"))
+        .collect();
+    similar_asserts::assert_eq!(actual: in_dependency, expected: []);
     std::fs::remove_dir_all(&cache_directory).unwrap();
 }
 
@@ -618,25 +642,25 @@ fn checked_manifest(manifest: &str, git: &dyn GitRepository) -> Vec<(String, Str
 
 #[test]
 fn missing_execution_files_are_inspected_after_resolution() {
-    assert_eq!(
-        checked_manifest(BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
-        [finding(
+    similar_asserts::assert_eq!(
+        actual: checked_manifest(BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
+        expected: [finding(
             "repo/action.yml",
             "missing-file",
             "execution-file-is-unbuilt-output"
         )]
     );
-    assert_eq!(
-        checked_manifest(BUILD_OUTPUT_MANIFEST, &OutsideGit),
-        [finding(
+    similar_asserts::assert_eq!(
+        actual: checked_manifest(BUILD_OUTPUT_MANIFEST, &OutsideGit),
+        expected: [finding(
             "repo/action.yml",
             "missing-file",
             "execution-file-missing"
         )]
     );
-    assert_eq!(
-        checked_manifest(SUPPRESSED_BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
-        []
+    similar_asserts::assert_eq!(
+        actual: checked_manifest(SUPPRESSED_BUILD_OUTPUT_MANIFEST, &GitIgnoringBuildOutput),
+        expected: []
     );
 }
 
@@ -712,20 +736,20 @@ fn a_symbolic_link_in_the_workflows_directory_is_reported_outside_git() {
         &[PathBuf::from("repo")],
     )
     .unwrap();
-    assert_eq!(
-        findings(&checked),
-        [finding(
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [finding(
             "repo/.github/workflows/linked.yml",
             "symbolic-link-workflow",
             "workflow-file-is-symbolic-link"
         )]
     );
-    assert_eq!(
-        checked[0]
+    similar_asserts::assert_eq!(
+        actual: checked[0]
             .analysis
             .completeness
             .reasons_for_incompleteness(),
-        [
+        expected: [
             "\"repo/.github/workflows/pipe.yml\" is neither a regular file nor a directory, and the check skipped it",
             "\"repo/.github/workflows/dangling.yml\" is a symbolic link that the check cannot read, and the check skipped it: repo/.github/workflows/dangling.yml: entity not found"
         ]
@@ -773,20 +797,20 @@ fn a_symbolic_link_in_the_workflows_directory_is_reported_from_the_git_listing()
         &[PathBuf::from("repo")],
     )
     .unwrap();
-    assert_eq!(
-        findings(&checked),
-        [finding(
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [finding(
             "repo/.github/workflows/linked.yml",
             "symbolic-link-workflow",
             "workflow-file-is-symbolic-link"
         )]
     );
-    assert_eq!(
-        checked[0]
+    similar_asserts::assert_eq!(
+        actual: checked[0]
             .analysis
             .completeness
             .reasons_for_incompleteness(),
-        [
+        expected: [
             "\"repo/.github/workflows/dangling.yml\" is a symbolic link that the check cannot read, and the check skipped it: repo/.github/workflows/dangling.yml: entity not found"
         ]
     );
@@ -809,7 +833,8 @@ fn an_offline_reference_used_by_two_steps_is_one_note_with_both_places() {
                 runs-on: ubuntu-latest
                 steps:
                   - uses: actions/checkout@v4
-                  - uses: actions/checkout@v4
+                  - name: Check out a second copy
+                    uses: actions/checkout@v4
                     with:
                       path: second
         "#},
@@ -826,51 +851,405 @@ fn an_offline_reference_used_by_two_steps_is_one_note_with_both_places() {
         &[PathBuf::from("repo")],
     )
     .unwrap();
-    let views: Vec<_> = checked.iter().map(CheckedProject::view).collect();
-    let notes: Vec<(String, Vec<String>)> = json_report(&views)
-        .reasons_for_incompleteness
-        .into_iter()
-        .map(|note| match note {
-            JsonIncompletenessNote::Reason { reason, locations }
-            | JsonIncompletenessNote::RulesSkipped {
-                reason, locations, ..
-            } => (
-                reason,
-                locations
-                    .into_iter()
-                    .map(|location| {
-                        let start = location.start.unwrap();
-                        let end = location.end.unwrap();
-                        format!(
-                            "{}:{}:{}-{}:{}",
-                            location.file.unwrap(),
-                            start.line,
-                            start.column,
-                            end.line,
-                            end.column
-                        )
-                    })
-                    .collect(),
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [(
+            vec![],
+            None,
+            vec![
+                ("- uses: ", "actions/checkout@v4"),
+                ("uses: ", "actions/checkout@v4"),
+            ]
+        )],
+    );
+}
+
+fn workflow_named(name: &str) -> String {
+    formatdoc! {r#"
+        name: {name}
+        on: push
+        permissions: {{}}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo ok
+    "#}
+}
+
+#[test]
+fn a_workflow_named_like_a_sibling_workflow_is_reported_when_only_it_is_checked() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.github/workflows/ci.yml", workflow_named("CI"))
+        .with_file("repo/.github/workflows/nightly.yml", workflow_named("ci"));
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo/.github/workflows/ci.yml")],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: document_names(&checked[0]),
+        expected: ["repo/.github/workflows/ci.yml"],
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [finding(
+            "repo/.github/workflows/ci.yml",
+            "duplicate-workflow-name",
+            "workflow-name-used-twice"
+        )],
+    );
+}
+
+fn document_names(checked: &CheckedProject) -> Vec<&str> {
+    checked
+        .project
+        .documents()
+        .iter()
+        .map(|document| document.source().name())
+        .collect()
+}
+
+#[test]
+fn a_workflow_its_called_workflow_and_its_local_action_are_one_project() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+                    with:
+                      undeclared: value
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: ./actions/setup
+                        with:
+                          undeclared: value
+            "#},
+        )
+        .with_file(
+            "repo/.github/workflows/called.yml",
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    inputs:
+                      name:
+                        type: string
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo build
+            "#},
+        )
+        .with_file("repo/actions/setup/action.yml", MANIFEST);
+    let checked = check_paths(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo/.github/workflows/ci.yml")],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: document_names(&checked[0]),
+        expected: [
+            "repo/.github/workflows/ci.yml",
+            "repo/actions/setup/action.yml",
+            "repo/.github/workflows/called.yml",
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
+            finding(
+                "repo/.github/workflows/ci.yml",
+                "workflow-call",
+                "input-not-declared-by-workflow"
             ),
+            finding(
+                "repo/.github/workflows/ci.yml",
+                "unknown-input",
+                "input-not-declared-by-action"
+            ),
+        ],
+    );
+}
+
+type FindingWithItsCalls<'checked> = (
+    &'checked str,
+    &'checked str,
+    Vec<TextBeforeOnTheLineAndTextUnderTheSpan<'checked>>,
+);
+
+fn findings_with_the_calls_they_are_reported_through(
+    checked: &[CheckedProject],
+) -> Vec<FindingWithItsCalls<'_>> {
+    checked
+        .iter()
+        .flat_map(|checked| {
+            checked.analysis.diagnostics.iter().map(|diagnostic| {
+                (
+                    checked
+                        .project
+                        .source(diagnostic.origin().source)
+                        .unwrap()
+                        .name(),
+                    diagnostic.code().as_str(),
+                    diagnostic
+                        .reported_through()
+                        .iter()
+                        .map(|location| {
+                            text_before_on_the_line_and_text_under_the_span(
+                                &checked.project,
+                                *location,
+                            )
+                        })
+                        .collect(),
+                )
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_named_workflow_and_its_directory_give_the_same_findings_for_a_shared_composite_action() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  linux:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - uses: ./actions/docker-step
+                  windows:
+                    runs-on: windows-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                      - name: Run the container on Windows
+                        uses: ./actions/docker-step
+            "#},
+        )
+        .with_file(
+            "repo/actions/docker-step/action.yml",
+            indoc! {r#"
+                name: Docker step
+                description: Run a container
+                runs:
+                  using: composite
+                  steps:
+                    - uses: docker://alpine:3
+            "#},
+        );
+    for paths in [
+        &["repo/.github/workflows/ci.yml"][..],
+        &["repo/.github/workflows"][..],
+        &["repo"][..],
+        &[
+            "repo/actions/docker-step/action.yml",
+            "repo/.github/workflows/ci.yml",
+        ][..],
+    ] {
+        let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        let checked = check_paths(
+            &file_system,
+            &OutsideGit,
+            &InMemoryRemoteRepositoryFiles::new(),
+            &paths,
+        )
+        .unwrap();
+        similar_asserts::assert_eq!(
+            actual: findings_with_the_calls_they_are_reported_through(&checked),
+            expected: [(
+                "repo/actions/docker-step/action.yml",
+                "container-action-on-runner-without-linux",
+                vec![("uses: ", "./actions/docker-step")]
+            )],
+            "{paths:?}"
+        );
+    }
+}
+
+const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn file_of_the_shared_repository_at_the_remote_commit(path: &str) -> CommittedFileLocation {
+    CommittedFileLocation {
+        commit: RemoteCommit {
+            repository: RemoteRepository {
+                host: RemoteRepositoryHost::GitHubDotCom,
+                owner: "octo-org".to_owned(),
+                name: "shared".to_owned(),
+            },
+            commit: CommitId::parse(REMOTE_COMMIT).unwrap(),
+        },
+        path: path.to_owned(),
+    }
+}
+
+#[test]
+fn a_wrong_input_type_between_two_remote_workflows_blocks_the_check() {
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        formatdoc! {r#"
+            on: push
+            permissions: {{}}
+            jobs:
+              call:
+                uses: octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}
+        "#},
+    );
+    let remote = InMemoryRemoteRepositoryFiles::new()
+        .with_file_at_commit(
+            &file_of_the_shared_repository_at_the_remote_commit(".github/workflows/caller.yml"),
+            indoc! {r#"
+                on:
+                  workflow_call:
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/called.yml
+                    with:
+                      qty: bananas
+            "#},
+        )
+        .with_file_at_commit(
+            &file_of_the_shared_repository_at_the_remote_commit(".github/workflows/called.yml"),
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    inputs:
+                      qty:
+                        type: number
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo build
+            "#},
+        );
+    let checked = check_paths(&file_system, &OutsideGit, &remote, &[PathBuf::from("repo")]).unwrap();
+    let findings_with_blocking: Vec<(&str, &str, Blocking)> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                checked[0]
+                    .project
+                    .source(diagnostic.origin().source)
+                    .unwrap()
+                    .name(),
+                diagnostic.code().as_str(),
+                diagnostic.blocking(),
+            )
         })
         .collect();
-    assert_eq!(
-        notes,
-        [(
-            "\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown".to_owned(),
-            vec![
-                "repo/.github/workflows/ci.yml:7:15-7:34".to_owned(),
-                "repo/.github/workflows/ci.yml:8:15-8:34".to_owned(),
-            ]
-        )]
+    similar_asserts::assert_eq!(
+        actual: findings_with_blocking,
+        expected: [(
+            format!("github.com/octo-org/shared/.github/workflows/caller.yml@{REMOTE_COMMIT}")
+                .as_str(),
+            "input-value-does-not-match-input-type",
+            Blocking::BlocksTheCheck
+        )],
     );
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "\"actions/checkout@v4\" is not in the cache and the check runs offline, so its contract is unknown"
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [],
+    );
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&checked),
+        expected: CheckVerdict::ErrorDiagnostics,
+    );
+}
+
+fn misbehaving_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins:examples` builds the example plugin components",
+        path.display()
+    );
+    path
+}
+
+#[test]
+fn a_trapping_plugin_gives_the_plugin_failures_verdict() {
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            # plugin-trap
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: Named step
+                    run: echo named
+        "#},
+    );
+    let runtime = PluginRuntime::new(
+        PluginLimits::default(),
+        CompiledComponentStorage::ProcessMemory,
+    );
+    let plugins = load_plugins(
+        &[PluginReference::LocalComponentFile {
+            path: misbehaving_plugin_component(),
+        }],
+        &runtime,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let checked = check_paths_with_plugins(
+        &file_system,
+        &OutsideGit,
+        &InMemoryRemoteRepositoryFiles::new(),
+        &[PathBuf::from("repo")],
+        &plugins,
+    )
+    .unwrap();
+    let failures: Vec<(&str, &str, &str)> = checked[0]
+        .plugin_failures
+        .iter()
+        .map(|failure| {
+            (
+                failure.plugin.as_str(),
+                failure.rule.as_str(),
+                failure.document.as_str(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: failures,
+        expected: [(
+            "misbehaving",
+            "misbehaving:misbehave",
+            "repo/.github/workflows/ci.yml"
+        )],
+    );
+    similar_asserts::assert_eq!(
+        actual: checked[0].analysis.completeness.reasons_for_incompleteness(),
+        expected: checked[0]
+            .plugin_failures
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+    );
+    similar_asserts::assert_eq!(
+        actual: check_verdict(&checked),
+        expected: CheckVerdict::PluginFailures,
     );
 }

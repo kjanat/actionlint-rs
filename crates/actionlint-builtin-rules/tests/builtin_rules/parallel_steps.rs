@@ -17,11 +17,11 @@ fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 
 #[test]
 fn parallel_steps_reports_the_go_reference_fixture() {
-    assert_eq!(
-        parallel_findings(include_str!(
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(include_str!(
             "testdata/parallel_steps/err-parallel_step_refs.yaml"
         )),
-        owned(&[
+        expected: owned(&[
             ("reference-to-unknown-step", "typo"),
             ("reference-to-step-not-in-background", "regular"),
             ("reference-to-unknown-step", "later"),
@@ -56,8 +56,8 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
         "#},
         "parallel-steps",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| (
                 finding.code.as_str(),
@@ -65,7 +65,7 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
                 finding.help.as_deref()
             ))
             .collect::<Vec<_>>(),
-        [(
+        expected: [(
             "background-inside-parallel-group",
             "background has no effect on a step in a parallel group, because GitHub Actions runs every step of the group in the background",
             None
@@ -74,18 +74,21 @@ fn background_inside_a_parallel_group_is_information_about_a_setting_without_eff
 }
 
 #[test]
-fn parallel_steps_reports_wait_all_false_from_the_go_fixture() {
-    let findings = parallel_findings(include_str!(
-        "testdata/parallel_steps/err-parallel_steps.yaml"
-    ));
-    assert!(
-        findings.contains(&("wait-all-set-to-false".to_owned(), "false".to_owned())),
-        "{findings:?}"
+fn parallel_steps_reports_unknown_targets_and_wait_all_false_in_the_go_fixture() {
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(include_str!(
+            "testdata/parallel_steps/err-parallel_steps.yaml"
+        )),
+        expected: owned(&[
+            ("reference-to-unknown-step", "build"),
+            ("reference-to-unknown-step", "build"),
+            ("wait-all-set-to-false", "false"),
+        ])
     );
 }
 
 #[test]
-fn parallel_steps_accepts_the_reference_fixtures() {
+fn parallel_steps_accepts_the_language_service_and_go_parallel_step_fixtures() {
     let language_services =
         include_str!("testdata/parallel_steps/languageservices-background-steps.yml")
             .split(indoc! {r#"
@@ -94,21 +97,47 @@ fn parallel_steps_accepts_the_reference_fixtures() {
             "#})
             .nth(1)
             .unwrap();
-    assert_eq!(parallel_findings(language_services), []);
-    assert_eq!(
-        parallel_findings(include_str!(
-            "testdata/parallel_steps/ok-parallel_step_refs.yaml"
-        )),
-        owned(&[
-            ("reference-to-step-not-in-background", "maybe"),
-            ("reference-to-step-not-in-background", "maybe"),
-        ])
+    similar_asserts::assert_eq!(
+        actual: [
+            parallel_findings(language_services),
+            parallel_findings(include_str!(
+                "testdata/parallel_steps/ok-parallel_steps.yaml"
+            )),
+        ],
+        expected: [vec![], vec![]]
     );
-    assert_eq!(
-        parallel_findings(include_str!(
-            "testdata/parallel_steps/ok-parallel_steps.yaml"
-        )),
-        []
+}
+
+/// GitHub rejects a workflow file with an expression in `background`, and the Go implementation
+/// accepts its fixture `ok/parallel_step_refs.yaml` with one. `go_differences.json` records the
+/// difference as a reference gap.
+///
+/// - `background: ${{ github.event_name == 'push' }}`: GitHub rejected the workflow file at load
+///   ([probe file][expression-in-background], [run][expression-in-background-run])
+///
+/// [expression-in-background]: https://github.com/kjanat/actionlint-rs/blob/d5f3e0df18c13c7219f7bcbe649f7ab223dd0c2e/.github/workflows/probe-expression-in-background.yml
+/// [expression-in-background-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48078554717
+#[test]
+fn an_expression_in_background_is_rejected_and_makes_no_background_step_unlike_go() {
+    let fixture = include_str!("testdata/parallel_steps/ok-parallel_step_refs.yaml");
+    similar_asserts::assert_eq!(
+        actual: [
+            workflow_findings(fixture, "syntax-check")
+                .into_iter()
+                .map(|finding| (finding.code, finding.text))
+                .collect::<Vec<_>>(),
+            parallel_findings(fixture),
+        ],
+        expected: [
+            owned(&[(
+                "expression-not-allowed",
+                "${{ github.event_name == 'push' }}"
+            )]),
+            owned(&[
+                ("reference-to-step-not-in-background", "maybe"),
+                ("reference-to-step-not-in-background", "maybe"),
+            ]),
+        ]
     );
 }
 
@@ -131,9 +160,9 @@ fn parallel_steps_checks_reserved_and_own_ids() {
         "#},
         "parallel-steps",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "reference-to-step-not-in-background",
@@ -147,9 +176,9 @@ fn parallel_steps_checks_reserved_and_own_ids() {
             ("workflow.yml", "step-references-itself", "self"),
         ]
     );
-    assert_eq!(
-        findings[1].message,
-        "wait refers to \"__internal\", and GitHub Actions reserves step IDs that start with \"__\""
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "wait refers to \"__internal\", and GitHub Actions reserves step IDs that start with \"__\""
     );
 }
 
@@ -189,13 +218,13 @@ fn parallel_steps_runs_on_every_job_and_composite_steps_have_no_background_steps
         "#},
     );
     let findings = findings(&fixture.build(), "parallel-steps");
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "reference-to-unknown-step", "missing")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "reference-to-unknown-step", "missing")]
     );
-    assert_eq!(
-        findings[0].message,
-        "wait refers to \"missing\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "wait refers to \"missing\", and no earlier step of this step list has that ID, so GitHub Actions rejects the workflow"
     );
 }
 
@@ -217,17 +246,21 @@ fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
               - wait: ${{ github.run_id }}
               - cancel: ${{ secrets.STEP }}
     "#};
-    let syntax = workflow_findings(workflow, "expression-syntax");
-    assert_eq!(
-        texts(&syntax),
-        [
-            ("workflow.yml", "invalid-syntax", ""),
-            ("workflow.yml", "invalid-syntax", ""),
-            ("workflow.yml", "invalid-syntax", ""),
-        ]
+    let property_name_missing = (
+        "invalid-syntax".to_owned(),
+        "\".\" must be followed by a property name or \"*\", found the end of the expression"
+            .to_owned(),
     );
-    assert_eq!(syntax[1].message, syntax[0].message);
-    assert_eq!(syntax[2].message, syntax[0].message);
-    assert_eq!(workflow_findings(workflow, "context-availability"), []);
-    assert_eq!(parallel_findings(workflow), []);
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(workflow, "expression-syntax")
+            .into_iter()
+            .map(|finding| (finding.code, finding.message))
+            .collect::<Vec<_>>(),
+        expected: vec![property_name_missing; 3]
+    );
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(workflow, "context-availability"),
+        expected: []
+    );
+    similar_asserts::assert_eq!(actual: parallel_findings(workflow), expected: []);
 }

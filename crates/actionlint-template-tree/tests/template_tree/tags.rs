@@ -29,42 +29,42 @@ fn read(
 
 #[test]
 fn a_string_tag_reads_any_style_as_a_string_with_expressions() {
-    assert_eq!(
-        read("!!str 123"),
-        (Some(CoreSchemaScalarKind::String), vec![])
+    similar_asserts::assert_eq!(
+        actual: read("!!str 123"),
+        expected: (Some(CoreSchemaScalarKind::String), vec![])
     );
-    assert_eq!(
-        read(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: read(indoc! {r#"
             !!str |
               a"#}),
-        (Some(CoreSchemaScalarKind::String), vec![])
+        expected: (Some(CoreSchemaScalarKind::String), vec![])
     );
-    assert_eq!(read("!!str ${{ x }}"), (None, vec![]));
-    assert_eq!(
-        read("!<tag:yaml.org,2002:str> true"),
-        (Some(CoreSchemaScalarKind::String), vec![])
+    similar_asserts::assert_eq!(actual: read("!!str ${{ x }}"), expected: (None, vec![]));
+    similar_asserts::assert_eq!(
+        actual: read("!<tag:yaml.org,2002:str> true"),
+        expected: (Some(CoreSchemaScalarKind::String), vec![])
     );
 }
 
 #[test]
 fn core_schema_tags_on_plain_scalars_set_the_kind() {
-    assert_eq!(
-        read("!!int 5"),
-        (Some(CoreSchemaScalarKind::Integer), vec![])
+    similar_asserts::assert_eq!(
+        actual: read("!!int 5"),
+        expected: (Some(CoreSchemaScalarKind::Integer), vec![])
     );
-    assert_eq!(
-        read("!!float 1"),
-        (Some(CoreSchemaScalarKind::FloatingPoint), vec![])
+    similar_asserts::assert_eq!(
+        actual: read("!!float 1"),
+        expected: (Some(CoreSchemaScalarKind::FloatingPoint), vec![])
     );
-    assert_eq!(
-        read("!!float .5e3"),
-        (Some(CoreSchemaScalarKind::FloatingPoint), vec![])
+    similar_asserts::assert_eq!(
+        actual: read("!!float .5e3"),
+        expected: (Some(CoreSchemaScalarKind::FloatingPoint), vec![])
     );
-    assert_eq!(
-        read("!!bool TRUE"),
-        (Some(CoreSchemaScalarKind::Boolean), vec![])
+    similar_asserts::assert_eq!(
+        actual: read("!!bool TRUE"),
+        expected: (Some(CoreSchemaScalarKind::Boolean), vec![])
     );
-    assert_eq!(read("!!null ~"), (Some(CoreSchemaScalarKind::Null), vec![]));
+    similar_asserts::assert_eq!(actual: read("!!null ~"), expected: (Some(CoreSchemaScalarKind::Null), vec![]));
 }
 
 #[test]
@@ -76,9 +76,9 @@ fn a_value_the_tag_rejects_is_a_problem() {
         ("!!float 0o7", CoreSchemaScalarKind::FloatingPoint),
         ("!!bool yes", CoreSchemaScalarKind::Boolean),
     ] {
-        assert_eq!(
-            read(field),
-            (
+        similar_asserts::assert_eq!(
+            actual: read(field),
+            expected: (
                 Some(CoreSchemaScalarKind::String),
                 vec![(
                     field.to_owned(),
@@ -92,9 +92,9 @@ fn a_value_the_tag_rejects_is_a_problem() {
 
 #[test]
 fn a_tag_other_than_string_on_a_quoted_or_block_scalar_is_a_problem() {
-    assert_eq!(
-        read("!!int \"5\""),
-        (
+    similar_asserts::assert_eq!(
+        actual: read("!!int \"5\""),
+        expected: (
             Some(CoreSchemaScalarKind::String),
             vec![(
                 "!!int".to_owned(),
@@ -108,9 +108,9 @@ fn a_tag_other_than_string_on_a_quoted_or_block_scalar_is_a_problem() {
 
 #[test]
 fn an_unknown_tag_on_a_plain_scalar_is_a_problem() {
-    assert_eq!(
-        read("!custom x"),
-        (
+    similar_asserts::assert_eq!(
+        actual: read("!custom x"),
+        expected: (
             Some(CoreSchemaScalarKind::String),
             vec![(
                 "!custom".to_owned(),
@@ -120,13 +120,13 @@ fn an_unknown_tag_on_a_plain_scalar_is_a_problem() {
             )]
         )
     );
-    assert_eq!(
-        read("! x"),
-        (Some(CoreSchemaScalarKind::String), Vec::new())
+    similar_asserts::assert_eq!(
+        actual: read("! x"),
+        expected: (Some(CoreSchemaScalarKind::String), Vec::new())
     );
-    assert_eq!(
-        read("! 12"),
-        (Some(CoreSchemaScalarKind::String), Vec::new())
+    similar_asserts::assert_eq!(
+        actual: read("! 12"),
+        expected: (Some(CoreSchemaScalarKind::String), Vec::new())
     );
 }
 
@@ -135,7 +135,28 @@ fn tags_on_collections_are_kept_without_problems() {
     let fixture = Fixture::new("field: !!map {a: b}\n");
     let tree = fixture.tree();
     let field = value(&tree.root, "field");
-    assert_eq!(fixture.slice(field.tag().unwrap().span), "!!map");
-    assert!(field.anchor().is_none());
-    assert!(tree.problems.is_empty());
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(field.tag().unwrap().span),
+        expected: "!!map"
+    );
+    similar_asserts::assert_eq!(actual: field.anchor(), expected: None);
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
+}
+
+#[test]
+fn a_tag_handle_from_a_directive_resolves_to_its_core_schema_kind() {
+    let fixture = Fixture::new(indoc! {r#"
+        %TAG !y! tag:yaml.org,2002:
+        ---
+        field: !y!int 5
+    "#});
+    let tree = fixture.tree();
+    let TemplateScalar::Literal(literal) = scalar(value(&tree.root, "field")) else {
+        panic!("{:?}", value(&tree.root, "field"));
+    };
+    similar_asserts::assert_eq!(
+        actual: literal.core_schema_kind,
+        expected: CoreSchemaScalarKind::Integer
+    );
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }

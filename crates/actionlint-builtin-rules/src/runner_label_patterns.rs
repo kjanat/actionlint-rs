@@ -157,27 +157,34 @@ mod tests {
 
     #[test]
     fn patterns_follow_go_path_match() {
-        assert!(matches("linux.2xlarge", "linux.2xlarge"));
-        assert!(!matches("linux.2xlarge", "Linux.2xlarge"));
-        assert!(matches("linux-*", "linux-arm64"));
-        assert!(matches("linux-*", "linux-"));
-        assert!(!matches("linux-*", "linux-a/b"));
-        assert!(matches("gpu-?", "gpu-1"));
-        assert!(!matches("gpu-?", "gpu-12"));
-        assert!(!matches("a?b", "a/b"));
-        assert!(matches("node-[0-9]", "node-7"));
-        assert!(!matches("node-[0-9]", "node-x"));
-        assert!(matches("node-[^0-9]", "node-x"));
-        assert!(!matches("node-[^0-9]", "node-7"));
-        assert!(!matches("x[^0-9]", "x/"));
-        assert!(matches("a[xy]c", "ayc"));
-        assert!(matches("\\*", "*"));
-        assert!(!matches("\\*", "a"));
-        assert!(matches("[\\]]", "]"));
-        assert!(matches("*-*-large", "macos-26-large"));
-        assert_eq!(
-            parse_runner_label_pattern("linux-*").map(|pattern| pattern.text().to_owned()),
-            Ok("linux-*".to_owned())
+        let cases = [
+            ("linux.2xlarge", "linux.2xlarge", true),
+            ("linux.2xlarge", "Linux.2xlarge", false),
+            ("linux-*", "linux-arm64", true),
+            ("linux-*", "linux-", true),
+            ("linux-*", "linux-a/b", false),
+            ("gpu-?", "gpu-1", true),
+            ("gpu-?", "gpu-12", false),
+            ("a?b", "a/b", false),
+            ("node-[0-9]", "node-7", true),
+            ("node-[0-9]", "node-x", false),
+            ("node-[^0-9]", "node-x", true),
+            ("node-[^0-9]", "node-7", false),
+            ("x[^0-9]", "x/", false),
+            ("a[xy]c", "ayc", true),
+            ("\\*", "*", true),
+            ("\\*", "a", false),
+            ("[\\]]", "]", true),
+            ("*-*-large", "macos-26-large", true),
+        ];
+        let actual: Vec<(&str, &str, bool)> = cases
+            .iter()
+            .map(|(pattern, label, _)| (*pattern, *label, matches(pattern, label)))
+            .collect();
+        similar_asserts::assert_eq!(actual: actual, expected: cases.to_vec());
+        similar_asserts::assert_eq!(
+            actual: parse_runner_label_pattern("linux-*").map(|pattern| pattern.text().to_owned()),
+            expected: Ok("linux-*".to_owned())
         );
     }
 
@@ -195,9 +202,9 @@ mod tests {
             ("[a-]", RunnerLabelPatternProblem::MalformedCharacterRange),
             ("[-a]", RunnerLabelPatternProblem::MalformedCharacterRange),
         ] {
-            assert_eq!(
-                parse_runner_label_pattern(pattern),
-                Err(problem),
+            similar_asserts::assert_eq!(
+                actual: parse_runner_label_pattern(pattern),
+                expected: Err(problem),
                 "{pattern}"
             );
         }

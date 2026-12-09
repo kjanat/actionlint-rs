@@ -1,4 +1,6 @@
-use crate::common::{ProjectFixture, findings};
+use crate::common::ProjectFixture;
+use actionlint_analysis_engine::analyze;
+use actionlint_builtin_rules::builtin_rule_set;
 use indoc::indoc;
 
 #[test]
@@ -48,18 +50,33 @@ fn degenerate_documents_produce_no_rule_defects() {
                 - shell: bash
         "#},
     );
-    let project = fixture.build();
-    for rule in [
-        "syntax-check",
+    let report = analyze(&fixture.build(), &builtin_rule_set().unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    let rules_that_find_nothing = [
         "unpinned-reference",
         "cron-schedule",
         "shell-name",
         "unknown-input",
         "executable-bit",
-    ] {
-        let reported = findings(&project, rule);
-        if rule != "syntax-check" {
-            assert_eq!(reported, [], "{rule}");
-        }
-    }
+    ];
+    similar_asserts::assert_eq!(
+        actual: rules_that_find_nothing
+            .iter()
+            .map(|rule| {
+                (
+                    *rule,
+                    report
+                        .diagnostics
+                        .iter()
+                        .filter(|diagnostic| diagnostic.rule().as_str() == *rule)
+                        .map(|diagnostic| diagnostic.code().to_string())
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: rules_that_find_nothing
+            .iter()
+            .map(|rule| (*rule, Vec::<String>::new()))
+            .collect::<Vec<_>>()
+    );
 }

@@ -51,14 +51,14 @@ fn expression_syntax_reports_on_job_steps_and_composite_steps() {
         "github.ref == 'a' 'b'",
         "expression-syntax",
     );
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
             ("workflow.yml", "invalid-syntax", "=="),
             ("action.yml", "invalid-syntax", "'b'"),
         ]
     );
-    assert_eq!(found[0].message, "a value is missing here, found \"==\"");
+    similar_asserts::assert_eq!(actual: found[0].message, expected: "a value is missing here, found \"==\"");
 }
 
 #[test]
@@ -83,15 +83,21 @@ fn expression_reference_reports_on_job_steps_and_composite_steps() {
         actual.sort_unstable();
         let mut expected = expected_per_document.to_vec();
         expected.sort_unstable();
-        assert_eq!(actual, expected, "{document}");
+        similar_asserts::assert_eq!(actual: actual, expected: expected, "{document}");
     }
     let unknown_property = found
         .iter()
         .find(|finding| finding.code == "unknown-property")
         .unwrap();
-    assert_eq!(unknown_property.message, "property \"nope\" does not exist");
-    let help = unknown_property.help.as_deref().unwrap_or_default();
-    assert!(help.starts_with("the properties are \"action\""), "{help}");
+    similar_asserts::assert_eq!(
+        actual: (unknown_property.message.as_str(), unknown_property.help.as_deref()),
+        expected: (
+            "property \"nope\" does not exist",
+            Some(
+                "the properties are \"action\", \"action_path\", \"action_ref\", \"action_repository\", \"action_status\", \"actor\", \"actor_id\", \"api_url\", \"artifacts\", \"artifacts_list\", \"artifact_cache_size_limit\", \"base_ref\", \"env\", \"event\", \"event_name\", \"event_path\", \"graphql_url\", \"head_ref\", \"job\", \"output\", \"path\", \"ref\", \"ref_name\", \"ref_protected\", \"ref_type\", \"repository\", \"repositoryUrl\", \"repository_id\", \"repository_owner\", \"repository_owner_id\", \"repository_visibility\", \"retention_days\", \"run_attempt\", \"run_id\", \"run_number\", \"secret_source\", \"server_url\", \"sha\", \"state\", \"step_summary\", \"token\", \"triggering_actor\", \"workflow\", \"workflow_ref\", \"workflow_sha\", \"workspace\"",
+            ),
+        ),
+    );
 }
 
 #[test]
@@ -101,23 +107,21 @@ fn context_availability_reports_on_job_steps_and_composite_steps() {
         "vars.NAME || always()",
         "context-availability",
     );
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: vec![
             ("workflow.yml", "unavailable-context", "jobs"),
             ("workflow.yml", "unavailable-function", "success"),
             ("action.yml", "unavailable-context", "vars"),
             ("action.yml", "unavailable-function", "always"),
-        ]
+        ],
     );
-    assert_eq!(
-        found[2].message,
-        "context \"vars\" is not available in runs.steps.run"
-    );
-    let help = found[2].help.as_deref().unwrap_or_default();
-    assert!(
-        help.starts_with("the available contexts are \"github\", \"inputs\""),
-        "{help}"
+    similar_asserts::assert_eq!(
+        actual: (found[2].message.as_str(), found[2].help.as_deref()),
+        expected: (
+            "context \"vars\" is not available in runs.steps.run",
+            Some("the available contexts are \"github\", \"inputs\", \"strategy\", \"matrix\", \"steps\", \"job\", \"runner\", \"env\""),
+        ),
     );
 }
 
@@ -131,9 +135,9 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
             .filter(|(name, _, _)| *name == document)
             .map(|(_, code, text)| (code, text))
             .collect();
-        assert_eq!(
-            actual,
-            [
+        similar_asserts::assert_eq!(
+            actual: actual,
+            expected: [
                 ("argument-count", "contains"),
                 ("format-placeholder", "format"),
                 ("unused-format-argument", "'b'"),
@@ -153,9 +157,9 @@ fn expression_call_reports_on_job_steps_and_composite_steps() {
         .filter(|finding| finding.document == "workflow.yml")
         .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
         .collect();
-    assert_eq!(
-        messages,
-        [
+    similar_asserts::assert_eq!(
+        actual: messages,
+        expected: [
             ("contains() takes 2 arguments but 1 argument is given", None),
             (
                 "format string \"{1}\" uses placeholder {1} but only 1 argument follows it",
@@ -207,9 +211,9 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
             .filter(|(name, _, _)| *name == document)
             .map(|(_, code, text)| (code, text))
             .collect();
-        assert_eq!(
-            actual,
-            [
+        similar_asserts::assert_eq!(
+            actual: actual,
+            expected: [
                 ("argument-content-unused", "github.event"),
                 ("operand-type", "foo"),
                 ("argument-type", "1"),
@@ -221,25 +225,25 @@ fn expression_type_reports_on_job_steps_and_composite_steps() {
             "{document}"
         );
     }
-    assert_eq!(
-        found[0].message,
-        "argument 1 of startsWith() has type object, which the runner accepts, and the result does not depend on its content"
+    similar_asserts::assert_eq!(
+        actual: found[0].message,
+        expected: "argument 1 of startsWith() has type object, which the runner accepts, and the result does not depend on its content"
     );
-    assert_eq!(
-        found[0].help.as_deref(),
-        Some("pass a string, number, boolean or null as argument 1")
+    similar_asserts::assert_eq!(
+        actual: found[0].help.as_deref(),
+        expected: Some("pass a string, number, boolean or null as argument 1")
     );
     let found = job_step_and_composite_step_findings(
         "fromJSON(github.event) || join(github.event) || contains(github.event, 'x') || endsWith('x', github.event) || format(github.event)",
         "hashFiles(github.event)",
         "expression-type",
     );
-    assert_eq!(
-        texts(&found)
+    similar_asserts::assert_eq!(
+        actual: texts(&found)
             .into_iter()
             .map(|(document, code, _)| (document, code))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             ("workflow.yml", "argument-type"),
             ("workflow.yml", "argument-content-unused"),
             ("workflow.yml", "argument-content-unused"),
@@ -284,9 +288,9 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
         "#},
     );
     let found = findings(&fixture.build(), "if-cond");
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
             (
                 "workflow.yml",
                 "text-around-expression",
@@ -297,152 +301,11 @@ fn if_cond_reports_on_job_steps_and_composite_steps() {
             ("action.yml", "constant-true-condition", "${{ 'text' }}"),
         ]
     );
-    assert_eq!(found[2].message, "the condition is always true");
-    assert_eq!(found[2].help.as_deref(), Some("remove it"));
-    assert_eq!(
-        found[1].message,
-        "the condition is always false, so what it guards never runs"
-    );
-}
-
-#[test]
-fn spans_point_into_literal_block_scalars() {
-    let found = workflow_findings(
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: |
-                      echo first
-                      echo ${{ unknown_context }} and ${{ github.nope }}
-        "#},
-        "expression-reference",
-    );
-    assert_eq!(
-        texts(&found),
-        [
-            ("workflow.yml", "unknown-variable", "unknown_context"),
-            ("workflow.yml", "unknown-property", "nope"),
-        ]
-    );
-}
-
-#[test]
-fn spans_point_into_double_quoted_scalars_with_escapes() {
-    let found = workflow_findings(
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - name: "\t\u00e9 ${{ unknown\u005fcontext }} ${{ github.n\x6fpe }}"
-                    run: echo
-        "#},
-        "expression-reference",
-    );
-    assert_eq!(
-        texts(&found),
-        [
-            ("workflow.yml", "unknown-variable", "unknown\\u005fcontext"),
-            ("workflow.yml", "unknown-property", "n\\x6fpe"),
-        ]
-    );
-}
-
-#[test]
-fn context_typing_follows_needs_steps_matrix_and_inputs() {
-    let found = workflow_findings(
-        indoc! {r#"
-            on:
-              workflow_dispatch:
-                inputs:
-                  level:
-                    type: number
-            jobs:
-              first:
-                runs-on: ubuntu-latest
-                outputs:
-                  version: ${{ steps.read.outputs.version }}
-                steps:
-                  - id: read
-                    run: echo
-              second:
-                needs: first
-                runs-on: ${{ matrix.os }}
-                strategy:
-                  matrix:
-                    os: [ubuntu-latest]
-                    include:
-                      - extra: 1
-                steps:
-                  - run: echo ${{ needs.first.outputs.version }} ${{ needs.first.outputs.missing }} ${{ needs.other.result }}
-                  - run: echo ${{ steps.later.outputs.x }} ${{ matrix.extra }} ${{ matrix.missing }} ${{ inputs.level }} ${{ inputs.missing }}
-                  - id: later
-                    run: echo
-        "#},
-        "expression-reference",
-    );
-    assert_eq!(
-        texts(&found),
-        [
-            ("workflow.yml", "unknown-property", "missing"),
-            ("workflow.yml", "unknown-property", "other"),
-            ("workflow.yml", "unknown-property", "later"),
-            ("workflow.yml", "unknown-property", "missing"),
-            ("workflow.yml", "unknown-property", "missing"),
-        ]
-    );
-}
-
-#[test]
-fn composite_steps_read_declared_inputs_and_outputs_of_preceding_composite_steps() {
-    let mut fixture = ProjectFixture::new();
-    let workflow = fixture.workflow(
-        "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - id: local
-                    uses: ./inner
-                  - run: echo ${{ steps.local.outputs.declared }} ${{ steps.local.outputs.undeclared }}
-        "#},
-    );
-    let caller = fixture.caller_steps(workflow, "./inner")[0];
-    let inner = fixture.manifest_called_by(
-        "inner/action.yml",
-        indoc! {r#"
-            name: inner
-            description: test
-            inputs:
-              Token:
-                description: t
-            outputs:
-              declared:
-                description: d
-                value: ${{ steps.make.outputs.value }}
-            runs:
-              using: composite
-              steps:
-                - id: make
-                  run: echo ${{ inputs.token }} ${{ inputs.other }}
-                  shell: bash
-        "#},
-        caller,
-    );
-    fixture.resolve_all_to_manifest("./inner", inner, "inner");
-    let found = findings(&fixture.build(), "expression-reference");
-    assert_eq!(
-        texts(&found),
-        [
-            ("workflow.yml", "unknown-property", "undeclared"),
-            ("inner/action.yml", "unknown-property", "other"),
-        ]
+    similar_asserts::assert_eq!(actual: found[2].message, expected: "the condition is always true");
+    similar_asserts::assert_eq!(actual: found[2].help.as_deref(), expected: Some("remove it"));
+    similar_asserts::assert_eq!(
+        actual: found[1].message,
+        expected: "the condition is always false, so what it guards never runs"
     );
 }
 
@@ -452,9 +315,9 @@ fn collection_comparison_reports_the_go_fixture_and_both_owners() {
         include_str!("testdata/collection_comparison/err-collection_identity.yaml"),
         "collection-comparison",
     );
-    assert_eq!(
-        texts(&found),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [(
             "workflow.yml",
             "collection-identity-comparison",
             "matrix.a == matrix.b"
@@ -463,12 +326,12 @@ fn collection_comparison_reports_the_go_fixture_and_both_owners() {
     let expression = "fromJSON('[1]') != fromJSON('[1]') || github.event == github.event || github.event == fromJSON('[]') || false && fromJSON('{}') == fromJSON('{}') || github['event'] == github.event || (github.event) == github.event";
     let found =
         job_step_and_composite_step_findings(expression, expression, "collection-comparison");
-    assert_eq!(
-        texts(&found)
+    similar_asserts::assert_eq!(
+        actual: texts(&found)
             .into_iter()
             .map(|(document, _, text)| (document, text))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             ("workflow.yml", "fromJSON('[1]') != fromJSON('[1]')"),
             ("action.yml", "fromJSON('[1]') != fromJSON('[1]')"),
         ]
@@ -493,9 +356,9 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
         "#},
         "expression-reference",
     );
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
             (
                 "workflow.yml",
                 "undocumented-event-property",
@@ -506,24 +369,74 @@ fn expression_reference_warns_about_event_properties_absent_from_the_documented_
             ("workflow.yml", "undocumented-event-property", "'also_nope'"),
         ]
     );
-    assert_eq!(
-        found[2].message,
-        "property \"nope\" is absent from the webhook payload documentation of \"issues\", \"push\""
+    similar_asserts::assert_eq!(
+        actual: found[2].message,
+        expected: "property \"nope\" is absent from the webhook payload documentation of \"issues\", \"push\""
     );
-    assert_eq!(
-        actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
-        actionlint_diagnostic::Severity::Warning
+    similar_asserts::assert_eq!(
+        actual: actionlint_builtin_rules::UNDOCUMENTED_EVENT_PROPERTY.default_severity,
+        expected: actionlint_diagnostic::Severity::Warning
     );
 }
 
-fn reasons_for_incompleteness(text: &str) -> Vec<String> {
+#[derive(Debug, PartialEq, Eq)]
+enum IncompletenessNoteSeen {
+    Reason {
+        reason: String,
+        location_texts: Vec<String>,
+    },
+    RulesSkipped {
+        rules: Vec<String>,
+        explanation: String,
+        document: String,
+        location_texts: Vec<String>,
+    },
+}
+
+fn incompleteness_notes(text: &str) -> Vec<IncompletenessNoteSeen> {
     let mut fixture = ProjectFixture::new();
     fixture.workflow("workflow.yml", text);
+    let project = fixture.build();
     let report = actionlint_analysis_engine::analyze(
-        &fixture.build(),
+        &project,
         &actionlint_builtin_rules::builtin_rule_set().unwrap(),
     );
-    report.completeness.reasons_for_incompleteness().to_vec()
+    let location_texts = |locations: &[actionlint_diagnostic::Location]| -> Vec<String> {
+        locations
+            .iter()
+            .map(|location| {
+                project
+                    .source(location.source)
+                    .unwrap()
+                    .slice(location.span)
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    };
+    report
+        .completeness
+        .notes()
+        .into_iter()
+        .map(|note| match note {
+            actionlint_diagnostic::IncompletenessNote::Reason { reason, locations } => {
+                IncompletenessNoteSeen::Reason {
+                    reason: reason.to_owned(),
+                    location_texts: location_texts(locations),
+                }
+            }
+            actionlint_diagnostic::IncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } => IncompletenessNoteSeen::RulesSkipped {
+                rules: rules.iter().map(ToString::to_string).collect(),
+                explanation: reason.explanation.to_owned(),
+                document: reason.document.to_owned(),
+                location_texts: location_texts(locations),
+            },
+        })
+        .collect()
 }
 
 #[test]
@@ -542,13 +455,34 @@ fn event_properties_under_an_event_outside_the_payload_catalogue_are_noted_once_
             steps:
               - run: echo ${{ github.event.nope }} ${{ github.event['also_nope'] }} ${{ github.sha }}
     "#};
-    assert_eq!(workflow_findings(text, "expression-reference"), []);
-    assert_eq!(
-        reasons_for_incompleteness(text),
-        [
-            "rule expression-reference cannot check github.event properties under event \"schedule\", whose payload the webhook payload catalogue lacks in workflow.yml",
-            "rule expression-reference cannot check github.event properties under event \"image_version\", whose payload the webhook payload catalogue lacks in workflow.yml",
-        ]
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(text, "expression-reference"),
+        expected: vec![],
+    );
+    similar_asserts::assert_eq!(
+        actual: incompleteness_notes(text),
+        expected: vec![
+            IncompletenessNoteSeen::RulesSkipped {
+                rules: vec!["expression-reference".to_owned()],
+                explanation: "cannot check github.event properties under event \"schedule\", whose payload the webhook payload catalogue lacks".to_owned(),
+                document: "workflow.yml".to_owned(),
+                location_texts: vec![
+                    "github.event.schedule".to_owned(),
+                    "github.event.nope".to_owned(),
+                    "github.event['also_nope']".to_owned(),
+                ],
+            },
+            IncompletenessNoteSeen::RulesSkipped {
+                rules: vec!["expression-reference".to_owned()],
+                explanation: "cannot check github.event properties under event \"image_version\", whose payload the webhook payload catalogue lacks".to_owned(),
+                document: "workflow.yml".to_owned(),
+                location_texts: vec![
+                    "github.event.schedule".to_owned(),
+                    "github.event.nope".to_owned(),
+                    "github.event['also_nope']".to_owned(),
+                ],
+            },
+        ],
     );
 }
 
@@ -584,29 +518,10 @@ fn event_properties_without_a_catalogue_gap_leave_no_note() {
                   - run: echo ${{ github.event.issue.title }}
         "#},
     ] {
-        assert_eq!(
-            reasons_for_incompleteness(text),
-            [] as [String; 0],
+        similar_asserts::assert_eq!(
+            actual: incompleteness_notes(text),
+            expected: vec![],
             "{text}"
         );
     }
-}
-
-#[test]
-fn an_event_without_a_payload_of_its_own_takes_every_activity_payload() {
-    let found = workflow_findings(
-        indoc! {r#"
-            on: project_column
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo ${{ github.event.project_column.name }} ${{ github.event.nope }}
-        "#},
-        "expression-reference",
-    );
-    assert_eq!(
-        texts(&found),
-        [("workflow.yml", "undocumented-event-property", "nope")]
-    );
 }

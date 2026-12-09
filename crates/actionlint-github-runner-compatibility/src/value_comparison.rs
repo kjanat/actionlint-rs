@@ -73,8 +73,8 @@ mod tests {
     use super::*;
     use crate::loose_json_reader::read_loose_json;
 
-    const RUNNER_COERCION_TABLE: &str = "docs/expression-results/2026-09-14.md#coercion-strings";
-    const RUNNER_DECISION_TABLE: &str = "docs/expression-results/2026-09-14.md#decision-pitfalls";
+    const RUNNER_COERCION_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/expression-results/2026-09-14.md#coercion-strings";
+    const RUNNER_DECISION_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/expression-results/2026-09-14.md#decision-pitfalls";
     const RUNNER_COERCION_RECEIPTS: [(&str, ComparisonOperator, f64, bool); 156] = [
         ("0x1F", ComparisonOperator::Equal, 123.0, false),
         ("0x1F", ComparisonOperator::Equal, 15.0, false),
@@ -259,9 +259,9 @@ mod tests {
     #[test]
     fn runner_string_to_number_comparison_receipts() {
         for (raw, operator, number, expected) in RUNNER_COERCION_RECEIPTS {
-            assert_eq!(
-                decided(operator, &string(raw), &LooseJsonValue::Number(number)),
-                Some(expected),
+            similar_asserts::assert_eq!(
+                actual: decided(operator, &string(raw), &LooseJsonValue::Number(number)),
+                expected: Some(expected),
                 "{RUNNER_COERCION_TABLE} {raw:?} {operator:?} {number}"
             );
         }
@@ -270,9 +270,9 @@ mod tests {
     #[test]
     fn runner_decision_pitfall_receipts() {
         let admin = string("admin");
-        assert_eq!(
-            decided(ComparisonOperator::Equal, &string("ADMIN"), &admin),
-            Some(true),
+        similar_asserts::assert_eq!(
+            actual: decided(ComparisonOperator::Equal, &string("ADMIN"), &admin),
+            expected: Some(true),
             "{RUNNER_DECISION_TABLE}"
         );
         let missing = LooseJsonValue::Null;
@@ -284,44 +284,44 @@ mod tests {
             (LooseJsonValue::Boolean(true), false),
             (LooseJsonValue::Number(1.0), false),
         ] {
-            assert_eq!(
-                decided(ComparisonOperator::Equal, &missing, &right),
-                Some(expected),
+            similar_asserts::assert_eq!(
+                actual: decided(ComparisonOperator::Equal, &missing, &right),
+                expected: Some(expected),
                 "{RUNNER_DECISION_TABLE} {right:?}"
             );
         }
         let not_a_number = LooseJsonValue::Number(f64::NAN);
         let limit = LooseJsonValue::Number(100.0);
-        assert_eq!(
-            decided(ComparisonOperator::Greater, &not_a_number, &limit),
-            Some(false),
+        similar_asserts::assert_eq!(
+            actual: decided(ComparisonOperator::Greater, &not_a_number, &limit),
+            expected: Some(false),
             "{RUNNER_DECISION_TABLE}"
         );
-        assert_eq!(
-            decided(ComparisonOperator::LessOrEqual, &not_a_number, &limit),
-            Some(false)
+        similar_asserts::assert_eq!(
+            actual: decided(ComparisonOperator::LessOrEqual, &not_a_number, &limit),
+            expected: Some(false)
         );
-        assert_eq!(
-            decided(ComparisonOperator::NotEqual, &not_a_number, &not_a_number),
-            Some(true)
+        similar_asserts::assert_eq!(
+            actual: decided(ComparisonOperator::NotEqual, &not_a_number, &not_a_number),
+            expected: Some(true)
         );
-        assert_eq!(
-            decided(
+        similar_asserts::assert_eq!(
+            actual: decided(
                 ComparisonOperator::Equal,
                 &read_value("9007199254740993"),
                 &read_value("9007199254740992")
             ),
-            Some(true),
+            expected: Some(true),
             "{RUNNER_DECISION_TABLE}"
         );
-        assert_eq!(
-            decided(
+        similar_asserts::assert_eq!(
+            actual: decided(
                 ComparisonOperator::Equal,
                 &string("017"),
                 &read_value("017")
             ),
-            Some(false),
-            "docs/expression-behavior.md the same digits can mean different numbers"
+            expected: Some(false),
+            "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/expression-behavior.md#the-same-digits-can-mean-different-numbers"
         );
     }
 
@@ -339,9 +339,9 @@ mod tests {
             (ComparisonOperator::Greater, "\u{10000}", "\u{ff61}", true),
             (ComparisonOperator::Less, "\u{10000}", "\u{ff61}", false),
         ] {
-            assert_eq!(
-                decided(operator, &string(left), &string(right)),
-                Some(expected),
+            similar_asserts::assert_eq!(
+                actual: decided(operator, &string(left), &string(right)),
+                expected: Some(expected),
                 "{left:?} {operator:?} {right:?}"
             );
         }
@@ -356,8 +356,8 @@ mod tests {
             ComparisonOperator::NotEqual,
             ComparisonOperator::Less,
         ] {
-            assert_eq!(decided(operator, &array, &object), None);
-            assert_eq!(decided(operator, &array, &array), None);
+            similar_asserts::assert_eq!(actual: decided(operator, &array, &object), expected: None);
+            similar_asserts::assert_eq!(actual: decided(operator, &array, &array), expected: None);
         }
         for composite in [&array, &object] {
             for primitive in [
@@ -366,17 +366,17 @@ mod tests {
                 LooseJsonValue::Number(0.0),
                 string(""),
             ] {
-                assert_eq!(
-                    decided(ComparisonOperator::Equal, composite, &primitive),
-                    Some(false)
+                similar_asserts::assert_eq!(
+                    actual: decided(ComparisonOperator::Equal, composite, &primitive),
+                    expected: Some(false)
                 );
-                assert_eq!(
-                    decided(ComparisonOperator::NotEqual, &primitive, composite),
-                    Some(true)
+                similar_asserts::assert_eq!(
+                    actual: decided(ComparisonOperator::NotEqual, &primitive, composite),
+                    expected: Some(true)
                 );
-                assert_eq!(
-                    decided(ComparisonOperator::GreaterOrEqual, composite, &primitive),
-                    Some(false)
+                similar_asserts::assert_eq!(
+                    actual: decided(ComparisonOperator::GreaterOrEqual, composite, &primitive),
+                    expected: Some(false)
                 );
             }
         }
@@ -423,9 +423,9 @@ mod tests {
                 true,
             ),
         ] {
-            assert_eq!(
-                decided(operator, &left, &right),
-                Some(expected),
+            similar_asserts::assert_eq!(
+                actual: decided(operator, &left, &right),
+                expected: Some(expected),
                 "{left:?} {operator:?} {right:?}"
             );
         }
@@ -448,9 +448,9 @@ mod tests {
             (LooseJsonValue::Array(Vec::new()), true),
             (LooseJsonValue::Object(Default::default()), true),
         ] {
-            assert_eq!(
-                is_truthy(&value),
-                expected,
+            similar_asserts::assert_eq!(
+                actual: is_truthy(&value),
+                expected: expected,
                 "{RUNNER_DECISION_TABLE} {value:?}"
             );
         }

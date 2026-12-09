@@ -510,9 +510,9 @@ mod tests {
                 character: end,
             },
         };
-        assert_eq!(
-            published.files,
-            [PublishedFile {
+        similar_asserts::assert_eq!(
+            actual: published.files,
+            expected: [PublishedFile {
                 path: PathBuf::from("/repository/a.yml"),
                 uri: uri("file:///repository/a.yml"),
                 diagnostics: vec![PublishedDiagnostic {
@@ -566,9 +566,9 @@ mod tests {
             message: "job id is invalid".to_owned(),
             reason,
         };
-        assert_eq!(
-            published.unplaced,
-            [
+        similar_asserts::assert_eq!(
+            actual: published.unplaced,
+            expected: [
                 unplaced(UnplacedLocationReason::SourceIsMissing),
                 unplaced(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries),
                 unplaced(UnplacedLocationReason::SpanIsNotOnCharacterBoundaries),
@@ -577,9 +577,9 @@ mod tests {
         );
         let without_uris = published_analysis(&[checked], &|_| None);
         assert!(without_uris.files.is_empty());
-        assert_eq!(
-            without_uris.unplaced[0],
-            unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
+        similar_asserts::assert_eq!(
+            actual: without_uris.unplaced[0],
+            expected: unplaced(UnplacedLocationReason::PathHasNoFileUri(PathBuf::from(
                 "/repository/a.yml"
             )))
         );
@@ -621,13 +621,13 @@ mod tests {
         let published = published_analysis(&[checked], &|path| {
             Uri::from_str(&format!("file://{}", path.display())).ok()
         });
-        assert_eq!(
-            published.files[0].diagnostics[0].diagnostic.message,
-            editor_message
+        similar_asserts::assert_eq!(
+            actual: published.files[0].diagnostics[0].diagnostic.message,
+            expected: editor_message
         );
-        assert_eq!(
-            published.unplaced,
-            [UnplacedDiagnostic {
+        similar_asserts::assert_eq!(
+            actual: published.unplaced,
+            expected: [UnplacedDiagnostic {
                 rule: "job-id".to_owned(),
                 message: editor_message.to_owned(),
                 reason: UnplacedLocationReason::SpanIsNotOnCharacterBoundaries,
@@ -749,9 +749,9 @@ mod tests {
                 0,
                 2,
             ));
-        assert_eq!(
-            files_the_finding_depends_on(project, &finding, Path::new(".github/workflows/ci.yml")),
-            [
+        similar_asserts::assert_eq!(
+            actual: files_the_finding_depends_on(project, &finding, Path::new(".github/workflows/ci.yml")),
+            expected: [
                 ".github/workflows/absent.yml",
                 ".github/workflows/reusable.yml",
                 "actions/inner",

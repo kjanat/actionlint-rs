@@ -268,7 +268,16 @@ pub fn observe_rust_findings(
         error,
     })?;
     let analyses: Vec<ProjectAnalysis<'_>> = checked.iter().map(CheckedProject::view).collect();
-    let mut findings = rust_findings_of_report(input, json_report(&analyses))?;
+    let mut findings = rust_findings_of_report(
+        input,
+        json_report(
+            &analyses,
+            checked
+                .iter()
+                .map(|checked| checked.hidden_remote_findings)
+                .sum(),
+        ),
+    )?;
     // The Go findings come from the input alone on standard input, per go_arguments in
     // go_findings.json.
     if let GoTestProject::RepositoryDirectory { directory, .. } = project {

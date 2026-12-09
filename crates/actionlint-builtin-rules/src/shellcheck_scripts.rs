@@ -281,7 +281,11 @@ fn condition_suffix(reported_when: &ReportedWhen) -> String {
             assignments
                 .iter()
                 .map(|TemplateAssignment { template, value }| {
-                    format!("{template} is {}", quoted(value))
+                    format!(
+                        "{} is {}",
+                        with_unusual_characters_named(template),
+                        quoted(value)
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join(" and ")
@@ -306,6 +310,18 @@ fn quoted(value: &str) -> String {
     }
     quoted.push('"');
     quoted
+}
+
+fn with_unusual_characters_named(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if is_invisible_or_unusual(character) {
+                format!("U+{:04X}", u32::from(character))
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
 }
 
 fn is_invisible_or_unusual(character: char) -> bool {

@@ -88,9 +88,9 @@ fn the_inventory_reads_every_workflow_file_of_the_workflows_directory_beside_a_n
         &workflows_repository(),
         RepositoryFileScope::WholeRepository,
     );
-    assert_eq!(
-        described_entries(&project),
-        (
+    similar_asserts::assert_eq!(
+        actual: described_entries(&project),
+        expected: (
             vec![
                 ".github/workflows/ci.yml: repo/.github/workflows/ci.yml names CI at \"CI\""
                     .to_owned(),
@@ -104,20 +104,20 @@ fn the_inventory_reads_every_workflow_file_of_the_workflows_directory_beside_a_n
             Some(WorkflowNameCoverage::EveryWorkflowFile)
         )
     );
-    assert_eq!(
-        project
+    similar_asserts::assert_eq!(
+        actual: project
             .documents()
             .iter()
             .map(|document| document.source().name())
             .collect::<Vec<_>>(),
-        ["repo/.github/workflows/ci.yml"]
+        expected: ["repo/.github/workflows/ci.yml"]
     );
     let WorkflowNameInventory::Read { entries, .. } = project.workflow_name_inventory() else {
         panic!("{:?}", project.workflow_name_inventory());
     };
-    assert_eq!(
-        entries[0].declaration,
-        WorkflowNameDeclaration::Read {
+    similar_asserts::assert_eq!(
+        actual: entries[0].declaration,
+        expected: WorkflowNameDeclaration::Read {
             source: project.documents()[0].source().id(),
             name: DeclaredWorkflowName::Literal {
                 value: "CI".to_owned(),
@@ -139,17 +139,17 @@ fn the_inventory_of_supplied_files_and_of_a_repository_without_workflows_directo
         &workflows_repository(),
         RepositoryFileScope::SuppliedFilesOnly,
     );
-    assert_eq!(
-        described_entries(&project).1,
-        Some(WorkflowNameCoverage::SuppliedFilesOnly)
+    similar_asserts::assert_eq!(
+        actual: described_entries(&project).1,
+        expected: Some(WorkflowNameCoverage::SuppliedFilesOnly)
     );
     let file_system = InMemoryFileSystem::new().with_file("repo/action.yml", "name: a\n");
     let mut discovered =
         discover_named_files(&file_system, &outside_git(), "repo", &["action.yml"]).unwrap();
     read_workflow_name_inventory(&mut discovered, &file_system).unwrap();
-    assert_eq!(
-        built(discovered).workflow_name_inventory(),
-        &WorkflowNameInventory::Read {
+    similar_asserts::assert_eq!(
+        actual: built(discovered).workflow_name_inventory(),
+        expected: &WorkflowNameInventory::Read {
             entries: Vec::new(),
             coverage: WorkflowNameCoverage::EveryWorkflowFile
         }
@@ -169,10 +169,10 @@ fn an_unreadable_directory_or_file_is_a_state_of_the_inventory() {
         inner: workflows_repository(),
         failing_path: PathBuf::from("repo/.github/workflows"),
     };
-    assert_eq!(
-        inventory_of(&unreadable_directory, RepositoryFileScope::WholeRepository)
+    similar_asserts::assert_eq!(
+        actual: inventory_of(&unreadable_directory, RepositoryFileScope::WholeRepository)
             .workflow_name_inventory(),
-        &WorkflowNameInventory::DirectoryUnreadable {
+        expected: &WorkflowNameInventory::DirectoryUnreadable {
             detail: denied("repo/.github/workflows")
         }
     );
@@ -180,13 +180,13 @@ fn an_unreadable_directory_or_file_is_a_state_of_the_inventory() {
         inner: workflows_repository(),
         failing_path: PathBuf::from("repo/.github/workflows/nightly.yml"),
     };
-    assert_eq!(
-        described_entries(&inventory_of(
+    similar_asserts::assert_eq!(
+        actual: described_entries(&inventory_of(
             &unreadable_file,
             RepositoryFileScope::WholeRepository
         ))
         .0[3],
-        format!(
+        expected: format!(
             ".github/workflows/nightly.yml: unreadable: {}",
             denied("repo/.github/workflows/nightly.yml")
         )

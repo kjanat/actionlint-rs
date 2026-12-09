@@ -24,8 +24,16 @@ pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
     name: "container-on-runner-without-docker-daemon",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[
+                github_probe_runs::INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE,
+                github_probe_runs::JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+                github_probe_runs::SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+            ],
+        },
+    ),
 };
 
 impl Rule for ContainerRunner {

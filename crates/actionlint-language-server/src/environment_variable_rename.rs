@@ -1435,7 +1435,7 @@ mod tests {
                 chain,
             });
         });
-        assert_eq!(refusal_message(&refusal), located_message());
+        similar_asserts::assert_eq!(actual: refusal_message(&refusal), expected: located_message());
     }
 
     #[test]
@@ -1447,19 +1447,19 @@ mod tests {
                 obstacle: Obstacle::ScriptUseCannotBeLocated,
             });
         });
-        assert_eq!(refusal_message(&refusal), located_message());
+        similar_asserts::assert_eq!(actual: refusal_message(&refusal), expected: located_message());
     }
 
     #[test]
     fn a_literal_shell_with_an_expression_in_its_arguments_is_named() {
-        assert_eq!(
-            unchecked_shell_description(&UncheckedScriptShell::UnsupportedInvocation {
+        similar_asserts::assert_eq!(
+            actual: unchecked_shell_description(&UncheckedScriptShell::UnsupportedInvocation {
                 command: "bash ${{ vars.FLAGS }} {0}".to_owned(),
                 reason: UnsupportedShellInvocation::UndeterminedArguments(
                     UndeterminedShellArguments::TemplateExpression,
                 ),
             }),
-            "runs under shell \"bash ${{ vars.FLAGS }} {0}\", whose arguments hold an expression"
+            expected: "runs under shell \"bash ${{ vars.FLAGS }} {0}\", whose arguments hold an expression"
         );
     }
 }

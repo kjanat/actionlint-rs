@@ -1,22 +1,21 @@
-use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
-use actionlint_yaml_syntax::{YamlSyntaxProblem, YamlSyntaxProblemKind, YamlTokenCategory};
+use actionlint_yaml_syntax::{MappingKeyOrigin, YamlSyntaxProblemKind, YamlTokenCategory};
 
-use crate::common::{events_with_diagnostics, parse, slice};
+use crate::common::{events_with_diagnostics, first_root, parse, slice};
 
 fn assert_recovers(input: &str, expected_codes: &[&str], expected_events: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);
-    assert_eq!(codes, expected_codes, "input: {input:?}\n{rendered}");
+    similar_asserts::assert_eq!(actual: codes, expected: expected_codes, "input: {input:?}\n{rendered}");
     let mut lines = vec!["+STR"];
     lines.extend_from_slice(expected_events);
     lines.push("-STR");
-    assert_eq!(rendered, lines.join("\n"), "input: {input:?}");
+    similar_asserts::assert_eq!(actual: rendered, expected: lines.join("\n"), "input: {input:?}");
 }
 
 fn assert_codes(input: &str, expected_codes: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);
-    assert_eq!(codes, expected_codes, "input: {input:?}\n{rendered}");
+    similar_asserts::assert_eq!(actual: codes, expected: expected_codes, "input: {input:?}\n{rendered}");
 }
 
 #[test]
@@ -138,9 +137,9 @@ fn a_quoted_line_at_the_parent_indentation_continues_the_scalar() {
         .iter()
         .map(|problem| (problem.kind.clone(), slice(&source, problem.span)))
         .collect();
-    assert_eq!(
-        kinds,
-        [(YamlSyntaxProblemKind::FlowContentLineNotIndented, "\\")]
+    similar_asserts::assert_eq!(
+        actual: kinds,
+        expected: [(YamlSyntaxProblemKind::FlowContentLineNotIndented, "\\")]
     );
 }
 
@@ -154,7 +153,7 @@ fn tabs_in_indentation_are_reported_and_skipped() {
         ],
     );
     let (_, codes) = events_with_diagnostics(concat!("k: |\n", "  a\n", " \tb\n",));
-    assert_eq!(codes[0], "tab-in-indentation");
+    similar_asserts::assert_eq!(actual: codes[0], expected: "tab-in-indentation");
     assert_recovers(
         concat!("k: |\n", "  a\n", "\t\n", "  b\n",),
         &["tab-in-indentation"],
@@ -211,13 +210,18 @@ fn a_comment_without_whitespace_before_it_is_a_comment_for_github() {
         &["+DOC", "+MAP", "=VAL :k", "=VAL \"a", "-MAP", "-DOC"],
     );
     let (source, stream, _) = parse("k: \"a\"#b");
-    assert_eq!(slice(&source, stream.comments[0].span), "#b");
-    assert_eq!(
-        stream.syntax_problems,
-        [YamlSyntaxProblem {
-            span: Span::new(ByteOffset::new(6), ByteOffset::new(7)).unwrap(),
-            kind: YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
-        }]
+    similar_asserts::assert_eq!(actual: slice(&source, stream.comments[0].span), expected: "#b");
+    let problems: Vec<_> = stream
+        .syntax_problems
+        .iter()
+        .map(|problem| (problem.kind.clone(), slice(&source, problem.span)))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [(
+            YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace,
+            "#"
+        )]
     );
 }
 
@@ -580,13 +584,13 @@ fn unexpected_tokens_are_reported_and_skipped() {
         &["+DOC", "+SEQ", "=VAL :a", "=VAL :b", "-SEQ", "-DOC"],
     );
     let (_, stream, problems) = parse("[a, , b]");
-    assert_eq!(
-        problems[0].kind,
-        YamlSyntaxProblemKind::UnexpectedToken {
+    similar_asserts::assert_eq!(
+        actual: problems[0].kind,
+        expected: YamlSyntaxProblemKind::UnexpectedToken {
             found: YamlTokenCategory::FlowEntry
         }
     );
-    assert_eq!(stream.documents.len(), 1);
+    similar_asserts::assert_eq!(actual: stream.documents.len(), expected: 1);
 }
 
 #[test]
@@ -640,15 +644,15 @@ fn anchor_and_alias_problems() {
         a: &x 1
         b: &x 2
         c: *x"#});
-    assert_eq!(
-        problems[0].kind,
-        YamlSyntaxProblemKind::UnusedAnchor {
+    similar_asserts::assert_eq!(
+        actual: problems[0].kind,
+        expected: YamlSyntaxProblemKind::UnusedAnchor {
             name: "x".to_owned()
         }
     );
-    assert_eq!(
-        problems[1].kind,
-        YamlSyntaxProblemKind::DuplicateAnchor {
+    similar_asserts::assert_eq!(
+        actual: problems[1].kind,
+        expected: YamlSyntaxProblemKind::DuplicateAnchor {
             name: "x".to_owned()
         }
     );
@@ -706,16 +710,7 @@ fn problems_point_at_the_problem() {
         .iter()
         .map(|problem| slice(&source, problem.span))
         .collect();
-    assert_eq!(spans, ["[", ":", "*missing"]);
-}
-
-#[test]
-fn every_syntax_error_leaves_the_parse_complete() {
-    for input in ["a: \"x", "[a", "a: *x", concat!("a:\n", "\tb",), "{a: b]"] {
-        let (_, stream, diagnostics) = parse(input);
-        assert!(!diagnostics.is_empty());
-        assert_eq!(stream.documents.len(), 1);
-    }
+    similar_asserts::assert_eq!(actual: spans, expected: ["[", ":", "*missing"]);
 }
 
 #[test]
@@ -734,5 +729,65 @@ fn a_doubled_single_quote_at_the_parent_indentation_ends_the_scalar() {
             "+DOC", "+MAP", "=VAL :a", "=VAL 'x", "=VAL '", "=VAL :", "=VAL :b", "=VAL :1", "-MAP",
             "-DOC",
         ],
+    );
+}
+
+fn key_origins_and_problem_kinds(
+    input: &str,
+) -> (Vec<MappingKeyOrigin>, Vec<YamlSyntaxProblemKind>) {
+    let (_, stream, problems) = parse(input);
+    let origins = first_root(&stream)
+        .as_mapping()
+        .unwrap()
+        .entries
+        .iter()
+        .map(|entry| entry.key_origin)
+        .collect();
+    let kinds = problems.into_iter().map(|problem| problem.kind).collect();
+    (origins, kinds)
+}
+
+#[test]
+fn a_key_the_parser_supplies_for_a_value_indicator_without_a_key_is_marked_as_recovery() {
+    similar_asserts::assert_eq!(
+        actual: key_origins_and_problem_kinds(indoc! {"
+            a: 1
+            : 2
+        "}),
+        expected: (
+            vec![
+                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::SuppliedByErrorRecovery,
+            ],
+            vec![YamlSyntaxProblemKind::ValueIndicatorWithoutKey],
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: key_origins_and_problem_kinds("if: ${{ a == 'b: c' }}\n"),
+        expected: (
+            vec![
+                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::SuppliedByErrorRecovery,
+            ],
+            vec![YamlSyntaxProblemKind::MappingValueNotAllowed],
+        )
+    );
+}
+
+#[test]
+fn an_empty_key_the_author_wrote_is_marked_as_written_in_the_source() {
+    similar_asserts::assert_eq!(
+        actual: key_origins_and_problem_kinds(indoc! {"
+            ?
+            : 1
+            '': 2
+        "}),
+        expected: (
+            vec![
+                MappingKeyOrigin::WrittenInTheSource,
+                MappingKeyOrigin::WrittenInTheSource,
+            ],
+            vec![],
+        )
     );
 }

@@ -1,19 +1,25 @@
 use indoc::indoc;
 use std::time::Duration;
 
-use actionlint_builtin_rules::{RepositoryRunnerLabels, builtin_rule_enablement, builtin_rule_set};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
+
+use actionlint_builtin_rules::{
+    JobTimeoutLimits, RepositoryRunnerLabels, RunnerLabelPatternProblem, TimeoutMinutes,
+};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblemKind,
-    ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionReport,
-    LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel, RuleOptions, RulePreset,
-    SettingPath, UnsupportedSettingReason, default_configuration_file_path, duration_text,
-    parse_configuration_file, parse_duration, resolve_lint_settings,
+    ConfigurationProblemSeverity, ExpectedValue, ForbiddenSuppressionOptions,
+    ForbiddenSuppressionReport, LocalActionDirectoryDefect, ParsedConfigurationFile, RuleLevel,
+    RuleOptions, RulePreset, SettingPath, UnsupportedSettingReason,
+    default_configuration_file_path, duration_text, parse_configuration_file, parse_duration,
+    resolve_lint_settings,
 };
-use actionlint_diagnostic::{RuleId, Severity};
+use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
+use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
-    ForbiddenRules, ForbiddenSuppressionReporting, RuleState, SuppressionPermission,
-    SuppressionSelector,
+    ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
+    SuppressionPermission, SuppressionSelector,
 };
 
 fn parse(text: &str, format: ConfigurationFormat) -> ParsedConfigurationFile {
@@ -26,6 +32,17 @@ fn problem_kinds(parsed: &ParsedConfigurationFile) -> Vec<ConfigurationProblemKi
         .problems
         .iter()
         .map(|problem| problem.kind.clone())
+        .collect()
+}
+
+fn problems_under_their_text<'text>(
+    parsed: &ParsedConfigurationFile,
+    text: &'text str,
+) -> Vec<(&'text str, ConfigurationProblemKind)> {
+    parsed
+        .problems
+        .iter()
+        .map(|problem| (slice(text, problem.span), problem.kind.clone()))
         .collect()
 }
 
@@ -48,7 +65,6 @@ const YAML: &str = indoc! {r#"
         correctness:
           deprecated-commands: warn
           job-id: false
-          step-id: ~
         conventions:
           job-timeout:
             level: error
@@ -118,91 +134,128 @@ const JSONC: &str = indoc! {r#"
 "#};
 
 fn assert_full_configuration(parsed: &ParsedConfigurationFile, text: &str) {
-    assert_eq!(problem_kinds(parsed), []);
+    similar_asserts::assert_eq!(actual: problem_kinds(parsed), expected: []);
     let configuration = &parsed.configuration;
-    assert_eq!(
-        configuration
+    similar_asserts::assert_eq!(
+        actual: configuration
             .rule_preset
             .as_ref()
             .map(|preset| preset.value),
-        Some(RulePreset::EveryRule)
+        expected: Some(RulePreset::EveryRule)
     );
-    let settings: Vec<(String, RuleLevel)> = configuration
+    let settings: Vec<(&str, RuleLevel, Option<RuleOptions>)> = configuration
         .rule_settings
         .iter()
-        .map(|setting| (setting.rule.value.clone(), setting.level.value))
-        .collect();
-    assert!(settings.contains(&("deprecated-commands".to_owned(), RuleLevel::Warning)));
-    assert!(settings.contains(&("job-id".to_owned(), RuleLevel::Off)));
-    assert!(settings.contains(&("job-timeout".to_owned(), RuleLevel::Error)));
-    let forbidden = configuration
-        .rule_settings
-        .iter()
-        .find(|setting| setting.rule.value == "forbidden-suppression")
-        .and_then(|setting| match setting.options.clone() {
-            Some(RuleOptions::ForbiddenSuppression(options)) => Some(options),
-            Some(RuleOptions::JobTimeout(_)) | None => None,
+        .map(|setting| {
+            (
+                setting.rule.value.as_str(),
+                setting.level.value,
+                setting.options.clone(),
+            )
         })
-        .unwrap();
-    assert_eq!(
-        forbidden.report,
-        ForbiddenSuppressionReport::SuppressionWithoutFinding
+        .collect();
+    let forbidden_rules =
+        configuration
+            .rule_settings
+            .iter()
+            .find_map(|setting| match &setting.options {
+                Some(RuleOptions::ForbiddenSuppression(options)) => options.rules.clone(),
+                Some(RuleOptions::JobTimeout(_)) | None => None,
+            });
+    similar_asserts::assert_eq!(
+        actual: settings,
+        expected: [
+            ("deprecated-commands", RuleLevel::Warning, None),
+            ("job-id", RuleLevel::Off, None),
+            ("job-timeout", RuleLevel::Error, None),
+            (
+                "forbidden-suppression",
+                RuleLevel::On,
+                Some(RuleOptions::ForbiddenSuppression(
+                    ForbiddenSuppressionOptions {
+                        rules: forbidden_rules.clone(),
+                        report: ForbiddenSuppressionReport::SuppressionWithoutFinding,
+                    }
+                ))
+            ),
+        ]
     );
-    assert_eq!(
-        forbidden
-            .rules
-            .unwrap()
+    similar_asserts::assert_eq!(
+        actual: forbidden_rules
+            .unwrap_or_default()
             .into_iter()
             .map(|rule| rule.value)
             .collect::<Vec<_>>(),
-        ["job-id"]
+        expected: ["job-id"]
     );
-    assert_eq!(configuration.disabled_rules[0].value, "glob");
-    assert_eq!(
-        slice(text, configuration.disabled_rules[0].span).trim_matches('"'),
-        "glob"
+    similar_asserts::assert_eq!(
+        actual: configuration
+            .disabled_rules
+            .iter()
+            .map(|rule| (rule.value.as_str(), slice(text, rule.span).trim_matches('"')))
+            .collect::<Vec<_>>(),
+        expected: [("glob", "glob")]
     );
-    let ignore = &configuration.ignores[0];
-    assert_eq!(ignore.rule.value, "job-id");
-    assert_eq!(
-        ignore.file.as_ref().unwrap().value,
-        ".github/workflows/*.yml"
+    similar_asserts::assert_eq!(
+        actual: configuration
+            .ignores
+            .iter()
+            .map(|ignore| (
+                ignore.rule.value.as_str(),
+                ignore.file.as_ref().map(|file| file.value.as_str()),
+                ignore.reason.as_deref(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: [("job-id", Some(".github/workflows/*.yml"), Some("generated"))]
     );
-    assert_eq!(ignore.reason.as_deref(), Some("generated"));
-    assert_eq!(configuration.plugins[0].name.value, "example");
-    assert_eq!(
-        configuration.plugins[0].component.value,
-        "plugins/example.wasm"
+    similar_asserts::assert_eq!(
+        actual: configuration
+            .plugins
+            .iter()
+            .map(|plugin| (plugin.name.value.as_str(), plugin.component.value.as_str()))
+            .collect::<Vec<_>>(),
+        expected: [("example", "plugins/example.wasm")]
     );
     let selection = &configuration.file_selection;
-    assert!(!selection.selects_every_file());
-    assert!(selection.selects(".github/workflows/ci.yml"));
-    assert!(!selection.selects("skip/ci.yml"));
-    assert!(!selection.selects("a/testdata/ci.yml"));
-    assert!(!selection.selects("action.yaml"));
-    assert_eq!(
-        configuration
+    similar_asserts::assert_eq!(actual: selection.selects_every_file(), expected: false);
+    similar_asserts::assert_eq!(
+        actual: [
+            ".github/workflows/ci.yml",
+            "skip/ci.yml",
+            "a/testdata/ci.yml",
+            "action.yaml",
+        ]
+        .map(|path| (path, selection.selects(path))),
+        expected: [
+            (".github/workflows/ci.yml", true),
+            ("skip/ci.yml", false),
+            ("a/testdata/ci.yml", false),
+            ("action.yaml", false),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: configuration
             .network
             .offline
             .as_ref()
             .map(|offline| offline.value),
-        Some(true)
+        expected: Some(true)
     );
-    assert_eq!(
-        configuration
+    similar_asserts::assert_eq!(
+        actual: configuration
             .network
             .cache_directory
             .as_ref()
             .map(|directory| directory.value.as_str()),
-        Some(".cache/actionlint")
+        expected: Some(".cache/actionlint")
     );
-    assert_eq!(
-        configuration
+    similar_asserts::assert_eq!(
+        actual: configuration
             .network
             .refetch_named_references_after
             .as_ref()
             .map(|duration| duration.value),
-        Some(Duration::from_secs(5400))
+        expected: Some(Duration::from_secs(5400))
     );
 }
 
@@ -216,9 +269,9 @@ fn yaml_toml_and_jsonc_files_decode_to_the_same_settings() {
 
 #[test]
 fn file_names_choose_the_format_and_discovery_follows_the_go_order() {
-    assert_eq!(
-        CONFIGURATION_FILE_CANDIDATES.map(|(path, _)| path),
-        [
+    similar_asserts::assert_eq!(
+        actual: CONFIGURATION_FILE_CANDIDATES.map(|(path, _)| path),
+        expected: [
             ".github/actionlint.yaml",
             ".github/actionlint.yml",
             ".github/actionlint.json",
@@ -235,7 +288,7 @@ fn file_names_choose_the_format_and_discovery_follows_the_go_order() {
         ("a.ini", None),
         ("noextension", None),
     ] {
-        assert_eq!(ConfigurationFormat::of_file_name(name), format, "{name}");
+        similar_asserts::assert_eq!(actual: ConfigurationFormat::of_file_name(name), expected: format, "{name}");
     }
     for format in [
         ConfigurationFormat::Yaml,
@@ -243,116 +296,202 @@ fn file_names_choose_the_format_and_discovery_follows_the_go_order() {
         ConfigurationFormat::JsonWithComments,
         ConfigurationFormat::Toml,
     ] {
-        assert_eq!(ConfigurationFormat::parse_name(format.name()), Some(format));
-        assert_eq!(format.to_string(), format.name());
-        assert_eq!(
-            ConfigurationFormat::of_file_name(default_configuration_file_path(format)),
-            Some(format)
+        similar_asserts::assert_eq!(actual: ConfigurationFormat::parse_name(format.name()), expected: Some(format));
+        similar_asserts::assert_eq!(actual: format.to_string(), expected: format.name());
+        similar_asserts::assert_eq!(
+            actual: ConfigurationFormat::of_file_name(default_configuration_file_path(format)),
+            expected: Some(format)
         );
     }
-    assert_eq!(
-        ConfigurationFormat::parse_name("yml"),
-        Some(ConfigurationFormat::Yaml)
+    similar_asserts::assert_eq!(
+        actual: ConfigurationFormat::parse_name("yml"),
+        expected: Some(ConfigurationFormat::Yaml)
     );
-    assert_eq!(ConfigurationFormat::parse_name("ini"), None);
+    similar_asserts::assert_eq!(actual: ConfigurationFormat::parse_name("ini"), expected: None);
 }
 
 #[test]
 fn syntax_errors_are_typed_problems_with_spans() {
-    let toml = parse("a = [", ConfigurationFormat::Toml);
-    assert!(matches!(
-        problem_kinds(&toml).as_slice(),
-        [ConfigurationProblemKind::InvalidTomlSyntax { .. }]
-    ));
-    let json = parse("{\"a\": }", ConfigurationFormat::Json);
-    assert!(matches!(
-        problem_kinds(&json).as_slice(),
-        [ConfigurationProblemKind::InvalidJsonSyntax { .. }]
-    ));
-    let yaml = parse("lint: [\n", ConfigurationFormat::Yaml);
-    assert!(matches!(
-        problem_kinds(&yaml).first(),
-        Some(ConfigurationProblemKind::InvalidYamlSyntax(_))
-    ));
-    let documents = parse(
-        indoc! {r#"
+    let toml_text = "a = [";
+    let toml = parse(toml_text, ConfigurationFormat::Toml);
+    let toml_problems = problems_under_their_text(&toml, toml_text);
+    let [(_, ConfigurationProblemKind::InvalidTomlSyntax { .. })] = toml_problems.as_slice() else {
+        panic!("{:?}", toml.problems)
+    };
+    similar_asserts::assert_eq!(
+        actual: toml
+            .problems
+            .iter()
+            .map(|problem| (
+                toml_text.get(..problem.span.start().to_usize()),
+                slice(toml_text, problem.span)
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(Some("a = ["), "")]
+    );
+    let json_text = "{\"a\": }";
+    let json = parse(json_text, ConfigurationFormat::Json);
+    let json_problems = problems_under_their_text(&json, json_text);
+    let [(_, ConfigurationProblemKind::InvalidJsonSyntax { .. })] = json_problems.as_slice() else {
+        panic!("{:?}", json.problems)
+    };
+    similar_asserts::assert_eq!(
+        actual: json
+            .problems
+            .iter()
+            .map(|problem| (
+                json_text.get(..problem.span.start().to_usize()),
+                slice(json_text, problem.span)
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(Some("{\"a\": "), "}")]
+    );
+    let yaml_text = "lint: {\n";
+    let yaml = parse(yaml_text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&yaml, yaml_text),
+        expected: [(
+            "{",
+            ConfigurationProblemKind::InvalidYamlSyntax(
+                YamlSyntaxProblemKind::UnterminatedFlowCollection
+            )
+        )]
+    );
+    let documents_text = indoc! {r#"
         lint: {}
         ---
-        lint: {}
-    "#},
-        ConfigurationFormat::Yaml,
-    );
-    assert_eq!(
-        problem_kinds(&documents),
-        [ConfigurationProblemKind::MoreThanOneYamlDocument]
-    );
-    let duplicate = parse(
-        indoc! {r#"
         files: {}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(
+            &parse(documents_text, ConfigurationFormat::Yaml),
+            documents_text
+        ),
+        expected: [(
+            indoc! {r#"
+                ---
+                files: {}"#},
+            ConfigurationProblemKind::MoreThanOneYamlDocument
+        )]
+    );
+    let duplicate_text = indoc! {r#"
         files: {}
-    "#},
-        ConfigurationFormat::Yaml,
+        files: { excludes: [] }
+    "#};
+    let duplicate = parse(duplicate_text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: duplicate
+            .problems
+            .iter()
+            .map(|problem| (
+                duplicate_text.get(..problem.span.start().to_usize()),
+                slice(duplicate_text, problem.span),
+                problem.kind.clone()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(
+            Some("files: {}\n"),
+            "files",
+            ConfigurationProblemKind::DuplicateKey {
+                key: "files".to_owned()
+            }
+        )]
     );
-    assert_eq!(
-        problem_kinds(&duplicate),
-        [ConfigurationProblemKind::DuplicateKey {
-            key: "files".to_owned()
-        }]
+    let duplicate_json_text = "{\"files\": {}, \"files\": {\"excludes\": []}}";
+    let duplicate_json = parse(duplicate_json_text, ConfigurationFormat::Json);
+    similar_asserts::assert_eq!(
+        actual: duplicate_json
+            .problems
+            .iter()
+            .map(|problem| (
+                duplicate_json_text.get(..problem.span.start().to_usize()),
+                slice(duplicate_json_text, problem.span),
+                problem.kind.clone()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(
+            Some("{\"files\": {}, "),
+            "\"files\"",
+            ConfigurationProblemKind::DuplicateKey {
+                key: "files".to_owned()
+            }
+        )]
     );
-    let duplicate_json = parse("{\"files\": {}, \"files\": {}}", ConfigurationFormat::Json);
-    assert_eq!(
-        problem_kinds(&duplicate_json),
-        [ConfigurationProblemKind::DuplicateKey {
-            key: "files".to_owned()
-        }]
-    );
-    let sequence_key = parse(
-        indoc! {r#"
+    let sequence_key_text = indoc! {r#"
         ? [a]
         : b
-    "#},
-        ConfigurationFormat::Yaml,
+    "#};
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(
+            &parse(sequence_key_text, ConfigurationFormat::Yaml),
+            sequence_key_text
+        ),
+        expected: [(
+            "[a]",
+            ConfigurationProblemKind::KeyIsNotText { found: "a list" }
+        )]
     );
-    assert_eq!(
-        problem_kinds(&sequence_key),
-        [ConfigurationProblemKind::KeyIsNotText { found: "a list" }]
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parse("[1]", ConfigurationFormat::Json), "[1]"),
+        expected: [(
+            "[1]",
+            ConfigurationProblemKind::UnexpectedValueType {
+                path: SettingPath::root(),
+                expected: ExpectedValue::Mapping,
+                found: "a list",
+            }
+        )]
     );
-    let root = parse("[1]", ConfigurationFormat::Json);
-    assert_eq!(
-        problem_kinds(&root),
-        [ConfigurationProblemKind::UnexpectedValueType {
-            path: SettingPath::root(),
-            expected: ExpectedValue::Mapping,
-            found: "a list",
-        }]
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parse("", ConfigurationFormat::Yaml)),
+        expected: []
     );
-    assert_eq!(problem_kinds(&parse("", ConfigurationFormat::Yaml)), []);
-    assert_eq!(problem_kinds(&parse("null", ConfigurationFormat::Json)), []);
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parse("null", ConfigurationFormat::Json)),
+        expected: []
+    );
 }
 
 #[test]
 fn yaml_aliases_resolve_to_their_anchored_nodes() {
-    let parsed = parse(
-        indoc! {r#"
-            x: &ignore
-              rule: job-id
-              job: build
-            ignores:
-              - *ignore
-              - *missing
-        "#},
-        ConfigurationFormat::Yaml,
+    let text = indoc! {r#"
+        x: &ignore
+          rule: job-id
+          job: build
+        ignores:
+          - *ignore
+          - *missing
+    "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: parsed
+            .configuration
+            .ignores
+            .iter()
+            .map(|ignore| (ignore.rule.value.as_str(), ignore.job.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [("job-id", Some("build"))]
     );
-    assert_eq!(
-        parsed.configuration.ignores[0].job.as_deref(),
-        Some("build")
-    );
-    let kinds = problem_kinds(&parsed);
-    assert!(kinds.contains(&ConfigurationProblemKind::UnknownKey { path: path(&["x"]) }));
-    assert!(
-        kinds.contains(&ConfigurationProblemKind::UnresolvableYamlAlias {
-            name: "missing".to_owned()
-        })
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parsed, text),
+        expected: [
+            (
+                "*missing",
+                ConfigurationProblemKind::InvalidYamlSyntax(YamlSyntaxProblemKind::UndefinedAlias {
+                    name: "missing".to_owned()
+                })
+            ),
+            (
+                "*missing",
+                ConfigurationProblemKind::UnresolvableYamlAlias {
+                    name: "missing".to_owned()
+                }
+            ),
+            (
+                "x",
+                ConfigurationProblemKind::UnknownKey { path: path(&["x"]) }
+            ),
+        ]
     );
 }
 
@@ -408,9 +547,9 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             }
         })
         .collect();
-    assert_eq!(
-        unknown,
-        [
+    similar_asserts::assert_eq!(
+        actual: unknown,
+        expected: [
             ("mystery".to_owned(), ConfigurationProblemSeverity::Warning),
             (
                 "lint.mystery".to_owned(),
@@ -442,7 +581,7 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             ),
         ]
     );
-    assert_eq!(parsed.problems[0].kind.code(), "unknown-configuration-key");
+    similar_asserts::assert_eq!(actual: parsed.problems[0].kind.code(), expected: "unknown-configuration-key");
 }
 
 #[test]
@@ -487,11 +626,11 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
         .iter()
         .filter_map(|problem| match &problem.kind {
             ConfigurationProblemKind::UnsupportedSetting { path, reason } => {
-                assert_eq!(
-                    problem.kind.severity(),
-                    ConfigurationProblemSeverity::UnsupportedSetting
+                similar_asserts::assert_eq!(
+                    actual: problem.kind.severity(),
+                    expected: ConfigurationProblemSeverity::UnsupportedSetting
                 );
-                assert_eq!(problem.kind.code(), "unsupported-configuration-setting");
+                similar_asserts::assert_eq!(actual: problem.kind.code(), expected: "unsupported-configuration-setting");
                 Some((path.to_string(), *reason))
             }
             ConfigurationProblemKind::InvalidYamlSyntax(_)
@@ -522,9 +661,9 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
     let not_implemented = UnsupportedSettingReason::NotImplemented;
     let groups = UnsupportedSettingReason::RuleGroupsNotImplemented;
     let registry = UnsupportedSettingReason::RegistryPluginsNotImplemented;
-    assert_eq!(
-        unsupported,
-        [
+    similar_asserts::assert_eq!(
+        actual: unsupported,
+        expected: [
             ("extends".to_owned(), not_implemented),
             ("output".to_owned(), not_implemented),
             ("tools".to_owned(), not_implemented),
@@ -560,7 +699,7 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
         "#},
         ConfigurationFormat::Yaml,
     );
-    assert_eq!(problem_kinds(&empty), []);
+    similar_asserts::assert_eq!(actual: problem_kinds(&empty), expected: []);
 }
 
 #[test]
@@ -597,8 +736,8 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
         .problems
         .iter()
         .map(|problem| {
-            assert_eq!(problem.kind.severity(), ConfigurationProblemSeverity::Error);
-            assert_eq!(problem.kind.code(), "invalid-configuration-value");
+            similar_asserts::assert_eq!(actual: problem.kind.severity(), expected: ConfigurationProblemSeverity::Error);
+            similar_asserts::assert_eq!(actual: problem.kind.code(), expected: "invalid-configuration-value");
             match &problem.kind {
                 ConfigurationProblemKind::UnknownChoice { path, value, .. } => {
                     format!("choice {path} {value}")
@@ -643,9 +782,9 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
             }
         })
         .collect();
-    assert_eq!(
-        described,
-        [
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
             "choice lint.rules.preset most",
             "type lint.rules.disable List a string",
             "choice lint.rules.correctness.job-id loud",
@@ -673,18 +812,18 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
 
 #[test]
 fn durations_read_days_hours_minutes_and_seconds() {
-    assert_eq!(
-        parse_duration("1d2h3m4s"),
-        Some(Duration::from_secs(93_784))
+    similar_asserts::assert_eq!(
+        actual: parse_duration("1d2h3m4s"),
+        expected: Some(Duration::from_secs(93_784))
     );
-    assert_eq!(parse_duration("90s"), Some(Duration::from_secs(90)));
-    assert_eq!(parse_duration("0s"), Some(Duration::ZERO));
+    similar_asserts::assert_eq!(actual: parse_duration("90s"), expected: Some(Duration::from_secs(90)));
+    similar_asserts::assert_eq!(actual: parse_duration("0s"), expected: Some(Duration::ZERO));
     for invalid in ["", "5", "h", "1w", "1h5", "99999999999999999999d"] {
-        assert_eq!(parse_duration(invalid), None, "{invalid}");
+        similar_asserts::assert_eq!(actual: parse_duration(invalid), expected: None, "{invalid}");
     }
-    assert_eq!(duration_text(Duration::from_secs(93_784)), "1d2h3m4s");
-    assert_eq!(duration_text(Duration::from_secs(86_400)), "1d");
-    assert_eq!(duration_text(Duration::ZERO), "0s");
+    similar_asserts::assert_eq!(actual: duration_text(Duration::from_secs(93_784)), expected: "1d2h3m4s");
+    similar_asserts::assert_eq!(actual: duration_text(Duration::from_secs(86_400)), expected: "1d");
+    similar_asserts::assert_eq!(actual: duration_text(Duration::ZERO), expected: "0s");
 }
 
 #[test]
@@ -697,14 +836,14 @@ fn rule_levels_and_presets_have_go_spellings() {
         RuleLevel::Warning,
         RuleLevel::Error,
     ] {
-        assert_eq!(RuleLevel::parse(level.name()), Some(level));
+        similar_asserts::assert_eq!(actual: RuleLevel::parse(level.name()), expected: Some(level));
     }
     for preset in [
         RulePreset::Recommended,
         RulePreset::EveryRule,
         RulePreset::NoRule,
     ] {
-        assert_eq!(RulePreset::parse(preset.name()), Some(preset));
+        similar_asserts::assert_eq!(actual: RulePreset::parse(preset.name()), expected: Some(preset));
     }
     let parsed = parse(
         indoc! {r#"
@@ -723,9 +862,9 @@ fn rule_levels_and_presets_have_go_spellings() {
         .iter()
         .map(|setting| setting.level.value)
         .collect();
-    assert_eq!(
-        levels,
-        [RuleLevel::On, RuleLevel::Default, RuleLevel::Default]
+    similar_asserts::assert_eq!(
+        actual: levels,
+        expected: [RuleLevel::On, RuleLevel::Default, RuleLevel::Default]
     );
 }
 
@@ -733,263 +872,319 @@ fn rule(name: &str) -> RuleId {
     RuleId::new(name).unwrap()
 }
 
+fn declared_rule(name: &str, codes: &[&str]) -> RuleDeclaration {
+    RuleDeclaration::new(
+        rule(name),
+        "a rule of this test",
+        "Job",
+        codes
+            .iter()
+            .map(|code| DeclaredCode {
+                code: DiagnosticCode::new(code).unwrap(),
+                default_severity: Severity::Error,
+                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+            })
+            .collect(),
+    )
+    .unwrap()
+}
+
+fn declarations_with_an_opt_in_rule() -> (Vec<RuleDeclaration>, RuleEnablement) {
+    (
+        vec![
+            declared_rule("job-id", &["invalid-job-id"]),
+            declared_rule("step-id", &["invalid-step-id"]),
+            declared_rule("glob", &["invalid-glob"]),
+            declared_rule("opt-in", &["opted-in"]),
+        ],
+        RuleEnablement::every_rule_enabled().with_state(rule("opt-in"), RuleState::Disabled),
+    )
+}
+
+fn rule_states(
+    enablement: &RuleEnablement,
+    names: &[&'static str],
+) -> Vec<(&'static str, RuleState)> {
+    names
+        .iter()
+        .map(|name| (*name, enablement.state_of(&rule(name))))
+        .collect()
+}
+
 #[test]
 fn lint_settings_resolve_presets_levels_disables_ignores_and_permission() {
-    let declarations = builtin_rule_set().unwrap().declarations();
-    let defaults = builtin_rule_enablement().unwrap();
-    let parsed = parse(YAML, ConfigurationFormat::Yaml);
-    let resolved = resolve_lint_settings(
-        &parsed.configuration,
-        SourceId::new(7),
-        &declarations,
-        &defaults,
+    let (declarations, defaults) = declarations_with_an_opt_in_rule();
+    let resolve = |text: &str| {
+        let parsed = parse(text, ConfigurationFormat::Yaml);
+        similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: [], "{text}");
+        resolve_lint_settings(
+            &parsed.configuration,
+            SourceId::new(7),
+            &declarations,
+            &defaults,
+        )
+    };
+
+    let every_rule_text = indoc! {r#"
+        lint:
+          rules:
+            preset: all
+            correctness:
+              job-id: warn
+              step-id: ~
+              opt-in: default
+            conventions:
+              forbidden-suppression:
+                level: on
+                options: { rules: [job-id], report: suppression }
+            disable: [glob]
+        ignores:
+          - rule: job-id
+            file: .github/workflows/*.yml
+    "#};
+    let resolved = resolve(every_rule_text);
+    similar_asserts::assert_eq!(actual: resolved.problems, expected: []);
+    similar_asserts::assert_eq!(
+        actual: rule_states(
+            &resolved.enablement,
+            &["job-id", "step-id", "glob", "opt-in", "unused-suppression"]
+        ),
+        expected: [
+            ("job-id", RuleState::EnabledWithSeverity(Severity::Warning)),
+            ("step-id", RuleState::Enabled),
+            ("glob", RuleState::Disabled),
+            ("opt-in", RuleState::Enabled),
+            ("unused-suppression", RuleState::Enabled),
+        ]
     );
-    assert_eq!(resolved.problems, []);
-    let state = |name: &str| resolved.enablement.state_of(&rule(name));
-    assert_eq!(state("unpinned-reference"), RuleState::Enabled);
-    assert_eq!(state("unused-suppression"), RuleState::Enabled);
-    assert_eq!(
-        state("deprecated-commands"),
-        RuleState::EnabledWithSeverity(Severity::Warning)
-    );
-    assert_eq!(state("job-id"), RuleState::Disabled);
-    assert_eq!(state("step-id"), RuleState::Enabled);
-    assert_eq!(state("glob"), RuleState::Disabled);
-    assert_eq!(
-        state("job-timeout"),
-        RuleState::EnabledWithSeverity(Severity::Error)
-    );
-    assert_eq!(
-        resolved.permission,
-        SuppressionPermission::Forbidden {
+    similar_asserts::assert_eq!(
+        actual: resolved.permission,
+        expected: SuppressionPermission::Forbidden {
             rules: ForbiddenRules::ListedRules(vec![rule("job-id")]),
             reporting: ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding,
         }
     );
-    assert_eq!(resolved.configured_ignores.len(), 1);
-    assert_eq!(
-        resolved.configured_ignores[0].declared_at.source,
-        SourceId::new(7)
-    );
-    assert_eq!(
-        resolved.configured_ignores[0].selector,
-        SuppressionSelector::WholeRule {
-            rule: rule("job-id")
-        }
-    );
-
-    let none = parse(
-        "lint: { rules: { preset: none, correctness: { job-id: default } } }",
-        ConfigurationFormat::Yaml,
-    );
-    let resolved = resolve_lint_settings(
-        &none.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("step-id")),
-        RuleState::Disabled
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("job-id")),
-        RuleState::Disabled
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("job-timeout")),
-        RuleState::Disabled
-    );
-    assert_eq!(
-        resolved.rule_state_origins[&rule("job-id")],
-        none.configuration.rule_settings[0].level.span
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .configured_ignores
+            .iter()
+            .map(|ignore| (
+                ignore.declared_at.source,
+                slice(every_rule_text, ignore.declared_at.span),
+                ignore.selector.clone()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(
+            SourceId::new(7),
+            indoc! {r#"
+                rule: job-id
+                    file: .github/workflows/*.yml"#},
+            SuppressionSelector::WholeRule {
+                rule: rule("job-id")
+            }
+        )]
     );
 
-    let missing_permissions = parse(
-        "lint: { rules: { preset: none, security: { missing-permissions: default } } }",
-        ConfigurationFormat::Yaml,
+    let no_rule_text = "lint: { rules: { preset: none, correctness: { job-id: default } } }";
+    let resolved = resolve(no_rule_text);
+    similar_asserts::assert_eq!(
+        actual: rule_states(&resolved.enablement, &["job-id", "step-id", "opt-in"]),
+        expected: [
+            ("job-id", RuleState::Disabled),
+            ("step-id", RuleState::Disabled),
+            ("opt-in", RuleState::Disabled),
+        ]
     );
-    let resolved = resolve_lint_settings(
-        &missing_permissions.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("missing-permissions")),
-        RuleState::Disabled
-    );
-
-    let every_rule = parse(
-        "lint: { rules: { preset: all, conventions: { job-timeout: default } } }",
-        ConfigurationFormat::Yaml,
-    );
-    let resolved = resolve_lint_settings(
-        &every_rule.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("job-timeout")),
-        RuleState::Enabled
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .rule_state_origins
+            .iter()
+            .map(|(rule, span)| (rule.as_str(), slice(no_rule_text, *span)))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("forbidden-suppression", "none"),
+            ("glob", "none"),
+            ("inline-suppression", "none"),
+            ("job-id", "default"),
+            ("opt-in", "none"),
+            ("step-id", "none"),
+            ("unused-suppression", "none"),
+        ]
     );
 
-    let recommended = parse(
+    let resolved = resolve(
         "lint: { rules: { preset: recommended, conventions: { forbidden-suppression: { level: warn, options: { report: violation } } }, correctness: { step-id: info } } }",
-        ConfigurationFormat::Yaml,
     );
-    let resolved = resolve_lint_settings(
-        &recommended.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
+    similar_asserts::assert_eq!(
+        actual: rule_states(&resolved.enablement, &["job-id", "step-id", "opt-in"]),
+        expected: [
+            ("job-id", RuleState::Enabled),
+            ("step-id", RuleState::EnabledWithSeverity(Severity::Information)),
+            ("opt-in", RuleState::Disabled),
+        ]
     );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("job-timeout")),
-        RuleState::Disabled
-    );
-    assert_eq!(
-        resolved.enablement.state_of(&rule("step-id")),
-        RuleState::EnabledWithSeverity(Severity::Information)
-    );
-    assert_eq!(
-        resolved.permission,
-        SuppressionPermission::Forbidden {
+    similar_asserts::assert_eq!(
+        actual: resolved.permission,
+        expected: SuppressionPermission::Forbidden {
             rules: ForbiddenRules::EveryRule,
             reporting: ForbiddenSuppressionReporting::KeepFindingWithoutReport,
         }
     );
-    let all_reported = parse(
-        "lint: { rules: { conventions: { forbidden-suppression: on } } }",
-        ConfigurationFormat::Yaml,
-    );
-    let resolved = resolve_lint_settings(
-        &all_reported.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
-    );
-    assert_eq!(
-        resolved.permission,
-        SuppressionPermission::Forbidden {
+
+    let resolved = resolve("lint: { rules: { conventions: { forbidden-suppression: on } } }");
+    similar_asserts::assert_eq!(
+        actual: resolved.permission,
+        expected: SuppressionPermission::Forbidden {
             rules: ForbiddenRules::EveryRule,
             reporting: ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding,
         }
     );
-    let off = parse(
-        "lint: { rules: { conventions: { forbidden-suppression: off } } }",
-        ConfigurationFormat::Yaml,
+
+    let resolved = resolve("lint: { rules: { conventions: { forbidden-suppression: off } } }");
+    similar_asserts::assert_eq!(
+        actual: resolved.permission,
+        expected: SuppressionPermission::Allowed
     );
-    let resolved = resolve_lint_settings(
-        &off.configuration,
-        SourceId::new(1),
-        &declarations,
-        &defaults,
+    similar_asserts::assert_eq!(
+        actual: rule_states(&resolved.enablement, &["forbidden-suppression"]),
+        expected: [("forbidden-suppression", RuleState::Disabled)]
     );
-    assert_eq!(resolved.permission, SuppressionPermission::Allowed);
-    assert_eq!(
-        resolved.enablement.state_of(&rule("forbidden-suppression")),
-        RuleState::Disabled
-    );
+}
+
+fn unknown_rule<'name>(
+    name: &'name str,
+    path: SettingPath,
+    closest: Option<&str>,
+) -> (
+    &'name str,
+    ConfigurationProblemKind,
+    ConfigurationProblemSeverity,
+    &'static str,
+) {
+    (
+        name,
+        ConfigurationProblemKind::UnknownRule {
+            path,
+            name: name.to_owned(),
+            closest: closest.map(str::to_owned),
+        },
+        ConfigurationProblemSeverity::Warning,
+        "unknown-configured-rule",
+    )
 }
 
 #[test]
 fn unknown_rules_and_codes_warn_and_suggest_the_closest_rule() {
-    let declarations = builtin_rule_set().unwrap().declarations();
-    let defaults = builtin_rule_enablement().unwrap();
-    let parsed = parse(
-        indoc! {r#"
-            lint:
-              rules:
-                correctness:
-                  job-ids: off
-                  excessive-macos-runner-usage: off
-                conventions:
-                  forbidden-suppression: { level: on, options: { rules: [stepid] } }
-                disable: [globb]
-            ignores:
-              - { rule: job-id/no-such-code, job: a }
-              - { rule: ruff, job: a }
-              - { rule: job-id/invalid-job-id, job: a }
-              - { rule: nope/code, job: a }
-              - { rule: id, job: a }
-        "#},
-        ConfigurationFormat::Yaml,
-    );
+    let (declarations, defaults) = declarations_with_an_opt_in_rule();
+    let text = indoc! {r#"
+        lint:
+          rules:
+            correctness:
+              job-ids: off
+              a-rule-far-from-every-name: off
+            conventions:
+              forbidden-suppression: { level: on, options: { rules: [stepid] } }
+            disable: [globb]
+        ignores:
+          - { rule: job-id/no-such-code, job: a }
+          - { rule: ruff, job: a }
+          - { rule: job-id/invalid-job-id, job: a }
+          - { rule: nope/code, job: a }
+          - { rule: id, job: a }
+    "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
     let resolved = resolve_lint_settings(
         &parsed.configuration,
         SourceId::new(1),
         &declarations,
         &defaults,
     );
-    let described: Vec<String> = resolved
-        .problems
-        .iter()
-        .map(|problem| {
-            assert_eq!(
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .problems
+            .iter()
+            .map(|problem| (
+                slice(text, problem.span),
+                problem.kind.clone(),
                 problem.kind.severity(),
-                ConfigurationProblemSeverity::Warning
-            );
-            assert_eq!(problem.kind.code(), "unknown-configured-rule");
-            match &problem.kind {
+                problem.kind.code()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            unknown_rule(
+                "job-ids",
+                path(&["lint", "rules", "correctness", "job-ids"]),
+                Some("job-id")
+            ),
+            unknown_rule(
+                "a-rule-far-from-every-name",
+                path(&["lint", "rules", "correctness", "a-rule-far-from-every-name"]),
+                None
+            ),
+            unknown_rule(
+                "stepid",
+                path(&["lint", "rules", "conventions", "forbidden-suppression", "options", "rules"])
+                    .index(0),
+                Some("step-id")
+            ),
+            unknown_rule(
+                "globb",
+                path(&["lint", "rules", "disable"]).index(0),
+                Some("glob")
+            ),
+            (
+                "job-id/no-such-code",
+                ConfigurationProblemKind::UnknownRuleCode {
+                    path: path(&["ignores"]).index(0).key("rule"),
+                    rule: "job-id".to_owned(),
+                    code: "no-such-code".to_owned(),
+                },
+                ConfigurationProblemSeverity::Warning,
+                "unknown-configured-rule"
+            ),
+            unknown_rule("ruff", path(&["ignores"]).index(1).key("rule"), None),
+            (
+                "nope/code",
                 ConfigurationProblemKind::UnknownRule {
-                    path,
-                    name,
-                    closest,
-                } => format!("{path} {name} {closest:?}"),
-                ConfigurationProblemKind::UnknownRuleCode { path, rule, code } => {
-                    format!("{path} {rule}/{code}")
-                }
-                other @ (ConfigurationProblemKind::InvalidYamlSyntax(_)
-                | ConfigurationProblemKind::InvalidJsonSyntax { .. }
-                | ConfigurationProblemKind::InvalidTomlSyntax { .. }
-                | ConfigurationProblemKind::MoreThanOneYamlDocument
-                | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
-                | ConfigurationProblemKind::TruncatedYamlTree
-                | ConfigurationProblemKind::KeyIsNotText { .. }
-                | ConfigurationProblemKind::DuplicateKey { .. }
-                | ConfigurationProblemKind::UnknownKey { .. }
-                | ConfigurationProblemKind::UnsupportedSetting { .. }
-                | ConfigurationProblemKind::UnexpectedValueType { .. }
-                | ConfigurationProblemKind::UnknownChoice { .. }
-                | ConfigurationProblemKind::MissingRequiredKey { .. }
-                | ConfigurationProblemKind::EmptyText { .. }
-                | ConfigurationProblemKind::InvalidFilePattern { .. }
-                | ConfigurationProblemKind::IgnoreWithoutLocationSelector { .. }
-                | ConfigurationProblemKind::InvalidDuration { .. }
-                | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
-                | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-                | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
-                | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
-                | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
-                    panic!("unexpected {other:?}")
-                }
-            }
-        })
-        .collect();
-    assert_eq!(
-        described,
-        [
-            "lint.rules.correctness.job-ids job-ids Some(\"job-id\")",
-            "lint.rules.correctness.excessive-macos-runner-usage excessive-macos-runner-usage None",
-            "lint.rules.conventions.forbidden-suppression.options.rules[0] stepid Some(\"step-id\")",
-            "lint.rules.disable[0] globb Some(\"glob\")",
-            "ignores[0].rule job-id/no-such-code",
-            "ignores[1].rule ruff None",
-            "ignores[3].rule nope None",
+                    path: path(&["ignores"]).index(3).key("rule"),
+                    name: "nope".to_owned(),
+                    closest: None,
+                },
+                ConfigurationProblemSeverity::Warning,
+                "unknown-configured-rule"
+            ),
         ]
     );
-    assert_eq!(resolved.configured_ignores.len(), 2);
-    assert!(matches!(
-        resolved.configured_ignores[0].selector,
-        SuppressionSelector::OneCode { .. }
-    ));
-    assert_eq!(resolved.configured_ignores[1].selector.text(), "id");
-    assert!(matches!(
-        resolved.configured_ignores[1].selector,
-        SuppressionSelector::GoRule { .. }
-    ));
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .configured_ignores
+            .iter()
+            .map(|ignore| (ignore.selector.text(), ignore.selector.clone()))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "job-id/invalid-job-id".to_owned(),
+                SuppressionSelector::OneCode {
+                    rule: rule("job-id"),
+                    code: DiagnosticCode::new("invalid-job-id").unwrap(),
+                }
+            ),
+            (
+                "id".to_owned(),
+                SuppressionSelector::GoRule {
+                    go_rule: "id".to_owned(),
+                    checks: vec![
+                        RuleCheck::WholeRule {
+                            rule: rule("job-id")
+                        },
+                        RuleCheck::WholeRule {
+                            rule: rule("step-id")
+                        },
+                    ],
+                }
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -1001,9 +1196,9 @@ fn toml_date_times_and_floats_have_their_own_kinds() {
         "#},
         ConfigurationFormat::Toml,
     );
-    assert_eq!(
-        problem_kinds(&parsed),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parsed),
+        expected: [
             ConfigurationProblemKind::UnexpectedValueType {
                 path: path(&["files"]),
                 expected: ExpectedValue::Mapping,
@@ -1017,15 +1212,15 @@ fn toml_date_times_and_floats_have_their_own_kinds() {
         ]
     );
     let booleans = parse("files: true\n", ConfigurationFormat::Yaml);
-    assert_eq!(
-        problem_kinds(&booleans),
-        [ConfigurationProblemKind::UnexpectedValueType {
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&booleans),
+        expected: [ConfigurationProblemKind::UnexpectedValueType {
             path: path(&["files"]),
             expected: ExpectedValue::Mapping,
             found: "a boolean",
         }]
     );
-    assert_eq!(SettingPath::root().index(2).key("a").to_string(), "[2].a");
+    similar_asserts::assert_eq!(actual: SettingPath::root().index(2).key("a").to_string(), expected: "[2].a");
 }
 
 fn runner_label_patterns(parsed: &ParsedConfigurationFile) -> Option<Vec<String>> {
@@ -1057,40 +1252,40 @@ fn legacy_self_hosted_runner_labels_join_repository_runners() {
         "#},
         ConfigurationFormat::Yaml,
     );
-    assert_eq!(
-        runner_label_patterns(&both),
-        Some(vec!["modern".to_owned(), "legacy-*".to_owned()])
+    similar_asserts::assert_eq!(
+        actual: runner_label_patterns(&both),
+        expected: Some(vec!["modern".to_owned(), "legacy-*".to_owned()])
     );
-    assert_eq!(
-        problem_kinds(&both),
-        [ConfigurationProblemKind::UnknownKey {
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&both),
+        expected: [ConfigurationProblemKind::UnknownKey {
             path: path(&["self-hosted-runner", "mystery"])
         }]
     );
-    assert_eq!(
-        both.problems[0].kind.severity(),
-        ConfigurationProblemSeverity::Warning
+    similar_asserts::assert_eq!(
+        actual: both.problems[0].kind.severity(),
+        expected: ConfigurationProblemSeverity::Warning
     );
     let legacy_only = parse(
         "self-hosted-runner: {labels: []}\n",
         ConfigurationFormat::Yaml,
     );
-    assert_eq!(runner_label_patterns(&legacy_only), Some(Vec::new()));
+    similar_asserts::assert_eq!(actual: runner_label_patterns(&legacy_only), expected: Some(Vec::new()));
     for undeclared in [
         "self-hosted-runner: null\n",
         "self-hosted-runner: {}\n",
         "{}\n",
     ] {
-        assert_eq!(
-            runner_label_patterns(&parse(undeclared, ConfigurationFormat::Yaml)),
-            None,
+        similar_asserts::assert_eq!(
+            actual: runner_label_patterns(&parse(undeclared, ConfigurationFormat::Yaml)),
+            expected: None,
             "{undeclared}"
         );
     }
     let nested_unknown = parse("repository: {mystery: 1}\n", ConfigurationFormat::Yaml);
-    assert_eq!(
-        nested_unknown.problems[0].kind.severity(),
-        ConfigurationProblemSeverity::Error
+    similar_asserts::assert_eq!(
+        actual: nested_unknown.problems[0].kind.severity(),
+        expected: ConfigurationProblemSeverity::Error
     );
 }
 
@@ -1104,7 +1299,7 @@ fn local_actions_normalize_both_directories() {
         "#},
         ConfigurationFormat::Yaml,
     );
-    assert_eq!(problem_kinds(&parsed), []);
+    similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: []);
     let sources: Vec<(String, String)> = parsed
         .configuration
         .local_actions
@@ -1116,47 +1311,241 @@ fn local_actions_normalize_both_directories() {
             )
         })
         .collect();
-    assert_eq!(
-        sources,
-        [
+    similar_asserts::assert_eq!(
+        actual: sources,
+        expected: [
             ("generated".to_owned(), "actions/source".to_owned()),
             ("root".to_owned(), String::new()),
         ]
     );
-    assert_eq!(
-        problem_kinds(&parse(
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parse(
             indoc! {r#"
                 local-actions:
                   ./a\b: ./c
             "#},
             ConfigurationFormat::Yaml
         )),
-        [ConfigurationProblemKind::InvalidLocalActionDirectory {
+        expected: [ConfigurationProblemKind::InvalidLocalActionDirectory {
             path: path(&["local-actions", "./a\\b"]),
             directory: "./a\\b".to_owned(),
             defect: LocalActionDirectoryDefect::NotLiteral,
         }]
     );
-    assert_eq!(
-        problem_kinds(&parse(
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parse(
             indoc! {r#"
                 local-actions:
                   .//a: ./c
             "#},
             ConfigurationFormat::Yaml
         )),
-        [ConfigurationProblemKind::InvalidLocalActionDirectory {
+        expected: [ConfigurationProblemKind::InvalidLocalActionDirectory {
             path: path(&["local-actions", ".//a"]),
             directory: ".//a".to_owned(),
             defect: LocalActionDirectoryDefect::EscapesRepository,
         }]
     );
-    assert_eq!(
-        problem_kinds(&parse("local-actions: [a]\n", ConfigurationFormat::Yaml)),
-        [ConfigurationProblemKind::UnexpectedValueType {
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parse("local-actions: [a]\n", ConfigurationFormat::Yaml)),
+        expected: [ConfigurationProblemKind::UnexpectedValueType {
             path: path(&["local-actions"]),
             expected: ExpectedValue::Mapping,
             found: "a list",
         }]
+    );
+}
+
+fn minutes(minutes: f64) -> TimeoutMinutes {
+    TimeoutMinutes::new(minutes).unwrap()
+}
+
+#[test]
+fn job_timeout_options_read_a_minimum_and_a_maximum_in_minutes() {
+    let options_of = |text: &str| {
+        let parsed = parse(text, ConfigurationFormat::Yaml);
+        (
+            parsed
+                .configuration
+                .rule_settings
+                .iter()
+                .map(|setting| setting.options.clone())
+                .collect::<Vec<_>>(),
+            problems_under_their_text(&parsed, text)
+                .into_iter()
+                .map(|(under, kind)| (under.to_owned(), kind))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let options = path(&["lint", "rules", "conventions", "job-timeout", "options"]);
+    similar_asserts::assert_eq!(
+        actual: options_of(
+            "lint: { rules: { conventions: { job-timeout: { level: on, options: { min-minutes: 5, max-minutes: 90.5 } } } } }"
+        ),
+        expected: (
+            vec![Some(RuleOptions::JobTimeout(
+                JobTimeoutLimits::new(Some(minutes(5.0)), Some(minutes(90.5))).unwrap()
+            ))],
+            vec![]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of(
+            "lint: { rules: { conventions: { job-timeout: { level: on, options: { max-minutes: 30 } } } } }"
+        ),
+        expected: (
+            vec![Some(RuleOptions::JobTimeout(
+                JobTimeoutLimits::new(None, Some(minutes(30.0))).unwrap()
+            ))],
+            vec![]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of(
+            "lint: { rules: { conventions: { job-timeout: { level: on, options: { min-minutes: 0, max-minutes: soon, mystery: 1 } } } } }"
+        ),
+        expected: (
+            vec![Some(RuleOptions::JobTimeout(JobTimeoutLimits::default()))],
+            vec![
+                (
+                    "0".to_owned(),
+                    ConfigurationProblemKind::InvalidTimeoutMinutes {
+                        path: options.key("min-minutes"),
+                        text: "0".to_owned(),
+                    }
+                ),
+                (
+                    "soon".to_owned(),
+                    ConfigurationProblemKind::UnexpectedValueType {
+                        path: options.key("max-minutes"),
+                        expected: ExpectedValue::Number,
+                        found: "a string",
+                    }
+                ),
+                (
+                    "mystery".to_owned(),
+                    ConfigurationProblemKind::UnknownKey {
+                        path: options.key("mystery")
+                    }
+                ),
+            ]
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: options_of(
+            "lint: { rules: { conventions: { job-timeout: { level: on, options: { min-minutes: 60, max-minutes: 30 } } } } }"
+        ),
+        expected: (
+            vec![None],
+            vec![(
+                "60".to_owned(),
+                ConfigurationProblemKind::TimeoutMinimumAboveMaximum {
+                    path: options.key("min-minutes"),
+                    minimum: minutes(60.0),
+                    maximum: minutes(30.0),
+                }
+            )]
+        )
+    );
+}
+
+#[test]
+fn a_runner_label_pattern_with_a_syntax_defect_is_a_problem_and_leaves_the_list() {
+    let text = indoc! {r#"
+        repository:
+          runners: [gpu-*, "bad[", 'trailing\']
+    "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: runner_label_patterns(&parsed),
+        expected: Some(vec!["gpu-*".to_owned()])
+    );
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parsed, text),
+        expected: [
+            (
+                r#""bad[""#,
+                ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                    path: path(&["repository", "runners"]).index(1),
+                    pattern: "bad[".to_owned(),
+                    problem: RunnerLabelPatternProblem::UnterminatedCharacterClass,
+                }
+            ),
+            (
+                r"'trailing\'",
+                ConfigurationProblemKind::InvalidRunnerLabelPattern {
+                    path: path(&["repository", "runners"]).index(2),
+                    pattern: r"trailing\".to_owned(),
+                    problem: RunnerLabelPatternProblem::TrailingBackslash,
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_local_action_directory_needs_a_prefix_and_one_declaration() {
+    let text = indoc! {r#"
+        local-actions:
+          ./generated: ./first
+          $/generated/: ./second
+          plain: ./third
+          ./fourth: sources
+    "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: parsed
+            .configuration
+            .local_actions
+            .iter()
+            .map(|source| (
+                source.action_directory.value.as_str(),
+                source.source_directory.value.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [("generated", "first")]
+    );
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parsed, text),
+        expected: [
+            (
+                "$/generated/",
+                ConfigurationProblemKind::DuplicateLocalActionDirectory {
+                    path: path(&["local-actions", "$/generated/"]),
+                    directory: "generated".to_owned(),
+                }
+            ),
+            (
+                "plain",
+                ConfigurationProblemKind::InvalidLocalActionDirectory {
+                    path: path(&["local-actions", "plain"]),
+                    directory: "plain".to_owned(),
+                    defect: LocalActionDirectoryDefect::MissingPrefix,
+                }
+            ),
+            (
+                "sources",
+                ConfigurationProblemKind::InvalidLocalActionDirectory {
+                    path: path(&["local-actions", "./fourth"]),
+                    directory: "sources".to_owned(),
+                    defect: LocalActionDirectoryDefect::MissingPrefix,
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_yaml_tree_past_the_nesting_limit_is_a_truncated_tree_problem() {
+    let text = format!("$schema: {}x{}\n", "[".repeat(300), "]".repeat(300));
+    let parsed = parse(&text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(
+        actual: problem_kinds(&parsed),
+        expected: [
+            ConfigurationProblemKind::InvalidYamlSyntax(
+                YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 256 }
+            ),
+            ConfigurationProblemKind::TruncatedYamlTree,
+        ]
     );
 }

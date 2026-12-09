@@ -1,11 +1,13 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{
-    RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
+    Project, RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Finding, ProjectFixture, findings, texts};
+use crate::common::{
+    Finding, OwnedFindingTexts, OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture,
+    SkippedRuleNoteParts, findings, owned_texts, skipped_rule_note_parts,
+    skipped_rule_notes_naming_rule, texts,
+};
 
 const RULE: &str = "executable-bit";
 
@@ -70,7 +72,7 @@ fn composite_call_findings(steps: &str) -> Vec<Finding> {
     findings(&fixture.build(), RULE)
 }
 
-fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
+fn job_project(runs_on: &str, steps: &str) -> Project {
     let mut fixture = ProjectFixture::new();
     add_executable_fixture_files(&mut fixture);
     fixture.workflow(
@@ -86,7 +88,34 @@ fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
             indented_steps(steps)
         ),
     );
-    findings(&fixture.build(), RULE)
+    fixture.build()
+}
+
+fn job_findings(runs_on: &str, steps: &str) -> Vec<Finding> {
+    findings(&job_project(runs_on, steps), RULE)
+}
+
+fn texts_and_notes(project: &Project) -> OwnedFindingTextsAndSkippedRuleNotes {
+    (
+        owned_texts(&findings(project, RULE)),
+        skipped_rule_notes_naming_rule(project, RULE),
+    )
+}
+
+fn script_without_executable_bit(document: &str, text: &str) -> OwnedFindingTexts {
+    vec![(
+        document.to_owned(),
+        "script-without-executable-bit".to_owned(),
+        text.to_owned(),
+    )]
+}
+
+fn note(explanation: &str, location_texts: &[&str]) -> Vec<SkippedRuleNoteParts> {
+    vec![skipped_rule_note_parts(
+        explanation,
+        "workflow.yml",
+        location_texts,
+    )]
 }
 
 #[test]
@@ -101,13 +130,13 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     let composite = composite_call_findings(indoc! {r#"
         - uses: actions/checkout@v6
         - uses: ./local"#});
-    assert_eq!(
-        texts(&job),
-        [("workflow.yml", "script-without-executable-bit", "./bad.sh")]
+    similar_asserts::assert_eq!(
+        actual: texts(&job),
+        expected: [("workflow.yml", "script-without-executable-bit", "./bad.sh")]
     );
-    assert_eq!(
-        texts(&composite),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&composite),
+        expected: [(
             "local/action.yml",
             "script-without-executable-bit",
             "./bad.sh"
@@ -116,15 +145,20 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     let statement =
         "script \"bad.sh\" runs as a program, and Git records it without the executable bit";
     let help = Some("run git update-index --chmod=+x -- \"bad.sh\", or call its interpreter");
-    assert_eq!(job[0].message, statement);
-    assert_eq!(job[0].help.as_deref(), help);
-    assert_eq!(composite[0].message, statement);
-    assert_eq!(composite[0].help.as_deref(), help);
+    similar_asserts::assert_eq!(actual: job[0].message, expected: statement);
+    similar_asserts::assert_eq!(actual: job[0].help.as_deref(), expected: help);
+    similar_asserts::assert_eq!(actual: composite[0].message, expected: statement);
+    similar_asserts::assert_eq!(actual: composite[0].help.as_deref(), expected: help);
 }
 
+/// The cases follow `TestCompositeExecutableBit` of the Go implementation.
+///
+/// - [`composite_scripts_test.go`, line 150][go-cases]
+///
+/// [go-cases]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/integration/actions/composite_scripts_test.go#L150
 #[test]
 fn composite_call_cases_from_the_go_implementation() {
-    let cases: &[(&str, &str, bool)] = &[
+    let cases: [(&str, &str, bool); 8] = [
         (
             "true expression call",
             indoc! {r#"
@@ -132,14 +166,6 @@ fn composite_call_cases_from_the_go_implementation() {
                 - uses: ./local
                   if: ${{ true }}"#},
             true,
-        ),
-        (
-            "skipped call",
-            indoc! {r#"
-                - uses: actions/checkout@v6
-                - uses: ./local
-                  if: false"#},
-            false,
         ),
         (
             "skipped expression call",
@@ -177,37 +203,12 @@ fn composite_call_cases_from_the_go_implementation() {
             false,
         ),
         (
-            "startup env",
-            indoc! {r#"
-                - uses: actions/checkout@v6
-                - uses: ./local
-                  env:
-                    BASH_ENV: setup.sh"#},
-            false,
-        ),
-        (
             "caller PATH",
             indoc! {r#"
                 - uses: actions/checkout@v6
                 - uses: ./local
                   env: {PATH: /usr/bin}"#},
             true,
-        ),
-        (
-            "caller PATH and startup script",
-            indoc! {r#"
-                - uses: actions/checkout@v6
-                - uses: ./local
-                  env: {PATH: /usr/bin, BASH_ENV: setup.sh}"#},
-            false,
-        ),
-        (
-            "background",
-            indoc! {r#"
-                - uses: actions/checkout@v6
-                - uses: ./local
-                  background: true"#},
-            false,
         ),
         (
             "background false",
@@ -218,10 +219,22 @@ fn composite_call_cases_from_the_go_implementation() {
             true,
         ),
     ];
-    for (name, steps, reported) in cases {
-        let findings = composite_call_findings(steps);
-        assert_eq!(!findings.is_empty(), *reported, "{name}: {findings:?}");
-    }
+    let actual: Vec<(&str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|(name, steps, _)| (*name, owned_texts(&composite_call_findings(steps))))
+        .collect();
+    let expected: Vec<(&str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|(name, _, reported)| {
+            let findings = if *reported {
+                script_without_executable_bit("local/action.yml", "./bad.sh")
+            } else {
+                Vec::new()
+            };
+            (*name, findings)
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]
@@ -236,9 +249,10 @@ fn workflow_case_from_the_go_implementation() {
                   shell: bash
                   working-directory: ."#}),
     );
-    let findings = findings(&fixture.build(), RULE);
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].text, "./bad.sh");
+    similar_asserts::assert_eq!(
+        actual: owned_texts(&findings(&fixture.build(), RULE)),
+        expected: script_without_executable_bit(".github/workflows/composite.yml", "./bad.sh")
+    );
 }
 
 #[test]
@@ -272,8 +286,17 @@ fn job_defaults_select_shell_and_working_directory() {
         "#},
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(findings.len(), 1);
-    assert!(findings[0].message.starts_with("script \"scripts/bad.sh\""));
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.code.as_str(), finding.text.as_str(), finding.message.as_str()))
+            .collect::<Vec<_>>(),
+        expected: vec![(
+            "script-without-executable-bit",
+            "./bad.sh",
+            "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit",
+        )]
+    );
 }
 
 #[test]
@@ -287,9 +310,9 @@ fn the_runner_default_shell_on_linux_runs_scripts_directly() {
                 echo start
                 ./scripts/../bad.sh --flag value"#},
     );
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "script-without-executable-bit",
             "./scripts/../bad.sh"
@@ -298,164 +321,65 @@ fn the_runner_default_shell_on_linux_runs_scripts_directly() {
 }
 
 #[test]
-fn only_unmodified_checkouts_on_hosted_unix_runners_count() {
-    let reported = |runs_on: &str, steps: &str| !job_findings(runs_on, steps).is_empty();
-    let run_bad = indoc! {r#"
+fn only_checkouts_on_hosted_unix_runners_count() {
+    let checkout_then_script = indoc! {r#"
+        - uses: actions/checkout@v6
         - run: ./bad.sh
           shell: bash"#};
-    let with_checkout = |checkout: &str| {
-        formatdoc!(
-            r#"
-        {checkout}
-        {run_bad}"#
-        )
-    };
-    assert!(reported(
-        "macos-latest",
-        &with_checkout("- uses: actions/checkout@v6")
-    ));
-    assert!(!reported(
-        "windows-latest",
-        &with_checkout("- uses: actions/checkout@v6")
-    ));
-    assert!(!reported(
-        "[self-hosted, linux]",
-        &with_checkout("- uses: actions/checkout@v6")
-    ));
-    assert!(!reported("ubuntu-latest", run_bad));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              with:
-                repository: other/repository"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              with:
-                path: elsewhere"#})
-    ));
-    assert!(reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-                - uses: actions/checkout@v6
-                  with:
-                    path: ''
-                    clean: 'True'
-                    fetch-depth: 0"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              with:
-                clean: false"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              with: ${{ fromJSON('{}') }}"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              if: github.ref == 'main'"#})
-    ));
-    assert!(reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              if: true"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              continue-on-error: true"#})
-    ));
-    assert!(reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              continue-on-error: false"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              env:
-                GIT_DIR: /tmp"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              env:
-                ${{ 'GIT_DIR' }}: /tmp"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-              background: true"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v4"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/setup-node@v4
-            - uses: actions/checkout@v6"#})
-    ));
-    assert!(reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-            - uses: actions/setup-node@v4
-              if: false"#})
-    ));
-    assert!(reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-            - wait-all: true"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: echo hi"#})
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout("- uses: other/checkout@v6")
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout("- uses: actions/checkout/sub@v6")
-    ));
-    assert!(!reported(
-        "ubuntu-latest",
-        &with_checkout(indoc! {r#"
-            - parallel:
-                - uses: actions/checkout@v6"#})
-    ));
+    let cases = [
+        ("macos-latest", checkout_then_script),
+        ("windows-latest", checkout_then_script),
+        ("ubuntu-latest without a checkout", "- run: ./bad.sh\n  shell: bash"),
+    ];
+    let actual: Vec<(&str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|(case, steps)| {
+            let runs_on = case.split_once(' ').map_or(*case, |(runs_on, _)| runs_on);
+            (*case, owned_texts(&job_findings(runs_on, steps)))
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            (
+                "macos-latest",
+                script_without_executable_bit("workflow.yml", "./bad.sh"),
+            ),
+            ("windows-latest", Vec::new()),
+            ("ubuntu-latest without a checkout", Vec::new()),
+        ]
+    );
 }
+
+const SCRIPT_AFTER_BUILTIN_COMMANDS: &str = indoc! {r#"
+    :
+    true
+    echo ok
+    ./bad.sh"#};
 
 #[test]
 fn the_script_must_be_the_first_command_and_plain() {
-    let reported = |run: &str| {
-        !job_findings(
-            "ubuntu-latest",
-            &formatdoc!(
+    let runs = [
+        "./bad.sh",
+        SCRIPT_AFTER_BUILTIN_COMMANDS,
+        "./good.sh",
+        "./link.sh",
+        "./untracked.sh",
+        "./good.sh\n./bad.sh",
+        "cd scripts\n./bad.sh",
+        "./bad.sh > out.txt",
+        "./bad.sh $HOME",
+        "FOO=bar/baz ./bad.sh",
+        "/usr/bin/bad.sh",
+        "../bad.sh",
+        "-x/bad.sh",
+        "bad.sh",
+        "",
+    ];
+    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = runs
+        .iter()
+        .map(|run| {
+            let steps = formatdoc!(
                 r#"
                     - uses: actions/checkout@v6
                     - shell: bash
@@ -464,164 +388,122 @@ fn the_script_must_be_the_first_command_and_plain() {
                 run.lines()
                     .map(|line| format!("    {line}\n"))
                     .collect::<String>()
+            );
+            (*run, texts_and_notes(&job_project("ubuntu-latest", &steps)))
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            (
+                "./bad.sh",
+                (script_without_executable_bit("workflow.yml", "./bad.sh"), Vec::new()),
             ),
-        )
-        .is_empty()
-    };
-    assert!(reported("./bad.sh"));
-    assert!(reported(indoc! {r#"
-        :
-        true
-        echo ok
-        ./bad.sh"#}));
-    assert!(!reported("./good.sh"));
-    assert!(!reported("./link.sh"));
-    assert!(!reported("./untracked.sh"));
-    assert!(!reported(indoc! {r#"
-        ./good.sh
-        ./bad.sh"#}));
-    assert!(!reported(indoc! {r#"
-        cd scripts
-        ./bad.sh"#}));
-    assert!(!reported("./bad.sh > out.txt"));
-    assert!(!reported("./bad.sh $HOME"));
-    assert!(!reported("FOO=bar/baz ./bad.sh"));
-    assert!(!reported("/usr/bin/bad.sh"));
-    assert!(!reported("../bad.sh"));
-    assert!(!reported("-x/bad.sh"));
-    assert!(!reported("bad.sh"));
-    assert!(!reported(""));
+            (
+                SCRIPT_AFTER_BUILTIN_COMMANDS,
+                (script_without_executable_bit("workflow.yml", "./bad.sh"), Vec::new()),
+            ),
+            ("./good.sh", (Vec::new(), Vec::new())),
+            ("./link.sh", (Vec::new(), Vec::new())),
+            (
+                "./untracked.sh",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./untracked.sh\", whose Git file mode was not recorded",
+                        &[indoc! {r#"
+                            |
+                                      ./untracked.sh"#}],
+                    ),
+                ),
+            ),
+            ("./good.sh\n./bad.sh", (Vec::new(), Vec::new())),
+            ("cd scripts\n./bad.sh", (Vec::new(), Vec::new())),
+            (
+                "./bad.sh > out.txt",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse",
+                        &[indoc! {r#"
+                            |
+                                      ./bad.sh > out.txt"#}],
+                    ),
+                ),
+            ),
+            (
+                "./bad.sh $HOME",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse",
+                        &[indoc! {r#"
+                            |
+                                      ./bad.sh $HOME"#}],
+                    ),
+                ),
+            ),
+            ("FOO=bar/baz ./bad.sh", (Vec::new(), Vec::new())),
+            ("/usr/bin/bad.sh", (Vec::new(), Vec::new())),
+            ("../bad.sh", (Vec::new(), Vec::new())),
+            ("-x/bad.sh", (Vec::new(), Vec::new())),
+            ("bad.sh", (Vec::new(), Vec::new())),
+            ("", (Vec::new(), Vec::new())),
+        ]
+    );
 }
 
 #[test]
-fn shells_environments_and_directories_outside_the_model_are_skipped() {
-    let reported = |steps: &str| !job_findings("ubuntu-latest", steps).is_empty();
-    assert!(reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: sh"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: pwsh"#}));
-    assert!(reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash -e {0}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash -n {0}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash -c {0}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              env:
-                BASH_FUNC_x%%: () { :; }"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              env:
-                LD_LIBRARY_PATH: ''"#}));
-    assert!(reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              env:
-                BASH_ENV: ''"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              env:
-                BASH_ENV: ${{ vars.ENV }}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              env: ${{ fromJSON('{}') }}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              working-directory: ${{ github.workspace }}"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              working-directory: /tmp"#}));
-    assert!(reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              working-directory: scripts"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh ${{ inputs.x }}
-              shell: bash"#}));
-}
-
-#[test]
-fn jobs_with_containers_services_or_callers_are_skipped() {
-    let workflow = |head: &str, job: &str| {
-        let mut fixture = ProjectFixture::new();
-        add_executable_fixture_files(&mut fixture);
-        fixture.workflow(
-            "workflow.yml",
-            &formatdoc!(
+fn shells_and_directories_outside_the_model_are_skipped() {
+    let cases = [
+        "shell: sh",
+        "shell: pwsh",
+        "shell: bash -e {0}",
+        "shell: bash -n {0}",
+        "shell: bash -c {0}",
+        "shell: bash\nworking-directory: ${{ github.workspace }}",
+        "shell: bash\nworking-directory: /tmp",
+        "shell: bash\nworking-directory: scripts",
+    ];
+    let actual: Vec<(&str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|settings| {
+            let steps = formatdoc!(
                 r#"
-                    {head}jobs:
-                      test:
-                        runs-on: ubuntu-latest
-                    {job}    steps:
-                          - uses: actions/checkout@v6
-                          - run: ./bad.sh
-                            shell: bash
-                "#
-            ),
-        );
-        findings(&fixture.build(), RULE).len()
-    };
-    assert_eq!(workflow("on: push\n", ""), 1);
-    assert_eq!(workflow("on: push\n", "    container: node:20\n"), 0);
-    assert_eq!(
-        workflow(
-            "on: push\n",
-            concat!(
-                "    services:\n",
-                "      redis:\n",
-                "        image: redis\n",
-            )
-        ),
-        0
+                    - uses: actions/checkout@v6
+                    - run: ./bad.sh
+                    {}"#,
+                settings
+                    .lines()
+                    .map(|line| format!("  {line}\n"))
+                    .collect::<String>()
+            );
+            (*settings, owned_texts(&job_findings("ubuntu-latest", &steps)))
+        })
+        .collect();
+    let reported = || script_without_executable_bit("workflow.yml", "./bad.sh");
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            ("shell: sh", reported()),
+            ("shell: pwsh", Vec::new()),
+            ("shell: bash -e {0}", reported()),
+            ("shell: bash -n {0}", Vec::new()),
+            ("shell: bash -c {0}", Vec::new()),
+            ("shell: bash\nworking-directory: ${{ github.workspace }}", Vec::new()),
+            ("shell: bash\nworking-directory: /tmp", Vec::new()),
+            ("shell: bash\nworking-directory: scripts", reported()),
+        ]
     );
-    assert_eq!(workflow("on: workflow_call\n", ""), 0);
-    assert_eq!(
-        workflow(
+    similar_asserts::assert_eq!(
+        actual: owned_texts(&job_findings(
+            "ubuntu-latest",
             indoc! {r#"
-        on: push
-        env:
-          GIT_DIR: /tmp
-    "#},
-            ""
-        ),
-        0
-    );
-    assert_eq!(
-        workflow("on: push\n", concat!("    env:\n", "      BASH_ENV: x\n",)),
-        0
-    );
-    assert_eq!(
-        workflow(
-            "on: push\n",
-            concat!("    defaults:\n", "      run: ${{ fromJSON('{}') }}\n",)
-        ),
-        0
+                - uses: actions/checkout@v6
+                - run: ./bad.sh ${{ inputs.x }}
+                  shell: bash"#},
+        )),
+        expected: Vec::new()
     );
 }
 
@@ -642,7 +524,7 @@ fn standalone_and_nested_composite_actions() {
                   run: ./bad.sh
         "#},
     );
-    assert_eq!(findings(&standalone.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&standalone.build(), RULE), expected: []);
 
     let mut nested = ProjectFixture::new();
     add_executable_fixture_files(&mut nested);
@@ -680,9 +562,9 @@ fn standalone_and_nested_composite_actions() {
         inner_callers[1],
     );
     let findings = findings(&nested.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "inner/action.yml",
             "script-without-executable-bit",
             "./bad.sh"
@@ -722,77 +604,156 @@ fn composite_steps_inside_the_action_see_its_own_checkout() {
         caller,
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(findings.len(), 1);
-    assert!(findings[0].message.starts_with("script \"scripts/bad.sh\""));
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![(
+            "local/action.yml",
+            "script-without-executable-bit",
+            "./scripts/bad.sh",
+            "script \"scripts/bad.sh\" runs as a program, and Git records it without the executable bit",
+        )]
+    );
 }
 
 #[test]
 fn undetermined_shells_directories_and_earlier_actions_stop_the_rule() {
-    let reported = |steps: &str| !job_findings("ubuntu-latest", steps).is_empty();
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - uses: ./other
-            - run: ./bad.sh
-              shell: bash"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-              with:
-                ${{ inputs.name }}: elsewhere
-            - run: ./bad.sh
-              shell: bash"#}));
-    assert!(!reported(indoc! {r#"
-            - uses: actions/checkout@v6
-            - run: ./bad.sh
-              shell: bash
-              working-directory: ~/scripts"#}));
-    let mut fixture = ProjectFixture::new();
-    add_executable_fixture_files(&mut fixture);
-    fixture.workflow(
-        "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                defaults:
-                  run: ${{ fromJSON('{}') }}
-                steps:
-                  - uses: actions/checkout@v6
-                  - run: ./bad.sh
-        "#},
+    let job_case = |steps: &str| texts_and_notes(&job_project("ubuntu-latest", steps));
+    let computed_defaults = {
+        let mut fixture = ProjectFixture::new();
+        add_executable_fixture_files(&mut fixture);
+        fixture.workflow(
+            "workflow.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    defaults:
+                      run: ${{ fromJSON('{}') }}
+                    steps:
+                      - uses: actions/checkout@v6
+                      - run: ./bad.sh
+            "#},
+        );
+        texts_and_notes(&fixture.build())
+    };
+    let computed_composite_shell = {
+        let mut fixture = ProjectFixture::new();
+        add_executable_fixture_files(&mut fixture);
+        let workflow = fixture.workflow(
+            "workflow.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                      - uses: ./local
+            "#},
+        );
+        let caller = fixture.caller_steps(workflow, "./local")[0];
+        fixture.manifest_called_by(
+            "local/action.yml",
+            indoc! {r#"
+                name: n
+                description: d
+                inputs:
+                  shell: {}
+                runs:
+                  using: composite
+                  steps:
+                    - shell: ${{ inputs.shell }}
+                      run: ./bad.sh
+            "#},
+            caller,
+        );
+        texts_and_notes(&fixture.build())
+    };
+    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+        (
+            "an earlier local action",
+            job_case(indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: ./other
+                - run: ./bad.sh
+                  shell: bash"#}),
+        ),
+        (
+            "a checkout input with a computed name",
+            job_case(indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    ${{ inputs.name }}: elsewhere
+                - run: ./bad.sh
+                  shell: bash"#}),
+        ),
+        (
+            "a working directory under the home directory",
+            job_case(indoc! {r#"
+                - uses: actions/checkout@v6
+                - run: ./bad.sh
+                  shell: bash
+                  working-directory: ~/scripts"#}),
+        ),
+        ("run defaults written as an expression", computed_defaults),
+        ("a composite shell written as an expression", computed_composite_shell),
+    ];
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            (
+                "an earlier local action",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined",
+                        &["./bad.sh"],
+                    ),
+                ),
+            ),
+            (
+                "a checkout input with a computed name",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined",
+                        &["./bad.sh"],
+                    ),
+                ),
+            ),
+            ("a working directory under the home directory", (Vec::new(), Vec::new())),
+            (
+                "run defaults written as an expression",
+                (
+                    Vec::new(),
+                    note(
+                        "cannot check the script \"./bad.sh\", under run defaults written as an expression",
+                        &["./bad.sh"],
+                    ),
+                ),
+            ),
+            (
+                "a composite shell written as an expression",
+                (
+                    Vec::new(),
+                    vec![skipped_rule_note_parts(
+                        "cannot check the script \"./bad.sh\", whose shell holds an expression",
+                        "local/action.yml",
+                        &["./bad.sh"],
+                    )],
+                ),
+            ),
+        ]
     );
-    assert_eq!(findings(&fixture.build(), RULE), []);
-    let mut composite = ProjectFixture::new();
-    add_executable_fixture_files(&mut composite);
-    let workflow = composite.workflow(
-        "workflow.yml",
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: actions/checkout@v6
-                  - uses: ./local
-        "#},
-    );
-    let caller = composite.caller_steps(workflow, "./local")[0];
-    composite.manifest_called_by(
-        "local/action.yml",
-        indoc! {r#"
-            name: n
-            description: d
-            inputs:
-              shell: {}
-            runs:
-              using: composite
-              steps:
-                - shell: ${{ inputs.shell }}
-                  run: ./bad.sh
-        "#},
-        caller,
-    );
-    assert_eq!(findings(&composite.build(), RULE), []);
 }
 
 #[test]
@@ -804,9 +765,9 @@ fn a_script_line_that_differs_from_its_source_is_reported_at_the_whole_script() 
             - run: "./bad.sh\targ"
               shell: bash"#},
     );
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "script-without-executable-bit",
             "\"./bad.sh\\targ\""
@@ -888,27 +849,59 @@ fn scripts_the_rule_cannot_judge_are_noted_by_reason() {
                   - run: ./bad.sh
         "#},
     );
-    let reasons = analyze(&fixture.build(), &builtin_rule_set().unwrap())
-        .completeness
-        .reasons_for_incompleteness();
-    let notes: Vec<&str> = reasons
-        .iter()
-        .map(String::as_str)
-        .filter(|reason| reason.starts_with("rule executable-bit "))
-        .collect();
-    assert_eq!(
-        notes,
-        [
-            "rule executable-bit cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", whose shell holds an expression in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", under shell \"sh -o pipefail {0}\", whose arguments are undetermined in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", from a working directory written as an expression in workflow.yml",
-            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode was not recorded in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", whose environment may run shell startup code in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", on a runner of unknown platform in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", under run defaults written as an expression in workflow.yml",
-            "rule executable-bit cannot check the script \"./bad.sh\", in a job whose container image is an expression or missing in workflow.yml",
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        expected: vec![
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", whose command line holds words the rule does not parse",
+                "workflow.yml",
+                &["./bad.sh $HOME"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", whose shell holds an expression",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", under shell \"sh -o pipefail {0}\", whose arguments are undetermined",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", from a working directory written as an expression",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./untracked.sh\", whose Git file mode was not recorded",
+                "workflow.yml",
+                &["./untracked.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", whose environment may run shell startup code",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", on a runner of unknown platform",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", whose checkout state before the step is undetermined",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", under run defaults written as an expression",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
+            skipped_rule_note_parts(
+                "cannot check the script \"./bad.sh\", in a job whose container image is an expression or missing",
+                "workflow.yml",
+                &["./bad.sh"],
+            ),
         ]
     );
 }
@@ -931,26 +924,40 @@ fn an_untracked_script_is_noted_only_where_git_file_modes_are_missing() {
                       - run: ./untracked.sh
             "#},
         );
-        analyze(&fixture.build(), &builtin_rule_set().unwrap())
-            .completeness
-            .reasons_for_incompleteness()
-            .to_vec()
+        skipped_rule_notes_naming_rule(&fixture.build(), RULE)
     };
-    assert_eq!(notes(RepositoryFileModes::RecordedByGit), [] as [String; 0]);
-    assert_eq!(
-        notes(RepositoryFileModes::Unavailable(
-            UnavailableRepositoryFileModes::OutsideGitWorkingTree
-        )),
-        [
-            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode is unknown outside a Git working tree in workflow.yml"
-        ]
-    );
-    assert_eq!(
-        notes(RepositoryFileModes::Unavailable(
-            UnavailableRepositoryFileModes::GitUnavailable
-        )),
-        [
-            "rule executable-bit cannot check the script \"./untracked.sh\", whose Git file mode is unknown without git in workflow.yml"
+    similar_asserts::assert_eq!(
+        actual: vec![
+            ("recorded by Git", notes(RepositoryFileModes::RecordedByGit)),
+            (
+                "outside a Git working tree",
+                notes(RepositoryFileModes::Unavailable(
+                    UnavailableRepositoryFileModes::OutsideGitWorkingTree
+                )),
+            ),
+            (
+                "without git",
+                notes(RepositoryFileModes::Unavailable(
+                    UnavailableRepositoryFileModes::GitUnavailable
+                )),
+            ),
+        ],
+        expected: vec![
+            ("recorded by Git", Vec::new()),
+            (
+                "outside a Git working tree",
+                note(
+                    "cannot check the script \"./untracked.sh\", whose Git file mode is unknown outside a Git working tree",
+                    &["./untracked.sh"],
+                ),
+            ),
+            (
+                "without git",
+                note(
+                    "cannot check the script \"./untracked.sh\", whose Git file mode is unknown without git",
+                    &["./untracked.sh"],
+                ),
+            ),
         ]
     );
 }

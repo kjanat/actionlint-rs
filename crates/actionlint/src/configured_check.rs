@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
+use actionlint_analysis_engine::AnalysisReport;
 use actionlint_builtin_rules::{
     BuiltinRuleInputs, builtin_rule_enablement, builtin_rule_set_with_inputs,
 };
@@ -22,7 +23,7 @@ use actionlint_project_discovery::{
     RequestedPathsInProjectRoot, discover_requested_paths, display_path_from_working_directory,
     lexically_normalized_path, locate_project_root,
 };
-use actionlint_project_model::RepositoryFileScope;
+use actionlint_project_model::{ProjectBuilder, RepositoryFileScope};
 use actionlint_reference_resolution::{
     DEFAULT_NAMED_REFERENCE_FRESHNESS, NamedReferenceFreshness, NetworkAccess,
     RemoteFileCachePolicy,
@@ -519,6 +520,39 @@ fn configuration_diagnostics(
         ));
     }
     Ok((diagnostics, completeness))
+}
+
+pub fn check_configuration_file(
+    settings: &EffectiveSettings,
+    declarations: &[RuleDeclaration],
+) -> Result<Option<CheckedProject>, CheckError> {
+    let Some(loaded) = &settings.configuration else {
+        return Ok(None);
+    };
+    let mut builder = ProjectBuilder::new();
+    let source = builder
+        .add_source(loaded.source.name(), loaded.source.text())
+        .map_err(|error| {
+            CheckError::Discovery(DiscoveryError::Project {
+                path: loaded.path.clone(),
+                error,
+            })
+        })?;
+    let lint = resolved_lint_settings(settings, source, declarations)?;
+    let mut problems = loaded.parsed.problems.clone();
+    problems.extend(lint.problems);
+    let (diagnostics, completeness) = configuration_diagnostics(&problems, source)?;
+    Ok(Some(CheckedProject {
+        project: builder.build(),
+        analysis: AnalysisReport {
+            diagnostics,
+            completeness,
+            rule_defects: Vec::new(),
+        },
+        plugin_failures: Vec::new(),
+        unavailable_plugins: Vec::new(),
+        hidden_remote_findings: 0,
+    }))
 }
 
 pub(crate) struct ProjectInput {

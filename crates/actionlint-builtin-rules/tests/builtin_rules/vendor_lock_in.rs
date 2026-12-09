@@ -25,30 +25,30 @@ fn step_uses(uses: &str) -> Vec<(String, String, Option<String>)> {
 
 #[test]
 fn vendor_lock_in_follows_the_go_cases() {
-    assert_eq!(
-        step_uses("https://codeberg.org/mlugg/setup-zig@v2"),
-        [(
+    similar_asserts::assert_eq!(
+        actual: step_uses("https://codeberg.org/mlugg/setup-zig@v2"),
+        expected: [(
             "repository-url-in-uses".to_owned(),
             "uses names a repository on host \"codeberg.org\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com".to_owned(),
             Some(MIRROR_OR_RUN_LOCALLY.to_owned())
         )]
     );
-    assert_eq!(
-        step_uses("https://github.com/mlugg/setup-zig@v2"),
-        [(
+    similar_asserts::assert_eq!(
+        actual: step_uses("https://github.com/mlugg/setup-zig@v2"),
+        expected: [(
             "repository-url-in-uses".to_owned(),
             "uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref".to_owned(),
             Some("write \"mlugg/setup-zig@v2\"".to_owned())
         )]
     );
-    assert_eq!(step_uses("mlugg/setup-zig@v2"), []);
-    assert_eq!(step_uses("docker://codeberg.org/team/image:v2"), []);
+    similar_asserts::assert_eq!(actual: step_uses("mlugg/setup-zig@v2"), expected: []);
+    similar_asserts::assert_eq!(actual: step_uses("docker://codeberg.org/team/image:v2"), expected: []);
     let http = step_uses("http://github.com/mlugg/setup-zig@v2").remove(0);
-    assert_eq!(
-        http.1,
-        "uses names a repository on host \"github.com\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
+    similar_asserts::assert_eq!(
+        actual: http.1,
+        expected: "uses names a repository on host \"github.com\" by URL, and GitHub Actions reads only owner/repo[/path]@ref from github.com"
     );
-    assert_eq!(http.2.as_deref(), Some(MIRROR_OR_RUN_LOCALLY));
+    similar_asserts::assert_eq!(actual: http.2.as_deref(), expected: Some(MIRROR_OR_RUN_LOCALLY));
 }
 
 #[test]
@@ -79,9 +79,9 @@ fn vendor_lock_in_reports_job_steps_composite_steps_and_workflow_calls() {
         "#},
     );
     let findings = findings(&fixture.build(), "vendor-lock-in");
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "repository-url-in-uses",
@@ -99,8 +99,8 @@ fn vendor_lock_in_reports_job_steps_composite_steps_and_workflow_calls() {
             ),
         ]
     );
-    assert_eq!(
-        findings[1].help.as_deref(),
-        Some("write \"example/repo/.github/workflows/build.yml@v1\"")
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("write \"example/repo/.github/workflows/build.yml@v1\"")
     );
 }

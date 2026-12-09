@@ -1,16 +1,15 @@
-use actionlint_github_runner_compatibility::parse_runner_number;
-
 use crate::parser::{
     ParsedExpression, parse_expression, parse_expression_terminated_by_closing_braces,
     parse_integer_literal,
 };
 use crate::syntax_errors::SyntaxErrorKind;
-use crate::syntax_tree::{ComparisonOperator, Expression, ExpressionKind, LogicalOperator};
+use crate::syntax_tree::{
+    ComparisonOperator, Expression, ExpressionKind, Identifier, LogicalOperator,
+};
 use crate::tokens::TokenKind;
 
-const GO_PARSER_TESTS: &str = "internal/languages/expressions/syntax/expr_parser_test.go";
-const GO_DEPTH_TESTS: &str =
-    "internal/languages/expressions/typecheck/schema_contract_audit_test.go";
+const GO_PARSER_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/syntax/expr_parser_test.go";
+const GO_DEPTH_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/schema_contract_audit_test.go";
 
 pub(crate) fn shape(expression: &Expression) -> String {
     let join =
@@ -254,10 +253,10 @@ fn go_test_parse_expression_syntax_ok() {
     ];
     for (what, input, expected) in cases {
         let parsed = parse_like_go(input);
-        assert_eq!(parsed.errors, [], "{GO_PARSER_TESTS}: {what}");
-        assert_eq!(
-            shape(&parsed.expression),
-            expected,
+        similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{GO_PARSER_TESTS}: {what}");
+        similar_asserts::assert_eq!(
+            actual: shape(&parsed.expression),
+            expected: expected,
             "{GO_PARSER_TESTS}: {what}"
         );
     }
@@ -473,11 +472,11 @@ fn go_test_parse_expression_syntax_error() {
     ];
     for (what, input, kind, start) in cases {
         let parsed = parse_like_go(input);
-        assert_eq!(parsed.errors.len(), 1, "{GO_PARSER_TESTS}: {what}");
-        assert_eq!(parsed.errors[0].kind, kind, "{GO_PARSER_TESTS}: {what}");
-        assert_eq!(
-            parsed.errors[0].span.start().to_usize(),
-            start,
+        similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1, "{GO_PARSER_TESTS}: {what}");
+        similar_asserts::assert_eq!(actual: parsed.errors[0].kind, expected: kind, "{GO_PARSER_TESTS}: {what}");
+        similar_asserts::assert_eq!(
+            actual: parsed.errors[0].span.start().to_usize(),
+            expected: start,
             "{GO_PARSER_TESTS}: {what}"
         );
     }
@@ -485,8 +484,11 @@ fn go_test_parse_expression_syntax_error() {
 
 #[test]
 fn go_test_parse_expression_number_literals_error() {
-    assert_eq!(parse_integer_literal("abc"), None, "{GO_PARSER_TESTS}");
-    assert!(parse_runner_number("abc").is_nan(), "{GO_PARSER_TESTS}");
+    similar_asserts::assert_eq!(
+        actual: parse_integer_literal("abc"),
+        expected: None,
+        "{GO_PARSER_TESTS}"
+    );
 }
 
 #[test]
@@ -513,10 +515,10 @@ fn go_test_parse_expression_token_position() {
     ];
     for (what, input, offset) in cases {
         let parsed = parse_like_go(&format!("  {input}"));
-        assert_eq!(parsed.errors, [], "{GO_PARSER_TESTS}: {what}");
-        assert_eq!(
-            parsed.expression.leading_token_span().start().to_usize(),
-            offset + 2,
+        similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{GO_PARSER_TESTS}: {what}");
+        similar_asserts::assert_eq!(
+            actual: parsed.expression.leading_token_span().start().to_usize(),
+            expected: offset + 2,
             "{GO_PARSER_TESTS}: {what}"
         );
     }
@@ -525,24 +527,24 @@ fn go_test_parse_expression_token_position() {
 #[test]
 fn go_test_parse_return_first_error_on_multiple_errors() {
     let parsed = parse_like_go(".");
-    assert_eq!(parsed.errors.len(), 1, "{GO_PARSER_TESTS}");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnrecognizedNumber,
+    similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1, "{GO_PARSER_TESTS}");
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnrecognizedNumber,
         "{GO_PARSER_TESTS}"
     );
-    assert_eq!(start_and_end(parsed.errors[0].span), (0, 1));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (0, 1));
     let parsed = parse_like_go("(.)");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnrecognizedNumber,
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnrecognizedNumber,
         "{GO_PARSER_TESTS}"
     );
-    assert_eq!(start_and_end(parsed.errors[0].span), (1, 2));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (1, 2));
     let parsed = parse_like_go("a.)");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnexpectedTokenAfterDot {
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnexpectedTokenAfterDot {
             found: TokenKind::RightParenthesis
         },
         "{GO_PARSER_TESTS}"
@@ -551,74 +553,82 @@ fn go_test_parse_return_first_error_on_multiple_errors() {
 
 #[test]
 fn go_test_schema_audit_expression_depth() {
+    let within_the_limit: &[SyntaxErrorKind] = &[];
+    let beyond_the_limit: &[SyntaxErrorKind] =
+        &[SyntaxErrorKind::ExpressionDepthExceedsRunnerLimit { limit: 50 }];
     let cases = [
-        ("49 not operators", format!("{}false", "!".repeat(49)), true),
+        (
+            "49 not operators",
+            format!("{}false", "!".repeat(49)),
+            within_the_limit,
+        ),
         (
             "50 not operators",
             format!("{}false", "!".repeat(50)),
-            false,
+            beyond_the_limit,
         ),
         (
             "49 property accesses",
             format!("github{}", ".x".repeat(49)),
-            true,
+            within_the_limit,
         ),
         (
             "50 property accesses",
             format!("github{}", ".x".repeat(50)),
-            false,
+            beyond_the_limit,
         ),
         (
             "49 index accesses",
             format!("github{}", "[0]".repeat(49)),
-            true,
+            within_the_limit,
         ),
         (
             "50 index accesses",
             format!("github{}", "[0]".repeat(50)),
-            false,
+            beyond_the_limit,
         ),
         (
             "49 nested functions",
             format!("{}'x'{}", "format(".repeat(49), ")".repeat(49)),
-            true,
+            within_the_limit,
         ),
         (
             "50 nested functions",
             format!("{}'x'{}", "format(".repeat(50), ")".repeat(50)),
-            false,
+            beyond_the_limit,
         ),
         (
             "mixed functions and logical operators",
             format!("{}'x'{}", "format('x'||".repeat(25), ")".repeat(25)),
-            false,
+            beyond_the_limit,
         ),
         (
             "flattened or chain",
             format!("{}true", "true || ".repeat(60)),
-            true,
+            within_the_limit,
         ),
         (
             "flattened and chain",
             format!("{}true", "true && ".repeat(60)),
-            true,
+            within_the_limit,
         ),
         (
             "flattened parenthesized chain",
             format!("{}true{}", "true || (".repeat(60), ")".repeat(60)),
-            true,
+            within_the_limit,
         ),
     ];
-    for (what, input, valid) in cases {
+    for (what, input, expected_error_kinds) in cases {
         let parsed = parse_like_go(&input);
-        assert_eq!(parsed.errors.is_empty(), valid, "{GO_DEPTH_TESTS}: {what}");
-        for error in parsed.errors {
-            assert_eq!(
-                error.kind,
-                SyntaxErrorKind::ExpressionDepthExceedsRunnerLimit { limit: 50 },
-                "{GO_DEPTH_TESTS}: {what}"
-            );
-        }
+        similar_asserts::assert_eq!(
+            actual: parsed
+                .errors
+                .into_iter()
+                .map(|error| error.kind)
+                .collect::<Vec<_>>(),
+            expected: expected_error_kinds,
+            "{GO_DEPTH_TESTS}: {what}"
+        );
     }
 }
 
@@ -626,24 +636,24 @@ fn go_test_schema_audit_expression_depth() {
 fn the_runner_depth_error_points_at_the_first_token_of_the_deepest_node() {
     let input = format!("{}false", "!".repeat(50));
     let parsed = parse_like_go(&input);
-    assert_eq!(start_and_end(parsed.errors[0].span), (50, 55));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (50, 55));
     let input = format!("github{}", ".x".repeat(50));
     let parsed = parse_like_go(&input);
-    assert_eq!(start_and_end(parsed.errors[0].span), (0, 6));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (0, 6));
     let input = format!("{}false", "!(".repeat(50));
     let parsed = parse_like_go(&format!("{input}{}", ")".repeat(50)));
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::ExpressionDepthExceedsRunnerLimit { limit: 50 }
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::ExpressionDepthExceedsRunnerLimit { limit: 50 }
     );
-    assert_eq!(parsed.errors[0].span.start().to_usize(), 100);
+    similar_asserts::assert_eq!(actual: parsed.errors[0].span.start().to_usize(), expected: 100);
 }
 
 #[test]
 fn every_node_has_a_span_over_its_source_text() {
     let text = "!(a.b[0] == f('x', 1.5)) || c.* && null";
     let parsed = parse_expression(text);
-    assert_eq!(parsed.errors, []);
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
     let spans: Vec<_> = parsed
         .expression
         .self_and_descendants_in_preorder()
@@ -651,9 +661,9 @@ fn every_node_has_a_span_over_its_source_text() {
             &text[expression.span.start().to_usize()..expression.span.end().to_usize()]
         })
         .collect();
-    assert_eq!(
-        spans,
-        [
+    similar_asserts::assert_eq!(
+        actual: spans,
+        expected: [
             text,
             "!(a.b[0] == f('x', 1.5))",
             "(a.b[0] == f('x', 1.5))",
@@ -683,53 +693,63 @@ fn identifiers_keep_their_spelling_and_span() {
     let ExpressionKind::ContextAccess(context) = &receiver.kind else {
         panic!("{receiver:?}");
     };
-    assert_eq!(
-        (context.spelling.as_str(), start_and_end(context.span)),
-        ("GitHub", (0, 6))
+    similar_asserts::assert_eq!(
+        actual: (context.spelling.as_str(), start_and_end(context.span)),
+        expected: ("GitHub", (0, 6))
     );
-    assert_eq!(
-        (property.spelling.as_str(), start_and_end(property.span)),
-        ("Event_Name", (7, 17))
+    similar_asserts::assert_eq!(
+        actual: (property.spelling.as_str(), start_and_end(property.span)),
+        expected: ("Event_Name", (7, 17))
     );
-    assert_eq!(property.case_insensitive_name(), "event_name");
+    similar_asserts::assert_eq!(actual: property.case_insensitive_name(), expected: "event_name");
 }
 
 #[test]
 fn keywords_are_case_sensitive_and_calls_take_precedence_over_keywords() {
-    assert_eq!(shape(&parse_expression("TRUE").expression), "true");
-    assert!(matches!(
-        parse_expression("TRUE").expression.kind,
-        ExpressionKind::ContextAccess(_)
-    ));
-    assert_eq!(shape(&parse_expression("true()").expression), "(call true)");
-    assert_eq!(
-        shape(&parse_expression("NaN == Infinity").expression),
-        "(== NaN inf)"
+    let upper_case_keyword = parse_expression("TRUE").expression;
+    similar_asserts::assert_eq!(
+        actual: upper_case_keyword.kind,
+        expected: ExpressionKind::ContextAccess(Identifier {
+            spelling: "TRUE".to_owned(),
+            span: upper_case_keyword.span,
+        }),
     );
-    assert_eq!(
-        shape(&parse_expression("nan == INFINITY").expression),
-        "(== nan infinity)"
+    similar_asserts::assert_eq!(
+        actual: [
+            "TRUE",
+            "true()",
+            "NaN == Infinity",
+            "nan == INFINITY",
+            "NaN()",
+        ]
+        .map(|input| shape(&parse_expression(input).expression)),
+        expected: [
+            "true",
+            "(call true)",
+            "(== NaN inf)",
+            "(== nan infinity)",
+            "(call NaN)",
+        ],
     );
-    assert_eq!(shape(&parse_expression("NaN()").expression), "(call NaN)");
 }
 
 #[test]
 fn bracket_wildcard_filters_like_dot_star() {
-    assert_eq!(
-        shape(&parse_expression("a[*].b").expression),
-        "(. (.* a) b)"
+    similar_asserts::assert_eq!(
+        actual: shape(&parse_expression("a[*].b").expression),
+        expected: "(. (.* a) b)"
     );
     let parsed = parse_expression("labels[*]");
-    assert_eq!(parsed.errors, []);
-    assert_eq!(start_and_end(parsed.expression.span), (0, 9));
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.expression.span), expected: (0, 9));
     let unclosed = parse_expression("labels[*.name");
-    assert_eq!(
-        unclosed
+    similar_asserts::assert_eq!(
+        actual: unclosed
             .errors
             .iter()
             .map(|error| &error.kind)
             .collect::<Vec<_>>(),
-        [&SyntaxErrorKind::UnexpectedTokenInsteadOfClosingBracket {
+        expected: [&SyntaxErrorKind::UnexpectedTokenInsteadOfClosingBracket {
             found: TokenKind::Dot
         }]
     );
@@ -752,21 +772,21 @@ fn relational_operators_bind_tighter_than_equality_and_both_associate_to_the_lef
         ("a < (b == c)", "(< a (== b c))"),
     ] {
         let parsed = parse_expression(input);
-        assert_eq!(parsed.errors, [], "{input}");
-        assert_eq!(shape(&parsed.expression), expected, "{input}");
+        similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{input}");
+        similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: expected, "{input}");
     }
     for input in [
         format!("a{}", " == a".repeat(200)),
         format!("a{}", " < a".repeat(200)),
     ] {
         let parsed = parse_expression(&input);
-        assert_eq!(
-            parsed
+        similar_asserts::assert_eq!(
+            actual: parsed
                 .errors
                 .iter()
                 .map(|error| &error.kind)
                 .collect::<Vec<_>>(),
-            [&SyntaxErrorKind::NestingDepthExceedsParserLimit { limit: 128 }]
+            expected: [&SyntaxErrorKind::NestingDepthExceedsParserLimit { limit: 128 }]
         );
     }
 }
@@ -783,30 +803,30 @@ fn integer_literals_beyond_thirty_two_signed_bits_become_float_literals() {
         ("0x80000000", None),
         ("99999999999999999999", None),
     ] {
-        assert_eq!(parse_integer_literal(input), expected, "{input}");
+        similar_asserts::assert_eq!(actual: parse_integer_literal(input), expected: expected, "{input}");
     }
     let parsed = parse_expression("1 + 2147483648");
-    assert_eq!(parsed.errors[0].kind, SyntaxErrorKind::UnrecognizedNumber);
-    assert_eq!(start_and_end(parsed.errors[0].span), (2, 3));
+    similar_asserts::assert_eq!(actual: parsed.errors[0].kind, expected: SyntaxErrorKind::UnrecognizedNumber);
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (2, 3));
     let parsed = parse_expression("a == 2147483648");
-    assert_eq!(parsed.errors, []);
-    assert_eq!(shape(&parsed.expression), "(== a 2147483648.0)");
-    assert_eq!(
-        parse_expression("2147483648").expression.kind,
-        ExpressionKind::FloatLiteral(2_147_483_648.0)
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
+    similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: "(== a 2147483648.0)");
+    similar_asserts::assert_eq!(
+        actual: parse_expression("2147483648").expression.kind,
+        expected: ExpressionKind::FloatLiteral(2_147_483_648.0)
     );
-    assert_eq!(
-        parse_expression("2147483647").expression.kind,
-        ExpressionKind::IntegerLiteral(i32::MAX)
+    similar_asserts::assert_eq!(
+        actual: parse_expression("2147483647").expression.kind,
+        expected: ExpressionKind::IntegerLiteral(i32::MAX)
     );
 }
 
 #[test]
 fn float_literals_beyond_double_range_are_infinity() {
     let parsed = parse_expression("1e999");
-    assert_eq!(parsed.errors, []);
-    assert_eq!(shape(&parsed.expression), "inf");
-    assert_eq!(shape(&parse_expression("1e-999").expression), "0.0");
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
+    similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: "inf");
+    similar_asserts::assert_eq!(actual: shape(&parse_expression("1e-999").expression), expected: "0.0");
 }
 
 #[test]
@@ -830,49 +850,32 @@ fn number_literals_take_the_runner_value() {
         ("a.b == .5", "(== (. a b) 0.5)"),
     ] {
         let parsed = parse_expression(input);
-        assert_eq!(parsed.errors, [], "{input}");
-        assert_eq!(shape(&parsed.expression), expected, "{input}");
-    }
-}
-
-#[test]
-fn number_literals_the_runner_rejects_are_unrecognized_numbers() {
-    for (input, span) in [("-0xFF", (0, 5)), ("1x", (0, 2)), ("0o8", (0, 3))] {
-        let parsed = parse_expression(input);
-        assert_eq!(
-            parsed
-                .errors
-                .iter()
-                .map(|error| &error.kind)
-                .collect::<Vec<_>>(),
-            [&SyntaxErrorKind::UnrecognizedNumber],
-            "{input}"
-        );
-        assert_eq!(start_and_end(parsed.errors[0].span), span, "{input}");
+        similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{input}");
+        similar_asserts::assert_eq!(actual: shape(&parsed.expression), expected: expected, "{input}");
     }
 }
 
 #[test]
 fn lexer_errors_take_priority_over_parser_errors() {
     let parsed = parse_like_go("foo( 1 ?");
-    assert_eq!(parsed.errors.len(), 1);
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnexpectedCharacterInExpression { found: '?' }
+    similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1);
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnexpectedCharacterInExpression { found: '?' }
     );
-    assert_eq!(start_and_end(parsed.errors[0].span), (7, 8));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (7, 8));
 }
 
 #[test]
 fn trailing_tokens_are_counted_up_to_a_lexer_error() {
     let parsed = parse_like_go("a b c ?");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::TokensAfterExpression {
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::TokensAfterExpression {
             remaining: vec![TokenKind::Identifier, TokenKind::Identifier]
         }
     );
-    assert_eq!(start_and_end(parsed.errors[0].span), (2, 3));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (2, 3));
 }
 
 #[test]
@@ -895,38 +898,47 @@ fn the_best_tree_is_returned_with_the_first_error() {
         ("(", "?"),
     ] {
         let parsed = parse_expression(input);
-        assert_eq!(parsed.errors.len(), 1, "{input}");
-        assert_eq!(shape(&parsed.expression), expected, "{input}");
+        similar_asserts::assert_eq!(
+            actual: (parsed.errors.len(), shape(&parsed.expression).as_str()),
+            expected: (1, expected),
+            "{input}"
+        );
     }
-    let parsed = parse_expression("(a]");
-    assert!(matches!(
-        parsed.expression.kind,
-        ExpressionKind::Grouping { .. }
-    ));
-    assert_eq!(start_and_end(parsed.expression.span), (0, 2));
+    let input = "(a]";
+    let parsed = parse_expression(input);
+    let ExpressionKind::Grouping { inner } = &parsed.expression.kind else {
+        panic!("{:?}", parsed.expression);
+    };
+    similar_asserts::assert_eq!(
+        actual: [parsed.expression.span, inner.span].map(|span| {
+            let (start, end) = start_and_end(span);
+            &input[start..end]
+        }),
+        expected: ["(a", "a"],
+    );
 }
 
 #[test]
 fn parsing_text_without_closing_braces_reports_errors_at_the_end_of_text() {
     let parsed = parse_expression("github.");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnexpectedTokenAfterDot {
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnexpectedTokenAfterDot {
             found: TokenKind::EndOfExpression
         }
     );
-    assert_eq!(start_and_end(parsed.errors[0].span), (7, 7));
+    similar_asserts::assert_eq!(actual: start_and_end(parsed.errors[0].span), expected: (7, 7));
     let parsed = parse_expression(" ");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::UnexpectedTokenInsteadOfOperand {
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::UnexpectedTokenInsteadOfOperand {
             found: TokenKind::EndOfExpression
         }
     );
     let parsed = parse_expression("a }} b");
-    assert_eq!(
-        parsed.errors[0].kind,
-        SyntaxErrorKind::ClosingBracesBeforeEndOfText
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind,
+        expected: SyntaxErrorKind::ClosingBracesBeforeEndOfText
     );
 }
 
@@ -941,10 +953,10 @@ fn nesting_beyond_the_parser_limit_is_a_typed_error() {
         format!("{}a{}", "f(".repeat(200), ")".repeat(200)),
     ] {
         let parsed = parse_expression(&input);
-        assert_eq!(parsed.errors.len(), 1);
-        assert_eq!(
-            parsed.errors[0].kind,
-            SyntaxErrorKind::NestingDepthExceedsParserLimit { limit: 128 }
+        similar_asserts::assert_eq!(actual: parsed.errors.len(), expected: 1);
+        similar_asserts::assert_eq!(
+            actual: parsed.errors[0].kind,
+            expected: SyntaxErrorKind::NestingDepthExceedsParserLimit { limit: 128 }
         );
     }
 }
@@ -953,45 +965,45 @@ fn nesting_beyond_the_parser_limit_is_a_typed_error() {
 fn long_logical_chains_stay_flat() {
     let input = format!("{}true", "true && ".repeat(500));
     let parsed = parse_expression(&input);
-    assert_eq!(parsed.errors, []);
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
     let ExpressionKind::LogicalChain { operands, .. } = &parsed.expression.kind else {
         panic!("{:?}", parsed.expression.kind);
     };
-    assert_eq!(operands.len(), 501);
+    similar_asserts::assert_eq!(actual: operands.len(), expected: 501);
 }
 
 #[test]
 fn errors_carry_the_expected_characters_and_token_kinds_as_data() {
     use crate::syntax_errors::{ExpectedCharacters, UnexpectedInput};
     let lexed = parse_like_go("1.x");
-    assert_eq!(lexed.errors[0].kind, SyntaxErrorKind::UnrecognizedNumber);
-    assert_eq!(lexed.errors[0].kind.expected_characters(), None);
-    assert_eq!(lexed.errors[0].kind.expected_token_kinds(), []);
+    similar_asserts::assert_eq!(actual: lexed.errors[0].kind, expected: SyntaxErrorKind::UnrecognizedNumber);
+    similar_asserts::assert_eq!(actual: lexed.errors[0].kind.expected_characters(), expected: None);
+    similar_asserts::assert_eq!(actual: lexed.errors[0].kind.expected_token_kinds(), expected: []);
     let lexed = parse_like_go("'a");
-    assert_eq!(
-        lexed.errors[0].kind,
-        SyntaxErrorKind::UnterminatedStringLiteral
+    similar_asserts::assert_eq!(
+        actual: lexed.errors[0].kind,
+        expected: SyntaxErrorKind::UnterminatedStringLiteral
     );
-    assert_eq!(
-        lexed.errors[0].kind.expected_characters(),
-        Some(ExpectedCharacters::SingleQuote)
+    similar_asserts::assert_eq!(
+        actual: lexed.errors[0].kind.expected_characters(),
+        expected: Some(ExpectedCharacters::SingleQuote)
     );
     let lexed = parse_like_go("a &b");
-    assert_eq!(
-        lexed.errors[0].kind,
-        SyntaxErrorKind::UnexpectedInputInAndOperator {
+    similar_asserts::assert_eq!(
+        actual: lexed.errors[0].kind,
+        expected: SyntaxErrorKind::UnexpectedInputInAndOperator {
             found: UnexpectedInput::Character('b')
         }
     );
     let parsed = parse_like_go("a b");
-    assert_eq!(parsed.errors[0].kind.expected_characters(), None);
-    assert_eq!(
-        parsed.errors[0].kind.expected_token_kinds(),
-        [TokenKind::EndOfExpression]
+    similar_asserts::assert_eq!(actual: parsed.errors[0].kind.expected_characters(), expected: None);
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind.expected_token_kinds(),
+        expected: [TokenKind::EndOfExpression]
     );
     let parsed = parse_like_go("a.(");
-    assert_eq!(
-        parsed.errors[0].kind.expected_token_kinds(),
-        [TokenKind::Identifier, TokenKind::Star]
+    similar_asserts::assert_eq!(
+        actual: parsed.errors[0].kind.expected_token_kinds(),
+        expected: [TokenKind::Identifier, TokenKind::Star]
     );
 }

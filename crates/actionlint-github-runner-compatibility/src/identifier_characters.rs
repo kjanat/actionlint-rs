@@ -35,35 +35,46 @@ mod tests {
             ('\u{1D7CE}', false),
             ('\u{10FFFF}', false),
         ] {
-            assert_eq!(is_dotnet_letter_or_digit(scalar), expected, "{scalar:?}");
+            similar_asserts::assert_eq!(actual: is_dotnet_letter_or_digit(scalar), expected: expected, "{scalar:?}");
         }
     }
 
     #[test]
     fn no_supplementary_plane_scalar_is_a_letter_or_digit() {
-        assert!(
-            (0x10000..=0x10FFFF)
-                .filter_map(char::from_u32)
-                .all(|scalar| !is_dotnet_letter_or_digit(scalar))
-        );
+        let supplementary_letters_or_digits: Vec<char> = (0x10000..=0x10FFFF)
+            .filter_map(char::from_u32)
+            .filter(|scalar| is_dotnet_letter_or_digit(*scalar))
+            .collect();
+        similar_asserts::assert_eq!(actual: supplementary_letters_or_digits, expected: []);
     }
 
     #[test]
     fn every_listed_range_is_ordered_and_disjoint() {
         let ranges = &LETTER_OR_DECIMAL_DIGIT_CODE_UNIT_RANGES;
-        assert!(ranges.iter().all(|&(first, last)| first <= last));
-        assert!(ranges.windows(2).all(|pair| pair[0].1 + 1 < pair[1].0));
+        let reversed_ranges: Vec<(u16, u16)> = ranges
+            .iter()
+            .copied()
+            .filter(|&(first, last)| first > last)
+            .collect();
+        similar_asserts::assert_eq!(actual: reversed_ranges, expected: []);
+        let touching_or_overlapping_neighbours: Vec<((u16, u16), (u16, u16))> = ranges
+            .windows(2)
+            .filter(|pair| pair[0].1 + 1 >= pair[1].0)
+            .map(|pair| (pair[0], pair[1]))
+            .collect();
+        similar_asserts::assert_eq!(actual: touching_or_overlapping_neighbours, expected: []);
     }
 
     #[test]
     fn range_boundaries_are_inclusive() {
-        for &(first, last) in &LETTER_OR_DECIMAL_DIGIT_CODE_UNIT_RANGES {
-            assert!(
-                [first, last]
-                    .into_iter()
-                    .filter_map(|code| char::from_u32(u32::from(code)))
-                    .all(is_dotnet_letter_or_digit)
-            );
-        }
+        let boundaries_outside_the_class: Vec<u16> = LETTER_OR_DECIMAL_DIGIT_CODE_UNIT_RANGES
+            .iter()
+            .flat_map(|&(first, last)| [first, last])
+            .filter(|&code| {
+                char::from_u32(u32::from(code))
+                    .is_some_and(|scalar| !is_dotnet_letter_or_digit(scalar))
+            })
+            .collect();
+        similar_asserts::assert_eq!(actual: boundaries_outside_the_class, expected: []);
     }
 }

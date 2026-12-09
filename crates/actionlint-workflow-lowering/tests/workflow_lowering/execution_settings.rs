@@ -34,18 +34,18 @@ fn permissions_accept_shorthands_and_scopes() {
         .iter()
         .map(|scope| (scope.scope.value, scope.level.value))
         .collect();
-    assert_eq!(
-        pairs,
-        [
+    similar_asserts::assert_eq!(
+        actual: pairs,
+        expected: [
             (PermissionScope::Contents, PermissionLevel::Write),
             (PermissionScope::IdToken, PermissionLevel::Write),
             (PermissionScope::Models, PermissionLevel::Read),
             (PermissionScope::PullRequests, PermissionLevel::NoAccess),
         ]
     );
-    assert_eq!(
-        first_job(&workflow).permissions.as_ref().unwrap().grant,
-        PermissionGrant::WriteAll
+    similar_asserts::assert_eq!(
+        actual: first_job(&workflow).permissions.as_ref().unwrap().grant,
+        expected: PermissionGrant::WriteAll
     );
     let fixture = Fixture::new(indoc! {r#"
             on: push
@@ -62,9 +62,9 @@ fn permissions_accept_shorthands_and_scopes() {
                 permissions: [read-all]
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "read",
                 LoweringProblemKind::DisallowedValue {
@@ -109,13 +109,13 @@ fn permissions_accept_shorthands_and_scopes() {
             ),
         ]
     );
-    assert_eq!(
-        permission_levels_of(PermissionScope::VulnerabilityAlerts),
-        ["read", "none"]
+    similar_asserts::assert_eq!(
+        actual: permission_levels_of(PermissionScope::VulnerabilityAlerts),
+        expected: ["read", "none"]
     );
-    assert_eq!(
-        permission_levels_of(PermissionScope::CopilotRequests),
-        ["write", "none"]
+    similar_asserts::assert_eq!(
+        actual: permission_levels_of(PermissionScope::CopilotRequests),
+        expected: ["write", "none"]
     );
 }
 
@@ -151,20 +151,20 @@ fn concurrency_takes_a_group_or_a_mapping() {
         configured.cancel_in_progress,
         Some(Templated::SingleExpression(_))
     ));
-    assert_eq!(
-        literal(configured.queue.as_ref().unwrap()),
-        &ConcurrencyQueue::Maximum
+    similar_asserts::assert_eq!(
+        actual: literal(configured.queue.as_ref().unwrap()),
+        expected: &ConcurrencyQueue::Maximum
     );
     let Some(Concurrency::Configured(configured)) = &jobs[1].concurrency else {
         panic!()
     };
-    assert_eq!(
-        literal(configured.cancel_in_progress.as_ref().unwrap()),
-        &true
+    similar_asserts::assert_eq!(
+        actual: literal(configured.cancel_in_progress.as_ref().unwrap()),
+        expected: &true
     );
-    assert_eq!(
-        literal(configured.queue.as_ref().unwrap()),
-        &ConcurrencyQueue::Single
+    similar_asserts::assert_eq!(
+        actual: literal(configured.queue.as_ref().unwrap()),
+        expected: &ConcurrencyQueue::Single
     );
     let fixture = Fixture::new(indoc! {r#"
             on: push
@@ -183,9 +183,9 @@ fn concurrency_takes_a_group_or_a_mapping() {
                   ${{ insert }}: ${{ fromJSON('{}') }}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 indoc! {r#"
                     cancel-in-progress: yes
@@ -214,10 +214,10 @@ fn concurrency_takes_a_group_or_a_mapping() {
         ]
     );
     let workflow = lowered.value.unwrap();
-    assert_eq!(workflow.unrecognized.computed_keys.len(), 1);
-    assert_eq!(
-        workflow.unrecognized.computed_keys[0].position,
-        MappingPosition::Concurrency
+    similar_asserts::assert_eq!(actual: workflow.unrecognized.computed_keys.len(), expected: 1);
+    similar_asserts::assert_eq!(
+        actual: workflow.unrecognized.computed_keys[0].position,
+        expected: MappingPosition::Concurrency
     );
 }
 
@@ -235,9 +235,9 @@ fn defaults_allow_expressions_only_at_job_level() {
                   run: ${{ fromJSON(inputs.defaults) }}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "${{ inputs.shell }}",
             LoweringProblemKind::ExpressionNotAllowed {
                 usage: ExpressionUsage::Value
@@ -282,13 +282,13 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
         "#});
     let jobs = &workflow.jobs.as_ref().unwrap().jobs;
     let strategy = literal(jobs[0].strategy.as_ref().unwrap());
-    assert_eq!(literal(strategy.fail_fast.as_ref().unwrap()), &false);
-    assert_eq!(literal(strategy.max_parallel.as_ref().unwrap()), &31.0);
+    similar_asserts::assert_eq!(actual: literal(strategy.fail_fast.as_ref().unwrap()), expected: &false);
+    similar_asserts::assert_eq!(actual: literal(strategy.max_parallel.as_ref().unwrap()), expected: &31.0);
     let matrix = literal(strategy.matrix.as_ref().unwrap());
     let TemplatedMappingEntry::Named { name, value } = &matrix.axes[0] else {
         panic!()
     };
-    assert_eq!(name.value, "os");
+    similar_asserts::assert_eq!(actual: name.value, expected: "os");
     let values: Vec<_> = literal(value)
         .iter()
         .map(|value| match &value.kind {
@@ -303,9 +303,9 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
             | other @ RawValueKind::Unavailable => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(
-        values,
-        [
+    similar_asserts::assert_eq!(
+        actual: values,
+        expected: [
             "String(\"ubuntu-latest\")",
             "Number(1.0)",
             "Boolean(true)",
@@ -335,10 +335,10 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
     else {
         panic!()
     };
-    assert_eq!(fixture.slice(*directive_span), "${{ insert }}");
+    similar_asserts::assert_eq!(actual: fixture.slice(*directive_span), expected: "${{ insert }}");
     assert!(matches!(value.kind, RawValueKind::SingleExpression(_)));
     let include = literal(matrix.include.as_ref().unwrap());
-    assert_eq!(literal(&include[0]).len(), 2);
+    similar_asserts::assert_eq!(actual: literal(&include[0]).len(), expected: 2);
     assert!(matches!(include[1], Templated::SingleExpression(_)));
     assert!(matches!(
         matrix.exclude,
@@ -364,9 +364,9 @@ fn strategy_and_matrix_keep_axes_inserts_and_combinations() {
                     os: linux
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             ("''", LoweringProblemKind::EmptyString),
             (
                 "linux",
@@ -415,11 +415,11 @@ fn containers_services_environments_and_snapshots() {
     let Container::Configured(container) = literal(running.container.as_ref().unwrap()) else {
         panic!()
     };
-    assert_eq!(text(container.image.as_ref().unwrap()), "node:22");
-    assert_eq!(text(container.options.as_ref().unwrap()), "--cpus 2");
+    similar_asserts::assert_eq!(actual: text(container.image.as_ref().unwrap()), expected: "node:22");
+    similar_asserts::assert_eq!(actual: text(container.options.as_ref().unwrap()), expected: "--cpus 2");
     assert!(container.environment_variables.is_some());
-    assert_eq!(literal(container.ports.as_ref().unwrap()).len(), 2);
-    assert_eq!(literal(container.volumes.as_ref().unwrap()).len(), 1);
+    similar_asserts::assert_eq!(actual: literal(container.ports.as_ref().unwrap()).len(), expected: 2);
+    similar_asserts::assert_eq!(actual: literal(container.volumes.as_ref().unwrap()).len(), expected: 1);
     let credentials = literal(container.credentials.as_ref().unwrap());
     assert!(credentials.username.is_some() && credentials.password.is_some());
     let services = literal(running.services.as_ref().unwrap());
@@ -429,8 +429,8 @@ fn containers_services_environments_and_snapshots() {
     let Container::Configured(database) = literal(value) else {
         panic!()
     };
-    assert_eq!(text(database.entrypoint.as_ref().unwrap()), "/bin/sh");
-    assert_eq!(text(database.command.as_ref().unwrap()), "-c true");
+    similar_asserts::assert_eq!(actual: text(database.entrypoint.as_ref().unwrap()), expected: "/bin/sh");
+    similar_asserts::assert_eq!(actual: text(database.command.as_ref().unwrap()), expected: "-c true");
     let TemplatedMappingEntry::Named { value, .. } = &services.entries[1] else {
         panic!()
     };
@@ -443,9 +443,9 @@ fn containers_services_environments_and_snapshots() {
     else {
         panic!()
     };
-    assert_eq!(text(name.as_ref().unwrap()), "production");
+    similar_asserts::assert_eq!(actual: text(name.as_ref().unwrap()), expected: "production");
     assert!(matches!(url, Some(Templated::SingleExpression(_))));
-    assert_eq!(literal(deployment.as_ref().unwrap()), &false);
+    similar_asserts::assert_eq!(actual: literal(deployment.as_ref().unwrap()), expected: &false);
     let Some(Snapshot::Configured {
         image_name,
         condition,
@@ -455,9 +455,9 @@ fn containers_services_environments_and_snapshots() {
     else {
         panic!()
     };
-    assert_eq!(image_name.as_ref().unwrap().value, "custom");
+    similar_asserts::assert_eq!(actual: image_name.as_ref().unwrap().value, expected: "custom");
     assert!(condition.is_some());
-    assert_eq!(version.as_ref().unwrap().value, "2");
+    similar_asserts::assert_eq!(actual: version.as_ref().unwrap().text.value, expected: "2");
     let fixture = Fixture::new(indoc! {r#"
             on: push
             jobs:
@@ -470,9 +470,9 @@ fn containers_services_environments_and_snapshots() {
                 snapshot: [image]
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "[node]",
                 LoweringProblemKind::WrongValueShape {
@@ -480,7 +480,6 @@ fn containers_services_environments_and_snapshots() {
                     found: FoundShape::Sequence,
                 }
             ),
-            ("''", LoweringProblemKind::EmptyString),
             (
                 "[prod]",
                 LoweringProblemKind::WrongValueShape {
@@ -520,5 +519,44 @@ fn environment_variable_values_follow_runner_string_conversion() {
             | other @ TemplatedMappingEntry::Inserted { .. } => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(values, ["", "true", "1.50", "quoted"]);
+    similar_asserts::assert_eq!(actual: values, expected: ["", "true", "1.50", "quoted"]);
+}
+
+#[test]
+fn only_the_image_key_of_a_job_container_must_not_be_an_empty_string() {
+    let job = |settings: &str| {
+        indoc::formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: x
+                {settings}
+                steps:
+                  - run: echo
+        "#}
+    };
+    let cases = [
+        ("container: ''", vec![]),
+        (
+            "container: {image: ''}",
+            vec![("''".to_owned(), LoweringProblemKind::EmptyString)],
+        ),
+        ("services: {db: ''}", vec![]),
+        ("services: {db: {image: ''}}", vec![]),
+    ];
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(settings, _)| {
+                let fixture = Fixture::new(&job(settings));
+                let lowered = fixture.workflow();
+                let problems = problem_texts(&fixture, &lowered)
+                    .into_iter()
+                    .map(|(text, kind)| (text.to_owned(), kind))
+                    .collect::<Vec<_>>();
+                (*settings, problems)
+            })
+            .collect::<Vec<_>>(),
+        expected: cases.to_vec()
+    );
 }

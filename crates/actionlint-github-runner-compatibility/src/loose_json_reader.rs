@@ -437,22 +437,17 @@ mod tests {
     use LooseJsonSyntaxErrorReason as Reason;
     use indoc::indoc;
 
-    const FROM_JSON_VALUE_TABLE: &str =
-        "internal/languages/runnerjson/reader_test.go TestFromJSONValue";
-    const INVALID_SYNTAX_TABLE: &str =
-        "internal/languages/runnerjson/reader_test.go TestFromJSONInvalidSyntax";
-    const ERROR_OFFSET_TABLE: &str =
-        "internal/languages/runnerjson/reader_test.go TestFromJSONErrorOffsets";
-    const UNSUPPORTED_CONSTRUCTOR_TABLE: &str =
-        "internal/languages/runnerjson/reader_test.go TestFromJSONUnsupportedConstructor";
-    const NEGATIVE_ZERO_TABLE: &str = "internal/languages/runnerjson/reader_test.go TestFromJSONIntegerNegativeZeroRemainsModeDependent";
-    const COLLISION_OFFSET_TABLE: &str =
-        "internal/languages/runnerjson/reader_test.go TestFromJSONCollisionOffsets";
-    const MEMBER_COLLISION_TABLE: &str = "internal/languages/expressions/typecheck/json_member_collisions_test.go TestJSONMemberCollisions";
-    const COLLISIONS_DO_NOT_MASK_TABLE: &str = "internal/languages/expressions/typecheck/json_member_collisions_test.go TestJSONCollisionsDoNotMaskInvalidJSON";
-    const INTEGER_BOUNDARY_TABLE: &str = "internal/languages/runnerjson/integer_reference_test.go TestFromJSONIntegerBoundariesAgainstRunner";
-    const LARGE_INTEGER_TABLE: &str = "internal/languages/runnerjson/integer_reference_test.go TestFromJSONLargeIntegerFloatBoundariesAgainstRunner";
-    const ACTION_METADATA_COLLISION_TABLE: &str = "internal/checking/rules/correctness/actioncheck/action_metadata_known_expression_test.go TestActionJSONMemberCollisions";
+    const FROM_JSON_VALUE_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L23";
+    const INVALID_SYNTAX_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L108";
+    const ERROR_OFFSET_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L134";
+    const UNSUPPORTED_CONSTRUCTOR_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L152";
+    const NEGATIVE_ZERO_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L88";
+    const COLLISION_OFFSET_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/reader_test.go#L173";
+    const MEMBER_COLLISION_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/json_member_collisions_test.go#L16";
+    const COLLISIONS_DO_NOT_MASK_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/json_member_collisions_test.go#L57";
+    const INTEGER_BOUNDARY_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/integer_reference_test.go#L22";
+    const LARGE_INTEGER_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/integer_reference_test.go#L72";
+    const ACTION_METADATA_COLLISION_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/actioncheck/action_metadata_known_expression_test.go#L134";
 
     fn text(value: &str) -> LooseJsonValue {
         LooseJsonValue::String(value.to_owned())
@@ -578,9 +573,9 @@ mod tests {
                 ]),
             ),
         ] {
-            assert_eq!(
-                read_value_only(source),
-                expected,
+            similar_asserts::assert_eq!(
+                actual: read_value_only(source),
+                expected: expected,
                 "{FROM_JSON_VALUE_TABLE} {source:?}"
             );
         }
@@ -601,7 +596,7 @@ mod tests {
                 .unwrap_or_else(|failure| panic!("{NEGATIVE_ZERO_TABLE} {source}: {failure:?}"));
             assert!(reading.integer_negative_zero_seen, "{source}");
         }
-        assert_eq!(read_value_only("-0"), number(0.0));
+        similar_asserts::assert_eq!(actual: read_value_only("-0"), expected: number(0.0));
         match read_value_only("-0") {
             LooseJsonValue::Number(value) => assert!(value.is_sign_positive()),
             other @ (LooseJsonValue::Null
@@ -683,9 +678,9 @@ mod tests {
             (too_deep_constructor.as_str(), Reason::NestingTooDeep),
             (too_long_integer.as_str(), Reason::IntegerTooLong),
         ] {
-            assert_eq!(
-                syntax_error(source).reason,
-                reason,
+            similar_asserts::assert_eq!(
+                actual: syntax_error(source).reason,
+                expected: reason,
                 "{INVALID_SYNTAX_TABLE} {source:?}"
             );
         }
@@ -694,7 +689,10 @@ mod tests {
     #[test]
     fn nesting_of_sixty_four_containers_is_accepted() {
         let source = format!("{}0{}", "[".repeat(64), "]".repeat(64));
-        assert!(read_loose_json(&source).is_ok());
+        similar_asserts::assert_eq!(
+            actual: read_loose_json(&source).err(),
+            expected: None,
+        );
     }
 
     #[test]
@@ -705,9 +703,9 @@ mod tests {
             ("[1 x]", 4),
             ("\u{e9}", 1),
         ] {
-            assert_eq!(
-                syntax_error(source).byte_offset,
-                offset,
+            similar_asserts::assert_eq!(
+                actual: syntax_error(source).byte_offset,
+                expected: offset,
                 "{ERROR_OFFSET_TABLE} {source:?}"
             );
         }
@@ -728,7 +726,7 @@ mod tests {
         match read_loose_json("{a:new Date(0), A:1}") {
             Err(LooseJsonReadFailure::UnsupportedConstructor {
                 member_collisions, ..
-            }) => assert_eq!(member_collisions.len(), 1),
+            }) => similar_asserts::assert_eq!(actual: member_collisions.len(), expected: 1),
             other => panic!("{other:?}"),
         }
         match read_loose_json("[-0, new Date(0)]") {
@@ -738,9 +736,9 @@ mod tests {
             }) => assert!(integer_negative_zero_seen),
             other => panic!("{other:?}"),
         }
-        assert_eq!(
-            loose_json_member_collisions("{a:new Date(0), A:1}").len(),
-            1
+        similar_asserts::assert_eq!(
+            actual: loose_json_member_collisions("{a:new Date(0), A:1}").len(),
+            expected: 1
         );
     }
 
@@ -751,9 +749,9 @@ mod tests {
         let after_escaped = source
             .find("'\\u00e9'")
             .map(|index| index + "'\\u00e9'".len());
-        assert_eq!(
-            loose_json_member_collisions(source),
-            vec![
+        similar_asserts::assert_eq!(
+            actual: loose_json_member_collisions(source),
+            expected: vec![
                 MemberCollision {
                     first_spelling: "\u{e9}".to_owned(),
                     second_spelling: "\u{c9}".to_owned(),
@@ -767,7 +765,10 @@ mod tests {
             ],
             "{COLLISION_OFFSET_TABLE}"
         );
-        assert!(loose_json_member_collisions(r#"/*comment*/{"a":1,"A":2}"#).is_empty());
+        similar_asserts::assert_eq!(
+            actual: loose_json_member_collisions(r#"/*comment*/{"a":1,"A":2}"#),
+            expected: [],
+        );
     }
 
     #[test]
@@ -790,15 +791,15 @@ mod tests {
             (concat!("{\"a\":1,\"A\":2} \n", "\t",), 1),
             (r#"{"a":1,"A":2,"a":3}"#, 2),
         ] {
-            assert_eq!(
-                loose_json_member_collisions(source).len(),
-                count,
+            similar_asserts::assert_eq!(
+                actual: loose_json_member_collisions(source).len(),
+                expected: count,
                 "{MEMBER_COLLISION_TABLE} {source:?}"
             );
         }
-        assert_eq!(
-            loose_json_member_collisions(r#"{"VALUE":"a","value":"b"}"#).len(),
-            1,
+        similar_asserts::assert_eq!(
+            actual: loose_json_member_collisions(r#"{"VALUE":"a","value":"b"}"#).len(),
+            expected: 1,
             "{ACTION_METADATA_COLLISION_TABLE}"
         );
     }
@@ -811,8 +812,9 @@ mod tests {
             r#"{"a":1,"A":2,,}"#,
             r#"{"a":1,"A":2 /* unterminated"#,
         ] {
-            assert!(
-                loose_json_member_collisions(source).is_empty(),
+            similar_asserts::assert_eq!(
+                actual: loose_json_member_collisions(source),
+                expected: [],
                 "{COLLISIONS_DO_NOT_MASK_TABLE} {source:?}"
             );
         }
@@ -820,9 +822,9 @@ mod tests {
 
     #[test]
     fn duplicate_exact_names_keep_the_last_value() {
-        assert_eq!(
-            read_value_only(r#"{"role":"user","role":"admin"}"#),
-            object(vec![("role", text("admin"))])
+        similar_asserts::assert_eq!(
+            actual: read_value_only(r#"{"role":"user","role":"admin"}"#),
+            expected: object(vec![("role", text("admin"))]),
         );
     }
 
@@ -910,14 +912,14 @@ mod tests {
             ),
         ] {
             match expectation {
-                Value(expected) => assert_eq!(
-                    read_value_only(source),
-                    number(expected),
+                Value(expected) => similar_asserts::assert_eq!(
+                    actual: read_value_only(source),
+                    expected: number(expected),
                     "{INTEGER_BOUNDARY_TABLE} {name}"
                 ),
-                Invalid => assert_eq!(
-                    syntax_error(source).reason,
-                    Reason::InvalidNonDecimalInteger,
+                Invalid => similar_asserts::assert_eq!(
+                    actual: syntax_error(source).reason,
+                    expected: Reason::InvalidNonDecimalInteger,
                     "{INTEGER_BOUNDARY_TABLE} {name}"
                 ),
             }
@@ -943,14 +945,14 @@ mod tests {
                 f64::INFINITY,
             ),
         ] {
-            assert_eq!(
-                read_value_only(digits),
-                number(expected),
+            similar_asserts::assert_eq!(
+                actual: read_value_only(digits),
+                expected: number(expected),
                 "{LARGE_INTEGER_TABLE} {name}"
             );
-            assert_eq!(
-                read_value_only(&format!("-{digits}")),
-                number(-expected),
+            similar_asserts::assert_eq!(
+                actual: read_value_only(&format!("-{digits}")),
+                expected: number(-expected),
                 "{LARGE_INTEGER_TABLE} negative {name}"
             );
         }
@@ -960,45 +962,58 @@ mod tests {
     fn reading_reports_collisions_alongside_the_value() {
         let reading =
             read_loose_json(r#"{"a":1,"A":2}"#).unwrap_or_else(|failure| panic!("{failure:?}"));
-        assert_eq!(
-            reading.value,
-            object(vec![("A", number(2.0)), ("a", number(1.0))])
+        similar_asserts::assert_eq!(
+            actual: reading.value,
+            expected: object(vec![("A", number(2.0)), ("a", number(1.0))]),
         );
-        assert_eq!(reading.member_collisions.len(), 1);
+        similar_asserts::assert_eq!(
+            actual: reading.member_collisions.len(),
+            expected: 1,
+        );
     }
 
     #[test]
     fn literals_end_at_closing_parenthesis_only_inside_constructors() {
-        assert!(matches!(
-            read_loose_json("new Date(true)"),
-            Err(LooseJsonReadFailure::UnsupportedConstructor { .. })
-        ));
-        assert_eq!(
-            syntax_error("true)").reason,
-            Reason::InvalidCharacterAfterLiteral { found: ')' }
+        similar_asserts::assert_eq!(
+            actual: read_loose_json("new Date(true)"),
+            expected: Err(LooseJsonReadFailure::UnsupportedConstructor {
+                member_collisions: Vec::new(),
+                integer_negative_zero_seen: false,
+            }),
+        );
+        similar_asserts::assert_eq!(
+            actual: syntax_error("true)").reason,
+            expected: Reason::InvalidCharacterAfterLiteral { found: ')' },
         );
     }
 
     #[test]
     fn whitespace_and_nul_between_tokens_are_skipped() {
-        assert_eq!(
-            read_value_only("\u{0}\u{a0} [\u{0}1\u{2003},\u{0}2]"),
-            array(vec![number(1.0), number(2.0)])
+        similar_asserts::assert_eq!(
+            actual: read_value_only("\u{0}\u{a0} [\u{0}1\u{2003},\u{0}2]"),
+            expected: array(vec![number(1.0), number(2.0)]),
         );
-        assert_eq!(read_value_only("true\u{0}"), LooseJsonValue::Boolean(true));
+        similar_asserts::assert_eq!(
+            actual: read_value_only("true\u{0}"),
+            expected: LooseJsonValue::Boolean(true),
+        );
     }
 
     #[test]
     fn line_comment_without_any_following_character_is_rejected_like_newtonsoft() {
         for source in ["//", " //", "\t//", "[//"] {
-            assert_eq!(
-                syntax_error(source).reason,
-                Reason::UnterminatedComment,
+            similar_asserts::assert_eq!(
+                actual: syntax_error(source).reason,
+                expected: Reason::UnterminatedComment,
                 "{source:?}"
             );
         }
         for (source, comment) in [("//\n", ""), ("// ", " "), ("//a", "a"), ("///", "/")] {
-            assert_eq!(read_value_only(source), text(comment), "{source:?}");
+            similar_asserts::assert_eq!(
+                actual: read_value_only(source),
+                expected: text(comment),
+                "{source:?}"
+            );
         }
     }
 }

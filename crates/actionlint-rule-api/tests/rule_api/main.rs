@@ -1,9 +1,13 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use actionlint_analysis_cancellation::{AnalysisCancellationRequester, AnalysisCancelled};
 use actionlint_diagnostic::{
-    DiagnosticCode, FixApplicability, IncompleteRuleAnalysis, InvalidFix, Location, RuleId,
-    Severity,
+    DiagnosticCode, FixApplicability, IncompleteRuleAnalysis, InvalidFix, InvalidIdentifier,
+    Location, RuleId, Severity,
 };
 use actionlint_project_model::{
-    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, ProjectBuilder,
+    Action, ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project, ProjectBuilder,
     ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesLocation, UsesResolution,
     UsesSiteId,
 };
@@ -53,12 +57,12 @@ impl Rule for ReportsEveryFile {
         context: &RuleContext<'project, DocumentFile>,
         report: &mut Reporter,
     ) {
-        assert_eq!(context.scope().owner, ScopeOwner::DocumentFile);
-        assert_eq!(context.scope().document.id(), subject.id());
-        assert_eq!(*context.inherited(), NothingInherited);
-        assert_eq!(context.preceding(), NothingPrecedes);
-        assert_eq!(context.callee(), NotACallSite);
-        assert_eq!(context.project().documents().len(), 2);
+        similar_asserts::assert_eq!(actual: context.scope().owner, expected: ScopeOwner::DocumentFile);
+        similar_asserts::assert_eq!(actual: context.scope().document.id(), expected: subject.id());
+        similar_asserts::assert_eq!(actual: *context.inherited(), expected: NothingInherited);
+        similar_asserts::assert_eq!(actual: context.preceding(), expected: NothingPrecedes);
+        similar_asserts::assert_eq!(actual: context.callee(), expected: NotACallSite);
+        similar_asserts::assert_eq!(actual: context.project().documents().len(), expected: 2);
         report.report(
             &FIRST,
             subject.source().full_span(),
@@ -117,14 +121,14 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
     let project = builder.build();
     let rules = RuleSet::new().with_rule(ReportsEveryFile).unwrap();
     let declarations = rules.declarations();
-    assert_eq!(declarations.len(), 1);
+    similar_asserts::assert_eq!(actual: declarations.len(), expected: 1);
     let declaration = &declarations[0];
-    assert_eq!(declaration.id().as_str(), "reports-every-file");
-    assert_eq!(declaration.description(), "test rule");
-    assert_eq!(declaration.subject(), "DocumentFile");
-    assert_eq!(
-        declaration.codes(),
-        [DeclaredCode {
+    similar_asserts::assert_eq!(actual: declaration.id().as_str(), expected: "reports-every-file");
+    similar_asserts::assert_eq!(actual: declaration.description(), expected: "test rule");
+    similar_asserts::assert_eq!(actual: declaration.subject(), expected: "DocumentFile");
+    similar_asserts::assert_eq!(
+        actual: declaration.codes(),
+        expected: [DeclaredCode {
             code: DiagnosticCode::new("first-code").unwrap(),
             default_severity: Severity::Warning,
             effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
@@ -137,56 +141,84 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
             ),
         }]
     );
-    assert_eq!(
-        declaration.declared_code("first-code"),
-        declaration.codes().first()
+    similar_asserts::assert_eq!(
+        actual: declaration.declared_code("first-code"),
+        expected: declaration.codes().first()
     );
-    assert_eq!(declaration.declared_code("undeclared-code"), None);
+    similar_asserts::assert_eq!(actual: declaration.declared_code("undeclared-code"), expected: None);
     let run = rules.run(&SemanticFacts::new(&project));
     let messages: Vec<&str> = run
         .diagnostics
         .iter()
         .map(|diagnostic| diagnostic.message())
         .collect();
-    assert_eq!(messages, ["workflow.yml", "action.yml"]);
-    assert!(run.diagnostics.iter().all(|diagnostic| {
-        diagnostic.rule().as_str() == "reports-every-file"
-            && diagnostic.code().as_str() == "first-code"
-            && diagnostic.severity() == Severity::Warning
-    }));
-    assert_eq!(
-        run.diagnostics[1].origin().source,
-        project.documents()[1].id().source()
+    similar_asserts::assert_eq!(actual: messages, expected: ["workflow.yml", "action.yml"]);
+    let declared: Vec<(&str, &str, Severity)> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.rule().as_str(),
+                diagnostic.code().as_str(),
+                diagnostic.severity(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: declared,
+        expected: [
+            ("reports-every-file", "first-code", Severity::Warning),
+            ("reports-every-file", "first-code", Severity::Warning),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: run.diagnostics[1].origin().source,
+        expected: project.documents()[1].id().source()
     );
     let undeclared = RuleDefect::UndeclaredCode {
         rule: RuleId::new("reports-every-file").unwrap(),
         code: "undeclared-code",
     };
-    assert_eq!(run.defects, [undeclared.clone(), undeclared]);
+    similar_asserts::assert_eq!(actual: run.defects, expected: [undeclared.clone(), undeclared]);
 }
 
 #[test]
 fn rule_sets_reject_invalid_declarations() {
-    let error = RuleSet::new().with_rule(InvalidId).err().unwrap();
-    assert!(matches!(error, InvalidRuleDeclaration::InvalidRuleId(_)));
-    assert_eq!(error.to_string(), "\"Invalid\" is an invalid rule id");
-    let error = RuleSet::new().with_rule(InvalidCode).err().unwrap();
-    assert!(matches!(error, InvalidRuleDeclaration::InvalidCode(_)));
-    assert_eq!(error.to_string(), "\"-bad\" is an invalid diagnostic code");
-    let error = RuleSet::new().with_rule(DuplicateCode).err().unwrap();
-    assert_eq!(
-        error.to_string(),
-        "rule duplicate-code declares code first-code twice"
+    similar_asserts::assert_eq!(
+        actual: RuleSet::new().with_rule(InvalidId).err(),
+        expected: Some(InvalidRuleDeclaration::InvalidRuleId(InvalidIdentifier {
+            kind: "rule id",
+            text: "Invalid".to_owned(),
+        }))
     );
-    let error = RuleSet::new()
+    similar_asserts::assert_eq!(
+        actual: RuleSet::new().with_rule(InvalidCode).err(),
+        expected: Some(InvalidRuleDeclaration::InvalidCode(InvalidIdentifier {
+            kind: "diagnostic code",
+            text: "-bad".to_owned(),
+        }))
+    );
+    similar_asserts::assert_eq!(
+        actual: RuleSet::new()
+            .with_rule(DuplicateCode)
+            .err()
+            .map(|error| error.to_string()),
+        expected: Some("rule duplicate-code declares code first-code twice".to_owned())
+    );
+    let same_id_twice = RuleSet::new()
         .with_rule(ReportsEveryFile)
         .unwrap()
         .with_rule(SameIdAsReportsEveryFile)
-        .err()
-        .unwrap();
-    assert_eq!(
-        error.to_string(),
-        "rule reports-every-file is declared twice"
+        .err();
+    similar_asserts::assert_eq!(
+        actual: same_id_twice.clone(),
+        expected: Some(InvalidRuleDeclaration::DuplicateRuleId(
+            RuleId::new("reports-every-file").unwrap()
+        ))
+    );
+    similar_asserts::assert_eq!(
+        actual: same_id_twice.map(|error| error.to_string()),
+        expected: Some("rule reports-every-file is declared twice".to_owned())
     );
 }
 
@@ -215,12 +247,12 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     };
     let declaration =
         RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone()]).unwrap();
-    assert_eq!(declaration.subject(), "Step");
+    similar_asserts::assert_eq!(actual: declaration.subject(), expected: "Step");
     let error = RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone(), code])
         .unwrap_err();
-    assert_eq!(
-        error,
-        InvalidRuleDeclaration::DuplicateCode {
+    similar_asserts::assert_eq!(
+        actual: error,
+        expected: InvalidRuleDeclaration::DuplicateCode {
             rule: id,
             code: DiagnosticCode::new("only-code").unwrap(),
         }
@@ -258,21 +290,21 @@ fn only_a_failing_effect_measured_on_github_counts_as_measured() {
         GithubRunEffect::StepOrJobFailsWhenReached(measured),
     ] {
         assert!(effect.fails_the_run());
-        assert_eq!(effect.evidence(), Some(measured));
+        similar_asserts::assert_eq!(actual: effect.evidence(), expected: Some(measured));
         assert!(effect.fails_the_run_as_measured_on_github());
     }
     for evidence in unmeasured {
         let effect = GithubRunEffect::RunFailsAtLoadOrStartup(evidence);
         assert!(effect.fails_the_run());
-        assert_eq!(effect.evidence(), Some(evidence));
+        similar_asserts::assert_eq!(actual: effect.evidence(), expected: Some(evidence));
         assert!(!effect.fails_the_run_as_measured_on_github());
     }
     assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run());
-    assert_eq!(GithubRunEffect::NoEffectOnTheRun.evidence(), None);
+    similar_asserts::assert_eq!(actual: GithubRunEffect::NoEffectOnTheRun.evidence(), expected: None);
     assert!(!GithubRunEffect::NoEffectOnTheRun.fails_the_run_as_measured_on_github());
     let does_nothing = GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(measured);
     assert!(!does_nothing.fails_the_run());
-    assert_eq!(does_nothing.evidence(), Some(measured));
+    similar_asserts::assert_eq!(actual: does_nothing.evidence(), expected: Some(measured));
     assert!(!does_nothing.fails_the_run_as_measured_on_github());
 }
 
@@ -347,14 +379,14 @@ fn reported_fixes_attach_to_their_diagnostic_and_invalid_fixes_are_rule_defects(
     let project = builder.build();
     let rules = RuleSet::new().with_rule(ReportsWithFixes).unwrap();
     let run = rules.run(&SemanticFacts::new(&project));
-    assert_eq!(run.diagnostics.len(), 1);
+    similar_asserts::assert_eq!(actual: run.diagnostics.len(), expected: 1);
     let fix = &run.diagnostics[0].fixes()[0];
-    assert_eq!(fix.title(), "Replace");
-    assert_eq!(fix.edits()[0].location.source, document.source());
-    assert_eq!(fix.edits()[0].replacement, "[]\n");
-    assert_eq!(
-        run.defects,
-        [
+    similar_asserts::assert_eq!(actual: fix.title(), expected: "Replace");
+    similar_asserts::assert_eq!(actual: fix.edits()[0].location.source, expected: document.source());
+    similar_asserts::assert_eq!(actual: fix.edits()[0].replacement, expected: "[]\n");
+    similar_asserts::assert_eq!(
+        actual: run.defects,
+        expected: [
             RuleDefect::InvalidFix {
                 rule: RuleId::new("reports-with-fixes").unwrap(),
                 defect: InvalidFix::NoEdits,
@@ -369,16 +401,23 @@ fn reported_fixes_attach_to_their_diagnostic_and_invalid_fixes_are_rule_defects(
 
 #[test]
 fn every_subject_names_where_it_occurs() {
-    assert_eq!(SUBJECTS.len(), 32);
-    for subject in SUBJECTS {
-        assert!(!subject.occurs_in.is_empty(), "{}", subject.name);
-        assert_eq!(subject_description(subject.name), Some(subject));
-    }
-    assert_eq!(
-        subject_description("RunScript").map(|subject| subject.occurs_in),
-        Some("the script of each run: step of a job and of a composite action")
+    let without_a_place: Vec<&str> = SUBJECTS
+        .iter()
+        .filter(|subject| subject.occurs_in.is_empty())
+        .map(|subject| subject.name)
+        .collect();
+    similar_asserts::assert_eq!(actual: without_a_place, expected: [] as [&str; 0]);
+    let not_found_by_name: Vec<&str> = SUBJECTS
+        .iter()
+        .filter(|subject| subject_description(subject.name) != Some(**subject))
+        .map(|subject| subject.name)
+        .collect();
+    similar_asserts::assert_eq!(actual: not_found_by_name, expected: [] as [&str; 0]);
+    similar_asserts::assert_eq!(
+        actual: subject_description("RunScript").map(|subject| subject.occurs_in),
+        expected: Some("the script of each run: step of a job and of a composite action")
     );
-    assert_eq!(subject_description("Unknown"), None);
+    similar_asserts::assert_eq!(actual: subject_description("Unknown"), expected: None);
 }
 
 struct ReadsTheCallee;
@@ -462,9 +501,9 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
         .with_rule(IgnoresTheCallee)
         .unwrap();
     let run = rules.run(&SemanticFacts::new(&project));
-    assert_eq!(
-        run.incomplete_rule_analyses,
-        [IncompleteRuleAnalysis {
+    similar_asserts::assert_eq!(
+        actual: run.incomplete_rule_analyses,
+        expected: [IncompleteRuleAnalysis {
             rule: RuleId::new("reads-the-callee").unwrap(),
             location_lacking_facts: Location {
                 source: workflow.source(),
@@ -473,7 +512,7 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
         }]
     );
     let source = project.source(workflow.source()).unwrap();
-    assert_eq!(source.slice(location.span), Some("actions/checkout@v4"));
+    similar_asserts::assert_eq!(actual: source.slice(location.span), expected: Some("actions/checkout@v4"));
 }
 
 const AT_EVERY_STEP: RuleCode = RuleCode {
@@ -606,17 +645,499 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
             span: location.span,
         })
         .collect();
-    assert_eq!(
-        in_manifest,
-        [
+    similar_asserts::assert_eq!(
+        actual: in_manifest,
+        expected: [
             ("reads-the-runner", call_locations),
             ("reads-nothing-inherited", Vec::new()),
         ]
     );
-    let in_workflow = run
+    let in_workflow: Vec<Vec<Location>> = run
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.origin().source == workflow.source())
-        .all(|diagnostic| diagnostic.reported_through().is_empty());
-    assert!(in_workflow);
+        .map(|diagnostic| diagnostic.reported_through().to_vec())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: in_workflow,
+        expected: [Vec::new(), Vec::new(), Vec::new(), Vec::new()]
+    );
+}
+
+const CHECKED: RuleCode = RuleCode {
+    name: "checked",
+    default_severity: Severity::Information,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+struct CountsCheckedDocuments {
+    checked_documents: Arc<AtomicUsize>,
+    cancel_at_document: Option<(&'static str, Arc<AnalysisCancellationRequester>)>,
+}
+
+impl Rule for CountsCheckedDocuments {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "counts-checked-documents",
+        description: "test rule",
+        codes: &[&CHECKED],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        self.checked_documents.fetch_add(1, Ordering::SeqCst);
+        report.report(&CHECKED, subject.source().full_span(), "checked");
+        if let Some((name, requester)) = &self.cancel_at_document
+            && subject.source().name() == *name
+        {
+            requester.request_cancellation();
+        }
+    }
+}
+
+struct CountsCheckedDocumentsAfterTheFirstRule {
+    checked_documents: Arc<AtomicUsize>,
+}
+
+impl Rule for CountsCheckedDocumentsAfterTheFirstRule {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "counts-after-the-first-rule",
+        description: "test rule",
+        codes: &[&CHECKED],
+    };
+
+    fn check<'project>(
+        &self,
+        _subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        _report: &mut Reporter,
+    ) {
+        self.checked_documents.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn three_workflows() -> Project {
+    let mut builder = ProjectBuilder::new();
+    for name in ["a.yml", "b.yml", "c.yml"] {
+        builder
+            .add_document(
+                name,
+                "on: push\n",
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+    }
+    builder.build()
+}
+
+#[test]
+fn a_request_before_the_run_starts_stops_it_before_any_rule_runs() {
+    let project = three_workflows();
+    let checked_documents = Arc::new(AtomicUsize::new(0));
+    let rules = RuleSet::new()
+        .with_rule(CountsCheckedDocuments {
+            checked_documents: Arc::clone(&checked_documents),
+            cancel_at_document: None,
+        })
+        .unwrap();
+    let requester = AnalysisCancellationRequester::new();
+    requester.request_cancellation();
+    similar_asserts::assert_eq!(
+        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        expected: Err(AnalysisCancelled)
+    );
+    similar_asserts::assert_eq!(actual: checked_documents.load(Ordering::SeqCst), expected: 0);
+}
+
+#[test]
+fn a_request_during_the_rule_loop_stops_it_before_the_next_subject() {
+    let project = three_workflows();
+    let checked_documents = Arc::new(AtomicUsize::new(0));
+    let requester = Arc::new(AnalysisCancellationRequester::new());
+    let rules = RuleSet::new()
+        .with_rule(CountsCheckedDocuments {
+            checked_documents: Arc::clone(&checked_documents),
+            cancel_at_document: Some(("a.yml", Arc::clone(&requester))),
+        })
+        .unwrap();
+    similar_asserts::assert_eq!(
+        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        expected: Err(AnalysisCancelled)
+    );
+    similar_asserts::assert_eq!(actual: checked_documents.load(Ordering::SeqCst), expected: 1);
+}
+
+#[test]
+fn a_request_in_the_last_subject_of_a_rule_stops_the_run_before_the_next_rule() {
+    let project = three_workflows();
+    let checked_by_the_first_rule = Arc::new(AtomicUsize::new(0));
+    let checked_by_the_second_rule = Arc::new(AtomicUsize::new(0));
+    let requester = Arc::new(AnalysisCancellationRequester::new());
+    let rules = RuleSet::new()
+        .with_rule(CountsCheckedDocuments {
+            checked_documents: Arc::clone(&checked_by_the_first_rule),
+            cancel_at_document: Some(("c.yml", Arc::clone(&requester))),
+        })
+        .unwrap()
+        .with_rule(CountsCheckedDocumentsAfterTheFirstRule {
+            checked_documents: Arc::clone(&checked_by_the_second_rule),
+        })
+        .unwrap();
+    similar_asserts::assert_eq!(
+        actual: rules.run_until_cancelled(&SemanticFacts::new(&project), &requester.cancellation()),
+        expected: Err(AnalysisCancelled)
+    );
+    similar_asserts::assert_eq!(
+        actual: [
+            checked_by_the_first_rule.load(Ordering::SeqCst),
+            checked_by_the_second_rule.load(Ordering::SeqCst),
+        ],
+        expected: [3, 0]
+    );
+}
+
+const MARKED_TEXT: RuleCode = RuleCode {
+    name: "marked-text",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
+    ($rule:ident, $subject:ty, $id:expr) => {
+        struct $rule {
+            marked_texts: &'static [&'static str],
+        }
+
+        impl Rule for $rule {
+            type Subject = $subject;
+
+            const METADATA: RuleMetadata = RuleMetadata {
+                id: $id,
+                description: "test rule",
+                codes: &[&MARKED_TEXT],
+            };
+
+            fn check<'project>(
+                &self,
+                _subject: &actionlint_rule_api::SubjectView<'project, $subject>,
+                context: &RuleContext<'project, $subject>,
+                report: &mut Reporter,
+            ) {
+                let text = context.scope().document.source().text();
+                for marked_text in self.marked_texts {
+                    for (start, _) in text.match_indices(marked_text) {
+                        let span = actionlint_source_text::Span::new(
+                            actionlint_source_text::ByteOffset::from_usize(start).unwrap(),
+                            actionlint_source_text::ByteOffset::from_usize(
+                                start + marked_text.len(),
+                            )
+                            .unwrap(),
+                        )
+                        .unwrap();
+                        report.report(&MARKED_TEXT, span, *marked_text);
+                    }
+                }
+            }
+        }
+    };
+}
+
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryStep,
+    Step,
+    "marked-texts-of-every-step"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryJob,
+    actionlint_rule_api::Job,
+    "marked-texts-of-every-job"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryContainer,
+    actionlint_rule_api::ContainerOrService,
+    "marked-texts-of-every-container"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryStrategy,
+    actionlint_rule_api::MatrixStrategy,
+    "marked-texts-of-every-strategy"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryEnvironmentBlock,
+    actionlint_rule_api::EnvironmentBlock,
+    "marked-texts-of-every-environment-block"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryStepWith,
+    actionlint_rule_api::StepWith,
+    "marked-texts-of-every-step-with"
+);
+rule_that_reports_marked_texts_from_every_occurrence_of!(
+    MarkedTextsOfEveryDocumentFile,
+    DocumentFile,
+    "marked-texts-of-every-document-file"
+);
+
+fn marked_texts_and_the_aliases_they_are_reported_through<R: Rule + 'static>(
+    rule: R,
+    workflow: &str,
+) -> Vec<(String, Vec<String>)> {
+    let mut builder = ProjectBuilder::new();
+    let document = builder
+        .add_document(
+            "workflow.yml",
+            workflow,
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let project = builder.build();
+    let run = RuleSet::new()
+        .with_rule(rule)
+        .unwrap()
+        .run(&SemanticFacts::new(&project));
+    similar_asserts::assert_eq!(actual: run.defects, expected: []);
+    let source = project.source(document.source()).unwrap();
+    run.diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                diagnostic
+                    .reported_through()
+                    .iter()
+                    .map(|location| source.slice(location.span).unwrap().to_owned())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_finding_inside_an_anchored_node_is_reported_once_through_each_alias_in_the_subject_scope() {
+    let reported = |origin: &str, aliases: &[&str]| {
+        (
+            origin.to_owned(),
+            aliases
+                .iter()
+                .map(|alias| (*alias).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: vec![
+            (
+                "a step value that a later step aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryStep { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - run: &script echo marked
+                              - run: *script
+                    "#},
+                ),
+            ),
+            (
+                "a whole step that two jobs alias",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryStep { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          first:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - &step
+                                id: marked
+                                run: echo
+                          second:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - *step
+                          third:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - *step
+                    "#},
+                ),
+            ),
+            (
+                "texts outside the aliased value",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryStep { marked_texts: &["first-marked", "second-marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - run: &script echo
+                                id: first-marked
+                              - run: *script
+                                id: second-marked
+                    "#},
+                ),
+            ),
+            (
+                "a whole job that another job aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryJob { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          first: &job
+                            runs-on: marked
+                            steps:
+                              - run: echo
+                          second: *job
+                    "#},
+                ),
+            ),
+            (
+                "a job container that another job aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryContainer { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          first:
+                            runs-on: ubuntu-latest
+                            container: &container
+                              image: marked
+                            steps:
+                              - run: echo
+                          second:
+                            runs-on: ubuntu-latest
+                            container: *container
+                            steps:
+                              - run: echo
+                    "#},
+                ),
+            ),
+            (
+                "a strategy that another job aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryStrategy { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          first:
+                            runs-on: ubuntu-latest
+                            strategy: &strategy
+                              matrix:
+                                os: [marked]
+                            steps:
+                              - run: echo
+                          second:
+                            runs-on: ubuntu-latest
+                            strategy: *strategy
+                            steps:
+                              - run: echo
+                    "#},
+                ),
+            ),
+            (
+                "a job env that another job aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryEnvironmentBlock { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          first:
+                            runs-on: ubuntu-latest
+                            env: &env
+                              A: marked
+                            steps:
+                              - run: echo
+                          second:
+                            runs-on: ubuntu-latest
+                            env: *env
+                            steps:
+                              - run: echo
+                    "#},
+                ),
+            ),
+            (
+                "a workflow env value that another variable aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryEnvironmentBlock { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        env:
+                          A: &value marked
+                          B: *value
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - run: echo
+                    "#},
+                ),
+            ),
+            (
+                "a step with value that a later step aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryStepWith { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - uses: actions/checkout@v4
+                                with:
+                                  ref: &ref marked
+                              - uses: actions/checkout@v4
+                                with:
+                                  ref: *ref
+                    "#},
+                ),
+            ),
+            (
+                "a document value that a later step aliases",
+                marked_texts_and_the_aliases_they_are_reported_through(
+                    MarkedTextsOfEveryDocumentFile { marked_texts: &["marked"] },
+                    indoc! {r#"
+                        on: push
+                        jobs:
+                          test:
+                            runs-on: ubuntu-latest
+                            steps:
+                              - &step { uses: marked }
+                              - *step
+                    "#},
+                ),
+            ),
+        ],
+        expected: vec![
+            ("a step value that a later step aliases", vec![reported("marked", &["*script"])]),
+            ("a whole step that two jobs alias", vec![reported("marked", &["*step", "*step"])]),
+            (
+                "texts outside the aliased value",
+                vec![reported("first-marked", &[]), reported("second-marked", &[])],
+            ),
+            ("a whole job that another job aliases", vec![reported("marked", &["*job"])]),
+            ("a job container that another job aliases", vec![reported("marked", &["*container"])]),
+            ("a strategy that another job aliases", vec![reported("marked", &["*strategy"])]),
+            ("a job env that another job aliases", vec![reported("marked", &["*env"])]),
+            (
+                "a workflow env value that another variable aliases",
+                vec![reported("marked", &["*value"])],
+            ),
+            ("a step with value that a later step aliases", vec![reported("marked", &["*ref"])]),
+            ("a document value that a later step aliases", vec![reported("marked", &["*step"])]),
+        ]
+    );
 }

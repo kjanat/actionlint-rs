@@ -282,11 +282,11 @@ mod tests {
 
     #[test]
     fn every_kind_of_evidence_and_effect_has_a_description() {
-        assert_eq!(
-            effect_on_github_run_name(GithubRunEffect::StepOrJobFailsWhenReached(
+        similar_asserts::assert_eq!(
+            actual: effect_on_github_run_name(GithubRunEffect::StepOrJobFailsWhenReached(
                 RunEffectEvidence::DeclaredByPlugin
             )),
-            "the step or job fails when reached"
+            expected: "the step or job fails when reached"
         );
         let evidence: Vec<RuleCodeEvidence> = [
             RunEffectEvidence::MeasuredOnGithub {
@@ -332,9 +332,9 @@ mod tests {
         .collect();
         let mut text = String::new();
         render_evidence(&evidence, &mut text);
-        assert_eq!(
-            text,
-            concat!(
+        similar_asserts::assert_eq!(
+            actual: text,
+            expected: concat!(
                 "\n    evidence, measured on GitHub:",
                 "\n      - GitHub rejected the workflow file at load",
                 "\n        probe file: https://github.com/octo/lab/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/probe-a.yml",

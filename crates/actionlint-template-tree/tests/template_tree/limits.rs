@@ -1,8 +1,11 @@
 use actionlint_template_tree::{
-    MappingKey, RUNNER_YAML_EVENT_LIMIT, TemplateNodeKind, TemplateProblemKind, UnavailableReason,
+    LiteralScalar, MappingKey, RUNNER_YAML_EVENT_LIMIT, TemplateNode, TemplateNodeKind,
+    TemplateProblemKind, TemplateScalar, UnavailableReason,
 };
-use actionlint_yaml_syntax::{OmissionReason, ParseLimits};
-use indoc::formatdoc;
+use actionlint_yaml_syntax::{
+    CoreSchemaScalarKind, OmissionReason, ParseLimits, ScalarStyle, YamlSyntaxProblemKind,
+};
+use indoc::{formatdoc, indoc};
 
 use crate::common::{Fixture, NESTING_DEPTH_LIMIT, value};
 
@@ -16,29 +19,40 @@ fn the_runner_event_limit_counts_framing_collections_and_scalars() {
     let fitting = Fixture::new(&flow_sequence_of(
         RUNNER_YAML_EVENT_LIMIT - framing_and_root_sequence,
     ));
-    assert!(fitting.tree().problems.is_empty());
+    similar_asserts::assert_eq!(actual: fitting.tree().problems, expected: Vec::new());
 
     let overflowing = Fixture::new(&flow_sequence_of(
         RUNNER_YAML_EVENT_LIMIT - framing_and_root_sequence + 1,
     ));
     let tree = overflowing.tree();
-    assert_eq!(
-        tree.problems
+    similar_asserts::assert_eq!(
+        actual: tree.problems
             .iter()
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
-        [TemplateProblemKind::RunnerYamlEventLimitExceeded {
+        expected: [TemplateProblemKind::RunnerYamlEventLimitExceeded {
             limit: RUNNER_YAML_EVENT_LIMIT
         }]
     );
     let items = &tree.root.as_sequence().unwrap().items;
     let last = items.last().unwrap();
-    assert_eq!(
-        last.kind,
-        TemplateNodeKind::Unavailable(UnavailableReason::RunnerYamlEventLimitExceeded)
+    similar_asserts::assert_eq!(
+        actual: last.kind,
+        expected: TemplateNodeKind::Unavailable(UnavailableReason::RunnerYamlEventLimitExceeded)
     );
-    assert_eq!(tree.problems[0].span, last.span);
-    assert!(items[items.len() - 2].as_scalar().is_some());
+    similar_asserts::assert_eq!(actual: tree.problems[0].span, expected: last.span);
+    similar_asserts::assert_eq!(
+        actual: overflowing.slice(items[items.len() - 2].span),
+        expected: "x"
+    );
+    similar_asserts::assert_eq!(
+        actual: items[items.len() - 2].as_scalar(),
+        expected: Some(&TemplateScalar::Literal(LiteralScalar {
+            value: "x",
+            style: ScalarStyle::Plain,
+            core_schema_kind: CoreSchemaScalarKind::String,
+        }))
+    );
 }
 
 #[test]
@@ -62,28 +76,28 @@ fn alias_expansion_blow_up_stops_at_the_event_limit() {
     );
     let fixture = Fixture::new(&text);
     let tree = fixture.tree();
-    assert_eq!(tree.problems.len(), 1);
-    assert_eq!(
-        tree.problems[0].kind,
-        TemplateProblemKind::RunnerYamlEventLimitExceeded {
+    similar_asserts::assert_eq!(actual: tree.problems.len(), expected: 1);
+    similar_asserts::assert_eq!(
+        actual: tree.problems[0].kind,
+        expected: TemplateProblemKind::RunnerYamlEventLimitExceeded {
             limit: RUNNER_YAML_EVENT_LIMIT
         }
     );
-    assert_eq!(fixture.slice(tree.problems[0].span), "*a");
+    similar_asserts::assert_eq!(actual: fixture.slice(tree.problems[0].span), expected: "*a");
     let tail = tree.root.as_mapping().unwrap().entries.last().unwrap();
     for node in [&tail.key, &tail.value] {
-        assert_eq!(fixture.slice(node.span), fixture.slice(node.yaml.span));
-        assert_eq!(
-            node.kind,
-            TemplateNodeKind::Unavailable(UnavailableReason::RunnerYamlEventLimitExceeded)
+        similar_asserts::assert_eq!(actual: fixture.slice(node.span), expected: fixture.slice(node.yaml.span));
+        similar_asserts::assert_eq!(
+            actual: node.kind,
+            expected: TemplateNodeKind::Unavailable(UnavailableReason::RunnerYamlEventLimitExceeded)
         );
     }
-    assert_eq!(fixture.slice(tail.key.span), "tail");
-    assert_eq!(
-        tail.key_kind(),
-        MappingKey::Unavailable(&tail.key, UnavailableReason::RunnerYamlEventLimitExceeded)
+    similar_asserts::assert_eq!(actual: fixture.slice(tail.key.span), expected: "tail");
+    similar_asserts::assert_eq!(
+        actual: tail.key_kind(),
+        expected: MappingKey::Unavailable(&tail.key, UnavailableReason::RunnerYamlEventLimitExceeded)
     );
-    assert_eq!(tail.key_kind().text(), None);
+    similar_asserts::assert_eq!(actual: tail.key_kind().text(), expected: None);
 }
 
 #[test]
@@ -104,41 +118,52 @@ fn alias_expansion_depth_is_bounded() {
     );
     let fixture = Fixture::new(&text);
     let tree = fixture.tree();
-    assert_eq!(
-        tree.problems
+    similar_asserts::assert_eq!(
+        actual: tree.problems
             .iter()
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
-        [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
+        expected: [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
             limit: NESTING_DEPTH_LIMIT
         }]
     );
-    assert_eq!(fixture.slice(tree.problems[0].span), "*a10");
-    assert!(value(&tree.root, "after").as_sequence().is_some());
+    similar_asserts::assert_eq!(actual: fixture.slice(tree.problems[0].span), expected: "*a10");
+    let after = value(&tree.root, "after");
+    let after_items: Vec<_> = after
+        .as_sequence()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| fixture.slice(item.span))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(after.span), after_items),
+        expected: ("[y]", vec!["y"])
+    );
 }
 
 #[test]
 fn the_runner_depth_limit_admits_fifty_nested_collections_and_rejects_the_fifty_first() {
     let nested_sequences = |depth: usize| format!("{}x{}\n", "[".repeat(depth), "]".repeat(depth));
     let fitting = Fixture::new(&nested_sequences(NESTING_DEPTH_LIMIT));
-    assert!(fitting.tree().problems.is_empty());
+    similar_asserts::assert_eq!(actual: fitting.tree().problems, expected: Vec::new());
 
     let text = nested_sequences(NESTING_DEPTH_LIMIT + 1);
     let overflowing = Fixture::new(&text);
     let tree = overflowing.tree();
-    assert_eq!(
-        tree.problems
+    similar_asserts::assert_eq!(
+        actual: tree.problems
             .iter()
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
-        [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
+        expected: [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
             limit: NESTING_DEPTH_LIMIT
         }]
     );
     let innermost_collection_start = NESTING_DEPTH_LIMIT;
-    assert_eq!(
-        overflowing.slice(tree.problems[0].span),
-        &text[innermost_collection_start..innermost_collection_start + 3]
+    similar_asserts::assert_eq!(
+        actual: overflowing.slice(tree.problems[0].span),
+        expected: &text[innermost_collection_start..innermost_collection_start + 3]
     );
 }
 
@@ -151,16 +176,16 @@ fn the_runner_depth_limit_counts_mappings_like_the_matrix_fixture() {
     text.push_str(&format!("{}leaf: x\n", "  ".repeat(NESTING_DEPTH_LIMIT)));
     let fixture = Fixture::new(&text);
     let tree = fixture.tree();
-    assert_eq!(
-        tree.problems
+    similar_asserts::assert_eq!(
+        actual: tree.problems
             .iter()
             .map(|problem| problem.kind.clone())
             .collect::<Vec<_>>(),
-        [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
+        expected: [TemplateProblemKind::ExpandedNestingDepthLimitExceeded {
             limit: NESTING_DEPTH_LIMIT
         }]
     );
-    assert_eq!(fixture.slice(tree.problems[0].span), "leaf: x");
+    similar_asserts::assert_eq!(actual: fixture.slice(tree.problems[0].span), expected: "leaf: x");
 }
 
 #[test]
@@ -174,11 +199,113 @@ fn nodes_omitted_by_the_yaml_parser_are_unavailable() {
     );
     let tree = fixture.tree();
     let outer = value(&tree.root, "a").as_sequence().unwrap();
-    assert_eq!(
-        outer.items[0].kind,
-        TemplateNodeKind::Unavailable(UnavailableReason::OmittedByYamlParser(
+    similar_asserts::assert_eq!(
+        actual: outer.items[0].kind,
+        expected: TemplateNodeKind::Unavailable(UnavailableReason::OmittedByYamlParser(
             OmissionReason::NestingDepthLimitExceeded
         ))
     );
-    assert!(tree.problems.is_empty());
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
+}
+
+fn unavailable_reason(node: &TemplateNode<'_>) -> Option<UnavailableReason> {
+    match node.kind {
+        TemplateNodeKind::Unavailable(reason) => Some(reason),
+        TemplateNodeKind::Scalar(_)
+        | TemplateNodeKind::Sequence(_)
+        | TemplateNodeKind::Mapping(_) => None,
+    }
+}
+
+#[test]
+fn a_node_omitted_at_the_node_count_limit_is_unavailable() {
+    let fixture = Fixture::with_limits(
+        indoc! {r#"
+            a: 1
+            b: 2
+        "#},
+        ParseLimits {
+            maximum_node_count: 2,
+            ..ParseLimits::default()
+        },
+    );
+    let tree = fixture.tree();
+    let read: Vec<_> = tree
+        .root
+        .as_mapping()
+        .unwrap()
+        .entries
+        .iter()
+        .map(|entry| (entry.key_kind().text(), unavailable_reason(&entry.value)))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: read,
+        expected: [
+            (Some("a"), None),
+            (
+                Some("b"),
+                Some(UnavailableReason::OmittedByYamlParser(
+                    OmissionReason::NodeCountLimitExceeded
+                ))
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
+}
+
+#[test]
+fn a_mapping_key_omitted_by_the_yaml_parser_is_unavailable() {
+    let fixture = Fixture::with_limits(
+        indoc! {r#"
+            ? [a]
+            : b
+        "#},
+        ParseLimits {
+            maximum_nesting_depth: 1,
+            ..ParseLimits::default()
+        },
+    );
+    let tree = fixture.tree();
+    let entries = &tree.root.as_mapping().unwrap().entries;
+    let keys: Vec<_> = entries.iter().map(|entry| entry.key_kind()).collect();
+    similar_asserts::assert_eq!(
+        actual: keys,
+        expected: [MappingKey::Unavailable(
+            &entries[0].key,
+            UnavailableReason::OmittedByYamlParser(OmissionReason::NestingDepthLimitExceeded)
+        )]
+    );
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
+}
+
+#[test]
+fn a_recovered_flow_collection_is_read_as_the_parser_left_it() {
+    let fixture = Fixture::new(indoc! {r#"
+        on: [push, pull_request
+        jobs: x
+    "#});
+    let yaml_problems: Vec<_> = fixture
+        .stream
+        .syntax_problems
+        .iter()
+        .map(|problem| problem.kind.clone())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: yaml_problems,
+        expected: [
+            YamlSyntaxProblemKind::UnterminatedFlowCollection,
+            YamlSyntaxProblemKind::FlowContentLineNotIndented,
+            YamlSyntaxProblemKind::MissingFlowEntrySeparator,
+        ]
+    );
+    let tree = fixture.tree();
+    let items: Vec<_> = value(&tree.root, "on")
+        .as_sequence()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| fixture.slice(item.span))
+        .collect();
+    similar_asserts::assert_eq!(actual: items, expected: ["push", "pull_request\njobs", ": x"]);
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }

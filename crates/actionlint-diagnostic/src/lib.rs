@@ -395,14 +395,28 @@ pub struct IncompleteRuleAnalysis {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedRuleNote {
     pub rule: RuleId,
-    pub reason: String,
+    pub explanation: String,
+    pub document: String,
     pub location: Location,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkippedRuleReason<'completeness> {
+    pub explanation: &'completeness str,
+    pub document: &'completeness str,
+}
+
+impl fmt::Display for SkippedRuleReason<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} in {}", self.explanation, self.document)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RulesSkippedReason {
     rules: Vec<RuleId>,
-    reason: String,
+    explanation: String,
+    document: String,
     locations: Vec<Location>,
 }
 
@@ -411,13 +425,16 @@ fn rules_skipped_reasons(notes: &[SkippedRuleNote]) -> Vec<RulesSkippedReason> {
     for note in notes {
         let index = match merged
             .iter()
-            .position(|skipped| skipped.reason == note.reason)
+            .position(|skipped| {
+                skipped.explanation == note.explanation && skipped.document == note.document
+            })
         {
             Some(index) => index,
             None => {
                 merged.push(RulesSkippedReason {
                     rules: Vec::new(),
-                    reason: note.reason.clone(),
+                    explanation: note.explanation.clone(),
+                    document: note.document.clone(),
                     locations: Vec::new(),
                 });
                 merged.len() - 1
@@ -448,7 +465,7 @@ pub enum IncompletenessNote<'completeness> {
     },
     RulesSkipped {
         rules: &'completeness [RuleId],
-        reason: &'completeness str,
+        reason: SkippedRuleReason<'completeness>,
         locations: &'completeness [Location],
     },
 }
@@ -458,7 +475,7 @@ impl fmt::Display for IncompletenessNote<'_> {
         match self {
             Self::Reason { reason, .. } => formatter.write_str(reason),
             Self::RulesSkipped { rules, reason, .. } => match rules {
-                [] => formatter.write_str(reason),
+                [] => write!(formatter, "{reason}"),
                 [rule] => write!(formatter, "rule {rule} {reason}"),
                 [earlier @ .., last] => {
                     formatter.write_str("rules ")?;
@@ -559,7 +576,10 @@ impl Completeness {
             .chain(self.rules_skipped_reasons.iter().map(|skipped| {
                 IncompletenessNote::RulesSkipped {
                     rules: &skipped.rules,
-                    reason: &skipped.reason,
+                    reason: SkippedRuleReason {
+                        explanation: &skipped.explanation,
+                        document: &skipped.document,
+                    },
                     locations: &skipped.locations,
                 }
             }))
@@ -639,16 +659,36 @@ mod tests {
 
     #[test]
     fn rule_ids_are_lowercase_words_joined_by_hyphens() {
-        assert_eq!(
-            RuleId::new("unpinned-reference").unwrap().as_str(),
-            "unpinned-reference"
+        similar_asserts::assert_eq!(
+            actual: RuleId::new("unpinned-reference").unwrap().as_str(),
+            expected: "unpinned-reference"
         );
-        assert_eq!(RuleId::new("sha256").unwrap().to_string(), "sha256");
-        for invalid in ["", "Unpinned", "9lives", "-lead", "trail-", "a_b", "a/b"] {
-            let error = RuleId::new(invalid).unwrap_err();
-            assert_eq!(error.kind, "rule id");
-            assert_eq!(error.text, invalid);
-        }
+        similar_asserts::assert_eq!(
+            actual: RuleId::new("sha256").unwrap().to_string(),
+            expected: "sha256"
+        );
+        let invalid = ["", "Unpinned", "9lives", "-lead", "trail-", "a_b", "a/b"];
+        let errors: Vec<(&str, Option<InvalidIdentifier>)> = invalid
+            .iter()
+            .map(|text| (*text, RuleId::new(text).err()))
+            .collect();
+        let expected: Vec<(&str, Option<InvalidIdentifier>)> = invalid
+            .iter()
+            .map(|text| {
+                (
+                    *text,
+                    Some(InvalidIdentifier {
+                        kind: "rule id",
+                        text: (*text).to_owned(),
+                    }),
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(actual: errors, expected: expected);
+        similar_asserts::assert_eq!(
+            actual: RuleId::new("Invalid").unwrap_err().to_string(),
+            expected: "\"Invalid\" is an invalid rule id"
+        );
     }
 
     #[test]
@@ -656,33 +696,33 @@ mod tests {
         let namespace = RuleNamespace::new("example").unwrap();
         let local = RuleId::new("step-name-required").unwrap();
         let namespaced = RuleId::in_namespace(&namespace, &local);
-        assert_eq!(namespaced.as_str(), "example:step-name-required");
-        assert_eq!(namespaced.namespace(), Some("example"));
-        assert_eq!(local.namespace(), None);
-        assert_eq!(namespace.to_string(), "example");
-        assert_eq!(namespace.as_str(), "example");
+        similar_asserts::assert_eq!(actual: namespaced.as_str(), expected: "example:step-name-required");
+        similar_asserts::assert_eq!(actual: namespaced.namespace(), expected: Some("example"));
+        similar_asserts::assert_eq!(actual: local.namespace(), expected: None);
+        similar_asserts::assert_eq!(actual: namespace.to_string(), expected: "example");
+        similar_asserts::assert_eq!(actual: namespace.as_str(), expected: "example");
         assert!(RuleId::new(namespaced.as_str()).is_err());
         for invalid in ["", "Example", "a:b", "trail-", "a_b"] {
             let error = RuleNamespace::new(invalid).unwrap_err();
-            assert_eq!(error.kind, "rule namespace");
-            assert_eq!(error.text, invalid);
+            similar_asserts::assert_eq!(actual: error.kind, expected: "rule namespace");
+            similar_asserts::assert_eq!(actual: error.text, expected: invalid);
         }
     }
 
     #[test]
     fn diagnostic_codes_accept_tool_codes_and_reject_separators_first() {
         for valid in ["SC2086", "unknown-key", "E501", "a.b_c", "2xx"] {
-            assert_eq!(DiagnosticCode::new(valid).unwrap().as_str(), valid);
+            similar_asserts::assert_eq!(actual: DiagnosticCode::new(valid).unwrap().as_str(), expected: valid);
         }
         for invalid in ["", "-lead", "a b", "a/b", ".dot"] {
-            assert_eq!(
-                DiagnosticCode::new(invalid).unwrap_err().kind,
-                "diagnostic code"
+            similar_asserts::assert_eq!(
+                actual: DiagnosticCode::new(invalid).unwrap_err().kind,
+                expected: "diagnostic code"
             );
         }
-        assert_eq!(
-            DiagnosticCode::new("a b").unwrap_err().to_string(),
-            "\"a b\" is an invalid diagnostic code"
+        similar_asserts::assert_eq!(
+            actual: DiagnosticCode::new("a b").unwrap_err().to_string(),
+            expected: "\"a b\" is an invalid diagnostic code"
         );
     }
 
@@ -704,36 +744,36 @@ mod tests {
         )
         .with_reported_through(location(1, 40, 46))
         .with_fix(fix.clone());
-        assert_eq!(diagnostic.rule().as_str(), "invalid-input-id");
-        assert_eq!(diagnostic.code().to_string(), "invalid-input-id");
-        assert_eq!(diagnostic.severity(), Severity::Error);
-        assert_eq!(diagnostic.message(), "input id starts with a digit");
-        assert_eq!(diagnostic.origin(), location(2, 10, 14));
-        assert_eq!(diagnostic.reported_through(), [location(1, 40, 46)]);
-        assert_eq!(
-            diagnostic
+        similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: "invalid-input-id");
+        similar_asserts::assert_eq!(actual: diagnostic.code().to_string(), expected: "invalid-input-id");
+        similar_asserts::assert_eq!(actual: diagnostic.severity(), expected: Severity::Error);
+        similar_asserts::assert_eq!(actual: diagnostic.message(), expected: "input id starts with a digit");
+        similar_asserts::assert_eq!(actual: diagnostic.origin(), expected: location(2, 10, 14));
+        similar_asserts::assert_eq!(actual: diagnostic.reported_through(), expected: [location(1, 40, 46)]);
+        similar_asserts::assert_eq!(
+            actual: diagnostic
                 .clone()
                 .with_reported_through(location(3, 5, 9))
                 .without_reported_through(&[location(1, 40, 46)])
                 .reported_through(),
-            [location(3, 5, 9)]
+            expected: [location(3, 5, 9)]
         );
-        assert_eq!(diagnostic.related_locations(), []);
-        assert_eq!(
-            diagnostic
+        similar_asserts::assert_eq!(actual: diagnostic.related_locations(), expected: []);
+        similar_asserts::assert_eq!(
+            actual: diagnostic
                 .clone()
                 .with_related_location(location(2, 0, 4))
                 .related_locations(),
-            [location(2, 0, 4)]
+            expected: [location(2, 0, 4)]
         );
-        assert_eq!(diagnostic.fixes(), [fix]);
-        assert_eq!(diagnostic.blocking(), Blocking::BlocksTheCheck);
+        similar_asserts::assert_eq!(actual: diagnostic.fixes(), expected: [fix]);
+        similar_asserts::assert_eq!(actual: diagnostic.blocking(), expected: Blocking::BlocksTheCheck);
         let lowered = diagnostic.with_severity(Severity::Information);
-        assert_eq!(lowered.severity(), Severity::Information);
-        assert_eq!(lowered.message(), "input id starts with a digit");
+        similar_asserts::assert_eq!(actual: lowered.severity(), expected: Severity::Information);
+        similar_asserts::assert_eq!(actual: lowered.message(), expected: "input id starts with a digit");
         let reported = lowered.with_blocking(Blocking::ReportedWithoutBlocking);
-        assert_eq!(reported.blocking(), Blocking::ReportedWithoutBlocking);
-        assert_eq!(reported.severity(), Severity::Information);
+        similar_asserts::assert_eq!(actual: reported.blocking(), expected: Blocking::ReportedWithoutBlocking);
+        similar_asserts::assert_eq!(actual: reported.severity(), expected: Severity::Information);
     }
 
     #[test]
@@ -769,24 +809,24 @@ mod tests {
             vec![edit(1, 8, 9), edit(1, 0, 2), edit(0, 5, 6)],
         )
         .unwrap();
-        assert_eq!(fix.title(), "Rename");
-        assert_eq!(fix.applicability(), FixApplicability::Safe);
-        assert_eq!(fix.edits(), [edit(0, 5, 6), edit(1, 0, 2), edit(1, 8, 9)]);
+        similar_asserts::assert_eq!(actual: fix.title(), expected: "Rename");
+        similar_asserts::assert_eq!(actual: fix.applicability(), expected: FixApplicability::Safe);
+        similar_asserts::assert_eq!(actual: fix.edits(), expected: [edit(0, 5, 6), edit(1, 0, 2), edit(1, 8, 9)]);
     }
 
     #[test]
     fn a_fix_rejects_no_edits_and_overlapping_edits() {
-        assert_eq!(
-            Fix::new("Empty", FixApplicability::Safe, Vec::new()),
-            Err(InvalidFix::NoEdits)
+        similar_asserts::assert_eq!(
+            actual: Fix::new("Empty", FixApplicability::Safe, Vec::new()),
+            expected: Err(InvalidFix::NoEdits)
         );
-        assert_eq!(
-            Fix::new(
+        similar_asserts::assert_eq!(
+            actual: Fix::new(
                 "Overlap",
                 FixApplicability::Safe,
                 vec![edit(1, 2, 6), edit(1, 5, 7)]
             ),
-            Err(InvalidFix::OverlappingEdits {
+            expected: Err(InvalidFix::OverlappingEdits {
                 first: location(1, 2, 6),
                 second: location(1, 5, 7)
             })
@@ -823,17 +863,17 @@ mod tests {
 
     #[test]
     fn invalid_fix_messages_name_the_cause() {
-        assert_eq!(
-            InvalidFix::NoEdits.to_string(),
-            "a fix needs at least one edit"
+        similar_asserts::assert_eq!(
+            actual: InvalidFix::NoEdits.to_string(),
+            expected: "a fix needs at least one edit"
         );
         let overlap = InvalidFix::OverlappingEdits {
             first: location(3, 2, 6),
             second: location(3, 5, 7),
         };
-        assert_eq!(
-            overlap.to_string(),
-            "edits at bytes 2..6 and 5..7 of source 3 overlap"
+        similar_asserts::assert_eq!(
+            actual: overlap.to_string(),
+            expected: "edits at bytes 2..6 and 5..7 of source 3 overlap"
         );
     }
 
@@ -844,9 +884,9 @@ mod tests {
             .combined_with(Completeness::complete())
             .combined_with(Completeness::incomplete("plugin timed out"));
         assert!(!combined.is_complete());
-        assert_eq!(
-            combined.reasons_for_incompleteness(),
-            ["remote action unavailable", "plugin timed out"]
+        similar_asserts::assert_eq!(
+            actual: combined.reasons_for_incompleteness(),
+            expected: ["remote action unavailable", "plugin timed out"]
         );
     }
 
@@ -861,9 +901,9 @@ mod tests {
             .combined_with(Completeness::incomplete_at(checkout, other_file))
             .combined_with(Completeness::incomplete_at(checkout, earlier_use))
             .combined_with(Completeness::incomplete_at(checkout, later_use));
-        assert_eq!(
-            completeness.notes(),
-            [
+        similar_asserts::assert_eq!(
+            actual: completeness.notes(),
+            expected: [
                 IncompletenessNote::Reason {
                     reason: checkout,
                     locations: &[earlier_use, later_use, other_file],
@@ -874,20 +914,28 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(
-            completeness.reasons_for_incompleteness(),
-            [checkout, "plugin timed out"]
+        similar_asserts::assert_eq!(
+            actual: completeness.reasons_for_incompleteness(),
+            expected: [checkout, "plugin timed out"]
         );
     }
 
     #[test]
     fn skipped_rule_notes_with_one_reason_become_one_note_with_the_rules_and_every_place() {
-        let note = |rule: &str, reason: &str, place: Location| SkippedRuleNote {
+        let note = |rule: &str, reason: SkippedRuleReason<'_>, place: Location| SkippedRuleNote {
             rule: RuleId::new(rule).unwrap(),
-            reason: reason.to_owned(),
+            explanation: reason.explanation.to_owned(),
+            document: reason.document.to_owned(),
             location: place,
         };
-        let pwsh = "cannot check the run scripts under shell \"pwsh\" in ci.yml";
+        let pwsh = SkippedRuleReason {
+            explanation: "cannot check the run scripts under shell \"pwsh\"",
+            document: "ci.yml",
+        };
+        let main_file = SkippedRuleReason {
+            explanation: "cannot check runs.main",
+            document: "a.yml",
+        };
         let first_step = location(0, 10, 20);
         let second_step = location(0, 30, 40);
         let manifest = location(1, 5, 9);
@@ -897,11 +945,7 @@ mod tests {
                 Completeness::complete()
                     .with_skipped_rule_note(note("invalid-output-file", pwsh, first_step))
                     .with_skipped_rule_note(note("shellcheck", pwsh, second_step))
-                    .with_skipped_rule_note(note(
-                        "missing-file",
-                        "cannot check runs.main in a.yml",
-                        manifest,
-                    ))
+                    .with_skipped_rule_note(note("missing-file", main_file, manifest))
                     .with_skipped_rule_note(note("errexit-status", pwsh, second_step)),
             );
         assert!(!completeness.is_complete());
@@ -913,9 +957,9 @@ mod tests {
         };
         let pwsh_rules = rules(&["errexit-status", "invalid-output-file", "shellcheck"]);
         let missing_file_rules = rules(&["missing-file"]);
-        assert_eq!(
-            completeness.notes(),
-            [
+        similar_asserts::assert_eq!(
+            actual: completeness.notes(),
+            expected: [
                 IncompletenessNote::Reason {
                     reason: "plugin timed out",
                     locations: &[],
@@ -927,25 +971,17 @@ mod tests {
                 },
                 IncompletenessNote::RulesSkipped {
                     rules: &missing_file_rules,
-                    reason: "cannot check runs.main in a.yml",
+                    reason: main_file,
                     locations: &[manifest],
                 },
-            ]
-        );
-        assert_eq!(
-            completeness.reasons_for_incompleteness(),
-            [
-                "plugin timed out",
-                "rules errexit-status, invalid-output-file and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml",
-                "rule missing-file cannot check runs.main in a.yml",
             ]
         );
         let only_invalid_output_file = completeness
             .retaining_rules(|rule| !["shellcheck", "errexit-status"].contains(&rule.as_str()));
         let invalid_output_file_rules = rules(&["invalid-output-file"]);
-        assert_eq!(
-            only_invalid_output_file.notes(),
-            [
+        similar_asserts::assert_eq!(
+            actual: only_invalid_output_file.notes(),
+            expected: [
                 IncompletenessNote::Reason {
                     reason: "plugin timed out",
                     locations: &[],
@@ -957,7 +993,7 @@ mod tests {
                 },
                 IncompletenessNote::RulesSkipped {
                     rules: &missing_file_rules,
-                    reason: "cannot check runs.main in a.yml",
+                    reason: main_file,
                     locations: &[manifest],
                 },
             ]
@@ -980,15 +1016,83 @@ mod tests {
         };
         let first = Completeness::complete().with_incomplete_rule_analysis(unknown_input.clone());
         assert!(!first.is_complete());
-        assert_eq!(first.reasons_for_incompleteness(), [] as [String; 0]);
+        similar_asserts::assert_eq!(
+            actual: first.reasons_for_incompleteness(),
+            expected: [] as [String; 0]
+        );
         let combined = first.combined_with(
             Completeness::complete()
                 .with_incomplete_rule_analysis(unknown_input.clone())
                 .with_incomplete_rule_analysis(required_input.clone()),
         );
-        assert_eq!(
-            combined.incomplete_rule_analyses(),
-            [unknown_input, required_input]
+        similar_asserts::assert_eq!(
+            actual: combined.incomplete_rule_analyses(),
+            expected: [unknown_input, required_input]
+        );
+    }
+
+    #[test]
+    fn each_note_shape_reads_as_one_sentence() {
+        let rules = |names: &[&str]| -> Vec<RuleId> {
+            names
+                .iter()
+                .map(|name| RuleId::new(name).unwrap())
+                .collect()
+        };
+        let pwsh = SkippedRuleReason {
+            explanation: "cannot check the run scripts under shell \"pwsh\"",
+            document: "ci.yml",
+        };
+        let no_rule = rules(&[]);
+        let one_rule = rules(&["shellcheck"]);
+        let two_rules = rules(&["errexit-status", "shellcheck"]);
+        let three_rules = rules(&["errexit-status", "invalid-output-file", "shellcheck"]);
+        let skipped = |rules| IncompletenessNote::RulesSkipped {
+            rules,
+            reason: pwsh,
+            locations: &[],
+        };
+        let shapes = [
+            (
+                "reason",
+                IncompletenessNote::Reason {
+                    reason: "plugin timed out",
+                    locations: &[],
+                },
+            ),
+            ("no rule", skipped(&no_rule)),
+            ("one rule", skipped(&one_rule)),
+            ("two rules", skipped(&two_rules)),
+            ("three rules", skipped(&three_rules)),
+        ];
+        let sentences: Vec<(&str, String)> = shapes
+            .iter()
+            .map(|(shape, note)| (*shape, note.to_string()))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: sentences,
+            expected: [
+                ("reason", "plugin timed out".to_owned()),
+                (
+                    "no rule",
+                    "cannot check the run scripts under shell \"pwsh\" in ci.yml".to_owned()
+                ),
+                (
+                    "one rule",
+                    "rule shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml"
+                        .to_owned()
+                ),
+                (
+                    "two rules",
+                    "rules errexit-status and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml"
+                        .to_owned()
+                ),
+                (
+                    "three rules",
+                    "rules errexit-status, invalid-output-file and shellcheck cannot check the run scripts under shell \"pwsh\" in ci.yml"
+                        .to_owned()
+                ),
+            ]
         );
     }
 
@@ -1007,9 +1111,9 @@ mod tests {
             completeness: Completeness::complete(),
         };
         let mapped = parsed.map(|value| value + 1);
-        assert_eq!(mapped.value, Some(42));
-        assert_eq!(mapped.diagnostics.len(), 1);
+        similar_asserts::assert_eq!(actual: mapped.value, expected: Some(42));
+        similar_asserts::assert_eq!(actual: mapped.diagnostics.len(), expected: 1);
         assert!(mapped.completeness.is_complete());
-        assert_eq!(Parsed::complete("tree").value, Some("tree"));
+        similar_asserts::assert_eq!(actual: Parsed::complete("tree").value, expected: Some("tree"));
     }
 }

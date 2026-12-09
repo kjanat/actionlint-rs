@@ -224,8 +224,15 @@ pub struct MappingNode {
 pub struct MappingEntry {
     pub explicit_key_indicator: Option<Span>,
     pub key: Node,
+    pub key_origin: MappingKeyOrigin,
     pub value_indicator: Option<Span>,
     pub value: Node,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MappingKeyOrigin {
+    WrittenInTheSource,
+    SuppliedByErrorRecovery,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

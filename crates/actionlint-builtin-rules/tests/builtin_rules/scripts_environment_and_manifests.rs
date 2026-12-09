@@ -67,23 +67,28 @@ fn deprecated_commands_reports_job_steps_and_composite_steps() {
         ),
         "deprecated-commands",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "deprecated-workflow-command", "set-output"),
             ("action.yml", "deprecated-workflow-command", "add-path"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "workflow command \"set-output\" is disabled on GitHub Actions"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "workflow command \"set-output\" is disabled on GitHub Actions"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("write `echo \"{name}={value}\" >> \"$GITHUB_OUTPUT\"` instead")
     );
 }
 
+/// The cases follow `TestRuleDeprecatedCommandsDetectTargetCommands` of the Go implementation.
+///
+/// - [`deprecated-commands-scan_test.go`, line 58][go-cases]
+///
+/// [go-cases]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/deprecated-commands-scan_test.go#L58
 #[test]
 fn deprecated_commands_follow_the_go_scanner_cases() {
     let cases: [(&str, &[&str]); 15] = [
@@ -113,7 +118,7 @@ fn deprecated_commands_follow_the_go_scanner_cases() {
         ("::save-state myname=foo::42", &[]),
     ];
     for (script, expected) in cases {
-        assert_eq!(single_run(script), expected, "{script}");
+        similar_asserts::assert_eq!(actual: single_run(script), expected: expected, "{script}");
     }
 }
 
@@ -124,9 +129,9 @@ fn empty_run_reports_job_steps_and_composite_steps() {
         concat!("    - run: ' '\n", "      shell: bash\n",),
         "empty-run",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "empty-run-script", "run:"),
             ("workflow.yml", "empty-run-script", "''"),
             ("action.yml", "empty-run-script", "' '"),
@@ -191,9 +196,9 @@ fn env_var_reports_every_environment_block() {
         "#},
     );
     let findings = findings(&fixture.build(), "env-var");
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "invalid-environment-variable-name",
@@ -215,13 +220,13 @@ fn env_var_reports_every_environment_block() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "environment variable name \"BAD NAME\" contains U+0020"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "environment variable name \"BAD NAME\" contains U+0020"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("a name cannot contain \"&\", \"=\", U+0020 or U+0009")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("a name cannot contain \"&\", \"=\", U+0020 or U+0009")
     );
 }
 
@@ -243,13 +248,13 @@ fn empty_job_reports_jobs_without_steps() {
         "#},
         "empty-job",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "job-without-steps", "empty")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "job-without-steps", "empty")]
     );
-    assert_eq!(
-        findings[0].message,
-        "job \"empty\" has no steps and calls no reusable workflow, and GitHub Actions rejects such a job"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "job \"empty\" has no steps and calls no reusable workflow, and GitHub Actions rejects such a job"
     );
 }
 
@@ -266,9 +271,9 @@ fn empty_triggers_reports_an_on_section_without_events() {
         "#},
         "empty-triggers",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "workflow-without-triggers", "{}")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "workflow-without-triggers", "{}")]
     );
 }
 
@@ -295,9 +300,9 @@ fn empty_defaults_reports_workflow_and_job_defaults() {
         "#},
         "empty-defaults",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "defaults-without-setting", "run: {}"),
             ("workflow.yml", "defaults-without-setting", "{}"),
         ]
@@ -329,9 +334,9 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
         "#},
         "cache-write-untrusted",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "cache-writes-on-low-trust-trigger", "write"),
             (
                 "workflow.yml",
@@ -340,16 +345,16 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "cache-mode grants cache writes, and the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow, so untrusted input can poison caches that privileged workflows restore"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "cache-mode grants cache writes, and the low-trust \"issue_comment\", \"pull_request_target\" events start this workflow, so untrusted input can poison caches that privileged workflows restore"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("set cache-mode to read or none")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("set cache-mode to read or none")
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             indoc! {r#"
                 on: [push, pull_request]
                 cache-mode: write
@@ -361,7 +366,7 @@ fn cache_write_untrusted_reports_workflow_and_job_cache_modes() {
             "#},
             "cache-write-untrusted"
         ),
-        []
+        expected: []
     );
 }
 
@@ -394,29 +399,29 @@ fn action_manifest_rules_report_manifest_parts() {
             .collect::<Vec<_>>()
     };
     let owned = |code: &str, text: &str| vec![(code.to_owned(), text.to_owned())];
-    assert_eq!(
-        collect("action-branding"),
-        owned("unknown-branding-icon", "rocket")
+    similar_asserts::assert_eq!(
+        actual: collect("action-branding"),
+        expected: owned("unknown-branding-icon", "rocket")
     );
-    assert_eq!(
-        collect("action-input-deprecation"),
-        owned("empty-deprecation-message", "''")
+    similar_asserts::assert_eq!(
+        actual: collect("action-input-deprecation"),
+        expected: owned("empty-deprecation-message", "''")
     );
-    assert_eq!(
-        collect("action-input-id"),
-        owned("invalid-action-input-id", "1st")
+    similar_asserts::assert_eq!(
+        actual: collect("action-input-id"),
+        expected: owned("invalid-action-input-id", "1st")
     );
-    assert_eq!(
-        collect("action-output-id"),
-        owned("invalid-action-output-id", "'out put'")
+    similar_asserts::assert_eq!(
+        actual: collect("action-output-id"),
+        expected: owned("invalid-action-output-id", "'out put'")
     );
-    assert_eq!(
-        collect("action-runtime"),
-        owned("runtime-replaced-by-node24", "node20")
+    similar_asserts::assert_eq!(
+        actual: collect("action-runtime"),
+        expected: owned("runtime-replaced-by-node24", "node20")
     );
-    assert_eq!(
-        collect("misspelled-action-metadata-key"),
-        vec![
+    similar_asserts::assert_eq!(
+        actual: collect("misspelled-action-metadata-key"),
+        expected: vec![
             (
                 "key-one-edit-from-documented-key".to_owned(),
                 "descriptio".to_owned()
@@ -428,19 +433,19 @@ fn action_manifest_rules_report_manifest_parts() {
         ]
     );
     let runtime = manifest_findings(manifest, "action-runtime");
-    assert_eq!(
-        runtime[0].message,
-        "runs.using \"node20\" is no longer a runner runtime, and the runner runs the action with node24"
+    similar_asserts::assert_eq!(
+        actual: runtime[0].message,
+        expected: "runs.using \"node20\" is no longer a runner runtime, and the runner runs the action with node24"
     );
-    assert_eq!(runtime[0].help.as_deref(), Some("set runs.using to node24"));
+    similar_asserts::assert_eq!(actual: runtime[0].help.as_deref(), expected: Some("set runs.using to node24"));
     let misspelled = manifest_findings(manifest, "misspelled-action-metadata-key");
-    assert_eq!(
-        misspelled[0].message,
-        "key \"descriptio\" is one edit away from \"description\", which the manifest lacks, and GitHub Actions ignores \"descriptio\""
+    similar_asserts::assert_eq!(
+        actual: misspelled[0].message,
+        expected: "key \"descriptio\" is one edit away from \"description\", which the manifest lacks, and GitHub Actions ignores \"descriptio\""
     );
-    assert_eq!(
-        misspelled[0].help.as_deref(),
-        Some("rename it to \"description\"")
+    similar_asserts::assert_eq!(
+        actual: misspelled[0].help.as_deref(),
+        expected: Some("rename it to \"description\"")
     );
 }
 
@@ -508,7 +513,7 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
             .map(|text| ("composite-output-without-value", text))
             .into_iter()
             .collect::<Vec<_>>();
-        assert_eq!(found, wanted, "{outputs} {runs}");
+        similar_asserts::assert_eq!(actual: found, expected: wanted, "{outputs} {runs}");
     }
     let findings = manifest_findings(
         indoc! {r#"
@@ -519,13 +524,13 @@ fn composite_action_output_value_ports_go_composite_output_requires_value() {
         "#},
         "composite-action-output-value",
     );
-    assert_eq!(
-        findings[0].message,
-        "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "composite action output \"probe\" lacks a \"value\" key, and the runner leaves the output empty"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("add a \"value\" key with the expression that produces it")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("add a \"value\" key with the expression that produces it")
     );
 }
 
@@ -558,7 +563,7 @@ fn action_manifest_rules_accept_current_manifests() {
         "action-runtime",
         "misspelled-action-metadata-key",
     ] {
-        assert_eq!(manifest_findings(manifest, rule), [], "{rule}");
+        similar_asserts::assert_eq!(actual: manifest_findings(manifest, rule), expected: [], "{rule}");
     }
 }
 
@@ -591,9 +596,9 @@ fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
             )
         })
         .collect();
-    assert_eq!(
-        wordings,
-        [(
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [(
             "key-one-edit-from-documented-key",
             "descripton",
             "key \"descripton\" of input \"token\" is one edit away from \"description\", which the input lacks, and GitHub Actions ignores \"descripton\"",

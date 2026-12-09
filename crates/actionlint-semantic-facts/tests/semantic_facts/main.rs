@@ -15,7 +15,7 @@ use actionlint_semantic_facts::{
     StaticCondition, StepPosition, StepSequenceInvocation, StepSite, UndeterminedShell,
     WorkspaceCheckout, runner_knowledge_of_job, static_condition,
 };
-use actionlint_workflow_model::{JobKind, StepExecution, Templated};
+use actionlint_workflow_model::{StepExecution, Templated};
 
 fn workflow_project(text: &str) -> Project {
     let mut builder = ProjectBuilder::new();
@@ -82,18 +82,18 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
             | EffectiveShell::Undetermined(_) => (None, None),
         })
         .collect();
-    assert_eq!(
-        shells,
-        [
+    similar_asserts::assert_eq!(
+        actual: shells,
+        expected: [
             (Some("bash"), Some(SettingOrigin::Step)),
             (Some("pwsh"), Some(SettingOrigin::JobDefaults)),
             (Some("sh"), Some(SettingOrigin::WorkflowDefaults)),
             (None, None),
         ]
     );
-    assert_eq!(
-        facts.effective_shell(&sites[3]),
-        EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression)
+    similar_asserts::assert_eq!(
+        actual: facts.effective_shell(&sites[3]),
+        expected: EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression)
     );
     let directories: Vec<Option<&str>> = sites
         .iter()
@@ -102,13 +102,13 @@ fn shells_and_directories_follow_step_job_workflow_and_runner_precedence() {
             EffectiveWorkingDirectory::Workspace | EffectiveWorkingDirectory::Undetermined => None,
         })
         .collect();
-    assert_eq!(
-        directories,
-        [Some("step"), Some("middle"), Some("top"), None]
+    similar_asserts::assert_eq!(
+        actual: directories,
+        expected: [Some("step"), Some("middle"), Some("top"), None]
     );
-    assert_eq!(
-        facts.effective_working_directory(&sites[3]),
-        EffectiveWorkingDirectory::Undetermined
+    similar_asserts::assert_eq!(
+        actual: facts.effective_working_directory(&sites[3]),
+        expected: EffectiveWorkingDirectory::Undetermined
     );
 }
 
@@ -165,9 +165,9 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
         .iter()
         .map(|site| facts.effective_shell(site))
         .collect();
-    assert_eq!(
-        shells,
-        [
+    similar_asserts::assert_eq!(
+        actual: shells,
+        expected: [
             EffectiveShell::JobContainerDefault,
             EffectiveShell::JobContainerDefault,
             host,
@@ -198,9 +198,9 @@ fn job_containers_run_scripts_without_a_shell_through_sh_and_composite_steps_nee
     };
     let manifest_facts = SemanticFacts::new(&manifest);
     let step = sites(&manifest_facts).pop().unwrap();
-    assert_eq!(
-        manifest_facts.effective_shell(&step),
-        EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell)
+    similar_asserts::assert_eq!(
+        actual: manifest_facts.effective_shell(&step),
+        expected: EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell)
     );
 }
 
@@ -217,34 +217,50 @@ fn runner_defaults_and_workspace_directories_apply_without_settings() {
         "#});
     let facts = SemanticFacts::new(&project);
     let sites = sites(&facts);
-    for site in &sites {
-        assert_eq!(
-            facts.effective_shell(site),
-            EffectiveShell::RunnerDefault {
-                platform: RunnerPlatform::MacOsOrLinux
-            }
-        );
-        assert_eq!(
-            facts.effective_working_directory(site),
-            EffectiveWorkingDirectory::Workspace
-        );
-    }
-    assert_eq!(
-        facts.workspace_before(&sites[0], &only_invocation(&facts, &sites[0])),
-        WorkspaceCheckout::NothingCheckedOut
+    let described: Vec<_> = sites
+        .iter()
+        .map(|site| {
+            (
+                site.document.source().slice(site.step.span),
+                facts.effective_shell(site),
+                facts.effective_working_directory(site),
+                facts.workspace_before(site, &only_invocation(&facts, site)),
+            )
+        })
+        .collect();
+    let runner_default = EffectiveShell::RunnerDefault {
+        platform: RunnerPlatform::MacOsOrLinux,
+    };
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            (
+                Some("run: a"),
+                runner_default,
+                EffectiveWorkingDirectory::Workspace,
+                WorkspaceCheckout::NothingCheckedOut,
+            ),
+            (
+                Some("uses: actions/checkout@v6"),
+                runner_default,
+                EffectiveWorkingDirectory::Workspace,
+                WorkspaceCheckout::Undetermined,
+            ),
+        ]
     );
-    assert_eq!(
-        facts.workspace_before(&sites[1], &only_invocation(&facts, &sites[1])),
-        WorkspaceCheckout::Undetermined
+    similar_asserts::assert_eq!(
+        actual: facts.step_site(sites[0].reference()).map(|site| site.reference()),
+        expected: Some(sites[0].reference())
     );
-    assert!(facts.step_site(sites[0].reference()).is_some());
-    assert!(
-        facts
-            .step_site(StepReference {
-                document: sites[0].document.id(),
-                step_span: sites[0].document.source().full_span(),
-            })
-            .is_none()
+    let reference_to_the_whole_file = StepReference {
+        document: sites[0].document.id(),
+        step_span: sites[0].document.source().full_span(),
+    };
+    similar_asserts::assert_eq!(
+        actual: facts
+            .step_site(reference_to_the_whole_file)
+            .map(|site| site.reference()),
+        expected: None
     );
 }
 
@@ -267,29 +283,36 @@ fn steps_in_parallel_groups_and_after_ambiguous_steps_have_no_known_workspace() 
         "#});
     let facts = SemanticFacts::new(&project);
     let sites = sites(&facts);
-    let positions: Vec<bool> = sites
+    let described: Vec<_> = sites
         .iter()
-        .map(|site| matches!(site.position, StepPosition::InsideParallelGroup { .. }))
+        .map(|site| {
+            (
+                site.document.source().slice(site.step.span),
+                matches!(site.position, StepPosition::InsideParallelGroup { .. }),
+                facts.workspace_before(site, &only_invocation(&facts, site)),
+            )
+        })
         .collect();
-    assert_eq!(positions, [false, true, true, false, false]);
-    let workspaces: Vec<WorkspaceCheckout> = sites
-        .iter()
-        .map(|site| facts.workspace_before(site, &only_invocation(&facts, site)))
-        .collect();
-    assert_eq!(
-        workspaces,
-        [
-            WorkspaceCheckout::NothingCheckedOut,
-            WorkspaceCheckout::Undetermined,
-            WorkspaceCheckout::Undetermined,
-            WorkspaceCheckout::Undetermined,
-            WorkspaceCheckout::Undetermined,
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            (
+                Some("uses: actions/checkout@v6"),
+                false,
+                WorkspaceCheckout::NothingCheckedOut,
+            ),
+            (Some("run: a"), true, WorkspaceCheckout::Undetermined),
+            (Some("run: b"), true, WorkspaceCheckout::Undetermined),
+            (
+                Some(indoc! {r#"
+                    run: c
+                            uses: actions/checkout@v6"#}),
+                false,
+                WorkspaceCheckout::Undetermined,
+            ),
+            (Some("run: d"), false, WorkspaceCheckout::Undetermined),
         ]
     );
-    assert!(matches!(
-        sites[3].step.execution,
-        StepExecution::Ambiguous(_)
-    ));
 }
 
 const COMPOSITE_MANIFEST: &str = indoc! {r#"
@@ -355,7 +378,7 @@ fn only_invocation<'project>(
     site: &StepSite<'project>,
 ) -> StepSequenceInvocation<'project> {
     let mut invocations = facts.step_sequence_invocations(site.document, site.owner);
-    assert_eq!(invocations.len(), 1, "{invocations:?}");
+    similar_asserts::assert_eq!(actual: invocations.len(), expected: 1, "{invocations:?}");
     invocations.remove(0)
 }
 
@@ -382,6 +405,18 @@ fn environment_names(environment: &InheritedEnvironment<'_>) -> Vec<String> {
         .collect()
 }
 
+fn caller_environment_and_names(
+    environment: &InheritedEnvironment<'_>,
+) -> (&'static str, Vec<String>) {
+    let caller = match environment {
+        InheritedEnvironment::Known { .. } => "known",
+        InheritedEnvironment::IncludesUnknownCallerEnvironment { .. } => {
+            "includes an unknown caller environment"
+        }
+    };
+    (caller, environment_names(environment))
+}
+
 #[test]
 fn composite_steps_inherit_runner_and_environment_from_their_caller() {
     let project = composite_project(Some(indoc! {r#"
@@ -403,35 +438,35 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
     let invocation = only_invocation(&facts, &composite);
-    assert_eq!(
-        invocation.runner,
-        RunnerKnowledge {
+    similar_asserts::assert_eq!(
+        actual: invocation.runner,
+        expected: RunnerKnowledge {
             platform: RunnerPlatform::MacOsOrLinux,
             hosting: RunnerHosting::GitHubHosted,
         }
     );
-    assert_eq!(invocation.operating_system, RunnerOperatingSystem::MacOs);
+    similar_asserts::assert_eq!(actual: invocation.operating_system, expected: RunnerOperatingSystem::MacOs);
     let caller = facts.composite_callers(composite.document);
-    assert_eq!(caller.len(), 1);
+    similar_asserts::assert_eq!(actual: caller.len(), expected: 1);
     let StepExecution::UsesAction(caller_step) = &caller[0].step.execution else {
         panic!("{:?}", caller[0].step.execution)
     };
-    assert_eq!(
-        invocation.called_through,
-        [UsesLocation {
+    similar_asserts::assert_eq!(
+        actual: invocation.called_through,
+        expected: [UsesLocation {
             document: caller[0].document.id(),
             span: caller_step.uses.as_ref().unwrap().text.span,
         }]
     );
     let environment = facts.inherited_environment(&composite, &invocation);
     assert!(matches!(environment, InheritedEnvironment::Known { .. }));
-    assert_eq!(
-        environment_names(&environment),
-        ["TOP", "JOB", "CALLER", "STEP"]
+    similar_asserts::assert_eq!(
+        actual: environment_names(&environment),
+        expected: ["TOP", "JOB", "CALLER", "STEP"]
     );
-    assert_eq!(
-        facts.effective_shell(&composite),
-        EffectiveShell::Selected {
+    similar_asserts::assert_eq!(
+        actual: facts.effective_shell(&composite),
+        expected: EffectiveShell::Selected {
             selection: match &composite.step.execution {
                 StepExecution::RunScript(run) => run.shell.as_ref().unwrap(),
                 StepExecution::UsesAction(_)
@@ -444,9 +479,9 @@ fn composite_steps_inherit_runner_and_environment_from_their_caller() {
             origin: SettingOrigin::Step,
         }
     );
-    assert_eq!(
-        facts.workspace_before(&composite, &invocation),
-        WorkspaceCheckout::Undetermined
+    similar_asserts::assert_eq!(
+        actual: facts.workspace_before(&composite, &invocation),
+        expected: WorkspaceCheckout::Undetermined
     );
 }
 
@@ -464,13 +499,13 @@ fn composite_steps_start_in_the_workspace_their_caller_leaves() {
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
     let invocation = only_invocation(&facts, &composite);
-    assert_eq!(
-        invocation.workspace_at_start,
-        WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
+    similar_asserts::assert_eq!(
+        actual: invocation.workspace_at_start,
+        expected: WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
     );
-    assert_eq!(
-        facts.workspace_before(&composite, &invocation),
-        WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
+    similar_asserts::assert_eq!(
+        actual: facts.workspace_before(&composite, &invocation),
+        expected: WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository
     );
 }
 
@@ -492,9 +527,9 @@ fn a_skipped_or_background_caller_leaves_the_workspace_undetermined() {
         )));
         let facts = SemanticFacts::new(&project);
         let composite = sites(&facts).pop().unwrap();
-        assert_eq!(
-            only_invocation(&facts, &composite).workspace_at_start,
-            WorkspaceCheckout::Undetermined,
+        similar_asserts::assert_eq!(
+            actual: only_invocation(&facts, &composite).workspace_at_start,
+            expected: WorkspaceCheckout::Undetermined,
             "{caller}"
         );
     }
@@ -525,16 +560,16 @@ fn callers_with_different_runners_give_one_invocation_each_and_equal_callers_mer
         .iter()
         .map(|invocation| (invocation.operating_system, invocation.called_through.len()))
         .collect();
-    assert_eq!(
-        described,
-        [
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
             (RunnerOperatingSystem::Linux, 2),
             (RunnerOperatingSystem::Windows, 1),
         ]
     );
-    assert_eq!(
-        facts.step_sequence_invocations(composite.document, composite.owner),
-        invocations
+    similar_asserts::assert_eq!(
+        actual: facts.step_sequence_invocations(composite.document, composite.owner),
+        expected: invocations
     );
 }
 
@@ -543,25 +578,30 @@ fn composite_steps_without_a_known_caller_inherit_nothing_known() {
     let project = composite_project(None);
     let facts = SemanticFacts::new(&project);
     let composite = sites(&facts).pop().unwrap();
-    assert!(facts.composite_callers(composite.document).is_empty());
-    let invocation = only_invocation(&facts, &composite);
-    assert_eq!(invocation.runner, RunnerKnowledge::UNDETERMINED);
-    assert_eq!(
-        invocation.operating_system,
-        RunnerOperatingSystem::Undetermined
+    similar_asserts::assert_eq!(
+        actual: facts.composite_callers(composite.document),
+        expected: []
     );
-    assert!(invocation.called_through.is_empty());
+    let invocation = only_invocation(&facts, &composite);
+    similar_asserts::assert_eq!(
+        actual: invocation.runner,
+        expected: RunnerKnowledge::UNDETERMINED
+    );
+    similar_asserts::assert_eq!(
+        actual: invocation.operating_system,
+        expected: RunnerOperatingSystem::Undetermined
+    );
+    similar_asserts::assert_eq!(actual: invocation.called_through.clone(), expected: []);
     let environment = facts.inherited_environment(&composite, &invocation);
-    assert!(matches!(
-        environment,
-        InheritedEnvironment::IncludesUnknownCallerEnvironment { .. }
-    ));
-    assert_eq!(environment_names(&environment), ["STEP"]);
+    similar_asserts::assert_eq!(
+        actual: caller_environment_and_names(&environment),
+        expected: ("includes an unknown caller environment", vec!["STEP".to_owned()])
+    );
     assert!(environment.may_alter_shell_startup());
     assert!(environment.may_alter_git_checkout());
-    assert_eq!(
-        facts.workspace_before(&composite, &invocation),
-        WorkspaceCheckout::Undetermined
+    similar_asserts::assert_eq!(
+        actual: facts.workspace_before(&composite, &invocation),
+        expected: WorkspaceCheckout::Undetermined
     );
 }
 
@@ -618,19 +658,41 @@ fn composite_actions_that_call_each_other_take_facts_only_from_outside_the_cycle
     resolve_local_action(&mut builder, "./second", second);
     let project = builder.build();
     let facts = SemanticFacts::new(&project);
-    for site in sites(&facts)
+    let operating_systems: Vec<_> = sites(&facts)
         .into_iter()
-        .filter(|site| site.document.id() != project.documents()[0].id())
-    {
-        let invocations = facts.step_sequence_invocations(site.document, site.owner);
-        assert!(!invocations.is_empty());
-        assert!(
-            invocations
-                .iter()
-                .all(|invocation| invocation.operating_system == RunnerOperatingSystem::Windows),
-            "{invocations:?}"
-        );
-    }
+        .filter(|site| site.document.kind() == DocumentKind::ActionManifest)
+        .map(|site| {
+            (
+                site.document.source().name(),
+                site.document.source().slice(site.step.span),
+                facts
+                    .step_sequence_invocations(site.document, site.owner)
+                    .iter()
+                    .map(|invocation| invocation.operating_system)
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: operating_systems,
+        expected: [
+            (
+                "first/action.yml",
+                Some("uses: ./second"),
+                vec![RunnerOperatingSystem::Windows],
+            ),
+            (
+                "second/action.yml",
+                Some("uses: ./first"),
+                vec![RunnerOperatingSystem::Windows],
+            ),
+            (
+                "second/action.yml",
+                Some("uses: ./second"),
+                vec![RunnerOperatingSystem::Windows],
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -657,14 +719,22 @@ fn a_composite_action_that_only_calls_itself_has_an_unknown_caller() {
     let project = builder.build();
     let facts = SemanticFacts::new(&project);
     let run_step = sites(&facts).pop().unwrap();
-    assert_eq!(facts.composite_callers(run_step.document).len(), 1);
+    let callers: Vec<_> = facts
+        .composite_callers(run_step.document)
+        .iter()
+        .map(|caller| caller.document.source().slice(caller.step.span))
+        .collect();
+    similar_asserts::assert_eq!(actual: callers, expected: [Some("uses: ./self")]);
     let invocation = only_invocation(&facts, &run_step);
-    assert_eq!(invocation.runner, RunnerKnowledge::UNDETERMINED);
-    assert!(invocation.called_through.is_empty());
-    assert!(matches!(
-        facts.inherited_environment(&run_step, &invocation),
-        InheritedEnvironment::IncludesUnknownCallerEnvironment { .. }
-    ));
+    similar_asserts::assert_eq!(
+        actual: invocation.runner,
+        expected: RunnerKnowledge::UNDETERMINED
+    );
+    similar_asserts::assert_eq!(actual: invocation.called_through.clone(), expected: []);
+    similar_asserts::assert_eq!(
+        actual: caller_environment_and_names(&facts.inherited_environment(&run_step, &invocation)),
+        expected: ("includes an unknown caller environment", vec![])
+    );
 }
 
 #[test]
@@ -694,13 +764,9 @@ fn runner_knowledge_of_jobs_without_runner_labels() {
         .iter()
         .map(runner_knowledge_of_job)
         .collect();
-    assert!(matches!(
-        workflow.jobs.as_ref().unwrap().jobs[0].kind,
-        JobKind::ReusableWorkflowCall(_)
-    ));
-    assert_eq!(
-        knowledge,
-        [
+    similar_asserts::assert_eq!(
+        actual: knowledge,
+        expected: [
             RunnerKnowledge::UNDETERMINED,
             RunnerKnowledge::UNDETERMINED,
             RunnerKnowledge::UNDETERMINED,
@@ -745,9 +811,9 @@ fn static_conditions_recognise_boolean_constants() {
             | StepExecution::Undetermined => panic!("{:?}", site.step.execution),
         })
         .collect();
-    assert_eq!(
-        conditions,
-        [
+    similar_asserts::assert_eq!(
+        actual: conditions,
+        expected: [
             StaticCondition::Absent,
             StaticCondition::ConstantTrue,
             StaticCondition::ConstantFalse,
@@ -756,4 +822,438 @@ fn static_conditions_recognise_boolean_constants() {
             StaticCondition::Absent,
         ]
     );
+}
+
+fn indented_lines(text: &str, spaces: usize) -> String {
+    text.lines()
+        .map(|line| format!("{:spaces$}{line}\n", ""))
+        .collect()
+}
+
+fn single_job_project(runs_on: &str, job_settings: &str, steps: &str) -> Project {
+    workflow_project(&formatdoc!(
+        r#"
+            on: push
+            jobs:
+              test:
+                runs-on: {runs_on}
+            {}    steps:
+            {}"#,
+        indented_lines(job_settings, 4),
+        indented_lines(steps, 6),
+    ))
+}
+
+#[test]
+fn a_checkout_leaves_the_project_repository_unmodified_only_when_it_surely_completes_with_default_inputs()
+ {
+    let unmodified = WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository;
+    let undetermined = WorkspaceCheckout::Undetermined;
+    let cases: [(&str, &str, &str, WorkspaceCheckout); 20] = [
+        (
+            "self-hosted runner",
+            "[self-hosted, linux]",
+            "- uses: actions/checkout@v6",
+            undetermined,
+        ),
+        (
+            "other repository",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    repository: other/repository"#},
+            undetermined,
+        ),
+        (
+            "other path",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    path: elsewhere"#},
+            undetermined,
+        ),
+        (
+            "empty path and clean in another case",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    path: ''
+                    clean: 'True'
+                    fetch-depth: 0"#},
+            unmodified,
+        ),
+        (
+            "clean false",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with:
+                    clean: false"#},
+            undetermined,
+        ),
+        (
+            "inputs written as an expression",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  with: ${{ fromJSON('{}') }}"#},
+            undetermined,
+        ),
+        (
+            "runtime condition",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  if: github.ref == 'main'"#},
+            undetermined,
+        ),
+        (
+            "constant true condition",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  if: true"#},
+            unmodified,
+        ),
+        (
+            "continue-on-error true",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  continue-on-error: true"#},
+            undetermined,
+        ),
+        (
+            "continue-on-error false",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  continue-on-error: false"#},
+            unmodified,
+        ),
+        (
+            "GIT_DIR on the checkout step",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  env:
+                    GIT_DIR: /tmp"#},
+            undetermined,
+        ),
+        (
+            "computed environment name on the checkout step",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  env:
+                    ${{ 'GIT_DIR' }}: /tmp"#},
+            undetermined,
+        ),
+        (
+            "checkout in the background",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                  background: true"#},
+            undetermined,
+        ),
+        (
+            "another action after the checkout",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: actions/setup-node@v4"#},
+            undetermined,
+        ),
+        (
+            "another action before the checkout",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/setup-node@v4
+                - uses: actions/checkout@v6"#},
+            undetermined,
+        ),
+        (
+            "skipped action after the checkout",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - uses: actions/setup-node@v4
+                  if: false"#},
+            unmodified,
+        ),
+        (
+            "wait-all after the checkout",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - wait-all: true"#},
+            unmodified,
+        ),
+        (
+            "run step after the checkout",
+            "ubuntu-latest",
+            indoc! {r#"
+                - uses: actions/checkout@v6
+                - run: echo hi"#},
+            undetermined,
+        ),
+        (
+            "checkout action of another owner",
+            "ubuntu-latest",
+            "- uses: other/checkout@v6",
+            undetermined,
+        ),
+        (
+            "checkout action subpath",
+            "ubuntu-latest",
+            "- uses: actions/checkout/sub@v6",
+            undetermined,
+        ),
+    ];
+    let workspace_before_last_step = |runs_on: &str, steps: &str| {
+        let project = single_job_project(runs_on, "", &format!("{steps}\n- run: ./bad.sh"));
+        let facts = SemanticFacts::new(&project);
+        let last = sites(&facts).pop().unwrap();
+        facts.workspace_before(&last, &only_invocation(&facts, &last))
+    };
+    let actual: Vec<(&str, WorkspaceCheckout)> = cases
+        .iter()
+        .map(|(case, runs_on, steps, _)| (*case, workspace_before_last_step(runs_on, steps)))
+        .collect();
+    let expected: Vec<(&str, WorkspaceCheckout)> = cases
+        .iter()
+        .map(|(case, _, _, workspace)| (*case, *workspace))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn a_job_starts_with_nothing_checked_out_only_on_a_hosted_runner_without_containers_or_callers() {
+    let cases: [(&str, &str, &str, &str, WorkspaceCheckout); 5] = [
+        (
+            "hosted runner",
+            "push",
+            "ubuntu-latest",
+            "",
+            WorkspaceCheckout::NothingCheckedOut,
+        ),
+        (
+            "job container",
+            "push",
+            "ubuntu-latest",
+            "container: node:20",
+            WorkspaceCheckout::Undetermined,
+        ),
+        (
+            "service containers",
+            "push",
+            "ubuntu-latest",
+            indoc! {r#"
+                services:
+                  redis:
+                    image: redis"#},
+            WorkspaceCheckout::Undetermined,
+        ),
+        (
+            "workflow_call trigger",
+            "workflow_call",
+            "ubuntu-latest",
+            "",
+            WorkspaceCheckout::Undetermined,
+        ),
+        (
+            "self-hosted runner",
+            "push",
+            "[self-hosted, linux]",
+            "",
+            WorkspaceCheckout::Undetermined,
+        ),
+    ];
+    let workspace_at_start = |trigger: &str, runs_on: &str, job_settings: &str| {
+        let project = workflow_project(&formatdoc!(
+            r#"
+                on: {trigger}
+                jobs:
+                  test:
+                    runs-on: {runs_on}
+                {}    steps:
+                      - run: ./bad.sh
+            "#,
+            indented_lines(job_settings, 4),
+        ));
+        let facts = SemanticFacts::new(&project);
+        let step = sites(&facts).pop().unwrap();
+        only_invocation(&facts, &step).workspace_at_start
+    };
+    let actual: Vec<(&str, WorkspaceCheckout)> = cases
+        .iter()
+        .map(|(case, trigger, runs_on, job_settings, _)| {
+            (*case, workspace_at_start(trigger, runs_on, job_settings))
+        })
+        .collect();
+    let expected: Vec<(&str, WorkspaceCheckout)> = cases
+        .iter()
+        .map(|(case, _, _, _, workspace)| (*case, *workspace))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn a_workflow_environment_that_redirects_git_leaves_the_checkout_undetermined() {
+    let workspace_before_last_step = |workflow_settings: &str| {
+        let project = workflow_project(&formatdoc!(
+            r#"
+                on: push
+                {workflow_settings}jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                      - run: ./bad.sh
+            "#
+        ));
+        let facts = SemanticFacts::new(&project);
+        let last = sites(&facts).pop().unwrap();
+        facts.workspace_before(&last, &only_invocation(&facts, &last))
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            ("without workflow env", workspace_before_last_step("")),
+            (
+                "workflow env GIT_DIR",
+                workspace_before_last_step(&indented_lines("env:\n  GIT_DIR: /tmp", 0)),
+            ),
+        ],
+        expected: [
+            (
+                "without workflow env",
+                WorkspaceCheckout::UnmodifiedCheckoutOfProjectRepository,
+            ),
+            ("workflow env GIT_DIR", WorkspaceCheckout::Undetermined),
+        ]
+    );
+}
+
+#[test]
+fn shell_startup_may_change_through_startup_and_loader_variables_of_the_step_and_job() {
+    let cases: [(&str, &str, &str, bool); 9] = [
+        (
+            "BASH_FUNC_x%% on the step",
+            "",
+            indoc! {r#"
+                env:
+                  BASH_FUNC_x%%: () { :; }"#},
+            true,
+        ),
+        (
+            "empty LD_LIBRARY_PATH on the step",
+            "",
+            indoc! {r#"
+                env:
+                  LD_LIBRARY_PATH: ''"#},
+            true,
+        ),
+        (
+            "empty BASH_ENV on the step",
+            "",
+            indoc! {r#"
+                env:
+                  BASH_ENV: ''"#},
+            false,
+        ),
+        (
+            "BASH_ENV from an expression on the step",
+            "",
+            indoc! {r#"
+                env:
+                  BASH_ENV: ${{ vars.ENV }}"#},
+            true,
+        ),
+        (
+            "step env written as an expression",
+            "",
+            "env: ${{ fromJSON('{}') }}",
+            true,
+        ),
+        (
+            "BASH_ENV on the step",
+            "",
+            indoc! {r#"
+                env:
+                  BASH_ENV: setup.sh"#},
+            true,
+        ),
+        ("PATH on the step", "", "env: {PATH: /usr/bin}", false),
+        (
+            "PATH and BASH_ENV on the step",
+            "",
+            "env: {PATH: /usr/bin, BASH_ENV: setup.sh}",
+            true,
+        ),
+        (
+            "BASH_ENV on the job",
+            indoc! {r#"
+                env:
+                  BASH_ENV: x"#},
+            "",
+            true,
+        ),
+    ];
+    let may_alter_shell_startup = |job_settings: &str, step_settings: &str| {
+        let project = single_job_project(
+            "ubuntu-latest",
+            job_settings,
+            &format!("- run: ./bad.sh\n{}", indented_lines(step_settings, 2)),
+        );
+        let facts = SemanticFacts::new(&project);
+        let step = sites(&facts).pop().unwrap();
+        facts
+            .inherited_environment(&step, &only_invocation(&facts, &step))
+            .may_alter_shell_startup()
+    };
+    let actual: Vec<(&str, bool)> = cases
+        .iter()
+        .map(|(case, job_settings, step_settings, _)| {
+            (*case, may_alter_shell_startup(job_settings, step_settings))
+        })
+        .collect();
+    let expected: Vec<(&str, bool)> = cases
+        .iter()
+        .map(|(case, _, _, may_alter)| (*case, *may_alter))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn runner_labels_decide_the_platform_and_conflicting_labels_leave_it_undetermined() {
+    let cases: [(&str, RunnerPlatform); 11] = [
+        ("xcode-27", RunnerPlatform::MacOsOrLinux),
+        ("Xcode-27", RunnerPlatform::MacOsOrLinux),
+        ("[self-hosted, linux]", RunnerPlatform::MacOsOrLinux),
+        ("[self-hosted, macos, x64]", RunnerPlatform::MacOsOrLinux),
+        ("windows-latest", RunnerPlatform::Windows),
+        ("buildkite-windows", RunnerPlatform::Windows),
+        ("[ubuntu-latest, windows]", RunnerPlatform::Undetermined),
+        ("[linux, ubuntu-latest]", RunnerPlatform::MacOsOrLinux),
+        ("${{ matrix.os }}", RunnerPlatform::Undetermined),
+        (
+            "{group: linux-runners, labels: [linux]}",
+            RunnerPlatform::MacOsOrLinux,
+        ),
+        ("{group: runners}", RunnerPlatform::Undetermined),
+    ];
+    let platform = |runs_on: &str| {
+        let project = single_job_project(runs_on, "", "- run: echo");
+        let workflow = project.documents()[0].workflow().unwrap();
+        runner_knowledge_of_job(&workflow.jobs.as_ref().unwrap().jobs[0]).platform
+    };
+    let actual: Vec<(&str, RunnerPlatform)> = cases
+        .iter()
+        .map(|(runs_on, _)| (*runs_on, platform(runs_on)))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: cases.to_vec());
 }

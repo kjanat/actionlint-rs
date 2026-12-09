@@ -1,9 +1,14 @@
 use indoc::{formatdoc, indoc};
 mod remote_call_chains;
+mod remote_call_site_directives;
+mod suppressions_of_rules_that_lacked_facts;
 
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
-use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
+use actionlint_diagnostic::{
+    Diagnostic, DiagnosticCode, IncompletenessNote, Location, RuleId, Severity,
+};
+use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
     UnavailableReference,
@@ -58,32 +63,64 @@ fn manifest_project(text: &str) -> Project {
 fn outcome(project: &Project, policy: &SuppressionPolicy) -> PolicyOutcome {
     let rules = builtin_rule_set().unwrap();
     let analysis = analyze(project, &rules);
-    let diagnostics = analysis
-        .diagnostics
-        .into_iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() != "job-timeout")
-        .collect();
     apply_policy(
         project,
         &rules.declarations(),
-        diagnostics,
+        analysis.diagnostics,
         &analysis.completeness,
         policy,
     )
     .unwrap()
 }
 
-fn reported(project: &Project, outcome: &PolicyOutcome) -> Vec<(String, String, String)> {
+fn finding(project: &Project, diagnostic: &Diagnostic) -> (String, String, String) {
+    let source = project.source(diagnostic.origin().source).unwrap();
+    (
+        diagnostic.rule().to_string(),
+        diagnostic.code().to_string(),
+        source.slice(diagnostic.origin().span).unwrap().to_owned(),
+    )
+}
+
+fn of_rules<'diagnostic>(
+    diagnostics: impl IntoIterator<Item = &'diagnostic Diagnostic>,
+    rules: &[&str],
+) -> impl Iterator<Item = &'diagnostic Diagnostic> {
+    let rules: Vec<String> = rules.iter().map(|rule| (*rule).to_owned()).collect();
+    diagnostics
+        .into_iter()
+        .filter(move |diagnostic| rules.iter().any(|rule| rule == diagnostic.rule().as_str()))
+}
+
+fn reported(
+    project: &Project,
+    outcome: &PolicyOutcome,
+    rules: &[&str],
+) -> Vec<(String, String, String)> {
+    of_rules(&outcome.diagnostics, rules)
+        .map(|diagnostic| finding(project, diagnostic))
+        .collect()
+}
+
+fn suppressed(
+    project: &Project,
+    outcome: &PolicyOutcome,
+    rules: &[&str],
+) -> Vec<((String, String, String), &'static str)> {
     outcome
-        .diagnostics
+        .suppressed
         .iter()
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
-            (
-                diagnostic.rule().to_string(),
-                diagnostic.code().to_string(),
-                source.slice(diagnostic.origin().span).unwrap().to_owned(),
-            )
+        .filter(|suppressed| {
+            rules
+                .iter()
+                .any(|rule| *rule == suppressed.diagnostic.rule().as_str())
+        })
+        .map(|suppressed| {
+            let source = match suppressed.suppression {
+                SuppressionSource::InlineDirective { .. } => "inline directive",
+                SuppressionSource::ConfiguredIgnore { .. } => "configured ignore",
+            };
+            (finding(project, &suppressed.diagnostic), source)
         })
         .collect()
 }
@@ -92,11 +129,30 @@ fn triple(rule: &str, code: &str, text: &str) -> (String, String, String) {
     (rule.to_owned(), code.to_owned(), text.to_owned())
 }
 
-fn messages(outcome: &PolicyOutcome) -> Vec<(&str, Option<&str>)> {
-    outcome
-        .diagnostics
-        .iter()
-        .map(|diagnostic| (diagnostic.message(), diagnostic.help()))
+fn by_directive(rule: &str, code: &str, text: &str) -> ((String, String, String), &'static str) {
+    (triple(rule, code, text), "inline directive")
+}
+
+fn by_configured_ignore(
+    rule: &str,
+    code: &str,
+    text: &str,
+) -> ((String, String, String), &'static str) {
+    (triple(rule, code, text), "configured ignore")
+}
+
+fn messages<'outcome>(
+    outcome: &'outcome PolicyOutcome,
+    rules: &[&str],
+) -> Vec<(&'outcome str, &'outcome str, Option<&'outcome str>)> {
+    of_rules(&outcome.diagnostics, rules)
+        .map(|diagnostic| {
+            (
+                diagnostic.rule().as_str(),
+                diagnostic.message(),
+                diagnostic.help(),
+            )
+        })
         .collect()
 }
 
@@ -115,22 +171,29 @@ fn every_directive_form_suppresses_in_a_workflow() {
             {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&project, &outcome),
-        [triple(
+    let rules = ["job-id", "step-id", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [triple(
             "unused-suppression",
             "unused-suppression-selector",
             "# ignore[job-id/reserved-job-id-prefix, step-id]"
         )]
     );
-    assert_eq!(outcome.suppressed.len(), 5);
-    assert!(matches!(
-        outcome.suppressed[0].suppression,
-        SuppressionSource::InlineDirective { .. }
-    ));
-    assert_eq!(
-        messages(&outcome),
-        [(
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [
+            by_directive("job-id", "invalid-job-id", "my.job"),
+            by_directive("job-id", "invalid-job-id", "0job"),
+            by_directive("job-id", "invalid-job-id", "-job"),
+            by_directive("job-id", "reserved-job-id-prefix", "__job"),
+            by_directive("job-id", "invalid-job-id", ".job"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["unused-suppression"]),
+        expected: [(
+            "unused-suppression",
             "suppression of step-id matches no diagnostic on this line",
             Some("remove it")
         )]
@@ -152,15 +215,23 @@ fn a_directive_on_a_block_scalar_header_covers_its_body() {
                       echo "::set-output name=a::b"
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&project, &outcome),
-        [triple(
+    let rules = ["deprecated-commands", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [triple(
             "deprecated-commands",
             "deprecated-workflow-command",
             "set-output"
         )]
     );
-    assert_eq!(outcome.suppressed.len(), 1);
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [by_directive(
+            "deprecated-commands",
+            "deprecated-workflow-command",
+            "set-output"
+        )]
+    );
 }
 
 #[test]
@@ -183,11 +254,18 @@ fn directives_suppress_in_an_action_manifest() {
                   shell: bash
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&project, &outcome),
-        [triple("step-id", "invalid-step-id", "3rd")]
+    let rules = ["step-id", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [triple("step-id", "invalid-step-id", "3rd")]
     );
-    assert_eq!(outcome.suppressed.len(), 2);
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [
+            by_directive("step-id", "invalid-step-id", "1st"),
+            by_directive("step-id", "invalid-step-id", "2nd"),
+        ]
+    );
 }
 
 #[test]
@@ -202,9 +280,9 @@ fn unused_directives_are_reported_in_a_manifest() {
                   shell: bash
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&project, &outcome),
-        [triple(
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &["action-branding", "unused-suppression"]),
+        expected: [triple(
             "unused-suppression",
             "unused-suppression-selector",
             "# ignore[action-branding]"
@@ -236,58 +314,70 @@ fn invalid_directives_are_reported() {
             {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
+    let invalid = "inline-suppression";
     let expected = [
         (
+            invalid,
             "suppression names the unknown rule \"step-idd\"",
             Some("write \"step-id\" instead"),
         ),
         (
+            invalid,
             "suppression has \" -- \" and no reason after it",
             Some("write the reason or remove \" --\""),
         ),
         (
+            invalid,
             "\"actionlint:ignore\" suppresses diagnostics on its own line, and this comment is alone on its line",
             Some("use actionlint:ignore-next-line before the declaration"),
         ),
         (
+            invalid,
             "\"ignore-next-line\" is followed by a blank line or a comment, so it suppresses nothing",
             Some("put it directly before the declaration"),
         ),
         (
+            invalid,
             "\"ignore-next-line\" suppresses the next line, so it must be alone on the line before the declaration",
             None,
         ),
         (
+            invalid,
             "suppression \"ignore[\" has no closing \"]\"",
             Some("write ignore[RULE ...]"),
         ),
         (
+            invalid,
             "suppression has \"because\" after \"]\"",
             Some("put a reason after \" -- \""),
         ),
         (
+            invalid,
             "rule \"job-id\" has no diagnostic code \"no-such-code\"",
             None,
         ),
         (
+            invalid,
             "\"actionlint:suppress\" is not a suppression directive",
             Some("write ignore RULE, ignore[RULE ...] or ignore-next-line RULE"),
         ),
         (
+            invalid,
             "suppression names no rule",
             Some("name at least one rule, separated by commas or spaces"),
         ),
         (
+            invalid,
             "suppression \"ignore[\" has no closing \"]\"",
             Some("write ignore[RULE ...]"),
         ),
     ];
-    assert_eq!(messages(&outcome), expected);
-    assert!(
-        outcome
-            .diagnostics
-            .iter()
-            .all(|diagnostic| diagnostic.rule().as_str() == "inline-suppression")
+    similar_asserts::assert_eq!(
+        actual: messages(
+            &outcome,
+            &["job-id", "step-id", "inline-suppression", "unused-suppression"]
+        ),
+        expected: expected
     );
 }
 
@@ -310,13 +400,19 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
               my.job: # ignore[job-id, step-id]
             {CLEAN_JOB}"#
     ));
+    let rules = [
+        "job-id",
+        "step-id",
+        "forbidden-suppression",
+        "unused-suppression",
+    ];
     let both = outcome(
         &project,
         &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndKeepFinding),
     );
-    assert_eq!(
-        reported(&project, &both),
-        [
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &both, &rules),
+        expected: [
             triple("job-id", "invalid-job-id", "my.job"),
             triple(
                 "forbidden-suppression",
@@ -330,30 +426,53 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
             ),
         ]
     );
-    assert_eq!(
-        both.diagnostics[1].message(),
-        "the suppression policy forbids suppressing job-id"
+    similar_asserts::assert_eq!(
+        actual: messages(&both, &["forbidden-suppression"]),
+        expected: [(
+            "forbidden-suppression",
+            "the suppression policy forbids suppressing job-id",
+            Some("fix the finding instead")
+        )]
     );
-    assert_eq!(both.diagnostics[1].help(), Some("fix the finding instead"));
-    let suppressed = outcome(
+    let suppressing = outcome(
         &project,
         &forbidding(ForbiddenSuppressionReporting::ReportSuppressionAndSuppressFinding),
     );
-    assert_eq!(suppressed.suppressed.len(), 1);
-    assert_eq!(
-        suppressed.diagnostics[0].rule().as_str(),
-        "forbidden-suppression"
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &suppressing, &rules),
+            suppressed(&project, &suppressing, &rules),
+        ),
+        expected: (
+            vec![
+                triple(
+                    "forbidden-suppression",
+                    "forbidden-suppression",
+                    "# ignore[job-id, step-id]"
+                ),
+                triple(
+                    "unused-suppression",
+                    "unused-suppression-selector",
+                    "# ignore[job-id, step-id]"
+                ),
+            ],
+            vec![by_directive("job-id", "invalid-job-id", "my.job")],
+        )
     );
     let quiet = outcome(
         &project,
         &forbidding(ForbiddenSuppressionReporting::KeepFindingWithoutReport),
     );
-    assert_eq!(
-        reported(&project, &quiet)
-            .into_iter()
-            .map(|(rule, _, _)| rule)
-            .collect::<Vec<_>>(),
-        ["job-id", "unused-suppression"]
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &quiet, &rules),
+        expected: [
+            triple("job-id", "invalid-job-id", "my.job"),
+            triple(
+                "unused-suppression",
+                "unused-suppression-selector",
+                "# ignore[job-id, step-id]"
+            ),
+        ]
     );
     let everything = outcome(
         &project,
@@ -365,13 +484,13 @@ fn forbidden_suppressions_follow_the_reporting_mode() {
             ..SuppressionPolicy::default()
         },
     );
-    assert_eq!(
-        everything.diagnostics[1].message(),
-        "the suppression policy forbids suppressing job-id, step-id"
-    );
-    assert_eq!(
-        everything.diagnostics[1].help(),
-        Some("fix the finding instead")
+    similar_asserts::assert_eq!(
+        actual: messages(&everything, &["forbidden-suppression"]),
+        expected: [(
+            "forbidden-suppression",
+            "the suppression policy forbids suppressing job-id, step-id",
+            Some("fix the finding instead")
+        )]
     );
 }
 
@@ -438,31 +557,42 @@ fn configured_ignores_select_by_file_job_step_and_uses() {
         ..SuppressionPolicy::default()
     };
     let outcome = outcome(&project, &policy);
-    assert_eq!(outcome.suppressed.len(), 3);
-    assert!(matches!(
-        outcome.suppressed[0].suppression,
-        SuppressionSource::ConfiguredIgnore { .. }
-    ));
-    assert_eq!(
-        reported(&project, &outcome),
-        [
+    let rules = ["job-id", "step-id", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [
+            by_configured_ignore("job-id", "invalid-job-id", "my.job"),
+            by_configured_ignore("step-id", "invalid-step-id", "1st"),
+            by_configured_ignore("step-id", "invalid-step-id", "2nd"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [
             triple("unused-suppression", "unused-configured-ignore", "on"),
             triple("step-id", "invalid-step-id", "3rd"),
         ]
     );
-    assert_eq!(
-        outcome.diagnostics[0].message(),
-        "ignore of step-id for file \"other/**\" matches no diagnostic"
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["unused-suppression"]),
+        expected: [(
+            "unused-suppression",
+            "ignore of step-id for file \"other/**\" matches no diagnostic",
+            Some("remove it")
+        )]
     );
-    assert_eq!(outcome.diagnostics[0].help(), Some("remove it"));
-    assert_eq!(
-        IgnoreLocation::new(None, None, None, None),
-        Err(IgnoreLocationDefect::NoSelector)
+    similar_asserts::assert_eq!(
+        actual: IgnoreLocation::new(None, None, None, None),
+        expected: Err(IgnoreLocationDefect::NoSelector)
     );
-    assert!(matches!(
-        IgnoreLocation::new(Some("/absolute"), None, None, None),
-        Err(IgnoreLocationDefect::InvalidFilePattern(_))
-    ));
+    let absolute_path_problems =
+        parse_filter_pattern("/absolute", FilterPatternKind::RepositoryFilePath).unwrap_err();
+    similar_asserts::assert_eq!(
+        actual: IgnoreLocation::new(Some("/absolute"), None, None, None),
+        expected: Err(IgnoreLocationDefect::InvalidFilePattern(
+            absolute_path_problems
+        ))
+    );
 }
 
 #[test]
@@ -478,26 +608,157 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
               my.job:
             {CLEAN_JOB}"#
     ));
-    let defaults = SuppressionPolicy {
-        enablement: builtin_rule_enablement().unwrap(),
+    let rules = ["job-id", "unpinned-reference", "unused-suppression"];
+    let unpinned_reference_disabled = SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled().with_state(
+            RuleId::new("unpinned-reference").unwrap(),
+            RuleState::Disabled,
+        ),
         ..SuppressionPolicy::default()
     };
-    assert_eq!(
-        reported(&project, &outcome(&project, &defaults)),
-        [triple("job-id", "invalid-job-id", "my.job")]
+    similar_asserts::assert_eq!(
+        actual: reported(
+            &project,
+            &outcome(&project, &unpinned_reference_disabled),
+            &rules
+        ),
+        expected: [triple("job-id", "invalid-job-id", "my.job")]
     );
-    let disabled_job_id = SuppressionPolicy {
+    let job_id_disabled = SuppressionPolicy {
         enablement: RuleEnablement::every_rule_enabled()
             .with_state(RuleId::new("job-id").unwrap(), RuleState::Disabled),
         ..SuppressionPolicy::default()
     };
-    let enabled = outcome(&project, &disabled_job_id);
-    assert_eq!(reported(&project, &enabled), []);
-    assert_eq!(enabled.suppressed.len(), 1);
+    let enabled = outcome(&project, &job_id_disabled);
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &enabled, &rules),
+            suppressed(&project, &enabled, &rules),
+        ),
+        expected: (
+            vec![],
+            vec![by_directive(
+                "unpinned-reference",
+                "action-not-pinned-to-commit",
+                "actions/checkout@v4"
+            )],
+        )
+    );
+}
+
+#[test]
+fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabled_rules() {
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: Write-Output "::notise::text"
+                shell: pwsh
+    "#});
+    let analysis = analyze(&project, &builtin_rule_set().unwrap());
+    let script_rules = [
+        "errexit-status",
+        "invalid-output-file",
+        "shellcheck",
+        "workflow-command-syntax",
+    ];
+    let notes_of_script_rules = |states: &[(&str, RuleState)]| {
+        let enablement = states.iter().fold(
+            RuleEnablement::every_rule_enabled(),
+            |enablement, (rule, state)| enablement.with_state(RuleId::new(rule).unwrap(), *state),
+        );
+        enablement
+            .completeness_of_enabled_rules(analysis.completeness.clone())
+            .notes()
+            .into_iter()
+            .filter_map(|note| match note {
+                IncompletenessNote::RulesSkipped {
+                    rules,
+                    reason,
+                    locations,
+                } if rules
+                    .iter()
+                    .any(|rule| script_rules.contains(&rule.as_str())) =>
+                {
+                    Some((
+                        rules
+                            .iter()
+                            .map(|rule| rule.as_str().to_owned())
+                            .collect::<Vec<_>>(),
+                        reason.explanation.to_owned(),
+                        reason.document.to_owned(),
+                        locations
+                            .iter()
+                            .map(|location| {
+                                project
+                                    .source(location.source)
+                                    .unwrap()
+                                    .slice(location.span)
+                                    .unwrap()
+                                    .to_owned()
+                            })
+                            .collect::<Vec<_>>(),
+                    ))
+                }
+                IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let note_of = |rules: &[&str]| {
+        vec![(
+            rules.iter().map(|rule| (*rule).to_owned()).collect(),
+            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh"
+                .to_owned(),
+            ".github/workflows/ci.yml".to_owned(),
+            vec![
+                indoc! {r#"
+                    run: Write-Output "::notise::text"
+                            shell: pwsh"#}
+                .to_owned(),
+            ],
+        )]
+    };
+    similar_asserts::assert_eq!(
+        actual: vec![
+            ("every rule enabled", notes_of_script_rules(&[])),
+            (
+                "shellcheck with its own severity",
+                notes_of_script_rules(&[(
+                    "shellcheck",
+                    RuleState::EnabledWithSeverity(Severity::Warning),
+                )]),
+            ),
+            (
+                "shellcheck and errexit-status disabled",
+                notes_of_script_rules(&[
+                    ("shellcheck", RuleState::Disabled),
+                    ("errexit-status", RuleState::Disabled),
+                ]),
+            ),
+            (
+                "every script rule disabled",
+                notes_of_script_rules(
+                    &script_rules.map(|rule| (rule, RuleState::Disabled)),
+                ),
+            ),
+        ],
+        expected: vec![
+            ("every rule enabled", note_of(&script_rules)),
+            ("shellcheck with its own severity", note_of(&script_rules)),
+            (
+                "shellcheck and errexit-status disabled",
+                note_of(&["invalid-output-file", "workflow-command-syntax"]),
+            ),
+            ("every script rule disabled", Vec::new()),
+        ],
+    );
 }
 
 #[test]
 fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
+    let rules = ["deprecated-commands", "unused-suppression"];
     let at_alias = workflow_project(indoc! {r#"
             on: push
             jobs:
@@ -508,9 +769,9 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
                   - run: *script # ignore[deprecated-commands]
         "#});
     let outcome_at_alias = outcome(&at_alias, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&at_alias, &outcome_at_alias),
-        [
+    similar_asserts::assert_eq!(
+        actual: reported(&at_alias, &outcome_at_alias, &rules),
+        expected: [
             triple(
                 "deprecated-commands",
                 "deprecated-workflow-command",
@@ -523,7 +784,23 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
             ),
         ]
     );
-    assert_eq!(outcome_at_alias.diagnostics[0].reported_through().len(), 1);
+    let source = at_alias
+        .source(actionlint_source_text::SourceId::new(0))
+        .unwrap();
+    let reported_through: Vec<Vec<Option<&str>>> =
+        of_rules(&outcome_at_alias.diagnostics, &["deprecated-commands"])
+            .map(|diagnostic| {
+                diagnostic
+                    .reported_through()
+                    .iter()
+                    .map(|location| source.slice(location.span))
+                    .collect()
+            })
+            .collect();
+    similar_asserts::assert_eq!(
+        actual: reported_through,
+        expected: [vec![Some("*script")]]
+    );
     let at_anchor = workflow_project(indoc! {r#"
             on: push
             jobs:
@@ -534,8 +811,20 @@ fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
                   - run: *script
         "#});
     let outcome_at_anchor = outcome(&at_anchor, &SuppressionPolicy::default());
-    assert_eq!(reported(&at_anchor, &outcome_at_anchor), []);
-    assert_eq!(outcome_at_anchor.suppressed.len(), 1);
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&at_anchor, &outcome_at_anchor, &rules),
+            suppressed(&at_anchor, &outcome_at_anchor, &rules),
+        ),
+        expected: (
+            vec![],
+            vec![by_directive(
+                "deprecated-commands",
+                "deprecated-workflow-command",
+                "set-output"
+            )],
+        )
+    );
 }
 
 #[test]
@@ -547,6 +836,7 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
               my.job: # ignore[step-id]
             {CLEAN_JOB}"#
     ));
+    let rules = ["job-id", "step-id", "unused-suppression"];
     let policy = SuppressionPolicy {
         enablement: RuleEnablement::every_rule_enabled()
             .with_state(
@@ -559,16 +849,15 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
             ),
         ..SuppressionPolicy::default()
     };
-    let severities: Vec<(String, Severity)> = outcome(&project, &policy)
-        .diagnostics
-        .iter()
-        .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.severity()))
+    let outcome_with_overrides = outcome(&project, &policy);
+    let severities: Vec<(&str, Severity)> = of_rules(&outcome_with_overrides.diagnostics, &rules)
+        .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.severity()))
         .collect();
-    assert_eq!(
-        severities,
-        [
-            ("job-id".to_owned(), Severity::Warning),
-            ("unused-suppression".to_owned(), Severity::Error),
+    similar_asserts::assert_eq!(
+        actual: severities,
+        expected: [
+            ("job-id", Severity::Warning),
+            ("unused-suppression", Severity::Error),
         ]
     );
     assert!(RuleState::EnabledWithSeverity(Severity::Error).is_enabled());
@@ -580,22 +869,22 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
         ),
         ..SuppressionPolicy::default()
     };
-    assert_eq!(
-        reported(&project, &outcome(&project, &silenced)),
-        [triple("job-id", "invalid-job-id", "my.job")]
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome(&project, &silenced), &rules),
+        expected: [triple("job-id", "invalid-job-id", "my.job")]
     );
-    assert_eq!(
-        policy
+    similar_asserts::assert_eq!(
+        actual: policy
             .enablement
             .configured_states()
             .map(|(rule, _)| rule.to_string())
             .collect::<Vec<_>>(),
-        ["job-id", "unused-suppression"]
+        expected: ["job-id", "unused-suppression"]
     );
 }
 
 #[test]
-fn unused_configured_ignores_are_withheld_from_an_incomplete_analysis() {
+fn unused_configured_ignores_are_reported_unless_the_policy_withholds_them() {
     let project = workflow_project(&formatdoc!(
         r#"
         on: push
@@ -607,18 +896,29 @@ fn unused_configured_ignores_are_withheld_from_an_incomplete_analysis() {
         whole("job-id"),
         IgnoreLocation::new(None, Some("never"), None, None).unwrap(),
     );
+    let rules = ["job-id", "unused-suppression"];
     let reporting = SuppressionPolicy {
         configured_ignores: vec![ignore.clone()],
         ..SuppressionPolicy::default()
     };
-    assert_eq!(outcome(&project, &reporting).diagnostics.len(), 1);
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome(&project, &reporting), &rules),
+        expected: [triple(
+            "unused-suppression",
+            "unused-configured-ignore",
+            "on"
+        )]
+    );
     let withholding = SuppressionPolicy {
         configured_ignores: vec![ignore],
         unused_configured_ignores:
             UnusedConfiguredIgnoreReporting::WithholdBecauseTheAnalysisIsIncomplete,
         ..SuppressionPolicy::default()
     };
-    assert_eq!(outcome(&project, &withholding).diagnostics, []);
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome(&project, &withholding), &rules),
+        expected: []
+    );
 }
 
 #[test]
@@ -644,40 +944,39 @@ fn file_selectors_match_the_repository_path_below_a_named_root() {
         whole("job-id"),
         IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
     );
-    let named_root = SuppressionPolicy {
+    let rules = ["job-id"];
+    let with_root = |root: Option<&str>| SuppressionPolicy {
         configured_ignores: vec![ignore.clone()],
-        repository_root_in_source_names: RepositoryRootInSourceNames::SourceNamesStartWith(
-            "checkout".to_owned(),
-        ),
+        repository_root_in_source_names: root
+            .map_or(RepositoryRootInSourceNames::default(), |root| {
+                RepositoryRootInSourceNames::SourceNamesStartWith(root.to_owned())
+            }),
         ..SuppressionPolicy::default()
     };
-    let suppressed = outcome(&project, &named_root);
-    assert_eq!(suppressed.diagnostics, []);
-    assert_eq!(suppressed.suppressed.len(), 1);
-    let unnamed_root = SuppressionPolicy {
-        configured_ignores: vec![ignore.clone()],
-        ..SuppressionPolicy::default()
-    };
-    assert!(
-        reported(&project, &outcome(&project, &unnamed_root)).contains(&triple(
-            "job-id",
-            "invalid-job-id",
-            "my.job"
-        ))
-    );
-    let other_root = SuppressionPolicy {
-        configured_ignores: vec![ignore],
-        repository_root_in_source_names: RepositoryRootInSourceNames::SourceNamesStartWith(
-            "elsewhere".to_owned(),
-        ),
-        ..SuppressionPolicy::default()
-    };
-    assert!(
-        reported(&project, &outcome(&project, &other_root)).contains(&triple(
-            "job-id",
-            "invalid-job-id",
-            "my.job"
-        ))
+    let roots = [Some("checkout"), None, Some("elsewhere")];
+    let outcomes: Vec<_> = roots
+        .into_iter()
+        .map(|root| {
+            let outcome = outcome(&project, &with_root(root));
+            (
+                root,
+                reported(&project, &outcome, &rules),
+                suppressed(&project, &outcome, &rules),
+            )
+        })
+        .collect();
+    let invalid_job_id = triple("job-id", "invalid-job-id", "my.job");
+    similar_asserts::assert_eq!(
+        actual: outcomes,
+        expected: [
+            (
+                Some("checkout"),
+                vec![],
+                vec![(invalid_job_id.clone(), "configured ignore")],
+            ),
+            (None, vec![invalid_job_id.clone()], vec![]),
+            (Some("elsewhere"), vec![invalid_job_id], vec![]),
+        ]
     );
 }
 
@@ -704,10 +1003,31 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
                   - run: echo # ignore invalid-action-reference
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(outcome.suppressed.len(), 5);
-    assert_eq!(
-        reported(&project, &outcome),
-        [
+    let rules = [
+        "job-id",
+        "step-id",
+        "object-rendered-as-text",
+        "syntax-check",
+        "uses-reference",
+        "unused-suppression",
+    ];
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [
+            by_directive("job-id", "invalid-job-id", "my.job"),
+            by_directive("step-id", "invalid-step-id", "1st"),
+            by_directive(
+                "object-rendered-as-text",
+                "object-or-array-in-text",
+                "${{ github }}"
+            ),
+            by_directive("syntax-check", "invalid-uses-reference", "actions/checkout"),
+            by_directive("syntax-check", "wrong-value-shape", "${{ 'text' }}"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [
             triple(
                 "unused-suppression",
                 "unused-suppression-selector",
@@ -720,14 +1040,16 @@ fn a_directive_naming_the_go_rule_id_selects_the_corresponding_rules() {
             ),
         ]
     );
-    assert_eq!(
-        messages(&outcome),
-        [
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["unused-suppression"]),
+        expected: [
             (
+                "unused-suppression",
                 "suppression of id matches no diagnostic on this line",
                 Some("remove it")
             ),
             (
+                "unused-suppression",
                 "suppression of invalid-action-reference matches no diagnostic on this line",
                 Some("remove it")
             ),
@@ -746,11 +1068,16 @@ fn a_go_rule_id_without_a_corresponding_rule_stays_unknown() {
             {CLEAN_JOB}"#
     ));
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        messages(&outcome),
-        [
-            ("suppression names the unknown rule \"ruff\"", None),
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["inline-suppression", "unused-suppression"]),
+        expected: [
             (
+                "inline-suppression",
+                "suppression names the unknown rule \"ruff\"",
+                None
+            ),
+            (
+                "inline-suppression",
                 "suppression names the unknown rule \"idd\"",
                 Some("write \"id\" instead")
             ),
@@ -769,87 +1096,100 @@ fn a_configured_ignore_naming_a_go_rule_id_selects_the_corresponding_rules() {
     ));
     let rules = builtin_rule_set().unwrap();
     let selector = go_rule_selector("id", &rules.declarations()).unwrap();
-    assert_eq!(selector.text(), "id");
-    assert_eq!(
-        selector
+    similar_asserts::assert_eq!(actual: selector.text(), expected: "id");
+    similar_asserts::assert_eq!(
+        actual: selector
             .rules()
             .into_iter()
             .map(RuleId::as_str)
             .collect::<Vec<_>>(),
-        ["action-input-id", "action-output-id", "job-id", "step-id"]
+        expected: ["action-input-id", "action-output-id", "job-id", "step-id"]
     );
     let policy = SuppressionPolicy {
-        configured_ignores: vec![
-            ignore(
-                selector,
-                IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
-            ),
-            ignore(
-                go_rule_selector("invalid-action-reference", &rules.declarations()).unwrap(),
-                IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
-            ),
-        ],
-        enablement: builtin_rule_enablement()
-            .unwrap()
-            .with_state(RuleId::new("syntax-check").unwrap(), RuleState::Disabled)
-            .with_state(RuleId::new("uses-reference").unwrap(), RuleState::Disabled),
+        configured_ignores: vec![ignore(
+            selector,
+            IgnoreLocation::new(Some(".github/workflows/*.yml"), None, None, None).unwrap(),
+        )],
         unused_configured_ignores: UnusedConfiguredIgnoreReporting::ReportUnusedConfiguredIgnores,
         ..SuppressionPolicy::default()
     };
     let outcome = outcome(&project, &policy);
-    assert_eq!(outcome.suppressed.len(), 1);
-    assert_eq!(reported(&project, &outcome), []);
-    assert_eq!(go_rule_selector("ruff", &rules.declarations()), None);
-    assert_eq!(go_rule_selector("id", &[]), None);
+    let selected_rules = [
+        "action-input-id",
+        "action-output-id",
+        "job-id",
+        "step-id",
+        "unused-suppression",
+    ];
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &outcome, &selected_rules),
+            suppressed(&project, &outcome, &selected_rules),
+        ),
+        expected: (
+            vec![],
+            vec![by_configured_ignore("job-id", "invalid-job-id", "my.job")],
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: (
+            go_rule_selector("ruff", &rules.declarations()),
+            go_rule_selector("id", &[]),
+        ),
+        expected: (None, None)
+    );
 }
 
 #[test]
 fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
     let rules = builtin_rule_set().unwrap();
     let declarations = rules.declarations();
-    for correspondence in GO_RULE_CORRESPONDENCES {
-        assert_eq!(
-            go_rule_correspondence(correspondence.go_rule),
-            Some(correspondence)
-        );
-        let Some(SuppressionSelector::GoRule { checks, .. }) =
-            go_rule_selector(correspondence.go_rule, &declarations)
-        else {
-            panic!("{} selects nothing", correspondence.go_rule);
-        };
-        let same_named = declarations
-            .iter()
-            .any(|declaration| declaration.id().as_str() == correspondence.go_rule);
-        let mapped = if same_named {
-            assert_eq!(
-                checks.first(),
-                Some(&RuleCheck::WholeRule {
-                    rule: RuleId::new(correspondence.go_rule).unwrap()
-                })
-            );
-            &checks[1..]
-        } else {
-            &checks[..]
-        };
-        assert_eq!(
-            mapped.len(),
-            correspondence.checks.len(),
-            "{}",
-            correspondence.go_rule
-        );
-        for (check, declared) in correspondence.checks.iter().zip(mapped) {
-            assert_eq!(check.rule(), declared.rule().as_str());
-            let expected = match declared {
-                RuleCheck::WholeRule { rule } => rule.to_string(),
-                RuleCheck::OneCode { rule, code } => format!("{rule}/{code}"),
+    let (actual, expected): (Vec<_>, Vec<_>) = GO_RULE_CORRESPONDENCES
+        .iter()
+        .map(|correspondence| {
+            let selected_checks = match go_rule_selector(correspondence.go_rule, &declarations) {
+                Some(SuppressionSelector::GoRule { checks, .. }) => Some(
+                    checks
+                        .iter()
+                        .map(|check| match check {
+                            RuleCheck::WholeRule { rule } => rule.to_string(),
+                            RuleCheck::OneCode { rule, code } => format!("{rule}/{code}"),
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+                Some(_) | None => None,
             };
-            assert_eq!(check.text(), expected);
-        }
-    }
-    assert_eq!(go_rule_ids_selecting("job-id"), ["id"]);
-    assert_eq!(
-        go_rule_ids_selecting("syntax-check"),
-        [
+            let same_named_rule = declarations
+                .iter()
+                .find(|declaration| declaration.id().as_str() == correspondence.go_rule)
+                .map(|declaration| declaration.id().to_string());
+            let declared_checks = same_named_rule
+                .into_iter()
+                .chain(correspondence.checks.iter().map(|check| check.text()))
+                .collect::<Vec<_>>();
+            (
+                (
+                    correspondence.go_rule,
+                    go_rule_correspondence(correspondence.go_rule).copied(),
+                    selected_checks,
+                ),
+                (
+                    correspondence.go_rule,
+                    Some(*correspondence),
+                    Some(declared_checks),
+                ),
+            )
+        })
+        .unzip();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+    similar_asserts::assert_eq!(actual: go_rule_ids_selecting("job-id"), expected: ["id"]);
+    similar_asserts::assert_eq!(
+        actual: go_rule_ids_selecting("snapshot-version-pattern"),
+        expected: ["glob"]
+    );
+    similar_asserts::assert_eq!(
+        actual: go_rule_ids_selecting("syntax-check"),
+        expected: [
             "action-branding",
             "action-runtime",
             "context-availability",
@@ -865,7 +1205,57 @@ fn every_go_rule_correspondence_names_declared_rules_and_codes_only() {
             "workflow-call"
         ]
     );
-    assert_eq!(go_rule_ids_selecting("shellcheck"), Vec::<&str>::new());
+    similar_asserts::assert_eq!(
+        actual: go_rule_ids_selecting("shellcheck"),
+        expected: Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn the_go_rule_id_glob_selects_the_glob_rule_and_snapshot_version_patterns() {
+    let project = workflow_project(indoc! {r#"
+            on:
+              push:
+                branches: ['[]'] # ignore glob
+            jobs:
+              ignored:
+                runs-on: ubuntu-latest
+                snapshot:
+                  image-name: image
+                  version: 'v[0-' # ignore glob
+                steps:
+                  - run: echo
+              kept:
+                runs-on: ubuntu-latest
+                snapshot:
+                  image-name: image
+                  version: 'v[9-1]'
+                steps:
+                  - run: echo
+        "#});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let rules = ["glob", "snapshot-version-pattern", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&project, &outcome, &rules),
+            suppressed(&project, &outcome, &rules),
+        ),
+        expected: (
+            vec![triple(
+                "snapshot-version-pattern",
+                "invalid-snapshot-version-pattern",
+                "1"
+            )],
+            vec![
+                by_directive("glob", "invalid-filter-pattern", "]"),
+                by_directive(
+                    "snapshot-version-pattern",
+                    "invalid-snapshot-version-pattern",
+                    "-"
+                ),
+            ],
+        )
+    );
 }
 
 #[test]
@@ -888,10 +1278,18 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
                   - run: echo
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(outcome.suppressed.len(), 3);
-    assert_eq!(
-        reported(&project, &outcome),
-        [
+    let rules = ["events", "workflow-dispatch-input", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [
+            by_directive("workflow-dispatch-input", "choice-without-options", "a"),
+            by_directive("workflow-dispatch-input", "choice-without-options", "b"),
+            by_directive("workflow-dispatch-input", "choice-without-options", "c"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [
             triple("events", "schedule-without-entries", "schedule: []"),
             triple(
                 "unused-suppression",
@@ -900,12 +1298,13 @@ fn a_go_rule_id_that_names_a_rule_here_also_selects_the_rules_its_checks_moved_t
             ),
         ]
     );
-    assert_eq!(
-        messages(&outcome)[1],
-        (
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["unused-suppression"]),
+        expected: [(
+            "unused-suppression",
             "suppression of workflow-dispatch-input matches no diagnostic on this line",
             Some("remove it")
-        )
+        )]
     );
 }
 
@@ -923,10 +1322,18 @@ fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
                     run: echo
         "#});
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(outcome.suppressed.len(), 1);
-    assert_eq!(
-        reported(&project, &outcome),
-        [triple(
+    let rules = ["expression-reference", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: suppressed(&project, &outcome, &rules),
+        expected: [by_directive(
+            "expression-reference",
+            "undocumented-event-property",
+            "suppressed"
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(&project, &outcome, &rules),
+        expected: [triple(
             "expression-reference",
             "undocumented-event-property",
             "reported"
@@ -934,30 +1341,28 @@ fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
     );
 }
 
-const CALLS_OF_UNCACHED_CALLEES: &str = indoc! {r#"
-    on: push
-    permissions: {}
-    jobs:
-      call:
-        uses: owner/repository/.github/workflows/build.yml@v1
-        with: # actionlint:ignore workflow-call
-          version: 1
-      build:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: actions/checkout@v4
-            with:
-              fetch-depht: 1 # actionlint:ignore unknown-input
-          - run: echo # actionlint:ignore unknown-input
-"#};
-
 #[test]
 fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_callee() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
             ".github/workflows/ci.yml",
-            CALLS_OF_UNCACHED_CALLEES,
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: owner/repository/.github/workflows/build.yml@v1
+                    with: # actionlint:ignore workflow-call -- on the uncached call
+                      version: 1
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v4
+                        with:
+                          fetch-depht: 1 # actionlint:ignore unknown-input -- on the uncached action
+                      - run: echo # actionlint:ignore unknown-input -- on the run step
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -972,21 +1377,22 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_call
                   build:
                     runs-on: ubuntu-latest
                     steps:
-                      - uses: actions/checkout@v4 # actionlint:ignore unknown-input
+                      - uses: actions/checkout@v4 # actionlint:ignore unknown-input -- in other.yml
             "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let sites: Vec<_> = builder
+    let uncached: Vec<_> = builder
         .uses_sites()
         .into_iter()
+        .filter(|site| site.location.document.source() == actionlint_source_text::SourceId::new(0))
         .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
-    for (location, reference) in sites.into_iter().take(2) {
+    for (site, reference) in uncached {
         builder
             .record_unavailable_reference(UnavailableReference {
-                site: location,
+                site,
                 reference,
                 reason: ReferenceUnavailability::NotCachedWhileOffline,
             })
@@ -994,38 +1400,26 @@ fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_call
     }
     let project = builder.build();
     let outcome = outcome(&project, &SuppressionPolicy::default());
-    assert_eq!(
-        reported(&project, &outcome)
-            .into_iter()
-            .filter(|(rule, _, _)| rule == "unused-suppression")
-            .collect::<Vec<_>>(),
-        [
-            triple(
-                "unused-suppression",
-                "unused-suppression-selector",
-                "# actionlint:ignore unknown-input"
+    let unused: Vec<(&str, &str)> = of_rules(&outcome.diagnostics, &["unused-suppression"])
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            (
+                source.name(),
+                source.slice(diagnostic.origin().span).unwrap(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: unused,
+        expected: [
+            (
+                ".github/workflows/ci.yml",
+                "# actionlint:ignore unknown-input -- on the run step"
             ),
-            triple(
-                "unused-suppression",
-                "unused-suppression-selector",
-                "# actionlint:ignore unknown-input"
+            (
+                ".github/workflows/other.yml",
+                "# actionlint:ignore unknown-input -- in other.yml"
             ),
         ]
     );
-    let unused_lines: Vec<u32> = outcome
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() == "unused-suppression")
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
-            source
-                .line_column(
-                    diagnostic.origin().span.start(),
-                    actionlint_source_text::ColumnUnit::Utf8Bytes,
-                )
-                .unwrap()
-                .one_based_line
-        })
-        .collect();
-    assert_eq!(unused_lines, [14, 7]);
 }

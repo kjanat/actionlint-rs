@@ -204,23 +204,23 @@ mod tests {
         ];
         let staged = stage_replacements(&files).unwrap();
         let replacements = commit_replacements(staged).unwrap();
-        assert_eq!(
-            replacements,
-            FixedFileReplacements {
+        similar_asserts::assert_eq!(
+            actual: replacements,
+            expected: FixedFileReplacements {
                 written: vec![unchanged.to_string_lossy().into_owned()],
                 changed_after_the_check: vec![changed.to_string_lossy().into_owned()],
             }
         );
-        assert_eq!(fs::read_to_string(&unchanged).unwrap(), "after\n");
-        assert_eq!(
-            fs::metadata(&unchanged).unwrap().permissions().mode() & 0o777,
-            0o640
+        similar_asserts::assert_eq!(actual: fs::read_to_string(&unchanged).unwrap(), expected: "after\n");
+        similar_asserts::assert_eq!(
+            actual: fs::metadata(&unchanged).unwrap().permissions().mode() & 0o777,
+            expected: 0o640
         );
-        assert_eq!(
-            fs::read_to_string(&changed).unwrap(),
-            "edited after the check\n"
+        similar_asserts::assert_eq!(
+            actual: fs::read_to_string(&changed).unwrap(),
+            expected: "edited after the check\n"
         );
-        assert_eq!(entries(&directory), ["changed.yml", "unchanged.yml"]);
+        similar_asserts::assert_eq!(actual: entries(&directory), expected: ["changed.yml", "unchanged.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -233,12 +233,12 @@ mod tests {
         let staged = stage_replacements(&files).unwrap();
         fs::write(&file, "edited while staged\n").unwrap();
         let replacements = commit_replacements(staged).unwrap();
-        assert_eq!(
-            replacements.changed_after_the_check,
-            [file.to_string_lossy().into_owned()]
+        similar_asserts::assert_eq!(
+            actual: replacements.changed_after_the_check,
+            expected: [file.to_string_lossy().into_owned()]
         );
-        assert_eq!(fs::read_to_string(&file).unwrap(), "edited while staged\n");
-        assert_eq!(entries(&directory), ["ci.yml"]);
+        similar_asserts::assert_eq!(actual: fs::read_to_string(&file).unwrap(), expected: "edited while staged\n");
+        similar_asserts::assert_eq!(actual: entries(&directory), expected: ["ci.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -255,18 +255,18 @@ mod tests {
         first: &Path,
         second: &Path,
     ) {
-        assert_eq!(failure.path, second.to_string_lossy());
-        assert_eq!(failure.written, [first.to_string_lossy().into_owned()]);
-        assert_eq!(
-            failure.to_string(),
-            format!(
+        similar_asserts::assert_eq!(actual: failure.path, expected: second.to_string_lossy());
+        similar_asserts::assert_eq!(actual: failure.written, expected: [first.to_string_lossy().into_owned()]);
+        similar_asserts::assert_eq!(
+            actual: failure.to_string(),
+            expected: format!(
                 "{}: {}, and the fixes of {} were written before the failure",
                 second.display(),
                 failure.detail,
                 first.display()
             )
         );
-        assert_eq!(fs::read_to_string(first).unwrap(), "after\n");
+        similar_asserts::assert_eq!(actual: fs::read_to_string(first).unwrap(), expected: "after\n");
     }
 
     #[test]
@@ -285,8 +285,8 @@ mod tests {
         fs::remove_file(directory.join(staged_second)).unwrap();
         let failure = commit_replacements(staged).unwrap_err();
         assert_failure_after_the_first_file(&failure, &first, &second);
-        assert_eq!(fs::read_to_string(&second).unwrap(), "before\n");
-        assert_eq!(entries(&directory), ["first.yml", "second.yml"]);
+        similar_asserts::assert_eq!(actual: fs::read_to_string(&second).unwrap(), expected: "before\n");
+        similar_asserts::assert_eq!(actual: entries(&directory), expected: ["first.yml", "second.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -302,7 +302,7 @@ mod tests {
         fs::remove_file(&second).unwrap();
         let failure = commit_replacements(staged).unwrap_err();
         assert_failure_after_the_first_file(&failure, &first, &second);
-        assert_eq!(entries(&directory), ["first.yml"]);
+        similar_asserts::assert_eq!(actual: entries(&directory), expected: ["first.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -316,10 +316,10 @@ mod tests {
         let failure = stage_replacements(&files).err();
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
         let failure = failure.unwrap();
-        assert_eq!(failure.path, file.to_string_lossy());
-        assert_eq!(failure.written, Vec::<String>::new());
-        assert_eq!(fs::read_to_string(&file).unwrap(), "before\n");
-        assert_eq!(entries(&directory), ["ci.yml"]);
+        similar_asserts::assert_eq!(actual: failure.path, expected: file.to_string_lossy());
+        similar_asserts::assert_eq!(actual: failure.written, expected: Vec::<String>::new());
+        similar_asserts::assert_eq!(actual: fs::read_to_string(&file).unwrap(), expected: "before\n");
+        similar_asserts::assert_eq!(actual: entries(&directory), expected: ["ci.yml"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 }

@@ -27,6 +27,7 @@ serde                      = { workspace = true }
 actionlint-host-interfaces      = { workspace = true }
 actionlint-reference-resolution = { workspace = true }
 serde_json                      = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

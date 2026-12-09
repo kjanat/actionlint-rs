@@ -677,7 +677,7 @@ mod tests {
             .unwrap();
         let project = builder.build();
         let sites = index_step_sites(&project);
-        assert_eq!(sites.len(), STEP_COUNT);
+        similar_asserts::assert_eq!(actual: sites.len(), expected: STEP_COUNT);
         let StepSequenceOwner::Job { workflow, job } = sites[0].owner else {
             panic!()
         };
@@ -703,30 +703,37 @@ mod tests {
             };
             typed_steps += sequence.type_earlier_steps(earlier);
         }
-        assert_eq!(typed_steps, STEP_COUNT - 1);
+        similar_asserts::assert_eq!(actual: typed_steps, expected: STEP_COUNT - 1);
         let last = sequence.context_types_of(&sites[STEP_COUNT - 1]);
         let ValueType::Object(steps_context) = last.type_of(ContextName::Steps) else {
             panic!()
         };
-        assert_eq!(steps_context.properties().count(), STEP_COUNT - 1);
-        assert!(steps_context.property("step254").is_some());
-        assert!(steps_context.property("step255").is_none());
+        let mut step_ids: Vec<&str> = steps_context
+            .properties()
+            .map(|property| property.spelling.as_str())
+            .collect();
+        step_ids.sort_unstable();
+        let mut earlier_step_ids: Vec<String> = (0..STEP_COUNT - 1)
+            .map(|index| format!("step{index}"))
+            .collect();
+        earlier_step_ids.sort_unstable();
+        similar_asserts::assert_eq!(actual: step_ids, expected: earlier_step_ids);
         let StepPosition::Sequential { earlier } = sites[2].position else {
             panic!()
         };
-        assert_eq!(sequence.type_earlier_steps(earlier), 2);
+        similar_asserts::assert_eq!(actual: sequence.type_earlier_steps(earlier), expected: 2);
         let ValueType::Object(steps_context) = sequence
             .context_types_of(&sites[2])
             .type_of(ContextName::Steps)
         else {
             panic!()
         };
-        assert_eq!(
-            steps_context
+        similar_asserts::assert_eq!(
+            actual: steps_context
                 .properties()
                 .map(|property| property.spelling.as_str())
                 .collect::<Vec<_>>(),
-            ["step0", "step1"]
+            expected: ["step0", "step1"]
         );
     }
 }

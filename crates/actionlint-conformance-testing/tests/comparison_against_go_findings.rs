@@ -8,6 +8,7 @@ use actionlint_conformance_testing::go_comparison::{
     read_recorded_go_differences, repository_root,
 };
 use actionlint_conformance_testing::reference_conformance::AssessmentCategory;
+use actionlint_conformance_testing::upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION;
 use actionlint_suppression_policy::go_rule_correspondence;
 
 struct GoComparisonRun {
@@ -22,7 +23,7 @@ static GO_COMPARISON_RUN: LazyLock<GoComparisonRun> = LazyLock::new(|| {
     )
     .unwrap_or_else(|error| {
         panic!(
-            "{error:?}. Run `mise bootstrap --yes --only tools,repos` for the pinned checkout and `mise run record:go-findings` after a pin or fixture change"
+            "{error:?}. {PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION}, and run `mise run record:go-findings` after a pin or fixture change"
         )
     });
     let differences: BTreeMap<ComparisonInputIdentifier, FindingDifferences> = observed
@@ -58,9 +59,9 @@ fn every_recorded_difference_is_still_observed() {
         "these recorded differences are gone. Remove them from {RECORDED_GO_DIFFERENCES_FILE}:\n{}",
         serde_json::to_string_pretty(&report.stale_records).unwrap()
     );
-    assert_eq!(
-        report.records_without_input,
-        Vec::<ComparisonInputIdentifier>::new(),
+    similar_asserts::assert_eq!(
+        actual: report.records_without_input,
+        expected: Vec::<ComparisonInputIdentifier>::new(),
         "these entries name no recorded input"
     );
 }
@@ -95,10 +96,13 @@ fn matching_inputs_and_differences_per_category() {
 }
 
 #[test]
-#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_recorded_finding_under_another_rule_id_has_a_go_rule_correspondence() {
+    let recorded = read_recorded_go_differences(
+        &conformance_crate_directory().join(RECORDED_GO_DIFFERENCES_FILE),
+    )
+    .unwrap();
     let mut missing: Vec<String> = Vec::new();
-    for group in &GO_COMPARISON_RUN.recorded.assessment_groups {
+    for group in &recorded.assessment_groups {
         if !group
             .categories()
             .contains(&AssessmentCategory::SameFindingDifferentRuleOrPosition)
@@ -126,5 +130,5 @@ fn every_recorded_finding_under_another_rule_id_has_a_go_rule_correspondence() {
             }
         }
     }
-    assert_eq!(missing, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: missing, expected: Vec::<String>::new());
 }

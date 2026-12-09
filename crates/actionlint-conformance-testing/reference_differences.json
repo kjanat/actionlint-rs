@@ -1132,7 +1132,7 @@
 					"reference_expectation": "accepted",
 					"rust_verdict": {
 						"rejected": [
-							"expression-rules/expression-reference/unknown-variable"
+							"builtin-rule/expression-reference/unknown-variable"
 						]
 					}
 				}
@@ -1144,7 +1144,7 @@
 					"reference_expectation": "accepted",
 					"rust_verdict": {
 						"rejected": [
-							"load-time-rules/step-id/duplicate-step-id"
+							"builtin-rule/step-id/duplicate-step-id"
 						]
 					}
 				}
@@ -1160,6 +1160,103 @@
 					]
 				}
 			]
+		},
+		{
+			"findings": [
+				{
+					"category": "reference-gap",
+					"rationale": "The fixture holds a job with neither steps nor uses. The language service reader and SchemaStore accept it. GitHub rejects a workflow file with a job without a steps key or with an empty steps sequence at load, and the empty-job rule reports it as job-without-steps.",
+					"evidence": [
+						"fixture:languageservices/workflow-parser/testdata/reader/concurrency.yml",
+						"fixture:languageservices/workflow-parser/testdata/reader/misc-jobs.yml",
+						"fixture:schemastore/src/test/github-workflow/1162.yaml",
+						"fixture:schemastore/src/test/github-workflow/2579-2.yaml",
+						"fixture:schemastore/src/test/github-workflow/concurrency.yaml",
+						"fixture:schemastore/src/test/github-workflow/containers.yaml",
+						"fixture:schemastore/src/test/github-workflow/environments.yaml",
+						"fixture:schemastore/src/test/github-workflow/fail-fast.yaml",
+						"fixture:schemastore/src/test/github-workflow/issue-3208.yaml",
+						"https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-job-without-steps-key.yml",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48170475412",
+						"https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-job-with-empty-steps.yml",
+						"https://github.com/kjanat/action-ref-lab/actions/runs/48170466501"
+					]
+				}
+			],
+			"cases": {
+				"languageservices/workflow-parser/testdata/reader/concurrency.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"languageservices/workflow-parser/testdata/reader/misc-jobs.yml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/1162.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/2579-2.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/concurrency.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/containers.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/environments.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/fail-fast.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				},
+				"schemastore/src/test/github-workflow/issue-3208.yaml": {
+					"reference_expectation": "accepted",
+					"rust_verdict": {
+						"rejected": [
+							"builtin-rule/empty-job/job-without-steps"
+						]
+					}
+				}
+			}
 		}
 	]
 }

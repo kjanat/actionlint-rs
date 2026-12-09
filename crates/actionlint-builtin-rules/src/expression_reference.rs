@@ -352,22 +352,22 @@ mod tests {
             name: "image_version",
             activity: activity.to_owned(),
         };
-        assert_eq!(
-            untyped_event_payload_explanation(
+        similar_asserts::assert_eq!(
+            actual: untyped_event_payload_explanation(
                 &untyped("ready"),
                 supports_activity_types_created_and_ready
             )
             .as_deref(),
-            Some(
+            expected: Some(
                 "cannot check github.event properties under event \"image_version\" with activity type \"ready\", whose payload the webhook payload catalogue lacks"
             )
         );
-        assert_eq!(
-            untyped_event_payload_explanation(
+        similar_asserts::assert_eq!(
+            actual: untyped_event_payload_explanation(
                 &untyped("bogus"),
                 supports_activity_types_created_and_ready
             ),
-            None
+            expected: None
         );
     }
 }

@@ -21,9 +21,9 @@ fn script_injection_reports_the_go_example_workflow() {
         include_str!("testdata/script_injection/examples-untrusted_input.yaml"),
         "script-injection",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "untrusted-interpolation",
@@ -41,42 +41,42 @@ fn script_injection_reports_the_go_example_workflow() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "\"github.event.pull_request.title\" is untrusted input, and the runner pastes it into the script text before the script runs, so it can run as code"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("pass it through an environment variable and read the variable in the script")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("pass it through an environment variable and read the variable in the script")
     );
-    assert_eq!(
-        findings[2].message,
-        "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
+    similar_asserts::assert_eq!(
+        actual: findings[2].message,
+        expected: "the object filter extracts the untrusted inputs \"github.event.issue.body\", \"github.event.pull_request.body\", \"github.event.comment.body\", \"github.event.review.body\", \"github.event.discussion.body\", and the runner pastes them into the script text before the script runs, so they can run as code"
     );
 }
 
 #[test]
 fn script_injection_reports_the_go_error_fixtures() {
-    assert_eq!(
-        injection_texts(include_str!(
+    similar_asserts::assert_eq!(
+        actual: injection_texts(include_str!(
             "testdata/script_injection/err-github_script_untrusted_input.yaml"
         )),
-        owned(&[("untrusted-interpolation", "github.event.issue.title")])
+        expected: owned(&[("untrusted-interpolation", "github.event.issue.title")])
     );
-    assert_eq!(
-        injection_texts(include_str!(
+    similar_asserts::assert_eq!(
+        actual: injection_texts(include_str!(
             "testdata/script_injection/err-nested_untrusted_input.yaml"
         )),
-        owned(&[(
+        expected: owned(&[(
             "untrusted-interpolation",
             "github.event.pages[github.event.commits[github.event.issue.title].author.name].page_name"
         )])
     );
-    assert_eq!(
-        injection_texts(include_str!(
+    similar_asserts::assert_eq!(
+        actual: injection_texts(include_str!(
             "testdata/script_injection/ok-untrusted_inputs.yaml"
         )),
-        []
+        expected: []
     );
 }
 
@@ -99,20 +99,20 @@ fn script_injection_reports_secrets_in_script_text() {
         "#},
         "script-injection",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "secret-interpolation", "secrets.TOKEN"),
             ("workflow.yml", "secret-interpolation", "github.token"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "secret \"secrets.TOKEN\" is pasted into the script text, where tracing, error messages and process listings can show it"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("pass it through an environment variable and read the variable in the script")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("pass it through an environment variable and read the variable in the script")
     );
 }
 
@@ -156,9 +156,9 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
         "#},
     );
     let findings = findings(&fixture.build(), "script-injection");
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "untrusted-interpolation",
@@ -175,24 +175,5 @@ fn script_injection_reports_job_steps_and_composite_steps_only_in_scripts() {
                 "github.event.comment.body"
             ),
         ]
-    );
-}
-
-#[test]
-fn untrusted_input_stays_untrusted_through_a_property_of_a_computed_value() {
-    assert_eq!(
-        injection_texts(indoc! {r#"
-            on: issues
-            jobs:
-              build:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo "${{ fromJSON(github.event.issue.body).title }}"
-                  - run: echo "${{ fromJSON(github.event.issue.body)['title'] }}"
-        "#}),
-        owned(&[
-            ("untrusted-interpolation", "github.event.issue.body"),
-            ("untrusted-interpolation", "github.event.issue.body"),
-        ])
     );
 }

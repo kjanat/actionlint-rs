@@ -34,30 +34,30 @@ fn glob_reports_pattern_problems_at_their_source_characters() {
         "#},
         "glob",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "invalid-filter-pattern", "a"),
             ("workflow.yml", "filter-pattern-that-matches-nothing", "/"),
             ("workflow.yml", "no-including-filter-pattern", "workflows"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "branches pattern has the range U+007A-U+0061 with its start after its end"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "branches pattern has the range U+007A-U+0061 with its start after its end"
     );
-    assert_eq!(
-        findings[1].message,
-        "paths pattern starts with \"/\", so it matches no changed file path"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "paths pattern starts with \"/\", so it matches no changed file path"
     );
-    assert_eq!(findings[1].help, None);
-    assert_eq!(
-        findings[2].message,
-        "every workflows pattern starts with \"!\", so workflows selects nothing"
+    similar_asserts::assert_eq!(actual: findings[1].help, expected: None);
+    similar_asserts::assert_eq!(
+        actual: findings[2].message,
+        expected: "every workflows pattern starts with \"!\", so workflows selects nothing"
     );
-    assert_eq!(
-        findings[2].help.as_deref(),
-        Some("add a pattern without \"!\"")
+    similar_asserts::assert_eq!(
+        actual: findings[2].help.as_deref(),
+        expected: Some("add a pattern without \"!\"")
     );
 }
 
@@ -81,43 +81,52 @@ fn glob_reports_patterns_that_match_nothing_and_keeps_unusual_patterns_that_gith
         "#},
         "glob",
     );
-    let messages: Vec<(&str, Option<&str>)> = findings
-        .iter()
-        .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
-        .collect();
-    assert_eq!(
-        messages,
-        [
+    let matches_nothing = "filter-pattern-that-matches-nothing";
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.message.as_str(),
+                    finding.help.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [
             (
+                matches_nothing,
                 "branches pattern contains the line break U+000A, so it matches no branch",
                 None
             ),
             (
+                matches_nothing,
                 "tags pattern has U+002E, and Git reference names cannot contain \"..\", so it matches no tag",
                 None
             ),
-            ("tags pattern is only \"+\", so it matches no tag", None),
             (
+                matches_nothing,
+                "tags pattern is only \"+\", so it matches no tag",
+                None
+            ),
+            (
+                matches_nothing,
                 "tags pattern has nothing after \"!\", so it matches no tag",
                 None
             ),
             (
+                matches_nothing,
                 "paths-ignore pattern ends with \"/\", so it matches no changed file path",
                 None
             ),
         ]
     );
-    assert!(
-        findings
-            .iter()
-            .all(|finding| finding.code == "filter-pattern-that-matches-nothing")
-    );
 }
 
 #[test]
 fn glob_accepts_negations_after_an_including_pattern() {
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             indoc! {r#"
                 on:
                   push:
@@ -131,7 +140,7 @@ fn glob_accepts_negations_after_an_including_pattern() {
             "#},
             "glob"
         ),
-        []
+        expected: []
     );
 }
 
@@ -141,24 +150,24 @@ fn matrix_empty_vector_from_the_language_service_fixture() {
         include_str!("testdata/jobs_and_filters/errors-matrix-empty-vector.yml"),
         "matrix",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "empty-matrix-vector", "[]")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "empty-matrix-vector", "[]")]
     );
-    assert_eq!(
-        findings[0].message,
-        "matrix vector \"os\" has no values, and GitHub Actions rejects an empty vector"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "matrix vector \"os\" has no values, and GitHub Actions rejects an empty vector"
     );
 }
 
 #[test]
 fn matrix_accepts_the_language_service_matrix_fixture() {
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             include_str!("testdata/jobs_and_filters/matrix-basic.yml"),
             "matrix"
         ),
-        []
+        expected: []
     );
 }
 
@@ -183,9 +192,9 @@ fn matrix_reports_entries_the_runner_rejects() {
         )),
         "matrix",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "duplicate-matrix-value", "linux"),
             ("workflow.yml", "empty-matrix-include-entry", "{}"),
             ("workflow.yml", "empty-matrix-exclude-entry", "{}"),
@@ -193,17 +202,17 @@ fn matrix_reports_entries_the_runner_rejects() {
             ("workflow.yml", "exclude-matches-no-combination", "16"),
         ]
     );
-    assert_eq!(
-        findings[3].message,
-        "matrix exclude key \"arch\" names no matrix vector"
+    similar_asserts::assert_eq!(
+        actual: findings[3].message,
+        expected: "matrix exclude key \"arch\" names no matrix vector"
     );
-    assert_eq!(
-        findings[3].help.as_deref(),
-        Some("the vectors are \"os\", \"node\"")
+    similar_asserts::assert_eq!(
+        actual: findings[3].help.as_deref(),
+        expected: Some("the vectors are \"os\", \"node\"")
     );
-    assert_eq!(
-        findings[4].message,
-        "matrix exclude value 16 matches no value of vector \"node\" and excludes nothing"
+    similar_asserts::assert_eq!(
+        actual: findings[4].message,
+        expected: "matrix exclude value 16 matches no value of vector \"node\" and excludes nothing"
     );
 }
 
@@ -214,9 +223,9 @@ fn matrix_exclude_compares_each_filter_leaf_with_the_runner_equality() {
         "matrix",
     );
     let code = "exclude-matches-no-combination";
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", code, "\"ubuntu-latest\""),
             ("workflow.yml", code, "[\"ubuntu-latest\"]"),
             ("workflow.yml", code, "{ runner: { name: ubuntu-latest } }"),
@@ -229,13 +238,13 @@ fn matrix_exclude_compares_each_filter_leaf_with_the_runner_equality() {
             ("workflow.yml", code, "[windows]"),
         ]
     );
-    assert_eq!(
-        findings[2].message,
-        "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing"
+    similar_asserts::assert_eq!(
+        actual: findings[2].message,
+        expected: "matrix exclude value {\"runner\": {\"name\": \"ubuntu-latest\"}} matches no value of vector \"os\" and excludes nothing"
     );
-    assert_eq!(
-        findings[7].message,
-        "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"pair\" and excludes nothing"
+    similar_asserts::assert_eq!(
+        actual: findings[7].message,
+        expected: "matrix exclude value [\"ubuntu\", {\"version\": \"22.04\"}] matches no value of vector \"pair\" and excludes nothing"
     );
 }
 
@@ -250,9 +259,9 @@ fn matrix_needs_a_vector_or_an_include_entry() {
         )),
         "matrix",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "matrix-without-vector", "include: []")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "matrix-without-vector", "include: []")]
     );
     for accepted in [
         concat!("      matrix:\n", "        include: [{os: linux}]\n",),
@@ -264,8 +273,8 @@ fn matrix_needs_a_vector_or_an_include_entry() {
             "        exclude: [{os: x}]\n",
         ),
     ] {
-        assert_eq!(
-            workflow_findings(
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(
                 &job(&formatdoc!(
                     r#"
                             runs-on: ubuntu-latest
@@ -274,7 +283,7 @@ fn matrix_needs_a_vector_or_an_include_entry() {
                 )),
                 "matrix"
             ),
-            [],
+            expected: [],
             "{accepted}"
         );
     }
@@ -286,9 +295,9 @@ fn container_image_reports_job_containers_and_services() {
         include_str!("testdata/jobs_and_filters/job-container-missing-image.yml"),
         "container-image",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "job-container-mapping-without-image-key",
@@ -301,28 +310,31 @@ fn container_image_reports_job_containers_and_services() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "job container has no key \"image\", and GitHub Actions rejects the workflow"
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect::<Vec<_>>(),
+        expected: [
+            "job container has no key \"image\", and GitHub Actions rejects the workflow",
+            "service container \"nginx\" has no image, and GitHub Actions rejects a service without one",
+        ]
     );
-    let empty_image = indoc! {r#"
-        on: push
-        jobs:
-          build:
-            runs-on: ubuntu-latest
-            container:
-              image: ''
-            steps:
-              - run: echo
-    "#};
-    assert_eq!(workflow_findings(empty_image, "container-image"), []);
-    assert_eq!(
-        texts(&workflow_findings(empty_image, "syntax-check")),
-        [("workflow.yml", "empty-string", "''")]
-    );
-    assert_eq!(
-        findings[1].message,
-        "service container \"nginx\" has no image, and GitHub Actions rejects a service without one"
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    container:
+                      image: ''
+                    steps:
+                      - run: echo
+            "#},
+            "container-image"
+        ),
+        expected: []
     );
 }
 
@@ -342,9 +354,9 @@ fn container_image_reports_an_empty_image_after_the_docker_prefix() {
         )),
         "container-image",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "empty-image-after-docker-prefix",
@@ -358,12 +370,12 @@ fn container_image_reports_an_empty_image_after_the_docker_prefix() {
             ),
         ]
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             include_str!("testdata/jobs_and_filters/job-services.yml"),
             "container-image"
         ),
-        []
+        expected: []
     );
 }
 
@@ -391,27 +403,27 @@ fn credentials_reports_passwords_written_in_job_containers_and_services() {
         )),
         "credentials",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "hardcoded-container-password", "plaintext"),
             ("workflow.yml", "hardcoded-container-password", "hunter2"),
         ]
     );
-    assert_eq!(
-        findings[1].message,
-        "the registry password of service container \"cache\" is written in the workflow"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "the registry password of service container \"cache\" is written in the workflow"
     );
-    assert_eq!(
-        findings[1].help.as_deref(),
-        Some("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}")
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("pass it from a secret, such as ${{ secrets.REGISTRY_PASSWORD }}")
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             include_str!("testdata/jobs_and_filters/job-services.yml"),
             "credentials"
         ),
-        []
+        expected: []
     );
 }
 
@@ -421,9 +433,9 @@ fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_p
         include_str!("testdata/jobs_and_filters/registry-credentials-halves.yml"),
         "credentials",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "incomplete-registry-credentials",
@@ -443,21 +455,21 @@ fn credentials_warns_about_registry_credentials_with_only_a_username_or_only_a_p
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "the registry credentials of the job container give only a username, so GitHub pulls this image anonymously"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "the registry credentials of the job container give only a username, so GitHub pulls this image anonymously"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("give both a username and a password")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("give both a username and a password")
     );
-    assert_eq!(
-        findings[1].message,
-        "the registry credentials of service container \"password-only\" give only a password, so GitHub pulls this image anonymously"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "the registry credentials of service container \"password-only\" give only a password, so GitHub pulls this image anonymously"
     );
-    assert_eq!(
-        findings[1].help.as_deref(),
-        Some("give both a username and a password")
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("give both a username and a password")
     );
 }
 
@@ -478,9 +490,9 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
         )
     };
     let windows = on("windows-latest");
-    assert_eq!(
-        texts(&windows),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&windows),
+        expected: [
             (
                 "workflow.yml",
                 "container-on-runner-without-linux",
@@ -489,19 +501,19 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
             ("workflow.yml", "container-on-runner-without-linux", "cache"),
         ]
     );
-    assert_eq!(
-        windows[0].message,
-        "job container needs a Linux runner, and runs-on selects a Windows runner"
+    similar_asserts::assert_eq!(
+        actual: windows[0].message,
+        expected: "job container needs a Linux runner, and runs-on selects a Windows runner"
     );
-    assert_eq!(
-        on("[self-hosted, macos]")[1].message,
-        "service container \"cache\" needs a Linux runner, and runs-on selects a macOS runner"
+    similar_asserts::assert_eq!(
+        actual: on("[self-hosted, macos]")[1].message,
+        expected: "service container \"cache\" needs a Linux runner, and runs-on selects a macOS runner"
     );
     let slim = on("ubuntu-slim");
-    assert_eq!(slim[0].code, "container-on-runner-without-docker-daemon");
-    assert_eq!(
-        slim[0].message,
-        "job container needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"
+    similar_asserts::assert_eq!(actual: slim[0].code, expected: "container-on-runner-without-docker-daemon");
+    similar_asserts::assert_eq!(
+        actual: slim[0].message,
+        expected: "job container needs a Docker daemon, and the ubuntu-slim runner has no Docker daemon at /var/run/docker.sock"
     );
     for accepted in [
         "ubuntu-latest",
@@ -510,7 +522,7 @@ fn container_runner_requires_linux_with_a_docker_daemon() {
         "${{ matrix.os }}",
         "[ubuntu-latest, windows-latest]",
     ] {
-        assert_eq!(on(accepted), [], "{accepted}");
+        similar_asserts::assert_eq!(actual: on(accepted), expected: [], "{accepted}");
     }
 }
 
@@ -520,9 +532,9 @@ fn runner_group_names_from_the_language_service_fixture() {
         include_str!("testdata/jobs_and_filters/errors-job-runs-on-group-invalid-prefix.yml"),
         "runner-label",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "invalid-runner-group-name",
@@ -532,19 +544,19 @@ fn runner_group_names_from_the_language_service_fixture() {
             ("workflow.yml", "invalid-runner-group-name", "ent/"),
         ]
     );
-    assert_eq!(
-        findings[2].message,
-        "runner group \"ent/\" names no group after the prefix \"ent/\""
+    similar_asserts::assert_eq!(
+        actual: findings[2].message,
+        expected: "runner group \"ent/\" names no group after the prefix \"ent/\""
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             &job(concat!(
                 "    runs-on:\n",
                 "      group: organization/runners\n",
             )),
             "runner-label"
         ),
-        []
+        expected: []
     );
 }
 
@@ -554,21 +566,21 @@ fn runner_labels_of_different_images_conflict() {
         &job("    runs-on: [ubuntu-latest, self-hosted, Windows-latest, linux]\n"),
         "runner-label",
     );
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "conflicting-runner-labels",
             "Windows-latest"
         )]
     );
-    assert_eq!(
-        findings[0].message,
-        "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "runner label \"Windows-latest\" selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("use a matrix to run the job on each")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("use a matrix to run the job on each")
     );
     for accepted in [
         "[self-hosted, linux, x64]",
@@ -576,9 +588,9 @@ fn runner_labels_of_different_images_conflict() {
         "{group: runners, labels: [macos, macos-15]}",
         "[macos, my-custom-label]",
     ] {
-        assert_eq!(
-            workflow_findings(&job(&format!("    runs-on: {accepted}\n")), "runner-label"),
-            [],
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&job(&format!("    runs-on: {accepted}\n")), "runner-label"),
+            expected: [],
             "{accepted}"
         );
     }
@@ -590,9 +602,9 @@ fn runner_labels_from_matrix_values_conflict_with_fixed_labels() {
         include_str!("testdata/jobs_and_filters/runner-labels-from-matrix.yml"),
         "runner-label",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "conflicting-runner-labels",
@@ -603,9 +615,9 @@ fn runner_labels_from_matrix_values_conflict_with_fixed_labels() {
             ("workflow.yml", "conflicting-runner-labels", "macos-15"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "matrix value \"windows-latest\" reaches runs-on through ${{ matrix.os }} and selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "matrix value \"windows-latest\" reaches runs-on through ${{ matrix.os }} and selects a different runner image than runner label \"ubuntu-latest\", and a runner needs every label of runs-on"
     );
 }
 
@@ -633,40 +645,37 @@ fn concurrency_group_reports_workflow_and_job_blocks() {
         ),
         "concurrency-group",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "missing-concurrency-group", "''"),
             ("workflow.yml", "concurrency-group-too-long", long.as_str()),
         ]
     );
-    assert_eq!(
-        findings[1].message,
-        "concurrency group is 401 characters long, and GitHub Actions accepts at most 400"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "concurrency group is 401 characters long, and GitHub Actions accepts at most 400"
     );
-    assert_eq!(findings[1].help, None);
+    similar_asserts::assert_eq!(actual: findings[1].help, expected: None);
 }
 
 #[test]
-fn a_concurrency_mapping_without_group_is_reported_once_by_syntax_check() {
-    let workflow = indoc! {r#"
-        on: push
-        concurrency:
-          cancel-in-progress: true
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo
-    "#};
-    assert_eq!(workflow_findings(workflow, "concurrency-group"), []);
-    assert_eq!(
-        texts(&workflow_findings(workflow, "syntax-check")),
-        [(
-            "workflow.yml",
-            "missing-required-key",
-            "cancel-in-progress: true"
-        )]
+fn a_concurrency_mapping_without_group_is_left_to_the_syntax_check() {
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
+            indoc! {r#"
+                on: push
+                concurrency:
+                  cancel-in-progress: true
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            "concurrency-group"
+        ),
+        expected: []
     );
 }
 
@@ -685,21 +694,21 @@ fn an_empty_runs_on_list_is_reported_as_a_job_without_a_runner() {
         )
     };
     let findings = workflow_findings(&job("[]"), "runner-label");
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "empty-runner-label-list", "[]")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "empty-runner-label-list", "[]")]
     );
-    assert_eq!(
-        findings[0].message,
-        "runs-on lists no label, and the job waits for a runner until it is cancelled"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "runs-on lists no label, and the job waits for a runner until it is cancelled"
     );
-    assert_eq!(
-        workflow_findings(&job("[ubuntu-latest]"), "runner-label"),
-        []
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(&job("[ubuntu-latest]"), "runner-label"),
+        expected: []
     );
-    assert_eq!(
-        actionlint_builtin_rules::EMPTY_RUNNER_LABEL_LIST.default_severity,
-        actionlint_diagnostic::Severity::Warning
+    similar_asserts::assert_eq!(
+        actual: actionlint_builtin_rules::EMPTY_RUNNER_LABEL_LIST.default_severity,
+        expected: actionlint_diagnostic::Severity::Warning
     );
 }
 
@@ -722,27 +731,27 @@ fn queue_max_with_cancel_in_progress_is_rejected() {
         )
     };
     let findings = workflow_findings(&concurrency("max", "true"), "concurrency-group");
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "queue-maximum-with-cancel-in-progress",
             "true"
         )]
     );
-    assert_eq!(
-        findings[0].message,
-        "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "concurrency sets queue: max together with cancel-in-progress: true, and GitHub Actions rejects the two together"
     );
     for (queue, cancel) in [("max", "false"), ("single", "true")] {
-        assert_eq!(
-            workflow_findings(&concurrency(queue, cancel), "concurrency-group"),
-            [],
+        similar_asserts::assert_eq!(
+            actual: workflow_findings(&concurrency(queue, cancel), "concurrency-group"),
+            expected: [],
             "{queue} {cancel}"
         );
     }
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             indoc! {r#"
                 on: push
                 concurrency:
@@ -757,6 +766,147 @@ fn queue_max_with_cancel_in_progress_is_rejected() {
             "#},
             "concurrency-group"
         ),
-        []
+        expected: []
+    );
+}
+
+#[test]
+fn an_empty_service_image_and_an_empty_concurrency_are_each_reported_once_by_their_own_rule() {
+    let service = |service: &str| {
+        job(&format!(
+            concat!(
+                "    runs-on: ubuntu-latest\n",
+                "    services: {{x: {service}}}\n",
+            ),
+            service = service
+        ))
+    };
+    let cases = [
+        (
+            service("''"),
+            vec![("container-image", "service-container-without-image")],
+        ),
+        (
+            service("{image: ''}"),
+            vec![("container-image", "service-container-without-image")],
+        ),
+        (
+            indoc! {r#"
+                on: push
+                concurrency: ''
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#}
+            .to_owned(),
+            vec![("concurrency-group", "missing-concurrency-group")],
+        ),
+    ];
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(workflow, _)| {
+                let findings_at_the_empty_value =
+                    crate::common::rule_code_and_text_of_every_workflow_finding(workflow)
+                        .into_iter()
+                        .filter(|(_, _, text)| text == "''")
+                        .map(|(rule, code, _)| (rule, code))
+                        .collect::<Vec<_>>();
+                (workflow.as_str(), findings_at_the_empty_value)
+            })
+            .collect::<Vec<_>>(),
+        expected: cases
+            .iter()
+            .map(|(workflow, findings)| {
+                (
+                    workflow.as_str(),
+                    findings
+                        .iter()
+                        .map(|(rule, code)| ((*rule).to_owned(), (*code).to_owned()))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>()
+    );
+}
+
+fn workflow_with_snapshot_version(version: &str) -> String {
+    formatdoc!(
+        r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            snapshot:
+              image-name: build-image
+              version: {version}
+            steps:
+              - run: echo
+    "#
+    )
+}
+
+#[test]
+fn snapshot_version_pattern_reports_pattern_syntax_defects_at_their_source_characters() {
+    let cases: [(&str, &[(&str, &str)]); 13] = [
+        ("'2.*'", &[]),
+        ("'2.[0-9]'", &[]),
+        ("'2.1'", &[]),
+        ("${{ vars.IMAGE_VERSION }}", &[]),
+        ("'v1..2'", &[]),
+        ("'v[0-'", &[("invalid-snapshot-version-pattern", "-")]),
+        ("'v[0-9'", &[("invalid-snapshot-version-pattern", "9")]),
+        ("'v[]'", &[("invalid-snapshot-version-pattern", "]")]),
+        ("'v[9-0]'", &[("invalid-snapshot-version-pattern", "0")]),
+        ("'v[a-9]'", &[("invalid-snapshot-version-pattern", "9")]),
+        ("'v[_1]'", &[("invalid-snapshot-version-pattern", "_")]),
+        ("'2.*+'", &[("invalid-snapshot-version-pattern", "+")]),
+        ("'2.*?'", &[("invalid-snapshot-version-pattern", "?")]),
+    ];
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(version, _)| {
+                let findings = workflow_findings(
+                    &workflow_with_snapshot_version(version),
+                    "snapshot-version-pattern",
+                );
+                let codes_and_texts: Vec<(String, String)> = findings
+                    .into_iter()
+                    .map(|finding| (finding.code, finding.text))
+                    .collect();
+                (*version, codes_and_texts)
+            })
+            .collect::<Vec<_>>(),
+        expected: cases
+            .iter()
+            .map(|(version, expected)| {
+                let codes_and_texts: Vec<(String, String)> = expected
+                    .iter()
+                    .map(|(code, text)| ((*code).to_owned(), (*text).to_owned()))
+                    .collect();
+                (*version, codes_and_texts)
+            })
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn snapshot_version_pattern_states_that_github_rejects_the_file_and_names_the_valid_syntax() {
+    let findings = workflow_findings(
+        &workflow_with_snapshot_version("'v[9-0]'"),
+        "snapshot-version-pattern",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
+            .collect::<Vec<_>>(),
+        expected: [(
+            "snapshot.version has the range U+0039-U+0030 with its start after its end, so GitHub rejects the workflow file",
+            Some("write the version with the filter pattern syntax of branches, such as 2.* or 2.[0-9]"),
+        )]
     );
 }

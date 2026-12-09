@@ -1,22 +1,40 @@
 use actionlint::RepositoryFileScope;
 use indoc::{formatdoc, indoc};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use actionlint::diagnostic::Severity;
+use actionlint::builtin_rules::{
+    BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
+    parse_runner_label_pattern,
+};
+use actionlint::configuration::ResolvedLintSettings;
+use actionlint::diagnostic::{RuleId, Severity};
+use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
     CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
     ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
-    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, SettingOrigin,
-    SettingValue, check_paths_with_configuration, check_paths_with_configuration_until_cancelled,
-    configuration_choice_with_variable, effective_settings, load_configuration,
+    RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
+    SettingOrigin, SettingValue, builtin_rule_enablement, builtin_rule_set,
+    check_configuration_file, check_paths_with_configuration,
+    check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
+    effective_settings, load_configuration, resolved_lint_settings,
 };
+use actionlint_suppression_policy::SuppressionPermission;
 use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, RemoteFileLocation,
     RemoteRepository, RemoteRepositoryHost, RemoteRevision,
+};
+
+#[path = "../shared_support/located_text.rs"]
+mod located_text;
+
+use located_text::{
+    rules_and_located_texts_of_each_incompleteness_note,
+    text_before_on_the_line_and_text_under_the_span,
 };
 
 struct OutsideGit;
@@ -152,22 +170,25 @@ fn finding(file: &str, rule: &str, code: &str, severity: Severity) -> Finding {
 const CI: &str = "repo/.github/workflows/ci.yml";
 const CONFIGURATION_FILE: &str = "repo/.github/actionlint.yaml";
 
-fn messages(checked: &[CheckedProject]) -> Vec<String> {
-    checked
-        .iter()
-        .flat_map(|checked| &checked.analysis.diagnostics)
-        .map(|diagnostic| diagnostic.message().to_owned())
-        .collect()
-}
+type ConfigurationFinding<'checked> = (&'checked str, Severity, &'checked str, &'checked str);
 
-fn wordings(checked: &[CheckedProject]) -> Vec<(String, Option<String>)> {
+fn configuration_findings(checked: &CheckedProject) -> Vec<ConfigurationFinding<'_>> {
     checked
+        .analysis
+        .diagnostics
         .iter()
-        .flat_map(|checked| &checked.analysis.diagnostics)
+        .filter(|diagnostic| diagnostic.rule().as_str() == "configuration")
         .map(|diagnostic| {
+            let (text_before_on_the_line, text_under_the_span) =
+                text_before_on_the_line_and_text_under_the_span(
+                    &checked.project,
+                    diagnostic.origin(),
+                );
             (
-                diagnostic.message().to_owned(),
-                diagnostic.help().map(str::to_owned),
+                diagnostic.code().as_str(),
+                diagnostic.severity(),
+                text_before_on_the_line,
+                text_under_the_span,
             )
         })
         .collect()
@@ -176,10 +197,18 @@ fn wordings(checked: &[CheckedProject]) -> Vec<(String, Option<String>)> {
 #[test]
 fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
     let checked = check(&repository(CONFIGURATION), &CommandLineSettings::default()).unwrap();
-    assert_eq!(checked[0].project.documents().len(), 1);
-    assert_eq!(
-        findings(&checked),
-        [
+    similar_asserts::assert_eq!(
+        actual: checked[0]
+            .project
+            .documents()
+            .iter()
+            .map(|document| document.source().name())
+            .collect::<Vec<_>>(),
+        expected: [CI],
+    );
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
             finding(
                 CI,
                 "deprecated-commands",
@@ -204,21 +233,12 @@ fn the_project_configuration_sets_levels_selects_files_and_ignores_findings() {
                 "unknown-configuration-key",
                 Severity::Warning
             ),
-        ]
+        ],
     );
-    assert_eq!(
-        wordings(&checked)[2],
-        (
-            "ignore of job-id for job \"never\" matches no diagnostic".to_owned(),
-            Some("remove it".to_owned())
-        )
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [],
     );
-    let messages = messages(&checked);
-    assert_eq!(
-        messages[3],
-        "setting \"mystery\" is not a configuration setting"
-    );
-    assert!(checked[0].analysis.completeness.is_complete());
 }
 
 #[test]
@@ -230,19 +250,25 @@ fn unsupported_settings_make_the_analysis_incomplete_and_withhold_unused_ignores
     "#
     );
     let checked = check(&repository(&configuration), &CommandLineSettings::default()).unwrap();
-    assert!(
-        !findings(&checked)
-            .iter()
-            .any(|(_, rule, _, _)| rule == "unused-suppression")
+    similar_asserts::assert_eq!(
+        actual: findings(&checked)
+            .into_iter()
+            .filter(|(_, rule, _, _)| rule == "unused-suppression")
+            .collect::<Vec<_>>(),
+        expected: [],
     );
-    assert_eq!(
-        checked[0]
+    similar_asserts::assert_eq!(
+        actual: checked[0]
             .analysis
             .completeness
             .reasons_for_incompleteness(),
-        [
+        expected: [
             "setting \"extends\" belongs to the Go configuration format and has no implementation here, so the check ignores it"
-        ]
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [(vec![], None, vec![("", "extends")])],
     );
 }
 
@@ -257,21 +283,15 @@ fn invalid_configuration_values_are_error_diagnostics_in_the_configuration_file(
         &CommandLineSettings::default(),
     )
     .unwrap();
-    assert_eq!(
-        findings(&checked)
-            .into_iter()
-            .filter(|(file, _, _, _)| file == CONFIGURATION_FILE)
-            .collect::<Vec<_>>(),
-        [finding(
-            CONFIGURATION_FILE,
-            "configuration",
+    similar_asserts::assert_eq!(
+        actual: configuration_findings(&checked[0]),
+        expected: [(
             "invalid-configuration-value",
-            Severity::Error
-        )]
+            Severity::Error,
+            "preset: ",
+            "most"
+        )],
     );
-    assert!(messages(&checked).contains(
-        &"setting \"lint.rules.preset\" is \"most\", and it must be one of \"recommended\", \"all\", \"none\"".to_owned()
-    ));
 }
 
 #[test]
@@ -291,7 +311,7 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
         },
     )
     .unwrap();
-    assert_eq!(checked[0].project.documents().len(), 2);
+    similar_asserts::assert_eq!(actual: checked[0].project.documents().len(), expected: 2);
     assert!(findings(&checked).contains(&finding(
         CI,
         "deprecated-commands",
@@ -306,7 +326,7 @@ fn no_configuration_and_an_explicit_configuration_file_replace_discovery() {
         },
     )
     .unwrap();
-    assert_eq!(findings(&checked), []);
+    similar_asserts::assert_eq!(actual: findings(&checked), expected: []);
 }
 
 #[test]
@@ -343,13 +363,13 @@ fn configuration_files_that_cannot_be_loaded_stop_the_check() {
             .to_string()
             .starts_with("the configuration file cannot be read: missing.toml: ")
     );
-    assert_eq!(
-        ConfigurationLoadError::NotAFile(PathBuf::from("a")).to_string(),
-        "a: the configuration file is not a regular file"
+    similar_asserts::assert_eq!(
+        actual: ConfigurationLoadError::NotAFile(PathBuf::from("a")).to_string(),
+        expected: "a: the configuration file is not a regular file"
     );
-    assert_eq!(
-        ConfigurationLoadError::UnknownFormat(PathBuf::from("a.ini")).to_string(),
-        "a.ini: the configuration file name ends in none of .yaml, .yml, .json, .jsonc and .toml"
+    similar_asserts::assert_eq!(
+        actual: ConfigurationLoadError::UnknownFormat(PathBuf::from("a.ini")).to_string(),
+        expected: "a.ini: the configuration file name ends in none of .yaml, .yml, .json, .jsonc and .toml"
     );
 }
 
@@ -378,52 +398,51 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         Some(PathBuf::from("platform-cache")),
     )
     .unwrap();
-    assert_eq!(from_file.network_access.value, NetworkAccess::Offline);
+    similar_asserts::assert_eq!(actual: from_file.network_access.value, expected: NetworkAccess::Offline);
     assert!(matches!(
         from_file.network_access.origin,
         SettingOrigin::ConfigurationFile { .. }
     ));
-    assert_eq!(
-        from_file.cache_directory.value,
-        Some(PathBuf::from("repo/.cache/actionlint"))
+    similar_asserts::assert_eq!(
+        actual: from_file.cache_directory.value,
+        expected: Some(PathBuf::from("repo/.cache/actionlint"))
     );
-    assert_eq!(
-        from_file.named_reference_freshness.value,
-        Duration::from_secs(7200)
+    similar_asserts::assert_eq!(
+        actual: from_file.named_reference_freshness.value,
+        expected: Duration::from_secs(7200)
     );
-    assert_eq!(
-        from_file.remote_file_cache_policy(),
-        RemoteFileCachePolicy {
+    similar_asserts::assert_eq!(
+        actual: from_file.remote_file_cache_policy(),
+        expected: RemoteFileCachePolicy {
             network_access: NetworkAccess::Offline,
             named_reference_freshness: NamedReferenceFreshness::RefetchAfter(Duration::from_secs(
                 7200
             )),
         }
     );
-    assert_eq!(
-        from_file
+    similar_asserts::assert_eq!(
+        actual: from_file
             .plugin_components
             .iter()
             .map(|plugin| plugin.value.clone())
             .collect::<Vec<_>>(),
-        [PathBuf::from("repo/plugins/example.wasm")]
+        expected: [PathBuf::from("repo/plugins/example.wasm")]
     );
-    assert_eq!(
-        from_file.remote_findings.value,
-        RemoteFindingVisibility::EveryFinding
-    );
-    assert_eq!(
-        from_file.origin_label(from_file.remote_findings.origin),
-        "repo/.github/actionlint.yaml:6:20"
+    similar_asserts::assert_eq!(
+        actual: from_file.remote_findings.value,
+        expected: RemoteFindingVisibility::EveryFinding
     );
     let loaded = from_file.configuration.as_ref().unwrap();
-    assert_eq!(
-        from_file.origin_label(from_file.network_access.origin),
-        "repo/.github/actionlint.yaml:2:12"
-    );
-    assert_eq!(
-        loaded.origin_label(SettingOrigin::BuiltInDefault),
-        "default"
+    let text_at_the_origin = |origin: SettingOrigin| match origin {
+        SettingOrigin::ConfigurationFile { span } => loaded.source.slice(span),
+        SettingOrigin::BuiltInDefault | SettingOrigin::CommandLine => None,
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            text_at_the_origin(from_file.remote_findings.origin),
+            text_at_the_origin(from_file.network_access.origin),
+        ],
+        expected: [Some("all"), Some("true")],
     );
     let from_flags = effective_settings(
         &file_system,
@@ -438,25 +457,25 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         Some(PathBuf::from("platform-cache")),
     )
     .unwrap();
-    assert_eq!(
-        from_flags.remote_findings,
-        SettingValue {
+    similar_asserts::assert_eq!(
+        actual: from_flags.remote_findings,
+        expected: SettingValue {
             value: RemoteFindingVisibility::OnlyFindingsThatFailTheRun,
             origin: SettingOrigin::CommandLine,
         }
     );
-    assert_eq!(from_flags.network_access.value, NetworkAccess::Online);
-    assert_eq!(from_flags.network_access.origin, SettingOrigin::CommandLine);
-    assert_eq!(
-        from_flags.origin_label(from_flags.network_access.origin),
-        "command line"
+    similar_asserts::assert_eq!(actual: from_flags.network_access.value, expected: NetworkAccess::Online);
+    similar_asserts::assert_eq!(actual: from_flags.network_access.origin, expected: SettingOrigin::CommandLine);
+    similar_asserts::assert_eq!(
+        actual: from_flags.origin_label(from_flags.network_access.origin),
+        expected: "command line"
     );
-    assert_eq!(
-        from_flags.cache_directory.value,
-        Some(PathBuf::from("flag-cache"))
+    similar_asserts::assert_eq!(
+        actual: from_flags.cache_directory.value,
+        expected: Some(PathBuf::from("flag-cache"))
     );
-    assert_eq!(
-        from_flags
+    similar_asserts::assert_eq!(
+        actual: from_flags
             .plugin_components
             .iter()
             .map(|plugin| (
@@ -464,7 +483,7 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
                 plugin.origin == SettingOrigin::CommandLine
             ))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (PathBuf::from("repo/plugins/example.wasm"), false),
             (PathBuf::from("flag.wasm"), true)
         ]
@@ -477,29 +496,29 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
     )
     .unwrap();
     assert!(defaults.configuration.is_none());
-    assert_eq!(
-        defaults.remote_findings,
-        SettingValue {
+    similar_asserts::assert_eq!(
+        actual: defaults.remote_findings,
+        expected: SettingValue {
             value: RemoteFindingVisibility::OnlyFindingsThatFailTheRun,
             origin: SettingOrigin::BuiltInDefault,
         }
     );
-    assert_eq!(defaults.network_access.value, NetworkAccess::Online);
-    assert_eq!(
-        defaults.network_access.origin,
-        SettingOrigin::BuiltInDefault
+    similar_asserts::assert_eq!(actual: defaults.network_access.value, expected: NetworkAccess::Online);
+    similar_asserts::assert_eq!(
+        actual: defaults.network_access.origin,
+        expected: SettingOrigin::BuiltInDefault
     );
-    assert_eq!(
-        defaults.origin_label(defaults.network_access.origin),
-        "default"
+    similar_asserts::assert_eq!(
+        actual: defaults.origin_label(defaults.network_access.origin),
+        expected: "default"
     );
-    assert_eq!(
-        defaults.cache_directory.value,
-        Some(PathBuf::from("platform-cache"))
+    similar_asserts::assert_eq!(
+        actual: defaults.cache_directory.value,
+        expected: Some(PathBuf::from("platform-cache"))
     );
-    assert_eq!(
-        defaults.named_reference_freshness.value,
-        Duration::from_secs(86_400)
+    similar_asserts::assert_eq!(
+        actual: defaults.named_reference_freshness.value,
+        expected: Duration::from_secs(86_400)
     );
     assert!(defaults.file_selection().selects_every_file());
     let online_file = InMemoryFileSystem::new()
@@ -513,8 +532,8 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
         );
     let online =
         effective_settings(&online_file, root, &CommandLineSettings::default(), None).unwrap();
-    assert_eq!(online.network_access.value, NetworkAccess::Online);
-    assert_eq!(online.cache_directory.value, None);
+    similar_asserts::assert_eq!(actual: online.network_access.value, expected: NetworkAccess::Online);
+    similar_asserts::assert_eq!(actual: online.cache_directory.value, expected: None);
 }
 
 #[test]
@@ -554,12 +573,12 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
     )
     .unwrap();
     let calls = calls.into_inner();
-    assert_eq!(
-        calls
+    similar_asserts::assert_eq!(
+        actual: calls
             .iter()
             .map(|(policy, directory)| (policy.network_access, directory.clone()))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (NetworkAccess::Offline, PathBuf::from("platform-cache")),
             (NetworkAccess::Online, PathBuf::from("flag-cache")),
         ]
@@ -570,13 +589,13 @@ fn the_check_builds_remote_files_with_the_effective_policy_and_cache_directory()
         &CommandLineSettings::default(),
     );
     assert!(matches!(no_cache, Err(CheckError::NoCacheDirectory)));
-    assert_eq!(
-        CheckError::NoCacheDirectory.to_string(),
-        "the platform has no cache directory"
+    similar_asserts::assert_eq!(
+        actual: CheckError::NoCacheDirectory.to_string(),
+        expected: "the platform has no cache directory"
     );
-    assert_eq!(
-        CheckError::NoCacheDirectory.help(),
-        Some("pass --cache-directory or set network.cache-directory")
+    similar_asserts::assert_eq!(
+        actual: CheckError::NoCacheDirectory.help(),
+        expected: Some("pass --cache-directory or set network.cache-directory")
     );
 }
 
@@ -602,9 +621,9 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
         &CommandLineSettings::default(),
     )
     .unwrap();
-    assert_eq!(
-        findings(&checked),
-        [finding(
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [finding(
             "skipped.yml",
             "shell-name",
             "unknown-shell-name",
@@ -613,98 +632,61 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
     );
 }
 
-fn runner_findings(configuration: &str, runs_on: &str) -> Vec<Finding> {
-    let workflow = formatdoc!(
-        r#"
-            on: push
-            permissions: {{}}
-            jobs:
-              build:
-                runs-on: {runs_on}
-                steps:
-                  - run: echo
-        "#
-    );
-    let file_system = InMemoryFileSystem::new()
-        .with_file("repo/.git/HEAD", "")
-        .with_file("repo/.github/workflows/ci.yml", &workflow)
-        .with_file("repo/.github/actionlint.yaml", configuration);
-    findings(&check(&file_system, &CommandLineSettings::default()).unwrap())
-}
-
-/// Ported from `TestUnavailableRunnerLabelsDoNotBecomeAnEmptyAllowlist` in the Go implementation.
-///
-/// - [`repository_facts_test.go`, line 139][go-test]
-///
-/// [go-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/repository_facts_test.go#L139
 #[test]
-fn repository_runners_declare_the_labels_beyond_the_hosted_ones() {
-    let unknown = finding(CI, "runner-label", "unknown-runner-label", Severity::Error);
-    for (configuration, runs_on, expected) in [
-        ("{}", "private-pool", vec![]),
-        ("repository: {runners: null}", "private-pool", vec![]),
-        (
-            "repository: {runners: []}",
-            "private-pool",
-            vec![unknown.clone()],
-        ),
-        (
-            "repository: {runners: [private-pool]}",
-            "private-pool",
-            vec![],
-        ),
-        (
-            "repository: {runners: []}",
-            "[self-hosted, Linux, ARM64, ubuntu-latest]",
-            vec![],
-        ),
-        (
-            "repository: {runners: ['gpu-*']}",
-            "[self-hosted, gpu-a100]",
-            vec![],
-        ),
-        (
-            "repository: {runners: ['gpu-*']}",
-            "[self-hosted, cpu-a100]",
-            vec![unknown.clone()],
-        ),
-        ("repository: {runners: []}", "${{ vars.RUNNER }}", vec![]),
-        (
-            "repository: {runners: []}",
-            "{group: runners, labels: [private-pool]}",
-            vec![unknown.clone()],
-        ),
-    ] {
-        assert_eq!(
-            runner_findings(configuration, runs_on),
-            expected,
-            "{configuration} {runs_on}"
-        );
-    }
+fn the_configuration_file_gives_the_builtin_rules_the_repository_facts_and_the_job_timeout_limits()
+{
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
-        .with_file(
-            "repo/.github/workflows/ci.yml",
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: private-pool
-                    steps:
-                      - run: echo
-            "#},
-        )
         .with_file(
             "repo/.github/actionlint.yaml",
-            "repository: {runners: []}\n",
+            indoc! {r#"
+                repository:
+                  runners: ['gpu-*']
+                  variables: { DEPLOY_REGION: null, STAGE: production }
+                  secrets: [DEPLOY_KEY]
+                lint:
+                  rules:
+                    conventions:
+                      job-timeout:
+                        level: on
+                        options: { min-minutes: 5, max-minutes: 60 }
+            "#},
         );
-    assert_eq!(
-        wordings(&check(&file_system, &CommandLineSettings::default()).unwrap()),
-        [(
-            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it".to_owned(),
-            Some("fix the label, or add it to repository.runners".to_owned())
-        )]
+    let settings = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: settings.builtin_rule_inputs(),
+        expected: BuiltinRuleInputs {
+            repository_runner_labels: RepositoryRunnerLabels::Declared(vec![
+                parse_runner_label_pattern("gpu-*").unwrap()
+            ]),
+            repository_variables: RepositoryNames::Declared(vec![
+                "DEPLOY_REGION".to_owned(),
+                "STAGE".to_owned()
+            ]),
+            repository_secrets: RepositoryNames::Declared(vec!["DEPLOY_KEY".to_owned()]),
+            job_timeout_limits: JobTimeoutLimits::new(
+                TimeoutMinutes::new(5.0),
+                TimeoutMinutes::new(60.0)
+            )
+            .unwrap(),
+        },
+    );
+    let without_configuration = effective_settings(
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: without_configuration.builtin_rule_inputs(),
+        expected: BuiltinRuleInputs::default(),
     );
 }
 
@@ -734,9 +716,9 @@ fn invalid_repository_settings_are_configuration_errors() {
             "#},
         );
     let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
-    assert_eq!(
-        findings(&checked),
-        [
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
             finding(
                 CONFIGURATION_FILE,
                 "configuration",
@@ -749,23 +731,35 @@ fn invalid_repository_settings_are_configuration_errors() {
                 "unknown-configuration-key",
                 Severity::Error
             ),
-        ]
+        ],
     );
-    assert_eq!(
-        messages(&checked),
-        [
-            "setting \"repository.runners[0]\" holds the invalid runner label pattern \"gpu-[\": a character class opened with [ has no closing ]",
-            "setting \"repository.mystery\" is not a configuration setting",
-        ]
+    similar_asserts::assert_eq!(
+        actual: configuration_findings(&checked[0]),
+        expected: [
+            (
+                "invalid-configuration-value",
+                Severity::Error,
+                "runners: [",
+                "'gpu-['"
+            ),
+            (
+                "unknown-configuration-key",
+                Severity::Error,
+                "",
+                "mystery"
+            ),
+        ],
     );
-    assert_eq!(
-        checked[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness(),
-        [
-            "rules invalid-output-file and shellcheck cannot check the run scripts without a shell on runners of unknown platform in repo/.github/workflows/ci.yml",
-        ]
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [(
+            vec!["invalid-output-file", "shellcheck"],
+            Some((
+                "cannot check the run scripts without a shell on runners of unknown platform",
+                "repo/.github/workflows/ci.yml"
+            )),
+            vec![("- ", "run: echo")]
+        )],
     );
 }
 
@@ -819,9 +813,9 @@ fn local_actions_map_generated_action_directories_to_their_source() {
         .into_iter()
         .filter(|(file, _, _, _)| file == CI)
         .collect();
-    assert_eq!(
-        ci_findings,
-        [
+    similar_asserts::assert_eq!(
+        actual: ci_findings,
+        expected: [
             finding(
                 CI,
                 "missing-local-action",
@@ -840,19 +834,11 @@ fn local_actions_map_generated_action_directories_to_their_source() {
                 "input-not-declared-by-action",
                 Severity::Warning
             ),
-        ]
+        ],
     );
-    let wordings = wordings(&checked);
-    assert!(
-        wordings.contains(&(
-            "local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository".to_owned(),
-            Some("map it to the checked-in directory that holds the action.yml".to_owned())
-        )),
-        "{wordings:?}"
-    );
-    assert_eq!(
-        checked[0].project.local_action_source("generated"),
-        Some("actions/source")
+    similar_asserts::assert_eq!(
+        actual: checked[0].project.local_action_source("generated"),
+        expected: Some("actions/source"),
     );
 }
 
@@ -874,37 +860,40 @@ fn invalid_local_action_directories_are_configuration_errors() {
             "#},
         );
     let checked = check(&file_system, &CommandLineSettings::default()).unwrap();
-    let configuration_wordings: Vec<(&str, Option<&str>)> = checked[0]
-        .analysis
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() == "configuration")
-        .map(|diagnostic| (diagnostic.message(), diagnostic.help()))
-        .collect();
-    assert_eq!(
-        configuration_wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: configuration_findings(&checked[0]),
+        expected: [
             (
-                "setting \"local-actions.generated\" names the action directory \"generated\", and it must start with ./ or $/",
-                None
+                "invalid-configuration-value",
+                Severity::Error,
+                "",
+                "generated"
             ),
             (
-                "setting \"local-actions../up\" names the action directory \"./a/../../b\", and it leads outside the repository",
-                None
+                "invalid-configuration-value",
+                Severity::Error,
+                "./up: ",
+                "./a/../../b"
             ),
             (
-                "setting \"local-actions../x\" names the action directory \"./${{ inputs.dir }}\", and it must be a literal repository path without a backslash, a colon, a control character or ${{",
-                None
+                "invalid-configuration-value",
+                Severity::Error,
+                "./x: ",
+                "'./${{ inputs.dir }}'"
             ),
             (
-                "setting \"local-actions.$/same\" maps the action directory \"./same\" a second time",
-                Some("keep one mapping")
+                "invalid-configuration-value",
+                Severity::Error,
+                "",
+                "$/same"
             ),
             (
-                "setting \"local-actions../number\" is a number, and it must be a string",
-                None
+                "invalid-configuration-value",
+                Severity::Error,
+                "./number: ",
+                "1"
             ),
-        ]
+        ],
     );
 }
 
@@ -926,31 +915,31 @@ fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
         .with_file("outer/inner/.github/actionlint.toml", "")
         .with_file("outer/inner/deep/.github/actionlint.yaml", "{}\n")
         .with_file("outer/plain/.github/actionlint.yaml", "{}\n");
-    assert_eq!(
-        configuration_name(&nested, "outer/inner/src"),
-        Some("outer/inner/.github/actionlint.toml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: configuration_name(&nested, "outer/inner/src"),
+        expected: Some("outer/inner/.github/actionlint.toml".to_owned())
     );
-    assert_eq!(
-        configuration_name(&nested, "outer/inner/deep"),
-        Some("outer/inner/deep/.github/actionlint.yaml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: configuration_name(&nested, "outer/inner/deep"),
+        expected: Some("outer/inner/deep/.github/actionlint.yaml".to_owned())
     );
-    assert_eq!(
-        configuration_name(&nested, "outer/plain"),
-        Some("outer/plain/.github/actionlint.yaml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: configuration_name(&nested, "outer/plain"),
+        expected: Some("outer/plain/.github/actionlint.yaml".to_owned())
     );
-    assert_eq!(
-        configuration_name(&nested, "outer"),
-        Some("outer/.github/actionlint.yaml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: configuration_name(&nested, "outer"),
+        expected: Some("outer/.github/actionlint.yaml".to_owned())
     );
     let outside = InMemoryFileSystem::new()
         .with_file("loose/.github/actionlint.yaml", "{}\n")
         .with_file("loose/deep/workflow.yml", "on: push\n")
         .with_file("bare/actionlint.yaml", "{}\n");
-    assert_eq!(
-        configuration_name(&outside, "loose/deep"),
-        Some("loose/.github/actionlint.yaml".to_owned())
+    similar_asserts::assert_eq!(
+        actual: configuration_name(&outside, "loose/deep"),
+        expected: Some("loose/.github/actionlint.yaml".to_owned())
     );
-    assert_eq!(configuration_name(&outside, "bare"), None);
+    similar_asserts::assert_eq!(actual: configuration_name(&outside, "bare"), expected: None);
 }
 
 /// `ACTIONLINT_CONFIG` acts like `--config` only without a flag.
@@ -960,35 +949,35 @@ fn the_configuration_file_comes_from_the_project_root_of_the_start_directory() {
 /// [configuration-variable]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L19-L20
 #[test]
 fn the_configuration_variable_replaces_discovery_only() {
-    assert_eq!(CONFIGURATION_VARIABLE, "ACTIONLINT_CONFIG");
-    assert_eq!(
-        configuration_choice_with_variable(
+    similar_asserts::assert_eq!(actual: CONFIGURATION_VARIABLE, expected: "ACTIONLINT_CONFIG");
+    similar_asserts::assert_eq!(
+        actual: configuration_choice_with_variable(
             ConfigurationChoice::DiscoverInProjectRoot,
             Some("ci/actionlint.toml")
         ),
-        ConfigurationChoice::UseFile(PathBuf::from("ci/actionlint.toml"))
+        expected: ConfigurationChoice::UseFile(PathBuf::from("ci/actionlint.toml"))
     );
-    assert_eq!(
-        configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, Some("")),
-        ConfigurationChoice::DiscoverInProjectRoot
+    similar_asserts::assert_eq!(
+        actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, Some("")),
+        expected: ConfigurationChoice::DiscoverInProjectRoot
     );
-    assert_eq!(
-        configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, None),
-        ConfigurationChoice::DiscoverInProjectRoot
+    similar_asserts::assert_eq!(
+        actual: configuration_choice_with_variable(ConfigurationChoice::DiscoverInProjectRoot, None),
+        expected: ConfigurationChoice::DiscoverInProjectRoot
     );
-    assert_eq!(
-        configuration_choice_with_variable(
+    similar_asserts::assert_eq!(
+        actual: configuration_choice_with_variable(
             ConfigurationChoice::UseFile(PathBuf::from("flag.toml")),
             Some("ci/actionlint.toml")
         ),
-        ConfigurationChoice::UseFile(PathBuf::from("flag.toml"))
+        expected: ConfigurationChoice::UseFile(PathBuf::from("flag.toml"))
     );
-    assert_eq!(
-        configuration_choice_with_variable(
+    similar_asserts::assert_eq!(
+        actual: configuration_choice_with_variable(
             ConfigurationChoice::NoConfiguration,
             Some("ci/actionlint.toml")
         ),
-        ConfigurationChoice::NoConfiguration
+        expected: ConfigurationChoice::NoConfiguration
     );
 }
 
@@ -1014,23 +1003,23 @@ fn an_unrequested_cancellation_checks_like_the_command_line_and_a_request_stops_
             .as_ref()
             .is_ok_and(|checked| !findings(checked).is_empty())
     );
-    assert_eq!(
-        checked,
-        check_paths_with_configuration(&environment, &paths, &settings)
+    similar_asserts::assert_eq!(
+        actual: checked,
+        expected: check_paths_with_configuration(&environment, &paths, &settings)
     );
     requester.request_cancellation();
-    assert_eq!(
-        check_paths_with_configuration_until_cancelled(
+    similar_asserts::assert_eq!(
+        actual: check_paths_with_configuration_until_cancelled(
             &environment,
             &paths,
             &settings,
             &requester.cancellation(),
         ),
-        Err(CheckError::Cancelled(AnalysisCancelled))
+        expected: Err(CheckError::Cancelled(AnalysisCancelled))
     );
-    assert_eq!(
-        CheckError::Cancelled(AnalysisCancelled).to_string(),
-        "the analysis stopped on a cancellation request"
+    similar_asserts::assert_eq!(
+        actual: CheckError::Cancelled(AnalysisCancelled).to_string(),
+        expected: "the analysis stopped on a cancellation request"
     );
 }
 
@@ -1112,13 +1101,13 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
             .reasons_for_incompleteness()
             .to_vec()
     };
-    assert_eq!(
-        reasons(Some(RemoteFindingVisibility::EveryFinding)),
-        [
+    similar_asserts::assert_eq!(
+        actual: reasons(Some(RemoteFindingVisibility::EveryFinding)),
+        expected: [
             "plugin rules run on the project files only, and report nothing in remote actions and reusable workflows"
         ]
     );
-    assert_eq!(reasons(None), Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: reasons(None), expected: Vec::<String>::new());
 }
 
 fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
@@ -1127,74 +1116,6 @@ fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
         .with_file("repo/.github/workflows/ci.yml", workflow)
         .with_file("repo/.github/actionlint.yaml", configuration);
     findings(&check(&file_system, &CommandLineSettings::default()).unwrap())
-}
-
-fn fixture_wordings(workflow: &str, configuration: &str) -> Vec<(String, Option<String>)> {
-    let file_system = InMemoryFileSystem::new()
-        .with_file("repo/.git/HEAD", "")
-        .with_file("repo/.github/workflows/ci.yml", workflow)
-        .with_file("repo/.github/actionlint.yaml", configuration);
-    wordings(&check(&file_system, &CommandLineSettings::default()).unwrap())
-}
-
-#[test]
-fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_name() {
-    let variable = finding(
-        CI,
-        "expression-reference",
-        "unknown-configuration-variable",
-        Severity::Error,
-    );
-    let secret = finding(
-        CI,
-        "expression-reference",
-        "unknown-secret",
-        Severity::Error,
-    );
-    for (workflow, configuration, expected) in [
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.config.yml"
-            ),
-            variable.clone(),
-        ),
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.config.yml"
-            ),
-            variable.clone(),
-        ),
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.config.yml"
-            ),
-            secret.clone(),
-        ),
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.config.yml"
-            ),
-            secret.clone(),
-        ),
-    ] {
-        assert_eq!(
-            fixture_findings(workflow, configuration),
-            [expected],
-            "{configuration}"
-        );
-    }
 }
 
 const VARIABLE_AND_SECRET_WORKFLOW: &str = indoc! {r#"
@@ -1210,292 +1131,45 @@ const VARIABLE_AND_SECRET_WORKFLOW: &str = indoc! {r#"
               B: ${{ secrets.BAR }}
 "#};
 
-#[test]
-fn unlisted_variables_and_secrets_name_the_list_in_the_statement() {
-    assert_eq!(
-        fixture_wordings(
-            VARIABLE_AND_SECRET_WORKFLOW,
-            "repository: {variables: {}, secrets: []}\n",
-        ),
-        [
-            (
-                "configuration variable \"BAR\" is not in repository.variables, which lists no variable".to_owned(),
-                Some("add BAR to repository.variables in the configuration file".to_owned()),
-            ),
-            (
-                "secret \"BAR\" is not in repository.secrets, which lists no secret".to_owned(),
-                Some("add BAR to repository.secrets in the configuration file".to_owned()),
-            ),
-        ]
-    );
-    assert_eq!(
-        fixture_wordings(
-            VARIABLE_AND_SECRET_WORKFLOW,
-            "repository: {variables: {FOO: null, BAZ: x}, secrets: [FOO, BAZ]}\n",
-        ),
-        [
-            (
-                "configuration variable \"BAR\" is not in repository.variables, which lists \"BAZ\", \"FOO\"".to_owned(),
-                Some("fix the name, or add BAR to repository.variables in the configuration file".to_owned()),
-            ),
-            (
-                "secret \"BAR\" is not in repository.secrets, which lists \"BAZ\", \"FOO\"".to_owned(),
-                Some("fix the name, or add BAR to repository.secrets in the configuration file".to_owned()),
-            ),
-        ]
-    );
-}
-
-#[test]
-fn listed_builtin_declared_and_environment_names_are_not_reported() {
-    let reported = |workflow: &str, configuration: &str| -> Vec<String> {
-        fixture_findings(workflow, configuration)
-            .into_iter()
-            .filter(|(_, rule, _, _)| rule == "expression-reference")
-            .map(|(_, rule, code, _)| format!("{rule}/{code}"))
-            .collect()
-    };
-    let empty_lists = "repository: {variables: {}, secrets: []}\n";
-    assert_eq!(
-        reported(VARIABLE_AND_SECRET_WORKFLOW, "{}\n"),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        reported(
-            VARIABLE_AND_SECRET_WORKFLOW,
-            "repository: {variables: {bar: null}, secrets: [bar]}\n",
-        ),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        reported(
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo
-                        env:
-                          A: ${{ vars['BAR'] }}
-                          B: ${{ secrets['BAR'] }}
-            "#},
-            empty_lists,
-        ),
-        [
-            "expression-reference/unknown-configuration-variable",
-            "expression-reference/unknown-secret",
-        ]
-    );
-    assert_eq!(
-        reported(
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo
-                        env:
-                          A: ${{ vars[env.NAME] }}
-                          B: ${{ vars.BAR + }}
-            "#},
-            empty_lists,
-        ),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        reported(
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  call:
-                    uses: ./.github/workflows/callee.yml
-                    secrets:
-                      TOKEN: ${{ secrets.BAR }}
-            "#},
-            empty_lists,
-        ),
-        ["expression-reference/unknown-secret"]
-    );
-    assert_eq!(
-        reported(
-            indoc! {r#"
-                on:
-                  workflow_call:
-                    secrets:
-                      DEPLOY_KEY:
-                        required: true
-                permissions: {}
-                jobs:
-                  build:
-                    runs-on: ubuntu-latest
-                    steps:
-                      - run: echo
-                        env:
-                          A: ${{ secrets.GITHUB_TOKEN }}
-                          B: ${{ secrets.deploy_key }}
-            "#},
-            empty_lists,
-        ),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        reported(
-            indoc! {r#"
-                on: push
-                permissions: {}
-                jobs:
-                  deploy:
-                    runs-on: ubuntu-latest
-                    environment: production
-                    steps:
-                      - run: echo
-                        env:
-                          A: ${{ vars.BAR }}
-                          B: ${{ secrets.BAR }}
-            "#},
-            empty_lists,
-        ),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn unlisted_names_in_a_deployment_environment_job_leave_a_note() {
-    let reasons = |configuration: &str| -> Vec<String> {
-        let file_system = InMemoryFileSystem::new()
-            .with_file("repo/.git/HEAD", "")
-            .with_file(
-                "repo/.github/workflows/ci.yml",
-                indoc! {r#"
-                    on: push
-                    permissions: {}
-                    jobs:
-                      deploy:
-                        runs-on: ubuntu-latest
-                        environment: production
-                        steps:
-                          - run: echo
-                            env:
-                              A: ${{ vars.BAR }}
-                "#},
-            )
-            .with_file("repo/.github/actionlint.yaml", configuration);
-        check(&file_system, &CommandLineSettings::default()).unwrap()[0]
-            .analysis
-            .completeness
-            .reasons_for_incompleteness()
-            .to_vec()
-    };
-    assert_eq!(
-        reasons("repository: {variables: {}}\n"),
-        [
-            "rule expression-reference cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list in repo/.github/workflows/ci.yml"
-        ]
-    );
-    assert_eq!(
-        reasons("repository: {variables: {BAR: null}}\n"),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn a_composite_action_reports_only_that_its_variables_are_unavailable() {
+fn checked_fixture(workflow: &str, configuration: &str) -> CheckedProject {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
-        .with_file(
-            "repo/action.yml",
-            indoc! {r#"
-                name: n
-                description: d
-                runs:
-                  using: composite
-                  steps:
-                    - run: echo
-                      shell: bash
-                      env:
-                        A: ${{ vars.BAR }}
-            "#},
-        )
-        .with_file(
-            "repo/.github/actionlint.yaml",
-            "repository: {variables: {FOO: null}}\n",
-        );
-    assert_eq!(
-        findings(&check(&file_system, &CommandLineSettings::default()).unwrap()),
-        [finding(
-            "repo/action.yml",
-            "context-availability",
-            "unavailable-context",
-            Severity::Error
-        )]
-    );
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    check(&file_system, &CommandLineSettings::default())
+        .unwrap()
+        .remove(0)
 }
 
 #[test]
 fn invalid_repository_variables_and_secrets_are_configuration_errors() {
-    assert_eq!(
-        fixture_wordings(
+    similar_asserts::assert_eq!(
+        actual: configuration_findings(&checked_fixture(
             VARIABLE_AND_SECRET_WORKFLOW,
             "repository: {variables: {BAR: 1}, secrets: {BAR: x}}\n",
-        ),
-        [
+        )),
+        expected: [
             (
-                "secret \"BAR\" is not in repository.secrets, which lists no secret".to_owned(),
-                Some("add BAR to repository.secrets in the configuration file".to_owned()),
+                "invalid-configuration-value",
+                Severity::Error,
+                "repository: {variables: {BAR: ",
+                "1"
             ),
             (
-                "setting \"repository.variables.BAR\" is a number, and it must be a string or null"
-                    .to_owned(),
-                None,
+                "invalid-configuration-value",
+                Severity::Error,
+                "repository: {variables: {BAR: 1}, secrets: ",
+                "{BAR: x}"
             ),
-            (
-                "setting \"repository.secrets\" is a mapping, and it must be a list".to_owned(),
-                None,
-            ),
-        ]
+        ],
     );
-    assert_eq!(
-        fixture_wordings(
+    similar_asserts::assert_eq!(
+        actual: configuration_findings(&checked_fixture(
             VARIABLE_AND_SECRET_WORKFLOW,
             "repository: {variables: null, secrets: null}\n",
-        ),
-        []
+        )),
+        expected: [],
     );
-}
-
-#[test]
-fn the_go_fixtures_for_job_timeout_bounds_report_the_timeout_outside_them() {
-    for (workflow, configuration, code) in [
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/job-timeout/timeout-above-maximum.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/job-timeout/timeout-above-maximum.config.yml"
-            ),
-            "timeout-above-configured-maximum",
-        ),
-        (
-            include_str!(
-                "../../../../tests/fixtures/go-codes/job-timeout/timeout-below-minimum.yml"
-            ),
-            include_str!(
-                "../../../../tests/fixtures/go-codes/job-timeout/timeout-below-minimum.config.yml"
-            ),
-            "timeout-below-configured-minimum",
-        ),
-    ] {
-        assert_eq!(
-            fixture_findings(workflow, configuration),
-            [finding(CI, "job-timeout", code, Severity::Error)],
-            "{configuration}"
-        );
-    }
 }
 
 const TIMEOUT_WORKFLOW: &str = indoc! {r#"
@@ -1525,42 +1199,42 @@ const TIMEOUT_WORKFLOW: &str = indoc! {r#"
 "#};
 
 #[test]
-fn job_timeout_bounds_report_literal_timeouts_outside_them() {
-    assert_eq!(
-        fixture_wordings(
-            TIMEOUT_WORKFLOW,
-            indoc! {r#"
-                lint:
-                  rules:
-                    disable: [shellcheck]
-                    conventions:
-                      forbidden-suppression:
-                        level: on
-                        options: { report: suppression }
-                      job-timeout:
-                        level: on
-                        options: { min-minutes: 5, max-minutes: 60 }
-            "#},
-        ),
-        [
-            (
-                "job \"short\" sets timeout-minutes to 1, below the configured min-minutes of 5"
-                    .to_owned(),
-                Some("raise timeout-minutes to at least 5".to_owned()),
-            ),
-            (
-                "job \"long\" sets timeout-minutes to 120, above the configured max-minutes of 60"
-                    .to_owned(),
-                Some("lower timeout-minutes to at most 60".to_owned()),
-            ),
-        ]
-    );
-}
-
-#[test]
 fn invalid_job_timeout_bounds_are_configuration_errors() {
-    let wordings_of = |options: &str| -> Vec<String> {
-        fixture_wordings(
+    const INVALID_VALUE: &str = "invalid-configuration-value";
+    for (options, code, text_before_on_the_line, text_under_the_span) in [
+        (
+            "{ min-minutes: 0 }",
+            INVALID_VALUE,
+            "options: { min-minutes: ",
+            "0",
+        ),
+        (
+            "{ max-minutes: .inf }",
+            INVALID_VALUE,
+            "options: { max-minutes: ",
+            ".inf",
+        ),
+        (
+            "{ max-minutes: soon }",
+            INVALID_VALUE,
+            "options: { max-minutes: ",
+            "soon",
+        ),
+        (
+            "{ min-minutes: 90, max-minutes: 60 }",
+            INVALID_VALUE,
+            "options: { min-minutes: ",
+            "90",
+        ),
+        ("5", INVALID_VALUE, "options: ", "5"),
+        (
+            "{ minutes: 5 }",
+            "unknown-configuration-key",
+            "options: { ",
+            "minutes",
+        ),
+    ] {
+        let checked = checked_fixture(
             TIMEOUT_WORKFLOW,
             &formatdoc!(
                 r#"
@@ -1573,47 +1247,18 @@ fn invalid_job_timeout_bounds_are_configuration_errors() {
                             options: {options}
                 "#
             ),
-        )
-        .into_iter()
-        .map(|(statement, _)| statement)
-        .collect()
-    };
-    assert_eq!(
-        wordings_of("{ min-minutes: 0 }"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is \"0\", and it must be a finite number of minutes above zero"
-        ]
-    );
-    assert_eq!(
-        wordings_of("{ max-minutes: .inf }"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is \".inf\", and it must be a finite number of minutes above zero"
-        ]
-    );
-    assert_eq!(
-        wordings_of("{ max-minutes: soon }"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options.max-minutes\" is a string, and it must be a number"
-        ]
-    );
-    assert_eq!(
-        wordings_of("{ min-minutes: 90, max-minutes: 60 }"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options.min-minutes\" is 90, above max-minutes 60, so no timeout can satisfy both"
-        ]
-    );
-    assert_eq!(
-        wordings_of("5"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options\" is a number, and it must be a mapping"
-        ]
-    );
-    assert_eq!(
-        wordings_of("{ minutes: 5 }"),
-        [
-            "setting \"lint.rules.conventions.job-timeout.options.minutes\" is not a configuration setting"
-        ]
-    );
+        );
+        similar_asserts::assert_eq!(
+            actual: configuration_findings(&checked),
+            expected: [(
+                code,
+                Severity::Error,
+                text_before_on_the_line,
+                text_under_the_span
+            )],
+            "{options}"
+        );
+    }
 }
 
 #[test]
@@ -1686,9 +1331,9 @@ fn the_suspicious_expression_rules_of_the_go_fixtures_report_only_when_their_con
                 .filter(|finding| finding.1 == rule || finding.1 == "configuration")
                 .collect()
         };
-        assert_eq!(
-            of_rule(configuration),
-            [finding(CI, rule, code, Severity::Warning)],
+        similar_asserts::assert_eq!(
+            actual: of_rule(configuration),
+            expected: [finding(CI, rule, code, Severity::Warning)],
             "{rule}"
         );
         let without_the_rule = indoc! {r#"
@@ -1696,6 +1341,263 @@ fn the_suspicious_expression_rules_of_the_go_fixtures_report_only_when_their_con
               rules:
                 disable: [shellcheck]
         "#};
-        assert_eq!(of_rule(without_the_rule), [], "{rule}");
+        similar_asserts::assert_eq!(actual: of_rule(without_the_rule), expected: [], "{rule}");
     }
+}
+
+const DOCKER_ACTION_ON_WINDOWS_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      windows:
+        runs-on: windows-latest
+        steps:
+          - uses: docker://alpine:3
+"#};
+
+#[test]
+fn two_project_roots_in_one_check_each_apply_their_own_configuration_file() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("configured/.git/HEAD", "")
+        .with_file(
+            "configured/.github/workflows/ci.yml",
+            DOCKER_ACTION_ON_WINDOWS_WORKFLOW,
+        )
+        .with_file(
+            "configured/.github/actionlint.yaml",
+            indoc! {r#"
+                lint:
+                  rules:
+                    correctness:
+                      container-action-runner: warn
+            "#},
+        )
+        .with_file("unconfigured/.git/HEAD", "")
+        .with_file(
+            "unconfigured/.github/workflows/ci.yml",
+            DOCKER_ACTION_ON_WINDOWS_WORKFLOW,
+        );
+    let checked = check_paths_with_configuration(
+        &environment(
+            &file_system,
+            &no_remote_files,
+            Some(PathBuf::from("platform-cache")),
+        ),
+        &[
+            PathBuf::from("configured"),
+            PathBuf::from("unconfigured/.github/workflows/ci.yml"),
+        ],
+        &CommandLineSettings::default(),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: findings(&checked),
+        expected: [
+            finding(
+                "configured/.github/workflows/ci.yml",
+                "container-action-runner",
+                "container-action-on-runner-without-linux",
+                Severity::Warning
+            ),
+            finding(
+                "unconfigured/.github/workflows/ci.yml",
+                "container-action-runner",
+                "container-action-on-runner-without-linux",
+                Severity::Error
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_location_label_names_the_file_the_line_and_the_column_in_characters() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            indoc! {r#"
+                lint: { remote-findings: all }
+                network: { cache-directory: cachés, offline: true }
+            "#},
+        );
+    let settings = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    let loaded = settings.configuration.as_ref().unwrap();
+    similar_asserts::assert_eq!(
+        actual: [
+            settings.remote_findings.origin,
+            settings.cache_directory.origin,
+            settings.network_access.origin,
+            SettingOrigin::BuiltInDefault,
+            SettingOrigin::CommandLine,
+        ]
+        .map(|origin| loaded.origin_label(origin)),
+        expected: [
+            "repo/.github/actionlint.yaml:1:26",
+            "repo/.github/actionlint.yaml:2:29",
+            "repo/.github/actionlint.yaml:2:46",
+            "default",
+            "command line",
+        ],
+    );
+    let after_the_end_of_the_file = Span::empty_at(ByteOffset::new(1000));
+    let first_byte_of_the_accented_letter = loaded.source.text().find('é').unwrap();
+    let inside_the_two_bytes_of_the_accented_letter =
+        Span::empty_at(ByteOffset::from_usize(first_byte_of_the_accented_letter + 1).unwrap());
+    similar_asserts::assert_eq!(
+        actual: [
+            after_the_end_of_the_file,
+            inside_the_two_bytes_of_the_accented_letter
+        ]
+        .map(|span| loaded.location_label(span)),
+        expected: [
+            "repo/.github/actionlint.yaml",
+            "repo/.github/actionlint.yaml"
+        ],
+    );
+}
+
+#[test]
+fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rules() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            indoc! {r#"
+                lint:
+                  rules:
+                    correctness:
+                      deprecated-commands: warn
+                    disable: [cron-schedule, no-such-rule]
+                ignores:
+                  - rule: empty-run
+                    file: .github/workflows/ci.yml
+            "#},
+        );
+    let settings = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    let declarations = builtin_rule_set().unwrap().declarations();
+    let configuration_source = SourceId::new(7);
+    let resolved = resolved_lint_settings(&settings, configuration_source, &declarations).unwrap();
+    let defaults = builtin_rule_enablement().unwrap();
+    similar_asserts::assert_eq!(
+        actual: &resolved.enablement,
+        expected: &defaults
+            .clone()
+            .with_state(
+                RuleId::new("deprecated-commands").unwrap(),
+                RuleState::EnabledWithSeverity(Severity::Warning)
+            )
+            .with_state(RuleId::new("cron-schedule").unwrap(), RuleState::Disabled),
+    );
+    similar_asserts::assert_eq!(
+        actual: &resolved.permission,
+        expected: &SuppressionPermission::Allowed,
+    );
+    let loaded = settings.configuration.as_ref().unwrap();
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .rule_state_origins
+            .iter()
+            .map(|(rule, span)| (rule.as_str(), loaded.source.slice(*span)))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("cron-schedule", Some("cron-schedule")),
+            ("deprecated-commands", Some("warn")),
+        ],
+    );
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .configured_ignores
+            .iter()
+            .map(|ignore| (
+                ignore.declared_at.source,
+                loaded.source.slice(ignore.declared_at.span)
+            ))
+            .collect::<Vec<_>>(),
+        expected: [(
+            configuration_source,
+            Some("rule: empty-run\n    file: .github/workflows/ci.yml")
+        )],
+    );
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .problems
+            .iter()
+            .map(|problem| (problem.kind.code(), loaded.source.slice(problem.span)))
+            .collect::<Vec<_>>(),
+        expected: [("unknown-configured-rule", Some("no-such-rule"))],
+    );
+    let without_configuration = effective_settings(
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: resolved_lint_settings(&without_configuration, configuration_source, &declarations),
+        expected: Ok(ResolvedLintSettings {
+            enablement: defaults,
+            permission: SuppressionPermission::Allowed,
+            configured_ignores: Vec::new(),
+            rule_state_origins: BTreeMap::new(),
+            problems: Vec::new(),
+        }),
+    );
+}
+
+#[test]
+fn the_configuration_file_alone_is_checked_for_its_problems() {
+    let declarations = builtin_rule_set().unwrap().declarations();
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            indoc! {r#"
+                mystery: 1
+            "#},
+        );
+    let settings = effective_settings(
+        &file_system,
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    let checked = check_configuration_file(&settings, &declarations).unwrap();
+    similar_asserts::assert_eq!(
+        actual: checked.as_slice().iter().map(findings_of_one_project).collect::<Vec<_>>(),
+        expected: [vec![finding(
+            CONFIGURATION_FILE,
+            "configuration",
+            "unknown-configuration-key",
+            Severity::Warning
+        )]],
+    );
+    let without_configuration = effective_settings(
+        &InMemoryFileSystem::new().with_file("repo/.git/HEAD", ""),
+        Path::new("repo"),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: check_configuration_file(&without_configuration, &declarations),
+        expected: Ok(None),
+    );
+}
+
+fn findings_of_one_project(checked: &CheckedProject) -> Vec<Finding> {
+    findings(std::slice::from_ref(checked))
 }

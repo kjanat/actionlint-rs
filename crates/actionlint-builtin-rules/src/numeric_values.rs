@@ -517,37 +517,52 @@ mod tests {
 
     #[test]
     fn decimals_with_trailing_zeros_match_the_go_pattern() {
-        for text in ["1.0", "3.10", ".0", "+1.0", "-0.0", "100.0", "1.30", "0."] {
-            assert!(
-                is_plain_decimal_with_trailing_zero(text) || text == "0.",
-                "{text}"
-            );
-        }
-        for text in [
-            "3.9", "10.", "1e10", "0x10", "1_0.0", "1.0e+10", "1.20.1", "a.0", "3",
-        ] {
-            assert!(!is_plain_decimal_with_trailing_zero(text), "{text}");
-        }
+        let cases = [
+            ("1.0", true),
+            ("3.10", true),
+            (".0", true),
+            ("+1.0", true),
+            ("-0.0", true),
+            ("100.0", true),
+            ("1.30", true),
+            ("0.", false),
+            ("3.9", false),
+            ("10.", false),
+            ("1e10", false),
+            ("0x10", false),
+            ("1_0.0", false),
+            ("1.0e+10", false),
+            ("1.20.1", false),
+            ("a.0", false),
+            ("3", false),
+        ];
+        similar_asserts::assert_eq!(
+            actual: cases
+                .iter()
+                .map(|(text, _)| (*text, is_plain_decimal_with_trailing_zero(text)))
+                .collect::<Vec<_>>(),
+            expected: cases.to_vec()
+        );
     }
 
     #[test]
     fn runner_number_text_follows_the_g15_format() {
-        assert_eq!(runner_number_text("3.10").as_deref(), Some("3.1"));
-        assert_eq!(runner_number_text("100.0").as_deref(), Some("100"));
-        assert_eq!(runner_number_text(".0").as_deref(), Some("0"));
-        assert_eq!(runner_number_text("+1.0").as_deref(), Some("1"));
-        assert_eq!(runner_number_text("-0.0"), None);
-        assert_eq!(
-            runner_number_text("0.1000000000000000000000"),
-            Some("0.1".to_owned())
+        similar_asserts::assert_eq!(actual: runner_number_text("3.10").as_deref(), expected: Some("3.1"));
+        similar_asserts::assert_eq!(actual: runner_number_text("100.0").as_deref(), expected: Some("100"));
+        similar_asserts::assert_eq!(actual: runner_number_text(".0").as_deref(), expected: Some("0"));
+        similar_asserts::assert_eq!(actual: runner_number_text("+1.0").as_deref(), expected: Some("1"));
+        similar_asserts::assert_eq!(actual: runner_number_text("-0.0"), expected: None);
+        similar_asserts::assert_eq!(
+            actual: runner_number_text("0.1000000000000000000000"),
+            expected: Some("0.1".to_owned())
         );
-        assert_eq!(runner_number_text("1234567890123456789.0"), None);
-        assert_eq!(runner_number_text("0.000010"), None);
-        assert_eq!(runner_number_text("0.00010").as_deref(), Some("0.0001"));
-        assert_eq!(
-            runner_number_text("0.10000000000000001").as_deref(),
-            Some("0.1")
+        similar_asserts::assert_eq!(actual: runner_number_text("1234567890123456789.0"), expected: None);
+        similar_asserts::assert_eq!(actual: runner_number_text("0.000010"), expected: None);
+        similar_asserts::assert_eq!(actual: runner_number_text("0.00010").as_deref(), expected: Some("0.0001"));
+        similar_asserts::assert_eq!(
+            actual: runner_number_text("0.10000000000000001").as_deref(),
+            expected: Some("0.1")
         );
-        assert_eq!(runner_number_text("a.0"), None);
+        similar_asserts::assert_eq!(actual: runner_number_text("a.0"), expected: None);
     }
 }

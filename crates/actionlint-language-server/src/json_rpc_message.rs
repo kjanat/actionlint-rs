@@ -119,24 +119,24 @@ mod tests {
     #[test]
     fn messages_read_and_write_the_json_rpc_wire_form() {
         let read = |text: &str| JsonRpcMessage::from_json_text(text).unwrap();
-        assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#),
-            JsonRpcMessage::Request(JsonRpcRequest {
+        similar_asserts::assert_eq!(
+            actual: read(r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#),
+            expected: JsonRpcMessage::Request(JsonRpcRequest {
                 id: RequestId::Number(3),
                 method: "shutdown".to_owned(),
                 params: serde_json::Value::Null,
             })
         );
-        assert_eq!(
-            read(r#"{"jsonrpc":"2.0","method":"exit","params":null}"#),
-            JsonRpcMessage::Notification(JsonRpcNotification {
+        similar_asserts::assert_eq!(
+            actual: read(r#"{"jsonrpc":"2.0","method":"exit","params":null}"#),
+            expected: JsonRpcMessage::Notification(JsonRpcNotification {
                 method: "exit".to_owned(),
                 params: serde_json::Value::Null,
             })
         );
-        assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":"a","result":null}"#),
-            JsonRpcMessage::Response(JsonRpcResponse {
+        similar_asserts::assert_eq!(
+            actual: read(r#"{"jsonrpc":"2.0","id":"a","result":null}"#),
+            expected: JsonRpcMessage::Response(JsonRpcResponse {
                 id: RequestId::Text("a".to_owned()),
                 outcome: ResponseOutcome::Result(serde_json::Value::Null),
             })
@@ -149,12 +149,12 @@ mod tests {
                 data: None,
             }),
         });
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&failed.to_json_text().unwrap()).unwrap(),
-            json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32601, "message": "unknown" } })
+        similar_asserts::assert_eq!(
+            actual: serde_json::from_str::<serde_json::Value>(&failed.to_json_text().unwrap()).unwrap(),
+            expected: json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32601, "message": "unknown" } })
         );
         assert!(JsonRpcMessage::from_json_text(r#"{"jsonrpc":"2.0"}"#).is_err());
-        assert_eq!(RequestId::Number(4).to_string(), "4");
-        assert_eq!(RequestId::Text("4".to_owned()).to_string(), r#""4""#);
+        similar_asserts::assert_eq!(actual: RequestId::Number(4).to_string(), expected: "4");
+        similar_asserts::assert_eq!(actual: RequestId::Text("4".to_owned()).to_string(), expected: r#""4""#);
     }
 }

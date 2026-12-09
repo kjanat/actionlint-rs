@@ -108,23 +108,23 @@ mod tests {
         let requester = AnalysisCancellationRequester::default();
         let cancellation = requester.cancellation();
         let clone = cancellation.clone();
-        assert_eq!(cancellation.stop_when_requested(), Ok(()));
+        similar_asserts::assert_eq!(actual: cancellation.stop_when_requested(), expected: Ok(()));
         requester.request_cancellation();
-        assert_eq!(cancellation.stop_when_requested(), Err(AnalysisCancelled));
+        similar_asserts::assert_eq!(actual: cancellation.stop_when_requested(), expected: Err(AnalysisCancelled));
         assert!(clone.is_requested());
-        assert_eq!(
-            AnalysisCancelled.to_string(),
-            "the analysis stopped on a cancellation request"
+        similar_asserts::assert_eq!(
+            actual: AnalysisCancelled.to_string(),
+            expected: "the analysis stopped on a cancellation request"
         );
     }
 
     #[test]
     fn the_never_cancelled_value_and_the_uncancellable_analysis_always_continue() {
         assert!(!AnalysisCancellation::never_cancelled().is_requested());
-        assert_eq!(
-            AnalysisCancellation::never_cancelled().stop_when_requested(),
-            Ok(())
+        similar_asserts::assert_eq!(
+            actual: AnalysisCancellation::never_cancelled().stop_when_requested(),
+            expected: Ok(())
         );
-        assert_eq!(UncancellableAnalysis.stop_when_requested(), Ok(()));
+        similar_asserts::assert_eq!(actual: UncancellableAnalysis.stop_when_requested(), expected: Ok(()));
     }
 }

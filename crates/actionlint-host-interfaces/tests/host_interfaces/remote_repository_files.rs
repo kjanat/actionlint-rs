@@ -115,10 +115,10 @@ fn raw_files_come_from_raw_githubusercontent_at_a_commit_with_escaped_segments()
         &COMMIT.to_ascii_uppercase(),
         "dir/ü %.yml",
     ));
-    assert_eq!(result, Ok(RemoteFileContent::Found("name: n\n".to_owned())));
-    assert_eq!(
-        client.requests.borrow()[0],
-        HttpGetRequest {
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RemoteFileContent::Found("name: n\n".to_owned())));
+    similar_asserts::assert_eq!(
+        actual: client.requests.borrow()[0],
+        expected: HttpGetRequest {
             url: format!(
                 "https://raw.githubusercontent.com/octo/act/{COMMIT}/dir/%C3%BC%20%25.yml"
             ),
@@ -159,10 +159,10 @@ fn a_revision_resolves_through_the_commits_endpoint_with_the_ref_in_one_segment(
         None,
         "feature/a b",
     );
-    assert_eq!(result, Ok(RevisionResolution::Commit(commit(COMMIT))));
-    assert_eq!(
-        requests,
-        [HttpGetRequest {
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+    similar_asserts::assert_eq!(
+        actual: requests,
+        expected: [HttpGetRequest {
             url: "https://api.github.com/repos/octo/act/commits/feature%2Fa%20b".to_owned(),
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
             authorization: None,
@@ -170,14 +170,14 @@ fn a_revision_resolves_through_the_commits_endpoint_with_the_ref_in_one_segment(
         }]
     );
     let (feature, _) = resolved(vec![commit_answer(404, "")], None, "feature");
-    assert_eq!(feature, Ok(RevisionResolution::RevisionNotFound));
+    similar_asserts::assert_eq!(actual: feature, expected: Ok(RevisionResolution::RevisionNotFound));
 }
 
 #[test]
 fn a_full_commit_id_resolves_without_a_request() {
     let (result, requests) = resolved(Vec::new(), None, &COMMIT.to_ascii_uppercase());
-    assert_eq!(result, Ok(RevisionResolution::Commit(commit(COMMIT))));
-    assert_eq!(requests, []);
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
+    similar_asserts::assert_eq!(actual: requests, expected: []);
 }
 
 #[test]
@@ -188,26 +188,26 @@ fn a_revision_answer_is_checked_and_a_not_found_answer_with_a_token_is_retried()
         token.clone(),
         "v1",
     );
-    assert_eq!(result, Ok(RevisionResolution::Commit(commit(COMMIT))));
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RevisionResolution::Commit(commit(COMMIT))));
     let authorizations: Vec<Option<BearerToken>> = requests
         .into_iter()
         .map(|request| request.authorization)
         .collect();
-    assert_eq!(authorizations, [token, None]);
-    assert_eq!(
-        resolved(vec![commit_answer(422, "")], None, "v1").0,
-        Ok(RevisionResolution::RevisionNotFound)
+    similar_asserts::assert_eq!(actual: authorizations, expected: [token, None]);
+    similar_asserts::assert_eq!(
+        actual: resolved(vec![commit_answer(422, "")], None, "v1").0,
+        expected: Ok(RevisionResolution::RevisionNotFound)
     );
-    assert_eq!(
-        resolved(vec![commit_answer(500, "")], None, "v1").0,
-        Err(RemoteRetrievalFailure::UnexpectedStatus { status: 500 })
+    similar_asserts::assert_eq!(
+        actual: resolved(vec![commit_answer(500, "")], None, "v1").0,
+        expected: Err(RemoteRetrievalFailure::UnexpectedStatus { status: 500 })
     );
-    assert_eq!(
-        resolved(vec![commit_answer(200, "main")], None, "v1").0,
-        Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
+    similar_asserts::assert_eq!(
+        actual: resolved(vec![commit_answer(200, "main")], None, "v1").0,
+        expected: Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
     );
-    assert_eq!(
-        resolved(
+    similar_asserts::assert_eq!(
+        actual: resolved(
             vec![response(
                 200,
                 None,
@@ -217,19 +217,19 @@ fn a_revision_answer_is_checked_and_a_not_found_answer_with_a_token_is_retried()
             "v1"
         )
         .0,
-        Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
+        expected: Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
     );
-    assert_eq!(
-        resolved(
+    similar_asserts::assert_eq!(
+        actual: resolved(
             vec![response(200, None, HttpResponseBody::ExceedsLimit)],
             None,
             "v1"
         )
         .0,
-        Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
+        expected: Err(RemoteRetrievalFailure::AnswerIsNotACommitId)
     );
-    assert_eq!(
-        resolved(
+    similar_asserts::assert_eq!(
+        actual: resolved(
             vec![Err(HttpFailure {
                 detail: "dns".to_owned()
             })],
@@ -237,7 +237,7 @@ fn a_revision_answer_is_checked_and_a_not_found_answer_with_a_token_is_retried()
             "v1"
         )
         .0,
-        Err(RemoteRetrievalFailure::Transport {
+        expected: Err(RemoteRetrievalFailure::Transport {
             detail: "dns".to_owned()
         })
     );
@@ -245,17 +245,20 @@ fn a_revision_answer_is_checked_and_a_not_found_answer_with_a_token_is_retried()
 
 #[test]
 fn commit_ids_are_40_or_64_hexadecimal_digits_in_lower_case() {
-    assert_eq!(
-        CommitId::parse(&"A".repeat(40)).map(|commit| commit.as_str().to_owned()),
-        Some("a".repeat(40))
+    let parsed = |text: &str| CommitId::parse(text).map(|commit| commit.as_str().to_owned());
+    similar_asserts::assert_eq!(
+        actual: [
+            parsed(&"A".repeat(40)),
+            parsed(&"f".repeat(64)),
+            parsed(&"a".repeat(39)),
+            parsed(&"g".repeat(40)),
+            parsed("v4"),
+        ],
+        expected: [Some("a".repeat(40)), Some("f".repeat(64)), None, None, None]
     );
-    assert!(CommitId::parse(&"f".repeat(64)).is_some());
-    assert!(CommitId::parse(&"a".repeat(39)).is_none());
-    assert!(CommitId::parse(&"g".repeat(40)).is_none());
-    assert!(CommitId::parse("v4").is_none());
-    assert_eq!(
-        committed("octo", "act", COMMIT, "sub/action.yml").to_string(),
-        format!("github.com/octo/act/sub/action.yml@{COMMIT}")
+    similar_asserts::assert_eq!(
+        actual: committed("octo", "act", COMMIT, "sub/action.yml").to_string(),
+        expected: format!("github.com/octo/act/sub/action.yml@{COMMIT}")
     );
 }
 
@@ -263,25 +266,25 @@ fn commit_ids_are_40_or_64_hexadecimal_digits_in_lower_case() {
 fn a_not_found_answer_with_a_token_is_retried_without_it() {
     let token = BearerToken::new("secret");
     let (result, requests) = fetched(vec![text(404, ""), text(200, "public")], token.clone());
-    assert_eq!(result, Ok(RemoteFileContent::Found("public".to_owned())));
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RemoteFileContent::Found("public".to_owned())));
     let authorizations: Vec<Option<BearerToken>> = requests
         .into_iter()
         .map(|request| request.authorization)
         .collect();
-    assert_eq!(authorizations, [token, None]);
+    similar_asserts::assert_eq!(actual: authorizations, expected: [token, None]);
     let (result, requests) = fetched(vec![text(404, "")], None);
-    assert_eq!(result, Ok(RemoteFileContent::NotFound));
-    assert_eq!(requests.len(), 1);
+    similar_asserts::assert_eq!(actual: result, expected: Ok(RemoteFileContent::NotFound));
+    similar_asserts::assert_eq!(actual: requests.len(), expected: 1);
 }
 
 #[test]
 fn unexpected_answers_are_typed_failures() {
-    assert_eq!(
-        fetched(vec![text(503, "")], None).0,
-        Err(RemoteRetrievalFailure::UnexpectedStatus { status: 503 })
+    similar_asserts::assert_eq!(
+        actual: fetched(vec![text(503, "")], None).0,
+        expected: Err(RemoteRetrievalFailure::UnexpectedStatus { status: 503 })
     );
-    assert_eq!(
-        fetched(
+    similar_asserts::assert_eq!(
+        actual: fetched(
             vec![response(
                 200,
                 Some("text/html"),
@@ -290,12 +293,12 @@ fn unexpected_answers_are_typed_failures() {
             None
         )
         .0,
-        Err(RemoteRetrievalFailure::UnexpectedMediaType {
+        expected: Err(RemoteRetrievalFailure::UnexpectedMediaType {
             media_type: Some("text/html".to_owned())
         })
     );
-    assert_eq!(
-        fetched(
+    similar_asserts::assert_eq!(
+        actual: fetched(
             vec![response(
                 200,
                 Some("text/plain"),
@@ -304,10 +307,10 @@ fn unexpected_answers_are_typed_failures() {
             None
         )
         .0,
-        Err(RemoteRetrievalFailure::ResponseExceedsLimit)
+        expected: Err(RemoteRetrievalFailure::ResponseExceedsLimit)
     );
-    assert_eq!(
-        fetched(
+    similar_asserts::assert_eq!(
+        actual: fetched(
             vec![response(
                 200,
                 Some("text/plain"),
@@ -316,17 +319,17 @@ fn unexpected_answers_are_typed_failures() {
             None
         )
         .0,
-        Err(RemoteRetrievalFailure::TextIsNotUtf8)
+        expected: Err(RemoteRetrievalFailure::TextIsNotUtf8)
     );
-    assert_eq!(
-        fetched(
+    similar_asserts::assert_eq!(
+        actual: fetched(
             vec![Err(HttpFailure {
                 detail: "dns".to_owned()
             })],
             None
         )
         .0,
-        Err(RemoteRetrievalFailure::Transport {
+        expected: Err(RemoteRetrievalFailure::Transport {
             detail: "dns".to_owned()
         })
     );
@@ -354,9 +357,9 @@ fn failures_describe_themselves() {
     .iter()
     .map(ToString::to_string)
     .collect();
-    assert_eq!(
-        descriptions,
-        [
+    similar_asserts::assert_eq!(
+        actual: descriptions,
+        expected: [
             "the request failed: dns",
             "the server answered with status 500",
             "the server answered without a media type",
@@ -368,16 +371,16 @@ fn failures_describe_themselves() {
             "the cache failed: read-only",
         ]
     );
-    assert_eq!(
-        HttpFailure {
+    similar_asserts::assert_eq!(
+        actual: HttpFailure {
             detail: "timeout".to_owned()
         }
         .to_string(),
-        "timeout"
+        expected: "timeout"
     );
-    assert_eq!(
-        location("octo", "act", "v1", "sub/action.yml").to_string(),
-        "github.com/octo/act/sub/action.yml@v1"
+    similar_asserts::assert_eq!(
+        actual: location("octo", "act", "v1", "sub/action.yml").to_string(),
+        expected: "github.com/octo/act/sub/action.yml@v1"
     );
 }
 
@@ -390,19 +393,19 @@ fn tokens_come_from_gh_token_then_github_token_and_never_print() {
             _ => None,
         }
     };
-    assert_eq!(
-        github_token_from_environment(environment("first", "second")),
-        BearerToken::new("first")
+    similar_asserts::assert_eq!(
+        actual: github_token_from_environment(environment("first", "second")),
+        expected: BearerToken::new("first")
     );
-    assert_eq!(
-        github_token_from_environment(environment("", "second")),
-        BearerToken::new("second")
+    similar_asserts::assert_eq!(
+        actual: github_token_from_environment(environment("", "second")),
+        expected: BearerToken::new("second")
     );
-    assert_eq!(github_token_from_environment(environment("", "")), None);
-    assert_eq!(github_token_from_environment(|_| None), None);
+    similar_asserts::assert_eq!(actual: github_token_from_environment(environment("", "")), expected: None);
+    similar_asserts::assert_eq!(actual: github_token_from_environment(|_| None), expected: None);
     let token = BearerToken::new("secret").unwrap();
-    assert_eq!(format!("{token:?}"), "BearerToken(<redacted>)");
-    assert_eq!(token.reveal(), "secret");
+    similar_asserts::assert_eq!(actual: format!("{token:?}"), expected: "BearerToken(<redacted>)");
+    similar_asserts::assert_eq!(actual: token.reveal(), expected: "secret");
 }
 
 fn resolved_commit(remote: &InMemoryRemoteRepositoryFiles, git_ref: &str) -> RevisionResolution {
@@ -429,38 +432,38 @@ fn the_in_memory_remote_pins_refs_records_fetches_and_compares_repositories_with
         panic!("v2 resolves");
     };
     assert_ne!(v1, v2);
-    assert_eq!(
-        resolved_commit(&remote, "v3"),
-        RevisionResolution::Commit(commit(&moved))
+    similar_asserts::assert_eq!(
+        actual: resolved_commit(&remote, "v3"),
+        expected: RevisionResolution::Commit(commit(&moved))
     );
-    assert_eq!(
-        resolved_commit(&remote, "V1"),
-        RevisionResolution::RevisionNotFound
+    similar_asserts::assert_eq!(
+        actual: resolved_commit(&remote, "V1"),
+        expected: RevisionResolution::RevisionNotFound
     );
-    assert_eq!(
-        resolved_commit(&remote, COMMIT),
-        RevisionResolution::Commit(commit(COMMIT))
+    similar_asserts::assert_eq!(
+        actual: resolved_commit(&remote, COMMIT),
+        expected: RevisionResolution::Commit(commit(COMMIT))
     );
-    assert_eq!(remote.resolutions().len(), 5);
-    assert_eq!(
-        remote.fetch_file(&committed("octo", "act", v1.as_str(), "action.yml")),
-        Ok(RemoteFileContent::Found("text".to_owned()))
+    similar_asserts::assert_eq!(actual: remote.resolutions().len(), expected: 5);
+    similar_asserts::assert_eq!(
+        actual: remote.fetch_file(&committed("octo", "act", v1.as_str(), "action.yml")),
+        expected: Ok(RemoteFileContent::Found("text".to_owned()))
     );
-    assert_eq!(
-        remote.fetch_file(&committed("octo", "act", v2.as_str(), "action.yml")),
-        Err(RemoteRetrievalFailure::TextIsNotUtf8)
+    similar_asserts::assert_eq!(
+        actual: remote.fetch_file(&committed("octo", "act", v2.as_str(), "action.yml")),
+        expected: Err(RemoteRetrievalFailure::TextIsNotUtf8)
     );
-    assert_eq!(
-        remote.fetch_file(&committed("octo", "act", &moved, "action.yml")),
-        Ok(RemoteFileContent::Found("moved".to_owned()))
+    similar_asserts::assert_eq!(
+        actual: remote.fetch_file(&committed("octo", "act", &moved, "action.yml")),
+        expected: Ok(RemoteFileContent::Found("moved".to_owned()))
     );
-    assert_eq!(
-        remote.fetch_file(&committed("octo", "act", COMMIT, "action.yml")),
-        Ok(RemoteFileContent::NotFound)
+    similar_asserts::assert_eq!(
+        actual: remote.fetch_file(&committed("octo", "act", COMMIT, "action.yml")),
+        expected: Ok(RemoteFileContent::NotFound)
     );
-    assert_eq!(
-        remote.fetches(),
-        [
+    similar_asserts::assert_eq!(
+        actual: remote.fetches(),
+        expected: [
             location("octo", "act", "v1", "action.yml"),
             location("octo", "act", "v2", "action.yml"),
             location("octo", "act", "v3", "action.yml"),

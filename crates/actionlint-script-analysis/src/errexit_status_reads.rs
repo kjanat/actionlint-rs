@@ -486,7 +486,7 @@ mod tests {
             ("x=$(false; status=$?; echo INNER:$status); echo \"$x\"", 0),
         ];
         for (script, reads) in recorded {
-            assert_eq!(reads_in(script).len(), reads, "{script}");
+            similar_asserts::assert_eq!(actual: reads_in(script).len(), expected: reads, "{script}");
         }
     }
 
@@ -522,29 +522,29 @@ mod tests {
             ("false; echo '$?' \"$(echo $?)\" <(echo $?)", vec![]),
             ("false; x=1 y=$? echo", vec!["$?"]),
         ] {
-            assert_eq!(reads_in(script), reads, "{script}");
+            similar_asserts::assert_eq!(actual: reads_in(script), expected: reads, "{script}");
         }
     }
 
     #[test]
     fn posix_sh_exits_under_errexit_like_bash() {
-        assert_eq!(
-            reads_in_dialect("x=$(false); echo \"$?\" ${?}", ShellDialect::Sh),
-            ["$?", "${?}"]
+        similar_asserts::assert_eq!(
+            actual: reads_in_dialect("x=$(false); echo \"$?\" ${?}", ShellDialect::Sh),
+            expected: ["$?", "${?}"]
         );
     }
 
     #[test]
     fn startup_options_and_templates_decide_whether_the_script_is_read() {
         let without_errexit = ShellStartup::default();
-        assert_eq!(
-            status_reads_after_errexit_commands(
+        similar_asserts::assert_eq!(
+            actual: status_reads_after_errexit_commands(
                 "false; status=$?",
                 ShellDialect::Bash,
                 &without_errexit
             )
             .unwrap(),
-            StatusReadsAfterErrexitCommands::Found(Vec::new())
+            expected: StatusReadsAfterErrexitCommands::Found(Vec::new())
         );
         let noexec = ShellStartup::from_invocation_settings(&[
             ShellOptionSetting {
@@ -558,13 +558,13 @@ mod tests {
                 state: ShellOptionState::Enabled,
             },
         ]);
-        assert_eq!(
-            status_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
+        similar_asserts::assert_eq!(
+            actual: status_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
                 .unwrap(),
-            StatusReadsAfterErrexitCommands::Found(Vec::new())
+            expected: StatusReadsAfterErrexitCommands::Found(Vec::new())
         );
-        assert_eq!(
-            status_reads_after_errexit_commands(
+        similar_asserts::assert_eq!(
+            actual: status_reads_after_errexit_commands(
                 indoc! {r#"
                     false
                     echo '${{ inputs.a }}' $?
@@ -573,11 +573,42 @@ mod tests {
                 &bash_with_errexit()
             )
             .unwrap(),
-            StatusReadsAfterErrexitCommands::HoldsATemplate
+            expected: StatusReadsAfterErrexitCommands::HoldsATemplate
         );
         assert!(
             status_reads_after_errexit_commands("echo \"a", ShellDialect::Sh, &bash_with_errexit())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn sourced_files_and_called_functions_may_disable_errexit_and_quoted_or_commented_reads_are_text()
+     {
+        let cases: [(&str, Vec<&str>); 3] = [
+            (". ./options.sh; make; echo \"$?\"", vec![]),
+            ("f() { set +e; }; f; make; echo \"$?\"", vec![]),
+            ("make; echo '$?' # echo $?", vec![]),
+        ];
+        let actual: Vec<(&str, Vec<&str>)> = cases
+            .iter()
+            .map(|(script, _)| (*script, reads_in(script)))
+            .collect();
+        similar_asserts::assert_eq!(actual: actual, expected: cases.to_vec());
+    }
+
+    #[test]
+    fn only_the_status_read_right_after_a_command_that_may_fail_is_found() {
+        let text = "make; : \"$?\"; true; echo \"$?\"";
+        let StatusReadsAfterErrexitCommands::Found(ranges) =
+            status_reads_after_errexit_commands(text, ShellDialect::Bash, &bash_with_errexit())
+                .unwrap()
+        else {
+            panic!("the script holds no template");
+        };
+        let reads: Vec<(&str, &str)> = ranges
+            .into_iter()
+            .map(|range| (&text[..range.start], &text[range]))
+            .collect();
+        similar_asserts::assert_eq!(actual: reads, expected: [("make; : \"", "$?")]);
     }
 }

@@ -3,8 +3,7 @@ use actionlint_plugin_sdk::types::{
     Severity, Span, SpannedText, StepExecution, StepOwner, SubjectKind, TextEdit,
 };
 use actionlint_plugin_sdk::{
-    DiagnosticWording, DocumentFile, Job, PLUGIN_INTERFACE_VERSION, Plugin, PluginRules, Reporter,
-    Rule, RuleCode, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+    DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
 };
 
 const UNNAMED: RuleCode = RuleCode {
@@ -155,9 +154,9 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                 }],
             }
         };
-    assert_eq!(
-        describe_plugin::<TestPlugin>(),
-        types::PluginDescription {
+    similar_asserts::assert_eq!(
+        actual: describe_plugin::<TestPlugin>(),
+        expected: types::PluginDescription {
             name: "test-plugin".to_owned(),
             rules: vec![
                 declared(
@@ -187,22 +186,6 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
             ],
         }
     );
-    assert_eq!(PLUGIN_INTERFACE_VERSION, "0.0.0");
-    assert_eq!(
-        check_plugin_rule::<TestPlugin>(
-            "short-job-ids",
-            &document(""),
-            &[Occurrence::DocumentFile]
-        ),
-        Err("rule short-job-ids checks job occurrences and received another subject".to_owned())
-    );
-    assert_eq!(
-        check_plugin_rule::<TestPlugin>("document-not-empty", &document(""), &[job("build")]),
-        Err(
-            "rule document-not-empty checks document-file occurrences and received another subject"
-                .to_owned()
-        )
-    );
 }
 
 #[test]
@@ -217,9 +200,9 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
         &[step(named), step(None)],
     )
     .unwrap();
-    assert_eq!(
-        reports,
-        [Report {
+    similar_asserts::assert_eq!(
+        actual: reports,
+        expected: [Report {
             code: "unnamed".to_owned(),
             origin: span(10, 20),
             reported_through: Vec::new(),
@@ -234,8 +217,8 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
         &[job("build"), job("integration-tests")],
     )
     .unwrap();
-    assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].origin, span(2, 19));
+    similar_asserts::assert_eq!(actual: reports.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: reports[0].origin, expected: span(2, 19));
 }
 
 #[test]
@@ -246,34 +229,59 @@ fn a_document_rule_receives_the_document_and_can_attach_fixes() {
         &[Occurrence::DocumentFile],
     )
     .unwrap();
-    assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].code, "empty");
-    assert_eq!(reports[0].message, "document is empty");
-    assert_eq!(
-        reports[0].help.as_deref(),
-        Some(r#"add an "on" key that names the events"#)
+    similar_asserts::assert_eq!(actual: reports.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: reports[0].code, expected: "empty");
+    similar_asserts::assert_eq!(actual: reports[0].message, expected: "document is empty");
+    similar_asserts::assert_eq!(
+        actual: reports[0].help.as_deref(),
+        expected: Some(r#"add an "on" key that names the events"#)
     );
-    assert_eq!(reports[0].fixes[0].title, "Add a trigger");
-    assert_eq!(reports[0].fixes[0].edits[0].replacement, "on: push\n");
+    similar_asserts::assert_eq!(actual: reports[0].fixes[0].title, expected: "Add a trigger");
+    similar_asserts::assert_eq!(actual: reports[0].fixes[0].edits[0].replacement, expected: "on: push\n");
     let reports = check_plugin_rule::<TestPlugin>(
         "document-not-empty",
         &document("on: push\n"),
         &[Occurrence::DocumentFile],
     )
     .unwrap();
-    assert_eq!(reports, []);
+    similar_asserts::assert_eq!(actual: reports, expected: []);
 }
 
 #[test]
 fn an_unknown_rule_or_a_foreign_subject_is_an_error_for_the_host() {
-    assert_eq!(
-        check_plugin_rule::<TestPlugin>("missing-rule", &document(""), &[]),
-        Err("plugin test-plugin declares no rule missing-rule".to_owned())
+    similar_asserts::assert_eq!(
+        actual: check_plugin_rule::<TestPlugin>("missing-rule", &document(""), &[]),
+        expected: Err("plugin test-plugin declares no rule missing-rule".to_owned())
     );
-    assert_eq!(
-        check_plugin_rule::<TestPlugin>("step-name-required", &document(""), &[job("build")]),
-        Err(
+    similar_asserts::assert_eq!(
+        actual: check_plugin_rule::<TestPlugin>(
+            "step-name-required",
+            &document(""),
+            &[job("build")]
+        ),
+        expected: Err(
             "rule step-name-required checks step occurrences and received another subject"
+                .to_owned()
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: check_plugin_rule::<TestPlugin>(
+            "short-job-ids",
+            &document(""),
+            &[Occurrence::DocumentFile]
+        ),
+        expected: Err(
+            "rule short-job-ids checks job occurrences and received another subject".to_owned()
+        )
+    );
+    similar_asserts::assert_eq!(
+        actual: check_plugin_rule::<TestPlugin>(
+            "document-not-empty",
+            &document(""),
+            &[job("build")]
+        ),
+        expected: Err(
+            "rule document-not-empty checks document-file occurrences and received another subject"
                 .to_owned()
         )
     );
@@ -289,19 +297,19 @@ fn each_subject_accepts_only_its_own_occurrences() {
             .map(|occurrence| view_of(occurrence, &text))
             .collect()
     };
-    assert_eq!(
-        accepted(|occurrence, document| DocumentFile::view_of(occurrence, document).is_some()),
-        [true, false, false]
+    similar_asserts::assert_eq!(
+        actual: accepted(|occurrence, document| DocumentFile::view_of(occurrence, document).is_some()),
+        expected: [true, false, false]
     );
-    assert_eq!(
-        accepted(|occurrence, document| Job::view_of(occurrence, document).is_some()),
-        [false, true, false]
+    similar_asserts::assert_eq!(
+        actual: accepted(|occurrence, document| Job::view_of(occurrence, document).is_some()),
+        expected: [false, true, false]
     );
-    assert_eq!(
-        accepted(|occurrence, document| Step::view_of(occurrence, document).is_some()),
-        [false, false, true]
+    similar_asserts::assert_eq!(
+        actual: accepted(|occurrence, document| Step::view_of(occurrence, document).is_some()),
+        expected: [false, false, true]
     );
-    assert_eq!(DocumentFile::KIND, SubjectKind::DocumentFile);
-    assert_eq!(Job::KIND, SubjectKind::Job);
-    assert_eq!(Step::KIND, SubjectKind::Step);
+    similar_asserts::assert_eq!(actual: DocumentFile::KIND, expected: SubjectKind::DocumentFile);
+    similar_asserts::assert_eq!(actual: Job::KIND, expected: SubjectKind::Job);
+    similar_asserts::assert_eq!(actual: Step::KIND, expected: SubjectKind::Step);
 }

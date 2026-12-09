@@ -24,35 +24,43 @@ fn permissions_reports_workflow_and_job_blocks() {
         "#},
         "permissions",
     );
-    assert_eq!(
-        texts(&findings),
-        [
-            ("workflow.yml", "invalid-permission-level", "execute"),
-            ("workflow.yml", "unknown-permission-scope", "issue"),
-            ("workflow.yml", "invalid-permission-level", "read"),
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.text.as_str(),
+                    finding.message.as_str(),
+                    finding.help.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "invalid-permission-level",
+                "execute",
+                "\"execute\" is not an access level of contents",
+                Some("it accepts \"read\", \"write\", \"none\"")
+            ),
+            (
+                "unknown-permission-scope",
+                "issue",
+                "\"issue\" is not a permission scope",
+                Some(
+                    "the scopes are \"actions\", \"artifact-metadata\", \"attestations\", \"checks\", \"code-quality\", \"contents\", \"copilot-requests\", \"deployments\", \"discussions\", \"drives\", \"id-token\", \"issues\", \"models\", \"packages\", \"pages\", \"pull-requests\", \"repository-projects\", \"security-events\", \"statuses\", \"vulnerability-alerts\""
+                )
+            ),
+            (
+                "invalid-permission-level",
+                "read",
+                "\"read\" is not an access level of id-token",
+                Some("it accepts \"write\", \"none\"")
+            ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "\"execute\" is not an access level of contents"
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("it accepts \"read\", \"write\", \"none\"")
-    );
-    assert_eq!(
-        findings[2].message,
-        "\"read\" is not an access level of id-token"
-    );
-    assert_eq!(
-        findings[2].help.as_deref(),
-        Some("it accepts \"write\", \"none\"")
-    );
-    assert_eq!(findings[1].message, "\"issue\" is not a permission scope");
-    let help = findings[1].help.as_deref().unwrap_or_default();
-    assert!(help.starts_with("the scopes are \"actions\", "), "{help}");
-    assert_eq!(
-        texts(&workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(
             indoc! {r#"
                 on: push
                 permissions: read-everything
@@ -64,10 +72,10 @@ fn permissions_reports_workflow_and_job_blocks() {
             "#},
             "syntax-check"
         )),
-        [("workflow.yml", "disallowed-value", "read-everything")]
+        expected: [("workflow.yml", "disallowed-value", "read-everything")]
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             indoc! {r#"
                 on: push
                 permissions:
@@ -80,7 +88,7 @@ fn permissions_reports_workflow_and_job_blocks() {
             "#},
             "syntax-check"
         ),
-        []
+        expected: []
     );
 }
 
@@ -128,9 +136,9 @@ fn a_called_workflow_cannot_request_more_than_the_caller_grants() {
     "#},
         called,
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "caller.yml",
                 "called-workflow-requests-more-permissions",
@@ -143,16 +151,16 @@ fn a_called_workflow_cannot_request_more_than_the_caller_grants() {
             ),
         ]
     );
-    assert_eq!(
-        findings[1].message,
-        "reusable workflow \"./.github/workflows/called.yml\" fails to start: the workflow requests contents: write (allowed read), more than this job grants"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: the workflow requests contents: write (allowed read), more than this job grants"
     );
-    assert_eq!(
-        findings[0].message,
-        "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"publish\" requests packages: write (allowed none), more than this job grants"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"publish\" requests packages: write (allowed none), more than this job grants"
     );
-    assert_eq!(call_findings("permissions: write-all\n", called), []);
-    assert_eq!(call_findings("", called), []);
+    similar_asserts::assert_eq!(actual: call_findings("permissions: write-all\n", called), expected: []);
+    similar_asserts::assert_eq!(actual: call_findings("", called), expected: []);
 }
 
 #[test]
@@ -167,9 +175,9 @@ fn write_all_grants_models_only_read() {
             steps:
               - run: echo
     "#};
-    assert_eq!(call_findings("permissions: write-all\n", called), []);
-    assert_eq!(
-        call_findings("permissions: {}\n", called)[0].message,
-        "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"infer\" requests models: read (allowed none), more than this job grants"
+    similar_asserts::assert_eq!(actual: call_findings("permissions: write-all\n", called), expected: []);
+    similar_asserts::assert_eq!(
+        actual: call_findings("permissions: {}\n", called)[0].message,
+        expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"infer\" requests models: read (allowed none), more than this job grants"
     );
 }

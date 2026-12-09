@@ -127,3 +127,100 @@ impl NativeCheckHost {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Flags {
+        config: Option<PathBuf>,
+        no_config: bool,
+        offline: bool,
+        online: bool,
+        cache_directory: Option<PathBuf>,
+        plugin: Vec<PathBuf>,
+        remote_findings: Option<String>,
+    }
+
+    impl Flags {
+        fn none() -> Self {
+            Self {
+                config: None,
+                no_config: false,
+                offline: false,
+                online: false,
+                cache_directory: None,
+                plugin: Vec::new(),
+                remote_findings: None,
+            }
+        }
+
+        fn settings(&self) -> CommandLineSettings {
+            command_line_settings(&ProjectInputValues {
+                config: self.config.as_ref(),
+                no_config: &self.no_config,
+                offline: &self.offline,
+                online: &self.online,
+                cache_directory: self.cache_directory.as_ref(),
+                plugin: &self.plugin,
+                remote_findings: self.remote_findings.as_ref(),
+            })
+        }
+    }
+
+    #[test]
+    fn each_project_input_flag_sets_its_command_line_setting() {
+        similar_asserts::assert_eq!(
+            actual: Flags::none().settings(),
+            expected: CommandLineSettings {
+                configuration: configuration_choice_from_environment(
+                    ConfigurationChoice::DiscoverInProjectRoot
+                ),
+                network_access: None,
+                cache_directory: None,
+                plugin_components: Vec::new(),
+                remote_findings: None,
+            },
+        );
+        similar_asserts::assert_eq!(
+            actual: Flags {
+                config: Some(PathBuf::from("strict.yaml")),
+                offline: true,
+                cache_directory: Some(PathBuf::from("cache")),
+                plugin: vec![PathBuf::from("first.wasm"), PathBuf::from("second.wasm")],
+                remote_findings: Some("all".to_owned()),
+                ..Flags::none()
+            }
+            .settings(),
+            expected: CommandLineSettings {
+                configuration: ConfigurationChoice::UseFile(PathBuf::from("strict.yaml")),
+                network_access: Some(NetworkAccess::Offline),
+                cache_directory: Some(PathBuf::from("cache")),
+                plugin_components: vec![
+                    PathBuf::from("first.wasm"),
+                    PathBuf::from("second.wasm")
+                ],
+                remote_findings: Some(RemoteFindingVisibility::EveryFinding),
+            },
+        );
+        let failing_and_online = Flags {
+            no_config: true,
+            online: true,
+            remote_findings: Some("failing".to_owned()),
+            ..Flags::none()
+        }
+        .settings();
+        similar_asserts::assert_eq!(
+            actual: (
+                failing_and_online.configuration,
+                failing_and_online.network_access,
+                failing_and_online.remote_findings,
+            ),
+            expected: (
+                ConfigurationChoice::NoConfiguration,
+                Some(NetworkAccess::Online),
+                Some(RemoteFindingVisibility::OnlyFindingsThatFailTheRun),
+            ),
+        );
+    }
+}

@@ -28,18 +28,18 @@ fn every_workflow_root_key_is_lowered() {
                 steps:
                   - run: make
         "#});
-    assert_eq!(workflow.name.as_ref().unwrap().value, "CI");
-    assert_eq!(
-        workflow.description.as_ref().unwrap().value,
-        "Builds everything"
+    similar_asserts::assert_eq!(actual: workflow.name.as_ref().unwrap().value, expected: "CI");
+    similar_asserts::assert_eq!(
+        actual: workflow.description.as_ref().unwrap().value,
+        expected: "Builds everything"
     );
     let Some(Templated::Interpolated(run_name)) = &workflow.run_name else {
         panic!("{:?}", workflow.run_name)
     };
-    assert_eq!(fixture.slice(run_name.span), "Build ${{ github.ref_name }}");
+    similar_asserts::assert_eq!(actual: fixture.slice(run_name.span), expected: "Build ${{ github.ref_name }}");
     let defaults = workflow.defaults.as_ref().unwrap();
     let run = defaults.run.as_ref().unwrap().literal().unwrap();
-    assert_eq!(text(run.shell.as_ref().unwrap()), "bash");
+    similar_asserts::assert_eq!(actual: text(run.shell.as_ref().unwrap()), expected: "bash");
     let environment = workflow
         .environment_variables
         .as_ref()
@@ -49,19 +49,19 @@ fn every_workflow_root_key_is_lowered() {
     let TemplatedMappingEntry::Named { name, value } = &environment.entries[0] else {
         panic!()
     };
-    assert_eq!((name.value.as_str(), text(value)), ("MODE", "release"));
-    assert_eq!(
-        workflow.permissions.as_ref().unwrap().grant,
-        PermissionGrant::ReadAll
+    similar_asserts::assert_eq!(actual: (name.value.as_str(), text(value)), expected: ("MODE", "release"));
+    similar_asserts::assert_eq!(
+        actual: workflow.permissions.as_ref().unwrap().grant,
+        expected: PermissionGrant::ReadAll
     );
     let Some(Concurrency::Group(Templated::Interpolated(_))) = &workflow.concurrency else {
         panic!("{:?}", workflow.concurrency)
     };
-    assert_eq!(workflow.jobs.as_ref().unwrap().jobs.len(), 1);
+    similar_asserts::assert_eq!(actual: workflow.jobs.as_ref().unwrap().jobs.len(), expected: 1);
     assert!(workflow.unrecognized.unknown_keys.is_empty());
-    assert_eq!(
-        fixture.slice(workflow.span),
-        fixture.source.text().trim_end()
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(workflow.span),
+        expected: fixture.source.text().trim_end()
     );
 }
 
@@ -69,10 +69,10 @@ fn every_workflow_root_key_is_lowered() {
 fn a_workflow_needs_a_mapping_with_triggers_and_jobs() {
     let fixture = Fixture::new("- just a list\n");
     let lowered = fixture.workflow();
-    assert_eq!(lowered.value, None);
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(actual: lowered.value, expected: None);
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "- just a list",
             LoweringProblemKind::WrongValueShape {
                 expected: &[ExpectedShape::Mapping],
@@ -82,9 +82,9 @@ fn a_workflow_needs_a_mapping_with_triggers_and_jobs() {
     );
     let fixture = Fixture::new("name: nothing else\n");
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "name: nothing else",
                 LoweringProblemKind::MissingRequiredKey {
@@ -113,9 +113,9 @@ fn the_workflow_root_forbids_expressions_in_names_and_keys() {
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "${{ github.workflow }}",
                 LoweringProblemKind::ExpressionNotAllowed {
@@ -137,7 +137,7 @@ fn the_workflow_root_forbids_expressions_in_names_and_keys() {
         ]
     );
     let workflow = lowered.value.unwrap();
-    assert_eq!(workflow.name, None);
+    similar_asserts::assert_eq!(actual: workflow.name, expected: None);
     assert!(workflow.unrecognized.computed_keys.is_empty());
 }
 
@@ -148,9 +148,9 @@ fn run_name_keeps_a_single_expression() {
             on: workflow_dispatch
             jobs: {}
         "#});
-    assert_eq!(
-        single_expression(workflow.run_name.as_ref().unwrap()).text,
-        " inputs.title "
+    similar_asserts::assert_eq!(
+        actual: single_expression(workflow.run_name.as_ref().unwrap()).text,
+        expected: " inputs.title "
     );
 }
 
@@ -174,7 +174,7 @@ fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
                 steps:
                   - run: make
         "#});
-    assert_eq!(workflow.cache_mode.as_ref().unwrap().value, CacheMode::Read);
+    similar_asserts::assert_eq!(actual: workflow.cache_mode.as_ref().unwrap().value, expected: CacheMode::Read);
     let job_modes: Vec<Option<CacheMode>> = workflow
         .jobs
         .as_ref()
@@ -183,9 +183,9 @@ fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
         .iter()
         .map(|job| job.cache_mode.as_ref().map(|mode| mode.value))
         .collect();
-    assert_eq!(
-        job_modes,
-        [
+    similar_asserts::assert_eq!(
+        actual: job_modes,
+        expected: [
             Some(CacheMode::WriteOnly),
             Some(CacheMode::NoAccess),
             Some(CacheMode::ReadAndWrite),
@@ -203,9 +203,9 @@ fn cache_mode_is_read_at_the_workflow_root_and_in_both_job_kinds() {
                   - run: make
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "full",
                 LoweringProblemKind::DisallowedValue {

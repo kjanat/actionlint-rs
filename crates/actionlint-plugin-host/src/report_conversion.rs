@@ -192,30 +192,30 @@ mod tests {
         )
         .unwrap();
         let first = &diagnostics[0];
-        assert_eq!(first.rule().as_str(), "example:rule");
-        assert_eq!(first.code().as_str(), "declared");
-        assert_eq!(first.severity(), Severity::Warning);
-        assert_eq!(first.message(), "message");
-        assert_eq!(first.help(), Some("help"));
-        assert_eq!(diagnostics[1].message(), "message");
-        assert_eq!(diagnostics[1].help(), None);
-        assert_eq!(first.origin().source, source.id());
-        assert_eq!(first.origin().span, span(0, 2));
+        similar_asserts::assert_eq!(actual: first.rule().as_str(), expected: "example:rule");
+        similar_asserts::assert_eq!(actual: first.code().as_str(), expected: "declared");
+        similar_asserts::assert_eq!(actual: first.severity(), expected: Severity::Warning);
+        similar_asserts::assert_eq!(actual: first.message(), expected: "message");
+        similar_asserts::assert_eq!(actual: first.help(), expected: Some("help"));
+        similar_asserts::assert_eq!(actual: diagnostics[1].message(), expected: "message");
+        similar_asserts::assert_eq!(actual: diagnostics[1].help(), expected: None);
+        similar_asserts::assert_eq!(actual: first.origin().source, expected: source.id());
+        similar_asserts::assert_eq!(actual: first.origin().span, expected: span(0, 2));
         let through: Vec<Span> = first
             .reported_through()
             .iter()
             .map(|location| location.span)
             .collect();
-        assert_eq!(through, [span(4, 8), span(9, 10)]);
-        assert_eq!(first.fixes()[0].title(), "Rename");
-        assert_eq!(
-            first.fixes()[0].applicability(),
-            FixApplicability::NeedsReview
+        similar_asserts::assert_eq!(actual: through, expected: [span(4, 8), span(9, 10)]);
+        similar_asserts::assert_eq!(actual: first.fixes()[0].title(), expected: "Rename");
+        similar_asserts::assert_eq!(
+            actual: first.fixes()[0].applicability(),
+            expected: FixApplicability::NeedsReview
         );
-        assert_eq!(first.fixes()[0].edits()[0].replacement, "name");
-        assert_eq!(
-            diagnostics[1].fixes()[0].applicability(),
-            FixApplicability::Safe
+        similar_asserts::assert_eq!(actual: first.fixes()[0].edits()[0].replacement, expected: "name");
+        similar_asserts::assert_eq!(
+            actual: diagnostics[1].fixes()[0].applicability(),
+            expected: FixApplicability::Safe
         );
     }
 
@@ -223,9 +223,9 @@ mod tests {
     fn a_report_that_breaks_the_contract_is_a_typed_violation() {
         let source = source();
         let convert = |report| diagnostics_from_reports(&declaration(), &source, &[], vec![report]);
-        assert_eq!(
-            convert(report("other", plugin_span(0, 1))),
-            Err(PluginContractViolation::UndeclaredCode {
+        similar_asserts::assert_eq!(
+            actual: convert(report("other", plugin_span(0, 1))),
+            expected: Err(PluginContractViolation::UndeclaredCode {
                 code: "other".to_owned()
             })
         );
@@ -234,21 +234,21 @@ mod tests {
             end: 99,
             document_length: 14,
         };
-        assert_eq!(
-            convert(report("declared", plugin_span(0, 99))),
-            Err(outside.clone())
+        similar_asserts::assert_eq!(
+            actual: convert(report("declared", plugin_span(0, 99))),
+            expected: Err(outside.clone())
         );
-        assert_eq!(
-            convert(report("declared", plugin_span(5, 1))),
-            Err(PluginContractViolation::SpanOutsideDocument {
+        similar_asserts::assert_eq!(
+            actual: convert(report("declared", plugin_span(5, 1))),
+            expected: Err(PluginContractViolation::SpanOutsideDocument {
                 start: 5,
                 end: 1,
                 document_length: 14,
             })
         );
-        assert_eq!(
-            convert(report("declared", plugin_span(0, 12))),
-            Err(PluginContractViolation::SpanOutsideDocument {
+        similar_asserts::assert_eq!(
+            actual: convert(report("declared", plugin_span(0, 12))),
+            expected: Err(PluginContractViolation::SpanOutsideDocument {
                 start: 0,
                 end: 12,
                 document_length: 14,
@@ -256,7 +256,7 @@ mod tests {
         );
         let mut through_outside = report("declared", plugin_span(0, 1));
         through_outside.reported_through = vec![plugin_span(0, 99)];
-        assert_eq!(convert(through_outside), Err(outside.clone()));
+        similar_asserts::assert_eq!(actual: convert(through_outside), expected: Err(outside.clone()));
         let mut edit_outside = report("declared", plugin_span(0, 1));
         edit_outside.fixes = vec![types::Fix {
             title: "Outside".to_owned(),
@@ -266,16 +266,16 @@ mod tests {
                 replacement: String::new(),
             }],
         }];
-        assert_eq!(convert(edit_outside), Err(outside));
+        similar_asserts::assert_eq!(actual: convert(edit_outside), expected: Err(outside));
         let mut no_edits = report("declared", plugin_span(0, 1));
         no_edits.fixes = vec![types::Fix {
             title: "Empty".to_owned(),
             applicability: types::FixApplicability::Safe,
             edits: Vec::new(),
         }];
-        assert_eq!(
-            convert(no_edits),
-            Err(PluginContractViolation::InvalidFix(InvalidFix::NoEdits))
+        similar_asserts::assert_eq!(
+            actual: convert(no_edits),
+            expected: Err(PluginContractViolation::InvalidFix(InvalidFix::NoEdits))
         );
     }
 }

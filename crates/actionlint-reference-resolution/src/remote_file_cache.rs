@@ -424,16 +424,16 @@ mod tests {
 
     #[test]
     fn times_before_the_epoch_count_as_zero_seconds() {
-        assert_eq!(unix_seconds(UNIX_EPOCH - Duration::from_secs(5)), 0);
-        assert_eq!(unix_seconds(UNIX_EPOCH + Duration::from_secs(5)), 5);
+        similar_asserts::assert_eq!(actual: unix_seconds(UNIX_EPOCH - Duration::from_secs(5)), expected: 0);
+        similar_asserts::assert_eq!(actual: unix_seconds(UNIX_EPOCH + Duration::from_secs(5)), expected: 5);
     }
 
     #[test]
     fn input_output_errors_become_cache_failures() {
         let error = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
-        assert_eq!(
-            cache_failure(&error),
-            RemoteRetrievalFailure::Cache {
+        similar_asserts::assert_eq!(
+            actual: cache_failure(&error),
+            expected: RemoteRetrievalFailure::Cache {
                 detail: "denied".to_owned()
             }
         );

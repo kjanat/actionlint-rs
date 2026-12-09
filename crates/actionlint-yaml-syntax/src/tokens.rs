@@ -129,9 +129,9 @@ mod tests {
         .iter()
         .map(TokenKind::category)
         .collect();
-        assert_eq!(
-            categories,
-            [
+        similar_asserts::assert_eq!(
+            actual: categories,
+            expected: [
                 YamlTokenCategory::StreamStart,
                 YamlTokenCategory::StreamEnd,
                 YamlTokenCategory::Directive,

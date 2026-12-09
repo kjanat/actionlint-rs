@@ -64,8 +64,8 @@ fn texts(values: &[&str]) -> Option<Vec<String>> {
 
 #[test]
 fn axes_and_merged_includes_are_present_in_every_combination() {
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        OS: [linux, macos]\n",
@@ -75,7 +75,7 @@ fn axes_and_merged_includes_are_present_in_every_combination() {
             "          - os: macos\n",
             "            extra: y\n",
         )),
-        [
+        expected: [
             (
                 "extra".to_owned(),
                 texts(&["x", "y"]),
@@ -88,15 +88,15 @@ fn axes_and_merged_includes_are_present_in_every_combination() {
             ),
         ]
     );
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux]\n",
             "        include:\n",
             "          - extra: x\n",
         )),
-        [
+        expected: [
             (
                 "extra".to_owned(),
                 texts(&["x"]),
@@ -113,8 +113,8 @@ fn axes_and_merged_includes_are_present_in_every_combination() {
 
 #[test]
 fn added_combinations_and_partial_includes_may_miss_a_key() {
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux]\n",
@@ -122,7 +122,7 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
             "          - os: windows\n",
             "          - extra: x\n",
         )),
-        [
+        expected: [
             (
                 "extra".to_owned(),
                 texts(&["x"]),
@@ -135,8 +135,8 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
             ),
         ]
     );
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux, macos]\n",
@@ -147,7 +147,7 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
             "            extra: x\n",
             "          - other: y\n",
         )),
-        [
+        expected: [
             (
                 "extra".to_owned(),
                 texts(&["x"]),
@@ -165,8 +165,8 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
             ),
         ]
     );
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux]\n",
@@ -174,7 +174,7 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
             "        include:\n",
             "          - os: macos\n",
         )),
-        [
+        expected: [
             (
                 "arch".to_owned(),
                 texts(&["x64"]),
@@ -191,8 +191,8 @@ fn added_combinations_and_partial_includes_may_miss_a_key() {
 
 #[test]
 fn a_value_that_every_exclusion_removes_leaves_the_domain() {
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux, macos, windows]\n",
@@ -202,7 +202,7 @@ fn a_value_that_every_exclusion_removes_leaves_the_domain() {
             "          - os: macos\n",
             "            arch: x64\n",
         )),
-        [
+        expected: [
             (
                 "arch".to_owned(),
                 texts(&["x64", "arm64"]),
@@ -251,27 +251,27 @@ fn computed_matrices_and_invalid_exclusions_are_undetermined() {
             "        include: ${{ fromJSON(inputs.include) }}\n",
         ),
     ] {
-        assert_eq!(domains_of(strategy), undetermined, "{strategy}");
+        similar_asserts::assert_eq!(actual: domains_of(strategy), expected: undetermined, "{strategy}");
     }
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: ${{ fromJSON(inputs.os) }}\n",
         )),
-        [("os".to_owned(), None, MatrixKeyPresence::InEveryCombination)]
+        expected: [("os".to_owned(), None, MatrixKeyPresence::InEveryCombination)]
     );
-    assert_eq!(
-        domains_of(concat!("    strategy:\n", "      fail-fast: false\n",)),
-        [(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!("    strategy:\n", "      fail-fast: false\n",)),
+        expected: [(
             "no matrix".to_owned(),
             None,
             MatrixKeyPresence::MayBeMissing
         )]
     );
-    assert_eq!(
-        domains_of(""),
-        [(
+    similar_asserts::assert_eq!(
+        actual: domains_of(""),
+        expected: [(
             "no matrix".to_owned(),
             None,
             MatrixKeyPresence::MayBeMissing
@@ -281,8 +281,8 @@ fn computed_matrices_and_invalid_exclusions_are_undetermined() {
 
 #[test]
 fn dynamic_axis_values_leave_includes_unmerged() {
-    assert_eq!(
-        domains_of(concat!(
+    similar_asserts::assert_eq!(
+        actual: domains_of(concat!(
             "    strategy:\n",
             "      matrix:\n",
             "        os: [linux, '${{ inputs.os }}']\n",
@@ -290,7 +290,7 @@ fn dynamic_axis_values_leave_includes_unmerged() {
             "          - os: linux\n",
             "            extra: x\n",
         )),
-        [
+        expected: [
             (
                 "extra".to_owned(),
                 texts(&["x"]),

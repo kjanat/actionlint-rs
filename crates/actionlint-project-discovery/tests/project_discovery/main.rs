@@ -15,7 +15,8 @@ use actionlint_project_discovery::{
 };
 use actionlint_project_model::{
     DocumentKind, DocumentRole, Project, RepositoryFileMode, RepositoryFileModes,
-    RepositoryPathPresence, UnavailableRepositoryFileModes, UnknownRepositoryPathPresence,
+    RepositoryFileScope, RepositoryPathPresence, UnavailableRepositoryFileModes,
+    UnknownRepositoryPathPresence,
 };
 
 mod discovery_cancellation;
@@ -131,46 +132,44 @@ fn git_listing_selects_the_candidates_and_records_their_modes() {
     ])));
     let discovered =
         discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true).unwrap();
-    assert_eq!(discovered.root(), Path::new("repo"));
-    assert_eq!(
-        discovered
-            .document_at("action.yml")
-            .map(|document| document.kind),
-        Some(DocumentKind::ActionManifest)
+    similar_asserts::assert_eq!(actual: discovered.root(), expected: Path::new("repo"));
+    similar_asserts::assert_eq!(
+        actual: ["action.yml", "scripts/run.sh"]
+            .map(|path| discovered.document_at(path).map(|document| document.kind)),
+        expected: [Some(DocumentKind::ActionManifest), None]
     );
-    assert!(discovered.document_at("scripts/run.sh").is_none());
     let project = built(discovered);
-    assert_eq!(
-        documents(&project),
-        [
+    similar_asserts::assert_eq!(
+        actual: documents(&project),
+        expected: [
             workflow("repo/.github/workflows/ci.yml"),
             manifest("repo/action.yml"),
             manifest("repo/actions/setup/action.yaml"),
         ]
     );
-    assert_eq!(
-        project.repository_file_mode("scripts/run.sh"),
-        Some(RepositoryFileMode::ExecutableFile)
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("scripts/run.sh"),
+        expected: Some(RepositoryFileMode::ExecutableFile)
     );
-    assert_eq!(
-        project.repository_file_mode("action.yml"),
-        Some(RepositoryFileMode::NonExecutableFile)
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("action.yml"),
+        expected: Some(RepositoryFileMode::NonExecutableFile)
     );
-    assert_eq!(
-        project.repository_file_mode("scripts/link"),
-        Some(RepositoryFileMode::SymbolicLink)
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("scripts/link"),
+        expected: Some(RepositoryFileMode::SymbolicLink)
     );
-    assert_eq!(
-        project.repository_file_mode("vendor/module"),
-        Some(RepositoryFileMode::Submodule)
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("vendor/module"),
+        expected: Some(RepositoryFileMode::Submodule)
     );
-    assert_eq!(
-        project.repository_file_mode("actions/setup/action.yaml"),
-        None
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("actions/setup/action.yaml"),
+        expected: None
     );
-    assert_eq!(
-        project.repository_file_modes(),
-        RepositoryFileModes::RecordedByGit
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_modes(),
+        expected: RepositoryFileModes::RecordedByGit
     );
 }
 
@@ -190,19 +189,19 @@ fn without_a_working_tree_discovery_walks_the_directory_and_skips_git_internals(
             discover_directory_selecting(&repository(), &git, Path::new("repo"), &|_| true)
                 .unwrap(),
         );
-        assert_eq!(
-            project.repository_file_modes(),
-            RepositoryFileModes::Unavailable(unavailable)
+        similar_asserts::assert_eq!(
+            actual: project.repository_file_modes(),
+            expected: RepositoryFileModes::Unavailable(unavailable)
         );
-        assert_eq!(
-            documents(&project),
-            [
+        similar_asserts::assert_eq!(
+            actual: documents(&project),
+            expected: [
                 workflow("repo/.github/workflows/ci.yml"),
                 manifest("repo/action.yml"),
                 manifest("repo/actions/setup/action.yaml"),
             ]
         );
-        assert_eq!(project.repository_file_mode("scripts/run.sh"), None);
+        similar_asserts::assert_eq!(actual: project.repository_file_mode("scripts/run.sh"), expected: None);
     }
 }
 
@@ -214,9 +213,9 @@ fn a_path_selection_leaves_out_the_repository_paths_it_rejects() {
         })
         .unwrap(),
     );
-    assert_eq!(
-        documents(&project),
-        [
+    similar_asserts::assert_eq!(
+        actual: documents(&project),
+        expected: [
             workflow("repo/.github/workflows/ci.yml"),
             manifest("repo/action.yml"),
         ]
@@ -230,7 +229,7 @@ fn a_current_directory_root_names_documents_by_their_repository_path() {
         discover_directory_selecting(&file_system, &outside_git(), Path::new("."), &|_| true)
             .unwrap(),
     );
-    assert_eq!(documents(&project), [workflow(".github/workflows/ci.yml")]);
+    similar_asserts::assert_eq!(actual: documents(&project), expected: [workflow(".github/workflows/ci.yml")]);
 }
 
 fn discover_named_files(
@@ -280,11 +279,16 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
         ],
     )
     .unwrap();
-    assert!(discovered.document_at(".github/workflows/ci.yml").is_some());
+    similar_asserts::assert_eq!(
+        actual: discovered
+            .document_at(".github/workflows/ci.yml")
+            .map(|document| document.kind),
+        expected: Some(DocumentKind::Workflow)
+    );
     let project = built(discovered);
-    assert_eq!(
-        documents(&project),
-        [
+    similar_asserts::assert_eq!(
+        actual: documents(&project),
+        expected: [
             workflow(".github/workflows/ci.yml"),
             (
                 "examples/ci.yml".to_owned(),
@@ -294,18 +298,18 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
             manifest("tools/action.yml"),
         ]
     );
-    assert_eq!(
-        project.repository_file_mode("tools/run.sh"),
-        Some(RepositoryFileMode::ExecutableFile)
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_mode("tools/run.sh"),
+        expected: Some(RepositoryFileMode::ExecutableFile)
     );
     let outside = built(
         discover_named_files(&file_system, &outside_git(), ".", &["examples/ci.yml"]).unwrap(),
     );
-    assert_eq!(outside.documents().len(), 1);
-    assert_eq!(outside.repository_file_mode("tools/run.sh"), None);
-    assert_eq!(
-        outside.repository_file_modes(),
-        RepositoryFileModes::Unavailable(UnavailableRepositoryFileModes::OutsideGitWorkingTree)
+    similar_asserts::assert_eq!(actual: outside.documents().len(), expected: 1);
+    similar_asserts::assert_eq!(actual: outside.repository_file_mode("tools/run.sh"), expected: None);
+    similar_asserts::assert_eq!(
+        actual: outside.repository_file_modes(),
+        expected: RepositoryFileModes::Unavailable(UnavailableRepositoryFileModes::OutsideGitWorkingTree)
     );
 }
 
@@ -313,23 +317,23 @@ fn named_files_take_their_name_and_role_from_their_repository_path() {
 fn discovery_rejects_missing_paths_and_paths_of_the_wrong_kind() {
     let file_system = repository();
     let git = outside_git();
-    assert_eq!(
-        discover_directory_selecting(&file_system, &git, Path::new("missing"), &|_| true),
-        Err(DiscoveryError::PathNotFound(PathBuf::from("missing")))
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(&file_system, &git, Path::new("missing"), &|_| true),
+        expected: Err(DiscoveryError::PathNotFound(PathBuf::from("missing")))
     );
-    assert_eq!(
-        discover_directory_selecting(&file_system, &git, Path::new("repo/action.yml"), &|_| true),
-        Err(DiscoveryError::ExpectedDirectory(PathBuf::from(
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(&file_system, &git, Path::new("repo/action.yml"), &|_| true),
+        expected: Err(DiscoveryError::ExpectedDirectory(PathBuf::from(
             "repo/action.yml"
         )))
     );
-    assert_eq!(
-        discover_named_files(&file_system, &git, ".", &["repo"]),
-        Err(DiscoveryError::ExpectedFile(PathBuf::from("./repo")))
+    similar_asserts::assert_eq!(
+        actual: discover_named_files(&file_system, &git, ".", &["repo"]),
+        expected: Err(DiscoveryError::ExpectedFile(PathBuf::from("./repo")))
     );
-    assert_eq!(
-        discover_named_files(&file_system, &git, ".", &["repo/missing.yml"]),
-        Err(DiscoveryError::PathNotFound(PathBuf::from(
+    similar_asserts::assert_eq!(
+        actual: discover_named_files(&file_system, &git, ".", &["repo/missing.yml"]),
+        expected: Err(DiscoveryError::PathNotFound(PathBuf::from(
             "./repo/missing.yml"
         )))
     );
@@ -396,35 +400,35 @@ fn file_system_and_git_failures_stop_discovery() {
         failing_path: PathBuf::from(path),
     };
     let git = outside_git();
-    assert_eq!(
-        discover_directory_selecting(&failing("repo"), &git, Path::new("repo"), &|_| true),
-        Err(permission_denied("repo"))
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(&failing("repo"), &git, Path::new("repo"), &|_| true),
+        expected: Err(permission_denied("repo"))
     );
-    assert_eq!(
-        discover_directory_selecting(&failing("repo/actions"), &git, Path::new("repo"), &|_| true),
-        Err(permission_denied("repo/actions"))
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(&failing("repo/actions"), &git, Path::new("repo"), &|_| true),
+        expected: Err(permission_denied("repo/actions"))
     );
-    assert_eq!(
-        discover_directory_selecting(
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(
             &failing("repo/action.yml"),
             &git,
             Path::new("repo"),
             &|_| true
         ),
-        Err(permission_denied("repo/action.yml"))
+        expected: Err(permission_denied("repo/action.yml"))
     );
-    assert_eq!(
-        discover_named_files(&failing("repo/action.yml"), &git, "repo", &["action.yml"]),
-        Err(permission_denied("repo/action.yml"))
+    similar_asserts::assert_eq!(
+        actual: discover_named_files(&failing("repo/action.yml"), &git, "repo", &["action.yml"]),
+        expected: Err(permission_denied("repo/action.yml"))
     );
     let broken_git = FixedGitListing(Err(GitError::OutputIsNotUtf8));
-    assert_eq!(
-        discover_directory_selecting(&repository(), &broken_git, Path::new("repo"), &|_| true),
-        Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
+    similar_asserts::assert_eq!(
+        actual: discover_directory_selecting(&repository(), &broken_git, Path::new("repo"), &|_| true),
+        expected: Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
     );
-    assert_eq!(
-        discover_named_files(&repository(), &broken_git, ".", &[]),
-        Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
+    similar_asserts::assert_eq!(
+        actual: discover_named_files(&repository(), &broken_git, ".", &[]),
+        expected: Err(DiscoveryError::Git(GitError::OutputIsNotUtf8))
     );
 }
 
@@ -463,9 +467,9 @@ impl FileSystem for VanishingFileSystem {
 
 #[test]
 fn a_named_file_that_vanishes_before_it_is_read_is_an_error() {
-    assert_eq!(
-        discover_named_files(&VanishingFileSystem, &outside_git(), ".", &["ci.yml"]),
-        Err(DiscoveryError::FileSystem(FileSystemError::new(
+    similar_asserts::assert_eq!(
+        actual: discover_named_files(&VanishingFileSystem, &outside_git(), ".", &["ci.yml"]),
+        expected: Err(DiscoveryError::FileSystem(FileSystemError::new(
             Path::new("./ci.yml"),
             FileSystemFailure::Io(io::ErrorKind::NotFound)
         )))
@@ -474,34 +478,50 @@ fn a_named_file_that_vanishes_before_it_is_read_is_an_error() {
 
 #[test]
 fn discovery_errors_name_the_path_and_the_cause() {
-    assert_eq!(
-        DiscoveryError::PathNotFound(PathBuf::from("a")).to_string(),
-        "a: no such file or directory"
+    let path = || PathBuf::from("a");
+    similar_asserts::assert_eq!(
+        actual: [
+            DiscoveryError::PathNotFound(path()),
+            DiscoveryError::ExpectedDirectory(path()),
+            DiscoveryError::ExpectedFile(path()),
+            DiscoveryError::PathIsNotUtf8(path()),
+        ]
+        .map(|error| error.to_string()),
+        expected: [
+            "a: no such file or directory",
+            "a: not a directory",
+            "a: not a file",
+            "a: the path is not UTF-8",
+        ]
     );
-    assert_eq!(
-        DiscoveryError::ExpectedDirectory(PathBuf::from("a")).to_string(),
-        "a: not a directory"
+}
+
+#[test]
+fn a_discovery_error_from_a_lower_crate_reads_as_that_error() {
+    let file_system = FileSystemError::new(
+        Path::new("a"),
+        FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
     );
-    assert_eq!(
-        DiscoveryError::ExpectedFile(PathBuf::from("a")).to_string(),
-        "a: not a file"
-    );
-    assert_eq!(
-        DiscoveryError::PathIsNotUtf8(PathBuf::from("a")).to_string(),
-        "a: the path is not UTF-8"
-    );
-    assert_eq!(permission_denied("a").to_string(), "a: permission denied");
-    assert_eq!(
-        DiscoveryError::Git(GitError::OutputIsNotUtf8).to_string(),
-        "git printed a path that is not UTF-8"
-    );
-    assert_eq!(
-        DiscoveryError::Project {
-            path: PathBuf::from("a"),
-            error: actionlint_project_model::ProjectBuilderError::TooManySources,
-        }
-        .to_string(),
-        "a: the project has more sources than u32 ids"
+    let git = GitError::OutputIsNotUtf8;
+    let project = actionlint_project_model::ProjectBuilderError::TooManySources;
+    let cancelled = actionlint_analysis_cancellation::AnalysisCancelled;
+    similar_asserts::assert_eq!(
+        actual: [
+            DiscoveryError::FileSystem(file_system.clone()).to_string(),
+            DiscoveryError::Git(git.clone()).to_string(),
+            DiscoveryError::Project {
+                path: PathBuf::from("a"),
+                error: project.clone(),
+            }
+            .to_string(),
+            DiscoveryError::Cancelled(cancelled).to_string(),
+        ],
+        expected: [
+            file_system.to_string(),
+            git.to_string(),
+            format!("a: {project}"),
+            cancelled.to_string(),
+        ]
     );
 }
 
@@ -553,28 +573,28 @@ fn execution_files_are_present_absent_or_absent_build_output() {
     ]))));
     let project = inspected(&action_repository(), &git).unwrap();
     let presence = |path| project.repository_path_presence(path);
-    assert_eq!(presence("dist/index.js"), RepositoryPathPresence::Present);
-    assert_eq!(presence("setup.js"), RepositoryPathPresence::Absent);
-    assert_eq!(
-        presence("build.mjs"),
-        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
+    similar_asserts::assert_eq!(actual: presence("dist/index.js"), expected: RepositoryPathPresence::Present);
+    similar_asserts::assert_eq!(actual: presence("setup.js"), expected: RepositoryPathPresence::Absent);
+    similar_asserts::assert_eq!(
+        actual: presence("build.mjs"),
+        expected: RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
     );
-    assert_eq!(
-        presence("actions/container/Dockerfile"),
-        RepositoryPathPresence::Absent
+    similar_asserts::assert_eq!(
+        actual: presence("actions/container/Dockerfile"),
+        expected: RepositoryPathPresence::Absent
     );
-    assert_eq!(
-        presence("elsewhere.js"),
-        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
+    similar_asserts::assert_eq!(
+        actual: presence("elsewhere.js"),
+        expected: RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
     );
     let manifest = project
         .documents()
         .iter()
         .find(|document| document.source().name() == "repo/actions/container/action.yml")
         .unwrap();
-    assert_eq!(
-        project.document_repository_path(manifest.id()),
-        Some("actions/container/action.yml")
+    similar_asserts::assert_eq!(
+        actual: project.document_repository_path(manifest.id()),
+        expected: Some("actions/container/action.yml")
     );
 }
 
@@ -585,9 +605,9 @@ fn without_a_working_tree_or_git_absent_execution_files_stay_absent() {
         GitIgnoreFileMatches::GitUnavailable,
     ] {
         let project = inspected(&action_repository(), &FixedIgnoreMatches(Ok(matches))).unwrap();
-        assert_eq!(
-            project.repository_path_presence("build.mjs"),
-            RepositoryPathPresence::Absent
+        similar_asserts::assert_eq!(
+            actual: project.repository_path_presence("build.mjs"),
+            expected: RepositoryPathPresence::Absent
         );
     }
 }
@@ -596,88 +616,52 @@ fn without_a_working_tree_or_git_absent_execution_files_stay_absent() {
 fn git_failures_and_denied_access_leave_execution_files_unknown() {
     let broken_git = FixedIgnoreMatches(Err(GitError::OutputIsNotUtf8));
     let project = inspected(&action_repository(), &broken_git).unwrap();
-    assert_eq!(
-        project.repository_path_presence("build.mjs"),
-        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::GitIgnoreCheckFailed {
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("build.mjs"),
+        expected: RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::GitIgnoreCheckFailed {
             detail: GitError::OutputIsNotUtf8.to_string()
         })
     );
-    assert_eq!(
-        project.repository_path_presence("dist/index.js"),
-        RepositoryPathPresence::Present
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("dist/index.js"),
+        expected: RepositoryPathPresence::Present
     );
     let denied = FailingFileSystem {
         inner: action_repository(),
         failing_path: PathBuf::from("repo/setup.js"),
     };
     let project = inspected(&denied, &outside_git()).unwrap();
-    assert_eq!(
-        project.repository_path_presence("setup.js"),
-        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("setup.js"),
+        expected: RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
             detail: permission_denied("repo/setup.js").to_string()
         })
     );
-    assert_eq!(
-        project.repository_path_presence("build.mjs"),
-        RepositoryPathPresence::Absent
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("build.mjs"),
+        expected: RepositoryPathPresence::Absent
     );
-}
-
-struct UnreadableEntryFileSystem {
-    inner: InMemoryFileSystem,
-    unreadable_path: PathBuf,
-}
-
-impl FileSystem for UnreadableEntryFileSystem {
-    fn entry_kind(
-        &self,
-        path: &Path,
-    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
-        if path == self.unreadable_path {
-            return Err(FileSystemError::new(
-                path,
-                FileSystemFailure::Io(io::ErrorKind::NotADirectory),
-            ));
-        }
-        self.inner.entry_kind(path)
-    }
-
-    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
-        self.inner.read_directory(path)
-    }
-
-    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        self.inner.read_text_file(path)
-    }
-
-    fn working_directory(&self) -> Option<PathBuf> {
-        self.inner.working_directory()
-    }
-
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.inner.path_with_symbolic_links_resolved(path)
-    }
 }
 
 #[test]
-fn an_execution_file_that_cannot_be_inspected_has_unknown_presence() {
-    let file_system = UnreadableEntryFileSystem {
-        inner: action_repository(),
-        unreadable_path: PathBuf::from("repo/setup.js"),
-    };
-    let project = inspected(&file_system, &outside_git()).unwrap();
-    assert_eq!(
-        project.repository_path_presence("setup.js"),
-        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::EntryUnreadable {
-            detail: FileSystemError::new(
-                Path::new("repo/setup.js"),
-                FileSystemFailure::Io(io::ErrorKind::NotADirectory)
-            )
-            .to_string()
-        })
-    );
-    assert_eq!(
-        project.repository_path_presence("build.mjs"),
-        RepositoryPathPresence::Absent
+fn an_execution_file_outside_the_supplied_files_has_unknown_presence() {
+    let mut discovered = discover_directory_selecting(
+        &action_repository(),
+        &outside_git(),
+        Path::new("repo"),
+        &|_| true,
+    )
+    .unwrap();
+    discovered
+        .builder_mut()
+        .record_repository_file_scope(RepositoryFileScope::SuppliedFilesOnly);
+    inspect_action_execution_files(&mut discovered, &action_repository(), &outside_git());
+    let project = built(discovered);
+    similar_asserts::assert_eq!(
+        actual: ["dist/index.js", "setup.js"].map(|path| project.repository_path_presence(path)),
+        expected: [
+            RepositoryPathPresence::Present,
+            RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::OutsideSuppliedFiles),
+        ]
     );
 }

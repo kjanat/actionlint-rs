@@ -481,6 +481,15 @@ pub(crate) const EMPTY_WORKFLOWS_FILTER_PROBE: GithubProbeMeasurement = GithubPr
     github_message: None,
 };
 
+pub(crate) const SNAPSHOT_VERSION_WITH_UNCLOSED_CHARACTER_CLASS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: THIRD_GO_COMPARISON_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-snapshot-version-with-unclosed-class.yml",
+        run: 48080435116,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
 pub(crate) const NUMBER_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE: GithubProbeMeasurement =
     GithubProbeMeasurement {
         push: SECOND_INPUT_DEFAULT_ORDER_PROBE_PUSH,
@@ -1465,6 +1474,14 @@ pub(crate) const BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE: GithubProbeMeasureme
         github_message: Some("/usr/bin/bash: --: invalid option"),
     };
 
+pub(crate) const BASH_VALID_OPTIONS_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: INVALID_SHELL_OPTION_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-bash-valid-options.yml",
+    run: 48307322250,
+    outcome: GithubProbeOutcome::WorkflowRan,
+    github_message: None,
+};
+
 const EXPRESSION_IN_STRUCTURAL_POSITION_PROBE_PUSH: GithubProbePush = GithubProbePush {
     repository: "kjanat/action-ref-lab",
     commit: "4e23ce226e4a1c6e2011243fa57effbab7fa0343",
@@ -2079,6 +2096,30 @@ pub(crate) const INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement
         github_message: Some("A mapping was not expected"),
     };
 
+pub(crate) const ACTION_MANIFEST_NESTED_101_LEVELS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: ACTION_MANIFEST_NESTING_DEPTH_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-action-manifest-nested-101-levels.yml",
+        run: 48323976711,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: None,
+    };
+
+const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBE_PUSH: GithubProbePush =
+    GithubProbePush {
+        repository: "kjanat/action-ref-lab",
+        commit: "3b57a9211d7849d8342e616fe87310b00440c825",
+    };
+
+pub(crate) const UNKNOWN_KEY_NESTED_101_LEVELS_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-unknown-key-nested-101-levels.yml",
+        run: 48324323085,
+        outcome: GithubProbeOutcome::StepFailed,
+        github_message: None,
+    };
+
 const INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
     push: INSERT_WITH_A_MAPPING_VALUE_IN_ENV_PROBE_PUSH,
     workflow_file: ".github/workflows/probe-insert-expression-in-action-step-env.yml",
@@ -2117,6 +2158,85 @@ pub(crate) const INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE: GithubProbeMeasur
         run: 48330753408,
         outcome: GithubProbeOutcome::StepFailed,
         github_message: Some("A mapping was not expected"),
+    };
+
+pub(crate) const INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-insert-expression-in-job-container-env.yml",
+        run: 48330753680,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some(
+            "Exit code 1 returned from process: file name '/usr/bin/docker', arguments 'version --format '{{.Server.APIVersion}}''.",
+        ),
+    };
+
+const CONTAINERS_ON_UBUNTU_SLIM_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "c8febbb5c3c2f6bfef08621c5fa87a595fbb17c9",
+};
+
+pub(crate) const JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CONTAINERS_ON_UBUNTU_SLIM_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-job-container-on-ubuntu-slim.yml",
+        run: 48386243872,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some("failed to connect to the docker API at unix:///var/run/docker.sock"),
+    };
+
+pub(crate) const SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: CONTAINERS_ON_UBUNTU_SLIM_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-service-container-on-ubuntu-slim.yml",
+        run: 48386243919,
+        outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
+        github_message: Some("failed to connect to the docker API at unix:///var/run/docker.sock"),
+    };
+
+const BRANCH_FILTER_BACKSLASH_BEFORE_LETTER_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "c6ff08f542134c09ac1c02adef7064dc79cebbd3",
+};
+
+pub(crate) const BRANCH_FILTER_BACKSLASH_BEFORE_LETTER_CONTROL_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: BRANCH_FILTER_BACKSLASH_BEFORE_LETTER_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-branch-filter-backslash-before-letter-control.yml",
+        run: 48386278180,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
+    };
+
+const WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_PROBE_PUSH: GithubProbePush = GithubProbePush {
+    repository: "kjanat/action-ref-lab",
+    commit: "e6065cc0fbe5970a8e3eaabfb47751f73484fe7e",
+};
+
+pub(crate) const EMPTY_WORKFLOW_FILE_PROBE: GithubProbeMeasurement = GithubProbeMeasurement {
+    push: WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_PROBE_PUSH,
+    workflow_file: ".github/workflows/probe-empty-workflow-file.yml",
+    run: 48389530051,
+    outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    github_message: None,
+};
+
+pub(crate) const WORKFLOW_FILE_WITH_ONLY_A_COMMENT_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-workflow-file-with-only-a-comment.yml",
+        run: 48389526706,
+        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        github_message: None,
+    };
+
+pub(crate) const WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_CONTROL_PROBE: GithubProbeMeasurement =
+    GithubProbeMeasurement {
+        push: WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_PROBE_PUSH,
+        workflow_file: ".github/workflows/probe-workflow-file-without-a-yaml-document-control.yml",
+        run: 48389534019,
+        outcome: GithubProbeOutcome::WorkflowRan,
+        github_message: None,
     };
 
 const INSERT_EXPRESSION_UNDER_CALL_WITH_PROBE_PUSH: GithubProbePush = GithubProbePush {
@@ -2245,10 +2365,19 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     INSERT_MAPPING_IN_JOB_ENV_PROBE,
     INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE,
     INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE,
+    ACTION_MANIFEST_NESTED_101_LEVELS_PROBE,
+    UNKNOWN_KEY_NESTED_101_LEVELS_PROBE,
     INSERT_EXPRESSION_IN_ACTION_STEP_ENV_PROBE,
     INSERT_MAPPING_IN_JOB_CONTAINER_ENV_PROBE,
     INSERT_MAPPING_IN_SERVICE_ENV_PROBE,
     INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE,
+    INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE,
+    JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+    SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE,
+    BRANCH_FILTER_BACKSLASH_BEFORE_LETTER_CONTROL_PROBE,
+    EMPTY_WORKFLOW_FILE_PROBE,
+    WORKFLOW_FILE_WITH_ONLY_A_COMMENT_PROBE,
+    WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT_CONTROL_PROBE,
     INSERT_MAPPING_IN_WORKFLOW_ENV_PROBE,
     INSERT_MAPPING_IN_WORKFLOW_STEP_WITH_PROBE,
     INSERT_EXPRESSION_IN_WORKFLOW_ENV_PROBE,
@@ -2301,6 +2430,7 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE,
     EMPTY_SCHEDULE_SEQUENCE_PROBE,
     EMPTY_WORKFLOWS_FILTER_PROBE,
+    SNAPSHOT_VERSION_WITH_UNCLOSED_CHARACTER_CLASS_PROBE,
     NUMBER_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
     BOOLEAN_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
     DOLLAR_OUTSIDE_PROBE,
@@ -2413,6 +2543,7 @@ pub const GITHUB_PROBE_MEASUREMENTS: &[GithubProbeMeasurement] = &[
     BASH_UNKNOWN_SHORT_OPTION_PROBE,
     BASH_UNKNOWN_SHOPT_OPTION_PROBE,
     BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE,
+    BASH_VALID_OPTIONS_PROBE,
     EXPRESSION_AS_DEFAULTS_PROBE,
     EXPRESSION_AS_EVENT_CONFIGURATION_PROBE,
     EXPRESSION_AS_JOB_OUTPUTS_PROBE,

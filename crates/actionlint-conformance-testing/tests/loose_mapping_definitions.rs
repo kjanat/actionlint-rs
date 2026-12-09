@@ -1,26 +1,41 @@
 use actionlint_conformance_testing::GithubTemplateSchema;
 use actionlint_conformance_testing::loose_mapping_definitions::{
+    LooseMappingDocumentKind, LooseMappingTableRow, LooseMappingValueAcceptance,
     generate_loose_mapping_definitions, generated_loose_mapping_definitions_path,
+    loose_mapping_table_rows,
 };
 use indoc::indoc;
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_checked_in_loose_mapping_table_matches_the_upstream_schemas() {
-    let (Ok(workflow), Ok(action_manifest)) = (
-        GithubTemplateSchema::workflow(),
-        GithubTemplateSchema::action_manifest(),
-    ) else {
-        println!(
-            "the upstream schemas are absent, so the checked-in loose mapping table stays unverified"
-        );
-        return;
-    };
+    let workflow = GithubTemplateSchema::workflow().unwrap_or_else(|error| panic!("{error:?}"));
+    let action_manifest =
+        GithubTemplateSchema::action_manifest().unwrap_or_else(|error| panic!("{error:?}"));
     let recorded = std::fs::read_to_string(generated_loose_mapping_definitions_path()).unwrap();
-    assert!(
-        generate_loose_mapping_definitions(&workflow, &action_manifest).unwrap() == recorded,
+    similar_asserts::assert_eq!(
+        actual: generate_loose_mapping_definitions(&workflow, &action_manifest).unwrap(),
+        expected: recorded,
         "run `mise run record:loose-mappings` and commit crates/actionlint-workflow-lowering/src/loose_mapping_definitions.rs"
     );
+}
+
+fn row(
+    document_kind: LooseMappingDocumentKind,
+    schema_definition_name: &str,
+    generated_variant_name: &str,
+    accepts_mapping: bool,
+    accepts_sequence: bool,
+) -> LooseMappingTableRow {
+    LooseMappingTableRow {
+        document_kind,
+        schema_definition_name: schema_definition_name.to_owned(),
+        generated_variant_name: generated_variant_name.to_owned(),
+        value_acceptance: LooseMappingValueAcceptance {
+            accepts_mapping,
+            accepts_sequence,
+        },
+    }
 }
 
 #[test]
@@ -43,54 +58,21 @@ fn mappings_without_properties_record_whether_their_values_take_a_mapping_or_a_s
         {
           "definitions": {
             "step-with": {"mapping": {"loose-key-type": "string", "loose-value-type": "scalar"}},
-            "scalar": {"one-of": ["string", "boolean", "number"]}
+            "scalar": {"one-of": ["string", "boolean", "number"]},
+            "outputs": {"mapping": {"loose-key-type": "string", "loose-value-type": "mapping"}}
           }
         }
     "#})
     .unwrap();
-    let table = generate_loose_mapping_definitions(&workflow, &action_manifest).unwrap();
-    let table = &table[table.find("pub(crate) static").unwrap()..];
-    assert_eq!(
-        table,
-        indoc! {r#"
-            pub(crate) static LOOSE_MAPPING_VALUES: [(
-                DocumentKind,
-                LooseMappingDefinition,
-                LooseMappingValue,
-            ); 4] = [
-                (
-                    DocumentKind::Workflow,
-                    LooseMappingDefinition::Jobs,
-                    LooseMappingValue {
-                        mapping: Accepted,
-                        sequence: Accepted,
-                    },
-                ),
-                (
-                    DocumentKind::Workflow,
-                    LooseMappingDefinition::MatrixFilterItem,
-                    LooseMappingValue {
-                        mapping: Accepted,
-                        sequence: Accepted,
-                    },
-                ),
-                (
-                    DocumentKind::Workflow,
-                    LooseMappingDefinition::StepEnv,
-                    LooseMappingValue {
-                        mapping: NotExpected,
-                        sequence: NotExpected,
-                    },
-                ),
-                (
-                    DocumentKind::ActionManifest,
-                    LooseMappingDefinition::StepWith,
-                    LooseMappingValue {
-                        mapping: NotExpected,
-                        sequence: NotExpected,
-                    },
-                ),
-            ];
-        "#}
+    use LooseMappingDocumentKind::{ActionManifest, Workflow};
+    similar_asserts::assert_eq!(
+        actual: loose_mapping_table_rows(&workflow, &action_manifest),
+        expected: Ok(vec![
+            row(Workflow, "jobs", "Jobs", true, true),
+            row(Workflow, "matrix-filter-item", "MatrixFilterItem", true, true),
+            row(Workflow, "step-env", "StepEnv", false, false),
+            row(ActionManifest, "outputs", "Outputs", true, false),
+            row(ActionManifest, "step-with", "StepWith", false, false),
+        ])
     );
 }

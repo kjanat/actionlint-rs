@@ -264,7 +264,7 @@ mod tests {
             ),
         ];
         for (cause, message) in cases {
-            assert_eq!(failure(cause), format!("{prefix}{message}"));
+            similar_asserts::assert_eq!(actual: failure(cause), expected: format!("{prefix}{message}"));
         }
     }
 
@@ -333,7 +333,7 @@ mod tests {
             ),
         ];
         for (error, message) in cases {
-            assert_eq!(error.to_string(), message);
+            similar_asserts::assert_eq!(actual: error.to_string(), expected: message);
         }
     }
 }

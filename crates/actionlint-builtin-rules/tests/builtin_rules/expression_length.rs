@@ -31,21 +31,29 @@ fn expression_length_rejects_the_language_service_fixture() {
         "#})
         .nth(1)
         .unwrap();
-    let findings = length_findings(workflow);
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    assert_eq!(findings[0].0, "expression-exceeds-maximum-length");
+    similar_asserts::assert_eq!(
+        actual: length_findings(workflow),
+        expected: vec![(
+            "expression-exceeds-maximum-length".to_owned(),
+            "the runner turns this text into a format() expression of 21350 characters, and it rejects expressions longer than 21000".to_owned(),
+            Some("move the text into a file or an environment variable".to_owned()),
+        )],
+    );
 }
 
 #[test]
 fn expression_length_measures_the_format_call_of_interpolated_text() {
-    assert_eq!(length_findings(&run_with_prefix(20975)), []);
-    assert_eq!(
-        length_findings(&run_with_prefix(20976)),
-        [(
+    similar_asserts::assert_eq!(
+        actual: length_findings(&run_with_prefix(20975)),
+        expected: vec![],
+    );
+    similar_asserts::assert_eq!(
+        actual: length_findings(&run_with_prefix(20976)),
+        expected: vec![(
             "expression-exceeds-maximum-length".to_owned(),
             "the runner turns this text into a format() expression of 21001 characters, and it rejects expressions longer than 21000".to_owned(),
-            Some("move the text into a file or an environment variable".to_owned())
-        )]
+            Some("move the text into a file or an environment variable".to_owned()),
+        )],
     );
     let quotes_and_braces = formatdoc!(
         r##"
@@ -58,7 +66,14 @@ fn expression_length_measures_the_format_call_of_interpolated_text() {
         "##,
         "'{".repeat(5244)
     );
-    assert_eq!(length_findings(&quotes_and_braces).len(), 1);
+    similar_asserts::assert_eq!(
+        actual: length_findings(&quotes_and_braces),
+        expected: vec![(
+            "expression-exceeds-maximum-length".to_owned(),
+            "the runner turns this text into a format() expression of 21002 characters, and it rejects expressions longer than 21000".to_owned(),
+            Some("move the text into a file or an environment variable".to_owned()),
+        )],
+    );
 }
 
 #[test]
@@ -74,11 +89,11 @@ fn expression_length_measures_a_whole_value_expression() {
         "#,
         "a".repeat(20990)
     );
-    assert_eq!(length_findings(&at_limit), []);
+    similar_asserts::assert_eq!(actual: length_findings(&at_limit), expected: []);
     let over_limit = at_limit.replace("aaaa'", "aaaaa'");
-    assert_eq!(
-        length_findings(&over_limit),
-        [(
+    similar_asserts::assert_eq!(
+        actual: length_findings(&over_limit),
+        expected: [(
             "expression-exceeds-maximum-length".to_owned(),
             "the expression is 21001 characters long, and the runner rejects expressions longer than 21000".to_owned(),
             None
@@ -124,5 +139,5 @@ fn expression_length_reports_workflow_and_manifest_expressions() {
         .into_iter()
         .map(|(document, _, _)| document)
         .collect();
-    assert_eq!(documents, ["workflow.yml", "action.yml"]);
+    similar_asserts::assert_eq!(actual: documents, expected: ["workflow.yml", "action.yml"]);
 }

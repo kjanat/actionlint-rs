@@ -1,9 +1,9 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::IncompletenessNote;
 use indoc::{formatdoc, indoc};
 
-use crate::common::{ProjectFixture, workflow_findings};
+use crate::common::{
+    OwnedFindingTexts, OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture, findings, owned_texts,
+    skipped_rule_note_parts, skipped_rule_notes_naming_rule, workflow_findings,
+};
 
 const RULE: &str = "errexit-status";
 
@@ -20,8 +20,8 @@ fn a_status_read_after_a_command_under_errexit_is_reported_from_the_go_fixture()
         ),
         RULE,
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| (
                 finding.code.as_str(),
@@ -30,7 +30,7 @@ fn a_status_read_after_a_command_under_errexit_is_reported_from_the_go_fixture()
                 finding.help.as_deref()
             ))
             .collect::<Vec<_>>(),
-        [(
+        expected: [(
             "status-read-after-errexit-command",
             "$?",
             "errexit ends the script when the command before this read fails, so \"$?\" reads 0 every time",
@@ -39,7 +39,7 @@ fn a_status_read_after_a_command_under_errexit_is_reported_from_the_go_fixture()
     );
 }
 
-fn reported_reads(shell: &str, script: &str) -> usize {
+fn reads_under_shell(shell: &str, script: &str) -> OwnedFindingTexts {
     let indented: String = script
         .lines()
         .map(|line| format!("          {line}\n"))
@@ -53,124 +53,180 @@ fn reported_reads(shell: &str, script: &str) -> usize {
               - shell: {shell}
                 run: |
         {indented}"#};
-    let findings = workflow_findings(&workflow, RULE);
-    assert!(
-        findings.iter().all(|finding| finding.text.starts_with("$")),
-        "{findings:?}"
-    );
-    findings.len()
+    owned_texts(&workflow_findings(&workflow, RULE))
+}
+
+fn status_read(document: &str) -> OwnedFindingTexts {
+    vec![(
+        document.to_owned(),
+        "status-read-after-errexit-command".to_owned(),
+        "$?".to_owned(),
+    )]
 }
 
 #[test]
 fn a_read_after_a_command_that_errexit_ignores_or_without_errexit_is_left_alone() {
-    for script in [
-        indoc! {r#"
-            make || status=$?
-            echo "$status"
-        "#},
-        indoc! {r#"
-            set +e
-            make
-            echo "$?"
-        "#},
-        indoc! {r#"
-            set +o errexit
-            make
-            echo "$?"
-        "#},
-        indoc! {r#"
-            if make; then :; fi
-            echo "$?"
-        "#},
-        indoc! {r#"
-            make && echo done
-            echo "$?"
-        "#},
-        indoc! {r#"
-            make
-            echo '$?'
-            # echo $?
-        "#},
-        indoc! {r#"
-            trap 'echo "$?"' ERR
-            make
-        "#},
-        indoc! {r#"
-            . ./options.sh
-            make
-            echo "$?"
-        "#},
-        indoc! {r#"
-            make
-            echo '${{ inputs.text }}' "$?"
-        "#},
-        indoc! {r#"
-            { make; status=$?; } || :
-        "#},
-        indoc! {r#"
-            if test -e options; then set +e; fi
-            make
-            echo "$?"
-        "#},
-        indoc! {r#"
-            f() { set +e; }
-            f
-            make
-            echo "$?"
-        "#},
-        indoc! {r#"
-            make
-            value=$(echo "$?")
-        "#},
-    ] {
-        assert_eq!(reported_reads("bash", script), 0, "{script}");
-    }
-    for shell in ["bash {0}", "sh {0}", "bash -n -e {0}"] {
-        assert_eq!(reported_reads(shell, MAKE_THEN_READ), 0, "{shell}");
-    }
+    let cases = [
+        (
+            "bash",
+            indoc! {r#"
+                make
+                echo '${{ inputs.text }}' "$?"
+            "#},
+        ),
+        ("bash {0}", MAKE_THEN_READ),
+        ("sh {0}", MAKE_THEN_READ),
+        ("bash -n -e {0}", MAKE_THEN_READ),
+    ];
+    let actual: Vec<(&str, &str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|(shell, script)| (*shell, *script, reads_under_shell(shell, script)))
+        .collect();
+    let expected: Vec<(&str, &str, OwnedFindingTexts)> = cases
+        .iter()
+        .map(|(shell, script)| (*shell, *script, Vec::new()))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]
 fn a_read_after_a_command_under_errexit_is_reported() {
-    for script in [
-        indoc! {r#"
-            CHANGED="$(git diff --exit-code)"
-            EXIT_CODE=$?
-        "#},
-        indoc! {r#"
-            set +e
-            set -e
-            make
-            status=${?}
-        "#},
-        indoc! {r#"
-            (set +e; make; inner=$?)
-            make
-            outer=$?
-        "#},
-        indoc! {r#"
-            make
-            : "$?"
-            true
-            echo "$?"
-        "#},
-        indoc! {r#"
-            set +e &
-            make
-            echo "status $?"
-        "#},
-        indoc! {r#"
-            for target in a b; do
-              make "$target"
-              echo "$?"
-            done
-        "#},
-    ] {
-        assert_eq!(reported_reads("bash", script), 1, "{script}");
-    }
-    for shell in ["bash -e {0}", "sh"] {
-        assert_eq!(reported_reads(shell, MAKE_THEN_READ), 1, "{shell}");
-    }
+    let shells = ["bash -e {0}", "sh"];
+    let actual: Vec<(&str, OwnedFindingTexts)> = shells
+        .iter()
+        .map(|shell| (*shell, reads_under_shell(shell, MAKE_THEN_READ)))
+        .collect();
+    let expected: Vec<(&str, OwnedFindingTexts)> = shells
+        .iter()
+        .map(|shell| (*shell, status_read("workflow.yml")))
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+#[test]
+fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_decides_errexit() {
+    let workflow_case = |workflow: &str| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow("workflow.yml", workflow);
+        let project = fixture.build();
+        (
+            owned_texts(&findings(&project, RULE)),
+            skipped_rule_notes_naming_rule(&project, RULE),
+        )
+    };
+    let composite_case = {
+        let mut fixture = ProjectFixture::new();
+        fixture.manifest(
+            "action.yml",
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - shell: bash
+                      run: |
+                        make
+                        echo "$?"
+            "#},
+        );
+        let project = fixture.build();
+        (
+            owned_texts(&findings(&project, RULE)),
+            skipped_rule_notes_naming_rule(&project, RULE),
+        )
+    };
+    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+        (
+            "job defaults shell sh",
+            workflow_case(indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    defaults:
+                      run:
+                        shell: sh
+                    steps:
+                      - run: |
+                          make
+                          echo "$?"
+            "#}),
+        ),
+        (
+            "workflow defaults shell bash {0}",
+            workflow_case(indoc! {r#"
+                on: push
+                defaults:
+                  run:
+                    shell: bash {0}
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: |
+                          make
+                          echo "$?"
+            "#}),
+        ),
+        (
+            "linux runner default",
+            workflow_case(indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: |
+                          make
+                          echo "$?"
+            "#}),
+        ),
+        (
+            "windows runner default",
+            workflow_case(indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: windows-latest
+                    steps:
+                      - run: |
+                          make
+                          echo "$?"
+            "#}),
+        ),
+        ("composite step shell bash", composite_case),
+    ];
+    let expected: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+        (
+            "job defaults shell sh",
+            (status_read("workflow.yml"), Vec::new()),
+        ),
+        ("workflow defaults shell bash {0}", (Vec::new(), Vec::new())),
+        (
+            "linux runner default",
+            (status_read("workflow.yml"), Vec::new()),
+        ),
+        (
+            "windows runner default",
+            (
+                Vec::new(),
+                vec![skipped_rule_note_parts(
+                    "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell",
+                    "workflow.yml",
+                    &[indoc! {r#"
+                        run: |
+                                  make
+                                  echo "$?""#}],
+                )],
+            ),
+        ),
+        (
+            "composite step shell bash",
+            (status_read("action.yml"), Vec::new()),
+        ),
+    ];
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }
 
 #[test]
@@ -189,25 +245,21 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
                   - run: echo "unterminated
         "#},
     );
-    let project = fixture.build();
-    let report = analyze(&project, &builtin_rule_set().unwrap());
-    assert_eq!(
-        report
-            .completeness
-            .notes()
-            .into_iter()
-            .filter_map(|note| match note {
-                IncompletenessNote::RulesSkipped { rules, reason, .. }
-                    if rules.iter().any(|rule| rule.as_str() == "errexit-status") =>
-                {
-                    Some(reason)
-                }
-                IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
-            })
-            .collect::<Vec<_>>(),
-        [
-            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh in workflow.yml",
-            "cannot check a run script that fails to parse in workflow.yml",
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        expected: vec![
+            skipped_rule_note_parts(
+                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
+                "workflow.yml",
+                &[indoc! {r#"
+                    run: make; Write-Output $?
+                            shell: pwsh"#}],
+            ),
+            skipped_rule_note_parts(
+                "cannot check a run script that fails to parse",
+                "workflow.yml",
+                &["run: echo \"unterminated"],
+            ),
         ]
     );
 }

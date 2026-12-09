@@ -80,7 +80,7 @@ impl ProjectFixture {
             .filter(|site| site.caller == UsesCaller::Step(caller))
             .map(|site| site.id)
             .collect();
-        assert_eq!(sites.len(), 1, "no uses site of {caller:?}");
+        similar_asserts::assert_eq!(actual: sites.len(), expected: 1, "no uses site of {caller:?}");
         self.builder
             .resolve_uses(sites[0], UsesResolution::Action(action))
             .unwrap();
@@ -224,7 +224,7 @@ impl ProjectFixture {
 
 pub fn findings(project: &Project, rule: &str) -> Vec<Finding> {
     let report = analyze(project, &builtin_rule_set().unwrap());
-    assert_eq!(report.rule_defects, []);
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
     report
         .diagnostics
         .iter()
@@ -265,4 +265,142 @@ pub fn manifest_findings(text: &str, rule: &str) -> Vec<Finding> {
     let mut fixture = ProjectFixture::new();
     fixture.manifest("action.yml", text);
     findings(&fixture.build(), rule)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindingWithRelatedLocationTexts {
+    pub finding: Finding,
+    pub related_location_texts: Vec<(String, String)>,
+}
+
+pub fn findings_with_related_location_texts(
+    project: &Project,
+    rule: &str,
+) -> Vec<FindingWithRelatedLocationTexts> {
+    let report = analyze(project, &builtin_rule_set().unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == rule)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            let related_location_texts = diagnostic
+                .related_locations()
+                .iter()
+                .map(|location| {
+                    let related_source = project.source(location.source).unwrap();
+                    (
+                        related_source.name().to_owned(),
+                        related_source.slice(location.span).unwrap().to_owned(),
+                    )
+                })
+                .collect();
+            FindingWithRelatedLocationTexts {
+                finding: Finding {
+                    document: source.name().to_owned(),
+                    code: diagnostic.code().to_string(),
+                    text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                    message: diagnostic.message().to_owned(),
+                    help: diagnostic.help().map(str::to_owned),
+                },
+                related_location_texts,
+            }
+        })
+        .collect()
+}
+
+pub fn rule_code_and_text_of_every_workflow_finding(text: &str) -> Vec<(String, String, String)> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    report
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            (
+                diagnostic.rule().as_str().to_owned(),
+                diagnostic.code().to_string(),
+                source.slice(diagnostic.origin().span).unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedRuleNoteParts {
+    pub explanation: String,
+    pub document: String,
+    pub location_texts: Vec<String>,
+}
+
+pub fn skipped_rule_note_parts(
+    explanation: &str,
+    document: &str,
+    location_texts: &[&str],
+) -> SkippedRuleNoteParts {
+    SkippedRuleNoteParts {
+        explanation: explanation.to_owned(),
+        document: document.to_owned(),
+        location_texts: location_texts
+            .iter()
+            .map(|text| (*text).to_owned())
+            .collect(),
+    }
+}
+
+pub fn skipped_rule_notes_naming_rule(project: &Project, rule: &str) -> Vec<SkippedRuleNoteParts> {
+    let report = analyze(project, &builtin_rule_set().unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    skipped_rule_notes_of_completeness_naming_rule(project, &report.completeness, rule)
+}
+
+pub fn skipped_rule_notes_of_completeness_naming_rule(
+    project: &Project,
+    completeness: &actionlint_diagnostic::Completeness,
+    rule: &str,
+) -> Vec<SkippedRuleNoteParts> {
+    completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            actionlint_diagnostic::IncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } if rules.iter().any(|skipped| skipped.as_str() == rule) => {
+                Some(SkippedRuleNoteParts {
+                    explanation: reason.explanation.to_owned(),
+                    document: reason.document.to_owned(),
+                    location_texts: locations
+                        .iter()
+                        .map(|location| {
+                            project
+                                .source(location.source)
+                                .unwrap()
+                                .slice(location.span)
+                                .unwrap()
+                                .to_owned()
+                        })
+                        .collect(),
+                })
+            }
+            actionlint_diagnostic::IncompletenessNote::Reason { .. }
+            | actionlint_diagnostic::IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect()
+}
+
+pub type OwnedFindingTexts = Vec<(String, String, String)>;
+
+pub type OwnedFindingTextsAndSkippedRuleNotes = (OwnedFindingTexts, Vec<SkippedRuleNoteParts>);
+
+pub fn owned_texts(findings: &[Finding]) -> OwnedFindingTexts {
+    texts(findings)
+        .into_iter()
+        .map(|(document, code, text)| (document.to_owned(), code.to_owned(), text.to_owned()))
+        .collect()
 }

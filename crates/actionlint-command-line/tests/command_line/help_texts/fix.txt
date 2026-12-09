@@ -1,0 +1,42 @@
+actionlint fix
+
+Apply safe fixes, check the files again and report the remaining findings
+
+Usage: actionlint fix [paths...] [options]
+
+Arguments:
+  paths  Directories to discover workflows and action manifests in, or files to
+         lint. Without a path, the check reads the current directory
+
+Options:
+  --cache-directory <path>   Directory for cached remote action manifests and
+                             reusable workflows. The flag overrides
+                             network.cache-directory
+  --config <path>            Configuration file to apply to every input instead
+                             of .github/actionlint.{yaml,yml,json,jsonc,toml} in
+                             each project root
+  --diff                     Print the edits as a unified diff and write no
+                             files [default: false]
+  --include-suggested        Also apply fixes that need review [default: false]
+  --no-config                Apply no configuration file [conflicts with:
+                             --config; default: false]
+  --offline                  Resolve remote actions and reusable workflows only
+                             from the cache, without network access. The flag
+                             overrides network.offline [default: false]
+  --online                   Allow network access for remote actions and
+                             reusable workflows. The flag overrides
+                             network.offline [conflicts with: --offline;
+                             default: false]
+  --plugin <path>            WebAssembly component file of a plugin to run in
+                             addition to the configured plugins. Repeat the flag
+                             for each plugin [default: []]
+  --remote-findings <value>  Report findings in remote actions and reusable
+                             workflows: failing reports only the codes that fail
+                             the GitHub run, all reports every finding. The flag
+                             overrides lint.remote-findings [choices: failing,
+                             all]
+
+Global options:
+  -h, --help     Show help
+  -V, --version  Show version
+  --json         Write structured JSON

@@ -605,15 +605,15 @@ mod tests {
 
     #[test]
     fn compiled_components_go_below_the_user_cache_directory_when_the_platform_has_one() {
-        assert_eq!(
-            compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
-            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+        similar_asserts::assert_eq!(
+            actual: compiled_component_storage(Some(PathBuf::from("/home/user/.cache/actionlint"))),
+            expected: CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
                 directory: PathBuf::from("/home/user/.cache/actionlint/compiled-plugin-components"),
             }
         );
-        assert_eq!(
-            compiled_component_storage(None),
-            CompiledComponentStorage::ProcessMemory
+        similar_asserts::assert_eq!(
+            actual: compiled_component_storage(None),
+            expected: CompiledComponentStorage::ProcessMemory
         );
     }
 
@@ -624,9 +624,9 @@ mod tests {
             CompiledComponentStorage::ProcessMemory,
         );
         let plugins = load_plugins(&[], &runtime).unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(plugins.names(), Vec::<String>::new());
+        similar_asserts::assert_eq!(actual: plugins.names(), expected: Vec::<String>::new());
         assert!(runtime.shared.host.get().is_none());
-        assert_eq!(runtime.compilation_count(), 0);
+        similar_asserts::assert_eq!(actual: runtime.compilation_count(), expected: 0);
         let missing = PluginReference::LocalComponentFile {
             path: PathBuf::from("missing-plugin.wasm"),
         };
@@ -635,6 +635,6 @@ mod tests {
             Err(CheckError::PluginResolution(_))
         ));
         assert!(matches!(runtime.shared.host.get(), Some(Ok(_))));
-        assert_eq!(runtime.compilation_count(), 0);
+        similar_asserts::assert_eq!(actual: runtime.compilation_count(), expected: 0);
     }
 }

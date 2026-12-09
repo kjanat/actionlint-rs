@@ -1,24 +1,7 @@
-use crate::common::{ProjectFixture, findings, texts};
+use crate::common::{Finding, ProjectFixture, findings, texts};
 use indoc::indoc;
 
 const RULE: &str = "required-input";
-
-const LOCAL_ACTION: &str = indoc! {r#"
-    name: Local
-    description: d
-    inputs:
-      token:
-        required: true
-      defaulted:
-        required: true
-        default: x
-      optional:
-        required: false
-      plain: {}
-    runs:
-      using: node24
-      main: index.js
-"#};
 
 #[test]
 fn one_rule_reports_job_steps_and_composite_action_steps() {
@@ -50,27 +33,57 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
                     optional: x
         "#},
     );
-    let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
+    let local = fixture.manifest(
+        "local/action.yml",
+        indoc! {r#"
+            name: Local
+            description: d
+            inputs:
+              token:
+                required: true
+              defaulted:
+                required: true
+                default: x
+              optional:
+                required: false
+              plain: {}
+            runs:
+              using: node24
+              main: index.js
+        "#},
+    );
     fixture.resolve_all_to_manifest("./local", local, "local");
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [
-            ("workflow.yml", "required-input-not-supplied", "./local"),
+    let statement = "action \"./local\" requires input \"token\", which has no default";
+    let help = Some("supply it under \"with\"");
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![
+            (
+                "workflow.yml",
+                "required-input-not-supplied",
+                "./local",
+                statement,
+                help
+            ),
             (
                 "composite/action.yml",
                 "required-input-not-supplied",
-                "./local"
+                "./local",
+                statement,
+                help
             ),
         ]
     );
-    for finding in &findings {
-        assert_eq!(
-            finding.message,
-            "action \"./local\" requires input \"token\", which has no default"
-        );
-        assert_eq!(finding.help.as_deref(), Some("supply it under \"with\""));
-    }
 }
 
 #[test]
@@ -101,15 +114,23 @@ fn local_action_inputs_example_from_the_go_implementation() {
         ".github/actions/my-action",
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![(
             "test.yaml",
             "required-input-not-supplied",
-            "./.github/actions/my-action"
+            "./.github/actions/my-action",
+            "action \"./.github/actions/my-action\" requires input \"message\", which has no default",
         )]
     );
-    assert!(findings[0].message.contains("requires input \"message\""));
 }
 
 #[test]
@@ -128,9 +149,9 @@ fn issue_173_project_from_the_go_implementation() {
         include_str!("testdata/unknown_input/issue173_action.yaml"),
     );
     fixture.resolve_all_to_manifest("./action", action, "action");
-    assert_eq!(
-        texts(&findings(&fixture.build(), RULE)),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [
             (
                 "workflows/workflow1.yaml",
                 "required-input-not-supplied",
@@ -178,9 +199,9 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         .iter()
         .map(|finding| (finding.text.as_str(), finding.message.as_str()))
         .collect();
-    assert_eq!(
-        found,
-        [
+    similar_asserts::assert_eq!(
+        actual: found,
+        expected: [
             (
                 "./action_all",
                 "action \"./action_all\" requires input \"args\", which has no default"
@@ -200,7 +221,7 @@ fn docker_specific_inputs_project_from_the_go_implementation() {
         ]
     );
     for finding in &findings {
-        assert_eq!(finding.help.as_deref(), Some("supply it under \"with\""));
+        similar_asserts::assert_eq!(actual: finding.help.as_deref(), expected: Some("supply it under \"with\""));
     }
 }
 
@@ -223,7 +244,46 @@ fn computed_or_expression_inputs_and_unknown_contracts_are_skipped() {
                   - uses: ./unresolved
         "#},
     );
-    let local = fixture.manifest("local/action.yml", LOCAL_ACTION);
+    let local = fixture.manifest(
+        "local/action.yml",
+        indoc! {r#"
+            name: Local
+            description: d
+            inputs:
+              token:
+                required: true
+            runs:
+              using: node24
+              main: index.js
+        "#},
+    );
     fixture.resolve_all_to_manifest("./local", local, "local");
-    assert_eq!(findings(&fixture.build(), RULE), []);
+    similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
+}
+
+#[test]
+fn an_action_that_was_not_found_at_its_reference_has_no_input_contract_to_check() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: ./gone
+                    with:
+                      undeclared: x
+        "#},
+    );
+    fixture.record_nothing_found("./gone");
+    let project = fixture.build();
+    let rules = ["required-input", "unknown-input", "deprecated-input"];
+    let actual: Vec<(&str, Vec<Finding>)> = rules
+        .iter()
+        .map(|rule| (*rule, findings(&project, rule)))
+        .collect();
+    let expected: Vec<(&str, Vec<Finding>)> = rules.iter().map(|rule| (*rule, Vec::new())).collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
 }

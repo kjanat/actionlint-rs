@@ -64,9 +64,9 @@ fn a_collection_under_insert_in_a_mapping_of_strings_is_a_problem_in_a_workflow(
     let insert_not_allowed = LoweringProblemKind::ExpressionNotAllowed {
         usage: ExpressionUsage::InsertDirective,
     };
-    assert_eq!(
-        problem_texts(&fixture, &fixture.workflow()),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &fixture.workflow()),
+        expected: [
             (
                 "A: b",
                 inserted(LooseMappingDefinition::WorkflowEnv, mapping, workflow)
@@ -117,9 +117,9 @@ fn a_collection_under_insert_in_a_mapping_of_strings_is_a_problem_in_an_action_m
     "#});
     let manifest = DocumentKind::ActionManifest;
     let mapping = InsertedCollection::Mapping;
-    assert_eq!(
-        problem_texts(&fixture, &fixture.manifest()),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &fixture.manifest()),
+        expected: [
             (
                 "A: b",
                 inserted(LooseMappingDefinition::StepEnv, mapping, manifest)
@@ -140,9 +140,9 @@ fn a_collection_under_insert_in_a_mapping_of_strings_is_a_problem_in_an_action_m
             ${{ insert }}:
               A: b
     "#});
-    assert_eq!(
-        problem_texts(&container, &container.manifest()),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&container, &container.manifest()),
+        expected: [(
             "A: b",
             inserted(LooseMappingDefinition::ContainerRunsEnv, mapping, manifest)
         )]

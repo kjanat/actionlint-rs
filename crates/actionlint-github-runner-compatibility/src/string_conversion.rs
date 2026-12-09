@@ -105,7 +105,7 @@ mod tests {
                 StringConversion::Undetermined,
             ),
         ] {
-            assert_eq!(convert_to_predicate_string(&value), expected, "{value:?}");
+            similar_asserts::assert_eq!(actual: convert_to_predicate_string(&value), expected: expected, "{value:?}");
         }
     }
 
@@ -128,7 +128,7 @@ mod tests {
             (LooseJsonValue::Number(-0.0), StringConversion::Undetermined),
             (LooseJsonValue::Number(1.5), StringConversion::Undetermined),
         ] {
-            assert_eq!(convert_to_join_string(&value), expected, "{value:?}");
+            similar_asserts::assert_eq!(actual: convert_to_join_string(&value), expected: expected, "{value:?}");
         }
     }
 
@@ -147,7 +147,7 @@ mod tests {
                 determined("Object"),
             ),
         ] {
-            assert_eq!(convert_to_function_string(&value), expected, "{value:?}");
+            similar_asserts::assert_eq!(actual: convert_to_function_string(&value), expected: expected, "{value:?}");
         }
     }
 }

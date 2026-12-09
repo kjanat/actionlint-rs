@@ -22,9 +22,9 @@ pub use crate::syntax_problems::{
 };
 pub use crate::syntax_tree::{
     AliasNode, Anchor, AnchorDefinition, AnchorDefinitionId, BlockScalarChompingIndicator,
-    BlockScalarHeader, CollectionStyle, Directive, DirectiveKind, MappingEntry, MappingNode, Node,
-    NodeKind, NodeProperties, OmissionReason, ScalarNode, ScalarStyle, SequenceNode, Tag,
-    TagNotation, YamlDocument, YamlStream,
+    BlockScalarHeader, CollectionStyle, Directive, DirectiveKind, MappingEntry, MappingKeyOrigin,
+    MappingNode, Node, NodeKind, NodeProperties, OmissionReason, ScalarNode, ScalarStyle,
+    SequenceNode, Tag, TagNotation, YamlDocument, YamlStream,
 };
 
 pub fn parse_yaml(source: &SourceText) -> YamlStream {

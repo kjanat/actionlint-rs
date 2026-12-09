@@ -1,20 +1,12 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::{
-    ConcurrencyGroup, ContainerImage, ContextAvailability, CronSchedule, Events, ExpressionCall,
-    ExpressionReference, ExpressionSyntax, Glob, JobId, JobNeedsCheck, Matrix, NumericValues,
-    ParallelSteps, Permissions, ReusableWorkflowPath, RunnerLabel, StepId, UsesReferenceCheck,
-    WorkflowCallInterfaceCheck, WorkflowEntryJob,
-};
-use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder};
-use actionlint_rule_api::{Expression, GithubRunEffect, InvalidRuleDeclaration, RuleSet, Subject};
-use actionlint_source_text::{SourceId, SourceText, SourceTextTooLarge, Span};
-use actionlint_template_tree::{TemplateDocument, TemplateProblemKind, read_template_tree};
-use actionlint_workflow_lowering::{
-    AdditionalYamlDocuments, GithubAcceptance, LoweringProblem, LoweringProblemKind, file_dialect,
-    lower_action_manifest, lower_workflow,
+use actionlint::rule_api::{GithubRunEffect, InvalidRuleDeclaration};
+use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
+use actionlint::{
+    InMemoryCheckError, InMemoryFile, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
+    RemoteRepositoryFiles, builtin_rule_set, check_in_memory_files,
 };
 use actionlint_yaml_syntax::{GithubYamlVerdict, YamlSyntaxProblemKind, parse_yaml};
 use serde::{Deserialize, Serialize};
@@ -23,31 +15,22 @@ use super::reference_cases::{
     ComparisonContract, FixtureLimit, InputKind, ReferenceCase, ReferenceExpectation,
 };
 
+const WORKFLOW_CASE_PATH: &str = ".github/workflows/reference-case.yml";
+const ACTION_MANIFEST_CASE_PATH: &str = "action.yml";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PipelineStage {
     YamlSyntax,
-    TemplateReading,
-    Lowering,
-    ExpressionRules,
-    LoadTimeRules,
+    BuiltinRule,
 }
 
 impl PipelineStage {
-    const ALL: [Self; 5] = [
-        Self::YamlSyntax,
-        Self::TemplateReading,
-        Self::Lowering,
-        Self::ExpressionRules,
-        Self::LoadTimeRules,
-    ];
+    const ALL: [Self; 2] = [Self::YamlSyntax, Self::BuiltinRule];
 
     fn name(self) -> &'static str {
         match self {
             Self::YamlSyntax => "yaml-syntax",
-            Self::TemplateReading => "template-reading",
-            Self::Lowering => "lowering",
-            Self::ExpressionRules => "expression-rules",
-            Self::LoadTimeRules => "load-time-rules",
+            Self::BuiltinRule => "builtin-rule",
         }
     }
 }
@@ -56,82 +39,90 @@ impl PipelineStage {
 pub enum RustVerdictError {
     SourceTextTooLarge(SourceTextTooLarge),
     InvalidRuleDeclaration(InvalidRuleDeclaration),
+    Check(InMemoryCheckError),
+    UndeclaredCode(String),
 }
 
-fn load_time_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
-    RuleSet::new()
-        .with_rule(ExpressionSyntax)?
-        .with_rule(ExpressionReference::default())?
-        .with_rule(ExpressionCall)?
-        .with_rule(ContextAvailability)?
-        .with_rule(JobId)?
-        .with_rule(StepId)?
-        .with_rule(JobNeedsCheck)?
-        .with_rule(WorkflowEntryJob)?
-        .with_rule(Matrix)?
-        .with_rule(ContainerImage)?
-        .with_rule(RunnerLabel::default())?
-        .with_rule(ReusableWorkflowPath)?
-        .with_rule(Glob)?
-        .with_rule(ConcurrencyGroup)?
-        .with_rule(CronSchedule)?
-        .with_rule(Events)?
-        .with_rule(Permissions)?
-        .with_rule(ParallelSteps)?
-        .with_rule(WorkflowCallInterfaceCheck)?
-        .with_rule(UsesReferenceCheck)?
-        .with_rule(NumericValues)
-}
-
-fn rejecting_rule_problems(
-    input_kind: InputKind,
-    source: &SourceText,
-    rules: &RuleSet,
-) -> Vec<RejectingProblem> {
-    let (kind, role) = match input_kind {
-        InputKind::YamlStream => return Vec::new(),
-        InputKind::Workflow => (
-            DocumentKind::Workflow,
-            DocumentRole::WorkflowInWorkflowsDirectory,
-        ),
-        InputKind::ActionManifest => (
-            DocumentKind::ActionManifest,
-            DocumentRole::ActionManifestByFileName,
-        ),
-    };
-    let mut builder = ProjectBuilder::new();
-    if builder
-        .add_document(source.name(), source.text(), kind, role)
-        .is_err()
-    {
-        return Vec::new();
-    }
-    let declarations = rules.declarations();
-    analyze(&builder.build(), rules)
-        .diagnostics
+fn declared_effects() -> Result<BTreeMap<String, GithubRunEffect>, InvalidRuleDeclaration> {
+    Ok(builtin_rule_set()?
+        .declarations()
         .iter()
-        .filter_map(|diagnostic| {
-            let declaration = declarations
-                .iter()
-                .find(|declaration| declaration.id() == diagnostic.rule())?;
-            let effect = declaration
-                .declared_code(diagnostic.code().as_str())?
-                .effect_on_github_run;
-            let GithubRunEffect::RunFailsAtLoadOrStartup(_) = effect else {
-                return None;
-            };
-            let stage = if declaration.subject() == Expression::NAME {
-                PipelineStage::ExpressionRules
-            } else {
-                PipelineStage::LoadTimeRules
-            };
-            Some(RejectingProblem::new(
-                stage,
-                &format!("{}/{}", diagnostic.rule(), diagnostic.code()),
-                diagnostic.origin().span,
-            ))
+        .flat_map(|declaration| {
+            declaration.codes().iter().map(move |declared| {
+                (
+                    format!("{}/{}", declaration.id(), declared.code),
+                    declared.effect_on_github_run,
+                )
+            })
         })
-        .collect()
+        .collect())
+}
+
+fn reference_rejection_effect(input_kind: InputKind, effect: GithubRunEffect) -> bool {
+    match (input_kind, effect) {
+        (_, GithubRunEffect::RunFailsAtLoadOrStartup(_))
+        | (InputKind::ActionManifest, GithubRunEffect::StepOrJobFailsWhenReached(_)) => true,
+        (InputKind::Workflow | InputKind::YamlStream, GithubRunEffect::StepOrJobFailsWhenReached(_))
+        | (_, GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(_))
+        | (_, GithubRunEffect::NoEffectOnTheRun) => false,
+    }
+}
+
+fn witnessed_limit(code: &str) -> Option<FixtureLimit> {
+    match code {
+        "syntax-check/template-limit-exceeded"
+        | "syntax-check/template-limit-exceeded-in-action-manifest" => {
+            Some(FixtureLimit::MaximumObjectDepth)
+        }
+        _ => None,
+    }
+}
+
+fn no_remote_files(_: RemoteFileCachePolicy, _: &std::path::Path) -> Box<dyn RemoteRepositoryFiles> {
+    Box::new(InMemoryRemoteRepositoryFiles::new())
+}
+
+fn product_problems(
+    case: &ReferenceCase,
+    effects: &BTreeMap<String, GithubRunEffect>,
+) -> Result<Vec<RejectingProblem>, RustVerdictError> {
+    let input_kind = case.input_kind;
+    let path = match input_kind {
+        InputKind::YamlStream => return Ok(Vec::new()),
+        InputKind::Workflow => WORKFLOW_CASE_PATH,
+        InputKind::ActionManifest => ACTION_MANIFEST_CASE_PATH,
+    };
+    let file = InMemoryFile {
+        path: path.to_owned(),
+        text: case.input.clone(),
+    };
+    let checked = check_in_memory_files(std::slice::from_ref(&file), None, &no_remote_files)
+        .map_err(RustVerdictError::Check)?;
+    let mut problems = Vec::new();
+    for project in &checked {
+        for diagnostic in &project.analysis.diagnostics {
+            let code = format!("{}/{}", diagnostic.rule(), diagnostic.code());
+            let Some(effect) = effects.get(&code) else {
+                return Err(RustVerdictError::UndeclaredCode(code));
+            };
+            if !reference_rejection_effect(input_kind, *effect) {
+                continue;
+            }
+            let origin = diagnostic.origin();
+            let text = project
+                .project
+                .source(origin.source)
+                .and_then(|source| source.slice(origin.span))
+                .unwrap_or_default()
+                .to_owned();
+            let problem = RejectingProblem::new(PipelineStage::BuiltinRule, &code, text);
+            problems.push(match witnessed_limit(&code) {
+                Some(limit) => problem.witnessing(limit),
+                None => problem,
+            });
+        }
+    }
+    Ok(problems)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -201,18 +192,18 @@ impl RustVerdict {
 
 struct RejectingProblem {
     observed: ObservedProblem,
-    span: Span,
+    text: String,
     witnessed_limit: Option<FixtureLimit>,
 }
 
 impl RejectingProblem {
-    fn new(stage: PipelineStage, kind: &str, span: Span) -> Self {
+    fn new(stage: PipelineStage, kind: &str, text: String) -> Self {
         Self {
             observed: ObservedProblem {
                 stage,
                 kind: kind.to_owned(),
             },
-            span,
+            text,
             witnessed_limit: None,
         }
     }
@@ -223,23 +214,16 @@ impl RejectingProblem {
     }
 }
 
-fn rejecting_yaml_syntax_problem(
-    input_kind: InputKind,
-    kind: &YamlSyntaxProblemKind,
-    span: Span,
-) -> Option<RejectingProblem> {
-    let github_rejects = match kind.github_verdict() {
-        GithubYamlVerdict::RejectsTheFile => true,
-        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts => {
-            input_kind == InputKind::ActionManifest
-        }
-        GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
-        | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => false,
-    };
-    if !github_rejects {
-        return None;
+fn rejecting_yaml_stream_problem(kind: &YamlSyntaxProblemKind, text: &str) -> Option<RejectingProblem> {
+    match kind.github_verdict() {
+        GithubYamlVerdict::RejectsTheFile => {}
+        GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
+        | GithubYamlVerdict::AcceptsAgainstTheYamlSpecification
+        | GithubYamlVerdict::AcceptsLikeTheYamlSpecification => return None,
     }
-    let rejecting = |name: &str| Some(RejectingProblem::new(PipelineStage::YamlSyntax, name, span));
+    let rejecting = |name: &str| {
+        Some(RejectingProblem::new(PipelineStage::YamlSyntax, name, text.to_owned()))
+    };
     match kind {
         YamlSyntaxProblemKind::UnusedAnchor { .. }
         | YamlSyntaxProblemKind::DuplicateAnchor { .. }
@@ -320,139 +304,23 @@ fn rejecting_yaml_syntax_problem(
     }
 }
 
-fn rejecting_template_problem(kind: &TemplateProblemKind, span: Span) -> RejectingProblem {
-    let rejecting = |name: &str| RejectingProblem::new(PipelineStage::TemplateReading, name, span);
-    match kind {
-        TemplateProblemKind::UnterminatedExpression { .. } => rejecting("unterminated-expression"),
-        TemplateProblemKind::InsertDirectiveWithParameters { .. } => {
-            rejecting("insert-directive-with-parameters")
-        }
-        TemplateProblemKind::InsertDirectiveWithSurroundingText => {
-            rejecting("insert-directive-with-surrounding-text")
-        }
-        TemplateProblemKind::InsertDirectiveOutsideMappingKey => {
-            rejecting("insert-directive-outside-mapping-key")
-        }
-        TemplateProblemKind::NonScalarMappingKey => rejecting("non-scalar-mapping-key"),
-        TemplateProblemKind::RecursiveAlias { .. } => rejecting("recursive-alias"),
-        TemplateProblemKind::RunnerYamlEventLimitExceeded { .. } => {
-            rejecting("runner-yaml-event-limit-exceeded")
-        }
-        TemplateProblemKind::ExpandedNestingDepthLimitExceeded { .. } => {
-            rejecting("expanded-nesting-depth-limit-exceeded")
-                .witnessing(FixtureLimit::MaximumObjectDepth)
-        }
-        TemplateProblemKind::TagNotAllowedOnScalarStyle { .. } => {
-            rejecting("tag-not-allowed-on-scalar-style")
-        }
-        TemplateProblemKind::UnsupportedScalarTag { .. } => rejecting("unsupported-scalar-tag"),
-        TemplateProblemKind::ScalarValueDoesNotMatchTag { .. } => {
-            rejecting("scalar-value-does-not-match-tag")
-        }
-    }
-}
-
-fn rejecting_lowering_problem(kind: &LoweringProblemKind, span: Span) -> Option<RejectingProblem> {
-    let rejecting = |name: &str| Some(RejectingProblem::new(PipelineStage::Lowering, name, span));
-    match kind {
-        LoweringProblemKind::UnknownKey {
-            acceptance: GithubAcceptance::Ignored,
-            ..
-        } => None,
-        LoweringProblemKind::UnknownKey {
-            acceptance: GithubAcceptance::Rejected,
-            ..
-        } => rejecting("unknown-key"),
-        LoweringProblemKind::MissingRequiredKey { .. } => rejecting("missing-required-key"),
-        LoweringProblemKind::MissingOneOfKeys { .. } => rejecting("missing-one-of-keys"),
-        LoweringProblemKind::AmbiguousStepKind { .. } => rejecting("ambiguous-step-kind"),
-        LoweringProblemKind::WrongValueShape { .. } => rejecting("wrong-value-shape"),
-        LoweringProblemKind::EmptyString => rejecting("empty-string"),
-        LoweringProblemKind::ExpressionNotAllowed { .. } => rejecting("expression-not-allowed"),
-        LoweringProblemKind::DuplicateKey { .. } => rejecting("duplicate-key"),
-        LoweringProblemKind::InsertedKeyRepeatsAKey { .. } => {
-            rejecting("inserted-key-repeats-a-key")
-        }
-        LoweringProblemKind::DisallowedValue { .. } => rejecting("disallowed-value"),
-        LoweringProblemKind::InvalidUsesReference { .. } => rejecting("invalid-uses-reference"),
-        LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
-            rejecting("container-image-neither-dockerfile-nor-registry")
-        }
-        LoweringProblemKind::NoYamlDocument => rejecting("no-yaml-document"),
-        LoweringProblemKind::AdditionalYamlDocument {
-            handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
-        } => None,
-        LoweringProblemKind::AdditionalYamlDocument {
-            handling: AdditionalYamlDocuments::RejectTheFile,
-        } => rejecting("additional-yaml-document"),
-        LoweringProblemKind::UnknownEvent { .. } => rejecting("unknown-event"),
-        LoweringProblemKind::DialectViolation { .. } => rejecting("dialect-violation"),
-        LoweringProblemKind::InsertedCollectionNotExpected { .. } => {
-            rejecting("inserted-collection-not-expected")
-        }
-    }
-}
-
-fn rejecting_problems(input_kind: InputKind, source: &SourceText) -> Vec<RejectingProblem> {
-    let stream = parse_yaml(source);
-    let mut problems: Vec<RejectingProblem> = stream
+fn yaml_stream_problems(source: &SourceText) -> Vec<RejectingProblem> {
+    parse_yaml(source)
         .syntax_problems
         .iter()
         .filter_map(|problem| {
-            rejecting_yaml_syntax_problem(input_kind, &problem.kind, problem.span)
+            let text = source.slice(problem.span).unwrap_or_default();
+            rejecting_yaml_stream_problem(&problem.kind, text)
         })
-        .collect();
-    let (document_kind, lower): (
-        DocumentKind,
-        fn(&TemplateDocument<'_>) -> Vec<LoweringProblem>,
-    ) = match input_kind {
-        InputKind::YamlStream => return problems,
-        InputKind::Workflow => (DocumentKind::Workflow, |template| {
-            lower_workflow(template).problems
-        }),
-        InputKind::ActionManifest => (DocumentKind::ActionManifest, |template| {
-            lower_action_manifest(template).problems
-        }),
-    };
-    let Some(document) = stream.documents.first() else {
-        let missing = LoweringProblem::source_without_yaml_document();
-        problems.extend(rejecting_lowering_problem(&missing.kind, missing.span));
-        return problems;
-    };
-    let template = read_template_tree(
-        document,
-        file_dialect(document_kind)
-            .template_nesting_depth_limit
-            .value,
-    );
-    problems.extend(
-        template
-            .problems
-            .iter()
-            .map(|problem| rejecting_template_problem(&problem.kind, problem.span)),
-    );
-    problems.extend(
-        lower(&template)
-            .iter()
-            .chain(&LoweringProblem::additional_yaml_documents(
-                &stream,
-                document_kind,
-            ))
-            .filter_map(|problem| rejecting_lowering_problem(&problem.kind, problem.span)),
-    );
-    problems
+        .collect()
 }
 
-fn counts_under_contract(
-    problem: &RejectingProblem,
-    contract: &ComparisonContract,
-    source: &SourceText,
-) -> bool {
+fn counts_under_contract(problem: &RejectingProblem, contract: &ComparisonContract) -> bool {
     match contract {
         ComparisonContract::Acceptance | ComparisonContract::CompletionWithoutPanic => true,
-        ComparisonContract::ProblemsWhoseSourceTextContains { words } => source
-            .slice(problem.span)
-            .is_some_and(|text| words.iter().any(|word| text.contains(word.as_str()))),
+        ComparisonContract::ProblemsWhoseSourceTextContains { words } => words
+            .iter()
+            .any(|word| problem.text.contains(word.as_str())),
         ComparisonContract::RejectionByFixtureLimit { limit } => {
             problem.witnessed_limit == Some(*limit)
         }
@@ -466,21 +334,25 @@ pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, RustVer
         case.input.as_str(),
     )
     .map_err(RustVerdictError::SourceTextTooLarge)?;
-    let rules = load_time_rule_set().map_err(RustVerdictError::InvalidRuleDeclaration)?;
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let mut counted: Vec<ObservedProblem> = rejecting_problems(case.input_kind, &source)
-            .into_iter()
-            .chain(rejecting_rule_problems(case.input_kind, &source, &rules))
-            .filter(|problem| counts_under_contract(problem, &case.contract, &source))
-            .map(|problem| problem.observed)
-            .collect();
-        counted.sort();
-        counted.dedup();
-        counted
+    let effects = declared_effects().map_err(RustVerdictError::InvalidRuleDeclaration)?;
+    let outcome = catch_unwind(AssertUnwindSafe(|| match case.input_kind {
+        InputKind::YamlStream => Ok(yaml_stream_problems(&source)),
+        InputKind::Workflow | InputKind::ActionManifest => product_problems(case, &effects),
     }));
-    Ok(match outcome {
-        Ok(counted) if counted.is_empty() => RustVerdict::Accepted,
-        Ok(counted) => RustVerdict::Rejected(counted),
-        Err(_) => RustVerdict::Panicked,
+    let problems = match outcome {
+        Ok(problems) => problems?,
+        Err(_) => return Ok(RustVerdict::Panicked),
+    };
+    let mut counted: Vec<ObservedProblem> = problems
+        .into_iter()
+        .filter(|problem| counts_under_contract(problem, &case.contract))
+        .map(|problem| problem.observed)
+        .collect();
+    counted.sort();
+    counted.dedup();
+    Ok(if counted.is_empty() {
+        RustVerdict::Accepted
+    } else {
+        RustVerdict::Rejected(counted)
     })
 }

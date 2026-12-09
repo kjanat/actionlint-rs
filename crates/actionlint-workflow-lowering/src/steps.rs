@@ -360,7 +360,7 @@ mod tests {
                 .iter()
                 .map(|kind| kind.key_text())
                 .collect();
-            assert_eq!(spelled, owner.kind_key_texts());
+            similar_asserts::assert_eq!(actual: owner.kind_key_texts(), expected: spelled);
         }
     }
 }

@@ -163,7 +163,7 @@ fn step_uses_forms_match_the_go_uses_reference_table() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(lower_step_uses(text), expected, "{text}");
+        similar_asserts::assert_eq!(actual: lower_step_uses(text), expected: expected, "{text}");
     }
 }
 
@@ -204,7 +204,7 @@ fn job_uses_reads_a_dot_slash_path_as_the_declaring_repository() {
         ("", unknown(UnknownUsesReason::Empty)),
     ];
     for (text, expected) in cases {
-        assert_eq!(lower_job_uses(text), expected, "{text}");
+        similar_asserts::assert_eq!(actual: lower_job_uses(text), expected: expected, "{text}");
     }
 }
 
@@ -242,7 +242,7 @@ fn default_host_forms_match_the_go_repository_uses_table() {
             subpath: subpath.map(str::to_owned),
             git_ref: Some(git_ref.to_owned()),
         });
-        assert_eq!(found, expected, "{text}");
+        similar_asserts::assert_eq!(actual: found, expected: expected, "{text}");
     }
     for text in [
         "./a@v",
@@ -314,7 +314,7 @@ fn repository_action_syntax_follows_the_runner() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(lower_step_uses(text), expected, "{text}");
+        similar_asserts::assert_eq!(actual: lower_step_uses(text), expected: expected, "{text}");
     }
 }
 
@@ -358,11 +358,11 @@ fn step_references_the_runner_accepts_lower_without_an_unknown_reason() {
         (" ./local", unknown(UnknownUsesReason::MissingRef)),
     ];
     for (text, expected) in cases {
-        assert_eq!(lower_step_uses(text), expected, "{text}");
+        similar_asserts::assert_eq!(actual: lower_step_uses(text), expected: expected, "{text}");
     }
-    assert_eq!(
-        lower_job_uses(r".\.github\workflows\called.yml"),
-        unknown(UnknownUsesReason::MissingRef)
+    similar_asserts::assert_eq!(
+        actual: lower_job_uses(r".\.github\workflows\called.yml"),
+        expected: unknown(UnknownUsesReason::MissingRef)
     );
     let fixture = Fixture::new(indoc! {r#"
             on: push
@@ -388,15 +388,15 @@ fn self_repository_paths_drop_leading_slashes() {
         ("$///", ""),
     ];
     for (text, path) in cases {
-        assert_eq!(
-            lower_step_uses(text),
-            UsesReference::SelfRepository {
+        similar_asserts::assert_eq!(
+            actual: lower_step_uses(text),
+            expected: UsesReference::SelfRepository {
                 path: path.to_owned()
             },
             "{text}"
         );
     }
-    assert_eq!(lower_step_uses("$"), unknown(UnknownUsesReason::MissingRef));
+    similar_asserts::assert_eq!(actual: lower_step_uses("$"), expected: unknown(UnknownUsesReason::MissingRef));
 }
 
 #[test]
@@ -470,7 +470,7 @@ fn explicit_host_urls_reject_what_a_reference_cannot_identify() {
         ),
     ];
     for (text, expected) in cases {
-        assert_eq!(lower_step_uses(text), expected, "{text}");
+        similar_asserts::assert_eq!(actual: lower_step_uses(text), expected: expected, "{text}");
     }
 }
 
@@ -490,9 +490,9 @@ fn lowering_reports_invalid_and_expression_uses_values() {
                 uses: ./.github/workflows/called.yml@main
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "actions/checkout",
                 LoweringProblemKind::InvalidUsesReference {
@@ -535,9 +535,9 @@ fn lowering_reports_invalid_and_expression_uses_values() {
             | other @ StepExecution::Undetermined => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(
-        references,
-        [
+    similar_asserts::assert_eq!(
+        actual: references,
+        expected: [
             Some(unknown(UnknownUsesReason::MissingRef)),
             Some(unknown(UnknownUsesReason::ContainsExpression)),
             None,
@@ -547,9 +547,9 @@ fn lowering_reports_invalid_and_expression_uses_values() {
         ]
     );
     let call = reusable_call(&workflow.jobs.as_ref().unwrap().jobs[1]);
-    assert_eq!(
-        call.uses.as_ref().unwrap().text.value,
-        "./.github/workflows/called.yml@main"
+    similar_asserts::assert_eq!(
+        actual: call.uses.as_ref().unwrap().text.value,
+        expected: "./.github/workflows/called.yml@main"
     );
     assert!(first_job(&workflow).id.value == "build");
 }
@@ -598,9 +598,9 @@ fn each_uses_occurrence_gets_its_own_index_and_an_alias_keeps_its_own_span() {
             )
         })
         .collect();
-    assert_eq!(
-        occurrences,
-        [
+    similar_asserts::assert_eq!(
+        actual: occurrences,
+        expected: [
             (0, "&shared ./action", "&shared ./action"),
             (1, "&shared ./action", "*shared"),
             (
@@ -609,5 +609,25 @@ fn each_uses_occurrence_gets_its_own_index_and_an_alias_keeps_its_own_span() {
                 "./.github/workflows/called.yml"
             ),
         ]
+    );
+}
+
+#[test]
+fn a_job_that_calls_a_builtin_name_has_no_ref() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: builtin:checkout
+        "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "builtin:checkout",
+            LoweringProblemKind::InvalidUsesReference {
+                reason: UnknownUsesReason::MissingRef
+            }
+        )]
     );
 }

@@ -118,22 +118,22 @@ fn assert_fix_removes_the_finding(case: &FixCase) {
         })
         .unwrap();
     let fix = diagnostic.fixes().first().unwrap();
-    assert_eq!(fix.title(), case.title);
-    assert_eq!(fix.applicability(), case.applicability);
+    similar_asserts::assert_eq!(actual: fix.title(), expected: case.title);
+    similar_asserts::assert_eq!(actual: fix.applicability(), expected: case.applicability);
     if case.applicability == FixApplicability::NeedsReview {
-        assert_eq!(fixed_text(&checked, FixSelection::SafeFixes), None);
+        similar_asserts::assert_eq!(actual: fixed_text(&checked, FixSelection::SafeFixes), expected: None);
     }
     let after = fixed_text(&checked, FixSelection::SafeFixesAndFixesThatNeedReview).unwrap();
-    assert_eq!(after, case.after);
+    similar_asserts::assert_eq!(actual: after, expected: case.after);
     let rechecked = check(case.path, &after);
     let after_codes = codes(&rechecked);
     assert!(!after_codes.contains(&target), "{after_codes:?}");
     for code in &after_codes {
         assert!(before_codes.contains(code), "new finding {code:?}");
     }
-    assert_eq!(
-        fixed_text(&rechecked, FixSelection::SafeFixesAndFixesThatNeedReview),
-        None,
+    similar_asserts::assert_eq!(
+        actual: fixed_text(&rechecked, FixSelection::SafeFixesAndFixesThatNeedReview),
+        expected: None,
         "a second run finds nothing to fix"
     );
 }
@@ -313,14 +313,27 @@ fn a_github_url_behind_an_anchor_and_a_tag_keeps_the_anchor_tag_and_quotes() {
     });
 }
 
-const GITHUB_URLS_FIXTURE: &str = "../actionlint-builtin-rules/tests/builtin_rules/testdata/vendor_lock_in/github-urls-behind-anchors-tags-and-quotes.yml";
-
 #[test]
 fn github_urls_get_a_fix_where_the_source_holds_the_value_verbatim() {
-    let text =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GITHUB_URLS_FIXTURE))
-            .unwrap();
-    let checked = check(".github/workflows/ci.yml", &text);
+    let checked = check(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &checkout https://github.com/actions/checkout@v4
+                  - uses: *checkout
+                  - uses: &setup-node !!str "https://github.com/actions/setup-node@v4"
+                  - uses: *setup-node
+                  - uses: ! "https://github.com/actions/cache@v4"
+                  - uses: "https:\x2F/github.com/actions/upload-artifact@v4"
+                  - uses: >-
+                      https://github.com/actions/download-artifact@v4
+        "#},
+    );
     let fixes: Vec<usize> = checked
         .analysis
         .diagnostics
@@ -328,25 +341,25 @@ fn github_urls_get_a_fix_where_the_source_holds_the_value_verbatim() {
         .filter(|diagnostic| diagnostic.rule().as_str() == "vendor-lock-in")
         .map(|diagnostic| diagnostic.fixes().len())
         .collect();
-    assert_eq!(fixes, [1, 1, 1, 0, 1]);
-    assert_eq!(
-        fixed_text(&checked, FixSelection::SafeFixes).unwrap(),
-        concat!(
-            "on: push\n",
-            "permissions: {}\n",
-            "jobs:\n",
-            "  build:\n",
-            "    runs-on: ubuntu-latest\n",
-            "    steps:\n",
-            "      - uses: &checkout actions/checkout@v4\n",
-            "      - uses: *checkout\n",
-            "      - uses: &setup-node !!str \"actions/setup-node@v4\"\n",
-            "      - uses: *setup-node\n",
-            "      - uses: ! \"actions/cache@v4\"\n",
-            "      - uses: \"https:\\x2F/github.com/actions/upload-artifact@v4\"\n",
-            "      - uses: >-\n",
-            "          actions/download-artifact@v4\n",
-        )
+    similar_asserts::assert_eq!(actual: fixes, expected: [1, 1, 1, 0, 1]);
+    similar_asserts::assert_eq!(
+        actual: fixed_text(&checked, FixSelection::SafeFixes).unwrap(),
+        expected: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: &checkout actions/checkout@v4
+                  - uses: *checkout
+                  - uses: &setup-node !!str "actions/setup-node@v4"
+                  - uses: *setup-node
+                  - uses: ! "actions/cache@v4"
+                  - uses: "https:\x2F/github.com/actions/upload-artifact@v4"
+                  - uses: >-
+                      actions/download-artifact@v4
+        "#},
     );
 }
 
@@ -371,7 +384,7 @@ fn a_github_url_whose_owner_starts_with_a_yaml_indicator_gets_no_fix() {
         .filter(|diagnostic| diagnostic.rule().as_str() == "vendor-lock-in")
         .map(|diagnostic| diagnostic.fixes().len())
         .collect();
-    assert_eq!(fixes, [0]);
+    similar_asserts::assert_eq!(actual: fixes, expected: [0]);
 }
 
 fn builtin_rule_fixtures(directory: &Path) -> Vec<PathBuf> {

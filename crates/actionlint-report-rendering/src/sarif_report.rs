@@ -2,16 +2,29 @@ use std::collections::BTreeSet;
 
 use actionlint_diagnostic::{Blocking, Diagnostic, Fix, IncompletenessNote, Location, Severity};
 use actionlint_project_model::Project;
+use actionlint_rule_api::RuleDefect;
 use serde_json::{Value, json};
 
 use crate::ProjectAnalysis;
 use crate::located_text::locate;
+use crate::pretty_report::{rule_defect_sentence, rule_of_defect};
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 const TOOL_NAME: &str = "actionlint";
 
-/// SARIF 2.1.0 names result levels in section 3.27.10 and column kinds in section 3.14.17.
+/// SARIF 2.1.0 counts a column in the unit that `columnKind` names.
+///
+/// - `unicodeCodePoints`: [section 3.14.27, `columnKind` property][sarif-column-kind]
+///
+/// [sarif-column-kind]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317511
+const COLUMN_KIND: &str = "unicodeCodePoints";
+
+/// SARIF 2.1.0 names the levels of a result.
+///
+/// - `error`, `warning` and `note`: [section 3.27.10, `level` property][sarif-level]
+///
+/// [sarif-level]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317648
 fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",
@@ -41,14 +54,19 @@ fn physical_location(project: &Project, location: Location) -> Option<Value> {
     Some(json!({ "physicalLocation": physical }))
 }
 
-fn sarif_fix(project: &Project, fix: &Fix) -> Value {
+/// SARIF 2.1.0 wants at least one artifact change in a fix and a region in every replacement.
+///
+/// - one or more artifact changes: [section 3.55.3, `artifactChanges` property][sarif-changes]
+/// - a region object in each replacement: [section 3.57.3, `deletedRegion` property][sarif-region]
+///
+/// [sarif-changes]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317884
+/// [sarif-region]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317892
+fn sarif_fix(project: &Project, fix: &Fix) -> Option<Value> {
     let mut changes: Vec<(String, Vec<Value>)> = Vec::new();
     for edit in fix.edits() {
-        let Some(source) = project.source(edit.location.source) else {
-            continue;
-        };
+        let source = project.source(edit.location.source)?;
         let replacement = json!({
-            "deletedRegion": region(project, edit.location),
+            "deletedRegion": region(project, edit.location)?,
             "insertedContent": { "text": edit.replacement },
         });
         match changes
@@ -59,7 +77,7 @@ fn sarif_fix(project: &Project, fix: &Fix) -> Value {
             None => changes.push((source.name().to_owned(), vec![replacement])),
         }
     }
-    json!({
+    Some(json!({
         "description": { "text": fix.title() },
         "artifactChanges": changes
             .into_iter()
@@ -68,7 +86,7 @@ fn sarif_fix(project: &Project, fix: &Fix) -> Value {
                 "replacements": replacements,
             }))
             .collect::<Vec<_>>(),
-    })
+    }))
 }
 
 fn properties(diagnostic: &Diagnostic) -> Value {
@@ -95,7 +113,7 @@ fn properties(diagnostic: &Diagnostic) -> Value {
 ///   `message.text` and the `help` of a rule, and returned neither `properties.help` nor
 ///   `message.markdown`.
 ///
-/// [sarif-help-text-placement]: ../../actionlint-conformance-testing/probes/github/2026-12-09-sarif-help-text-placement/sarif-help-text-placement.sarif
+/// [sarif-help-text-placement]: https://github.com/kjanat/actionlint-rs/blob/a4d173dbbea5ed5ac2d1fdc8b0f5f2f6fb4c4bef/crates/actionlint-conformance-testing/probes/github/2026-12-09-sarif-help-text-placement/sarif-help-text-placement.sarif
 fn message_text(diagnostic: &Diagnostic) -> String {
     match diagnostic.help() {
         None => diagnostic.message().to_owned(),
@@ -125,20 +143,29 @@ fn result(project: &Project, diagnostic: &Diagnostic, rule_index: usize) -> Valu
                 ),
             );
         }
-        if !diagnostic.fixes().is_empty() {
-            object.insert(
-                "fixes".to_owned(),
-                Value::Array(
-                    diagnostic
-                        .fixes()
-                        .iter()
-                        .map(|fix| sarif_fix(project, fix))
-                        .collect(),
-                ),
-            );
+        let fixes: Vec<Value> = diagnostic
+            .fixes()
+            .iter()
+            .filter_map(|fix| sarif_fix(project, fix))
+            .collect();
+        if !fixes.is_empty() {
+            object.insert("fixes".to_owned(), Value::Array(fixes));
         }
     }
     result
+}
+
+/// SARIF 2.1.0 reports a condition of the tool run as a notification with a level.
+///
+/// - `error` for a failure of the tool: [section 3.58.6, `level` property][sarif-notification-level]
+///
+/// [sarif-notification-level]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html#_Toc34317900
+fn rule_defect_notification(defect: &RuleDefect) -> Value {
+    json!({
+        "level": "error",
+        "message": { "text": rule_defect_sentence(defect) },
+        "properties": { "rules": [rule_of_defect(defect).as_str()] },
+    })
 }
 
 pub(crate) fn render_sarif_report(
@@ -168,7 +195,12 @@ pub(crate) fn render_sarif_report(
     let notifications: Vec<Value> = projects
         .iter()
         .flat_map(|checked| {
-            checked
+            let rule_defects = checked
+                .analysis
+                .rule_defects
+                .iter()
+                .map(rule_defect_notification);
+            let notes = checked
                 .analysis
                 .completeness
                 .notes()
@@ -209,7 +241,8 @@ pub(crate) fn render_sarif_report(
                         }
                     }
                     notification
-                })
+                });
+            rule_defects.chain(notes)
         })
         .collect();
     let report = json!({
@@ -223,7 +256,7 @@ pub(crate) fn render_sarif_report(
                     "rules": rules.iter().map(|rule| json!({ "id": rule })).collect::<Vec<_>>(),
                 }
             },
-            "columnKind": "unicodeCodePoints",
+            "columnKind": COLUMN_KIND,
             "invocations": [{
                 "executionSuccessful": true,
                 "toolExecutionNotifications": notifications,

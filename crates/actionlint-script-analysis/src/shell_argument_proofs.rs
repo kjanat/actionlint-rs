@@ -422,7 +422,7 @@ mod tests {
             "echo \"${{ inputs.a }}\n",
             "echo plain\n",
         ] {
-            assert_eq!(proofs(script), ShellArgumentProofs::default(), "{script:?}");
+            similar_asserts::assert_eq!(actual: proofs(script), expected: ShellArgumentProofs::default(), "{script:?}");
         }
     }
 

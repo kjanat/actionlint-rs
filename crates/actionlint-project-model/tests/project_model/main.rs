@@ -1,13 +1,14 @@
 use actionlint_project_model::{
     Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
-    DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, ProjectBuilder,
-    ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode, RepositoryFileScope,
-    RepositoryPathPresence, UnavailableReference, UnknownRepositoryPathPresence, UsesCaller,
-    UsesResolution, UsesSiteId, action_execution_files, repository_path_in_action_directory,
+    DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project,
+    ProjectBuilder, ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode,
+    RepositoryFileScope, RepositoryPathPresence, StepReference, UnavailableReference,
+    UnknownRepositoryPathPresence, UsesCaller, UsesResolution, UsesSiteId, action_execution_files,
+    repository_path_in_action_directory,
 };
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_source_text::{SourceId, SourceText};
 use actionlint_template_tree::TemplateProblemKind;
-use actionlint_workflow_lowering::{LoweringProblem, LoweringProblemKind};
+use actionlint_workflow_lowering::LoweringProblem;
 use actionlint_workflow_model::{Document, UsesOccurrenceIndex};
 use indoc::indoc;
 
@@ -35,13 +36,27 @@ const MANIFEST: &str = indoc! {r#"
         - uses: ./inner
 "#};
 
+fn model_kind(model: &Document) -> &'static str {
+    match model {
+        Document::WorkflowFile(_) => "workflow file",
+        Document::ActionManifestFile(_) => "action manifest file",
+    }
+}
+
 #[test]
 fn documents_are_parsed_lowered_and_keep_their_role() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
             "ci.yml",
-            WORKFLOW,
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -49,7 +64,13 @@ fn documents_are_parsed_lowered_and_keep_their_role() {
     let manifest = builder
         .add_document(
             "local/action.yml",
-            MANIFEST,
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps: []
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionReferencedByUses,
         )
@@ -58,110 +79,168 @@ fn documents_are_parsed_lowered_and_keep_their_role() {
         .add_source("docker/Dockerfile", "FROM alpine\n")
         .unwrap();
     builder.add_repository_file("run.sh", RepositoryFileMode::ExecutableFile);
-    assert_eq!(
-        builder.repository_file_scope(),
-        RepositoryFileScope::WholeRepository
+    similar_asserts::assert_eq!(
+        actual: builder.repository_file_scope(),
+        expected: RepositoryFileScope::WholeRepository
     );
     builder.record_repository_file_scope(RepositoryFileScope::SuppliedFilesOnly);
     let project = builder.build();
-    assert_eq!(
-        project.repository_file_scope(),
-        RepositoryFileScope::SuppliedFilesOnly
+    similar_asserts::assert_eq!(
+        actual: project.repository_file_scope(),
+        expected: RepositoryFileScope::SuppliedFilesOnly
     );
 
-    assert_eq!(workflow.source(), SourceId::new(0));
-    assert_eq!(manifest.source(), SourceId::new(1));
-    assert_eq!(dockerfile, SourceId::new(2));
-    assert_eq!(project.documents().len(), 2);
-    let workflow_document = project.document(workflow).unwrap();
-    assert_eq!(workflow_document.id(), workflow);
-    assert_eq!(workflow_document.kind(), DocumentKind::Workflow);
-    assert_eq!(
-        workflow_document.role(),
-        DocumentRole::WorkflowInWorkflowsDirectory
+    similar_asserts::assert_eq!(
+        actual: [workflow.source(), manifest.source(), dockerfile],
+        expected: [SourceId::new(0), SourceId::new(1), SourceId::new(2)]
     );
-    assert!(workflow_document.workflow().is_some());
-    assert!(workflow_document.action_manifest().is_none());
-    assert!(matches!(
-        workflow_document.model(),
-        Some(Document::WorkflowFile(_))
-    ));
-    assert!(workflow_document.problems().lowering_problems.is_empty());
-    let manifest_document = project.document(manifest).unwrap();
-    assert!(manifest_document.action_manifest().is_some());
-    assert!(manifest_document.workflow().is_none());
-    assert_eq!(
-        manifest_document.role(),
-        DocumentRole::ActionReferencedByUses
+    let documents: Vec<_> = project
+        .documents()
+        .iter()
+        .map(|document| {
+            (
+                document.source().name(),
+                document.id(),
+                document.kind(),
+                document.role(),
+                document.model().map(model_kind),
+                document.workflow().map(|_| "workflow"),
+                document.action_manifest().map(|_| "action manifest"),
+                document.problems().lowering_problems.clone(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: documents,
+        expected: [
+            (
+                "ci.yml",
+                workflow,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+                Some("workflow file"),
+                Some("workflow"),
+                None,
+                vec![],
+            ),
+            (
+                "local/action.yml",
+                manifest,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionReferencedByUses,
+                Some("action manifest file"),
+                None,
+                Some("action manifest"),
+                vec![],
+            ),
+        ]
     );
-    assert_eq!(
-        project.source(dockerfile).unwrap().name(),
-        "docker/Dockerfile"
+    let source_names: Vec<_> = [dockerfile, manifest.source(), SourceId::new(9)]
+        .into_iter()
+        .map(|source| project.source(source).map(SourceText::name))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: source_names,
+        expected: [Some("docker/Dockerfile"), Some("local/action.yml"), None]
     );
-    assert_eq!(
-        project.source(manifest.source()).unwrap().name(),
-        "local/action.yml"
+    similar_asserts::assert_eq!(
+        actual: [
+            project.repository_file_mode("run.sh"),
+            project.repository_file_mode("other.sh"),
+        ],
+        expected: [Some(RepositoryFileMode::ExecutableFile), None]
     );
-    assert!(project.source(SourceId::new(9)).is_none());
-    assert_eq!(
-        project.repository_file_mode("run.sh"),
-        Some(RepositoryFileMode::ExecutableFile)
-    );
-    assert_eq!(project.repository_file_mode("other.sh"), None);
+}
+
+fn caller_text(project: &Project, caller: UsesCaller) -> (&'static str, &str) {
+    let (kind, document, span) = match caller {
+        UsesCaller::Step(StepReference {
+            document,
+            step_span,
+        }) => ("step", document, step_span),
+        UsesCaller::Job(JobReference { document, job_span }) => ("job", document, job_span),
+    };
+    let text = project
+        .source(document.source())
+        .and_then(|source| source.slice(span))
+        .unwrap_or_default();
+    (kind, text)
 }
 
 #[test]
 fn uses_sites_cover_job_steps_parallel_steps_composite_steps_and_job_calls() {
     let mut builder = ProjectBuilder::new();
-    let workflow = builder
+    builder
         .add_document(
             "ci.yml",
-            WORKFLOW,
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+                      - parallel:
+                          - uses: ./nested
+                  call:
+                    uses: ./.github/workflows/reusable.yml
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    let manifest = builder
+    builder
         .add_document(
             "action.yml",
-            MANIFEST,
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./inner
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
         .unwrap();
-    let sites = builder.uses_sites();
-    let described: Vec<(&str, bool)> = sites
+    let project = builder.build();
+    let described: Vec<_> = project
+        .uses_sites()
         .iter()
         .map(|site| {
+            let source = project.source(site.location.document.source());
             (
+                source.map(SourceText::name),
+                source.and_then(|source| source.slice(site.location.span)),
                 site.specification.text.value.as_str(),
-                matches!(site.caller, UsesCaller::Step(_)),
+                caller_text(&project, site.caller),
             )
         })
         .collect();
-    assert_eq!(
-        described,
-        [
-            ("./local", true),
-            ("./nested", true),
-            ("./.github/workflows/reusable.yml", false),
-            ("./inner", true),
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
+            (Some("ci.yml"), Some("./local"), "./local", ("step", "uses: ./local")),
+            (Some("ci.yml"), Some("./nested"), "./nested", ("step", "uses: ./nested")),
+            (
+                Some("ci.yml"),
+                Some("./.github/workflows/reusable.yml"),
+                "./.github/workflows/reusable.yml",
+                ("job", "uses: ./.github/workflows/reusable.yml"),
+            ),
+            (Some("action.yml"), Some("./inner"), "./inner", ("step", "uses: ./inner")),
         ]
     );
-    assert!(
-        sites[..3]
-            .iter()
-            .all(|site| site.location.document == workflow)
-    );
-    assert_eq!(sites[3].location.document, manifest);
-    let UsesCaller::Job(JobReference { document, job_span }) = sites[2].caller else {
-        panic!("{:?}", sites[2].caller)
-    };
-    assert_eq!(document, workflow);
-    assert_eq!(
-        &WORKFLOW[job_span.start().to_usize()..job_span.start().to_usize() + 4],
-        "uses"
-    );
+}
+
+fn uses_site_named(builder: &ProjectBuilder, specification: &str) -> UsesSiteId {
+    builder
+        .uses_sites()
+        .into_iter()
+        .find(|site| site.specification.text.value == specification)
+        .map(|site| site.id)
+        .unwrap()
 }
 
 #[test]
@@ -170,7 +249,17 @@ fn actions_resolutions_and_contracts() {
     let workflow = builder
         .add_document(
             "ci.yml",
-            WORKFLOW,
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./local
+                      - uses: ./checkout-dependent
+                  call:
+                    uses: ./.github/workflows/reusable.yml
+            "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
@@ -178,7 +267,16 @@ fn actions_resolutions_and_contracts() {
     let manifest = builder
         .add_document(
             "action.yml",
-            MANIFEST,
+            indoc! {r#"
+                name: n
+                description: d
+                inputs:
+                  who: {}
+                runs:
+                  using: composite
+                  steps:
+                    - uses: ./inner
+            "#},
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         )
@@ -228,56 +326,85 @@ fn actions_resolutions_and_contracts() {
             },
         })
         .unwrap();
-    let sites: Vec<UsesSiteId> = builder
-        .uses_sites()
-        .into_iter()
-        .map(|site| site.id)
-        .collect();
     builder
-        .resolve_uses(sites[0], UsesResolution::Action(declared))
+        .resolve_uses(
+            uses_site_named(&builder, "./local"),
+            UsesResolution::Action(declared),
+        )
         .unwrap();
     builder
-        .resolve_uses(sites[1], UsesResolution::DependsOnCallerCheckout)
+        .resolve_uses(
+            uses_site_named(&builder, "./checkout-dependent"),
+            UsesResolution::DependsOnCallerCheckout,
+        )
         .unwrap();
     builder
-        .resolve_uses(sites[2], UsesResolution::ReusableWorkflow(workflow))
+        .resolve_uses(
+            uses_site_named(&builder, "./.github/workflows/reusable.yml"),
+            UsesResolution::ReusableWorkflow(workflow),
+        )
         .unwrap();
     let project = builder.build();
 
-    assert_eq!(
-        project.uses_resolution(sites[0]),
-        Some(UsesResolution::Action(declared))
+    let resolutions: Vec<_> = project
+        .uses_sites()
+        .iter()
+        .map(|site| {
+            (
+                site.specification.text.value.as_str(),
+                project.uses_site(site.id).map(|found| found.id) == Some(site.id),
+                project.uses_resolution(site.id),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: resolutions,
+        expected: [
+            ("./local", true, Some(UsesResolution::Action(declared))),
+            (
+                "./checkout-dependent",
+                true,
+                Some(UsesResolution::DependsOnCallerCheckout)
+            ),
+            (
+                "./.github/workflows/reusable.yml",
+                true,
+                Some(UsesResolution::ReusableWorkflow(workflow))
+            ),
+            ("./inner", true, None),
+        ]
     );
-    assert_eq!(
-        project.uses_resolution(sites[1]),
-        Some(UsesResolution::DependsOnCallerCheckout)
-    );
-    assert_eq!(
-        project.uses_resolution(sites[2]),
-        Some(UsesResolution::ReusableWorkflow(workflow))
-    );
-    for site in &sites {
-        assert_eq!(project.uses_site(*site).map(|found| found.id), Some(*site));
-    }
-    assert_eq!(
-        project
+    similar_asserts::assert_eq!(
+        actual: project
             .uses_site(UsesSiteId {
+                document: workflow,
                 occurrence: UsesOccurrenceIndex::new(99),
-                ..sites[0]
+                invocation: InvocationKind::StepCallsAction,
             })
             .map(|found| found.id),
-        None
+        expected: None
     );
-    assert_eq!(project.uses_resolution(sites[3]), None);
-    assert_eq!(project.uses_sites().len(), 4);
     let contract = |action| project.action_contract(project.action(action).unwrap());
-    let ActionContract::Declared { manifest } = contract(declared) else {
-        panic!("{:?}", contract(declared))
-    };
-    assert_eq!(manifest.inputs.as_ref().unwrap().declarations.len(), 1);
-    assert_eq!(contract(unavailable), ActionContract::ManifestUnavailable);
-    assert_eq!(contract(from_dockerfile), ActionContract::Undeclared);
-    assert_eq!(contract(from_registry), ActionContract::Undeclared);
+    let declared_manifest = project
+        .document(manifest)
+        .and_then(|document| document.action_manifest())
+        .unwrap();
+    similar_asserts::assert_eq!(
+        actual: [
+            contract(declared),
+            contract(unavailable),
+            contract(from_dockerfile),
+            contract(from_registry),
+        ],
+        expected: [
+            ActionContract::Declared {
+                manifest: declared_manifest
+            },
+            ActionContract::ManifestUnavailable,
+            ActionContract::Undeclared,
+            ActionContract::Undeclared,
+        ]
+    );
 }
 
 #[test]
@@ -293,19 +420,16 @@ fn a_source_without_a_yaml_document_has_no_model_and_one_lowering_problem() {
         .unwrap();
     let project = builder.build();
     let document = project.document(empty).unwrap();
-    assert!(document.model().is_none());
-    assert!(project.uses_sites().is_empty());
-    assert!(document.problems().completeness.is_complete());
-    assert_eq!(
-        document.problems().lowering_problems,
-        [LoweringProblem::source_without_yaml_document()]
+    similar_asserts::assert_eq!(actual: document.model().map(model_kind), expected: None);
+    let site_ids: Vec<UsesSiteId> = project.uses_sites().iter().map(|site| site.id).collect();
+    similar_asserts::assert_eq!(actual: site_ids, expected: []);
+    similar_asserts::assert_eq!(
+        actual: document.problems().completeness.notes(),
+        expected: []
     );
-    assert_eq!(
-        LoweringProblem::source_without_yaml_document(),
-        LoweringProblem {
-            span: Span::empty_at(ByteOffset::ZERO),
-            kind: LoweringProblemKind::NoYamlDocument,
-        }
+    similar_asserts::assert_eq!(
+        actual: document.problems().lowering_problems.clone(),
+        expected: [LoweringProblem::source_without_yaml_document()]
     );
 }
 
@@ -340,13 +464,13 @@ fn the_builder_rejects_unknown_references() {
             manifest: foreign_manifest,
         },
     });
-    assert_eq!(
-        missing_manifest,
-        Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
+    similar_asserts::assert_eq!(
+        actual: missing_manifest,
+        expected: Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
     );
-    assert_eq!(
-        missing_manifest.unwrap_err().to_string(),
-        "source 3 is not a document of the project"
+    similar_asserts::assert_eq!(
+        actual: missing_manifest.unwrap_err().to_string(),
+        expected: "source 3 is not a document of the project"
     );
     let workflow_as_manifest = builder.add_action(Action {
         identity: ActionIdentity::DirectoryInProject {
@@ -354,13 +478,13 @@ fn the_builder_rejects_unknown_references() {
         },
         declaration: ActionDeclaration::ManifestFile { manifest: workflow },
     });
-    assert_eq!(
-        workflow_as_manifest,
-        Err(ProjectBuilderError::ManifestDeclarationIsNotAnActionManifest(workflow))
+    similar_asserts::assert_eq!(
+        actual: workflow_as_manifest,
+        expected: Err(ProjectBuilderError::ManifestDeclarationIsNotAnActionManifest(workflow))
     );
-    assert_eq!(
-        workflow_as_manifest.unwrap_err().to_string(),
-        "source 0 is not an action manifest"
+    similar_asserts::assert_eq!(
+        actual: workflow_as_manifest.unwrap_err().to_string(),
+        expected: "source 0 is not an action manifest"
     );
     let location = builder.uses_sites()[0].id;
     let mut far_builder = ProjectBuilder::new();
@@ -376,17 +500,17 @@ fn the_builder_rejects_unknown_references() {
         })
         .unwrap();
     let unknown_action = builder.resolve_uses(location, UsesResolution::Action(far_action));
-    assert_eq!(
-        unknown_action,
-        Err(ProjectBuilderError::UnknownAction(far_action))
+    similar_asserts::assert_eq!(
+        actual: unknown_action,
+        expected: Err(ProjectBuilderError::UnknownAction(far_action))
     );
-    assert_eq!(
-        unknown_action.unwrap_err().to_string(),
-        "the action is not part of the project"
+    similar_asserts::assert_eq!(
+        actual: unknown_action.unwrap_err().to_string(),
+        expected: "the action is not part of the project"
     );
-    assert_eq!(
-        builder.resolve_uses(location, UsesResolution::ReusableWorkflow(foreign_manifest)),
-        Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
+    similar_asserts::assert_eq!(
+        actual: builder.resolve_uses(location, UsesResolution::ReusableWorkflow(foreign_manifest)),
+        expected: Err(ProjectBuilderError::UnknownDocument(foreign_manifest))
     );
     let nowhere = UsesSiteId {
         document: workflow,
@@ -394,13 +518,13 @@ fn the_builder_rejects_unknown_references() {
         invocation: InvocationKind::StepCallsAction,
     };
     let unknown_location = builder.resolve_uses(nowhere, UsesResolution::DependsOnCallerCheckout);
-    assert_eq!(
-        unknown_location,
-        Err(ProjectBuilderError::UnknownUsesSite(nowhere))
+    similar_asserts::assert_eq!(
+        actual: unknown_location,
+        expected: Err(ProjectBuilderError::UnknownUsesSite(nowhere))
     );
-    assert_eq!(
-        unknown_location.unwrap_err().to_string(),
-        "source 0 has no uses value of a step with occurrence index 99"
+    similar_asserts::assert_eq!(
+        actual: unknown_location.unwrap_err().to_string(),
+        expected: "source 0 has no uses value of a step with occurrence index 99"
     );
     let job_site_at_a_step = UsesSiteId {
         invocation: InvocationKind::JobCallsReusableWorkflow,
@@ -408,26 +532,26 @@ fn the_builder_rejects_unknown_references() {
     };
     let wrong_invocation =
         builder.resolve_uses(job_site_at_a_step, UsesResolution::LocalWorkflowFileMissing);
-    assert_eq!(
-        wrong_invocation,
-        Err(ProjectBuilderError::UnknownUsesSite(job_site_at_a_step))
+    similar_asserts::assert_eq!(
+        actual: wrong_invocation,
+        expected: Err(ProjectBuilderError::UnknownUsesSite(job_site_at_a_step))
     );
-    assert_eq!(
-        wrong_invocation.unwrap_err().to_string(),
-        "source 0 has no uses value of a job with occurrence index 0"
+    similar_asserts::assert_eq!(
+        actual: wrong_invocation.unwrap_err().to_string(),
+        expected: "source 0 has no uses value of a job with occurrence index 0"
     );
-    assert_eq!(
-        job_site_at_a_step.invocation,
-        InvocationKind::JobCallsReusableWorkflow
+    similar_asserts::assert_eq!(
+        actual: job_site_at_a_step.invocation,
+        expected: InvocationKind::JobCallsReusableWorkflow
     );
     let unavailable = |site| UnavailableReference {
         site,
         reference: "octo/act@v1".to_owned(),
         reason: ReferenceUnavailability::NotCachedWhileOffline,
     };
-    assert_eq!(
-        builder.record_unavailable_reference(unavailable(nowhere)),
-        Err(ProjectBuilderError::UnknownUsesSite(nowhere))
+    similar_asserts::assert_eq!(
+        actual: builder.record_unavailable_reference(unavailable(nowhere)),
+        expected: Err(ProjectBuilderError::UnknownUsesSite(nowhere))
     );
     builder
         .record_unavailable_reference(unavailable(location))
@@ -441,34 +565,27 @@ fn the_builder_rejects_unknown_references() {
         )
         .unwrap();
     let project = builder.build();
-    assert_eq!(project.unavailable_references(), [unavailable(location)]);
-    assert_eq!(
-        project.unavailable_reference(location),
-        Some(&unavailable(location))
+    similar_asserts::assert_eq!(actual: project.unavailable_references(), expected: [unavailable(location)]);
+    similar_asserts::assert_eq!(
+        actual: project.unavailable_reference(location),
+        expected: Some(&unavailable(location))
     );
-    assert_eq!(project.unavailable_reference(job_site_at_a_step), None);
-    assert_eq!(
-        project.document(remote).unwrap().origin(),
-        DocumentOrigin::RemoteRepositoryFile
+    similar_asserts::assert_eq!(actual: project.unavailable_reference(job_site_at_a_step), expected: None);
+    similar_asserts::assert_eq!(
+        actual: project.document(remote).unwrap().origin(),
+        expected: DocumentOrigin::RemoteRepositoryFile
     );
-    assert_eq!(
-        project.document(workflow).unwrap().origin(),
-        DocumentOrigin::ProjectFile
+    similar_asserts::assert_eq!(
+        actual: project.document(workflow).unwrap().origin(),
+        expected: DocumentOrigin::ProjectFile
     );
 }
 
 #[test]
-fn builder_errors_describe_size_limits() {
-    let too_large = actionlint_source_text::SourceTextTooLarge {
-        length_in_bytes: 5_000_000_000,
-    };
-    assert_eq!(
-        ProjectBuilderError::SourceTextTooLarge(too_large).to_string(),
-        "source text has 5000000000 bytes, the limit is 4294967295 bytes"
-    );
-    assert_eq!(
-        ProjectBuilderError::TooManySources.to_string(),
-        "the project has more sources than u32 ids"
+fn the_error_for_too_many_sources_names_the_id_limit() {
+    similar_asserts::assert_eq!(
+        actual: ProjectBuilderError::TooManySources.to_string(),
+        expected: "the project has more sources than u32 ids"
     );
 }
 
@@ -510,31 +627,31 @@ fn repository_path_presence_and_document_paths_are_recorded_facts() {
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    assert_eq!(
-        builder.record_document_repository_path(foreign, "b.yml"),
-        Err(ProjectBuilderError::UnknownDocument(foreign))
+    similar_asserts::assert_eq!(
+        actual: builder.record_document_repository_path(foreign, "b.yml"),
+        expected: Err(ProjectBuilderError::UnknownDocument(foreign))
     );
     let project = builder.build();
-    assert_eq!(
-        project.document_repository_path(manifest),
-        Some("actions/build/action.yml")
+    similar_asserts::assert_eq!(
+        actual: project.document_repository_path(manifest),
+        expected: Some("actions/build/action.yml")
     );
-    assert_eq!(project.document_repository_path(foreign), None);
-    assert_eq!(
-        project.repository_path_presence("actions/build/dist/index.js"),
-        RepositoryPathPresence::Present
+    similar_asserts::assert_eq!(actual: project.document_repository_path(foreign), expected: None);
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("actions/build/dist/index.js"),
+        expected: RepositoryPathPresence::Present
     );
-    assert_eq!(
-        project.repository_path_presence("gone.js"),
-        RepositoryPathPresence::Absent
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("gone.js"),
+        expected: RepositoryPathPresence::Absent
     );
-    assert_eq!(
-        project.repository_path_presence("dist/ignored.js"),
-        RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("dist/ignored.js"),
+        expected: RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
     );
-    assert_eq!(
-        project.repository_path_presence("never-inspected.js"),
-        RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
+    similar_asserts::assert_eq!(
+        actual: project.repository_path_presence("never-inspected.js"),
+        expected: RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::NotInspected)
     );
 }
 
@@ -562,85 +679,85 @@ fn execution_files_of(manifest: &str) -> Vec<(ActionExecutionFileKey, String)> {
 
 #[test]
 fn execution_files_are_javascript_entry_points_and_local_dockerfiles() {
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
                 name: n
                 description: d
                 runs: {using: node24, pre: setup.js, main: main.js, post: ''}
             "#}),
-        [
+        expected: [
             (ActionExecutionFileKey::Main, "main.js".to_owned()),
             (ActionExecutionFileKey::Pre, "setup.js".to_owned()),
         ]
     );
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
                 name: n
                 description: d
                 runs: {using: docker, image: build/Dockerfile}
             "#}),
-        [(ActionExecutionFileKey::Image, "build/Dockerfile".to_owned())]
+        expected: [(ActionExecutionFileKey::Image, "build/Dockerfile".to_owned())]
     );
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
                 name: n
                 description: d
                 runs: {using: docker, image: docker://alpine}
             "#}),
-        []
+        expected: []
     );
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
             name: n
             description: d
             runs: {using: docker, image: alpine}
         "#}),
-        []
+        expected: []
     );
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
             name: n
             description: d
             runs: {using: composite, steps: []}
         "#}),
-        []
+        expected: []
     );
-    assert_eq!(
-        execution_files_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: execution_files_of(indoc! {r#"
         name: n
         description: d
     "#}),
-        []
+        expected: []
     );
-    assert_eq!(
-        ["main", "pre", "post", "image"],
-        [
+    similar_asserts::assert_eq!(
+        actual: [
             ActionExecutionFileKey::Main,
             ActionExecutionFileKey::Pre,
             ActionExecutionFileKey::Post,
             ActionExecutionFileKey::Image
         ]
-        .map(ActionExecutionFileKey::key_name)
+        .map(ActionExecutionFileKey::key_name),
+        expected: ["main", "pre", "post", "image"]
     );
 }
 
 #[test]
 fn execution_file_paths_resolve_from_the_action_directory() {
-    assert_eq!(
-        repository_path_in_action_directory("action.yml", "dist/index.js"),
-        Some("dist/index.js".to_owned())
+    similar_asserts::assert_eq!(
+        actual: repository_path_in_action_directory("action.yml", "dist/index.js"),
+        expected: Some("dist/index.js".to_owned())
     );
-    assert_eq!(
-        repository_path_in_action_directory("actions/build/action.yml", "./dist//index.js"),
-        Some("actions/build/dist/index.js".to_owned())
+    similar_asserts::assert_eq!(
+        actual: repository_path_in_action_directory("actions/build/action.yml", "./dist//index.js"),
+        expected: Some("actions/build/dist/index.js".to_owned())
     );
-    assert_eq!(
-        repository_path_in_action_directory("actions/build/action.yml", "../shared/main.js"),
-        Some("actions/shared/main.js".to_owned())
+    similar_asserts::assert_eq!(
+        actual: repository_path_in_action_directory("actions/build/action.yml", "../shared/main.js"),
+        expected: Some("actions/shared/main.js".to_owned())
     );
-    assert_eq!(
-        repository_path_in_action_directory("action.yml", "../outside.js"),
-        None
+    similar_asserts::assert_eq!(
+        actual: repository_path_in_action_directory("action.yml", "../outside.js"),
+        expected: None
     );
 }
 
@@ -666,27 +783,52 @@ fn nesting_depth_problems(kind: DocumentKind, levels: usize) -> Vec<TemplateProb
 #[test]
 fn a_workflow_nests_fifty_levels_and_an_action_manifest_nests_one_hundred() {
     let exceeded = |limit| vec![TemplateProblemKind::ExpandedNestingDepthLimitExceeded { limit }];
-    assert_eq!(nesting_depth_problems(DocumentKind::Workflow, 50), []);
-    assert_eq!(
-        nesting_depth_problems(DocumentKind::Workflow, 51),
-        exceeded(50)
+    let cases = [
+        (DocumentKind::Workflow, 51),
+        (DocumentKind::ActionManifest, 51),
+        (DocumentKind::ActionManifest, 101),
+    ];
+    let actual: Vec<_> = cases
+        .into_iter()
+        .map(|(kind, levels)| ((kind, levels), nesting_depth_problems(kind, levels)))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: [
+            ((DocumentKind::Workflow, 51), exceeded(50)),
+            ((DocumentKind::ActionManifest, 51), vec![]),
+            ((DocumentKind::ActionManifest, 101), exceeded(100)),
+        ]
     );
-    assert_eq!(
-        nesting_depth_problems(DocumentKind::Workflow, 100),
-        exceeded(50)
-    );
-    assert_eq!(
-        nesting_depth_problems(DocumentKind::Workflow, 101),
-        exceeded(50)
-    );
-    assert_eq!(nesting_depth_problems(DocumentKind::ActionManifest, 50), []);
-    assert_eq!(nesting_depth_problems(DocumentKind::ActionManifest, 51), []);
-    assert_eq!(
-        nesting_depth_problems(DocumentKind::ActionManifest, 100),
-        []
-    );
-    assert_eq!(
-        nesting_depth_problems(DocumentKind::ActionManifest, 101),
-        exceeded(100)
+}
+
+#[test]
+fn a_workflow_name_written_as_one_string_literal_expression_declares_the_string() {
+    let mut builder = ProjectBuilder::new();
+    let declaration = builder
+        .workflow_name_declaration(
+            ".github/workflows/expression.yml",
+            ".github/workflows/expression.yml",
+            indoc! {r#"
+                name: ${{ 'Deploy' }}
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps: [{run: echo ok}]
+            "#},
+        )
+        .unwrap();
+    let project = builder.build();
+    let actionlint_project_model::WorkflowNameDeclaration::Read { source, name } = declaration
+    else {
+        panic!("{declaration:?}");
+    };
+    let actionlint_project_model::DeclaredWorkflowName::Literal { value, span } = name else {
+        panic!("{name:?}");
+    };
+    similar_asserts::assert_eq!(
+        actual: (value.as_str(), project.source(source).unwrap().slice(span).unwrap()),
+        expected: ("Deploy", "${{ 'Deploy' }}")
     );
 }

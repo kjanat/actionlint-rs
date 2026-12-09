@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn the_exit_status_tells_whether_shutdown_came_first() {
-        assert_eq!(exit_status_of(ServerExit::ExitAfterShutdownRequest), 0);
-        assert_eq!(exit_status_of(ServerExit::ExitWithoutShutdownRequest), 1);
+        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitAfterShutdownRequest), expected: 0);
+        similar_asserts::assert_eq!(actual: exit_status_of(ServerExit::ExitWithoutShutdownRequest), expected: 1);
     }
 }

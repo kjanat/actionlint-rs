@@ -3,22 +3,22 @@ use std::path::{Path, PathBuf};
 
 use actionlint::configuration::{
     CONFIGURATION_DIRECTORY, CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat,
-    ConfigurationProblem, ConfigurationProblemSeverity, default_configuration_file_path,
-    duration_text,
+    default_configuration_file_path, duration_text,
 };
 use actionlint::configuration_editing::starter_configuration;
 use actionlint::diagnostic::Severity;
 use actionlint::rule_api::RuleDeclaration;
 use actionlint::source_text::SourceId;
+use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
 use actionlint::{
     EffectiveSettings, LoadedConfiguration, NativeFileSystem, NetworkAccess, RuleState,
-    builtin_rule_set, configuration_problem_wording, default_cache_directory, effective_settings,
-    resolved_lint_settings,
+    TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
+    default_cache_directory, effective_settings, resolved_lint_settings,
 };
-use actionlint_language_server::severity_name;
 use fujo::{CliError, Command, flag, group};
 use serde::Serialize;
 
+use crate::check_command::exit_status_of;
 use crate::operational_failure::{operational_failure, with_help};
 use crate::project_input_flags::{ProjectInputValues, command_line_settings, project_input_flags};
 
@@ -208,12 +208,9 @@ fn show_command() -> Command {
         })
 }
 
-fn problem_severity(problem: &ConfigurationProblem) -> &'static str {
-    match problem.kind.severity() {
-        ConfigurationProblemSeverity::Error => severity_name(Severity::Error),
-        ConfigurationProblemSeverity::Warning => severity_name(Severity::Warning),
-        ConfigurationProblemSeverity::UnsupportedSetting => "note",
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+struct NoConfigurationFile {
+    configuration_file: (),
 }
 
 fn validate_command() -> Command {
@@ -222,48 +219,66 @@ fn validate_command() -> Command {
         .inputs(project_input_flags())
         .action(|context, project: ProjectInputValues<'_>, ()| {
             let settings = current_settings(&project)?;
-            let Some(loaded) = &settings.configuration else {
-                context.out.raw_stdout("no configuration file\n");
+            let json = context.out.options().json;
+            let checked = check_configuration_file(&settings, &builtin_declarations()?).map_err(
+                |error| {
+                    with_help(
+                        operational_failure("CONFIGURATION_FAILED", &error),
+                        error.help(),
+                    )
+                },
+            )?;
+            let (Some(loaded), Some(checked)) = (&settings.configuration, checked) else {
+                if json {
+                    context.out.json(&NoConfigurationFile {
+                        configuration_file: (),
+                    })?;
+                } else {
+                    context.out.raw_stdout("no configuration file\n");
+                }
                 return Ok(());
             };
-            let lint =
-                resolved_lint_settings(&settings, SourceId::new(0), &builtin_declarations()?)
-                    .map_err(|error| {
-                        with_help(
-                            operational_failure("CONFIGURATION_FAILED", &error),
-                            error.help(),
-                        )
-                    })?;
-            let problems: Vec<&ConfigurationProblem> = loaded
-                .parsed
-                .problems
-                .iter()
-                .chain(&lint.problems)
-                .collect();
-            let mut text = String::new();
-            for problem in &problems {
-                let wording = configuration_problem_wording(&problem.kind);
-                text.push_str(&format!(
-                    "{}: {}: {} [configuration/{}]\n",
-                    loaded.location_label(problem.span),
-                    problem_severity(problem),
-                    wording.statement(),
-                    problem.kind.code()
-                ));
-                if let Some(help) = wording.help() {
-                    text.push_str(&format!("    help: {help}\n"));
+            let format = if json {
+                ReportFormat::Json
+            } else {
+                ReportFormat::Text
+            };
+            let report = render_report(
+                format,
+                &[checked.view()],
+                ReportOptions {
+                    colors: TerminalColors::Disabled,
+                    tool_version: env!("CARGO_PKG_VERSION"),
+                    hidden_remote_findings: checked.hidden_remote_findings,
+                },
+            )
+            .map_err(|error| operational_failure("REPORT_FAILED", error))?;
+            context.out.raw_stdout(&report);
+            if !json {
+                let notes: String = checked
+                    .analysis
+                    .completeness
+                    .reasons_for_incompleteness()
+                    .iter()
+                    .map(|reason| format!("note: {reason}\n"))
+                    .collect();
+                context.out.raw_stdout(&notes);
+                if checked.analysis.diagnostics.is_empty() && notes.is_empty() {
+                    context
+                        .out
+                        .raw_stdout(&format!("{} is valid\n", loaded.source.name()));
                 }
             }
-            if problems.is_empty() {
-                text.push_str(&format!("{} is valid\n", loaded.source.name()));
-            }
-            context.out.raw_stdout(&text);
-            let failed = problems
-                .iter()
-                .any(|problem| problem.kind.severity() == ConfigurationProblemSeverity::Error);
-            context.out.set_exit_code(i32::from(failed));
+            context
+                .out
+                .set_exit_code(exit_status_of(check_verdict(std::slice::from_ref(&checked))));
             Ok(())
         })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct WrittenConfigurationFile {
+    configuration_file: String,
 }
 
 fn init_command() -> Command {
@@ -297,10 +312,16 @@ fn init_command() -> Command {
                         format!("{}: {error}", path.display()),
                     )
                 })?;
-            context.out.raw_stdout(&format!(
-                "wrote {}\n",
-                default_configuration_file_path(format)
-            ));
+            let written = WrittenConfigurationFile {
+                configuration_file: default_configuration_file_path(format).to_owned(),
+            };
+            if context.out.options().json {
+                context.out.json(&written)?;
+            } else {
+                context
+                    .out
+                    .raw_stdout(&format!("wrote {}\n", written.configuration_file));
+            }
             Ok(())
         })
 }

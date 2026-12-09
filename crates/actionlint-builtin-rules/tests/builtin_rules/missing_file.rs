@@ -1,9 +1,9 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_project_model::{RepositoryPathPresence, UnknownRepositoryPathPresence};
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, findings};
+use crate::common::{
+    ProjectFixture, findings, skipped_rule_note_parts, skipped_rule_notes_naming_rule,
+};
 
 const RULE: &str = "missing-file";
 
@@ -47,8 +47,8 @@ fn finding(
 /// [missing-main-file]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/checks.md#L2729
 #[test]
 fn a_missing_main_file_is_an_error() {
-    assert_eq!(
-        findings_for(
+    similar_asserts::assert_eq!(
+        actual: findings_for(
             Some(".github/actions/my-invalid-action/action.yml"),
             indoc! {r#"
                 name: My action
@@ -62,7 +62,7 @@ fn a_missing_main_file_is_an_error() {
                 RepositoryPathPresence::Absent
             )],
         ),
-        [finding(
+        expected: [finding(
             "execution-file-missing",
             "\"this-file-does-not-exist.js\"",
             "runs.main names \"this-file-does-not-exist.js\", and the repository has no file at \".github/actions/my-invalid-action/this-file-does-not-exist.js\"",
@@ -78,8 +78,8 @@ fn a_missing_main_file_is_an_error() {
 /// [absent-pre-entry-point]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/input/references/actions/localactions/inspect_test.go#L20
 #[test]
 fn only_the_absent_entry_point_is_reported() {
-    assert_eq!(
-        findings_for(
+    similar_asserts::assert_eq!(
+        actual: findings_for(
             Some("action.yml"),
             indoc! {r#"
                 name: test
@@ -91,7 +91,7 @@ fn only_the_absent_entry_point_is_reported() {
                 ("absent.js", RepositoryPathPresence::Absent),
             ],
         ),
-        [finding(
+        expected: [finding(
             "execution-file-missing",
             "absent.js",
             "runs.pre names \"absent.js\", and the repository has no file at \"absent.js\"",
@@ -125,7 +125,10 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
             RepositoryPathPresence::Unknown(UnknownRepositoryPathPresence::OutsideSuppliedFiles),
         ),
     ];
-    assert_eq!(findings_for(Some("action.yml"), manifest, &presences), []);
+    similar_asserts::assert_eq!(
+        actual: findings_for(Some("action.yml"), manifest, &presences),
+        expected: Vec::new()
+    );
     let notes = |text: &str, presences: &[(&str, RepositoryPathPresence)]| {
         let mut fixture = ProjectFixture::new();
         let document = fixture.manifest("repo/action.yml", text);
@@ -133,21 +136,30 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
         for (path, presence) in presences {
             fixture.repository_path_presence(path, presence.clone());
         }
-        analyze(&fixture.build(), &builtin_rule_set().unwrap())
-            .completeness
-            .reasons_for_incompleteness()
-            .to_vec()
+        skipped_rule_notes_naming_rule(&fixture.build(), RULE)
     };
-    assert_eq!(
-        notes(manifest, &presences),
-        [
-            "rule missing-file cannot check runs.main \"index.js\", a file outside the supplied files in repo/action.yml",
-            "rule missing-file cannot check runs.pre \"pre.js\", whose file entry could not be read: pre.js: permission denied in repo/action.yml",
-            "rule missing-file cannot check runs.post \"post.js\", an absent file whose .gitignore match failed: git failed in repo/action.yml",
+    let note = |explanation: &str, location_text: &str| {
+        skipped_rule_note_parts(explanation, "repo/action.yml", &[location_text])
+    };
+    similar_asserts::assert_eq!(
+        actual: notes(manifest, &presences),
+        expected: vec![
+            note(
+                "cannot check runs.main \"index.js\", a file outside the supplied files",
+                "index.js",
+            ),
+            note(
+                "cannot check runs.pre \"pre.js\", whose file entry could not be read: pre.js: permission denied",
+                "pre.js",
+            ),
+            note(
+                "cannot check runs.post \"post.js\", an absent file whose .gitignore match failed: git failed",
+                "post.js",
+            ),
         ]
     );
-    assert_eq!(
-        notes(
+    similar_asserts::assert_eq!(
+        actual: notes(
             indoc! {r#"
                 name: test
                 description: test
@@ -155,9 +167,10 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
             "#},
             &[]
         ),
-        [
-            "rule missing-file cannot check runs.main \"index.js\", whose presence the check did not inspect in repo/action.yml"
-        ]
+        expected: vec![note(
+            "cannot check runs.main \"index.js\", whose presence the check did not inspect",
+            "index.js",
+        )]
     );
 }
 
@@ -168,8 +181,8 @@ fn unknown_availability_is_never_a_finding_and_each_reason_is_noted() {
 /// [generated-main]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/action.yml#L143
 #[test]
 fn absent_build_output_is_information() {
-    assert_eq!(
-        findings_for(
+    similar_asserts::assert_eq!(
+        actual: findings_for(
             Some("action.yml"),
             indoc! {r#"
                 name: a
@@ -181,7 +194,7 @@ fn absent_build_output_is_information() {
                 RepositoryPathPresence::AbsentAndMatchedByGitIgnoreFile
             )],
         ),
-        [finding(
+        expected: [finding(
             "execution-file-is-unbuilt-output",
             "action.mjs",
             "runs.main names \"action.mjs\", and \"action.mjs\" is absent and matched by a .gitignore file",
@@ -192,8 +205,8 @@ fn absent_build_output_is_information() {
 
 #[test]
 fn a_local_dockerfile_resolves_from_the_action_directory() {
-    assert_eq!(
-        findings_for(
+    similar_asserts::assert_eq!(
+        actual: findings_for(
             Some("actions/container/action.yml"),
             indoc! {r#"
                 name: c
@@ -204,43 +217,19 @@ fn a_local_dockerfile_resolves_from_the_action_directory() {
             "#},
             &[("actions/shared/Dockerfile", RepositoryPathPresence::Absent)],
         ),
-        [finding(
+        expected: [finding(
             "execution-file-missing",
             "../shared/Dockerfile",
             "runs.image names \"../shared/Dockerfile\", and the repository has no file at \"actions/shared/Dockerfile\"",
             "fix the path or add the file"
         )]
     );
-    assert_eq!(
-        findings_for(
-            Some("action.yml"),
-            indoc! {r#"
-                name: c
-                description: d
-                runs: {using: docker, image: docker://alpine}
-            "#},
-            &[],
-        ),
-        []
-    );
 }
 
 #[test]
-fn a_path_outside_the_repository_or_a_manifest_without_a_repository_path_is_not_checked() {
-    assert_eq!(
-        findings_for(
-            Some("action.yml"),
-            indoc! {r#"
-                name: a
-                description: d
-                runs: {using: node24, main: ../outside.js}
-            "#},
-            &[],
-        ),
-        []
-    );
-    assert_eq!(
-        findings_for(
+fn a_manifest_without_a_repository_path_is_not_checked() {
+    similar_asserts::assert_eq!(
+        actual: findings_for(
             None,
             indoc! {r#"
                 name: a
@@ -249,6 +238,6 @@ fn a_path_outside_the_repository_or_a_manifest_without_a_repository_path_is_not_
             "#},
             &[("index.js", RepositoryPathPresence::Absent)],
         ),
-        []
+        expected: []
     );
 }

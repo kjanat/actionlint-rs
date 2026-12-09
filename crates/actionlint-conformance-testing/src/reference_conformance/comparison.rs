@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use actionlint::InMemoryCheckError;
 use actionlint_rule_api::InvalidRuleDeclaration;
 use actionlint_source_text::SourceTextTooLarge;
 
@@ -25,6 +26,14 @@ pub enum ObservationError {
         error: SourceTextTooLarge,
     },
     InvalidRuleDeclaration(InvalidRuleDeclaration),
+    Check {
+        case: CaseIdentifier,
+        error: InMemoryCheckError,
+    },
+    UndeclaredCode {
+        case: CaseIdentifier,
+        code: String,
+    },
 }
 
 pub fn observe_case(
@@ -39,6 +48,14 @@ pub fn observe_case(
         RustVerdictError::InvalidRuleDeclaration(error) => {
             ObservationError::InvalidRuleDeclaration(error)
         }
+        RustVerdictError::Check(error) => ObservationError::Check {
+            case: case.identifier.clone(),
+            error,
+        },
+        RustVerdictError::UndeclaredCode(code) => ObservationError::UndeclaredCode {
+            case: case.identifier.clone(),
+            code,
+        },
     })?;
     Ok(CaseObservation {
         reference,

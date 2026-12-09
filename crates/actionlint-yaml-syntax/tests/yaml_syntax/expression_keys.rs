@@ -11,8 +11,8 @@ fn repeated_insert_expression_keys_are_kept_without_diagnostics() {
           ${{ insert }}: ${{ matrix.target.os }}
     "#};
     let (source, stream, diagnostics) = parse(input);
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert!(stream.syntax_problems.is_empty());
+    similar_asserts::assert_eq!(actual: diagnostics, expected: Vec::new());
+    similar_asserts::assert_eq!(actual: stream.syntax_problems, expected: Vec::new());
     let entries = &mapping_value(first_root(&stream), "env")
         .as_mapping()
         .unwrap()
@@ -26,16 +26,22 @@ fn repeated_insert_expression_keys_are_kept_without_diagnostics() {
             )
         })
         .collect();
-    assert_eq!(
-        pairs,
-        [
+    similar_asserts::assert_eq!(
+        actual: pairs,
+        expected: [
             ("${{ insert }}", "${{ fromjson(vars.SOMEVAR) }}"),
             ("${{ insert }}", "${{ matrix.target.os }}"),
         ]
     );
     assert_ne!(entries[0].key.span, entries[1].key.span);
-    assert_eq!(slice(&source, entries[0].key.span), "${{ insert }}");
-    assert_eq!(slice(&source, entries[1].key.span), "${{ insert }}");
+    similar_asserts::assert_eq!(
+        actual: slice(&source, entries[0].key.span),
+        expected: "${{ insert }}"
+    );
+    similar_asserts::assert_eq!(
+        actual: slice(&source, entries[1].key.span),
+        expected: "${{ insert }}"
+    );
 }
 
 #[test]
@@ -46,10 +52,10 @@ fn plain_expression_values_keep_their_text() {
             run: ${{ f(a.b, 'c d') }}
             "${{ insert }}": v
         "#});
-    assert!(codes.is_empty(), "{codes:?}");
-    assert_eq!(
-        rendered,
-        [
+    similar_asserts::assert_eq!(actual: codes, expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: rendered,
+        expected: [
             "+STR",
             "+DOC",
             "+MAP",
@@ -77,19 +83,19 @@ fn a_colon_and_space_inside_a_plain_expression_ends_the_scalar() {
         .iter()
         .map(|problem| problem.kind.clone())
         .collect();
-    assert_eq!(kinds, [YamlSyntaxProblemKind::MappingValueNotAllowed]);
+    similar_asserts::assert_eq!(actual: kinds, expected: [YamlSyntaxProblemKind::MappingValueNotAllowed]);
     let entries = &first_root(&stream).as_mapping().unwrap().entries;
-    assert_eq!(entries[0].value.as_scalar().unwrap().value, "${{ a == 'b");
-    assert_eq!(entries[1].value.as_scalar().unwrap().value, "c' }}");
+    similar_asserts::assert_eq!(actual: entries[0].value.as_scalar().unwrap().value, expected: "${{ a == 'b");
+    similar_asserts::assert_eq!(actual: entries[1].value.as_scalar().unwrap().value, expected: "c' }}");
 }
 
 #[test]
 fn braces_inside_a_flow_sequence_stay_flow_indicators() {
     let (rendered, codes) = events_with_diagnostics("[${{ a }}]");
-    assert_eq!(codes, ["missing-flow-entry-separator"]);
-    assert_eq!(
-        rendered,
-        [
+    similar_asserts::assert_eq!(actual: codes, expected: ["missing-flow-entry-separator"]);
+    similar_asserts::assert_eq!(
+        actual: rendered,
+        expected: [
             "+STR", "+DOC", "+SEQ []", "=VAL :$", "+MAP {}", "+MAP {}", "=VAL :a", "=VAL :",
             "-MAP", "=VAL :", "-MAP", "-SEQ", "-DOC", "-STR",
         ]
@@ -103,21 +109,21 @@ fn typed_problems_carry_spans_and_kinds() {
         [a, , b]
         x: *missing"#});
     let problems = &stream.syntax_problems;
-    assert_eq!(problems.len(), 3);
-    assert_eq!(
-        problems[0].kind,
-        YamlSyntaxProblemKind::UnexpectedToken {
+    similar_asserts::assert_eq!(actual: problems.len(), expected: 3);
+    similar_asserts::assert_eq!(
+        actual: problems[0].kind,
+        expected: YamlSyntaxProblemKind::UnexpectedToken {
             found: YamlTokenCategory::FlowEntry
         }
     );
-    assert_eq!(slice(&source, problems[0].span), ",");
-    assert_eq!(
-        problems[2].kind,
-        YamlSyntaxProblemKind::UndefinedAlias {
+    similar_asserts::assert_eq!(actual: slice(&source, problems[0].span), expected: ",");
+    similar_asserts::assert_eq!(
+        actual: problems[2].kind,
+        expected: YamlSyntaxProblemKind::UndefinedAlias {
             name: "missing".to_owned()
         }
     );
-    assert_eq!(slice(&source, problems[2].span), "*missing");
+    similar_asserts::assert_eq!(actual: slice(&source, problems[2].span), expected: "*missing");
 }
 
 #[test]
@@ -128,9 +134,9 @@ fn flow_and_character_problems_carry_the_characters() {
         d: @e
     "#});
     let kinds: Vec<_> = problems.into_iter().map(|problem| problem.kind).collect();
-    assert_eq!(
-        kinds,
-        [
+    similar_asserts::assert_eq!(
+        actual: kinds,
+        expected: [
             YamlSyntaxProblemKind::UnmatchedFlowCollectionEnd { character: ']' },
             YamlSyntaxProblemKind::MismatchedFlowCollectionEnd {
                 expected: ']',
@@ -139,4 +145,44 @@ fn flow_and_character_problems_carry_the_characters() {
             YamlSyntaxProblemKind::UnexpectedCharacter { character: '@' },
         ]
     );
+}
+
+#[test]
+fn the_repeated_insert_key_probe_github_ran_keeps_both_insert_keys() {
+    let (source, stream, diagnostics) = parse(include_str!(
+        "../../../actionlint-conformance-testing/probes/github/2026-12-08-yaml-expression-syntax/probe-repeated-insert-key.yml"
+    ));
+    similar_asserts::assert_eq!(actual: diagnostics, expected: Vec::new());
+    similar_asserts::assert_eq!(actual: stream.syntax_problems, expected: Vec::new());
+    let jobs = mapping_value(first_root(&stream), "jobs");
+    let entries = &mapping_value(mapping_value(jobs, "probe"), "env")
+        .as_mapping()
+        .unwrap()
+        .entries;
+    let keys_and_values: Vec<(&str, &str, &str)> = entries
+        .iter()
+        .map(|entry| {
+            (
+                slice(&source, entry.key.span),
+                entry.key.as_scalar().unwrap().value.as_str(),
+                entry.value.as_scalar().unwrap().value.as_str(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: keys_and_values,
+        expected: [
+            (
+                "${{ insert }}",
+                "${{ insert }}",
+                r#"${{ fromJSON('{"FIRST":"one"}') }}"#
+            ),
+            (
+                "${{ insert }}",
+                "${{ insert }}",
+                r#"${{ fromJSON('{"SECOND":"two"}') }}"#
+            ),
+        ]
+    );
+    assert_ne!(entries[0].key.span, entries[1].key.span);
 }

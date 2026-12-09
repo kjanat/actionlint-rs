@@ -36,21 +36,21 @@ fn templated_values_report_their_span_and_literal() {
         value: 3,
         span: span(1, 2),
     });
-    assert_eq!(literal.span(), span(1, 2));
-    assert_eq!(literal.literal(), Some(&3));
+    similar_asserts::assert_eq!(actual: literal.span(), expected: span(1, 2));
+    similar_asserts::assert_eq!(actual: literal.literal(), expected: Some(&3));
     let single: Templated<i32> = Templated::SingleExpression(Box::new(expression()));
-    assert_eq!(single.span(), span(20, 37));
-    assert_eq!(single.literal(), None);
+    similar_asserts::assert_eq!(actual: single.span(), expected: span(20, 37));
+    similar_asserts::assert_eq!(actual: single.literal(), expected: None);
     let interpolated: Templated<i32> = Templated::Interpolated(InterpolatedText {
         span: span(5, 40),
         segments: Vec::new(),
     });
-    assert_eq!(interpolated.span(), span(5, 40));
-    assert_eq!(interpolated.literal(), None);
+    similar_asserts::assert_eq!(actual: interpolated.span(), expected: span(5, 40));
+    similar_asserts::assert_eq!(actual: interpolated.literal(), expected: None);
 }
 
 #[test]
 fn an_embedded_expression_maps_its_own_spans_to_the_source() {
     let expression = expression();
-    assert_eq!(expression.source_span_of(span(1, 7)), Some(span(24, 30)));
+    similar_asserts::assert_eq!(actual: expression.source_span_of(span(1, 7)), expected: Some(span(24, 30)));
 }

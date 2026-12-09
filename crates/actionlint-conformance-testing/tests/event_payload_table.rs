@@ -1,36 +1,83 @@
 use actionlint_conformance_testing::event_payload_table::{
-    EventPayloadTableError, generate_event_payload_table, generated_event_payload_table_path,
-    payload_catalogue_path,
+    EventPayloadTable, EventPayloadTableEvent, EventPayloadTableObject,
+    EventPayloadTableOtherProperties, EventPayloadTableProperty, EventPayloadTableShape,
+    event_payload_table_of_catalogue, generate_event_payload_table,
+    generated_event_payload_table_path, payload_catalogue_path,
 };
+use actionlint_conformance_testing::upstream_checkouts::read_pinned_upstream_file;
 use serde_json::{Value, json};
 
-fn generated(catalogue: &Value) -> String {
-    generate_event_payload_table(&catalogue.to_string()).unwrap()
+use EventPayloadTableOtherProperties::{Typed, Undocumented};
+
+fn table_of(catalogue: &Value) -> EventPayloadTable {
+    event_payload_table_of_catalogue(&catalogue.to_string()).unwrap()
 }
 
-fn generation_error(catalogue: &str) -> String {
-    match generate_event_payload_table(catalogue) {
-        Ok(table) => panic!("{table}"),
+fn table_error(catalogue: &str) -> String {
+    match event_payload_table_of_catalogue(catalogue) {
+        Ok(table) => panic!("{table:?}"),
         Err(error) => error.to_string(),
     }
 }
 
-fn tables(text: &str) -> &str {
-    &text[text.find("pub(crate) static PROPERTY_NAMES").unwrap()..]
+fn property_names<const COUNT: usize>(names: [&str; COUNT]) -> Vec<String> {
+    names.into_iter().map(str::to_owned).collect()
+}
+
+fn array_of(element_shape_index: usize) -> EventPayloadTableShape {
+    EventPayloadTableShape::ArrayOf {
+        element_shape_index,
+    }
+}
+
+fn object_shape(object_index: usize) -> EventPayloadTableShape {
+    EventPayloadTableShape::Object { object_index }
+}
+
+fn typed(shape_index: usize) -> EventPayloadTableOtherProperties {
+    Typed { shape_index }
+}
+
+fn object(
+    properties: &[(usize, usize)],
+    other_properties: EventPayloadTableOtherProperties,
+) -> EventPayloadTableObject {
+    EventPayloadTableObject {
+        properties: properties
+            .iter()
+            .map(|(property_name_index, shape_index)| EventPayloadTableProperty {
+                property_name_index: *property_name_index,
+                shape_index: *shape_index,
+            })
+            .collect(),
+        other_properties,
+    }
+}
+
+fn event(
+    event: &'static str,
+    object_index_without_activity_filter: Option<usize>,
+    object_index_per_activity: &[(&str, usize)],
+) -> EventPayloadTableEvent {
+    EventPayloadTableEvent {
+        event,
+        object_index_without_activity_filter,
+        object_index_per_activity: object_index_per_activity
+            .iter()
+            .map(|(activity, object_index)| ((*activity).to_owned(), *object_index))
+            .collect(),
+    }
 }
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
-    let Ok(catalogue) = std::fs::read_to_string(payload_catalogue_path()) else {
-        println!(
-            "upstream/actionlint is absent, so the checked-in event payload table stays unverified"
-        );
-        return;
-    };
+    let catalogue = read_pinned_upstream_file(&payload_catalogue_path())
+        .unwrap_or_else(|error| panic!("{error}"));
     let recorded = std::fs::read_to_string(generated_event_payload_table_path()).unwrap();
-    assert!(
-        generate_event_payload_table(&catalogue).unwrap() == recorded,
+    similar_asserts::assert_eq!(
+        actual: generate_event_payload_table(&catalogue).unwrap(),
+        expected: recorded,
         "run `mise run record:event-payloads` and commit crates/actionlint-semantic-facts/src/event_payload_table.rs"
     );
 }
@@ -67,63 +114,57 @@ fn projection_types_scalars_unions_arrays_mapped_objects_and_recursion() {
             {"kind": "absent"}
         ]
     });
-    assert_eq!(
-        tables(&generated(&catalogue)),
-        r#"pub(crate) static PROPERTY_NAMES: [&str; 13] = [
-    "Upper",
-    "absent",
-    "commits",
-    "deleted_only",
-    "forced",
-    "id",
-    "labels",
-    "mixed",
-    "nullable",
-    "parent",
-    "ref",
-    "size",
-    "unknown_kind",
-];
-
-pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 8] = [
-    Any,
-    Boolean,
-    Number,
-    String,
-    Object(0),
-    ArrayOf(6),
-    Object(1),
-    Object(2),
-];
-
-pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 3] = [
-    PayloadObject(
-        &[
-            (1, 0),
-            (2, 5),
-            (3, 0),
-            (4, 1),
-            (6, 7),
-            (7, 0),
-            (8, 3),
-            (9, 0),
-            (10, 3),
-            (11, 2),
-            (12, 0),
-            (0, 3),
-        ],
-        Undocumented,
-    ),
-    PayloadObject(&[(5, 3)], Undocumented),
-    PayloadObject(&[], Typed(3)),
-];
-
-pub(crate) static EVENT_PAYLOADS: [EventPayload; 1] = [EventPayload {
-    event: "push",
-    without_activity_filter: Some(0),
-    activities: &[],
-}];
-"#
+    similar_asserts::assert_eq!(
+        actual: table_of(&catalogue),
+        expected: EventPayloadTable {
+            property_names: property_names([
+                "Upper",
+                "absent",
+                "commits",
+                "deleted_only",
+                "forced",
+                "id",
+                "labels",
+                "mixed",
+                "nullable",
+                "parent",
+                "ref",
+                "size",
+                "unknown_kind",
+            ]),
+            payload_shapes: vec![
+                EventPayloadTableShape::Any,
+                EventPayloadTableShape::Boolean,
+                EventPayloadTableShape::Number,
+                EventPayloadTableShape::String,
+                object_shape(0),
+                array_of(6),
+                object_shape(1),
+                object_shape(2),
+            ],
+            payload_objects: vec![
+                object(
+                    &[
+                        (1, 0),
+                        (2, 5),
+                        (3, 0),
+                        (4, 1),
+                        (6, 7),
+                        (7, 0),
+                        (8, 3),
+                        (9, 0),
+                        (10, 3),
+                        (11, 2),
+                        (12, 0),
+                        (0, 3),
+                    ],
+                    Undocumented,
+                ),
+                object(&[(5, 3)], Undocumented),
+                object(&[], typed(3)),
+            ],
+            event_payloads: vec![event("push", Some(0), &[])],
+        }
     );
 }
 
@@ -151,93 +192,71 @@ fn defaults_activities_and_special_events_follow_github_behaviour() {
             {"kind": "object", "properties": {"action": {"type": 0}, "branch": {"type": 0}}}
         ]
     });
-    assert_eq!(
-        tables(&generated(&catalogue)),
-        r#"pub(crate) static PROPERTY_NAMES: [&str; 12] = [
-    "action",
-    "branch",
-    "client_payload",
-    "closed_only",
-    "head_repository",
-    "homepage",
-    "id",
-    "name",
-    "opened_only",
-    "reopened_only",
-    "synchronize_only",
-    "workflow_run",
-];
-
-pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 15] = [
-    Any,
-    Boolean,
-    Number,
-    String,
-    Object(0),
-    Object(1),
-    Object(2),
-    Object(3),
-    Object(4),
-    Object(5),
-    Object(6),
-    Object(7),
-    Object(8),
-    Object(9),
-    Object(10),
-];
-
-pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 11] = [
-    PayloadObject(&[(0, 3)], Undocumented),
-    PayloadObject(&[(0, 3), (8, 3), (9, 3), (10, 2)], Undocumented),
-    PayloadObject(&[(0, 3), (3, 3)], Undocumented),
-    PayloadObject(&[(0, 3), (8, 3)], Undocumented),
-    PayloadObject(&[(0, 3), (9, 3)], Undocumented),
-    PayloadObject(&[(0, 3), (10, 2)], Undocumented),
-    PayloadObject(&[(0, 3), (1, 3), (2, 11)], Undocumented),
-    PayloadObject(&[], Typed(0)),
-    PayloadObject(&[(11, 13)], Undocumented),
-    PayloadObject(&[(4, 14), (6, 2)], Undocumented),
-    PayloadObject(&[(5, 3), (7, 3)], Undocumented),
-];
-
-pub(crate) static EVENT_PAYLOADS: [EventPayload; 5] = [
-    EventPayload {
-        event: "project_column",
-        without_activity_filter: None,
-        activities: &[("created", 0)],
-    },
-    EventPayload {
-        event: "pull_request",
-        without_activity_filter: Some(1),
-        activities: &[
-            ("closed", 2),
-            ("opened", 3),
-            ("reopened", 4),
-            ("synchronize", 5),
-        ],
-    },
-    EventPayload {
-        event: "pull_request_target",
-        without_activity_filter: Some(1),
-        activities: &[
-            ("closed", 2),
-            ("opened", 3),
-            ("reopened", 4),
-            ("synchronize", 5),
-        ],
-    },
-    EventPayload {
-        event: "repository_dispatch",
-        without_activity_filter: Some(6),
-        activities: &[],
-    },
-    EventPayload {
-        event: "workflow_run",
-        without_activity_filter: Some(8),
-        activities: &[("completed", 8), ("in_progress", 8), ("requested", 8)],
-    },
-];
-"#
+    let pull_request_activities = [
+        ("closed", 2),
+        ("opened", 3),
+        ("reopened", 4),
+        ("synchronize", 5),
+    ];
+    similar_asserts::assert_eq!(
+        actual: table_of(&catalogue),
+        expected: EventPayloadTable {
+            property_names: property_names([
+                "action",
+                "branch",
+                "client_payload",
+                "closed_only",
+                "head_repository",
+                "homepage",
+                "id",
+                "name",
+                "opened_only",
+                "reopened_only",
+                "synchronize_only",
+                "workflow_run",
+            ]),
+            payload_shapes: vec![
+                EventPayloadTableShape::Any,
+                EventPayloadTableShape::Boolean,
+                EventPayloadTableShape::Number,
+                EventPayloadTableShape::String,
+                object_shape(0),
+                object_shape(1),
+                object_shape(2),
+                object_shape(3),
+                object_shape(4),
+                object_shape(5),
+                object_shape(6),
+                object_shape(7),
+                object_shape(8),
+                object_shape(9),
+                object_shape(10),
+            ],
+            payload_objects: vec![
+                object(&[(0, 3)], Undocumented),
+                object(&[(0, 3), (8, 3), (9, 3), (10, 2)], Undocumented),
+                object(&[(0, 3), (3, 3)], Undocumented),
+                object(&[(0, 3), (8, 3)], Undocumented),
+                object(&[(0, 3), (9, 3)], Undocumented),
+                object(&[(0, 3), (10, 2)], Undocumented),
+                object(&[(0, 3), (1, 3), (2, 11)], Undocumented),
+                object(&[], typed(0)),
+                object(&[(11, 13)], Undocumented),
+                object(&[(4, 14), (6, 2)], Undocumented),
+                object(&[(5, 3), (7, 3)], Undocumented),
+            ],
+            event_payloads: vec![
+                event("project_column", None, &[("created", 0)]),
+                event("pull_request", Some(1), &pull_request_activities),
+                event("pull_request_target", Some(1), &pull_request_activities),
+                event("repository_dispatch", Some(6), &[]),
+                event(
+                    "workflow_run",
+                    Some(8),
+                    &[("completed", 8), ("in_progress", 8), ("requested", 8)],
+                ),
+            ],
+        }
     );
 }
 
@@ -268,42 +287,29 @@ fn unions_combine_objects_arrays_mapped_values_and_scalars() {
             {"kind": "object", "mapped": 6}
         ]
     });
-    assert_eq!(
-        tables(&generated(&catalogue)),
-        r#"pub(crate) static PROPERTY_NAMES: [&str; 7] = [
-    "arrays", "left", "mapped", "objects", "right", "same", "scalars",
-];
-
-pub(crate) static PAYLOAD_SHAPES: [PayloadShape; 8] = [
-    Any,
-    Boolean,
-    Number,
-    String,
-    Object(0),
-    Object(1),
-    ArrayOf(7),
-    Object(2),
-];
-
-pub(crate) static PAYLOAD_OBJECTS: [PayloadObject; 3] = [
-    PayloadObject(&[], Typed(0)),
-    PayloadObject(&[(0, 6), (2, 4), (3, 7), (5, 3), (6, 0)], Undocumented),
-    PayloadObject(&[(1, 3), (4, 2)], Typed(3)),
-];
-
-pub(crate) static EVENT_PAYLOADS: [EventPayload; 2] = [
-    EventPayload {
-        event: "fork",
-        without_activity_filter: Some(0),
-        activities: &[],
-    },
-    EventPayload {
-        event: "push",
-        without_activity_filter: Some(1),
-        activities: &[],
-    },
-];
-"#
+    similar_asserts::assert_eq!(
+        actual: table_of(&catalogue),
+        expected: EventPayloadTable {
+            property_names: property_names([
+                "arrays", "left", "mapped", "objects", "right", "same", "scalars",
+            ]),
+            payload_shapes: vec![
+                EventPayloadTableShape::Any,
+                EventPayloadTableShape::Boolean,
+                EventPayloadTableShape::Number,
+                EventPayloadTableShape::String,
+                object_shape(0),
+                object_shape(1),
+                array_of(7),
+                object_shape(2),
+            ],
+            payload_objects: vec![
+                object(&[], typed(0)),
+                object(&[(0, 6), (2, 4), (3, 7), (5, 3), (6, 0)], Undocumented),
+                object(&[(1, 3), (4, 2)], typed(3)),
+            ],
+            event_payloads: vec![event("fork", Some(0), &[]), event("push", Some(1), &[])],
+        }
     );
 }
 
@@ -360,7 +366,11 @@ fn malformed_catalogues_name_the_place_of_the_defect() {
         ),
     ];
     for (catalogue, expected) in cases {
-        assert_eq!(generation_error(catalogue), expected, "{catalogue}");
+        similar_asserts::assert_eq!(
+            actual: table_error(catalogue),
+            expected: expected,
+            "{catalogue}"
+        );
     }
 }
 
@@ -373,16 +383,8 @@ fn a_table_past_the_sixteen_bit_indices_is_refused() {
         "events": {"push": {"": 0}},
         "nodes": [{"kind": "object", "properties": properties}, {"kind": "string"}]
     });
-    let error = generate_event_payload_table(&catalogue.to_string()).unwrap_err();
-    assert!(matches!(
-        error,
-        EventPayloadTableError::TooManyEntries {
-            table: "property name",
-            count: 65_537
-        }
-    ));
-    assert_eq!(
-        error.to_string(),
-        "the property name table needs 65537 entries and holds at most 65536"
+    similar_asserts::assert_eq!(
+        actual: table_error(&catalogue.to_string()),
+        expected: "the property name table needs 65537 entries and holds at most 65536"
     );
 }

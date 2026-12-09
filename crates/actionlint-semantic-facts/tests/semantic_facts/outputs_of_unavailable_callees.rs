@@ -63,9 +63,9 @@ fn a_read_of_outputs_names_the_unavailable_callee_behind_them() {
             )
         })
         .collect();
-    assert_eq!(
-        reads,
-        [
+    similar_asserts::assert_eq!(
+        actual: reads,
+        expected: [
             (" steps.CHECKOUT.outputs.ref ", vec!["actions/checkout@v4"]),
             (
                 " needs['call'].outputs.version ",

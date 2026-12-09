@@ -73,32 +73,32 @@ mod tests {
             .map(|released| released.version)
             .chain([PLUGIN_INTERFACE_VERSION])
             .collect();
-        assert_eq!(supported_plugin_interface_versions(), released);
+        similar_asserts::assert_eq!(actual: supported_plugin_interface_versions(), expected: released);
     }
 
     #[test]
     fn the_exported_rules_interface_decides_the_version() {
-        assert_eq!(
-            plugin_interface_version_from_export_names(["actionlint:plugin/rules@0.0.0"]),
-            Ok(ExportedPluginInterfaceVersion::Working)
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names(["actionlint:plugin/rules@0.0.0"]),
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
         );
-        assert_eq!(
-            plugin_interface_version_from_export_names([
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names([
                 "actionlint:plugin/rules@0.9.0",
                 "actionlint:plugin/rules@0.0.0",
             ]),
-            Ok(ExportedPluginInterfaceVersion::Working)
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
         );
-        assert_eq!(
-            plugin_interface_version_from_export_names(["other:package/rules@1.0.0"]),
-            Ok(ExportedPluginInterfaceVersion::Working)
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names(["other:package/rules@1.0.0"]),
+            expected: Ok(ExportedPluginInterfaceVersion::Working)
         );
-        assert_eq!(
-            plugin_interface_version_from_export_names([
+        similar_asserts::assert_eq!(
+            actual: plugin_interface_version_from_export_names([
                 "actionlint:plugin/rules@0.9.0",
                 "actionlint:plugin/rules@1.0.0",
             ]),
-            Err(vec!["0.9.0".to_owned(), "1.0.0".to_owned()])
+            expected: Err(vec!["0.9.0".to_owned(), "1.0.0".to_owned()])
         );
     }
 }

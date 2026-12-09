@@ -23,8 +23,9 @@ actionlint-yaml-syntax                 = { workspace = true }
 
 [dev-dependencies]
 actionlint-analysis-engine = { workspace = true }
-actionlint-builtin-rules   = { workspace = true }
+actionlint-builtin-rules   = { workspace = true, features = ["shellcheck"] }
 indoc                      = { workspace = true }
+similar-asserts.workspace  = true
 
 [lints]
 workspace = true

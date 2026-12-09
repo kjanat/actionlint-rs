@@ -142,8 +142,10 @@ pub fn shell_variable_uses(
                 );
             }
             StackData::Assignment(base, token, name, _) if !name.is_empty() => {
-                let byte_range = byte_range_of(&masked, positions, token)
-                    .or_else(|| byte_range_of(&masked, positions, base));
+                let byte_range = [token, base].into_iter().find_map(|placed| {
+                    let token_range = byte_range_of(&masked, positions, placed)?;
+                    Some(name_range(&masked, placed, &token_range, name).unwrap_or(token_range))
+                });
                 uses.add_assignment(name, byte_range);
             }
             StackData::Reference(..)
@@ -364,21 +366,21 @@ mod tests {
             EOF
         "#};
         let uses = uses_of(text);
-        let starts: Vec<usize> = read_texts(text, &uses, "HEAD_REF")
-            .into_iter()
-            .map(|(name, start)| {
-                assert_eq!(name, "HEAD_REF");
-                start
-            })
-            .collect();
-        let expected: Vec<usize> = text
-            .match_indices("HEAD_REF")
-            .map(|(start, _)| start)
-            .collect();
-        assert_eq!(starts, expected);
-        assert!(uses.reads_without_a_name_span.is_empty());
-        assert!(uses.assignments.is_empty());
-        assert!(uses.reads_by_computed_name.is_empty());
+        similar_asserts::assert_eq!(
+            actual: read_texts(text, &uses, "HEAD_REF"),
+            expected: text
+                .match_indices("HEAD_REF")
+                .map(|(start, name)| (name, start))
+                .collect::<Vec<_>>()
+        );
+        similar_asserts::assert_eq!(
+            actual: (
+                uses.reads_without_a_name_span,
+                uses.assignments,
+                uses.reads_by_computed_name,
+            ),
+            expected: (vec![], vec![], vec![])
+        );
     }
 
     #[test]
@@ -393,23 +395,23 @@ mod tests {
             echo "\$HEAD_REF"
         "#};
         let uses = uses_of(text);
-        assert_eq!(read_texts(text, &uses, "HEAD_REF"), []);
-        assert!(uses.reads_without_a_name_span.is_empty());
+        similar_asserts::assert_eq!(actual: read_texts(text, &uses, "HEAD_REF"), expected: []);
+        similar_asserts::assert_eq!(actual: uses.reads_without_a_name_span, expected: []);
     }
 
     #[test]
     fn templates_are_masked_without_moving_the_reads_after_them() {
         let text = "echo \"${{ github.head_ref }}\" \"$HEAD_REF\"\n";
         let uses = uses_of(text);
-        assert_eq!(
-            read_texts(text, &uses, "HEAD_REF"),
-            [("HEAD_REF", text.find("HEAD_REF\"").unwrap())]
+        similar_asserts::assert_eq!(
+            actual: read_texts(text, &uses, "HEAD_REF"),
+            expected: [("HEAD_REF", text.find("HEAD_REF\"").unwrap())]
         );
     }
 
     #[test]
     fn assignments_declarations_reads_and_unset_are_assignments() {
-        for script in [
+        let scripts = [
             "HEAD_REF=x\n",
             "f() { local HEAD_REF; }\n",
             "read -r HEAD_REF\n",
@@ -419,79 +421,200 @@ mod tests {
             "unset HEAD_REF\n",
             "unset -v HEAD_REF\n",
             "HEAD_REF+=x\n",
-        ] {
-            let uses = uses_of(script);
-            assert!(
-                uses.assignments
-                    .iter()
-                    .any(|assignment| assignment.name == "HEAD_REF"),
-                "{script:?}: {uses:?}"
-            );
-        }
+        ];
+        let assigned: Vec<_> = scripts
+            .into_iter()
+            .map(|script| {
+                let names: Vec<(String, &str)> = uses_of(script)
+                    .assignments
+                    .into_iter()
+                    .map(|assignment| (assignment.name, &script[assignment.byte_range]))
+                    .collect();
+                (script, names)
+            })
+            .collect();
+        let head_ref = |text| vec![("HEAD_REF".to_owned(), text)];
+        similar_asserts::assert_eq!(
+            actual: assigned,
+            expected: [
+                (scripts[0], head_ref("HEAD_REF")),
+                (scripts[1], head_ref("HEAD_REF")),
+                (scripts[2], head_ref("HEAD_REF")),
+                (scripts[3], head_ref("HEAD_REF")),
+                (scripts[4], head_ref("HEAD_REF")),
+                (scripts[5], head_ref("HEAD_REF")),
+                (scripts[6], head_ref("HEAD_REF")),
+                (scripts[7], head_ref("HEAD_REF")),
+                (scripts[8], head_ref("HEAD_REF")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_read_and_an_assignment_cover_only_the_variable_name() {
+        let scripts = [
+            "echo \"$HEAD_REF\"\n",
+            "HEAD_REF=x\n",
+            ": \"${HEAD_REF:=x}\"\n",
+            ": \"${HEAD_REF=x}\"\n",
+        ];
+        let before_and_under = |script: &'static str, occurrences: Vec<ShellVariableOccurrence>| {
+            occurrences
+                .into_iter()
+                .map(|occurrence| {
+                    (
+                        &script[..occurrence.byte_range.start],
+                        &script[occurrence.byte_range],
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let actual: Vec<_> = scripts
+            .into_iter()
+            .map(|script| {
+                let uses = uses_of(script);
+                (
+                    script,
+                    before_and_under(script, uses.reads),
+                    before_and_under(script, uses.assignments),
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: actual,
+            expected: [
+                (scripts[0], vec![("echo \"$", "HEAD_REF")], vec![]),
+                (scripts[1], vec![], vec![("", "HEAD_REF")]),
+                (scripts[2], vec![(": \"${", "HEAD_REF")], vec![(": \"${", "HEAD_REF")]),
+                (scripts[3], vec![(": \"${", "HEAD_REF")], vec![(": \"${", "HEAD_REF")]),
+            ]
+        );
+    }
+
+    fn computed_name_reads(script: &str) -> Vec<(&'static str, Option<String>, &str)> {
+        uses_of(script)
+            .reads_by_computed_name
+            .into_iter()
+            .map(|read| match read {
+                ShellReadByComputedName::IndirectExpansion { byte_range } => {
+                    ("indirect expansion", None, &script[byte_range])
+                }
+                ShellReadByComputedName::CommandReadingVariablesByName {
+                    command,
+                    byte_range,
+                } => (
+                    "command reading variables by name",
+                    Some(command),
+                    &script[byte_range],
+                ),
+                ShellReadByComputedName::VariableListing {
+                    command,
+                    byte_range,
+                } => ("variable listing", Some(command), &script[byte_range]),
+                ShellReadByComputedName::UnsetOfAComputedName { byte_range } => {
+                    ("unset of a computed name", None, &script[byte_range])
+                }
+            })
+            .collect()
     }
 
     #[test]
     fn indirect_expansions_and_commands_that_read_names_are_reported() {
-        let kinds = |script: &str| -> Vec<ShellReadByComputedName> {
-            uses_of(script).reads_by_computed_name
-        };
-        assert!(matches!(
-            kinds("echo \"${!name}\"\n").as_slice(),
-            [ShellReadByComputedName::IndirectExpansion { byte_range }] if *byte_range == (6..14)
-        ));
-        assert!(matches!(
-            kinds("echo \"${!HEAD*}\"\n").as_slice(),
-            [ShellReadByComputedName::IndirectExpansion { .. }]
-        ));
-        for command in ["eval", "printenv", "env", "envsubst"] {
-            let script = format!("{command} x\n");
-            assert_eq!(
-                kinds(&script),
-                [ShellReadByComputedName::CommandReadingVariablesByName {
-                    command: command.to_owned(),
-                    byte_range: 0..script.len() - 1,
-                }]
-            );
-        }
-        assert_eq!(
-            kinds("builtin declare -p\n"),
-            [ShellReadByComputedName::VariableListing {
-                command: "declare".to_owned(),
-                byte_range: 0..18,
-            }]
-        );
-        assert_eq!(
-            kinds("set\n"),
-            [ShellReadByComputedName::VariableListing {
-                command: "set".to_owned(),
-                byte_range: 0..3,
-            }]
-        );
-        assert_eq!(
-            kinds(indoc! {r#"
+        let scripts = [
+            "echo \"${!name}\"\n",
+            "echo \"${!HEAD*}\"\n",
+            "eval x\n",
+            "printenv x\n",
+            "env x\n",
+            "envsubst x\n",
+            "builtin declare -p\n",
+            "set\n",
+            indoc! {r#"
                 set -e
                 declare -x A=1
                 echo env
                 builtin
                 "$run" env
-            "#}),
-            []
+            "#},
+        ];
+        let reads: Vec<_> = scripts
+            .into_iter()
+            .map(|script| (script, computed_name_reads(script)))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: reads,
+            expected: [
+                (
+                    scripts[0],
+                    vec![("indirect expansion", None, "${!name}")]
+                ),
+                (
+                    scripts[1],
+                    vec![("indirect expansion", None, "${!HEAD*}")]
+                ),
+                (
+                    scripts[2],
+                    vec![(
+                        "command reading variables by name",
+                        Some("eval".to_owned()),
+                        "eval x"
+                    )]
+                ),
+                (
+                    scripts[3],
+                    vec![(
+                        "command reading variables by name",
+                        Some("printenv".to_owned()),
+                        "printenv x"
+                    )]
+                ),
+                (
+                    scripts[4],
+                    vec![(
+                        "command reading variables by name",
+                        Some("env".to_owned()),
+                        "env x"
+                    )]
+                ),
+                (
+                    scripts[5],
+                    vec![(
+                        "command reading variables by name",
+                        Some("envsubst".to_owned()),
+                        "envsubst x"
+                    )]
+                ),
+                (
+                    scripts[6],
+                    vec![(
+                        "variable listing",
+                        Some("declare".to_owned()),
+                        "builtin declare -p"
+                    )]
+                ),
+                (
+                    scripts[7],
+                    vec![("variable listing", Some("set".to_owned()), "set")]
+                ),
+                (scripts[8], vec![]),
+            ]
         );
     }
 
     #[test]
     fn an_unset_of_a_computed_name_is_a_read_by_computed_name() {
-        let uses = uses_of("unset -v \"$name\" HEAD_REF\n");
-        assert_eq!(
-            uses.reads_by_computed_name,
-            [ShellReadByComputedName::UnsetOfAComputedName { byte_range: 9..16 }]
-        );
-        assert_eq!(
-            uses.assignments,
-            [ShellVariableOccurrence {
-                name: "HEAD_REF".to_owned(),
-                byte_range: 17..25,
-            }]
+        let script = "unset -v \"$name\" HEAD_REF\n";
+        let assignments: Vec<(String, &str)> = uses_of(script)
+            .assignments
+            .into_iter()
+            .map(|assignment| (assignment.name, &script[assignment.byte_range]))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: (computed_name_reads(script), assignments),
+            expected: (
+                vec![("unset of a computed name", None, "\"$name\"")],
+                vec![("HEAD_REF".to_owned(), "HEAD_REF")],
+            )
         );
     }
 
@@ -506,9 +629,9 @@ mod tests {
         uses.add_read_by_computed_name(None, |byte_range| {
             ShellReadByComputedName::IndirectExpansion { byte_range }
         });
-        assert_eq!(
-            uses,
-            ShellVariableUses {
+        similar_asserts::assert_eq!(
+            actual: uses,
+            expected: ShellVariableUses {
                 unplaced: vec![
                     UnplacedShellUse::Read {
                         name: "HEAD_REF".to_owned()
@@ -525,19 +648,24 @@ mod tests {
 
     #[test]
     fn a_test_of_a_name_and_an_append_are_reads_without_a_name_span() {
-        let occurrence = |byte_range| {
-            vec![ShellVariableOccurrence {
-                name: "HEAD_REF".to_owned(),
-                byte_range,
-            }]
-        };
-        assert_eq!(
-            uses_of("[[ -v HEAD_REF ]]\n").reads_without_a_name_span,
-            occurrence(6..14)
-        );
-        assert_eq!(
-            uses_of("HEAD_REF+=x\n").reads_without_a_name_span,
-            occurrence(0..8)
+        let scripts = ["[[ -v HEAD_REF ]]\n", "HEAD_REF+=x\n"];
+        let reads: Vec<_> = scripts
+            .into_iter()
+            .map(|script| {
+                let reads: Vec<(String, &str)> = uses_of(script)
+                    .reads_without_a_name_span
+                    .into_iter()
+                    .map(|read| (read.name, &script[read.byte_range]))
+                    .collect();
+                (script, reads)
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: reads,
+            expected: [
+                (scripts[0], vec![("HEAD_REF".to_owned(), "HEAD_REF")]),
+                (scripts[1], vec![("HEAD_REF".to_owned(), "HEAD_REF")]),
+            ]
         );
     }
 
@@ -545,7 +673,10 @@ mod tests {
     fn an_indirect_expansion_reads_the_variable_that_holds_the_name() {
         let text = "echo \"${!HEAD_REF}\"\n";
         let uses = uses_of(text);
-        assert_eq!(read_texts(text, &uses, "HEAD_REF"), [("HEAD_REF", 9)]);
+        similar_asserts::assert_eq!(
+            actual: read_texts(text, &uses, "HEAD_REF"),
+            expected: [("HEAD_REF", text.find("HEAD_REF").unwrap())]
+        );
     }
 
     #[test]
@@ -555,14 +686,20 @@ mod tests {
             if x; then
         "#};
         let failure = shell_variable_uses(script, ShellDialect::Sh).unwrap_err();
-        assert_eq!(
-            failure,
-            ShellParseFailure {
-                byte_range: 5..5,
-                code: 1073,
-                description: "Couldn't parse this double quoted string. Fix to allow more checks."
-                    .to_owned(),
-            }
+        similar_asserts::assert_eq!(
+            actual: (
+                failure.code,
+                &script[failure.byte_range.clone()],
+                &script[failure.byte_range.start..],
+            ),
+            expected: (
+                1073,
+                "",
+                indoc! {r#"
+                    "$HEAD_REF
+                    if x; then
+                "#},
+            )
         );
     }
 }

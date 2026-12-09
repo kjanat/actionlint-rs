@@ -119,7 +119,7 @@ fn note_of_the_analysis(
             locations,
         } => AnalysisNote::RuleSkipped {
             rules: rules.iter().map(ToString::to_string).collect(),
-            reason: reason.to_owned(),
+            reason: reason.to_string(),
             locations: placed(project, locations, uri_of),
         },
     }
@@ -203,9 +203,9 @@ mod tests {
                 plugin: "./example.wasm".to_owned(),
             },
         ];
-        assert_eq!(
-            serde_json::to_value(&notes).unwrap(),
-            json!([
+        similar_asserts::assert_eq!(
+            actual: serde_json::to_value(&notes).unwrap(),
+            expected: json!([
                 { "kind": "analysis-incomplete", "reason": "a reason", "locations": [] },
                 {
                     "kind": "rule-skipped",
@@ -225,9 +225,9 @@ mod tests {
                 { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
             ])
         );
-        assert_eq!(
-            notes.iter().map(AnalysisNote::worded).collect::<Vec<_>>(),
-            [
+        similar_asserts::assert_eq!(
+            actual: notes.iter().map(AnalysisNote::worded).collect::<Vec<_>>(),
+            expected: [
                 "a reason",
                 "rules invalid-output-file and shellcheck skips the script",
                 "rule shellcheck does not run here (links-gpl-licensed-shell-check)",
@@ -235,8 +235,8 @@ mod tests {
                 "plugin ./example.wasm does not run here",
             ]
         );
-        assert_eq!(notes[1].locations(), [location]);
-        assert_eq!(notes[2].locations(), []);
+        similar_asserts::assert_eq!(actual: notes[1].locations(), expected: [location]);
+        similar_asserts::assert_eq!(actual: notes[2].locations(), expected: []);
     }
 
     #[test]
@@ -255,18 +255,19 @@ mod tests {
                 .fold(Completeness::complete(), |completeness, rule| {
                     completeness.with_skipped_rule_note(SkippedRuleNote {
                         rule: RuleId::new(rule).unwrap(),
-                        reason: "skips the script".to_owned(),
+                        explanation: "skips the script".to_owned(),
+                        document: "ci.yml".to_owned(),
                         location,
                     })
                 });
             let note = AnalysisNote::RuleSkipped {
                 rules: rules.iter().map(|rule| (*rule).to_owned()).collect(),
-                reason: "skips the script".to_owned(),
+                reason: "skips the script in ci.yml".to_owned(),
                 locations: Vec::new(),
             };
-            assert_eq!(
-                vec![note.worded()],
-                completeness.reasons_for_incompleteness()
+            similar_asserts::assert_eq!(
+                actual: completeness.reasons_for_incompleteness(),
+                expected: vec![note.worded()]
             );
         }
     }

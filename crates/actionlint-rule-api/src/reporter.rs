@@ -10,8 +10,18 @@ use crate::rule::RuleCode;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleDefect {
-    UndeclaredCode { rule: RuleId, code: &'static str },
-    InvalidFix { rule: RuleId, defect: InvalidFix },
+    UndeclaredCode {
+        rule: RuleId,
+        code: &'static str,
+    },
+    InvalidFix {
+        rule: RuleId,
+        defect: InvalidFix,
+    },
+    Panicked {
+        rule: RuleId,
+        message: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

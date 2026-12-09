@@ -72,16 +72,16 @@ mod tests {
             é😀x
         "#});
         let offset_of_x = ByteOffset::new(3 + 2 + 4);
-        assert_eq!(lsp_position(&text, offset_of_x), Some(position(1, 3)));
-        assert_eq!(byte_offset_at(&text, position(1, 3)), Some(offset_of_x));
-        assert_eq!(
-            lsp_range(&text, Span::new(ByteOffset::new(3), offset_of_x).unwrap()),
-            Some(Range {
+        similar_asserts::assert_eq!(actual: lsp_position(&text, offset_of_x), expected: Some(position(1, 3)));
+        similar_asserts::assert_eq!(actual: byte_offset_at(&text, position(1, 3)), expected: Some(offset_of_x));
+        similar_asserts::assert_eq!(
+            actual: lsp_range(&text, Span::new(ByteOffset::new(3), offset_of_x).unwrap()),
+            expected: Some(Range {
                 start: position(1, 0),
                 end: position(1, 3)
             })
         );
-        assert_eq!(lsp_position(&text, ByteOffset::new(4)), None);
+        similar_asserts::assert_eq!(actual: lsp_position(&text, ByteOffset::new(4)), expected: None);
     }
 
     #[test]
@@ -89,37 +89,37 @@ mod tests {
         let text = source(indoc! {r#"
             a😀
             b"#});
-        assert_eq!(
-            byte_offset_at(&text, position(0, 99)),
-            Some(ByteOffset::new(5))
+        similar_asserts::assert_eq!(
+            actual: byte_offset_at(&text, position(0, 99)),
+            expected: Some(ByteOffset::new(5))
         );
-        assert_eq!(
-            byte_offset_at(&text, position(0, 2)),
-            Some(ByteOffset::new(1))
+        similar_asserts::assert_eq!(
+            actual: byte_offset_at(&text, position(0, 2)),
+            expected: Some(ByteOffset::new(1))
         );
-        assert_eq!(
-            byte_offset_at(&text, position(7, 0)),
-            Some(ByteOffset::new(7))
+        similar_asserts::assert_eq!(
+            actual: byte_offset_at(&text, position(7, 0)),
+            expected: Some(ByteOffset::new(7))
         );
-        assert_eq!(
-            byte_span_of(
+        similar_asserts::assert_eq!(
+            actual: byte_span_of(
                 &text,
                 Range {
                     start: position(0, 1),
                     end: position(1, 1)
                 }
             ),
-            Some(Span::new(ByteOffset::new(1), ByteOffset::new(7)).unwrap())
+            expected: Some(Span::new(ByteOffset::new(1), ByteOffset::new(7)).unwrap())
         );
-        assert_eq!(
-            byte_span_of(
+        similar_asserts::assert_eq!(
+            actual: byte_span_of(
                 &text,
                 Range {
                     start: position(1, 1),
                     end: position(0, 0)
                 }
             ),
-            None
+            expected: None
         );
     }
 }

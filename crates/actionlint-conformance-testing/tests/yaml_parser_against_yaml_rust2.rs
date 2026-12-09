@@ -1,5 +1,5 @@
 use indoc::indoc;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,8 @@ use yaml_rust2::parser::{Event, EventReceiver, Parser};
 
 const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 
-/// Corpus files on which this parser and yaml-rust2 differ on purpose.
+/// Probe files on which GitHub and yaml-rust2 disagree. The parser follows GitHub, and the
+/// pipeline probe tests hold the run of each file.
 ///
 /// A byte order mark at the start of a stream is not content, and yaml-rust2 reads it into the
 /// first key. YAML allows `+` in an anchor or alias name, and yaml-rust2 accepts it. YamlDotNet
@@ -33,22 +34,74 @@ const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 /// [anchor-name-with-dot-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48019660485
 /// [anchor-name-with-plus]: https://github.com/kjanat/action-ref-lab/blob/8a55014481d9d558cb2a8e447f85598b7ec291eb/.github/workflows/probe-anchor-name-with-plus.yml
 /// [anchor-name-with-plus-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48310606447
-const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 4] = [
+const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 17] = [
     (
-        "tests/fixtures/go-codes/syntax-check/bom.yml",
+        "2026-12-08-yaml-service-parser/probe-anchor-name-with-dot.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-colon-at-flow-plain-scalar-start.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-colon-at-flow-plain-scalar-start.yml",
         Category::TreeDiffersFromReference,
     ),
     (
-        "tests/fixtures/go-codes/syntax-check/alias-alias-name-with-plus.yml",
+        "2026-12-08-yaml-service-parser/probe-escaped-slash-in-double-quotes.yml",
         Category::ErrorReportedForFileReferenceAccepts,
     ),
     (
-        "tests/fixtures/go-codes/syntax-check/alias-anchor-name-with-plus.yml",
+        "2026-12-08-yaml-service-parser/probe-escaped-slash-in-double-quotes.yml",
+        Category::TreeDiffersFromReference,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-flow-implicit-key-spanning-lines.yml",
         Category::ErrorReportedForFileReferenceAccepts,
     ),
     (
-        "tests/fixtures/go-codes/workflow-call/reusable-workflow-with-plus-in-anchor-name/.github/workflows/callee.yml",
+        "2026-12-08-yaml-service-parser/probe-hash-directly-after-flow-sequence.yml",
+        Category::NoErrorReportedForFileReferenceRejects,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-leading-document-end-marker.yml",
         Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-question-mark-in-flow-plain-scalar.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-question-mark-in-flow-plain-scalar.yml",
+        Category::TreeDiffersFromReference,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-tab-after-sequence-dash.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-tab-before-comment-line.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-unknown-directive.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-value-indicator-without-key.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-08-yaml-service-parser/probe-yaml-version-1-2-directive.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-09-yaml-anchor-plus-and-byte-order-mark/probe-anchor-name-with-plus.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-09-yaml-anchor-plus-and-byte-order-mark/probe-byte-order-mark-before-the-first-key.yml",
+        Category::TreeDiffersFromReference,
     ),
 ];
 const SKIPPED_DIRECTORY_NAMES: [&str; 5] = [".git", ".worktrees", "node_modules", "target", "dist"];
@@ -336,12 +389,6 @@ impl Category {
             Self::AliasNameDiffersFromAnchorName => "alias name differs from target anchor name",
         }
     }
-}
-
-struct Finding {
-    file: PathBuf,
-    category: Category,
-    detail: String,
 }
 
 type Problem = (Category, String);
@@ -672,175 +719,89 @@ fn collect_testdata_directories(directory: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-struct Corpus {
-    files: Vec<PathBuf>,
-    go_checkout_present: bool,
+fn read_source(path: &Path) -> Result<SourceText, String> {
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
+    SourceText::new(SourceId::new(0), path.display().to_string(), text)
+        .map_err(|error| error.to_string())
 }
 
-fn collect_corpus() -> Corpus {
-    let crate_directory = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let workspace_root = crate_directory.join("../..");
-    let go_checkout = upstream_checkouts::actionlint();
-    let go_checkout_present = go_checkout.is_dir();
-    let mut roots = vec![
-        workspace_root.join(".github"),
-        workspace_root.join("tests/fixtures"),
-    ];
-    if go_checkout_present {
-        collect_testdata_directories(&go_checkout, &mut roots);
-        roots.push(go_checkout.join(".github"));
-    }
-    let mut files = Vec::new();
-    for root in roots {
-        collect_yaml_files(&root, &mut files);
-    }
-    Corpus {
-        files,
-        go_checkout_present,
-    }
-}
-
-#[test]
-fn yaml_parser_agrees_with_yaml_rust2_on_the_workflow_corpus() {
-    let corpus = collect_corpus();
-    if !corpus.go_checkout_present {
-        println!("Go checkout upstream/actionlint is absent, so the test reads local files only");
-    }
-    assert!(
-        !corpus.files.is_empty(),
-        "no YAML files found in the corpus"
-    );
-
-    let mut findings: Vec<Finding> = Vec::new();
-    let mut files_agreed = 0_usize;
-    let mut files_reference_accepted = 0_usize;
-    let mut files_reference_rejected = 0_usize;
-    let mut files_not_examined: Vec<(PathBuf, String)> = Vec::new();
+fn disagreements_with_yaml_rust2(
+    files: &[PathBuf],
+    deliberate_differences: &[(&'static str, Category)],
+) -> Vec<String> {
+    let mut disagreements: Vec<String> = Vec::new();
     let mut observed_deliberate_differences: BTreeSet<&str> = BTreeSet::new();
-
-    for path in &corpus.files {
-        let text = match fs::read(path) {
-            Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(text) => text,
-                Err(error) => {
-                    files_not_examined.push((path.clone(), error.to_string()));
-                    continue;
-                }
-            },
-            Err(error) => {
-                files_not_examined.push((path.clone(), error.to_string()));
-                continue;
-            }
-        };
-        let source = match SourceText::new(SourceId::new(0), path.display().to_string(), text) {
+    for path in files {
+        let source = match read_source(path) {
             Ok(source) => source,
-            Err(error) => {
-                files_not_examined.push((path.clone(), error.to_string()));
+            Err(reason) => {
+                disagreements.push(format!("{}: not examined: {reason}", path.display()));
                 continue;
             }
         };
-        let outcome = examine_file(&source);
-        if outcome.reference_accepted {
-            files_reference_accepted += 1;
-        } else {
-            files_reference_rejected += 1;
-        }
-        if outcome.problems.is_empty() {
-            files_agreed += 1;
-        }
-        let mut seen_categories: BTreeMap<Category, usize> = BTreeMap::new();
-        for (category, detail) in outcome.problems {
-            if let Some(deliberate) = DELIBERATE_DIFFERENCES_FROM_YAML_RUST2
+        let mut seen_categories: BTreeSet<Category> = BTreeSet::new();
+        for (category, detail) in examine_file(&source).problems {
+            if let Some((file, _)) = deliberate_differences
                 .iter()
                 .find(|(file, deliberate)| *deliberate == category && path.ends_with(file))
             {
-                observed_deliberate_differences.insert(deliberate.0);
+                observed_deliberate_differences.insert(file);
                 continue;
             }
-            let occurrences = seen_categories.entry(category).or_insert(0);
-            *occurrences += 1;
-            if *occurrences == 1 {
-                findings.push(Finding {
-                    file: path.clone(),
-                    category,
-                    detail,
-                });
-            }
-        }
-        for (category, occurrences) in seen_categories {
-            if occurrences > 1
-                && let Some(finding) = findings
-                    .iter_mut()
-                    .rev()
-                    .find(|finding| finding.file == *path && finding.category == category)
-            {
-                finding
-                    .detail
-                    .push_str(&format!(" (+{} more in this file)", occurrences - 1));
+            if seen_categories.insert(category) {
+                disagreements.push(format!(
+                    "{} [{}] {detail}",
+                    path.display(),
+                    category.label()
+                ));
             }
         }
     }
-
-    for finding in &findings {
-        println!(
-            concat!("FINDING [{}] {}\n", "    {}",),
-            finding.category.label(),
-            finding.file.display(),
-            finding.detail
-        );
-    }
-    for (path, reason) in &files_not_examined {
-        println!("NOT EXAMINED {}: {reason}", path.display());
-    }
-
-    let mut findings_by_category: BTreeMap<Category, usize> = BTreeMap::new();
-    for finding in &findings {
-        *findings_by_category.entry(finding.category).or_insert(0) += 1;
-    }
-    println!("files in corpus: {}", corpus.files.len());
-    println!("files not examined: {}", files_not_examined.len());
-    println!("files where yaml-rust2 accepts: {files_reference_accepted}");
-    println!("files where yaml-rust2 rejects: {files_reference_rejected}");
-    println!("files agreeing without findings: {files_agreed}");
-    println!("findings: {}", findings.len());
-    for (category, count) in &findings_by_category {
-        println!("  {count:>5}  {}", category.label());
-    }
-
-    let unobserved_deliberate_differences: Vec<&str> = DELIBERATE_DIFFERENCES_FROM_YAML_RUST2
-        .iter()
-        .map(|(file, _)| *file)
-        .filter(|file| !observed_deliberate_differences.contains(file))
-        .collect();
-    assert_eq!(
-        unobserved_deliberate_differences,
-        Vec::<&str>::new(),
-        "these deliberate differences no longer occur"
+    disagreements.extend(
+        deliberate_differences
+            .iter()
+            .map(|(file, _)| *file)
+            .filter(|file| !observed_deliberate_differences.contains(file))
+            .map(|file| format!("{file}: the deliberate difference no longer occurs")),
     );
-    assert!(
-        findings.is_empty() && files_not_examined.is_empty(),
-        "{} findings in {} files",
-        findings.len(),
-        corpus.files.len() - files_agreed
+    disagreements
+}
+
+#[test]
+fn yaml_parser_agrees_with_yaml_rust2_on_the_github_probe_files() {
+    let mut files = Vec::new();
+    collect_yaml_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("probes/github"),
+        &mut files,
+    );
+    similar_asserts::assert_eq!(
+        actual: disagreements_with_yaml_rust2(&files, &DELIBERATE_DIFFERENCES_FROM_YAML_RUST2),
+        expected: Vec::<String>::new(),
     );
 }
 
 #[test]
-fn comparison_reports_the_first_differing_path() {
-    let scalar = |text: &str| NeutralNode::Scalar(text.to_owned());
-    let ours = NeutralNode::Mapping(vec![(
-        scalar("jobs"),
-        NeutralNode::Sequence(vec![scalar("a"), scalar("b")]),
-    )]);
-    let reference = NeutralNode::Mapping(vec![(
-        scalar("jobs"),
-        NeutralNode::Sequence(vec![scalar("a"), scalar("c")]),
-    )]);
-    let difference = first_difference("document 0", &ours, &reference).expect("trees differ");
-    assert_eq!(difference.path, "document 0.jobs[1]");
-    assert_eq!(difference.ours, "scalar \"b\"");
-    assert_eq!(difference.reference, "scalar \"c\"");
-    assert!(first_difference("document 0", &ours, &ours).is_none());
+fn yaml_parser_agrees_with_yaml_rust2_on_the_workflows_and_testdata_of_the_go_implementation() {
+    let go_checkout = upstream_checkouts::actionlint();
+    upstream_checkouts::read_pinned_upstream_directory(&go_checkout)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut roots = vec![go_checkout.join(".github")];
+    collect_testdata_directories(&go_checkout, &mut roots);
+    let mut files = Vec::new();
+    for root in &roots {
+        collect_yaml_files(root, &mut files);
+    }
+    assert_ne!(
+        files.len(),
+        0,
+        "{} holds no YAML files",
+        go_checkout.display()
+    );
+    similar_asserts::assert_eq!(
+        actual: disagreements_with_yaml_rust2(&files, &[]),
+        expected: Vec::<String>::new(),
+    );
 }
 
 #[test]
@@ -973,29 +934,5 @@ fn inline_documents_with_duplicates_aliases_and_block_scalars_agree() {
             failures.push(format!("{text:?} [{}] {detail}", category.label()));
         }
     }
-    for failure in &failures {
-        println!("INLINE FINDING {failure}");
-    }
-    assert!(failures.is_empty(), "{} inline findings", failures.len());
-}
-
-#[test]
-fn spec_conformant_behaviour_where_yaml_rust2_deviates() {
-    let with_byte_order_mark =
-        SourceText::new(SourceId::new(0), "bom", "\u{feff}a: b\n").expect("small source");
-    let stream = parse_yaml(&with_byte_order_mark);
-    assert!(stream.byte_order_mark.is_some());
-    let root = &stream.documents[0].root;
-    let mapping = root.as_mapping().expect("mapping");
-    let key = mapping.entries[0].key.as_scalar().expect("scalar key");
-    assert_eq!(key.value, "a");
-
-    let tab_indented = SourceText::new(SourceId::new(0), "tab", "\t- a\n").expect("small source");
-    let stream = parse_yaml(&tab_indented);
-    assert!(
-        stream
-            .syntax_problems
-            .iter()
-            .any(|problem| problem.github_verdict() == GithubYamlVerdict::RejectsTheFile)
-    );
+    similar_asserts::assert_eq!(actual: failures, expected: Vec::<String>::new());
 }

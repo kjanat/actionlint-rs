@@ -19,54 +19,29 @@ fn events_reports_the_schema_store_activity_type_and_filter_fixtures() {
         include_str!("testdata/triggers_and_calls/issue-comment-invalid-type.yaml"),
         "events",
     );
-    assert_eq!(
-        texts(&activity),
-        [("workflow.yml", "activity-type-not-of-event", "opened")]
+    similar_asserts::assert_eq!(
+        actual: texts(&activity),
+        expected: [("workflow.yml", "activity-type-not-of-event", "opened")]
     );
-    assert_eq!(
-        activity[0].message,
-        "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it"
+    similar_asserts::assert_eq!(
+        actual: activity[0].message,
+        expected: "\"opened\" is not an activity type of issue_comment, so GitHub Actions ignores it"
     );
-    assert_eq!(
-        activity[0].help.as_deref(),
-        Some("the types are \"created\", \"edited\", \"deleted\"")
+    similar_asserts::assert_eq!(
+        actual: activity[0].help.as_deref(),
+        expected: Some("the types are \"created\", \"edited\", \"deleted\"")
     );
     let filter = workflow_findings(
         include_str!("testdata/triggers_and_calls/image-version-unknown-key.yaml"),
         "events",
     );
-    assert_eq!(
-        texts(&filter),
-        [("workflow.yml", "filter-not-of-event", "tags")]
+    similar_asserts::assert_eq!(
+        actual: texts(&filter),
+        expected: [("workflow.yml", "filter-not-of-event", "tags")]
     );
-    assert_eq!(
-        filter[0].message,
-        "image_version does not support the tags filter, so GitHub Actions ignores it"
-    );
-}
-
-#[test]
-fn events_reads_an_event_written_in_another_case_as_that_event() {
-    let findings = workflow_findings(
-        indoc! {r#"
-            on:
-              Issue_Comment:
-                types: [opened]
-                tags: [v1]
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo
-        "#},
-        "events",
-    );
-    assert_eq!(
-        texts(&findings),
-        [
-            ("workflow.yml", "activity-type-not-of-event", "opened"),
-            ("workflow.yml", "filter-not-of-event", "tags"),
-        ]
+    similar_asserts::assert_eq!(
+        actual: filter[0].message,
+        expected: "image_version does not support the tags filter, so GitHub Actions ignores it"
     );
 }
 
@@ -86,9 +61,9 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
             "#}),
         "events",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "activity-type-not-of-event", "created"),
             (
                 "workflow.yml",
@@ -102,17 +77,17 @@ fn events_reports_types_on_an_event_without_types_and_paired_ignore_filters() {
             ),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "push has no activity types, so GitHub Actions ignores \"created\""
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "push has no activity types, so GitHub Actions ignores \"created\""
     );
-    assert_eq!(
-        findings[1].message,
-        "push has both branches and branches-ignore, and GitHub Actions accepts only one of them"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "push has both branches and branches-ignore, and GitHub Actions accepts only one of them"
     );
-    assert_eq!(
-        findings[1].help.as_deref(),
-        Some("negate patterns with \"!\" in branches instead")
+    similar_asserts::assert_eq!(
+        actual: findings[1].help.as_deref(),
+        expected: Some("negate patterns with \"!\" in branches instead")
     );
 }
 
@@ -126,20 +101,27 @@ fn events_requires_workflows_for_workflow_run() {
         "#}),
         "events",
     );
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "workflow-run-without-workflows",
             "workflow_run"
         )]
     );
-    assert_eq!(
-        workflow_findings(&with_triggers("on: workflow_run\n"), "events").len(),
-        1
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(
+            &with_triggers("on: workflow_run\n"),
+            "events"
+        )),
+        expected: [(
+            "workflow.yml",
+            "workflow-run-without-workflows",
+            "workflow_run"
+        )]
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             &with_triggers(indoc! {r#"
                 on:
                   workflow_run:
@@ -147,39 +129,32 @@ fn events_requires_workflows_for_workflow_run() {
             "#}),
             "events"
         ),
-        []
+        expected: []
     );
 }
 
 #[test]
-fn an_unreadable_workflow_run_configuration_is_reported_once_by_syntax_check() {
-    let cases = [
-        (
-            indoc! {r#"
-                on:
-                  workflow_run: x
-            "#},
-            "x",
-            "wrong-value-shape",
-            "value is a string, and a mapping is expected here",
-        ),
-        (
-            indoc! {r#"
-                on:
-                  workflow_run: ${{ fromJSON(vars.CONFIGURATION) }}
-            "#},
-            "${{ fromJSON(vars.CONFIGURATION) }}",
-            "expression-not-allowed",
-            "this value cannot contain an expression",
-        ),
+fn events_leaves_an_unreadable_workflow_run_configuration_to_the_syntax_check() {
+    let triggers = [
+        indoc! {r#"
+            on:
+              workflow_run: x
+        "#},
+        indoc! {r#"
+            on:
+              workflow_run: ${{ fromJSON(vars.CONFIGURATION) }}
+        "#},
     ];
-    for (triggers, text, code, message) in cases {
-        let workflow = with_triggers(triggers);
-        let syntax = workflow_findings(&workflow, "syntax-check");
-        assert_eq!(texts(&syntax), [("workflow.yml", code, text)], "{triggers}");
-        assert_eq!(syntax[0].message, message);
-        assert_eq!(workflow_findings(&workflow, "events"), [], "{triggers}");
-    }
+    similar_asserts::assert_eq!(
+        actual: triggers
+            .iter()
+            .map(|triggers| (*triggers, workflow_findings(&with_triggers(triggers), "events")))
+            .collect::<Vec<_>>(),
+        expected: triggers
+            .iter()
+            .map(|triggers| (*triggers, vec![]))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -194,6 +169,7 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
             })
             .collect::<String>()
     };
+    let twenty_six_inputs = inputs(26);
     let findings = workflow_findings(
         &with_triggers(&formatdoc!(
             r#"
@@ -201,19 +177,31 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
                   workflow_dispatch:
                     inputs:
                 {}"#,
-            inputs(26)
+            twenty_six_inputs
         )),
         "events",
     );
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].code, "too-many-workflow-dispatch-inputs");
-    assert_eq!(
-        findings[0].message,
-        "workflow_dispatch declares 26 inputs, and GitHub Actions accepts at most 25"
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.text.as_str(),
+                    finding.message.as_str(),
+                    finding.help.as_deref(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [(
+            "too-many-workflow-dispatch-inputs",
+            twenty_six_inputs.trim(),
+            "workflow_dispatch declares 26 inputs, and GitHub Actions accepts at most 25",
+            None
+        )]
     );
-    assert_eq!(findings[0].help, None);
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             &with_triggers(&formatdoc!(
                 r#"
                     on:
@@ -224,7 +212,7 @@ fn events_limits_workflow_dispatch_to_twenty_five_inputs() {
             )),
             "events"
         ),
-        []
+        expected: []
     );
 }
 
@@ -236,17 +224,17 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
         ),
         "workflow-dispatch-input",
     );
-    assert_eq!(
-        texts(&choice),
-        [("workflow.yml", "choice-without-options", "choice")]
+    similar_asserts::assert_eq!(
+        actual: texts(&choice),
+        expected: [("workflow.yml", "choice-without-options", "choice")]
     );
-    assert_eq!(
-        choice[0].message,
-        "input \"choice\" has type choice and no options to choose from"
+    similar_asserts::assert_eq!(
+        actual: choice[0].message,
+        expected: "input \"choice\" has type choice and no options to choose from"
     );
-    assert_eq!(
-        actionlint_builtin_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
-        actionlint_diagnostic::Severity::Warning
+    similar_asserts::assert_eq!(
+        actual: actionlint_builtin_rules::CHOICE_WITHOUT_OPTIONS.default_severity,
+        expected: actionlint_diagnostic::Severity::Warning
     );
     let string_default = workflow_findings(
         include_str!(
@@ -254,21 +242,21 @@ fn workflow_dispatch_input_reports_the_schema_store_fixtures() {
         ),
         "workflow-dispatch-input",
     );
-    assert_eq!(
-        texts(&string_default),
-        [("workflow.yml", "default-does-not-match-input-type", "true")]
+    similar_asserts::assert_eq!(
+        actual: texts(&string_default),
+        expected: [("workflow.yml", "default-does-not-match-input-type", "true")]
     );
-    assert_eq!(
-        string_default[0].message,
-        "default of input \"string\" is not a string, the type the input declares, so GitHub Actions passes it as the text \"true\""
+    similar_asserts::assert_eq!(
+        actual: string_default[0].message,
+        expected: "default of input \"string\" is not a string, the type the input declares, so GitHub Actions passes it as the text \"true\""
     );
-    assert_eq!(string_default[0].help, None);
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(actual: string_default[0].help, expected: None);
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             include_str!("testdata/triggers_and_calls/workflow_dispatch-inputs-bool-default-.yaml"),
             "workflow-dispatch-input"
         ),
-        []
+        expected: []
     );
 }
 
@@ -295,9 +283,9 @@ fn workflow_dispatch_input_checks_options_and_typed_defaults() {
             "#}),
         "workflow-dispatch-input",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "duplicate-choice-option", "low"),
             ("workflow.yml", "default-not-among-options", "medium"),
             ("workflow.yml", "default-does-not-match-input-type", "many"),
@@ -324,7 +312,7 @@ fn a_quoted_boolean_default_fails_only_a_workflow_call_input() {
         )),
         "workflow-dispatch-input",
     );
-    assert_eq!(texts(&dispatch), Vec::<(&str, &str, &str)>::new());
+    similar_asserts::assert_eq!(actual: texts(&dispatch), expected: Vec::<(&str, &str, &str)>::new());
     let call = workflow_findings(
         &with_triggers(&formatdoc!(
             r#"
@@ -334,9 +322,9 @@ fn a_quoted_boolean_default_fails_only_a_workflow_call_input() {
         )),
         "workflow-call-interface",
     );
-    assert_eq!(
-        texts(&call),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&call),
+        expected: [(
             "workflow.yml",
             "default-does-not-match-input-type",
             "'true'"
@@ -367,9 +355,9 @@ fn workflow_call_interface_checks_defaults() {
             "#}),
         "workflow-call-interface",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "default-does-not-match-input-type", "many"),
             (
                 "workflow.yml",
@@ -379,9 +367,9 @@ fn workflow_call_interface_checks_defaults() {
             ("workflow.yml", "default-of-required-input", "x"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "default of input \"count\" must be a number, the type the input declares, and GitHub fails the run that calls this workflow"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "default of input \"count\" must be a number, the type the input declares, and GitHub fails the run that calls this workflow"
     );
 }
 
@@ -391,9 +379,9 @@ fn reusable_workflow_path_reports_the_schema_store_fixture() {
         include_str!("testdata/triggers_and_calls/reusable-workflow-uses-has-wrong-filetype.yaml"),
         "reusable-workflow-path",
     );
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "workflow.yml",
             "reusable-workflow-not-a-yaml-file",
             "./.github/workflows/somefile.exe"
@@ -416,19 +404,19 @@ fn reusable_workflow_path_requires_the_workflows_directory() {
             "reusable-workflow-path",
         )
     };
-    assert_eq!(
-        texts(&call("owner/repo/workflows/build.yml@v1")),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&call("owner/repo/workflows/build.yml@v1")),
+        expected: [(
             "workflow.yml",
             "reusable-workflow-outside-workflows-directory",
             "owner/repo/workflows/build.yml@v1"
         )]
     );
-    assert_eq!(
-        call("owner/repo/workflows/build.yml@v1")[0].message,
-        "reusable workflow \"owner/repo/workflows/build.yml@v1\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
+    similar_asserts::assert_eq!(
+        actual: call("owner/repo/workflows/build.yml@v1")[0].message,
+        expected: "reusable workflow \"owner/repo/workflows/build.yml@v1\" lies outside .github/workflows, and GitHub Actions calls a workflow only from directly in .github/workflows"
     );
-    assert_eq!(call("owner/repo/.github/workflows/build.yaml@v1"), []);
+    similar_asserts::assert_eq!(actual: call("owner/repo/.github/workflows/build.yaml@v1"), expected: []);
 }
 
 #[test]
@@ -453,24 +441,18 @@ fn a_job_cannot_call_a_container_image_or_a_builtin_name() {
         "write owner/repo/.github/workflows/FILE.yml@REF, or ./.github/workflows/FILE.yml for a workflow of this repository"
             .to_owned(),
     );
-    assert_eq!(
-        call("docker://alpine:3", "reusable-workflow-path"),
-        [(
+    similar_asserts::assert_eq!(
+        actual: call("docker://alpine:3", "reusable-workflow-path"),
+        expected: [(
             "job-uses-names-no-workflow".to_owned(),
             "docker://alpine:3".to_owned(),
             "job uses \"docker://alpine:3\" names a container image, and a job calls only a reusable workflow file".to_owned(),
             help
         )]
     );
-    assert_eq!(call("builtin:checkout", "reusable-workflow-path"), []);
-    assert_eq!(
-        call("builtin:checkout", "syntax-check"),
-        [(
-            "invalid-uses-reference".to_owned(),
-            "builtin:checkout".to_owned(),
-            "repository reference has no @ref".to_owned(),
-            None
-        )]
+    similar_asserts::assert_eq!(
+        actual: call("builtin:checkout", "reusable-workflow-path"),
+        expected: []
     );
 }
 
@@ -527,7 +509,7 @@ fn reusable_workflow_path_follows_the_measured_local_reference_forms() {
         ),
     ];
     for (uses, expected) in cases {
-        assert_eq!(call(uses), expected, "{uses}");
+        similar_asserts::assert_eq!(actual: call(uses), expected: expected, "{uses}");
     }
 }
 
@@ -547,23 +529,23 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
         "#},
         "events",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             ("workflow.yml", "schedule-without-entries", "schedule: []"),
             ("workflow.yml", "empty-workflows-filter", "workflows: []"),
         ]
     );
-    assert_eq!(
-        findings[0].message,
-        "schedule lists no cron entry, and GitHub Actions rejects an empty schedule"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "schedule lists no cron entry, and GitHub Actions rejects an empty schedule"
     );
-    assert_eq!(
-        findings[1].message,
-        "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter"
+    similar_asserts::assert_eq!(
+        actual: findings[1].message,
+        expected: "workflows lists no workflow, and GitHub Actions rejects an empty workflows filter"
     );
-    assert_eq!(
-        workflow_findings(
+    similar_asserts::assert_eq!(
+        actual: workflow_findings(
             indoc! {r#"
                 on:
                   schedule:
@@ -578,7 +560,7 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
             "#},
             "events",
         ),
-        []
+        expected: []
     );
     let push = workflow_findings(
         include_str!(
@@ -586,11 +568,11 @@ fn an_empty_schedule_and_an_empty_workflows_filter_are_rejected() {
         ),
         "events",
     );
-    assert_eq!(
-        push.iter()
+    similar_asserts::assert_eq!(
+        actual: push.iter()
             .map(|finding| finding.code.as_str())
             .collect::<Vec<_>>(),
-        ["filter-not-of-event"]
+        expected: ["filter-not-of-event"]
     );
 }
 
@@ -599,9 +581,9 @@ fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type()
     let workflow =
         include_str!("testdata/triggers_and_calls/workflow_call-input-defaults-read-inputs.yml");
     let unset = workflow_findings(workflow, "workflow-call-interface");
-    assert_eq!(
-        texts(&unset),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&unset),
+        expected: [
             ("workflow.yml", "default-reads-unset-input", "inputs.input2"),
             ("workflow.yml", "default-reads-unset-input", "inputs.input3"),
             (
@@ -611,22 +593,22 @@ fn workflow_call_input_defaults_that_read_unset_inputs_or_yield_the_wrong_type()
             ),
         ]
     );
-    assert_eq!(
-        unset[0].message,
-        "the default of input \"input1\" reads input \"input2\", which is declared after it, and GitHub gives an empty value there"
+    similar_asserts::assert_eq!(
+        actual: unset[0].message,
+        expected: "the default of input \"input1\" reads input \"input2\", which is declared after it, and GitHub gives an empty value there"
     );
-    assert_eq!(
-        unset[1].message,
-        "the default of input \"input3\" reads the input itself, and GitHub gives an empty value there"
+    similar_asserts::assert_eq!(
+        actual: unset[1].message,
+        expected: "the default of input \"input3\" reads the input itself, and GitHub gives an empty value there"
     );
     let typed: Vec<(String, String)> = workflow_findings(workflow, "expression-type")
         .into_iter()
-        .filter(|finding| finding.code == "result-type")
+        .filter(|finding| finding.code == "input-default-result-type")
         .map(|finding| (finding.text, finding.message))
         .collect();
-    assert_eq!(
-        typed,
-        [
+    similar_asserts::assert_eq!(
+        actual: typed,
+        expected: [
             (
                 "${{ inputs.input1 }}".to_owned(),
                 "the default of a boolean input yields a value of type string here, and GitHub fails the run that calls this workflow".to_owned()

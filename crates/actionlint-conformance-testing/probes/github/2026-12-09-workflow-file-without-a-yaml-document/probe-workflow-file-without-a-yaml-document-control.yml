@@ -1,0 +1,10 @@
+name: probe workflow file without a yaml document control
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo push-reached-workflows

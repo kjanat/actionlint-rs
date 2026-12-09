@@ -1,14 +1,18 @@
 use indoc::{formatdoc, indoc};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use actionlint_conformance_testing::reference_conformance::{
     AdapterError, AssessmentCategory, AssessmentFinding, AssessmentGroup, CaseIdentifier,
     CaseObservation, ComparisonContract, FixtureLimit, FixtureStructureProblem, InputKind,
     ObservedProblem, PipelineStage, RecordedDifferences, RecordedDifferencesError,
     RecordedObservation, ReferenceCase, ReferenceExpectation, ReferenceProject, RustVerdict,
-    compare_with_records, language_service_test_cases, manifest_load_expectations,
+    StaleRecord, compare_with_records, language_service_test_cases, manifest_load_expectations,
     observe_rust_verdict, parse_recorded_differences, read_recorded_differences,
     reader_fixture_case, split_reader_fixture_documents, validate_recorded_differences,
+};
+use actionlint_conformance_testing::upstream_checkouts::{
+    UnreadablePinnedUpstreamFile, read_pinned_upstream_file,
 };
 
 fn case(input: &str, input_kind: InputKind, contract: ComparisonContract) -> ReferenceCase {
@@ -40,6 +44,8 @@ const WORKFLOW_WITH_UNKNOWN_JOB_KEY: &str = indoc! {r#"
           test:
             runs-on: ubuntu-latest
             stepz: []
+            steps:
+              - run: echo ok
     "#};
 
 const WORKFLOW_WITH_CONTAINER_COMMAND: &str = indoc! {r#"
@@ -56,22 +62,22 @@ const WORKFLOW_WITH_CONTAINER_COMMAND: &str = indoc! {r#"
 
 #[test]
 fn reader_fixture_documents_split_on_lf_and_crlf_separators() {
-    assert_eq!(
-        split_reader_fixture_documents(concat!(
+    similar_asserts::assert_eq!(
+        actual: split_reader_fixture_documents(concat!(
             "a: 1\n",
             "---\n",
             "on: push\r\n",
             "---\r\n",
             "{}\n",
         )),
-        ["a: 1", "on: push", "{}\n"]
+        expected: ["a: 1", "on: push", "{}\n"]
     );
-    assert_eq!(
-        split_reader_fixture_documents(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: split_reader_fixture_documents(indoc! {r#"
             a: 1
             --- not a separator
             b: 2"#}),
-        [indoc! {r#"
+        expected: [indoc! {r#"
             a: 1
             --- not a separator
             b: 2"#}]
@@ -88,11 +94,11 @@ fn a_single_limit_error_makes_the_limit_problem_the_rejection_witness() {
         {"errors":[{"Message":"x: Maximum object depth exceeded"}]}
     "#};
     let case = reader_fixture_case("limit.yml", fixture).unwrap();
-    assert_eq!(case.input, "on: push");
-    assert_eq!(case.reference_expectation, ReferenceExpectation::Rejected);
-    assert_eq!(
-        case.contract,
-        ComparisonContract::RejectionByFixtureLimit {
+    similar_asserts::assert_eq!(actual: case.input, expected: "on: push");
+    similar_asserts::assert_eq!(actual: case.reference_expectation, expected: ReferenceExpectation::Rejected);
+    similar_asserts::assert_eq!(
+        actual: case.contract,
+        expected: ComparisonContract::RejectionByFixtureLimit {
             limit: FixtureLimit::MaximumObjectDepth
         }
     );
@@ -112,11 +118,11 @@ fn reader_fixtures_without_limits_compare_acceptance() {
         "#},
     )
     .unwrap();
-    assert_eq!(
-        accepted.reference_expectation,
-        ReferenceExpectation::Accepted
+    similar_asserts::assert_eq!(
+        actual: accepted.reference_expectation,
+        expected: ReferenceExpectation::Accepted
     );
-    assert_eq!(accepted.contract, ComparisonContract::Acceptance);
+    similar_asserts::assert_eq!(actual: accepted.contract, expected: ComparisonContract::Acceptance);
     let rejected = reader_fixture_case(
         "rejected.yml",
         indoc! {r#"
@@ -128,11 +134,11 @@ fn reader_fixtures_without_limits_compare_acceptance() {
         "#},
     )
     .unwrap();
-    assert_eq!(
-        rejected.reference_expectation,
-        ReferenceExpectation::Rejected
+    similar_asserts::assert_eq!(
+        actual: rejected.reference_expectation,
+        expected: ReferenceExpectation::Rejected
     );
-    assert_eq!(rejected.contract, ComparisonContract::Acceptance);
+    similar_asserts::assert_eq!(actual: rejected.contract, expected: ComparisonContract::Acceptance);
     let limit_with_two_errors = reader_fixture_case(
         "two.yml",
         indoc! {r#"
@@ -144,9 +150,9 @@ fn reader_fixtures_without_limits_compare_acceptance() {
         "#},
     )
     .unwrap();
-    assert_eq!(
-        limit_with_two_errors.contract,
-        ComparisonContract::Acceptance
+    similar_asserts::assert_eq!(
+        actual: limit_with_two_errors.contract,
+        expected: ComparisonContract::Acceptance
     );
 }
 
@@ -156,40 +162,40 @@ fn reader_fixtures_with_an_unexpected_structure_are_errors() {
         Err(AdapterError::FixtureStructureChanged { problem, .. }) => problem,
         other => panic!("{other:?}"),
     };
-    assert_eq!(
-        structure_problem(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: structure_problem(indoc! {r#"
             on: push
             ---
             {}"#}),
-        FixtureStructureProblem::FewerThanThreeDocuments { document_count: 2 }
+        expected: FixtureStructureProblem::FewerThanThreeDocuments { document_count: 2 }
     );
-    assert_eq!(
-        structure_problem(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: structure_problem(indoc! {r#"
                 max-depth: 1
                 max-file-size: 2
                 ---
                 on: push
                 ---
                 {"errors":[{"Message":"a"}]}"#}),
-        FixtureStructureProblem::MoreThanOneLimitInMetadata
+        expected: FixtureStructureProblem::MoreThanOneLimitInMetadata
     );
-    assert_eq!(
-        structure_problem(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: structure_problem(indoc! {r#"
             a: 1
             ---
             on: push
             ---
             not json"#}),
-        FixtureStructureProblem::MalformedExpectedErrors
+        expected: FixtureStructureProblem::MalformedExpectedErrors
     );
-    assert_eq!(
-        structure_problem(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: structure_problem(indoc! {r#"
             - [
             ---
             on: push
             ---
             {}"#}),
-        FixtureStructureProblem::UnreadableMetadata
+        expected: FixtureStructureProblem::UnreadableMetadata
     );
 }
 
@@ -236,9 +242,9 @@ fn language_service_blocks_become_cases_with_their_assertions() {
             )
         })
         .collect();
-    assert_eq!(
-        summary,
-        [
+    similar_asserts::assert_eq!(
+        actual: summary,
+        expected: [
             (
                 "file.test.ts/allows command",
                 indoc! {r#"
@@ -279,15 +285,15 @@ fn language_service_files_with_another_structure_are_errors() {
             Err(AdapterError::FixtureStructureChanged { problem, .. }) => problem,
             other => panic!("{other:?}"),
         };
-    assert_eq!(
-        structure_problem(LANGUAGE_SERVICE_TESTS, 2),
-        FixtureStructureProblem::UnexpectedTestBlockCount {
+    similar_asserts::assert_eq!(
+        actual: structure_problem(LANGUAGE_SERVICE_TESTS, 2),
+        expected: FixtureStructureProblem::UnexpectedTestBlockCount {
             expected: 2,
             found: 3
         }
     );
-    assert_eq!(
-        structure_problem(
+    similar_asserts::assert_eq!(
+        actual: structure_problem(
             concat!(
                 "  it(\"x\", async () => {\n",
                 " const a = `on: ${b}`;\n",
@@ -295,10 +301,10 @@ fn language_service_files_with_another_structure_are_errors() {
             ),
             1
         ),
-        FixtureStructureProblem::NotExactlyOneLiteralTemplate
+        expected: FixtureStructureProblem::NotExactlyOneLiteralTemplate
     );
-    assert_eq!(
-        structure_problem(
+    similar_asserts::assert_eq!(
+        actual: structure_problem(
             concat!(
                 "  it(\"x\", async () => {\n",
                 " const a = `on: push`;\n",
@@ -306,7 +312,7 @@ fn language_service_files_with_another_structure_are_errors() {
             ),
             1
         ),
-        FixtureStructureProblem::UnrecognizedAssertion
+        expected: FixtureStructureProblem::UnrecognizedAssertion
     );
 }
 
@@ -337,9 +343,9 @@ const MANIFEST_MANAGER_TESTS: &str = r#"
 #[test]
 fn manifest_load_tests_give_one_expectation_per_fixture() {
     let expectations = manifest_load_expectations(MANIFEST_MANAGER_TESTS).unwrap();
-    assert_eq!(
-        expectations,
-        BTreeMap::from([
+    similar_asserts::assert_eq!(
+        actual: expectations,
+        expected: BTreeMap::from([
             (
                 "accepted_action.yml".to_owned(),
                 ReferenceExpectation::Accepted
@@ -363,17 +369,19 @@ fn contradictory_manifest_load_tests_are_an_error() {
                     }}
         "#
     );
-    assert!(matches!(
-        manifest_load_expectations(&contradictory),
-        Err(AdapterError::FixtureStructureChanged {
+    similar_asserts::assert_eq!(
+        actual: manifest_load_expectations(&contradictory),
+        expected: Err(AdapterError::FixtureStructureChanged {
+            fixture: "src/Test/L0/Worker/ActionManifestManagerL0.cs/accepted_action.yml".to_owned(),
             problem: FixtureStructureProblem::ContradictoryExpectations,
-            ..
         })
-    ));
-    assert!(matches!(
-        manifest_load_expectations("public void Evaluate_Only() {}"),
-        Err(AdapterError::NoFixtureFiles { .. })
-    ));
+    );
+    similar_asserts::assert_eq!(
+        actual: manifest_load_expectations("public void Evaluate_Only() {}"),
+        expected: Err(AdapterError::NoFixtureFiles {
+            directory: PathBuf::from("src/Test/TestData")
+        })
+    );
 }
 
 #[test]
@@ -383,18 +391,18 @@ fn a_valid_workflow_is_accepted_and_an_unknown_job_key_is_rejected() {
         InputKind::Workflow,
         ComparisonContract::Acceptance,
     );
-    assert_eq!(
-        observe_rust_verdict(&accepted).unwrap(),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&accepted).unwrap(),
+        expected: RustVerdict::Accepted
     );
     let rejected = case(
         WORKFLOW_WITH_UNKNOWN_JOB_KEY,
         InputKind::Workflow,
         ComparisonContract::Acceptance,
     );
-    assert_eq!(
-        observe_rust_verdict(&rejected).unwrap(),
-        RustVerdict::Rejected(vec![problem("lowering/unknown-key")])
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&rejected).unwrap(),
+        expected: RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/unknown-key")])
     );
 }
 
@@ -410,11 +418,11 @@ fn a_source_text_filter_counts_only_problems_that_contain_its_words() {
         ))
         .unwrap()
     };
-    assert_eq!(
-        filtered("command"),
-        RustVerdict::Rejected(vec![problem("lowering/unknown-key")])
+    similar_asserts::assert_eq!(
+        actual: filtered("command"),
+        expected: RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/unknown-key")])
     );
-    assert_eq!(filtered("entrypoint"), RustVerdict::Accepted);
+    similar_asserts::assert_eq!(actual: filtered("entrypoint"), expected: RustVerdict::Accepted);
 }
 
 #[test]
@@ -427,7 +435,7 @@ fn a_limit_contract_counts_only_problems_that_witness_the_limit() {
         },
     ))
     .unwrap();
-    assert_eq!(verdict, RustVerdict::Accepted);
+    similar_asserts::assert_eq!(actual: verdict, expected: RustVerdict::Accepted);
 }
 
 #[test]
@@ -440,22 +448,17 @@ fn a_nesting_depth_problem_witnesses_the_object_depth_limit() {
         "[".repeat(300),
         "]".repeat(300)
     );
-    let verdict = observe_rust_verdict(&case(
-        &deeply_nested,
-        InputKind::Workflow,
-        ComparisonContract::RejectionByFixtureLimit {
-            limit: FixtureLimit::MaximumObjectDepth,
-        },
-    ))
-    .unwrap();
-    let RustVerdict::Rejected(problems) = verdict else {
-        panic!("{verdict:?}");
-    };
-    assert!(
-        problems
-            .iter()
-            .all(|problem| problem.kind.ends_with("depth-limit-exceeded")),
-        "{problems:?}"
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&case(
+            &deeply_nested,
+            InputKind::Workflow,
+            ComparisonContract::RejectionByFixtureLimit {
+                limit: FixtureLimit::MaximumObjectDepth,
+            },
+        )),
+        expected: Ok(RustVerdict::Rejected(vec![problem(
+            "builtin-rule/syntax-check/template-limit-exceeded"
+        )]))
     );
 }
 
@@ -466,31 +469,27 @@ fn a_yaml_stream_is_judged_by_yaml_syntax_alone() {
         InputKind::YamlStream,
         ComparisonContract::Acceptance,
     );
-    assert_eq!(
-        observe_rust_verdict(&unknown_keys).unwrap(),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&unknown_keys).unwrap(),
+        expected: RustVerdict::Accepted
     );
     let unused_anchor = case(
         "a: &anchor 1\n",
         InputKind::YamlStream,
         ComparisonContract::Acceptance,
     );
-    assert_eq!(
-        observe_rust_verdict(&unused_anchor).unwrap(),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&unused_anchor).unwrap(),
+        expected: RustVerdict::Accepted
     );
     let tab_indented = case(
         concat!("a:\n", "\t- b\n",),
         InputKind::YamlStream,
         ComparisonContract::Acceptance,
     );
-    let RustVerdict::Rejected(problems) = observe_rust_verdict(&tab_indented).unwrap() else {
-        panic!("tab indentation was accepted");
-    };
-    assert!(
-        problems
-            .iter()
-            .all(|problem| problem.stage == PipelineStage::YamlSyntax)
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&tab_indented),
+        expected: Ok(RustVerdict::Rejected(vec![problem("yaml-syntax/tab-in-indentation")]))
     );
 }
 
@@ -508,9 +507,9 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
         InputKind::ActionManifest,
         ComparisonContract::Acceptance,
     );
-    assert_eq!(
-        observe_rust_verdict(&ignored_key).unwrap(),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&ignored_key).unwrap(),
+        expected: RustVerdict::Accepted
     );
     let unknown_runtime = case(
         indoc! {r#"
@@ -523,13 +522,9 @@ fn action_manifests_ignore_unknown_root_keys_and_reject_unknown_runtimes() {
         InputKind::ActionManifest,
         ComparisonContract::Acceptance,
     );
-    let RustVerdict::Rejected(problems) = observe_rust_verdict(&unknown_runtime).unwrap() else {
-        panic!("an unknown runtime was accepted");
-    };
-    assert!(
-        problems
-            .iter()
-            .any(|problem| problem.stage == PipelineStage::Lowering)
+    similar_asserts::assert_eq!(
+        actual: observe_rust_verdict(&unknown_runtime),
+        expected: Ok(RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/disallowed-value")]))
     );
 }
 
@@ -540,7 +535,7 @@ fn completion_contracts_differ_only_when_the_pipeline_panics() {
         InputKind::Workflow,
         ComparisonContract::CompletionWithoutPanic,
     );
-    let rejected = RustVerdict::Rejected(vec![problem("lowering/unknown-key")]);
+    let rejected = RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/unknown-key")]);
     assert!(!rejected.differs_from_reference(&completion));
     assert!(RustVerdict::Panicked.differs_from_reference(&completion));
     let acceptance = case(
@@ -554,16 +549,35 @@ fn completion_contracts_differ_only_when_the_pipeline_panics() {
 
 #[test]
 fn observed_problems_round_trip_through_their_text_form() {
-    let observed = problem("template-reading/recursive-alias");
-    assert_eq!(observed.stage, PipelineStage::TemplateReading);
-    assert_eq!(observed.kind, "recursive-alias");
-    assert_eq!(String::from(observed), "template-reading/recursive-alias");
-    for malformed in ["lowering", "lowering/", "parsing/unknown-key"] {
-        assert!(
-            ObservedProblem::try_from(malformed.to_owned()).is_err(),
-            "{malformed}"
-        );
-    }
+    let observed = problem("builtin-rule/syntax-check/invalid-template");
+    similar_asserts::assert_eq!(
+        actual: observed.clone(),
+        expected: ObservedProblem {
+            stage: PipelineStage::BuiltinRule,
+            kind: "syntax-check/invalid-template".to_owned(),
+        }
+    );
+    similar_asserts::assert_eq!(
+        actual: String::from(observed),
+        expected: "builtin-rule/syntax-check/invalid-template"
+    );
+    let parsed = |text: &str| {
+        (
+            text.to_owned(),
+            ObservedProblem::try_from(text.to_owned()).map_err(|error| error.to_string()),
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: [parsed("lowering"), parsed("lowering/"), parsed("parsing/unknown-key")],
+        expected: [
+            ("lowering".to_owned(), Err(format!("{:?}", "lowering"))),
+            ("lowering/".to_owned(), Err(format!("{:?}", "lowering/"))),
+            (
+                "parsing/unknown-key".to_owned(),
+                Err(format!("{:?}", "parsing/unknown-key"))
+            ),
+        ]
+    );
 }
 
 fn observation(expectation: ReferenceExpectation, verdict: RustVerdict) -> RecordedObservation {
@@ -602,7 +616,7 @@ fn observed(identifier: &str, observation: RecordedObservation, differs: bool) -
 fn comparison_separates_current_stale_resolved_and_unrecorded_cases() {
     let rejected_by_rust = observation(
         ReferenceExpectation::Accepted,
-        RustVerdict::Rejected(vec![problem("lowering/unknown-key")]),
+        RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/unknown-key")]),
     );
     let accepted_by_rust = observation(ReferenceExpectation::Rejected, RustVerdict::Accepted);
     let agreement = observation(ReferenceExpectation::Accepted, RustVerdict::Accepted);
@@ -634,30 +648,35 @@ fn comparison_separates_current_stale_resolved_and_unrecorded_cases() {
     };
     let report = compare_with_records(&observations, &recorded);
     let tally = report.tallies[&ReferenceProject::SchemaStore];
-    assert_eq!(
-        (tally.cases, tally.agreements, tally.differences),
-        (6, 3, 3)
+    similar_asserts::assert_eq!(
+        actual: (tally.cases, tally.agreements, tally.differences),
+        expected: (6, 3, 3)
     );
-    assert_eq!(
-        report
+    similar_asserts::assert_eq!(
+        actual: report
             .unrecorded_differences
             .keys()
             .map(CaseIdentifier::as_str)
             .collect::<Vec<_>>(),
-        ["unrecorded"]
+        expected: ["unrecorded"]
     );
-    assert_eq!(report.stale_records.len(), 1);
-    assert_eq!(report.stale_records[0].case.as_str(), "stale");
-    assert_eq!(report.stale_records[0].observed, accepted_by_rust);
-    assert_eq!(report.resolved_records, [CaseIdentifier::new("resolved")]);
-    assert_eq!(
-        report.records_without_case,
-        [CaseIdentifier::new("missing")]
+    similar_asserts::assert_eq!(
+        actual: report.stale_records,
+        expected: vec![StaleRecord {
+            case: CaseIdentifier::new("stale"),
+            recorded: rejected_by_rust.clone(),
+            observed: accepted_by_rust.clone(),
+        }]
     );
-    assert_eq!(report.duplicate_cases, [CaseIdentifier::new("agreement")]);
-    assert_eq!(
-        report.current_cases_by_category,
-        BTreeMap::from([(
+    similar_asserts::assert_eq!(actual: report.resolved_records, expected: [CaseIdentifier::new("resolved")]);
+    similar_asserts::assert_eq!(
+        actual: report.records_without_case,
+        expected: [CaseIdentifier::new("missing")]
+    );
+    similar_asserts::assert_eq!(actual: report.duplicate_cases, expected: [CaseIdentifier::new("agreement")]);
+    similar_asserts::assert_eq!(
+        actual: report.current_cases_by_category,
+        expected: BTreeMap::from([(
             (
                 ReferenceProject::SchemaStore,
                 AssessmentCategory::ActionlintGap
@@ -669,35 +688,41 @@ fn comparison_separates_current_stale_resolved_and_unrecorded_cases() {
 
 #[test]
 fn recorded_differences_parse_from_json() {
-    let recorded = parse_recorded_differences(
-        r#"{"assessment_groups":[{"findings":[{"category":"unassessed","rationale":"Open question: which?"}],"cases":{"a/b":{"reference_expectation":"rejected","rust_verdict":{"rejected":["yaml-syntax/bad-indentation"]}}}}]}"#,
-    )
-    .unwrap();
-    let only_group = &recorded.assessment_groups[0];
-    assert_eq!(
-        only_group.findings[0].category,
-        AssessmentCategory::Unassessed
+    similar_asserts::assert_eq!(
+        actual: parse_recorded_differences(
+            r#"{"assessment_groups":[{"findings":[{"category":"unassessed","rationale":"Open question: which?"}],"cases":{"a/b":{"reference_expectation":"rejected","rust_verdict":{"rejected":["yaml-syntax/bad-indentation"]}}}}]}"#,
+        ),
+        expected: Ok(RecordedDifferences {
+            assessment_groups: vec![AssessmentGroup {
+                findings: vec![AssessmentFinding {
+                    category: AssessmentCategory::Unassessed,
+                    rationale: "Open question: which?".to_owned(),
+                    evidence: Vec::new(),
+                }],
+                cases: BTreeMap::from([(
+                    CaseIdentifier::new("a/b"),
+                    observation(
+                        ReferenceExpectation::Rejected,
+                        RustVerdict::Rejected(vec![problem("yaml-syntax/bad-indentation")])
+                    )
+                )]),
+            }],
+        })
     );
-    assert_eq!(
-        only_group.cases[&CaseIdentifier::new("a/b")],
-        observation(
-            ReferenceExpectation::Rejected,
-            RustVerdict::Rejected(vec![problem("yaml-syntax/bad-indentation")])
-        )
-    );
-    for malformed in [
+    let malformed = [
         r#"{"assessment_groups":[],"extra":1}"#,
         r#"{"assessment_groups":[{"findings":[{"category":"correct","rationale":"r"}],"cases":{}}]}"#,
         r#"{"assessment_groups":[{"findings":[],"cases":{"a":{"reference_expectation":"rejected","rust_verdict":{"rejected":["parsing/x"]}}}}]}"#,
-    ] {
-        assert!(
-            matches!(
-                parse_recorded_differences(malformed),
-                Err(RecordedDifferencesError::MalformedJson { .. })
-            ),
-            "{malformed}"
-        );
-    }
+    ];
+    similar_asserts::assert_eq!(
+        actual: malformed
+            .map(|text| (text, parse_recorded_differences(text))),
+        expected: [
+            (malformed[0], Err(RecordedDifferencesError::MalformedJson { line: 1, column: 31 })),
+            (malformed[1], Err(RecordedDifferencesError::MalformedJson { line: 1, column: 56 })),
+            (malformed[2], Err(RecordedDifferencesError::MalformedJson { line: 1, column: 126 })),
+        ]
+    );
 }
 
 #[test]
@@ -711,7 +736,7 @@ fn invalid_assessments_are_rejected() {
             )],
         )],
     };
-    assert_eq!(validate_recorded_differences(&valid()), Ok(()));
+    similar_asserts::assert_eq!(actual: validate_recorded_differences(&valid()), expected: Ok(()));
     let mut without_cases = valid();
     without_cases.assessment_groups[0].cases.clear();
     let mut without_findings = valid();
@@ -760,7 +785,7 @@ fn invalid_assessments_are_rejected() {
         ),
     ];
     for (recorded, expected) in expected_errors {
-        assert_eq!(validate_recorded_differences(&recorded), Err(expected));
+        similar_asserts::assert_eq!(actual: validate_recorded_differences(&recorded), expected: Err(expected));
     }
     let mut unassessed_without_evidence = valid();
     unassessed_without_evidence.assessment_groups[0].findings[0].category =
@@ -768,9 +793,9 @@ fn invalid_assessments_are_rejected() {
     unassessed_without_evidence.assessment_groups[0].findings[0]
         .evidence
         .clear();
-    assert_eq!(
-        validate_recorded_differences(&unassessed_without_evidence),
-        Ok(())
+    similar_asserts::assert_eq!(
+        actual: validate_recorded_differences(&unassessed_without_evidence),
+        expected: Ok(())
     );
 }
 
@@ -780,48 +805,105 @@ fn a_missing_or_empty_checkout_is_an_error() {
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("missing-reference-checkout");
     let empty = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-reference-checkout");
     std::fs::create_dir_all(&empty).unwrap();
-    for reference in ReferenceProject::ALL {
-        assert!(
-            matches!(
-                reference.load_cases_from(&missing),
-                Err(AdapterError::MissingCheckout { .. })
+    similar_asserts::assert_eq!(
+        actual: ReferenceProject::ALL
+            .map(|reference| (reference, reference.load_cases_from(&missing))),
+        expected: ReferenceProject::ALL.map(|reference| {
+            (
+                reference,
+                Err(AdapterError::MissingCheckout {
+                    path: missing.clone(),
+                }),
+            )
+        })
+    );
+    let unreadable = |path: PathBuf| {
+        Err(AdapterError::UnreadablePath {
+            path,
+            error_kind: std::io::ErrorKind::NotFound,
+        })
+    };
+    similar_asserts::assert_eq!(
+        actual: ReferenceProject::ALL.map(|reference| (reference, reference.load_cases_from(&empty))),
+        expected: [
+            (
+                ReferenceProject::ActionsLanguageServices,
+                unreadable(empty.join("workflow-parser/testdata/reader")),
             ),
-            "{reference:?}"
-        );
-        assert!(
-            matches!(
-                reference.load_cases_from(&empty),
-                Err(AdapterError::UnreadablePath { .. } | AdapterError::NoFixtureFiles { .. })
+            (
+                ReferenceProject::ActionsRunner,
+                unreadable(empty.join("src/Test/L0/Worker/ActionManifestManagerL0.cs")),
             ),
-            "{reference:?}"
-        );
-    }
-    assert!(matches!(
-        read_recorded_differences(&missing),
-        Err(RecordedDifferencesError::UnreadableFile { .. })
-    ));
+            (
+                ReferenceProject::SchemaStore,
+                unreadable(empty.join("src/test/github-action")),
+            ),
+            (
+                ReferenceProject::YamlTestSuite,
+                Err(AdapterError::NoFixtureFiles {
+                    directory: empty.clone()
+                }),
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: read_recorded_differences(&missing),
+        expected: Err(RecordedDifferencesError::UnreadableFile {
+            path: missing.clone(),
+            error_kind: std::io::ErrorKind::NotFound,
+        })
+    );
 }
 
 #[test]
-fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected() {
-    for input_kind in [InputKind::Workflow, InputKind::ActionManifest] {
-        for input in ["", "# only a comment\n"] {
-            assert_eq!(
-                observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance))
-                    .unwrap(),
-                RustVerdict::Rejected(vec![problem("lowering/no-yaml-document")]),
-                "{input:?}"
-            );
-        }
-    }
-    assert_eq!(
-        observe_rust_verdict(&case(
-            "",
-            InputKind::YamlStream,
-            ComparisonContract::Acceptance
+fn reading_an_absent_pinned_upstream_file_names_the_path_and_the_bootstrap_command() {
+    let absent =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("absent-upstream/catalogue.json");
+    let unreadable = read_pinned_upstream_file(&absent);
+    similar_asserts::assert_eq!(
+        actual: unreadable.clone(),
+        expected: Err(UnreadablePinnedUpstreamFile {
+            path: absent.clone(),
+            error_kind: std::io::ErrorKind::NotFound,
+        })
+    );
+    similar_asserts::assert_eq!(
+        actual: unreadable.map_err(|error| error.to_string()),
+        expected: Err(format!(
+            "{} is unreadable (entity not found). Run `mise bootstrap --only tools,repos` to create the pinned checkouts",
+            absent.display()
         ))
-        .unwrap(),
-        RustVerdict::Accepted
+    );
+}
+
+#[test]
+fn a_workflow_or_action_manifest_without_a_yaml_document_is_rejected_and_a_yaml_stream_is_not() {
+    let verdict = |input: &str, input_kind: InputKind| {
+        (
+            input.to_owned(),
+            input_kind,
+            observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)),
+        )
+    };
+    let rejected = |code: &str| Ok(RustVerdict::Rejected(vec![problem(code)]));
+    let workflow = "builtin-rule/syntax-check/no-yaml-document";
+    let manifest = "builtin-rule/syntax-check/no-yaml-document-in-action-manifest";
+    let comment = "# only a comment\n";
+    similar_asserts::assert_eq!(
+        actual: [
+            verdict("", InputKind::Workflow),
+            verdict(comment, InputKind::Workflow),
+            verdict("", InputKind::ActionManifest),
+            verdict(comment, InputKind::ActionManifest),
+            verdict("", InputKind::YamlStream),
+        ],
+        expected: [
+            ("".to_owned(), InputKind::Workflow, rejected(workflow)),
+            (comment.to_owned(), InputKind::Workflow, rejected(workflow)),
+            ("".to_owned(), InputKind::ActionManifest, rejected(manifest)),
+            (comment.to_owned(), InputKind::ActionManifest, rejected(manifest)),
+            ("".to_owned(), InputKind::YamlStream, Ok(RustVerdict::Accepted)),
+        ],
     );
 }
 
@@ -844,16 +926,29 @@ fn a_colon_inside_a_flow_plain_scalar_rejects_only_action_manifests() {
     let verdict = |input: &str, input_kind: InputKind| {
         observe_rust_verdict(&case(input, input_kind, ComparisonContract::Acceptance)).unwrap()
     };
-    assert_eq!(
-        verdict(workflow, InputKind::Workflow),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: verdict(workflow, InputKind::Workflow),
+        expected: RustVerdict::Accepted
     );
-    assert_eq!(
-        verdict("[a:b]", InputKind::YamlStream),
-        RustVerdict::Accepted
+    similar_asserts::assert_eq!(
+        actual: verdict("[a:b]", InputKind::YamlStream),
+        expected: RustVerdict::Accepted
     );
-    assert_eq!(
-        verdict(manifest, InputKind::ActionManifest),
-        RustVerdict::Rejected(vec![problem("yaml-syntax/colon-inside-flow-plain-scalar")])
+    similar_asserts::assert_eq!(
+        actual: verdict(manifest, InputKind::ActionManifest),
+        expected: RustVerdict::Rejected(vec![problem("builtin-rule/syntax-check/colon-inside-flow-plain-scalar")])
+    );
+}
+
+#[test]
+fn input_fingerprints_are_fnv_1a_64_of_the_utf_8_bytes() {
+    use actionlint_conformance_testing::reference_conformance::InputFingerprint;
+    similar_asserts::assert_eq!(
+        actual: InputFingerprint::of_input("").to_string(),
+        expected: "fnv1a64:cbf29ce484222325",
+    );
+    similar_asserts::assert_eq!(
+        actual: InputFingerprint::of_input("a").to_string(),
+        expected: "fnv1a64:af63dc4c8601ec8c",
     );
 }

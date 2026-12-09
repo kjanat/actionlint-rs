@@ -1,0 +1,111 @@
+{
+	"$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+	"version": "2.1.0",
+	"runs": [
+		{
+			"tool": {
+				"driver": {
+					"name": "actionlint",
+					"version": "9.8.7",
+					"rules": [{ "id": "other-rule" }, { "id": "sample-rule" }]
+				}
+			},
+			"columnKind": "unicodeCodePoints",
+			"invocations": [
+				{
+					"executionSuccessful": true,
+					"toolExecutionNotifications": [
+						{
+							"level": "note",
+							"message": { "text": "the plugin timed out" }
+						}
+					]
+				}
+			],
+			"results": [
+				{
+					"ruleId": "sample-rule",
+					"ruleIndex": 1,
+					"level": "error",
+					"message": { "text": "the trigger is wrong:\nsecond line" },
+					"locations": [
+						{
+							"physicalLocation": {
+								"artifactLocation": { "uri": "ci.yml" },
+								"region": {
+									"startLine": 1,
+									"startColumn": 5,
+									"endLine": 1,
+									"endColumn": 9
+								}
+							}
+						}
+					],
+					"properties": { "code": "sample-error" },
+					"relatedLocations": [
+						{
+							"physicalLocation": {
+								"artifactLocation": { "uri": "ci.yml" },
+								"region": {
+									"startLine": 2,
+									"startColumn": 1,
+									"endLine": 2,
+									"endColumn": 5
+								}
+							}
+						}
+					],
+					"fixes": [
+						{
+							"description": { "text": "Write \"pull_request\"" },
+							"artifactChanges": [
+								{
+									"artifactLocation": { "uri": "ci.yml" },
+									"replacements": [
+										{
+											"deletedRegion": {
+												"startLine": 1,
+												"startColumn": 5,
+												"endLine": 1,
+												"endColumn": 9
+											},
+											"insertedContent": { "text": "pull_request" }
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"ruleId": "other-rule",
+					"ruleIndex": 0,
+					"level": "warning",
+					"message": { "text": "the name is short" },
+					"locations": [
+						{
+							"physicalLocation": {
+								"artifactLocation": { "uri": "ci.yml" },
+								"region": {
+									"startLine": 2,
+									"startColumn": 7,
+									"endLine": 2,
+									"endColumn": 9
+								}
+							}
+						}
+					],
+					"properties": { "code": "other-warning" }
+				},
+				{
+					"ruleId": "sample-rule",
+					"ruleIndex": 1,
+					"level": "note",
+					"message": { "text": "unknown source" },
+					"locations": [],
+					"properties": { "code": "sample-information" }
+				}
+			]
+		}
+	]
+}

@@ -4,7 +4,7 @@ use actionlint_project_model::{DocumentKind, DocumentRole, ProjectBuilder, Proje
 use actionlint_rule_api::{
     DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
-use actionlint_source_text::{ByteOffset, SourceId, Span};
+use actionlint_source_text::{ByteOffset, Span};
 
 const SHARED_CODE: RuleCode = RuleCode {
     name: "shared",
@@ -14,10 +14,16 @@ const SHARED_CODE: RuleCode = RuleCode {
 
 struct ReportsOneFindingWithTwoRelatedLocations;
 
-fn location(source: u32, start: u32, end: u32) -> Location {
+fn location_of(document: &ProjectDocument, text: &str) -> Location {
+    let start = document.source().text().find(text).unwrap();
+    let span = Span::new(
+        ByteOffset::new(u32::try_from(start).unwrap()),
+        ByteOffset::new(u32::try_from(start + text.len()).unwrap()),
+    )
+    .unwrap();
     Location {
-        source: SourceId::new(source),
-        span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        source: document.source().id(),
+        span,
     }
 }
 
@@ -33,21 +39,34 @@ impl Rule for ReportsOneFindingWithTwoRelatedLocations {
     fn check<'project>(
         &self,
         subject: &&'project ProjectDocument,
-        _context: &RuleContext<'project, DocumentFile>,
+        context: &RuleContext<'project, DocumentFile>,
         report: &mut Reporter,
     ) {
         if subject.source().name() != "first.yml" {
             return;
         }
+        let Some(second) = context
+            .project()
+            .documents()
+            .iter()
+            .find(|document| document.source().name() == "second.yml")
+        else {
+            return;
+        };
         let span = subject.source().full_span();
-        for related in [location(1, 0, 2), location(1, 3, 5), location(1, 0, 2)] {
-            report.report_with_related_locations(&SHARED_CODE, span, &[related], "shared name");
+        for related in ["on", "push", "on"] {
+            report.report_with_related_locations(
+                &SHARED_CODE,
+                span,
+                &[location_of(second, related)],
+                "shared name",
+            );
         }
     }
 }
 
 #[test]
-fn equal_findings_merge_their_related_locations() {
+fn equal_findings_merge_their_related_locations_in_another_document() {
     let mut builder = ProjectBuilder::new();
     for name in ["first.yml", "second.yml"] {
         builder
@@ -62,10 +81,24 @@ fn equal_findings_merge_their_related_locations() {
     let rules = RuleSet::new()
         .with_rule(ReportsOneFindingWithTwoRelatedLocations)
         .unwrap();
-    let report = analyze(&builder.build(), &rules);
-    assert_eq!(report.diagnostics.len(), 1);
-    assert_eq!(
-        report.diagnostics[0].related_locations(),
-        [location(1, 0, 2), location(1, 3, 5)]
+    let project = builder.build();
+    let report = analyze(&project, &rules);
+    let related: Vec<Vec<(&str, &str)>> = report
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            diagnostic
+                .related_locations()
+                .iter()
+                .map(|location| {
+                    let source = project.source(location.source).unwrap();
+                    (source.name(), source.slice(location.span).unwrap())
+                })
+                .collect()
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: related,
+        expected: [[("second.yml", "on"), ("second.yml", "push")]]
     );
 }

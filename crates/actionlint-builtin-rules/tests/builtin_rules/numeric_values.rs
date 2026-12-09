@@ -23,24 +23,35 @@ fn numeric_values_reports_the_go_trailing_zero_probes() {
         include_str!("testdata/numeric_values/projects-trailing_zero_floats-probes.yaml"),
         RULE,
     );
-    assert_eq!(
-        reported_texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&found),
+        expected: [
             "1.0", "3.10", ".0", "+1.0", "-0.0", "2.0", "1.0", "3.10", "3.10", "3.10", "100.0",
             "3.10", "1.30"
         ]
+        .map(|text| (TRAILING, text))
     );
-    assert!(found.iter().all(|finding| finding.code == TRAILING));
-    assert_eq!(
-        found[1].message,
-        "YAML reads the unquoted 3.10 as the number 3.1"
+    similar_asserts::assert_eq!(
+        actual: [&found[1], &found[4]].map(|finding| {
+            (
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            )
+        }),
+        expected: [
+            (
+                "3.10",
+                "YAML reads the unquoted 3.10 as the number 3.1",
+                Some("quote it to keep \"3.10\"")
+            ),
+            (
+                "-0.0",
+                "YAML reads the unquoted -0.0 as a number without its trailing zeros",
+                Some("quote it to keep \"-0.0\"")
+            ),
+        ]
     );
-    assert_eq!(found[1].help.as_deref(), Some("quote it to keep \"3.10\""));
-    assert_eq!(
-        found[4].message,
-        "YAML reads the unquoted -0.0 as a number without its trailing zeros"
-    );
-    assert_eq!(found[4].help.as_deref(), Some("quote it to keep \"-0.0\""));
 }
 
 #[test]
@@ -49,21 +60,21 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
         include_str!("testdata/numeric_values/err-invalid_int_at_max_parallel.yaml"),
         RULE,
     );
-    assert_eq!(
-        codes_and_texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&found),
+        expected: [
             ("truncated", "3.141592"),
             ("non-positive", "0"),
             ("non-positive", "-4"),
         ]
     );
-    assert_eq!(
-        found[0].message,
-        "GitHub truncates max-parallel 3.141592 to 3"
+    similar_asserts::assert_eq!(
+        actual: found[0].message,
+        expected: "GitHub truncates max-parallel 3.141592 to 3"
     );
-    assert_eq!(
-        found[2].message,
-        "max-parallel -4 is not greater than zero, so GitHub runs every combination at once"
+    similar_asserts::assert_eq!(
+        actual: found[2].message,
+        expected: "max-parallel -4 is not greater than zero, so GitHub runs every combination at once"
     );
     let fractions = workflow_findings(
         indoc! {r#"
@@ -84,9 +95,9 @@ fn numeric_values_reports_the_go_max_parallel_fixture() {
         "#},
         RULE,
     );
-    assert_eq!(
-        codes_and_texts(&fractions),
-        [
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&fractions),
+        expected: [
             ("non-positive", "0.5"),
             ("truncated", "0.5"),
             ("max-parallel-out-of-range", ".nan"),
@@ -142,9 +153,9 @@ fn every_environment_block_matrix_value_and_input_of_a_workflow_is_checked() {
         "#},
         RULE,
     );
-    assert_eq!(
-        reported_texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: reported_texts(&found),
+        expected: [
             "1.0", "2.0", "3.0", "4.0", "5.0", "6.0", "8.0", "9.0", "3.10"
         ]
     );
@@ -156,9 +167,9 @@ fn composite_steps_are_checked() {
         include_str!("testdata/numeric_values/projects-trailing_zero_floats-composite-action.yaml"),
         RULE,
     );
-    assert_eq!(
-        texts(&found),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&found),
+        expected: [
             ("action.yml", TRAILING, "24.0"),
             ("action.yml", TRAILING, "3.10")
         ]
@@ -177,9 +188,9 @@ fn reusable_workflow_inputs_are_checked_only_when_the_callee_reads_a_string() {
         include_str!("testdata/numeric_values/projects-trailing_zero_floats-call.yaml"),
     );
     fixture.resolve_jobs_to_workflow("./workflows/reusable.yaml", callee);
-    assert_eq!(
-        texts(&findings(&fixture.build(), RULE)),
-        [(".github/workflows/call.yaml", TRAILING, "3.10")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings(&fixture.build(), RULE)),
+        expected: [(".github/workflows/call.yaml", TRAILING, "3.10")]
     );
 }
 
@@ -252,9 +263,9 @@ fn max_parallel_outside_the_range_github_loads_is_rejected_at_load() {
         })
         .collect();
     let help = Some("write a whole number from 1 to 2147483647");
-    assert_eq!(
-        wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [
             (
                 "max-parallel-out-of-range",
                 "2147483648",

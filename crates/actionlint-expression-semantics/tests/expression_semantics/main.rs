@@ -5,7 +5,9 @@ use actionlint_expression_semantics::{
     ParameterType, ValueType, analyze_expression, evaluate_constant, scan_format_string,
 };
 use actionlint_expression_syntax::parse_expression;
-use actionlint_github_runner_compatibility::{LooseJsonSyntaxErrorReason, LooseJsonValue};
+use actionlint_github_runner_compatibility::{
+    LooseJsonReadFailure, LooseJsonValue, read_loose_json,
+};
 
 fn context_types() -> ContextTypes {
     ContextTypes::new()
@@ -42,7 +44,7 @@ fn context_types() -> ContextTypes {
 
 fn analyze_at(text: &str, site: ExpressionSite) -> (ValueType, Vec<ExpressionProblemKind>) {
     let parsed = parse_expression(text);
-    assert_eq!(parsed.errors, [], "{text}");
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{text}");
     let types = context_types();
     let analysis = analyze_expression(
         &parsed.expression,
@@ -61,13 +63,23 @@ fn analyze_at(text: &str, site: ExpressionSite) -> (ValueType, Vec<ExpressionPro
     )
 }
 
+fn syntax_defect_from_the_loose_json_reader(json: &str) -> JsonArgumentDefect {
+    match read_loose_json(json) {
+        Err(LooseJsonReadFailure::Syntax(error)) => JsonArgumentDefect::Syntax {
+            reason: error.reason,
+            byte_offset: error.byte_offset,
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
 fn analyze(text: &str) -> (ValueType, Vec<ExpressionProblemKind>) {
     analyze_at(text, ExpressionSite::JobStepRunScript)
 }
 
 fn value_type(text: &str) -> ValueType {
     let (value_type, problems) = analyze(text);
-    assert_eq!(problems, [], "{text}");
+    similar_asserts::assert_eq!(actual: problems, expected: [], "{text}");
     value_type
 }
 
@@ -113,35 +125,35 @@ fn literals_operators_and_functions_have_their_runner_types() {
         ("env[github.ref]", "string"),
         ("inputs.anything", "any"),
     ] {
-        assert_eq!(value_type(text).to_string(), expected, "{text}");
+        similar_asserts::assert_eq!(actual: value_type(text).to_string(), expected: expected, "{text}");
     }
-    assert_eq!(
-        analyze_at("success() && always()", ExpressionSite::JobStepCondition).0,
-        ValueType::Boolean
+    similar_asserts::assert_eq!(
+        actual: analyze_at("success() && always()", ExpressionSite::JobStepCondition).0,
+        expected: ValueType::Boolean
     );
 }
 
 #[test]
 fn contexts_and_functions_resolve_without_case() {
-    assert_eq!(value_type("GITHUB.Ref"), ValueType::String);
-    assert_eq!(value_type("Contains('a', 'b')"), ValueType::Boolean);
-    assert_eq!(
-        ContextName::from_spelling("STEPS"),
-        Some(ContextName::Steps)
+    similar_asserts::assert_eq!(actual: value_type("GITHUB.Ref"), expected: ValueType::String);
+    similar_asserts::assert_eq!(actual: value_type("Contains('a', 'b')"), expected: ValueType::Boolean);
+    similar_asserts::assert_eq!(
+        actual: ContextName::from_spelling("STEPS"),
+        expected: Some(ContextName::Steps)
     );
-    assert_eq!(
-        BuiltinFunction::from_spelling("TOjson"),
-        Some(BuiltinFunction::ToJson)
+    similar_asserts::assert_eq!(
+        actual: BuiltinFunction::from_spelling("TOjson"),
+        expected: Some(BuiltinFunction::ToJson)
     );
-    assert_eq!(BuiltinFunction::from_spelling("nope"), None);
+    similar_asserts::assert_eq!(actual: BuiltinFunction::from_spelling("nope"), expected: None);
 }
 
 #[test]
 fn names_that_do_not_resolve_are_problems() {
     let (_, problems) = analyze("unknown.x || success || nope(1) || github.nope");
-    assert_eq!(
-        problems,
-        [
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [
             ExpressionProblemKind::UnknownContext {
                 spelling: "unknown".to_owned()
             },
@@ -166,9 +178,9 @@ fn availability_comes_from_the_site() {
         "env.X || hashFiles('a') || success()",
         ExpressionSite::JobCondition,
     );
-    assert_eq!(
-        problems,
-        [
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [
             ExpressionProblemKind::ContextNotAvailable {
                 context: ContextName::Env,
                 spelling: "env".to_owned(),
@@ -181,20 +193,20 @@ fn availability_comes_from_the_site() {
         ]
     );
     let (_, problems) = analyze_at("success('build', 'test')", ExpressionSite::JobCondition);
-    assert_eq!(problems, []);
+    similar_asserts::assert_eq!(actual: problems, expected: []);
     let (_, problems) = analyze_at("success('build')", ExpressionSite::JobStepCondition);
-    assert_eq!(
-        problems,
-        [ExpressionProblemKind::WrongArgumentCount {
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [ExpressionProblemKind::WrongArgumentCount {
             function: BuiltinFunction::Success,
             given: 1,
             accepted: ArgumentCountRange::between(0, 0)
         }]
     );
     let (_, problems) = analyze_at("always(1)", ExpressionSite::WorkflowRunName);
-    assert_eq!(
-        problems,
-        [
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [
             ExpressionProblemKind::SpecialFunctionNotAvailable {
                 function: BuiltinFunction::Always,
                 spelling: "always".to_owned()
@@ -236,9 +248,9 @@ fn argument_counts_follow_the_runner_function_table() {
             ArgumentCountRange::between(3, 255),
         ),
     ] {
-        assert_eq!(
-            analyze(text).1,
-            [ExpressionProblemKind::WrongArgumentCount {
+        similar_asserts::assert_eq!(
+            actual: analyze(text).1,
+            expected: [ExpressionProblemKind::WrongArgumentCount {
                 function,
                 given,
                 accepted
@@ -246,10 +258,10 @@ fn argument_counts_follow_the_runner_function_table() {
             "{text}"
         );
     }
-    assert_eq!(analyze("format('x')").1, []);
-    assert_eq!(
-        analyze("case(true, 1, false, 2)").1,
-        [ExpressionProblemKind::EvenArgumentCountForCase { given: 4 }]
+    similar_asserts::assert_eq!(actual: analyze("format('x')").1, expected: []);
+    similar_asserts::assert_eq!(
+        actual: analyze("case(true, 1, false, 2)").1,
+        expected: [ExpressionProblemKind::EvenArgumentCountForCase { given: 4 }]
     );
     assert!(ArgumentCountRange::at_least(1).accepts(1000));
     assert!(!ArgumentCountRange::at_least(1).accepts(0));
@@ -299,14 +311,14 @@ fn argument_types_reject_values_the_runner_cannot_use() {
         else {
             panic!("{text}: {problems:?}");
         };
-        assert_eq!(
-            (
+        similar_asserts::assert_eq!(
+            actual: (
                 *found_function,
                 *found_position,
                 *found_expected,
                 found_type.to_string()
             ),
-            (function, argument_position, expected, found.to_owned()),
+            expected: (function, argument_position, expected, found.to_owned()),
             "{text}"
         );
     }
@@ -319,7 +331,7 @@ fn argument_types_reject_values_the_runner_cannot_use() {
         "hashFiles(github.ref, 1)",
         "fromJSON(1)",
     ] {
-        assert_eq!(analyze(text).1, [], "{text}");
+        similar_asserts::assert_eq!(actual: analyze(text).1, expected: [], "{text}");
     }
     assert!(ParameterType::AnyValue.accepts(&ValueType::array_of(ValueType::Any)));
 }
@@ -381,69 +393,77 @@ fn format_strings_follow_the_runner_scanner() {
         ),
         ("{ {1}", 1, FormatStringScan::InvalidSyntax),
     ] {
-        assert_eq!(scan_format_string(format, count), expected, "{format}");
+        similar_asserts::assert_eq!(actual: scan_format_string(format, count), expected: expected, "{format}");
     }
 }
 
 #[test]
 fn constant_arguments_are_checked() {
-    assert_eq!(
-        analyze("format('{0}', 1, 2)").1,
-        [ExpressionProblemKind::FormatArgumentNotReferenced {
+    similar_asserts::assert_eq!(
+        actual: analyze("format('{0}', 1, 2)").1,
+        expected: [ExpressionProblemKind::FormatArgumentNotReferenced {
             format: "{0}".to_owned(),
             argument_index: 1
-        }]
+        }],
     );
-    assert_eq!(
-        analyze("format('{1}', 1)").1,
-        [ExpressionProblemKind::FormatPlaceholderWithoutArgument {
+    similar_asserts::assert_eq!(
+        actual: analyze("format('{1}', 1)").1,
+        expected: [ExpressionProblemKind::FormatPlaceholderWithoutArgument {
             format: "{1}".to_owned(),
             placeholder: 1,
             supplied_argument_count: 1
-        }]
+        }],
     );
-    assert_eq!(
-        analyze("format('{', 1)").1,
-        [ExpressionProblemKind::InvalidFormatString {
+    similar_asserts::assert_eq!(
+        actual: analyze("format('{', 1)").1,
+        expected: [ExpressionProblemKind::InvalidFormatString {
             format: "{".to_owned()
-        }]
+        }],
     );
-    assert_eq!(
-        analyze("format('{0:D}', 1)").1,
-        [ExpressionProblemKind::UnsupportedFormatSpecifier {
+    similar_asserts::assert_eq!(
+        actual: analyze("format('{0:D}', 1)").1,
+        expected: [ExpressionProblemKind::UnsupportedFormatSpecifier {
             format: "{0:D}".to_owned(),
             specifier: "D".to_owned()
-        }]
+        }],
     );
-    assert_eq!(
-        analyze("fromJSON('[1,')").1,
-        [ExpressionProblemKind::InvalidJsonArgument {
-            defect: JsonArgumentDefect::Syntax {
-                reason: LooseJsonSyntaxErrorReason::ExpectedValue,
-                byte_offset: 3
-            }
-        }]
+    similar_asserts::assert_eq!(
+        actual: analyze("fromJSON('[1,')").1,
+        expected: [ExpressionProblemKind::InvalidJsonArgument {
+            defect: syntax_defect_from_the_loose_json_reader("[1,")
+        }],
     );
-    assert_eq!(
-        analyze("fromJSON('new Date(1)')").1,
-        [ExpressionProblemKind::InvalidJsonArgument {
+    similar_asserts::assert_eq!(
+        actual: analyze("fromJSON('new Date(1)')").1,
+        expected: [ExpressionProblemKind::InvalidJsonArgument {
             defect: JsonArgumentDefect::UnsupportedConstructor
-        }]
+        }],
     );
-    assert_eq!(
-        analyze("fromJSON('{\"key\": 1, \"KEY\": 2}')").1,
-        [ExpressionProblemKind::JsonMemberCollision {
+    similar_asserts::assert_eq!(
+        actual: analyze("fromJSON('{\"key\": 1, \"KEY\": 2}')").1,
+        expected: [ExpressionProblemKind::JsonMemberCollision {
             first_spelling: "key".to_owned(),
             second_spelling: "KEY".to_owned()
-        }]
+        }],
     );
-    assert_eq!(analyze("format(github.ref, 1)").1, []);
-    assert_eq!(analyze("format(github, 1)").1.len(), 1);
+    similar_asserts::assert_eq!(
+        actual: analyze("format(github.ref, 1)").1,
+        expected: [],
+    );
+    similar_asserts::assert_eq!(
+        actual: analyze("format(github, 1)").1,
+        expected: [ExpressionProblemKind::ArgumentTypeMismatch {
+            function: BuiltinFunction::Format,
+            argument_position: 1,
+            expected: ParameterType::PrimitiveValue,
+            found: value_type("github"),
+        }],
+    );
 }
 
 #[test]
 fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
-    let go_table = "upstream/actionlint/internal/checking/rules/correctness/expression-call-permissive-json_test.go";
+    let go_table = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/expression-call-permissive-json_test.go";
     for (json, lenient) in [
         ("{\"value\":[1,true,null]}", false),
         (concat!(" \r\n", "[1]\t",), false),
@@ -463,7 +483,11 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
         } else {
             &[]
         };
-        assert_eq!(analyze(&expression).1, expected, "{go_table} {expression}");
+        similar_asserts::assert_eq!(
+            actual: analyze(&expression).1,
+            expected: expected,
+            "{go_table} {expression}"
+        );
     }
     for (expression, expected) in [
         ("fromJSON(inputs.value)", Vec::new()),
@@ -474,10 +498,7 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
         (
             "fromJSON(format('[{0},', 1))",
             vec![ExpressionProblemKind::InvalidJsonArgument {
-                defect: JsonArgumentDefect::Syntax {
-                    reason: LooseJsonSyntaxErrorReason::ExpectedValue,
-                    byte_offset: 3,
-                },
+                defect: syntax_defect_from_the_loose_json_reader("[1,"),
             }],
         ),
         (
@@ -488,7 +509,11 @@ fn json_arguments_that_only_the_lenient_runner_reader_accepts_are_problems() {
             }],
         ),
     ] {
-        assert_eq!(analyze(expression).1, expected, "{go_table} {expression}");
+        similar_asserts::assert_eq!(
+            actual: analyze(expression).1,
+            expected: expected,
+            "{go_table} {expression}"
+        );
     }
 }
 
@@ -551,31 +576,31 @@ fn operand_types_that_always_give_null_are_problems() {
             },
         ),
     ] {
-        assert_eq!(analyze(text).1, [expected], "{text}");
+        similar_asserts::assert_eq!(actual: analyze(text).1, expected: [expected], "{text}");
     }
-    assert_eq!(analyze("matrix.names['0']").1, []);
+    similar_asserts::assert_eq!(actual: analyze("matrix.names['0']").1, expected: []);
 }
 
 #[test]
 fn configuration_variable_names_follow_the_naming_rules() {
-    assert_eq!(analyze("vars.Release_2").1, []);
-    assert_eq!(
-        analyze("vars.github_token").1,
-        [ExpressionProblemKind::InvalidConfigurationVariableName {
+    similar_asserts::assert_eq!(actual: analyze("vars.Release_2").1, expected: []);
+    similar_asserts::assert_eq!(
+        actual: analyze("vars.github_token").1,
+        expected: [ExpressionProblemKind::InvalidConfigurationVariableName {
             name: "github_token".to_owned(),
             defect: ConfigurationVariableNameDefect::ReservedGithubPrefix
         }]
     );
-    assert_eq!(
-        analyze("VARS['a-b']").1,
-        [ExpressionProblemKind::InvalidConfigurationVariableName {
+    similar_asserts::assert_eq!(
+        actual: analyze("VARS['a-b']").1,
+        expected: [ExpressionProblemKind::InvalidConfigurationVariableName {
             name: "a-b".to_owned(),
             defect: ConfigurationVariableNameDefect::CharacterOutsideLettersDigitsAndUnderscore {
                 character: '-'
             }
         }]
     );
-    assert_eq!(analyze("env['a-b']").1, []);
+    similar_asserts::assert_eq!(actual: analyze("env['a-b']").1, expected: []);
 }
 
 #[test]
@@ -587,44 +612,44 @@ fn types_merge_display_and_derive_from_json() {
         .with_property("a", ValueType::String)
         .with_property("b", ValueType::Boolean)
         .into_value_type();
-    assert_eq!(
-        strict.merged_with(&loose).to_string(),
-        "{a: any; b: bool; string => any}"
+    similar_asserts::assert_eq!(
+        actual: strict.merged_with(&loose).to_string(),
+        expected: "{a: any; b: bool; string => any}"
     );
-    assert_eq!(
-        ValueType::array_of(ValueType::Number)
+    similar_asserts::assert_eq!(
+        actual: ValueType::array_of(ValueType::Number)
             .merged_with(&ValueType::filtered_array_of(ValueType::Number))
             .to_string(),
-        "array<number>"
+        expected: "array<number>"
     );
     let ValueType::Array(filtered) = ValueType::filtered_array_of(ValueType::Null)
         .merged_with(&ValueType::filtered_array_of(ValueType::Null))
     else {
         panic!("not an array");
     };
-    assert_eq!(filtered.origin(), ArrayOrigin::ObjectFilter);
-    assert_eq!(
-        ObjectType::map_of(ValueType::Number)
+    similar_asserts::assert_eq!(actual: filtered.origin(), expected: ArrayOrigin::ObjectFilter);
+    similar_asserts::assert_eq!(
+        actual: ObjectType::map_of(ValueType::Number)
             .into_value_type()
             .merged_with(&ObjectType::map_of(ValueType::Number).into_value_type())
             .to_string(),
-        "{string => number}"
+        expected: "{string => number}"
     );
-    assert_eq!(
-        ValueType::Null.merged_with(&ValueType::Null),
-        ValueType::Null
+    similar_asserts::assert_eq!(
+        actual: ValueType::Null.merged_with(&ValueType::Null),
+        expected: ValueType::Null
     );
-    assert_eq!(
-        ValueType::Null.merged_with(&ValueType::String),
-        ValueType::Any
+    similar_asserts::assert_eq!(
+        actual: ValueType::Null.merged_with(&ValueType::String),
+        expected: ValueType::Any
     );
-    assert_eq!(
-        ValueType::of_json_value(&LooseJsonValue::Array(vec![
+    similar_asserts::assert_eq!(
+        actual: ValueType::of_json_value(&LooseJsonValue::Array(vec![
             LooseJsonValue::Boolean(true),
             LooseJsonValue::Boolean(false)
         ]))
         .to_string(),
-        "array<bool>"
+        expected: "array<bool>"
     );
 }
 
@@ -704,9 +729,9 @@ fn constants_fold_with_runner_coercions() {
             LooseJsonValue::String("a-{x}-true".to_owned()),
         ),
     ] {
-        assert_eq!(
-            evaluate_constant(&parse_expression(text).expression),
-            ConstantValue::Known(expected),
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::Known(expected),
             "{text}"
         );
     }
@@ -744,9 +769,9 @@ fn constants_fold_with_runner_coercions() {
         "hashFiles('x')",
         "noSuchFunction('x')",
     ] {
-        assert_eq!(
-            evaluate_constant(&parse_expression(text).expression),
-            ConstantValue::DependsOnRuntime,
+        similar_asserts::assert_eq!(
+            actual: evaluate_constant(&parse_expression(text).expression),
+            expected: ConstantValue::DependsOnRuntime,
             "{text}"
         );
     }
@@ -774,9 +799,9 @@ fn analyses_keep_the_type_of_every_subexpression() {
         .collect();
     let github = "{event: object; ref: string}";
     let matrix = "{names: array<string>; shapes: array<{Size: number}>}";
-    assert_eq!(
-        types_in_preorder,
-        [
+    similar_asserts::assert_eq!(
+        actual: types_in_preorder,
+        expected: [
             "any",
             "string",
             "bool",
@@ -790,7 +815,7 @@ fn analyses_keep_the_type_of_every_subexpression() {
         .map(|value_type| Some(value_type.to_owned()))
     );
     let unrelated = parse_expression("github.event.anything.else");
-    assert_eq!(analysis.type_of_subexpression(&unrelated.expression), None);
+    similar_asserts::assert_eq!(actual: analysis.type_of_subexpression(&unrelated.expression), expected: None);
 }
 
 #[test]
@@ -799,13 +824,13 @@ fn every_site_has_an_availability_and_every_function_a_name() {
         assert!(!site.availability().contexts.is_empty(), "{site:?}");
     }
     for function in BuiltinFunction::ALL {
-        assert_eq!(
-            BuiltinFunction::from_spelling(function.canonical_name()),
-            Some(function)
+        similar_asserts::assert_eq!(
+            actual: BuiltinFunction::from_spelling(function.canonical_name()),
+            expected: Some(function)
         );
     }
     for context in ContextName::ALL {
-        assert_eq!(ContextName::from_spelling(context.name()), Some(context));
+        similar_asserts::assert_eq!(actual: ContextName::from_spelling(context.name()), expected: Some(context));
     }
 }
 
@@ -822,7 +847,7 @@ fn documented_objects_report_absent_properties_as_undocumented() {
         );
     let analyzed = |text: &str| {
         let parsed = parse_expression(text);
-        assert_eq!(parsed.errors, [], "{text}");
+        similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{text}");
         let analysis = analyze_expression(
             &parsed.expression,
             &ExpressionEnvironment {
@@ -837,10 +862,10 @@ fn documented_objects_report_absent_properties_as_undocumented() {
             .collect();
         (analysis.value_type, problems)
     };
-    assert_eq!(analyzed("github.number"), (ValueType::Number, vec![]));
-    assert_eq!(
-        analyzed("github.missing"),
-        (
+    similar_asserts::assert_eq!(actual: analyzed("github.number"), expected: (ValueType::Number, vec![]));
+    similar_asserts::assert_eq!(
+        actual: analyzed("github.missing"),
+        expected: (
             ValueType::Any,
             vec![ExpressionProblemKind::UndocumentedProperty {
                 property: "missing".to_owned(),
@@ -848,12 +873,12 @@ fn documented_objects_report_absent_properties_as_undocumented() {
             }]
         )
     );
-    assert_eq!(analyzed("github[env.KEY]"), (ValueType::Any, vec![]));
-    assert_eq!(
-        analyzed("github.*"),
-        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    similar_asserts::assert_eq!(actual: analyzed("github[env.KEY]"), expected: (ValueType::Any, vec![]));
+    similar_asserts::assert_eq!(
+        actual: analyzed("github.*"),
+        expected: (ValueType::filtered_array_of(ValueType::Any), vec![])
     );
-    assert_eq!(payload.to_string(), "object");
+    similar_asserts::assert_eq!(actual: payload.to_string(), expected: "object");
 }
 
 #[test]
@@ -862,32 +887,32 @@ fn merging_documented_objects_keeps_the_more_permissive_other_properties() {
     let strict = ObjectType::strict().with_property("b", ValueType::Number);
     let typed = ObjectType::map_of(ValueType::Boolean);
     let merged_with_strict = documented.merged_with(&strict);
-    assert_eq!(
-        merged_with_strict.other_properties(),
-        &OtherProperties::Undocumented
+    similar_asserts::assert_eq!(
+        actual: merged_with_strict.other_properties(),
+        expected: &OtherProperties::Undocumented
     );
-    assert_eq!(
-        merged_with_strict
+    similar_asserts::assert_eq!(
+        actual: merged_with_strict
             .properties()
             .map(|property| property.spelling.as_str())
             .collect::<Vec<_>>(),
-        ["a", "b"]
+        expected: ["a", "b"]
     );
-    assert_eq!(
-        strict.merged_with(&documented).other_properties(),
-        &OtherProperties::Undocumented
+    similar_asserts::assert_eq!(
+        actual: strict.merged_with(&documented).other_properties(),
+        expected: &OtherProperties::Undocumented
     );
-    assert_eq!(
-        documented.merged_with(&documented).other_properties(),
-        &OtherProperties::Undocumented
+    similar_asserts::assert_eq!(
+        actual: documented.merged_with(&documented).other_properties(),
+        expected: &OtherProperties::Undocumented
     );
     for merged in [
         documented.merged_with(&typed),
         typed.merged_with(&documented),
     ] {
-        assert_eq!(
-            merged.other_properties(),
-            &OtherProperties::Typed(Box::new(ValueType::Boolean))
+        similar_asserts::assert_eq!(
+            actual: merged.other_properties(),
+            expected: &OtherProperties::Typed(Box::new(ValueType::Boolean))
         );
     }
 }
@@ -903,7 +928,7 @@ fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index
     let types = ContextTypes::new()
         .with_context(
             ContextName::Needs,
-            ObjectType::map_of(job.into_value_type()).into_value_type(),
+            ObjectType::map_of(job.clone().into_value_type()).into_value_type(),
         )
         .with_context(
             ContextName::Matrix,
@@ -917,7 +942,11 @@ fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index
         );
     let analyzed = |text: &str| {
         let parsed = parse_expression(text);
-        assert_eq!(parsed.errors, [], "{text}");
+        similar_asserts::assert_eq!(
+            actual: parsed.errors,
+            expected: [],
+            "{text}"
+        );
         let analysis = analyze_expression(
             &parsed.expression,
             &ExpressionEnvironment {
@@ -933,32 +962,72 @@ fn an_index_after_an_object_filter_applies_to_each_element_like_the_runner_index
         (analysis.value_type, problems)
     };
     let filtered_strings = (ValueType::filtered_array_of(ValueType::String), vec![]);
-    assert_eq!(analyzed("needs.*.result"), filtered_strings);
-    assert_eq!(analyzed("needs.*['result']"), filtered_strings);
-    assert_eq!(analyzed("needs.*['RESULT']"), filtered_strings);
-    assert_eq!(analyzed("needs.*.outputs['name']"), filtered_strings);
-    assert_eq!(
-        analyzed("join(needs.*['result'], ',')"),
-        analyzed("join(needs.*.result, ',')")
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*.result"),
+        expected: filtered_strings,
     );
-    assert_eq!(analyzed("join(needs.*['result'], ',')").1, []);
-    assert_eq!(analyzed("needs.*['missing']"), analyzed("needs.*.missing"));
-    assert_ne!(analyzed("needs.*['missing']").1, []);
-    assert_eq!(
-        analyzed("needs.*[matrix.texts[0]]"),
-        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*['result']"),
+        expected: filtered_strings,
     );
-    assert_eq!(
-        analyzed("matrix.rows.*[0]"),
-        (ValueType::filtered_array_of(ValueType::Number), vec![])
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*['RESULT']"),
+        expected: filtered_strings,
     );
-    assert_eq!(
-        analyzed("matrix.texts.*['length']"),
-        analyzed("matrix.texts.*.length")
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*.outputs['name']"),
+        expected: filtered_strings,
     );
-    assert_ne!(analyzed("matrix.texts.*['length']").1, []);
-    assert_eq!(
-        analyzed("matrix.texts.*[0]"),
-        (ValueType::filtered_array_of(ValueType::Any), vec![])
+    similar_asserts::assert_eq!(
+        actual: analyzed("join(needs.*['result'], ',')"),
+        expected: analyzed("join(needs.*.result, ',')"),
     );
+    similar_asserts::assert_eq!(
+        actual: analyzed("join(needs.*['result'], ',')").1,
+        expected: [],
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*['missing']"),
+        expected: analyzed("needs.*.missing"),
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*['missing']").1,
+        expected: [ExpressionProblemKind::UnknownProperty {
+            property: "missing".to_owned(),
+            receiver: job.into_value_type(),
+        }],
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("needs.*[matrix.texts[0]]"),
+        expected: (ValueType::filtered_array_of(ValueType::Any), vec![]),
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("matrix.rows.*[0]"),
+        expected: (ValueType::filtered_array_of(ValueType::Number), vec![]),
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("matrix.texts.*['length']"),
+        expected: analyzed("matrix.texts.*.length"),
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("matrix.texts.*['length']").1,
+        expected: [ExpressionProblemKind::PropertyFilterOnNonObjectElements {
+            property: "length".to_owned(),
+            element: ValueType::String,
+        }],
+    );
+    similar_asserts::assert_eq!(
+        actual: analyzed("matrix.texts.*[0]"),
+        expected: (ValueType::filtered_array_of(ValueType::Any), vec![]),
+    );
+}
+
+#[test]
+fn every_site_is_listed_once() {
+    let mut listed = std::collections::BTreeSet::new();
+    let repeated: Vec<ExpressionSite> = ExpressionSite::ALL
+        .into_iter()
+        .filter(|site| !listed.insert(*site))
+        .collect();
+    similar_asserts::assert_eq!(actual: repeated, expected: Vec::<ExpressionSite>::new());
 }

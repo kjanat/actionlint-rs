@@ -1,0 +1,4 @@
+disallowed-macros = [
+  { path = "core::assert_eq", reason = "write similar_asserts::assert_eq!(actual: …, expected: …), which names both sides and prints a diff" },
+  { path = "std::assert_eq", reason = "write similar_asserts::assert_eq!(actual: …, expected: …), which names both sides and prints a diff" },
+]

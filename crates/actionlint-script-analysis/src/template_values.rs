@@ -198,29 +198,29 @@ mod tests {
 
     #[test]
     fn case_expressions_enumerate_their_branches() {
-        assert_eq!(
-            alternatives(" case(inputs.autofix == 'true', '--excludes .github', '') "),
-            texts(&["--excludes .github", ""])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" case(inputs.autofix == 'true', '--excludes .github', '') "),
+            expected: texts(&["--excludes .github", ""])
         );
-        assert_eq!(
-            alternatives(" case(true, '--safe', inputs.unknown) "),
-            texts(&["--safe"])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" case(true, '--safe', inputs.unknown) "),
+            expected: texts(&["--safe"])
         );
-        assert_eq!(
-            alternatives(" case(false, inputs.unknown, '--safe') "),
-            texts(&["--safe"])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" case(false, inputs.unknown, '--safe') "),
+            expected: texts(&["--safe"])
         );
-        assert_eq!(
-            alternatives(" case(inputs.enabled, 'a', 'a') "),
-            texts(&["a"])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" case(inputs.enabled, 'a', 'a') "),
+            expected: texts(&["a"])
         );
-        assert_eq!(
-            alternatives(" case(inputs.a, case(inputs.b, 'a', 'b'), 'c') "),
-            texts(&["a", "b", "c"])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" case(inputs.a, case(inputs.b, 'a', 'b'), 'c') "),
+            expected: texts(&["a", "b", "c"])
         );
-        assert_eq!(
-            alternatives(" CASE(inputs.a == 'x', 'p', inputs.a == 'y', 'q', 'r') "),
-            texts(&["p", "q", "r"])
+        similar_asserts::assert_eq!(
+            actual: alternatives(" CASE(inputs.a == 'x', 'p', inputs.a == 'y', 'q', 'r') "),
+            expected: texts(&["p", "q", "r"])
         );
     }
 
@@ -234,7 +234,7 @@ mod tests {
             " case(inputs.b == 'c', inputs.a && 'x', 'y') ",
             " case(",
         ] {
-            assert_eq!(alternatives(inner), None, "{inner}");
+            similar_asserts::assert_eq!(actual: alternatives(inner), expected: None, "{inner}");
         }
     }
 
@@ -279,7 +279,7 @@ mod tests {
             ),
         ];
         for (inner, expected) in cases {
-            assert_eq!(alternatives(inner), expected, "{inner}");
+            similar_asserts::assert_eq!(actual: alternatives(inner), expected: expected, "{inner}");
         }
     }
 
@@ -300,16 +300,16 @@ mod tests {
             " format('--option {0}', inputs.value) ",
             " ",
         ] {
-            assert_eq!(alternatives(inner), None, "{inner}");
+            similar_asserts::assert_eq!(actual: alternatives(inner), expected: None, "{inner}");
         }
     }
 
     #[test]
     fn the_size_and_count_limits_stop_enumeration() {
         let large = "a".repeat(MAXIMUM_ALTERNATIVE_BYTES + 1);
-        assert_eq!(alternatives(&format!(" '{large}' ")), None);
+        similar_asserts::assert_eq!(actual: alternatives(&format!(" '{large}' ")), expected: None);
         let within = "a".repeat(MAXIMUM_ALTERNATIVE_BYTES);
-        assert_eq!(alternatives(&format!(" '{within}' ")), Some(vec![within]));
+        similar_asserts::assert_eq!(actual: alternatives(&format!(" '{within}' ")), expected: Some(vec![within]));
         let branches: Vec<String> = (0..=MAXIMUM_ALTERNATIVES)
             .map(|index| format!("inputs.a == '{index}', '{index}'"))
             .collect();
@@ -317,25 +317,25 @@ mod tests {
         let case = |branches: &[String], fallback: &str| {
             format!(" case({}, {fallback}) ", branches.join(", "))
         };
-        assert_eq!(
-            alternatives(&case(at_limit, "'other'")).map(|values| values.len()),
-            Some(MAXIMUM_ALTERNATIVES)
+        similar_asserts::assert_eq!(
+            actual: alternatives(&case(at_limit, "'other'")).map(|values| values.len()),
+            expected: Some(MAXIMUM_ALTERNATIVES)
         );
-        assert_eq!(
-            alternatives(&case(&branches[..MAXIMUM_ALTERNATIVES], "'other'")),
-            None
+        similar_asserts::assert_eq!(
+            actual: alternatives(&case(&branches[..MAXIMUM_ALTERNATIVES], "'other'")),
+            expected: None
         );
         let nested = format!(
             "{}inputs.a == 'x' && 'p' || 'q'{}",
             "(".repeat(MAXIMUM_ALTERNATIVE_DEPTH + 2),
             ")".repeat(MAXIMUM_ALTERNATIVE_DEPTH + 2)
         );
-        assert_eq!(alternatives(&nested), None);
+        similar_asserts::assert_eq!(actual: alternatives(&nested), expected: None);
         let shallow = format!(
             "{}inputs.a == 'x' && 'p' || 'q'{}",
             "(".repeat(MAXIMUM_ALTERNATIVE_DEPTH - 4),
             ")".repeat(MAXIMUM_ALTERNATIVE_DEPTH - 4)
         );
-        assert_eq!(alternatives(&shallow), texts(&["p", "q"]));
+        similar_asserts::assert_eq!(actual: alternatives(&shallow), expected: texts(&["p", "q"]));
     }
 }

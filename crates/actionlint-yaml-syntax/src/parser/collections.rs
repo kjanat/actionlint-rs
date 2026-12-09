@@ -4,7 +4,8 @@ use crate::parser::Parser;
 use crate::positions::span_between;
 use crate::syntax_problems::YamlSyntaxProblemKind;
 use crate::syntax_tree::{
-    CollectionStyle, MappingEntry, MappingNode, Node, NodeKind, NodeProperties, SequenceNode,
+    CollectionStyle, MappingEntry, MappingKeyOrigin, MappingNode, Node, NodeKind, NodeProperties,
+    SequenceNode,
 };
 use crate::tokens::TokenKind;
 
@@ -33,6 +34,7 @@ impl Parser<'_> {
         &mut self,
         explicit_key_indicator: Option<Span>,
         key: Node,
+        key_origin: MappingKeyOrigin,
         indentless_sequence_allowed: bool,
     ) -> MappingEntry {
         let (value_indicator, value) = if matches!(self.peek(), TokenKind::Value) {
@@ -47,6 +49,7 @@ impl Parser<'_> {
         MappingEntry {
             explicit_key_indicator,
             key,
+            key_origin,
             value_indicator,
             value,
         }
@@ -61,6 +64,7 @@ impl Parser<'_> {
                 self.parse_mapping_entry_after_key(
                     explicit.then_some(indicator),
                     key,
+                    MappingKeyOrigin::WrittenInTheSource,
                     indentless_sequence_allowed,
                 )
             }
@@ -98,7 +102,12 @@ impl Parser<'_> {
                     span,
                 );
                 let key = self.empty_node_at(span.start().to_usize());
-                self.parse_mapping_entry_after_key(None, key, indentless_sequence_allowed)
+                self.parse_mapping_entry_after_key(
+                    None,
+                    key,
+                    MappingKeyOrigin::SuppliedByErrorRecovery,
+                    indentless_sequence_allowed,
+                )
             }
         }
     }
@@ -142,7 +151,12 @@ impl Parser<'_> {
                         let span = self.peek_span();
                         self.report(YamlSyntaxProblemKind::MissingMappingValueIndicator, span);
                         let key = self.parse_node(true);
-                        entries.push(self.parse_mapping_entry_after_key(None, key, true));
+                        entries.push(self.parse_mapping_entry_after_key(
+                            None,
+                            key,
+                            MappingKeyOrigin::WrittenInTheSource,
+                            true,
+                        ));
                     } else {
                         let found = kind.category();
                         let span = self.take().span;
@@ -387,7 +401,12 @@ impl Parser<'_> {
                             let span = self.peek_span();
                             self.report(YamlSyntaxProblemKind::MissingFlowEntrySeparator, span);
                         }
-                        entries.push(self.parse_mapping_entry_after_key(None, key, false));
+                        entries.push(self.parse_mapping_entry_after_key(
+                            None,
+                            key,
+                            MappingKeyOrigin::WrittenInTheSource,
+                            false,
+                        ));
                     } else {
                         let found = kind.category();
                         let span = self.take().span;

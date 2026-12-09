@@ -199,7 +199,7 @@ fn lint_result(
                         locations,
                     } => IncompletenessNote::RuleSkipped {
                         rules: rules.iter().map(ToString::to_string).collect(),
-                        reason: reason.to_owned(),
+                        reason: reason.to_string(),
                         locations: locations
                             .iter()
                             .map(|location| source_location(&checked.project, *location))
@@ -272,7 +272,6 @@ pub fn lint_project_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lint_result::{ByteSpan, SourceLocation, SourcePosition};
     use actionlint::diagnostic::RuleId;
     use indoc::indoc;
 
@@ -314,6 +313,31 @@ mod tests {
             .collect()
     }
 
+    fn places_of_the_analysis_incomplete_notes<'result>(
+        result: &'result LintResult,
+        text_of_the_file: &'result str,
+    ) -> Vec<(Option<&'result str>, &'result str)> {
+        result
+            .incompleteness
+            .iter()
+            .filter_map(|note| match note {
+                IncompletenessNote::AnalysisIncomplete { locations, .. } => Some(locations),
+                IncompletenessNote::RuleSkipped { .. }
+                | IncompletenessNote::RuleNotAvailableHere { .. }
+                | IncompletenessNote::RuleLimitedHere { .. }
+                | IncompletenessNote::PluginNotAvailableHere { .. } => None,
+            })
+            .flatten()
+            .map(|location| {
+                (
+                    location.file.as_deref(),
+                    &text_of_the_file
+                        [location.byte_span.start as usize..location.byte_span.end as usize],
+                )
+            })
+            .collect()
+    }
+
     #[test]
     fn a_workflow_resolves_its_local_action_and_names_what_the_browser_leaves_out() {
         let result = lint_project_files(
@@ -325,26 +349,24 @@ mod tests {
             &[],
         )
         .unwrap();
-        assert_eq!(rules_of(&result), ["unknown-input"]);
-        assert_eq!(result.incompleteness[0], IncompletenessNote::AnalysisIncomplete {
-            reason: "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it".to_owned(),
-            locations: vec![SourceLocation {
-                file: Some(".github/workflows/ci.yml".to_owned()),
-                byte_span: ByteSpan { start: 91, end: 110 },
-                start: Some(SourcePosition { line: 7, column: 15 }),
-                end: Some(SourcePosition { line: 7, column: 34 }),
-            }],
-        });
-        assert_eq!(
-            result.incompleteness.last(),
-            Some(&IncompletenessNote::RuleLimitedHere {
+        similar_asserts::assert_eq!(actual: rules_of(&result), expected: ["unknown-input"]);
+        similar_asserts::assert_eq!(
+            actual: places_of_the_analysis_incomplete_notes(&result, WORKFLOW),
+            expected: [(Some(".github/workflows/ci.yml"), "actions/checkout@v4")]
+        );
+        similar_asserts::assert_eq!(
+            actual: result.incompleteness.last(),
+            expected: Some(&IncompletenessNote::RuleLimitedHere {
                 rule: "executable-bit".to_owned(),
                 reason: RuleUnavailabilityReason::NeedsGitFileModes
             })
         );
-        assert!(!result.complete);
-        assert_eq!(result.column_unit, ColumnUnitName::Utf16CodeUnits);
-        assert!(result.rule_defects.is_empty());
+        similar_asserts::assert_eq!(actual: result.complete, expected: false);
+        similar_asserts::assert_eq!(
+            actual: result.column_unit,
+            expected: ColumnUnitName::Utf16CodeUnits
+        );
+        similar_asserts::assert_eq!(actual: result.rule_defects, expected: []);
     }
 
     #[test]
@@ -355,12 +377,12 @@ mod tests {
             .iter()
             .any(|declaration| declaration.id() == &RuleId::new(SHELLCHECK_RULE_ID).unwrap());
         let notes = rule_notes().unwrap();
-        assert_eq!(
-            notes.contains(&IncompletenessNote::RuleNotAvailableHere {
+        similar_asserts::assert_eq!(
+            actual: notes.contains(&IncompletenessNote::RuleNotAvailableHere {
                 rule: "shellcheck".to_owned(),
                 reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck
             }),
-            !shellcheck_runs
+            expected: !shellcheck_runs
         );
     }
 
@@ -385,10 +407,10 @@ mod tests {
             &[],
         )
         .unwrap();
-        assert_eq!(rules_of(&result), Vec::<&str>::new());
-        assert_eq!(
-            result.incompleteness.last(),
-            Some(&IncompletenessNote::PluginNotAvailableHere {
+        similar_asserts::assert_eq!(actual: rules_of(&result), expected: Vec::<&str>::new());
+        similar_asserts::assert_eq!(
+            actual: result.incompleteness.last(),
+            expected: Some(&IncompletenessNote::PluginNotAvailableHere {
                 plugin: "./example.wasm".to_owned()
             })
         );
@@ -397,23 +419,23 @@ mod tests {
     #[test]
     fn invalid_paths_are_errors_with_the_facade_wording() {
         let error = lint_project_files(&[file("/a.yml", "")], None, &[]).unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "file path \"/a.yml\" is invalid: the path starts with \"/\""
+        similar_asserts::assert_eq!(
+            actual: error.to_string(),
+            expected: "file path \"/a.yml\" is invalid: the path starts with \"/\""
         );
-        assert_eq!(
-            error.help(),
-            Some("give a path relative to the repository root")
+        similar_asserts::assert_eq!(
+            actual: error.help(),
+            expected: Some("give a path relative to the repository root")
         );
         let invalid_rules = ProjectFileLintError::InvalidBuiltinRules(
             InvalidRuleDeclaration::DuplicateRuleId(RuleId::new("job-id").unwrap()),
         );
-        assert_eq!(
-            invalid_rules.to_string(),
-            "the built-in rules are invalid: rule job-id is declared twice"
+        similar_asserts::assert_eq!(
+            actual: invalid_rules.to_string(),
+            expected: "the built-in rules are invalid: rule job-id is declared twice"
         );
-        assert_eq!(invalid_rules.help(), None);
-        assert_eq!(lint_project_files(&[], None, &[]).unwrap().diagnostics, []);
+        similar_asserts::assert_eq!(actual: invalid_rules.help(), expected: None);
+        similar_asserts::assert_eq!(actual: lint_project_files(&[], None, &[]).unwrap().diagnostics, expected: []);
     }
 }
 
@@ -502,20 +524,20 @@ mod remote_data_retrieved_by_the_caller {
     #[test]
     fn the_check_asks_for_the_commit_then_for_the_manifest_and_then_checks_the_call() {
         let without_answers = lint(&[]);
-        assert_eq!(
-            without_answers.unanswered_remote_requests,
-            [RemoteRequest::CommitOfRevision {
+        similar_asserts::assert_eq!(
+            actual: without_answers.unanswered_remote_requests,
+            expected: [RemoteRequest::CommitOfRevision {
                 owner: "actions".to_owned(),
                 repository: "checkout".to_owned(),
                 git_ref: "v4".to_owned(),
             }]
         );
-        assert_eq!(without_answers.diagnostics, []);
+        similar_asserts::assert_eq!(actual: without_answers.diagnostics, expected: []);
 
         let with_the_commit = lint(&[commit_of_checkout_v4_is_known()]);
-        assert_eq!(
-            with_the_commit.unanswered_remote_requests,
-            [RemoteRequest::TextOfFile {
+        similar_asserts::assert_eq!(
+            actual: with_the_commit.unanswered_remote_requests,
+            expected: [RemoteRequest::TextOfFile {
                 owner: "actions".to_owned(),
                 repository: "checkout".to_owned(),
                 commit: CHECKOUT_COMMIT.to_owned(),
@@ -532,21 +554,21 @@ mod remote_data_retrieved_by_the_caller {
                 },
             ),
         ]);
-        assert_eq!(with_the_manifest.unanswered_remote_requests, []);
-        assert_eq!(
-            reasons_for_incompleteness(&with_the_manifest),
-            Vec::<&str>::new()
+        similar_asserts::assert_eq!(
+            actual: with_the_manifest.unanswered_remote_requests,
+            expected: []
         );
-        assert_eq!(
-            with_the_manifest
+        similar_asserts::assert_eq!(
+            actual: reasons_for_incompleteness(&with_the_manifest),
+            expected: Vec::<&str>::new()
+        );
+        similar_asserts::assert_eq!(
+            actual: with_the_manifest
                 .diagnostics
                 .iter()
-                .map(|diagnostic| (diagnostic.message.as_str(), diagnostic.help.as_deref()))
+                .map(|diagnostic| (diagnostic.rule.as_str(), diagnostic.code.as_str()))
                 .collect::<Vec<_>>(),
-            [(
-                r#"input "depth" is not declared by action "actions/checkout@v4""#,
-                Some(r#"it accepts "fetch-depth""#)
-            )]
+            expected: [("unknown-input", "input-not-declared-by-action")]
         );
     }
 
@@ -555,10 +577,10 @@ mod remote_data_retrieved_by_the_caller {
         let revision_not_found = lint(&[commit_of_checkout_v4(
             RetrievedCommitOfRevision::RevisionNotFound,
         )]);
-        assert_eq!(revision_not_found.unanswered_remote_requests, []);
-        assert_eq!(
-            reasons_for_incompleteness(&revision_not_found),
-            [
+        similar_asserts::assert_eq!(actual: revision_not_found.unanswered_remote_requests, expected: []);
+        similar_asserts::assert_eq!(
+            actual: reasons_for_incompleteness(&revision_not_found),
+            expected: [
                 "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown"
             ]
         );
@@ -568,10 +590,10 @@ mod remote_data_retrieved_by_the_caller {
                 detail: "GitHub answered with status 403".to_owned(),
             },
         )]);
-        assert_eq!(retrieval_failed.unanswered_remote_requests, []);
-        assert_eq!(
-            reasons_for_incompleteness(&retrieval_failed),
-            [
+        similar_asserts::assert_eq!(actual: retrieval_failed.unanswered_remote_requests, expected: []);
+        similar_asserts::assert_eq!(
+            actual: reasons_for_incompleteness(&retrieval_failed),
+            expected: [
                 "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403"
             ]
         );
@@ -580,10 +602,10 @@ mod remote_data_retrieved_by_the_caller {
             lint(&[commit_of_checkout_v4(RetrievedCommitOfRevision::Commit {
                 commit: "v4".to_owned(),
             })]);
-        assert_eq!(commit_is_no_commit_id.unanswered_remote_requests, []);
-        assert_eq!(
-            reasons_for_incompleteness(&commit_is_no_commit_id),
-            [
+        similar_asserts::assert_eq!(actual: commit_is_no_commit_id.unanswered_remote_requests, expected: []);
+        similar_asserts::assert_eq!(
+            actual: reasons_for_incompleteness(&commit_is_no_commit_id),
+            expected: [
                 "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the server answered with an invalid commit id"
             ]
         );
@@ -596,9 +618,9 @@ mod remote_data_retrieved_by_the_caller {
             commit_of_checkout_v4_is_known(),
             text_of_checkout_file("action.yml", RetrievedTextOfFile::FileNotFound),
         ]);
-        assert_eq!(
-            action_yml_not_found.unanswered_remote_requests,
-            [RemoteRequest::TextOfFile {
+        similar_asserts::assert_eq!(
+            actual: action_yml_not_found.unanswered_remote_requests,
+            expected: [RemoteRequest::TextOfFile {
                 owner: "actions".to_owned(),
                 repository: "checkout".to_owned(),
                 commit: CHECKOUT_COMMIT.to_owned(),
@@ -615,10 +637,10 @@ mod remote_data_retrieved_by_the_caller {
                 },
             ),
         ]);
-        assert_eq!(retrieval_failed.unanswered_remote_requests, []);
-        assert_eq!(
-            reasons_for_incompleteness(&retrieval_failed),
-            [
+        similar_asserts::assert_eq!(actual: retrieval_failed.unanswered_remote_requests, expected: []);
+        similar_asserts::assert_eq!(
+            actual: reasons_for_incompleteness(&retrieval_failed),
+            expected: [
                 "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 500"
             ]
         );
@@ -636,9 +658,9 @@ mod remote_data_retrieved_by_the_caller {
             &[],
         )
         .unwrap();
-        assert_eq!(
-            result.unanswered_remote_requests,
-            [RemoteRequest::TextOfFile {
+        similar_asserts::assert_eq!(
+            actual: result.unanswered_remote_requests,
+            expected: [RemoteRequest::TextOfFile {
                 owner: "actions".to_owned(),
                 repository: "checkout".to_owned(),
                 commit: CHECKOUT_COMMIT.to_owned(),

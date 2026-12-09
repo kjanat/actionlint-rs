@@ -12,14 +12,10 @@ layer = 5
 
 [dependencies]
 actionlint                    = { workspace = true, features = ["shellcheck"] }
-actionlint-analysis-engine    = { workspace = true }
-actionlint-builtin-rules      = { workspace = true, features = ["shellcheck"] }
 actionlint-host-interfaces    = { workspace = true }
-actionlint-project-model      = { workspace = true }
 actionlint-rule-api           = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-suppression-policy = { workspace = true }
-actionlint-template-tree      = { workspace = true }
 actionlint-workflow-lowering  = { workspace = true }
 actionlint-workflow-model     = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
@@ -34,6 +30,7 @@ yaml-rust2                    = { workspace = true }
 actionlint-expression-semantics        = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
+similar-asserts.workspace = true
 
 [lints]
 workspace = true

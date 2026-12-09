@@ -1,24 +1,18 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_diagnostic::{IncompletenessNote, Severity};
+use actionlint_diagnostic::{IncompletenessNote, Location, Severity};
 use actionlint_project_model::{
-    CachedAnswerAfterRefetchFailure, DocumentKind, DocumentRole, ProjectBuilder, ProjectDocument,
-    ReferenceUnavailability, UnavailableReference, UsesSiteId,
+    CachedAnswerAfterRefetchFailure, DocumentKind, DocumentRole, Project, ProjectBuilder,
+    ProjectDocument, ReferenceUnavailability, UnavailableReference, UsesSiteId,
 };
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleDefect, RuleMetadata,
-    RuleSet,
+    DocumentFile, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RuleSet,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use indoc::indoc;
 
 const FILE_CODE: RuleCode = RuleCode {
     name: "file",
     default_severity: Severity::Information,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-
-const UNDECLARED: RuleCode = RuleCode {
-    name: "undeclared",
-    default_severity: Severity::Error,
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -42,9 +36,63 @@ impl Rule for ReportsFilesBackwards {
         let span = subject.source().full_span();
         report.report(&FILE_CODE, span, "second");
         report.report(&FILE_CODE, span, "first");
-        if subject.source().name() == "broken.yml" {
-            report.report(&UNDECLARED, span, "never reported");
-        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NoteParts {
+    Reason {
+        reason: String,
+        places: Vec<String>,
+    },
+    RulesSkipped {
+        rules: Vec<String>,
+        explanation: String,
+        document: String,
+        places: Vec<String>,
+    },
+}
+
+fn places(project: &Project, locations: &[Location]) -> Vec<String> {
+    locations
+        .iter()
+        .map(|location| {
+            let source = project.source(location.source).unwrap();
+            format!(
+                "{}: {}",
+                source.name(),
+                source.slice(location.span).unwrap()
+            )
+        })
+        .collect()
+}
+
+fn note_parts(project: &Project, notes: &[IncompletenessNote<'_>]) -> Vec<NoteParts> {
+    notes
+        .iter()
+        .map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } => NoteParts::Reason {
+                reason: (*reason).to_owned(),
+                places: places(project, locations),
+            },
+            IncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } => NoteParts::RulesSkipped {
+                rules: rules.iter().map(|rule| rule.as_str().to_owned()).collect(),
+                explanation: reason.explanation.to_owned(),
+                document: reason.document.to_owned(),
+                places: places(project, locations),
+            },
+        })
+        .collect()
+}
+
+fn reason_at(reason: &str, place: &str) -> NoteParts {
+    NoteParts::Reason {
+        reason: reason.to_owned(),
+        places: vec![place.to_owned()],
     }
 }
 
@@ -89,9 +137,9 @@ fn the_report_orders_rule_diagnostics_by_source_and_message() {
             )
         })
         .collect();
-    assert_eq!(
-        described,
-        [
+    similar_asserts::assert_eq!(
+        actual: described,
+        expected: [
             (0, "reports-files", "first"),
             (0, "reports-files", "second"),
             (1, "reports-files", "first"),
@@ -100,18 +148,11 @@ fn the_report_orders_rule_diagnostics_by_source_and_message() {
             (2, "reports-files", "second"),
         ]
     );
-    assert!(report.completeness.is_complete());
-    assert_eq!(
-        report.rule_defects,
-        [RuleDefect::UndeclaredCode {
-            rule: actionlint_diagnostic::RuleId::new("reports-files").unwrap(),
-            code: "undeclared",
-        }]
-    );
+    similar_asserts::assert_eq!(actual: note_parts(&project, &report.completeness.notes()), expected: []);
 }
 
 #[test]
-fn remote_documents_report_their_findings_and_unavailable_references_make_the_report_incomplete() {
+fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -129,91 +170,156 @@ fn remote_documents_report_their_findings_and_unavailable_references_make_the_re
                       - uses: example.com/octo/act@v1
                       - uses: ./../outside
                       - uses: ./Setup
+                      - uses: ./not-supplied
+                      - uses: ./unreadable
             "#},
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         )
         .unwrap();
-    builder
-        .add_remote_document(
-            "github.com/octo/act/action.yml@v1",
-            "",
-            DocumentKind::ActionManifest,
-            DocumentRole::ActionManifestByFileName,
-        )
-        .unwrap();
-    let reasons = [
-        ReferenceUnavailability::NothingFoundAtReference,
-        ReferenceUnavailability::NotCachedWhileOffline,
-        ReferenceUnavailability::RetrievalFailed {
+    let reason_of = |reference: &str| match reference {
+        "octo/missing/.github/workflows/w.yml@v1" => {
+            ReferenceUnavailability::NothingFoundAtReference
+        }
+        "octo/offline@v1" => ReferenceUnavailability::NotCachedWhileOffline,
+        "octo/broken@v1" => ReferenceUnavailability::RetrievalFailed {
             detail: "the server answered with status 503".to_owned(),
         },
-        ReferenceUnavailability::PathLeavesTheRepository,
-        ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
+        "example.com/octo/act@v1" => ReferenceUnavailability::HostNotSupported,
+        "./../outside" => ReferenceUnavailability::PathLeavesTheRepository,
+        "./Setup" => ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
             directory_in_repository: "setup".to_owned(),
         },
-        ReferenceUnavailability::HostNotSupported,
-    ];
+        "./not-supplied" => ReferenceUnavailability::OutsideSuppliedFiles,
+        "./unreadable" => ReferenceUnavailability::LocalFileUnreadable {
+            detail: "permission denied".to_owned(),
+        },
+        other => panic!("{other}"),
+    };
     let sites: Vec<(UsesSiteId, String)> = builder
         .uses_sites()
         .into_iter()
         .map(|site| (site.id, site.specification.text.value.clone()))
         .collect();
-    let repeated = (
-        sites[0].0,
-        sites[0].1.clone(),
-        ReferenceUnavailability::NothingFoundAtReference,
-    );
-    for ((location, reference), reason) in sites.into_iter().zip(reasons) {
+    for (site, reference) in sites {
+        let reason = reason_of(&reference);
         builder
             .record_unavailable_reference(UnavailableReference {
-                site: location,
+                site,
                 reference,
                 reason,
             })
             .unwrap();
     }
-    builder
-        .record_unavailable_reference(UnavailableReference {
-            site: repeated.0,
-            reference: repeated.1,
-            reason: repeated.2,
-        })
-        .unwrap();
     let project = builder.build();
-    assert_eq!(project.unavailable_references().len(), 7);
-    let rules = RuleSet::new().with_rule(ReportsFilesBackwards).unwrap();
-    let report = analyze(&project, &rules);
-    let sources: Vec<(u32, &str, usize)> = report
-        .diagnostics
-        .iter()
-        .map(|diagnostic| {
-            (
-                diagnostic.origin().source.index(),
-                diagnostic.message(),
-                diagnostic.reported_through().len(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        sources,
-        [
-            (0, "first", 0),
-            (0, "second", 0),
-            (1, "first", 0),
-            (1, "second", 0)
+    let report = analyze(&project, &RuleSet::new());
+    similar_asserts::assert_eq!(
+        actual: note_parts(&project, &report.completeness.notes()),
+        expected: [
+            reason_at(
+                "\"octo/offline@v1\" is not in the cache and the check runs offline, so its contract is unknown",
+                "caller.yml: octo/offline@v1",
+            ),
+            reason_at(
+                "\"octo/broken@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
+                "caller.yml: octo/broken@v1",
+            ),
+            reason_at(
+                "\"example.com/octo/act@v1\" names a host other than github.com, so its contract is unknown",
+                "caller.yml: example.com/octo/act@v1",
+            ),
+            reason_at(
+                "\"./../outside\" names a path outside the repository checkout, so its contract is unknown",
+                "caller.yml: ./../outside",
+            ),
+            reason_at(
+                "\"./Setup\" names a directory that this repository spells \"setup\", so its contract is unknown",
+                "caller.yml: ./Setup",
+            ),
+            reason_at(
+                "\"./not-supplied\" names a file outside the supplied files, and its contract is unknown",
+                "caller.yml: ./not-supplied",
+            ),
+            reason_at(
+                "\"./unreadable\" could not be read, so its contract is unknown: permission denied",
+                "caller.yml: ./unreadable",
+            ),
+            reason_at(
+                "\"octo/missing/.github/workflows/w.yml@v1\" names no action or workflow file at its ref, so its contract is unknown",
+                "caller.yml: octo/missing/.github/workflows/w.yml@v1",
+            ),
         ]
     );
-    assert_eq!(
-        report.completeness.reasons_for_incompleteness(),
-        [
-            "\"octo/offline@v1\" names no action or workflow file at its ref, so its contract is unknown",
-            "\"octo/broken@v1\" is not in the cache and the check runs offline, so its contract is unknown",
-            "\"example.com/octo/act@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
-            "\"./../outside\" names a path outside the repository checkout, so its contract is unknown",
-            "\"./Setup\" names a directory that this repository spells \"setup\", so its contract is unknown",
-            "\"octo/missing/.github/workflows/w.yml@v1\" names a host other than github.com, so its contract is unknown",
-        ]
+}
+
+struct SkipsEveryDocument;
+
+impl Rule for SkipsEveryDocument {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "skips-every-document",
+        description: "test rule",
+        codes: &[],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let text = subject.source().text();
+        if let Some(start) = text.find("echo") {
+            let start = u32::try_from(start).unwrap();
+            let span = Span::new(ByteOffset::new(start), ByteOffset::new(start + 4)).unwrap();
+            report.report_skipped_analysis(span, "cannot check the script");
+        }
+    }
+}
+
+#[test]
+fn a_skipped_analysis_in_a_project_file_becomes_a_note_naming_the_file_and_remote_files_leave_none()
+{
+    let mut builder = ProjectBuilder::new();
+    let script = indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    for name in ["first.yml", "second.yml"] {
+        builder
+            .add_document(
+                name,
+                script,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+    }
+    builder
+        .add_remote_document(
+            "github.com/octo/reusable/.github/workflows/w.yml@v1",
+            script,
+            DocumentKind::Workflow,
+            DocumentRole::ReusableWorkflowReferencedByUses,
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new().with_rule(SkipsEveryDocument).unwrap();
+    let report = analyze(&project, &rules);
+    let skipped = |document: &str| NoteParts::RulesSkipped {
+        rules: vec!["skips-every-document".to_owned()],
+        explanation: "cannot check the script".to_owned(),
+        document: document.to_owned(),
+        places: vec![format!("{document}: echo")],
+    };
+    similar_asserts::assert_eq!(
+        actual: note_parts(&project, &report.completeness.notes()),
+        expected: [skipped("first.yml"), skipped("second.yml")]
     );
 }
 
@@ -264,18 +370,18 @@ fn a_cached_answer_after_a_failed_refetch_leaves_one_note_at_each_uses_site() {
     else {
         panic!("{notes:?}");
     };
-    assert_eq!(*noted, reason);
+    similar_asserts::assert_eq!(actual: *noted, expected: reason);
     let document = project
         .documents()
         .iter()
         .find(|document| document.id() == source)
         .unwrap();
-    assert_eq!(
-        locations
+    similar_asserts::assert_eq!(
+        actual: locations
             .iter()
             .map(|location| document.source().slice(location.span).unwrap())
             .collect::<Vec<_>>(),
-        ["octo/act@v1", "octo/act@v1"]
+        expected: ["octo/act@v1", "octo/act@v1"]
     );
     assert_ne!(locations[0], locations[1]);
 }

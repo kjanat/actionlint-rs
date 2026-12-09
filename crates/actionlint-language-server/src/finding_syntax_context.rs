@@ -162,8 +162,8 @@ mod tests {
 
     #[test]
     fn a_finding_in_a_value_records_the_keys_and_items_above_it_and_its_scalar() {
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 indoc! {r#"
                     jobs:
                       test:
@@ -173,7 +173,7 @@ mod tests {
                 "#},
                 "x"
             ),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![
                     YamlPathSegment::Document(0),
                     value("jobs"),
@@ -193,9 +193,9 @@ mod tests {
             on: push
             name: 'a b'
         "#};
-        assert_eq!(
-            context_of_text(text, "name"),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+        similar_asserts::assert_eq!(
+            actual: context_of_text(text, "name"),
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![
                     YamlPathSegment::Document(0),
                     YamlPathSegment::KeyOfEntry("name".to_owned()),
@@ -203,21 +203,21 @@ mod tests {
                 enclosing_scalar: scalar(ScalarStyle::Plain, "name"),
             })
         );
-        assert_eq!(
-            context_of_text(text, "a b"),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+        similar_asserts::assert_eq!(
+            actual: context_of_text(text, "a b"),
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![YamlPathSegment::Document(0), value("name")],
                 enclosing_scalar: scalar(ScalarStyle::SingleQuoted, "'a b'"),
             })
         );
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 text,
                 indoc! {r#"
                 push
                 name"#}
             ),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![YamlPathSegment::Document(0)],
                 enclosing_scalar: None,
             })
@@ -226,8 +226,8 @@ mod tests {
 
     #[test]
     fn a_block_scalar_records_its_header_and_its_indented_lines() {
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 indoc! {r#"
                 run: |-
                   echo a
@@ -235,7 +235,7 @@ mod tests {
             "#},
                 "echo b"
             ),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![YamlPathSegment::Document(0), value("run")],
                 enclosing_scalar: scalar(
                     ScalarStyle::Literal(BlockScalarHeader {
@@ -253,15 +253,15 @@ mod tests {
 
     #[test]
     fn a_collection_key_is_named_by_its_source_and_an_alias_or_a_gap_has_no_scalar() {
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 indoc! {r#"
                 ? [a, b]
                 : c
             "#},
                 "c"
             ),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![
                     YamlPathSegment::Document(0),
                     YamlPathSegment::ValueOfEntry("[a, b]".to_owned()),
@@ -269,35 +269,35 @@ mod tests {
                 enclosing_scalar: scalar(ScalarStyle::Plain, "c"),
             })
         );
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 indoc! {r#"
                 a: &x [1]
                 b: *x
             "#},
                 "*x"
             ),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![YamlPathSegment::Document(0), value("b")],
                 enclosing_scalar: None,
             })
         );
-        assert_eq!(
-            context_of_text("a: [1, 2]\n", ", "),
-            FindingSyntaxContext::YamlNode(YamlNodeContext {
+        similar_asserts::assert_eq!(
+            actual: context_of_text("a: [1, 2]\n", ", "),
+            expected: FindingSyntaxContext::YamlNode(YamlNodeContext {
                 path: vec![YamlPathSegment::Document(0), value("a")],
                 enclosing_scalar: None,
             })
         );
-        assert_eq!(
-            context_of_text(
+        similar_asserts::assert_eq!(
+            actual: context_of_text(
                 indoc! {r#"
                 a: b
                 # trailing note
             "#},
                 "trailing"
             ),
-            FindingSyntaxContext::OutsideEveryYamlNode
+            expected: FindingSyntaxContext::OutsideEveryYamlNode
         );
     }
 }

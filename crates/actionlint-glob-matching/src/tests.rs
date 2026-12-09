@@ -21,6 +21,13 @@ fn problems_of(text: &str, kind: FilterPatternKind) -> Vec<FilterPatternProblem>
     }
 }
 
+fn problem_kinds_of(text: &str, kind: FilterPatternKind) -> Vec<FilterPatternProblemKind> {
+    problems_of(text, kind)
+        .iter()
+        .map(|problem| problem.kind)
+        .collect()
+}
+
 fn expect_problems(
     label: &str,
     text: &str,
@@ -29,7 +36,7 @@ fn expect_problems(
 ) {
     let kinds: Vec<FilterPatternProblemKind> =
         problems.iter().map(|problem| problem.kind).collect();
-    assert_eq!(kinds, expected, "{label} pattern {text:?}");
+    similar_asserts::assert_eq!(actual: kinds, expected: expected, "{label} pattern {text:?}");
 }
 
 fn reference_character(
@@ -44,19 +51,6 @@ fn reference_character(
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap()
-}
-
-fn span_of_column(text: &str, column: usize) -> Span {
-    match column.checked_sub(1) {
-        None => span(0, u32::try_from(text.len()).unwrap()),
-        Some(index) => {
-            let (start, character) = text.char_indices().nth(index).unwrap();
-            span(
-                u32::try_from(start).unwrap(),
-                u32::try_from(start + character.len_utf8()).unwrap(),
-            )
-        }
-    }
 }
 
 fn parsed(text: &str, kind: FilterPatternKind) -> FilterPattern {
@@ -531,69 +525,72 @@ fn filterpattern_test_go_repository_file_path_problems() {
     }
 }
 #[test]
-fn filterpattern_test_go_problem_column_as_span() {
+fn filterpattern_test_go_problem_span_by_the_text_before_and_under_it() {
     use FilterPatternKind::{GitReferenceName, RepositoryFilePath};
-    for (input, kind, column) in [
-        ("", GitReferenceName, 0),
-        ("!", GitReferenceName, 1),
-        ("+", GitReferenceName, 1),
-        ("!+", GitReferenceName, 2),
-        ("??", GitReferenceName, 2),
-        ("!++", GitReferenceName, 3),
-        ("*?", GitReferenceName, 2),
-        ("a++", GitReferenceName, 3),
-        ("a\n", GitReferenceName, 0),
-        ("[]", GitReferenceName, 2),
-        ("[0", GitReferenceName, 2),
-        ("[0-]", GitReferenceName, 4),
-        ("[0-", GitReferenceName, 3),
-        ("[b-a]", GitReferenceName, 4),
-        ("[x_]", GitReferenceName, 3),
-        ("/foo", GitReferenceName, 1),
-        ("!/foo", GitReferenceName, 2),
-        ("foo/", GitReferenceName, 4),
-        ("foo.", GitReferenceName, 4),
-        ("foo//bar", GitReferenceName, 5),
-        ("foo..bar", GitReferenceName, 5),
-        ("a/.b", GitReferenceName, 3),
-        ("a.lock", GitReferenceName, 2),
-        (r"\[", GitReferenceName, 2),
-        (r"a\*", GitReferenceName, 3),
-        ("foo bar", GitReferenceName, 4),
-        ("/foo", RepositoryFilePath, 1),
-        ("!/foo", RepositoryFilePath, 2),
-        ("a/./b", RepositoryFilePath, 3),
-        ("a//b", RepositoryFilePath, 3),
-        ("a/", RepositoryFilePath, 2),
-        ("+/a", RepositoryFilePath, 2),
-        (" a", RepositoryFilePath, 0),
+    for (input, kind, text_before_and_under_the_span) in [
+        ("", GitReferenceName, ("", "")),
+        ("!", GitReferenceName, ("", "!")),
+        ("+", GitReferenceName, ("", "+")),
+        ("!+", GitReferenceName, ("!", "+")),
+        ("??", GitReferenceName, ("?", "?")),
+        ("!++", GitReferenceName, ("!+", "+")),
+        ("*?", GitReferenceName, ("*", "?")),
+        ("a++", GitReferenceName, ("a+", "+")),
+        ("a\n", GitReferenceName, ("", "a\n")),
+        ("[]", GitReferenceName, ("[", "]")),
+        ("[0", GitReferenceName, ("[", "0")),
+        ("[0-]", GitReferenceName, ("[0-", "]")),
+        ("[0-", GitReferenceName, ("[0", "-")),
+        ("[b-a]", GitReferenceName, ("[b-", "a")),
+        ("[x_]", GitReferenceName, ("[x", "_")),
+        ("/foo", GitReferenceName, ("", "/")),
+        ("!/foo", GitReferenceName, ("!", "/")),
+        ("foo/", GitReferenceName, ("foo", "/")),
+        ("foo.", GitReferenceName, ("foo", ".")),
+        ("foo//bar", GitReferenceName, ("foo/", "/")),
+        ("foo..bar", GitReferenceName, ("foo.", ".")),
+        ("a/.b", GitReferenceName, ("a/", ".")),
+        ("a.lock", GitReferenceName, ("a", ".")),
+        (r"\[", GitReferenceName, (r"\", "[")),
+        (r"a\*", GitReferenceName, (r"a\", "*")),
+        ("foo bar", GitReferenceName, ("foo", " ")),
+        ("/foo", RepositoryFilePath, ("", "/")),
+        ("!/foo", RepositoryFilePath, ("!", "/")),
+        ("a/./b", RepositoryFilePath, ("a/", ".")),
+        ("a//b", RepositoryFilePath, ("a/", "/")),
+        ("a/", RepositoryFilePath, ("a", "/")),
+        ("+/a", RepositoryFilePath, ("+", "/")),
+        (" a", RepositoryFilePath, ("", " a")),
     ] {
-        let problems = problems_of(input, kind);
-        assert_eq!(
-            problems.len(),
-            1,
-            "wanted 1 problem from {input:?} but got {problems:?}"
+        let spans: Vec<(&str, &str)> = problems_of(input, kind)
+            .iter()
+            .map(|problem| {
+                let (start, end) = (
+                    problem.span.start().to_usize(),
+                    problem.span.end().to_usize(),
+                );
+                (&input[..start], &input[start..end])
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: spans,
+            expected: [text_before_and_under_the_span],
+            "pattern {input:?}"
         );
-        let expected = if input.is_empty() {
-            span(0, 0)
-        } else {
-            span_of_column(input, column)
-        };
-        assert_eq!(problems[0].span, expected, "pattern {input:?}");
     }
 }
 
 #[test]
 fn problem_spans_count_bytes_of_multibyte_characters() {
     let problems = problems_of("é??", FilterPatternKind::WorkflowName);
-    assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0].span, span(3, 4));
+    similar_asserts::assert_eq!(actual: problems.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: problems[0].span, expected: span(3, 4));
     let problems = problems_of("日本[", FilterPatternKind::WorkflowName);
-    assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0].span, span(6, 7));
+    similar_asserts::assert_eq!(actual: problems.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: problems[0].span, expected: span(6, 7));
     let problems = problems_of("é\n", FilterPatternKind::WorkflowName);
-    assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0].span, span(0, 3));
+    similar_asserts::assert_eq!(actual: problems.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: problems[0].span, expected: span(0, 3));
 }
 
 #[test]
@@ -609,7 +606,7 @@ fn filterpattern_test_go_offending_character_in_first_problem() {
         ("a\x7f", reference_character('\x7f', V::ControlCharacter)),
     ] {
         let problems = problems_of(input, FilterPatternKind::GitReferenceName);
-        assert_eq!(problems.first().map(|problem| problem.kind), Some(expected));
+        similar_asserts::assert_eq!(actual: problems.first().map(|problem| problem.kind), expected: Some(expected));
     }
 }
 #[test]
@@ -643,9 +640,9 @@ fn filterpattern_test_go_matching() {
         ("(a|b)", "(a|b)", true),
         ("!docs/**", "docs/a.md", true),
     ] {
-        assert_eq!(
-            workflow_pattern(pattern).matches(value),
-            matches,
+        similar_asserts::assert_eq!(
+            actual: workflow_pattern(pattern).matches(value),
+            expected: matches,
             "pattern {pattern:?} matching {value:?}"
         );
     }
@@ -700,9 +697,9 @@ fn names_pattern_test_go_matching_from_missing_pattern_table() {
         ("Build", "Build CI", false),
         ("Build*", "Pre Build CI", false),
     ] {
-        assert_eq!(
-            workflow_pattern(pattern).matches(value),
-            matches,
+        similar_asserts::assert_eq!(
+            actual: workflow_pattern(pattern).matches(value),
+            expected: matches,
             "pattern {pattern:?} matching {value:?}"
         );
     }
@@ -710,57 +707,103 @@ fn names_pattern_test_go_matching_from_missing_pattern_table() {
 
 #[test]
 fn names_pattern_test_go_invalid_workflow_name_patterns() {
-    for pattern in [
-        "Build [",
-        "Build [z-a]",
-        "Build [a-]",
-        "Build [-a]",
-        "Build [0-z]",
-        "Build [a-Z]",
-        "Build++",
-        "??Build",
-        "",
-        indoc! {r#"
-            Build
-            CI"#},
-        "Build\rCI",
-        concat!("Build\r\n", "CI",),
-        indoc! {r#"
-            !Build
-            CI"#},
-        indoc! {r#"
-        Build\
-        CI"#},
+    use FilterPatternProblemKind as K;
+    for (pattern, expected) in [
+        ("Build [", K::UnterminatedCharacterClass),
+        (
+            "Build [z-a]",
+            K::ReversedRange {
+                first: 'z',
+                last: 'a',
+            },
+        ),
+        ("Build [a-]", K::MissingRangeEnd),
+        (
+            "Build [-a]",
+            K::InvalidCharacterClassMember { character: '-' },
+        ),
+        (
+            "Build [0-z]",
+            K::RangeEndsOfDifferentKinds {
+                first: '0',
+                last: 'z',
+            },
+        ),
+        (
+            "Build [a-Z]",
+            K::ReversedRange {
+                first: 'a',
+                last: 'Z',
+            },
+        ),
+        ("Build++", K::OneOrMoreWithoutPrecedingCharacter),
+        ("??Build", K::ZeroOrOnceWithoutPrecedingCharacter),
+        ("", K::EmptyPattern),
+        (
+            indoc! {r#"
+                Build
+                CI"#},
+            K::LineBreakInPattern { character: '\n' },
+        ),
+        ("Build\rCI", K::LineBreakInPattern { character: '\r' }),
+        (
+            concat!("Build\r\n", "CI",),
+            K::LineBreakInPattern { character: '\n' },
+        ),
+        (
+            indoc! {r#"
+                !Build
+                CI"#},
+            K::LineBreakInPattern { character: '\n' },
+        ),
+        (
+            indoc! {r#"
+                Build\
+                CI"#},
+            K::LineBreakInPattern { character: '\n' },
+        ),
     ] {
-        assert!(
-            !problems_of(pattern, FilterPatternKind::WorkflowName).is_empty(),
-            "pattern {pattern:?} was accepted"
+        similar_asserts::assert_eq!(
+            actual: problem_kinds_of(pattern, FilterPatternKind::WorkflowName),
+            expected: [expected],
+            "pattern {pattern:?}"
         );
     }
 }
 
 #[test]
 fn workflow_run_glob_test_go_workflow_name_patterns() {
-    for (pattern, valid) in [
-        ("Build [", false),
-        ("??Build", false),
-        ("?Build", true),
-        ("+Build", true),
-        ("Build [z-a]", false),
-        ("Build [A-z]", true),
-        ("Build [ab_]", false),
-        ("!Build [", false),
-        ("Build*", true),
-        ("Missing*", true),
-        ("Build [a]", true),
-        ("Build: CI", true),
-        (" Build ", true),
-        ("./Build", true),
-        (r"\[Build\]", true),
+    use FilterPatternProblemKind as K;
+    let valid: &[K] = &[];
+    for (pattern, expected) in [
+        ("Build [", &[K::UnterminatedCharacterClass][..]),
+        ("??Build", &[K::ZeroOrOnceWithoutPrecedingCharacter]),
+        ("?Build", valid),
+        ("+Build", valid),
+        (
+            "Build [z-a]",
+            &[K::ReversedRange {
+                first: 'z',
+                last: 'a',
+            }],
+        ),
+        ("Build [A-z]", valid),
+        (
+            "Build [ab_]",
+            &[K::InvalidCharacterClassMember { character: '_' }],
+        ),
+        ("!Build [", &[K::UnterminatedCharacterClass]),
+        ("Build*", valid),
+        ("Missing*", valid),
+        ("Build [a]", valid),
+        ("Build: CI", valid),
+        (" Build ", valid),
+        ("./Build", valid),
+        (r"\[Build\]", valid),
     ] {
-        assert_eq!(
-            problems_of(pattern, FilterPatternKind::WorkflowName).is_empty(),
-            valid,
+        similar_asserts::assert_eq!(
+            actual: problem_kinds_of(pattern, FilterPatternKind::WorkflowName),
+            expected: expected,
             "pattern {pattern:?}"
         );
     }
@@ -845,9 +888,9 @@ fn filterpattern_test_go_matching_observed_on_github() {
         (WorkflowName, "+Build", "Build", true),
         (WorkflowName, "+Build", "Pre Build", false),
     ] {
-        assert_eq!(
-            parsed(pattern, kind).matches(value),
-            matches,
+        similar_asserts::assert_eq!(
+            actual: parsed(pattern, kind).matches(value),
+            expected: matches,
             "pattern {pattern:?} of kind {kind:?} matching {value:?}"
         );
     }
@@ -888,9 +931,9 @@ fn filterpattern_test_go_negation() {
         (r"\!docs", FilterPatternPolarity::Inclusion),
         ("docs!", FilterPatternPolarity::Inclusion),
     ] {
-        assert_eq!(
-            parsed(pattern, FilterPatternKind::RepositoryFilePath).polarity(),
-            polarity,
+        similar_asserts::assert_eq!(
+            actual: parsed(pattern, FilterPatternKind::RepositoryFilePath).polarity(),
+            expected: polarity,
             "pattern {pattern:?}"
         );
     }
@@ -924,9 +967,9 @@ fn names_pattern_test_go_ordered_selection() {
         (vec!["Missing*", "!Build docs"], "Build docs", false),
         (vec![], "Build docs", false),
     ] {
-        assert_eq!(
-            list_of(&patterns).selects(name),
-            selected,
+        similar_asserts::assert_eq!(
+            actual: list_of(&patterns).selects(name),
+            expected: selected,
             "{patterns:?} against {name:?}"
         );
     }
@@ -950,9 +993,9 @@ fn workflow_run_ordered_filters_test_go_selection() {
             true,
         ),
     ] {
-        assert_eq!(
-            list_of(&patterns).selects(producer),
-            selected,
+        similar_asserts::assert_eq!(
+            actual: list_of(&patterns).selects(producer),
+            expected: selected,
             "{patterns:?} against {producer:?}"
         );
     }
@@ -967,9 +1010,9 @@ fn workflow_run_glob_contract_test_go_requires_positive_pattern() {
         (vec!["Build*", "!Build docs"], true),
         (vec![r"\!Build"], true),
     ] {
-        assert_eq!(
-            list_of(&patterns).contains_inclusion(),
-            has_positive,
+        similar_asserts::assert_eq!(
+            actual: list_of(&patterns).contains_inclusion(),
+            expected: has_positive,
             "{patterns:?}"
         );
     }
@@ -1020,9 +1063,9 @@ fn github_documentation_filter_pattern_cheat_sheet_matching() {
             true,
         ),
     ] {
-        assert_eq!(
-            workflow_pattern(pattern).matches(value),
-            matches,
+        similar_asserts::assert_eq!(
+            actual: workflow_pattern(pattern).matches(value),
+            expected: matches,
             "pattern {pattern:?} matching {value:?}"
         );
     }
@@ -1034,16 +1077,16 @@ fn selection_ignores_exclusions_until_something_was_included() {
     assert!(!only_exclusions.selects("c"));
     assert!(!FilterPatternList::default().selects("c"));
     assert!(!FilterPatternList::default().contains_inclusion());
-    assert_eq!(only_exclusions.patterns().len(), 2);
+    similar_asserts::assert_eq!(actual: only_exclusions.patterns().len(), expected: 2);
 }
 
 #[test]
 fn parsed_patterns_expose_their_syntax_tree() {
     let pattern = parsed("!a\\*[^b-c]+**//", FilterPatternKind::WorkflowName);
-    assert_eq!(pattern.polarity(), FilterPatternPolarity::Exclusion);
-    assert_eq!(
-        pattern.elements(),
-        [
+    similar_asserts::assert_eq!(actual: pattern.polarity(), expected: FilterPatternPolarity::Exclusion);
+    similar_asserts::assert_eq!(
+        actual: pattern.elements(),
+        expected: [
             PatternElement::Literal(RepeatedAtom {
                 atom: LiteralCharacter {
                     character: 'a',
@@ -1078,17 +1121,17 @@ fn parsed_patterns_expose_their_syntax_tree() {
             }),
         ]
     );
-    assert_eq!(
-        parsed("**/x", FilterPatternKind::WorkflowName).elements()[0],
-        PatternElement::AnyCharacterWildcard
+    similar_asserts::assert_eq!(
+        actual: parsed("**/x", FilterPatternKind::WorkflowName).elements()[0],
+        expected: PatternElement::AnyCharacterWildcard
     );
-    assert_eq!(
-        parsed("?x", FilterPatternKind::WorkflowName).elements()[0],
-        PatternElement::AnyCharacterWildcard
+    similar_asserts::assert_eq!(
+        actual: parsed("?x", FilterPatternKind::WorkflowName).elements()[0],
+        expected: PatternElement::AnyCharacterWildcard
     );
-    assert_eq!(
-        parsed("+x", FilterPatternKind::WorkflowName).elements(),
-        [PatternElement::Literal(RepeatedAtom {
+    similar_asserts::assert_eq!(
+        actual: parsed("+x", FilterPatternKind::WorkflowName).elements(),
+        expected: [PatternElement::Literal(RepeatedAtom {
             atom: LiteralCharacter {
                 character: 'x',
                 escaped: false
@@ -1096,9 +1139,9 @@ fn parsed_patterns_expose_their_syntax_tree() {
             repetition: Repetition::ExactlyOnce,
         })]
     );
-    assert_eq!(
-        parsed("*", FilterPatternKind::WorkflowName).elements(),
-        [PatternElement::SingleSegmentWildcard]
+    similar_asserts::assert_eq!(
+        actual: parsed("*", FilterPatternKind::WorkflowName).elements(),
+        expected: [PatternElement::SingleSegmentWildcard]
     );
 }
 
@@ -1122,23 +1165,23 @@ fn trailing_backslash_is_a_literal_backslash() {
 #[test]
 fn problems_are_ordered_by_position() {
     let problems = parse_filter_pattern("*+?", FilterPatternKind::WorkflowName).unwrap_err();
-    assert_eq!(problems.first().span, span(1, 2));
+    similar_asserts::assert_eq!(actual: problems.first().span, expected: span(1, 2));
     let spans: Vec<Span> = problems.iter().map(|problem| problem.span).collect();
-    assert_eq!(spans, [span(1, 2), span(2, 3)]);
+    similar_asserts::assert_eq!(actual: spans, expected: [span(1, 2), span(2, 3)]);
     let by_reference: Vec<Span> = (&problems)
         .into_iter()
         .map(|problem| problem.span)
         .collect();
-    assert_eq!(by_reference, spans);
+    similar_asserts::assert_eq!(actual: by_reference, expected: spans);
     let owned: Vec<FilterPatternProblem> = problems.into_iter().collect();
-    assert_eq!(owned.len(), 2);
-    assert_eq!(
-        owned[0].kind,
-        FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
+    similar_asserts::assert_eq!(actual: owned.len(), expected: 2);
+    similar_asserts::assert_eq!(
+        actual: owned[0].kind,
+        expected: FilterPatternProblemKind::OneOrMoreWithoutPrecedingCharacter
     );
-    assert_eq!(
-        owned[1].kind,
-        FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
+    similar_asserts::assert_eq!(
+        actual: owned[1].kind,
+        expected: FilterPatternProblemKind::ZeroOrOnceWithoutPrecedingCharacter
     );
 }
 #[test]
@@ -1185,4 +1228,32 @@ fn glob_fuzz_test_go_seed_and_hostile_inputs_keep_invariants() {
             }
         }
     }
+}
+
+/// GitHub loaded a workflow whose push filter is `probe/backslash-before-letter-\a`, and the push
+/// to `probe/backslash-before-letter-a` started no run of it ([commit][push]).
+///
+/// - the control workflow of the same push: the workflow ran ([probe file][control],
+///   [run][control-run])
+///
+/// [push]: https://github.com/kjanat/action-ref-lab/commit/c6ff08f542134c09ac1c02adef7064dc79cebbd3
+/// [control]: https://github.com/kjanat/action-ref-lab/blob/c6ff08f542134c09ac1c02adef7064dc79cebbd3/.github/workflows/probe-branch-filter-backslash-before-letter-control.yml
+/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48386278180
+#[test]
+fn a_backslash_before_a_letter_is_a_literal_backslash_that_no_branch_name_holds() {
+    let pattern = r"probe/backslash-before-letter-\a";
+    similar_asserts::assert_eq!(
+        actual: (
+            problem_kinds_of(pattern, FilterPatternKind::GitReferenceName),
+            parsed(pattern, FilterPatternKind::WorkflowName)
+                .matches("probe/backslash-before-letter-a"),
+        ),
+        expected: (
+            vec![reference_character(
+                '\\',
+                GitReferenceNameViolation::UnescapableBackslash
+            )],
+            false,
+        ),
+    );
 }

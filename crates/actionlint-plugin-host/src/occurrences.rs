@@ -247,23 +247,23 @@ mod tests {
                 .map(|found| found.occurrence.clone())
                 .collect()
         };
-        assert_eq!(
-            in_document(SubjectKind::DocumentFile, workflow),
-            [Occurrence::DocumentFile]
+        similar_asserts::assert_eq!(
+            actual: in_document(SubjectKind::DocumentFile, workflow),
+            expected: [Occurrence::DocumentFile]
         );
-        assert_eq!(in_document(SubjectKind::Job, manifest), []);
+        similar_asserts::assert_eq!(actual: in_document(SubjectKind::Job, manifest), expected: []);
         let jobs = in_document(SubjectKind::Job, workflow);
         let [Occurrence::Job(build), Occurrence::Job(call)] = jobs.as_slice() else {
             panic!("{jobs:?}");
         };
-        assert_eq!(build.id, spanned_in(WORKFLOW, "build"));
-        assert_eq!(
-            build.name,
-            Some(spanned_in(WORKFLOW, "Build ${{ github.ref }}"))
+        similar_asserts::assert_eq!(actual: build.id, expected: spanned_in(WORKFLOW, "build"));
+        similar_asserts::assert_eq!(
+            actual: build.name,
+            expected: Some(spanned_in(WORKFLOW, "Build ${{ github.ref }}"))
         );
-        assert_eq!(build.kind, types::JobKind::StepRunning);
-        assert_eq!(call.kind, types::JobKind::ReusableWorkflowCall);
-        assert_eq!(call.name, None);
+        similar_asserts::assert_eq!(actual: build.kind, expected: types::JobKind::StepRunning);
+        similar_asserts::assert_eq!(actual: call.kind, expected: types::JobKind::ReusableWorkflowCall);
+        similar_asserts::assert_eq!(actual: call.name, expected: None);
         let steps = in_document(SubjectKind::Step, workflow);
         let [
             Occurrence::Step(run),
@@ -273,39 +273,39 @@ mod tests {
         else {
             panic!("{steps:?}");
         };
-        assert_eq!(run.id, Some(spanned_in(WORKFLOW, "greet")));
-        assert_eq!(run.name, Some(spanned_in(WORKFLOW, "Greet")));
-        assert_eq!(
-            run.owner,
-            types::StepOwner::Job(spanned_in(WORKFLOW, "build"))
+        similar_asserts::assert_eq!(actual: run.id, expected: Some(spanned_in(WORKFLOW, "greet")));
+        similar_asserts::assert_eq!(actual: run.name, expected: Some(spanned_in(WORKFLOW, "Greet")));
+        similar_asserts::assert_eq!(
+            actual: run.owner,
+            expected: types::StepOwner::Job(spanned_in(WORKFLOW, "build"))
         );
-        assert_eq!(
-            run.execution,
-            types::StepExecution::RunScript(types::RunScript {
+        similar_asserts::assert_eq!(
+            actual: run.execution,
+            expected: types::StepExecution::RunScript(types::RunScript {
                 script: Some(spanned_in(WORKFLOW, "echo hi")),
                 shell: Some(spanned_in(WORKFLOW, "bash")),
             })
         );
-        assert_eq!(
-            uses.execution,
-            types::StepExecution::UsesAction(types::UsesAction {
+        similar_asserts::assert_eq!(
+            actual: uses.execution,
+            expected: types::StepExecution::UsesAction(types::UsesAction {
                 reference: Some(spanned_in(WORKFLOW, "actions/checkout@v4")),
             })
         );
-        assert_eq!(uses.name, None);
-        assert_eq!(other.execution, types::StepExecution::Other);
+        similar_asserts::assert_eq!(actual: uses.name, expected: None);
+        similar_asserts::assert_eq!(actual: other.execution, expected: types::StepExecution::Other);
         let composite = in_document(SubjectKind::Step, manifest);
         let [Occurrence::Step(composite)] = composite.as_slice() else {
             panic!("{composite:?}");
         };
-        assert_eq!(composite.owner, types::StepOwner::CompositeAction);
+        similar_asserts::assert_eq!(actual: composite.owner, expected: types::StepOwner::CompositeAction);
         let document = plugin_document(&project.documents()[1]);
-        assert_eq!(document.path, "action.yml");
-        assert_eq!(document.kind, types::DocumentKind::ActionManifest);
-        assert_eq!(document.text, MANIFEST);
-        assert_eq!(
-            plugin_document(&project.documents()[0]).kind,
-            types::DocumentKind::Workflow
+        similar_asserts::assert_eq!(actual: document.path, expected: "action.yml");
+        similar_asserts::assert_eq!(actual: document.kind, expected: types::DocumentKind::ActionManifest);
+        similar_asserts::assert_eq!(actual: document.text, expected: MANIFEST);
+        similar_asserts::assert_eq!(
+            actual: plugin_document(&project.documents()[0]).kind,
+            expected: types::DocumentKind::Workflow
         );
     }
 }

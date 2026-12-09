@@ -102,15 +102,15 @@ mod tests {
             authorization: None,
             body_limit_in_bytes: 1,
         };
-        assert_eq!(request_headers(&bare), []);
+        similar_asserts::assert_eq!(actual: request_headers(&bare), expected: []);
         let full = HttpGetRequest {
             accepted_media_type: Some("application/vnd.github.sha".to_owned()),
             authorization: crate::http_client::BearerToken::new("token"),
             ..bare
         };
-        assert_eq!(
-            request_headers(&full),
-            [
+        similar_asserts::assert_eq!(
+            actual: request_headers(&full),
+            expected: [
                 (ACCEPT, "application/vnd.github.sha".to_owned()),
                 (AUTHORIZATION, "Bearer token".to_owned()),
             ]
@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn media_types_drop_their_parameters_and_case() {
-        assert_eq!(media_type_of("Text/Plain; charset=utf-8"), "text/plain");
-        assert_eq!(media_type_of("text/yaml"), "text/yaml");
+        similar_asserts::assert_eq!(actual: media_type_of("Text/Plain; charset=utf-8"), expected: "text/plain");
+        similar_asserts::assert_eq!(actual: media_type_of("text/yaml"), expected: "text/yaml");
     }
 }

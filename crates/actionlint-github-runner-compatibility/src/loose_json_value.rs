@@ -30,7 +30,7 @@ mod tests {
             (LooseJsonValue::Array(Vec::new()), true),
             (LooseJsonValue::Object(BTreeMap::new()), true),
         ] {
-            assert_eq!(value.is_composite(), composite, "{value:?}");
+            similar_asserts::assert_eq!(actual: value.is_composite(), expected: composite, "{value:?}");
         }
     }
 }

@@ -305,23 +305,23 @@ mod tests {
         for version in 0..6 {
             server.client_message(opened(version)).unwrap();
         }
-        assert_eq!(started.borrow().len(), MOST_ANALYSES_RUNNING_AT_ONCE);
+        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
         let completed = || CompletedAnalysis {
             generation: crate::snapshot_analysis::AnalysisGeneration(1),
             outcome: Err(CheckError::Cancelled(AnalysisCancelled)),
         };
         server.analysis_completed(completed()).unwrap();
         let newest = started.borrow_mut().pop().unwrap();
-        assert_eq!(
-            newest.generation,
-            crate::snapshot_analysis::AnalysisGeneration(6)
+        similar_asserts::assert_eq!(
+            actual: newest.generation,
+            expected: crate::snapshot_analysis::AnalysisGeneration(6)
         );
         assert!(!newest.cancellation.is_requested());
-        assert_eq!(started.borrow().len(), MOST_ANALYSES_RUNNING_AT_ONCE);
+        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
         server.analysis_completed(completed()).unwrap();
-        assert_eq!(started.borrow().len(), MOST_ANALYSES_RUNNING_AT_ONCE);
+        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE);
         server.client_message(opened(7)).unwrap();
-        assert_eq!(started.borrow().len(), MOST_ANALYSES_RUNNING_AT_ONCE + 1);
+        similar_asserts::assert_eq!(actual: started.borrow().len(), expected: MOST_ANALYSES_RUNNING_AT_ONCE + 1);
     }
 
     #[test]
@@ -330,17 +330,17 @@ mod tests {
             configuration,
             ..CommandLineSettings::default()
         };
-        assert_eq!(
-            configuration_file_of(&settings(ConfigurationChoice::UseFile(PathBuf::from(
+        similar_asserts::assert_eq!(
+            actual: configuration_file_of(&settings(ConfigurationChoice::UseFile(PathBuf::from(
                 "lint.yaml"
             )))),
-            std::env::current_dir()
+            expected: std::env::current_dir()
                 .ok()
                 .map(|directory| directory.join("lint.yaml"))
         );
-        assert_eq!(
-            configuration_file_of(&settings(ConfigurationChoice::NoConfiguration)),
-            None
+        similar_asserts::assert_eq!(
+            actual: configuration_file_of(&settings(ConfigurationChoice::NoConfiguration)),
+            expected: None
         );
     }
 }

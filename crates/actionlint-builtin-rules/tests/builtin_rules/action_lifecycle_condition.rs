@@ -12,8 +12,8 @@ fn wordings(text: &str) -> Vec<(String, String, String, Option<String>)> {
 
 #[test]
 fn a_javascript_lifecycle_condition_without_its_script_has_no_effect() {
-    assert_eq!(
-        wordings(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: wordings(indoc! {r#"
             name: Greet
             description: Greet someone
             runs:
@@ -22,7 +22,7 @@ fn a_javascript_lifecycle_condition_without_its_script_has_no_effect() {
               pre-if: always()
               post-if: success()
         "#}),
-        [
+        expected: [
             (
                 "pre-if-without-pre".to_owned(),
                 "always()".to_owned(),
@@ -38,8 +38,8 @@ fn a_javascript_lifecycle_condition_without_its_script_has_no_effect() {
             ),
         ]
     );
-    assert_eq!(
-        wordings(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: wordings(indoc! {r#"
             name: Greet
             description: Greet someone
             runs:
@@ -50,14 +50,14 @@ fn a_javascript_lifecycle_condition_without_its_script_has_no_effect() {
               post: cleanup.js
               post-if: success()
         "#}),
-        []
+        expected: []
     );
 }
 
 #[test]
 fn a_container_lifecycle_condition_without_its_entrypoint_has_no_effect() {
-    assert_eq!(
-        wordings(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: wordings(indoc! {r#"
             name: Greet
             description: Greet someone
             runs:
@@ -67,7 +67,7 @@ fn a_container_lifecycle_condition_without_its_entrypoint_has_no_effect() {
               post-entrypoint: /cleanup.sh
               post-if: success()
         "#}),
-        [(
+        expected: [(
             "pre-if-without-pre".to_owned(),
             "always()".to_owned(),
             "the runner evaluates pre-if only for a pre-entrypoint, and runs has no pre-entrypoint"

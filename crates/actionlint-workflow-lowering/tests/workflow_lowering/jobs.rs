@@ -49,7 +49,7 @@ fn a_step_running_job_lowers_every_key() {
                   - run: make
         "#});
     let job = first_job(&workflow);
-    assert_eq!(job.id.value, "build");
+    similar_asserts::assert_eq!(actual: job.id.value, expected: "build");
     assert!(matches!(job.name, Some(Templated::Interpolated(_))));
     let needs: Vec<_> = job
         .needs
@@ -59,10 +59,10 @@ fn a_step_running_job_lowers_every_key() {
         .iter()
         .map(|id| id.value.as_str())
         .collect();
-    assert_eq!(needs, ["lint", "test"]);
-    assert_eq!(
-        implicit_condition(job.condition.as_ref().unwrap()).text,
-        "github.event_name == 'push'"
+    similar_asserts::assert_eq!(actual: needs, expected: ["lint", "test"]);
+    similar_asserts::assert_eq!(
+        actual: implicit_condition(job.condition.as_ref().unwrap()).text,
+        expected: "github.event_name == 'push'"
     );
     assert!(job.strategy.is_some());
     assert!(job.permissions.is_some());
@@ -72,26 +72,26 @@ fn a_step_running_job_lowers_every_key() {
         running.runs_on,
         Some(Templated::SingleExpression(_))
     ));
-    assert_eq!(literal(running.timeout_minutes.as_ref().unwrap()), &30.0);
-    assert_eq!(
-        literal(running.cancel_timeout_minutes.as_ref().unwrap()),
-        &5.0
+    similar_asserts::assert_eq!(actual: literal(running.timeout_minutes.as_ref().unwrap()), expected: &30.0);
+    similar_asserts::assert_eq!(
+        actual: literal(running.cancel_timeout_minutes.as_ref().unwrap()),
+        expected: &5.0
     );
-    assert_eq!(literal(running.continue_on_error.as_ref().unwrap()), &false);
-    assert_eq!(
-        literal(running.container.as_ref().unwrap()),
-        &Container::Image("node:22".to_owned())
+    similar_asserts::assert_eq!(actual: literal(running.continue_on_error.as_ref().unwrap()), expected: &false);
+    similar_asserts::assert_eq!(
+        actual: literal(running.container.as_ref().unwrap()),
+        expected: &Container::Image("node:22".to_owned())
     );
     let services = literal(running.services.as_ref().unwrap());
     let TemplatedMappingEntry::Named { name, value } = &services.entries[0] else {
         panic!()
     };
-    assert_eq!(name.value, "redis");
-    assert_eq!(literal(value), &Container::Image("redis:7".to_owned()));
+    similar_asserts::assert_eq!(actual: name.value, expected: "redis");
+    similar_asserts::assert_eq!(actual: literal(value), expected: &Container::Image("redis:7".to_owned()));
     assert!(running.environment_variables.is_some());
-    assert_eq!(
-        literal(running.deployment_environment.as_ref().unwrap()),
-        &DeploymentEnvironment::Name("production".to_owned())
+    similar_asserts::assert_eq!(
+        actual: literal(running.deployment_environment.as_ref().unwrap()),
+        expected: &DeploymentEnvironment::Name("production".to_owned())
     );
     let outputs = running.outputs.as_ref().unwrap();
     assert!(matches!(
@@ -110,9 +110,9 @@ fn a_step_running_job_lowers_every_key() {
     let Some(Snapshot::ImageName(image)) = &running.snapshot else {
         panic!()
     };
-    assert_eq!(image.value, "my-image");
-    assert_eq!(running.steps.as_ref().unwrap().items.len(), 1);
-    assert_eq!(fixture.slice(job.id.span), "build");
+    similar_asserts::assert_eq!(actual: image.value, expected: "my-image");
+    similar_asserts::assert_eq!(actual: running.steps.as_ref().unwrap().items.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: fixture.slice(job.id.span), expected: "build");
 }
 
 #[test]
@@ -155,9 +155,9 @@ fn a_job_with_uses_calls_a_reusable_workflow() {
             | other @ TemplatedMappingEntry::Inserted { .. } => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(
-        values,
-        [
+    similar_asserts::assert_eq!(
+        actual: values,
+        expected: [
             Some(ScalarValue::String("production".to_owned())),
             Some(ScalarValue::Boolean(true)),
             None,
@@ -167,13 +167,13 @@ fn a_job_with_uses_calls_a_reusable_workflow() {
         call.secrets,
         Some(CalledWorkflowSecrets::Inherit { .. })
     ));
-    assert_eq!(jobs[0].needs.as_ref().unwrap().job_ids[0].value, "build");
+    similar_asserts::assert_eq!(actual: jobs[0].needs.as_ref().unwrap().job_ids[0].value, expected: "build");
     assert!(matches!(jobs[0].condition, Some(Condition::Templated(_))));
     assert!(matches!(jobs[0].concurrency, Some(Concurrency::Group(_))));
     let local = reusable_call(&jobs[1]);
-    assert_eq!(
-        local.uses.as_ref().unwrap().reference,
-        UsesReference::SelfRepository {
+    similar_asserts::assert_eq!(
+        actual: local.uses.as_ref().unwrap().reference,
+        expected: UsesReference::SelfRepository {
             path: ".github/workflows/local.yml".to_owned()
         }
     );
@@ -202,9 +202,9 @@ fn job_problems() {
                 steps: []
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             ("''", LoweringProblemKind::EmptyString),
             (
                 "share",
@@ -255,7 +255,7 @@ fn job_problems() {
     );
     let workflow = lowered.value.unwrap();
     let jobs = &workflow.jobs.unwrap().jobs;
-    assert_eq!(jobs.len(), 3);
+    similar_asserts::assert_eq!(actual: jobs.len(), expected: 3);
     assert!(matches!(jobs[2].kind, JobKind::StepRunning(_)));
     let fixture = Fixture::new(indoc! {r#"
             on: push
@@ -265,9 +265,9 @@ fn job_problems() {
                 secrets: [a]
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "[a]",
             LoweringProblemKind::WrongValueShape {
                 expected: &[ExpectedShape::String, ExpectedShape::Mapping],
@@ -299,19 +299,19 @@ fn runs_on_accepts_labels_groups_and_expressions() {
     let RunsOn::Labels(labels) = literal(step_running(&jobs[0]).runs_on.as_ref().unwrap()) else {
         panic!()
     };
-    assert_eq!(text(&labels[0]), "self-hosted");
+    similar_asserts::assert_eq!(actual: text(&labels[0]), expected: "self-hosted");
     assert!(matches!(labels[1], Templated::SingleExpression(_)));
     let RunsOn::Group { group, labels } = literal(step_running(&jobs[1]).runs_on.as_ref().unwrap())
     else {
         panic!()
     };
-    assert_eq!(text(group.as_ref().unwrap()), "large");
-    assert_eq!(text(&literal(labels.as_ref().unwrap())[0]), "linux");
+    similar_asserts::assert_eq!(actual: text(group.as_ref().unwrap()), expected: "large");
+    similar_asserts::assert_eq!(actual: text(&literal(labels.as_ref().unwrap())[0]), expected: "linux");
     let RunsOn::Group { labels, .. } = literal(step_running(&jobs[2]).runs_on.as_ref().unwrap())
     else {
         panic!()
     };
-    assert_eq!(literal(labels.as_ref().unwrap()).len(), 2);
+    similar_asserts::assert_eq!(actual: literal(labels.as_ref().unwrap()).len(), expected: 2);
     let RunsOn::Group { labels, .. } = literal(step_running(&jobs[3]).runs_on.as_ref().unwrap())
     else {
         panic!()
@@ -325,9 +325,9 @@ fn runs_on_accepts_labels_groups_and_expressions() {
               labels: {x: y}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "{x: y}",
             LoweringProblemKind::WrongValueShape {
                 expected: &[

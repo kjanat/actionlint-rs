@@ -1,16 +1,18 @@
+use actionlint_glob_matching::FilterPatternKind;
 use actionlint_template_tree::TemplateNode;
 use actionlint_workflow_model::{
     CacheMode, Concurrency, ConcurrencyConfiguration, ConcurrencyQueue, Container,
     ContainerConfiguration, ContainerCredentials, Defaults, DeploymentEnvironment,
     EnvironmentVariables, MappingPosition, Matrix, MatrixCombination, PermissionGrant,
     PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
-    Snapshot, Spanned, Strategy, Templated, TemplatedMappingEntry,
+    Snapshot, SnapshotVersion, Spanned, Strategy, Templated, TemplatedMappingEntry,
 };
 
 use crate::loose_mapping_definitions::LooseMappingDefinition;
 use crate::lowerer::{Emptiness, Expressions, Lowerer};
 use crate::mapping_reading::OrderedEntry;
 use crate::problems::{ExpectedShape, LoweringProblemKind, ValueDomain};
+use crate::triggers::filter_pattern_with_source_spans;
 
 pub const PERMISSION_SCOPES: [(PermissionScope, &str); 20] = [
     (PermissionScope::Actions, "actions"),
@@ -391,7 +393,7 @@ impl Lowerer {
         &mut self,
         node: &TemplateNode<'_>,
         position: MappingPosition,
-        image_emptiness: Emptiness,
+        image_key_emptiness: Emptiness,
     ) -> Option<Templated<Container>> {
         let allowed = Expressions::Allowed;
         self.templated(node, allowed, |lowerer, node| {
@@ -399,7 +401,7 @@ impl Lowerer {
                 return lowerer
                     .text_expecting(
                         node,
-                        image_emptiness,
+                        Emptiness::Allowed,
                         &[ExpectedShape::String, ExpectedShape::Mapping],
                     )
                     .map(Container::Image);
@@ -420,7 +422,7 @@ impl Lowerer {
                 })
             };
             Some(Container::Configured(Box::new(ContainerConfiguration {
-                image: text(lowerer, "image", Emptiness::Forbidden),
+                image: text(lowerer, "image", image_key_emptiness),
                 options: text(lowerer, "options", Emptiness::Allowed),
                 environment_variables: fields.value("env").and_then(|value| {
                     lowerer.environment_variables(
@@ -463,11 +465,7 @@ impl Lowerer {
                 Emptiness::Forbidden,
                 LooseMappingDefinition::Services,
                 |lowerer, value| {
-                    lowerer.container(
-                        value,
-                        MappingPosition::ServiceContainer,
-                        Emptiness::Forbidden,
-                    )
+                    lowerer.container(value, MappingPosition::ServiceContainer, Emptiness::Allowed)
                 },
             )
         })
@@ -534,9 +532,15 @@ impl Lowerer {
             condition: fields
                 .value("if")
                 .and_then(|value| self.condition(value, Expressions::Allowed)),
-            version: fields
-                .value("version")
-                .and_then(|value| self.plain_text(value, Emptiness::Forbidden)),
+            version: fields.value("version").and_then(|value| {
+                let text = self.plain_text(value, Emptiness::Forbidden)?;
+                let pattern = filter_pattern_with_source_spans(
+                    value,
+                    &text.value,
+                    FilterPatternKind::GitReferenceName,
+                );
+                Some(SnapshotVersion { text, pattern })
+            }),
         })
     }
 

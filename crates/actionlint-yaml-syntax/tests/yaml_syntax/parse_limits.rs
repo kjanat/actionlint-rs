@@ -1,5 +1,5 @@
 use actionlint_yaml_syntax::{
-    NodeKind, OmissionReason, ParseLimits, YamlStream, YamlSyntaxProblemKind, parse_yaml,
+    OmissionReason, ParseLimits, YamlStream, YamlSyntaxProblemKind, parse_yaml,
     parse_yaml_with_limits,
 };
 use indoc::indoc;
@@ -26,9 +26,9 @@ fn rendered(parsed: &YamlStream) -> String {
 
 #[test]
 fn default_limits_are_documented_values() {
-    assert_eq!(
-        ParseLimits::default(),
-        ParseLimits {
+    similar_asserts::assert_eq!(
+        actual: ParseLimits::default(),
+        expected: ParseLimits {
             maximum_nesting_depth: 256,
             maximum_node_count: 200_000
         }
@@ -45,9 +45,9 @@ fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
         g: 2
     "#};
     let parsed = parse_limited(input, 2, 1000);
-    assert_eq!(
-        rendered(&parsed),
-        [
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: [
             "+STR",
             "+DOC",
             "+MAP",
@@ -66,26 +66,26 @@ fn a_collection_beyond_the_depth_limit_is_omitted_and_parsing_continues() {
         ]
         .join("\n")
     );
-    assert_eq!(
-        codes(&parsed.syntax_problems),
-        [
+    similar_asserts::assert_eq!(
+        actual: codes(&parsed.syntax_problems),
+        expected: [
             "nesting-depth-limit-exceeded",
             "nesting-depth-limit-exceeded"
         ]
     );
-    assert_eq!(
-        parsed.reasons_for_incompleteness,
-        [OmissionReason::NestingDepthLimitExceeded]
+    similar_asserts::assert_eq!(
+        actual: parsed.reasons_for_incompleteness,
+        expected: [OmissionReason::NestingDepthLimitExceeded]
     );
     let text = source(input);
-    assert_eq!(slice(&text, parsed.syntax_problems[0].span), "c: 1");
-    assert_eq!(
-        slice(&text, parsed.syntax_problems[1].span),
-        "[1, [2, {e: f}]]"
+    similar_asserts::assert_eq!(actual: slice(&text, parsed.syntax_problems[0].span), expected: "c: 1");
+    similar_asserts::assert_eq!(
+        actual: slice(&text, parsed.syntax_problems[1].span),
+        expected: "[1, [2, {e: f}]]"
     );
-    assert_eq!(
-        parsed.syntax_problems[0].kind,
-        YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 }
+    similar_asserts::assert_eq!(
+        actual: parsed.syntax_problems[0].kind,
+        expected: YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 2 }
     );
 }
 
@@ -102,9 +102,9 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1,
         1000,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP
@@ -124,9 +124,9 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1,
         1000,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP
@@ -146,12 +146,18 @@ fn skipped_collections_consume_their_properties_and_indentless_items() {
         1,
         1000,
     );
-    let sequence = parsed.documents[0].root.as_sequence().unwrap();
-    assert!(matches!(
-        sequence.items[0].kind,
-        NodeKind::Omitted(OmissionReason::NestingDepthLimitExceeded)
-    ));
-    assert_eq!(sequence.items[1].as_scalar().unwrap().value, "b");
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
+            +STR
+            +DOC
+            +SEQ
+            =OMITTED NestingDepthLimitExceeded
+            =VAL :b
+            -SEQ
+            -DOC
+            -STR"#}
+    );
 }
 
 #[test]
@@ -167,9 +173,9 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         100,
         3,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP
@@ -181,13 +187,13 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
             -DOC
             -STR"#}
     );
-    assert_eq!(
-        codes(&parsed.syntax_problems),
-        ["node-count-limit-exceeded"]
+    similar_asserts::assert_eq!(
+        actual: codes(&parsed.syntax_problems),
+        expected: ["node-count-limit-exceeded"]
     );
-    assert_eq!(
-        parsed.reasons_for_incompleteness,
-        [OmissionReason::NodeCountLimitExceeded]
+    similar_asserts::assert_eq!(
+        actual: parsed.reasons_for_incompleteness,
+        expected: [OmissionReason::NodeCountLimitExceeded]
     );
     let parsed = parse_limited(
         indoc! {r#"
@@ -197,9 +203,9 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
         100,
         2,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP
@@ -230,9 +236,9 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
             --- c"#},
     ] {
         let parsed = parse_limited(input, 100, 2);
-        assert_eq!(
-            codes(&parsed.syntax_problems),
-            ["node-count-limit-exceeded"],
+        similar_asserts::assert_eq!(
+            actual: codes(&parsed.syntax_problems),
+            expected: ["node-count-limit-exceeded"],
             "{input:?}"
         );
     }
@@ -241,9 +247,9 @@ fn exceeding_the_node_count_stops_the_parse_and_keeps_the_nodes_before_it() {
 #[test]
 fn content_after_the_root_stops_at_the_node_count_limit() {
     let parsed = parse_limited("[a] [b] [c] [d]", 100, 3);
-    assert_eq!(
-        codes(&parsed.syntax_problems),
-        ["content-after-document-root", "node-count-limit-exceeded"]
+    similar_asserts::assert_eq!(
+        actual: codes(&parsed.syntax_problems),
+        expected: ["content-after-document-root", "node-count-limit-exceeded"]
     );
 }
 
@@ -260,16 +266,19 @@ fn default_depth_limit_parses_deep_input_on_a_small_stack() {
             let beyond = parse_yaml(&source(&nested_flow_sequences(20_000)));
             let block = parse_yaml(&source(&"- ".repeat(5_000)));
             (
-                within.reasons_for_incompleteness.is_empty(),
+                within.reasons_for_incompleteness,
                 codes(&beyond.syntax_problems),
-                block.reasons_for_incompleteness.is_empty(),
+                block.reasons_for_incompleteness,
             )
         })
         .unwrap();
-    let (within_is_complete, beyond_codes, block_is_complete) = worker.join().unwrap();
-    assert!(within_is_complete);
-    assert_eq!(beyond_codes, ["nesting-depth-limit-exceeded"]);
-    assert!(!block_is_complete);
+    let (within_reasons, beyond_codes, block_reasons) = worker.join().unwrap();
+    similar_asserts::assert_eq!(actual: within_reasons, expected: Vec::<OmissionReason>::new());
+    similar_asserts::assert_eq!(actual: beyond_codes, expected: ["nesting-depth-limit-exceeded"]);
+    similar_asserts::assert_eq!(
+        actual: block_reasons,
+        expected: [OmissionReason::NestingDepthLimitExceeded]
+    );
 }
 
 #[test]
@@ -284,9 +293,9 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
         1,
         1000,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP
@@ -298,9 +307,9 @@ fn a_misindented_mapping_beyond_the_depth_limit_is_dropped() {
             -DOC
             -STR"#}
     );
-    assert_eq!(
-        codes(&parsed.syntax_problems),
-        [
+    similar_asserts::assert_eq!(
+        actual: codes(&parsed.syntax_problems),
+        expected: [
             "nesting-depth-limit-exceeded",
             "bad-indentation",
             "nesting-depth-limit-exceeded"
@@ -320,9 +329,9 @@ fn a_skipped_indentless_sequence_stops_at_the_end_of_its_mapping() {
         2,
         1000,
     );
-    assert_eq!(
-        rendered(&parsed),
-        indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: rendered(&parsed),
+        expected: indoc! {r#"
             +STR
             +DOC
             +MAP

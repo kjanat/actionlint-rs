@@ -1,5 +1,7 @@
 mod analysis_notes;
 mod environment_variable_rename;
+#[cfg(test)]
+mod environment_variable_rename_tests;
 mod file_uri;
 mod finding_syntax_context;
 mod json_rpc_message;
@@ -11,6 +13,8 @@ mod position_conversion;
 mod published_diagnostics;
 mod published_finding_validity;
 mod rule_explanation;
+#[cfg(test)]
+mod rule_explanation_tests;
 mod snapshot_analysis;
 mod text_change_mapping;
 

@@ -209,7 +209,7 @@ mod tests {
             ("", false),
             ("[] []", false),
         ] {
-            assert_eq!(is_strict_json(text), strict, "{text:?}");
+            similar_asserts::assert_eq!(actual: is_strict_json(text), expected: strict, "{text:?}");
         }
     }
 }

@@ -78,6 +78,7 @@ mod shell_name;
 mod shellcheck_scripts;
 #[cfg(feature = "shellcheck")]
 mod skipped_script_explanation;
+mod snapshot_version_pattern;
 mod step_id;
 mod step_local_env_reference;
 mod step_name_truncated_in_job_log;
@@ -281,6 +282,9 @@ pub use crate::shellcheck_scripts::{
     RunScriptDiagnostics, SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE,
     SHELLCHECK_WARNING, ShellCheckScripts,
 };
+pub use crate::snapshot_version_pattern::{
+    INVALID_SNAPSHOT_VERSION_PATTERN, SnapshotVersionPattern,
+};
 pub use crate::step_id::{DUPLICATE_STEP_ID, INVALID_STEP_ID, RESERVED_STEP_ID_PREFIX, StepId};
 pub use crate::step_local_env_reference::{
     ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP, StepLocalEnvReference,
@@ -383,6 +387,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(JobNeedsCheck)?
         .with_rule(WorkflowEntryJob)?
         .with_rule(Glob)?
+        .with_rule(SnapshotVersionPattern)?
         .with_rule(Matrix)?
         .with_rule(NumericValues)?
         .with_rule(ContainerImage)?

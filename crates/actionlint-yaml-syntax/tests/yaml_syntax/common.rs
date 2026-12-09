@@ -12,7 +12,11 @@ pub fn source(text: &str) -> SourceText {
 pub fn parse(text: &str) -> (SourceText, YamlStream, Vec<YamlSyntaxProblem>) {
     let source = source(text);
     let stream = parse_yaml(&source);
-    assert!(stream.reasons_for_incompleteness.is_empty());
+    similar_asserts::assert_eq!(
+        actual: stream.reasons_for_incompleteness,
+        expected: Vec::new(),
+        "{text:?}"
+    );
     for node in all_nodes(&stream) {
         if let Some(scalar) = node.as_scalar() {
             assert_source_map_invariants(&source, scalar);
@@ -51,8 +55,8 @@ pub fn assert_source_map_invariants(source: &SourceText, scalar: &ScalarNode) {
     let mut source_end = scalar.content_span.start();
     for segment in segments {
         let range = segment.decoded_range();
-        assert_eq!(
-            range.start, decoded_end,
+        similar_asserts::assert_eq!(
+            actual: range.start, expected: decoded_end,
             "segments must tile the value: {scalar:?}"
         );
         assert!(
@@ -65,25 +69,25 @@ pub fn assert_source_map_invariants(source: &SourceText, scalar: &ScalarNode) {
         );
         let decoded = &scalar.value[range.clone()];
         if segment.origin() == ScalarSourceSegmentOrigin::CopiedFromSource {
-            assert_eq!(
-                slice(source, segment.source()),
-                decoded,
+            similar_asserts::assert_eq!(
+                actual: slice(source, segment.source()),
+                expected: decoded,
                 "copied text matches: {scalar:?}"
             );
         }
         decoded_end = range.end;
         source_end = segment.source().end();
     }
-    assert_eq!(
-        decoded_end,
-        scalar.value.len(),
+    similar_asserts::assert_eq!(
+        actual: decoded_end,
+        expected: scalar.value.len(),
         "segments cover the value: {scalar:?}"
     );
-    assert_eq!(
-        scalar
+    similar_asserts::assert_eq!(
+        actual: scalar
             .source_map
             .source_offset_of_decoded_offset(scalar.value.len() + 1),
-        None
+        expected: None
     );
 }
 
@@ -144,9 +148,10 @@ pub fn events(text: &str) -> String {
         .iter()
         .filter(|code| code.as_str() != "unused-anchor" && code.as_str() != "duplicate-anchor")
         .collect();
-    assert!(
-        errors.is_empty(),
-        "unexpected diagnostics {errors:?} for {text:?}\n{rendered}"
+    similar_asserts::assert_eq!(
+        actual: errors,
+        expected: Vec::<&String>::new(),
+        "{text:?}\n{rendered}"
     );
     rendered
 }

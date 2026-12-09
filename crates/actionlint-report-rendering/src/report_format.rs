@@ -105,6 +105,7 @@ impl FromStr for ReportFormat {
 pub struct ReportOptions<'tool> {
     pub colors: TerminalColors,
     pub tool_version: &'tool str,
+    pub hidden_remote_findings: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -116,11 +117,16 @@ enum JsonLinesRecord {
         complete: bool,
         reasons_for_incompleteness: Vec<JsonIncompletenessNote>,
         rule_defects: Vec<JsonRuleDefect>,
+        checked_files: usize,
+        hidden_remote_findings: usize,
     },
 }
 
-fn render_json_lines_report(projects: &[ProjectAnalysis<'_>]) -> Result<String, serde_json::Error> {
-    let report = json_report(projects);
+fn render_json_lines_report(
+    projects: &[ProjectAnalysis<'_>],
+    hidden_remote_findings: usize,
+) -> Result<String, serde_json::Error> {
+    let report = json_report(projects, hidden_remote_findings);
     let mut text = String::new();
     let diagnostics = projects.iter().flat_map(|checked| {
         checked
@@ -143,6 +149,8 @@ fn render_json_lines_report(projects: &[ProjectAnalysis<'_>]) -> Result<String, 
             .iter()
             .flat_map(|checked| checked.analysis.rule_defects.iter().map(json_rule_defect))
             .collect(),
+        checked_files: report.checked_files,
+        hidden_remote_findings: report.hidden_remote_findings,
     };
     text.push_str(&serde_json::to_string(&summary)?);
     text.push('\n');
@@ -159,8 +167,12 @@ pub fn render_report(
         ReportFormat::Text => Ok(render_line_report(projects, LineReportKind::Text)),
         ReportFormat::OneLine => Ok(render_line_report(projects, LineReportKind::OneLine)),
         ReportFormat::Gcc => Ok(render_line_report(projects, LineReportKind::Gcc)),
-        ReportFormat::Json => crate::json_report::render_json_report(projects),
-        ReportFormat::JsonLines => render_json_lines_report(projects),
+        ReportFormat::Json => {
+            crate::json_report::render_json_report(projects, options.hidden_remote_findings)
+        }
+        ReportFormat::JsonLines => {
+            render_json_lines_report(projects, options.hidden_remote_findings)
+        }
         ReportFormat::Sarif => render_sarif_report(projects, options.tool_version),
         ReportFormat::GitHubAnnotations => Ok(render_github_annotations_report(projects)),
     }

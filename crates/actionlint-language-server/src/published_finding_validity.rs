@@ -308,11 +308,11 @@ mod tests {
                 other: thing
             "#}]),
         );
-        assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
-        assert_eq!(diagnostic(&published).diagnostic.range, range(1, 5, 8));
-        assert_eq!(
-            diagnostic(&published).fixes[1].edits[0].edits[0].edit.range,
-            range(3, 7, 12)
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID, VALID, VALID, VALID]);
+        similar_asserts::assert_eq!(actual: diagnostic(&published).diagnostic.range, expected: range(1, 5, 8));
+        similar_asserts::assert_eq!(
+            actual: diagnostic(&published).fixes[1].edits[0].edits[0].edit.range,
+            expected: range(3, 7, 12)
         );
         published.follow_text_changes(
             path,
@@ -343,11 +343,11 @@ mod tests {
                 .to_owned(),
             ],
         );
-        assert_eq!(validities(&published), [VALID, VALID, VALID, VALID]);
-        assert_eq!(diagnostic(&published).diagnostic.range, range(3, 5, 8));
-        assert_eq!(
-            diagnostic(&published).fixes[2].edits[0].edits[0].edit.range,
-            range(3, 5, 8)
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID, VALID, VALID, VALID]);
+        similar_asserts::assert_eq!(actual: diagnostic(&published).diagnostic.range, expected: range(3, 5, 8));
+        similar_asserts::assert_eq!(
+            actual: diagnostic(&published).fixes[2].edits[0].edits[0].edit.range,
+            expected: range(3, 5, 8)
         );
     }
 
@@ -363,7 +363,7 @@ mod tests {
             other: thong
         "#}]),
         );
-        assert_eq!(validities(&published), [VALID, VALID, WITHHELD, VALID]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID, VALID, WITHHELD, VALID]);
         published.follow_text_changes(
             path,
             &texts(&[indoc! {r#"
@@ -372,9 +372,9 @@ mod tests {
             other: thong
         "#}]),
         );
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
         published.follow_text_changes(path, &texts(&[TEXT]));
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
     }
 
     #[test]
@@ -388,7 +388,7 @@ mod tests {
         "#}]);
         let mut published = analysis(&[]);
         published.follow_text_changes(path, &renamed);
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
         let mut published = analysis(&[]);
         published.follow_text_changes(
             path,
@@ -398,7 +398,7 @@ mod tests {
             other: thing
         "#}]),
         );
-        assert_eq!(validities(&published), [VALID; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID; 4]);
         let mut published = analysis(&[]);
         published.follow_text_changes(
             path,
@@ -408,13 +408,27 @@ mod tests {
             other: thing
         "#}]),
         );
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
         let mut published = analysis_with_context(
             &[],
             FindingSyntaxContext::OriginIsNotAWorkflowOrActionManifest,
         );
         published.follow_text_changes(path, &renamed);
-        assert_eq!(validities(&published), [VALID; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID; 4]);
+    }
+
+    #[test]
+    fn an_edit_of_the_scalar_around_the_finding_withholds_it() {
+        let mut published = analysis(&[]);
+        published.follow_text_changes(
+            Path::new("/repository/a.yml"),
+            &texts(&[indoc! {r#"
+                on: push
+                key: very bad
+                other: thing
+            "#}]),
+        );
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
     }
 
     #[test]
@@ -422,7 +436,7 @@ mod tests {
         let path = Path::new("/repository/a.yml");
         let mut published = analysis(&[]);
         published.verify_against_opened_text(path, TEXT);
-        assert_eq!(validities(&published), [VALID; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID; 4]);
         published.verify_against_opened_text(
             path,
             indoc! {r#"
@@ -430,12 +444,12 @@ mod tests {
             key: bed
         "#},
         );
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
         let mut published = analysis(&[]);
         published.withhold_findings_in(Path::new("/repository/b.yml"));
-        assert_eq!(validities(&published), [VALID; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [VALID; 4]);
         published.withhold_findings_in(path);
-        assert_eq!(validities(&published), [WITHHELD; 4]);
+        similar_asserts::assert_eq!(actual: validities(&published), expected: [WITHHELD; 4]);
     }
 
     #[test]
@@ -447,28 +461,28 @@ mod tests {
                 .withhold_findings_that_read(Path::new(changed), configuration_file.map(Path::new));
             validities(&published)
         };
-        assert_eq!(after_change("/repository/unrelated.yml", None), [VALID; 4]);
-        assert_eq!(after_change("/repository/a.yml", None), [VALID; 4]);
-        assert_eq!(
-            after_change("/repository/b.yml", None),
-            [VALID, VALID, VALID, WITHHELD]
+        similar_asserts::assert_eq!(actual: after_change("/repository/unrelated.yml", None), expected: [VALID; 4]);
+        similar_asserts::assert_eq!(actual: after_change("/repository/a.yml", None), expected: [VALID; 4]);
+        similar_asserts::assert_eq!(
+            actual: after_change("/repository/b.yml", None),
+            expected: [VALID, VALID, VALID, WITHHELD]
         );
-        assert_eq!(
-            after_change("/repository/actions/setup/action.yml", None),
-            [WITHHELD; 4]
+        similar_asserts::assert_eq!(
+            actual: after_change("/repository/actions/setup/action.yml", None),
+            expected: [WITHHELD; 4]
         );
-        assert_eq!(after_change("/repository/caller.yml", None), [WITHHELD; 4]);
-        assert_eq!(
-            after_change("/repository/.github/actionlint.toml", None),
-            [WITHHELD; 4]
+        similar_asserts::assert_eq!(actual: after_change("/repository/caller.yml", None), expected: [WITHHELD; 4]);
+        similar_asserts::assert_eq!(
+            actual: after_change("/repository/.github/actionlint.toml", None),
+            expected: [WITHHELD; 4]
         );
-        assert_eq!(
-            after_change("/elsewhere/.github/actionlint.yaml", None),
-            [VALID; 4]
+        similar_asserts::assert_eq!(
+            actual: after_change("/elsewhere/.github/actionlint.yaml", None),
+            expected: [VALID; 4]
         );
-        assert_eq!(
-            after_change("/settings/lint.yaml", Some("/settings/lint.yaml")),
-            [WITHHELD; 4]
+        similar_asserts::assert_eq!(
+            actual: after_change("/settings/lint.yaml", Some("/settings/lint.yaml")),
+            expected: [WITHHELD; 4]
         );
     }
 }

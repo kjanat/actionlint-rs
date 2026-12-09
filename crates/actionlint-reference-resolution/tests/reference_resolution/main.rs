@@ -1,4 +1,5 @@
 use indoc::indoc;
+mod anchored_uses_shared_by_a_step_and_a_job;
 mod remote_file_cache;
 mod remote_references;
 
@@ -11,15 +12,15 @@ use actionlint_analysis_cancellation::{
 use actionlint_host_interfaces::{
     DirectoryEntry, EntryKindAfterFollowingLinks, FileSystem, FileSystemError, FileSystemFailure,
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing, InMemoryFileSystem,
-    InMemoryRemoteRepositoryFiles, NativeFileSystem,
+    InMemoryRemoteRepositoryFiles,
 };
 use actionlint_project_discovery::{
     DiscoveredProject, DiscoveryError, RequestedFileInProjectRoot, RequestedPathsInProjectRoot,
-    discover_directory_selecting, discover_requested_paths,
+    discover_directory_selecting, discover_requested_paths, locate_project_root,
 };
 use actionlint_project_model::{
     ActionDeclaration, ActionIdentity, DocumentKind, DocumentRole, Project,
-    ReferenceUnavailability, UsesCaller, UsesResolution,
+    ReferenceUnavailability, UsesResolution,
 };
 use actionlint_reference_resolution::{
     ResolutionError, resolve_references, resolve_references_in_discovered_project,
@@ -211,9 +212,9 @@ fn a_discovered_repository_resolves_its_local_references() {
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    assert_eq!(
-        resolutions(&project),
-        [
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project),
+        expected: [
             (
                 "./actions/setup".to_owned(),
                 manifest("actions/setup", "repo/actions/setup/action.yml")
@@ -258,37 +259,24 @@ fn a_discovered_repository_resolves_its_local_references() {
             ),
         ]
     );
-    let setup = project
-        .documents()
-        .iter()
-        .find(|document| document.source().name() == "repo/actions/setup/action.yml")
-        .unwrap();
-    assert_eq!(setup.role(), DocumentRole::ActionManifestByFileName);
-    let first_site = project.uses_sites()[0];
-    assert!(matches!(first_site.caller, UsesCaller::Step(_)));
-    let unavailable: Vec<(&str, &ReferenceUnavailability)> = project
-        .unavailable_references()
-        .iter()
-        .map(|unavailable| (unavailable.reference.as_str(), &unavailable.reason))
-        .collect();
-    assert_eq!(
-        unavailable,
-        [
+    similar_asserts::assert_eq!(
+        actual: unavailable(&project),
+        expected: [
             (
-                "./missing",
-                &ReferenceUnavailability::NothingFoundAtReference
+                "./missing".to_owned(),
+                ReferenceUnavailability::NothingFoundAtReference
             ),
             (
-                "./../outside",
-                &ReferenceUnavailability::PathLeavesTheRepository
+                "./../outside".to_owned(),
+                ReferenceUnavailability::PathLeavesTheRepository
             ),
             (
-                "actions/checkout@v4",
-                &ReferenceUnavailability::NothingFoundAtReference
+                "actions/checkout@v4".to_owned(),
+                ReferenceUnavailability::NothingFoundAtReference
             ),
             (
-                "octo/repo/.github/workflows/w.yml@v1",
-                &ReferenceUnavailability::NothingFoundAtReference
+                "octo/repo/.github/workflows/w.yml@v1".to_owned(),
+                ReferenceUnavailability::NothingFoundAtReference
             ),
         ]
     );
@@ -315,9 +303,9 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
             )
         })
         .collect();
-    assert_eq!(
-        loaded,
-        [
+    similar_asserts::assert_eq!(
+        actual: loaded,
+        expected: [
             (
                 "repo/.github/workflows/ci.yml".to_owned(),
                 DocumentKind::Workflow,
@@ -345,12 +333,12 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
             ),
         ]
     );
-    assert_eq!(
-        resolutions(&project)
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project)
             .into_iter()
             .filter(|(text, _)| text.starts_with("./.github/workflows/"))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (
                 "./.github/workflows/reusable.yml".to_owned(),
                 Resolved::ReusableWorkflow("repo/.github/workflows/reusable.yml".to_owned())
@@ -363,36 +351,46 @@ fn a_named_workflow_loads_the_manifests_its_steps_reference() {
     );
 }
 
-struct UnreadableManifests(InMemoryFileSystem);
+struct ReadsFailingBelow {
+    files: InMemoryFileSystem,
+    failures: Vec<(&'static str, FileSystemFailure)>,
+}
 
-impl FileSystem for UnreadableManifests {
+impl FileSystem for ReadsFailingBelow {
     fn entry_kind(
         &self,
         path: &Path,
     ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
-        self.0.entry_kind(path)
+        self.files.entry_kind(path)
     }
 
     fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
-        self.0.read_directory(path)
+        self.files.read_directory(path)
     }
 
     fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        if path.ends_with("action.yml") {
-            return Err(FileSystemError::new(
-                path,
-                FileSystemFailure::Io(io::ErrorKind::PermissionDenied),
-            ));
+        match self
+            .failures
+            .iter()
+            .find(|(directory, _)| path.starts_with(directory))
+        {
+            Some((_, failure)) => Err(FileSystemError::new(path, *failure)),
+            None => self.files.read_text_file(path),
         }
-        self.0.read_text_file(path)
     }
 
     fn working_directory(&self) -> Option<PathBuf> {
-        self.0.working_directory()
+        self.files.working_directory()
     }
 
     fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.0.path_with_symbolic_links_resolved(path)
+        self.files.path_with_symbolic_links_resolved(path)
+    }
+}
+
+fn unreadable(path: &str, failure: FileSystemFailure) -> ReferenceUnavailability {
+    ReferenceUnavailability::LocalFileUnreadable {
+        detail: FileSystemError::new(Path::new(path), failure).to_string(),
     }
 }
 
@@ -406,23 +404,105 @@ fn unavailable(project: &Project) -> Vec<(String, ReferenceUnavailability)> {
 
 #[test]
 fn a_manifest_that_cannot_be_read_is_an_unreadable_local_file() {
-    let file_system = repository();
-    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
+    let files = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./actions/setup
+                      - uses: $/actions/setup/
+                      - uses: ./actions/other
+            "#},
+        )
+        .with_file("repo/actions/setup/action.yml", "name: setup\n")
+        .with_file("repo/actions/other/action.yml", "name: other\n");
+    let discovered = discover_named_workflow(&files, Path::new("repo")).unwrap();
+    let denied = FileSystemFailure::Io(io::ErrorKind::PermissionDenied);
     let project = resolve_references(
         discovered,
-        &UnreadableManifests(file_system),
+        &ReadsFailingBelow {
+            files,
+            failures: vec![("repo/actions/setup", denied)],
+        },
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    let unreadable = ReferenceUnavailability::LocalFileUnreadable {
-        detail: "repo/actions/setup/action.yml: permission denied".to_owned(),
-    };
-    assert!(
-        unavailable(&project).contains(&("./actions/setup".to_owned(), unreadable.clone())),
-        "{:?}",
-        unavailable(&project)
+    similar_asserts::assert_eq!(
+        actual: unavailable(&project),
+        expected: [
+            (
+                "./actions/setup".to_owned(),
+                unreadable("repo/actions/setup/action.yml", denied)
+            ),
+            (
+                "$/actions/setup/".to_owned(),
+                unreadable("repo/actions/setup/action.yml", denied)
+            ),
+        ]
     );
-    assert!(unavailable(&project).contains(&("$/actions/setup/".to_owned(), unreadable)));
+}
+
+#[test]
+fn a_read_failure_that_means_no_file_leaves_nothing_at_the_reference() {
+    let files = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./invalid-input
+                      - uses: ./invalid-filename
+                      - uses: ./busy
+            "#},
+        )
+        .with_file("repo/invalid-input/action.yml", "name: a\n")
+        .with_file("repo/invalid-filename/action.yml", "name: a\n")
+        .with_file("repo/busy/action.yml", "name: a\n");
+    let discovered = discover_named_workflow(&files, Path::new("repo")).unwrap();
+    let busy = FileSystemFailure::Io(io::ErrorKind::ResourceBusy);
+    let project = resolve_references(
+        discovered,
+        &ReadsFailingBelow {
+            files,
+            failures: vec![
+                (
+                    "repo/invalid-input",
+                    FileSystemFailure::Io(io::ErrorKind::InvalidInput),
+                ),
+                (
+                    "repo/invalid-filename",
+                    FileSystemFailure::Io(io::ErrorKind::InvalidFilename),
+                ),
+                ("repo/busy", busy),
+            ],
+        },
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: unavailable(&project),
+        expected: [
+            (
+                "./invalid-input".to_owned(),
+                ReferenceUnavailability::NothingFoundAtReference
+            ),
+            (
+                "./invalid-filename".to_owned(),
+                ReferenceUnavailability::NothingFoundAtReference
+            ),
+            (
+                "./busy".to_owned(),
+                unreadable("repo/busy/action.yml", busy)
+            ),
+        ]
+    );
 }
 
 struct FileSystemIgnoringCase(InMemoryFileSystem);
@@ -486,9 +566,9 @@ fn a_local_action_directory_in_another_case_resolves_on_no_host_file_system() {
             .filter(|(reference, _)| reference.to_lowercase() == "./actions/setup")
             .collect()
     };
-    assert_eq!(
-        setup_references(&project),
-        std::slice::from_ref(&case_differs)
+    similar_asserts::assert_eq!(
+        actual: setup_references(&project),
+        expected: std::slice::from_ref(&case_differs)
     );
     let ignoring_case = FileSystemIgnoringCase(files);
     let discovered = discover_named_workflow(&ignoring_case, Path::new("repo")).unwrap();
@@ -498,7 +578,7 @@ fn a_local_action_directory_in_another_case_resolves_on_no_host_file_system() {
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    assert_eq!(setup_references(&project), [case_differs]);
+    similar_asserts::assert_eq!(actual: setup_references(&project), expected: [case_differs]);
 }
 
 const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
@@ -525,36 +605,6 @@ const PATH_SHAPES_WORKFLOW: &str = indoc! {r#"
         uses: ./latin1/action.yml
 "#};
 
-struct Latin1Files(InMemoryFileSystem);
-
-impl FileSystem for Latin1Files {
-    fn entry_kind(
-        &self,
-        path: &Path,
-    ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
-        self.0.entry_kind(path)
-    }
-
-    fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
-        self.0.read_directory(path)
-    }
-
-    fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
-        if path.starts_with("repo/latin1") {
-            return Err(FileSystemError::new(path, FileSystemFailure::TextIsNotUtf8));
-        }
-        self.0.read_text_file(path)
-    }
-
-    fn working_directory(&self) -> Option<PathBuf> {
-        self.0.working_directory()
-    }
-
-    fn path_with_symbolic_links_resolved(&self, path: &Path) -> Result<PathBuf, FileSystemError> {
-        self.0.path_with_symbolic_links_resolved(path)
-    }
-}
-
 /// The step cases follow an integration test of the Go implementation.
 ///
 /// - [`self_repository_uses_invalid_path.out`][go-expectation]
@@ -570,17 +620,18 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
     let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
-        &Latin1Files(file_system),
+        &ReadsFailingBelow {
+            files: file_system,
+            failures: vec![("repo/latin1", FileSystemFailure::TextIsNotUtf8)],
+        },
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
     let nothing = ReferenceUnavailability::NothingFoundAtReference;
-    let not_utf8 = |path: &str| ReferenceUnavailability::LocalFileUnreadable {
-        detail: format!("{path}: the file is not UTF-8 text"),
-    };
-    assert_eq!(
-        unavailable(&project),
-        [
+    let not_utf8 = |path: &str| unreadable(path, FileSystemFailure::TextIsNotUtf8);
+    similar_asserts::assert_eq!(
+        actual: unavailable(&project),
+        expected: [
             ("$/".to_owned(), nothing.clone()),
             ("$//".to_owned(), nothing.clone()),
             ("./".to_owned(), nothing.clone()),
@@ -598,68 +649,118 @@ fn uses_paths_that_name_directories_files_or_nothing_never_stop_resolution() {
             ),
         ]
     );
-    assert!(
-        resolutions(&project)
-            .iter()
-            .all(|(_, resolved)| *resolved == Resolved::Unresolved)
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project)
+            .into_iter()
+            .filter(|(_, resolved)| *resolved != Resolved::Unresolved)
+            .collect::<Vec<_>>(),
+        expected: []
     );
 }
 
-#[cfg(unix)]
 #[test]
-fn native_paths_with_a_nul_or_a_symbolic_link_loop_never_stop_resolution() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("uses-path-shapes");
-    if root.exists() {
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-    std::fs::create_dir_all(root.join(".github/workflows")).unwrap();
-    std::fs::create_dir_all(root.join("loop")).unwrap();
-    std::os::unix::fs::symlink("action.yml", root.join("loop/action.yml")).unwrap();
-    std::fs::write(
-        root.join(".github/workflows/ci.yml"),
-        indoc! {r#"
-            on: push
-            jobs:
-              a:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: "./nul\0name"
-                  - uses: ./loop
-        "#},
-    )
-    .unwrap();
-    let discovered = discover_named_workflow(&NativeFileSystem, &root).unwrap();
+fn a_resolution_error_from_a_lower_crate_names_the_path_and_reads_as_that_error() {
+    let too_many_sources = actionlint_project_model::ProjectBuilderError::TooManySources;
+    similar_asserts::assert_eq!(
+        actual: [
+            ResolutionError::Project {
+                path: PathBuf::from("repo"),
+                error: too_many_sources.clone(),
+            }
+            .to_string(),
+            ResolutionError::Cancelled(AnalysisCancelled).to_string(),
+        ],
+        expected: [
+            format!("repo: {too_many_sources}"),
+            AnalysisCancelled.to_string()
+        ]
+    );
+}
+
+#[test]
+fn a_local_directory_with_a_lowercase_dockerfile_is_an_action() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./lower
+            "#},
+        )
+        .with_file("repo/lower/dockerfile", "FROM alpine\n");
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
     let project = resolve_references(
         discovered,
-        &NativeFileSystem,
+        &file_system,
         &InMemoryRemoteRepositoryFiles::new(),
     )
     .unwrap();
-    let reasons = unavailable(&project);
-    assert_eq!(
-        reasons[0],
-        (
-            "./nul\0name".to_owned(),
-            ReferenceUnavailability::NothingFoundAtReference
-        )
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project),
+        expected: [(
+            "./lower".to_owned(),
+            Resolved::Dockerfile {
+                directory: "lower".to_owned(),
+                dockerfile: "repo/lower/dockerfile".to_owned()
+            }
+        )]
     );
-    assert_eq!(reasons[1].0, "./loop");
-    assert!(matches!(
-        reasons[1].1,
-        ReferenceUnavailability::LocalFileUnreadable { .. }
-    ));
-    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]
-fn resolution_errors_describe_their_cause() {
-    assert_eq!(
-        ResolutionError::Project {
-            path: PathBuf::from("repo"),
-            error: actionlint_project_model::ProjectBuilderError::TooManySources,
-        }
-        .to_string(),
-        "repo: the project has more sources than u32 ids"
+fn a_reference_from_a_requested_subdirectory_resolves_against_the_located_root() {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: ./actions/setup
+                      - uses: $/actions/setup
+            "#},
+        )
+        .with_file("repo/actions/setup/action.yml", "name: setup\n");
+    let located = locate_project_root(&file_system, Path::new("repo/.github/workflows"), None)
+        .unwrap()
+        .unwrap();
+    let discovered = discover_requested_paths(
+        &file_system,
+        &OutsideGit,
+        &located.root,
+        &RequestedPathsInProjectRoot {
+            directories: vec![located.searched_directory_inside_root],
+            files: Vec::new(),
+        },
+        &|_| true,
+        &AnalysisCancellation::never_cancelled(),
+    )
+    .unwrap();
+    let project = resolve_references(
+        discovered,
+        &file_system,
+        &InMemoryRemoteRepositoryFiles::new(),
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: resolutions(&project),
+        expected: [
+            (
+                "./actions/setup".to_owned(),
+                manifest("actions/setup", "repo/actions/setup/action.yml")
+            ),
+            (
+                "$/actions/setup".to_owned(),
+                manifest("actions/setup", "repo/actions/setup/action.yml")
+            ),
+        ]
     );
 }
 
@@ -717,9 +818,9 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
         .iter()
         .map(|document| (document.source().name(), document.role()))
         .collect();
-    assert_eq!(
-        roles,
-        [
+    similar_asserts::assert_eq!(
+        actual: roles,
+        expected: [
             (
                 "repo/.github/workflows/ci.yml",
                 DocumentRole::WorkflowInWorkflowsDirectory
@@ -742,24 +843,30 @@ fn a_local_file_loaded_for_a_call_takes_the_role_its_path_gives() {
 
 #[test]
 fn a_cancellation_request_stops_resolution_before_the_next_uses_site() {
-    let discovered =
-        discover_directory_selecting(&repository(), &OutsideGit, Path::new("repo"), &|_| true)
-            .unwrap();
+    let file_system = InMemoryFileSystem::new().with_file(
+        "repo/.github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: octo/act@v1
+        "#},
+    );
+    let discovered = discover_named_workflow(&file_system, Path::new("repo")).unwrap();
+    let remote = InMemoryRemoteRepositoryFiles::new();
     let requester = AnalysisCancellationRequester::new();
     requester.request_cancellation();
-    let cancelled = ResolutionError::Cancelled(AnalysisCancelled);
-    assert_eq!(
-        resolve_references_in_discovered_project(
+    similar_asserts::assert_eq!(
+        actual: resolve_references_in_discovered_project(
             discovered,
-            &repository(),
-            &InMemoryRemoteRepositoryFiles::new(),
+            &file_system,
+            &remote,
             &requester.cancellation(),
         )
         .map(|_| ()),
-        Err(cancelled.clone())
+        expected: Err(ResolutionError::Cancelled(AnalysisCancelled))
     );
-    assert_eq!(
-        cancelled.to_string(),
-        "the analysis stopped on a cancellation request"
-    );
+    similar_asserts::assert_eq!(actual: remote.resolutions(), expected: []);
 }

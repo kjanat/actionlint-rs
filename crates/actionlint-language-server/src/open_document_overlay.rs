@@ -159,7 +159,7 @@ impl GitRepository for OpenDocumentGitOverlay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actionlint_host_interfaces::{GitFileMode, InMemoryFileSystem, NativeFileSystem};
+    use actionlint_host_interfaces::{FileSystemFailure, GitFileMode, InMemoryFileSystem};
 
     fn entry(name: &str, kind: DirectoryEntryKind) -> DirectoryEntry {
         DirectoryEntry {
@@ -188,82 +188,119 @@ mod tests {
             open_documents: &open_documents,
         };
         let read = |path: &str| overlay.read_text_file(Path::new(path));
-        assert_eq!(read("/repository/a.yml"), Ok("in the editor".to_owned()));
-        assert_eq!(read("/repository/b.yml"), Ok("unchanged".to_owned()));
-        assert_eq!(read("/repository/new/action.yml"), Ok("unsaved".to_owned()));
+        similar_asserts::assert_eq!(actual: read("/repository/a.yml"), expected: Ok("in the editor".to_owned()));
+        similar_asserts::assert_eq!(actual: read("/repository/b.yml"), expected: Ok("unchanged".to_owned()));
+        similar_asserts::assert_eq!(actual: read("/repository/new/action.yml"), expected: Ok("unsaved".to_owned()));
         assert!(read("/repository/missing.yml").unwrap_err().is_not_found());
-        assert_eq!(
-            overlay.read_directory(Path::new("/repository")),
-            Ok(vec![
+        similar_asserts::assert_eq!(
+            actual: overlay.read_directory(Path::new("/repository")),
+            expected: Ok(vec![
                 entry("a.yml", DirectoryEntryKind::File),
                 entry("b.yml", DirectoryEntryKind::File),
                 entry("new", DirectoryEntryKind::Directory),
             ])
         );
-        assert_eq!(
-            overlay.read_directory(Path::new("/repository/new")),
-            Ok(vec![entry("action.yml", DirectoryEntryKind::File)])
+        similar_asserts::assert_eq!(
+            actual: overlay.read_directory(Path::new("/repository/new")),
+            expected: Ok(vec![entry("action.yml", DirectoryEntryKind::File)])
         );
         let kind = |path: &str| overlay.entry_kind(Path::new(path));
-        assert_eq!(
-            kind("/repository/a.yml"),
-            Ok(Some(EntryKindAfterFollowingLinks::File))
+        similar_asserts::assert_eq!(
+            actual: kind("/repository/a.yml"),
+            expected: Ok(Some(EntryKindAfterFollowingLinks::File))
         );
-        assert_eq!(
-            kind("/repository/new"),
-            Ok(Some(EntryKindAfterFollowingLinks::Directory))
+        similar_asserts::assert_eq!(
+            actual: kind("/repository/new"),
+            expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
         );
-        assert_eq!(
-            kind("/repository"),
-            Ok(Some(EntryKindAfterFollowingLinks::Directory))
+        similar_asserts::assert_eq!(
+            actual: kind("/repository"),
+            expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
         );
-        assert_eq!(kind("/elsewhere"), Ok(None));
+        similar_asserts::assert_eq!(actual: kind("/elsewhere"), expected: Ok(None));
         assert!(
             overlay
                 .read_directory(Path::new("/elsewhere"))
                 .unwrap_err()
                 .is_not_found()
         );
-        assert_eq!(overlay.working_directory(), None);
+        similar_asserts::assert_eq!(actual: overlay.working_directory(), expected: None);
         let resolved = |path: &str| overlay.path_with_symbolic_links_resolved(Path::new(path));
-        assert_eq!(
-            resolved("/repository/./b.yml"),
-            Ok(PathBuf::from("/repository/b.yml"))
+        similar_asserts::assert_eq!(
+            actual: resolved("/repository/./b.yml"),
+            expected: Ok(PathBuf::from("/repository/b.yml"))
         );
-        assert_eq!(
-            resolved("/repository/new"),
-            Ok(PathBuf::from("/repository/new"))
+        similar_asserts::assert_eq!(
+            actual: resolved("/repository/new"),
+            expected: Ok(PathBuf::from("/repository/new"))
         );
+    }
+
+    struct FileSystemThatResolvesOnlyWhatExists(InMemoryFileSystem);
+
+    impl FileSystem for FileSystemThatResolvesOnlyWhatExists {
+        fn entry_kind(
+            &self,
+            path: &Path,
+        ) -> Result<Option<EntryKindAfterFollowingLinks>, FileSystemError> {
+            self.0.entry_kind(path)
+        }
+
+        fn read_directory(&self, path: &Path) -> Result<Vec<DirectoryEntry>, FileSystemError> {
+            self.0.read_directory(path)
+        }
+
+        fn read_text_file(&self, path: &Path) -> Result<String, FileSystemError> {
+            self.0.read_text_file(path)
+        }
+
+        fn working_directory(&self) -> Option<PathBuf> {
+            self.0.working_directory()
+        }
+
+        fn path_with_symbolic_links_resolved(
+            &self,
+            path: &Path,
+        ) -> Result<PathBuf, FileSystemError> {
+            match self.0.entry_kind(path)? {
+                Some(_) => self.0.path_with_symbolic_links_resolved(path),
+                None => Err(FileSystemError::new(
+                    path,
+                    FileSystemFailure::Io(std::io::ErrorKind::NotFound),
+                )),
+            }
+        }
     }
 
     #[test]
     fn a_directory_that_holds_only_open_documents_resolves_to_its_own_path() {
-        let base = NativeFileSystem;
-        let missing = std::env::temp_dir().join(format!(
-            "actionlint-overlay-without-disk-directory-{}",
-            std::process::id()
-        ));
-        let open_documents =
-            BTreeMap::from([(missing.join("unsaved/action.yml"), "unsaved".to_owned())]);
+        let base = FileSystemThatResolvesOnlyWhatExists(
+            InMemoryFileSystem::new().with_file("/repository/on-disk/action.yml", "on disk"),
+        );
+        let open_documents = BTreeMap::from([(
+            PathBuf::from("/repository/unsaved/action.yml"),
+            "unsaved".to_owned(),
+        )]);
         let overlay = OpenDocumentOverlay {
             base: &base,
             open_documents: &open_documents,
         };
-        assert_eq!(
-            overlay.path_with_symbolic_links_resolved(&missing.join("unsaved")),
-            Ok(missing.join("unsaved"))
-        );
-        assert!(
+        let resolved = |path: &str| {
             overlay
-                .path_with_symbolic_links_resolved(&missing.join("elsewhere"))
-                .unwrap_err()
-                .is_not_found()
-        );
-        assert_eq!(
-            overlay
-                .path_with_symbolic_links_resolved(&std::env::temp_dir())
-                .ok(),
-            std::fs::canonicalize(std::env::temp_dir()).ok()
+                .path_with_symbolic_links_resolved(Path::new(path))
+                .map_err(|error| error.is_not_found())
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                resolved("/repository/unsaved"),
+                resolved("/repository/on-disk"),
+                resolved("/repository/elsewhere"),
+            ],
+            expected: [
+                Ok(PathBuf::from("/repository/unsaved")),
+                Ok(PathBuf::from("/repository/on-disk")),
+                Err(true),
+            ]
         );
     }
 
@@ -326,26 +363,26 @@ mod tests {
             base: &base,
             open_documents: &open_documents,
         };
-        assert_eq!(
-            overlay.list_files(Path::new("/repository")),
-            Ok(GitWorkingTreeListing::Listed(vec![
+        similar_asserts::assert_eq!(
+            actual: overlay.list_files(Path::new("/repository")),
+            expected: Ok(GitWorkingTreeListing::Listed(vec![
                 listed(".github/workflows/listed.yml", tracked),
                 listed(".github/workflows/unsaved.yml", GitRecordedMode::Untracked),
             ]))
         );
-        assert_eq!(
-            *base.asked_about.lock().unwrap(),
-            [vec![
+        similar_asserts::assert_eq!(
+            actual: *base.asked_about.lock().unwrap(),
+            expected: [vec![
                 ".github/workflows/unsaved.yml".to_owned(),
                 "ignored/action.yml".to_owned()
             ]]
         );
-        assert_eq!(
-            overlay.paths_matched_by_ignore_files(
+        similar_asserts::assert_eq!(
+            actual: overlay.paths_matched_by_ignore_files(
                 Path::new("/repository"),
                 &["ignored/action.yml".to_owned()]
             ),
-            Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
+            expected: Ok(GitIgnoreFileMatches::Matched(BTreeSet::from([
                 "ignored/action.yml".to_owned()
             ])))
         );
@@ -366,7 +403,7 @@ mod tests {
                 base: &base,
                 open_documents: &open_documents,
             };
-            assert_eq!(overlay.list_files(Path::new("/repository")), Ok(listing));
+            similar_asserts::assert_eq!(actual: overlay.list_files(Path::new("/repository")), expected: Ok(listing));
         }
         for ignore_matches in [
             GitIgnoreFileMatches::NotInsideWorkingTree,
@@ -377,9 +414,9 @@ mod tests {
                 base: &base,
                 open_documents: &open_documents,
             };
-            assert_eq!(
-                overlay.list_files(Path::new("/repository")),
-                Ok(GitWorkingTreeListing::Listed(vec![listed(
+            similar_asserts::assert_eq!(
+                actual: overlay.list_files(Path::new("/repository")),
+                expected: Ok(GitWorkingTreeListing::Listed(vec![listed(
                     ".github/workflows/unsaved.yml",
                     GitRecordedMode::Untracked
                 )]))
@@ -393,9 +430,9 @@ mod tests {
             base: &base,
             open_documents: &open_documents,
         };
-        assert_eq!(
-            overlay.list_files(Path::new("/elsewhere")),
-            Ok(GitWorkingTreeListing::Listed(Vec::new()))
+        similar_asserts::assert_eq!(
+            actual: overlay.list_files(Path::new("/elsewhere")),
+            expected: Ok(GitWorkingTreeListing::Listed(Vec::new()))
         );
         assert!(base.asked_about.lock().unwrap().is_empty());
         let base = scripted(
@@ -406,9 +443,9 @@ mod tests {
             base: &base,
             open_documents: &open_documents,
         };
-        assert_eq!(
-            overlay.list_files(Path::new("/repository/.github/workflows/unsaved.yml")),
-            Ok(GitWorkingTreeListing::Listed(Vec::new()))
+        similar_asserts::assert_eq!(
+            actual: overlay.list_files(Path::new("/repository/.github/workflows/unsaved.yml")),
+            expected: Ok(GitWorkingTreeListing::Listed(Vec::new()))
         );
     }
 }

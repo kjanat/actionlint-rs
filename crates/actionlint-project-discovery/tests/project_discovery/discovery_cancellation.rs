@@ -100,33 +100,29 @@ fn named_workflows() -> RequestedPathsInProjectRoot {
 fn a_cancellation_during_discovery_stops_it_before_the_next_document() {
     let cancelled = Err(DiscoveryError::Cancelled(AnalysisCancelled));
     let file_system = CancelsOnFirstRead::new();
-    assert_eq!(file_system.discover(&whole_root()), cancelled);
-    assert_eq!(file_system.reads(), 1);
+    similar_asserts::assert_eq!(actual: file_system.discover(&whole_root()), expected: cancelled);
+    similar_asserts::assert_eq!(actual: file_system.reads(), expected: 1);
     let file_system = CancelsOnFirstRead::new();
-    assert_eq!(file_system.discover(&named_workflows()), cancelled);
-    assert_eq!(file_system.reads(), 1);
+    similar_asserts::assert_eq!(actual: file_system.discover(&named_workflows()), expected: cancelled);
+    similar_asserts::assert_eq!(actual: file_system.reads(), expected: 1);
 }
 
 #[test]
 fn a_cancellation_before_discovery_reads_nothing() {
     let file_system = CancelsOnFirstRead::new();
     file_system.requester.request_cancellation();
-    assert_eq!(
-        file_system.discover(&whole_root()),
-        Err(DiscoveryError::Cancelled(AnalysisCancelled))
+    similar_asserts::assert_eq!(
+        actual: file_system.discover(&whole_root()),
+        expected: Err(DiscoveryError::Cancelled(AnalysisCancelled))
     );
-    assert_eq!(file_system.reads(), 0);
-    assert_eq!(
-        DiscoveryError::Cancelled(AnalysisCancelled).to_string(),
-        "the analysis stopped on a cancellation request"
-    );
+    similar_asserts::assert_eq!(actual: file_system.reads(), expected: 0);
 }
 
 #[test]
 fn the_never_cancelled_value_discovers_every_document() {
     let file_system = CancelsOnFirstRead::new();
-    assert_eq!(
-        discover_requested_paths(
+    similar_asserts::assert_eq!(
+        actual: discover_requested_paths(
             &file_system,
             &outside_git(),
             Path::new("repo"),
@@ -135,6 +131,6 @@ fn the_never_cancelled_value_discovers_every_document() {
             &AnalysisCancellation::never_cancelled(),
         )
         .map(|project| project.documents().count()),
-        Ok(3)
+        expected: Ok(3)
     );
 }

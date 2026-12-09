@@ -162,11 +162,6 @@
 							"line": 3,
 							"column": 3,
 							"rule": "missing-permissions"
-						},
-						{
-							"line": 6,
-							"column": 17,
-							"rule": "syntax-check"
 						}
 					]
 				},
@@ -2085,28 +2080,6 @@
 						{
 							"line": 39,
 							"column": 13,
-							"rule": "glob"
-						}
-					]
-				}
-			}
-		},
-		{
-			"findings": [
-				{
-					"category": "unassessed",
-					"rationale": "Go checks snapshot.version as a filter pattern; this implementation does not. GitHub rejected a workflow with version: v[0- under snapshot in run 48080435116, but snapshot needs an account feature, so the rejection may come from the snapshot key itself. A control probe stays unmeasured on purpose: a loaded snapshot job creates a runner image on the account that runs it.",
-					"evidence": [
-						"crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-snapshot-version-with-unclosed-class.yml"
-					]
-				}
-			],
-			"differences": {
-				"internal/development/tests/integration/workflow/testdata/err/glob_more.yaml": {
-					"only_go": [
-						{
-							"line": 46,
-							"column": 20,
 							"rule": "glob"
 						}
 					]

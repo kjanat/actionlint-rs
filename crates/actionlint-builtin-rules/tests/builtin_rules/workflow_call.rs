@@ -1,5 +1,5 @@
 use crate::common::{Finding, ProjectFixture, findings, texts};
-use indoc::{formatdoc, indoc};
+use indoc::indoc;
 
 const RULE: &str = "workflow-call";
 
@@ -35,9 +35,9 @@ fn missing_required_inputs_and_secrets_from_the_go_implementation() {
         include_str!("testdata/workflow_call/workflow_call_missing_required_reusable.yaml"),
     );
     fixture.resolve_jobs_to_workflow("./workflows/reusable.yaml", reusable);
-    assert_eq!(
-        found(&findings(&fixture.build(), RULE)),
-        [
+    similar_asserts::assert_eq!(
+        actual: found(&findings(&fixture.build(), RULE)),
+        expected: [
             (
                 "workflows/test.yaml",
                 "required-input-not-supplied",
@@ -89,9 +89,9 @@ fn names_compare_without_case_as_in_the_go_upper_case_project() {
     );
     fixture.resolve_jobs_to_workflow("./reusable/upper.yaml", upper);
     fixture.resolve_jobs_to_workflow("./reusable/lower.yaml", lower);
-    assert_eq!(
-        found(&findings(&fixture.build(), RULE)),
-        [
+    similar_asserts::assert_eq!(
+        actual: found(&findings(&fixture.build(), RULE)),
+        expected: [
             (
                 "workflows/missing.yaml",
                 "required-input-not-supplied",
@@ -155,9 +155,9 @@ fn undeclared_inputs_and_secrets_from_the_go_undefined_project() {
     );
     fixture.resolve_jobs_to_workflow("./workflows/reusable.yaml", reusable);
     fixture.resolve_jobs_to_workflow("./workflows/empty_reusable.yaml", empty);
-    assert_eq!(
-        found(&findings(&fixture.build(), RULE)),
-        [
+    similar_asserts::assert_eq!(
+        actual: found(&findings(&fixture.build(), RULE)),
+        expected: [
             (
                 "workflows/test.yaml",
                 "input-not-declared-by-workflow",
@@ -202,104 +202,94 @@ fn inputs_and_secrets_example_from_the_go_documentation() {
         include_str!("testdata/workflow_call/example_inputs_secrets_reusable.yaml"),
     );
     fixture.resolve_jobs_to_workflow("./.github/workflows/reusable.yaml", reusable);
-    let findings = findings(&fixture.build(), RULE);
-    let codes: Vec<(&str, &str)> = findings
-        .iter()
-        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
-        .collect();
-    assert_eq!(
-        codes,
-        [
+    let reusable = "\"./.github/workflows/reusable.yaml\"";
+    similar_asserts::assert_eq!(
+        actual: found(&findings(&fixture.build(), RULE)),
+        expected: vec![
             (
+                "workflows/test.yaml",
                 "required-input-not-supplied",
-                "./.github/workflows/reusable.yaml"
+                "./.github/workflows/reusable.yaml",
+                format!("input \"name\" is required by reusable workflow {reusable}").as_str(),
+                SUPPLY_UNDER_WITH
             ),
             (
+                "workflows/test.yaml",
                 "required-secret-not-supplied",
-                "./.github/workflows/reusable.yaml"
+                "./.github/workflows/reusable.yaml",
+                format!("secret \"password\" is required by reusable workflow {reusable}").as_str(),
+                PASS_UNDER_SECRETS
             ),
-            ("input-not-declared-by-workflow", "user"),
-            ("secret-not-declared-by-workflow", "credentials"),
-            ("input-value-does-not-match-input-type", "true"),
+            (
+                "workflows/test.yaml",
+                "input-not-declared-by-workflow",
+                "user",
+                format!("input \"user\" is not declared by reusable workflow {reusable}").as_str(),
+                Some("it declares \"id\", \"message\", \"name\"")
+            ),
+            (
+                "workflows/test.yaml",
+                "secret-not-declared-by-workflow",
+                "credentials",
+                format!("secret \"credentials\" is not declared by reusable workflow {reusable}")
+                    .as_str(),
+                Some("it declares \"password\"")
+            ),
+            (
+                "workflows/test.yaml",
+                "input-value-does-not-match-input-type",
+                "true",
+                format!(
+                    "value of input \"id\" must be a number, the type reusable workflow {reusable} \
+                     declares for it"
+                )
+                .as_str(),
+                None
+            ),
         ]
-    );
-    assert_eq!(
-        findings[4].message,
-        "value of input \"id\" must be a number, the type reusable workflow \"./.github/workflows/reusable.yaml\" declares for it"
-    );
-    assert!(
-        findings[0]
-            .message
-            .starts_with("input \"name\" is required")
-    );
-    assert_eq!(findings[0].help.as_deref(), SUPPLY_UNDER_WITH);
-    assert!(
-        findings[1]
-            .message
-            .starts_with("secret \"password\" is required")
-    );
-    assert_eq!(findings[1].help.as_deref(), PASS_UNDER_SECRETS);
-    assert_eq!(
-        findings[2].help.as_deref(),
-        Some("it declares \"id\", \"message\", \"name\"")
-    );
-    assert_eq!(
-        findings[3].help.as_deref(),
-        Some("it declares \"password\"")
     );
 }
 
-const REUSABLE: &str = indoc! {r#"
-    on:
-      workflow_call:
-        inputs:
-          defaulted:
-            type: string
-            required: true
-            default: x
-          untyped:
-            required: true
-          optional:
-            type: boolean
-        secrets:
-          token:
-            required: true
-    jobs:
-      a:
-        runs-on: ubuntu-latest
-        steps:
-          - run: echo
-"#};
-
-fn findings_for_calls(jobs: &str) -> Vec<Finding> {
+fn findings_for_call(caller: &str, reusable: &str) -> Vec<Finding> {
     let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "caller.yml",
-        &formatdoc!(
-            r#"
-        on: push
-        jobs:
-        {jobs}"#
-        ),
-    );
-    let reusable = fixture.workflow("reusable.yml", REUSABLE);
+    fixture.workflow("caller.yml", caller);
+    let reusable = fixture.workflow("reusable.yml", reusable);
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
     findings(&fixture.build(), RULE)
 }
 
 #[test]
 fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_need_not() {
-    let findings = findings_for_calls(concat!(
-        "  call:\n",
-        "    uses: ./reusable.yml\n",
-        "    secrets: inherit\n",
-    ));
-    assert_eq!(
-        findings
-            .iter()
-            .map(|finding| (finding.message.as_str(), finding.help.as_deref()))
-            .collect::<Vec<_>>(),
-        [(
+    let findings = findings_for_call(
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./reusable.yml
+        "#},
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  defaulted:
+                    type: string
+                    required: true
+                    default: x
+                  untyped:
+                    required: true
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: vec![(
+            "caller.yml",
+            "required-input-not-supplied",
+            "./reusable.yml",
             "input \"defaulted\" is required by reusable workflow \"./reusable.yml\"",
             SUPPLY_UNDER_WITH
         )]
@@ -308,37 +298,68 @@ fn a_required_input_with_a_default_must_still_be_supplied_and_an_untyped_one_nee
 
 #[test]
 fn inherited_secrets_skip_the_secret_checks() {
-    let findings = findings_for_calls(concat!(
-        "  call:\n",
-        "    uses: ./reusable.yml\n",
-        "    with:\n",
-        "      defaulted: y\n",
-        "    secrets: inherit\n",
-    ));
-    assert_eq!(findings, []);
+    let findings = findings_for_call(
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./reusable.yml
+                secrets: inherit
+        "#},
+        indoc! {r#"
+            on:
+              workflow_call:
+                secrets:
+                  token:
+                    required: true
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    similar_asserts::assert_eq!(actual: findings, expected: []);
 }
 
 #[test]
 fn computed_names_skip_the_missing_checks_but_literal_names_are_still_checked() {
-    let findings = findings_for_calls(concat!(
-        "  call:\n",
-        "    uses: ./reusable.yml\n",
-        "    with:\n",
-        "      ${{ 'defaulted' }}: y\n",
-        "      unknown: z\n",
-        "    secrets:\n",
-        "      ${{ 'token' }}: s\n",
-        "      stray: t\n",
-    ));
-    let codes: Vec<(&str, &str)> = findings
-        .iter()
-        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
-        .collect();
-    assert_eq!(
-        codes,
-        [
-            ("input-not-declared-by-workflow", "unknown"),
-            ("secret-not-declared-by-workflow", "stray"),
+    let findings = findings_for_call(
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./reusable.yml
+                with:
+                  ${{ 'defaulted' }}: y
+                  unknown: z
+                secrets:
+                  ${{ 'token' }}: s
+                  stray: t
+        "#},
+        indoc! {r#"
+            on:
+              workflow_call:
+                inputs:
+                  defaulted:
+                    type: string
+                    required: true
+                    default: x
+                secrets:
+                  token:
+                    required: true
+            jobs:
+              a:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: vec![
+            ("caller.yml", "input-not-declared-by-workflow", "unknown"),
+            ("caller.yml", "secret-not-declared-by-workflow", "stray"),
         ]
     );
 }
@@ -374,17 +395,17 @@ fn a_workflow_without_a_workflow_call_trigger_is_reported_and_an_unresolved_call
     );
     fixture.resolve_jobs_to_workflow("./push.yml", push_only);
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [(
             "caller.yml",
             "called-workflow-lacks-workflow-call-trigger",
             "./push.yml"
         )]
     );
-    assert_eq!(
-        findings[0].message,
-        "workflow \"./push.yml\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "workflow \"./push.yml\" lacks the workflow_call trigger, and GitHub calls only a workflow that declares it"
     );
 }
 
@@ -431,9 +452,9 @@ fn a_null_value_reads_as_empty_for_a_string_input_and_mismatches_a_number_or_boo
     );
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        found(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [
             (
                 "caller.yml",
                 "input-value-does-not-match-input-type",
@@ -481,5 +502,23 @@ fn an_input_declared_with_a_null_value_stays_declared() {
         "#},
     );
     fixture.resolve_jobs_to_workflow("./reusable.yml", reusable);
-    assert_eq!(found(&findings(&fixture.build(), RULE)), []);
+    similar_asserts::assert_eq!(actual: found(&findings(&fixture.build(), RULE)), expected: []);
+}
+
+#[test]
+fn a_workflow_that_was_not_found_at_its_reference_has_no_contract_to_check() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "caller.yml",
+        indoc! {r#"
+            on: push
+            jobs:
+              call:
+                uses: ./gone.yml
+                with:
+                  anything: x
+        "#},
+    );
+    fixture.record_nothing_found("./gone.yml");
+    similar_asserts::assert_eq!(actual: findings(&fixture.build(), RULE), expected: []);
 }

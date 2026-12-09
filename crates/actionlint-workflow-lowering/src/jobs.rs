@@ -87,7 +87,7 @@ impl Lowerer {
                 .value("continue-on-error")
                 .and_then(|value| self.templated_boolean(value, allowed)),
             container: fields.value("container").and_then(|value| {
-                self.container(value, MappingPosition::JobContainer, Emptiness::Allowed)
+                self.container(value, MappingPosition::JobContainer, Emptiness::Forbidden)
             }),
             services: fields
                 .value("services")

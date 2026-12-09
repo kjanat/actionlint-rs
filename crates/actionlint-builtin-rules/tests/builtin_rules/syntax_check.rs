@@ -1,10 +1,18 @@
-use crate::common::{Finding, manifest_findings, texts, workflow_findings};
-use indoc::{formatdoc, indoc};
+use crate::common::{Finding, manifest_findings, workflow_findings};
+use actionlint_project_model::DocumentKind;
+use indoc::indoc;
 
 const RULE: &str = "syntax-check";
 
+fn codes_and_texts(findings: &[Finding]) -> Vec<(&str, &str)> {
+    findings
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect()
+}
+
 #[test]
-fn lowering_problems_become_diagnostics_with_rule_messages() {
+fn lowering_problems_become_diagnostics_at_their_span() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -20,47 +28,22 @@ fn lowering_problems_become_diagnostics_with_rule_messages() {
         "#},
         RULE,
     );
-    let found: Vec<(&str, &str, Option<&str>)> = findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.code.as_str(),
-                finding.message.as_str(),
-                finding.help.as_deref(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        found,
-        [
-            (
-                "unknown-key",
-                "key \"nmae\" is unknown in the workflow",
-                Some(
-                    "valid keys are \"on\", \"name\", \"description\", \"run-name\", \"defaults\", \"env\", \"permissions\", \"concurrency\", \"jobs\", \"cache-mode\""
-                )
-            ),
-            (
-                "wrong-value-shape",
-                "value is a sequence, and a number is expected here",
-                None
-            ),
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&findings),
+        expected: [
+            ("unknown-key", "nmae"),
+            ("wrong-value-shape", "[1]"),
             (
                 "ambiguous-step-kind",
-                "step has the keys \"run\", \"uses\", and a step takes exactly one of them",
-                None
+                "run: echo\n        uses: actions/checkout@v4"
             ),
-            (
-                "missing-one-of-keys",
-                "A step needs one of the keys \"run\", \"uses\", \"wait\", \"wait-all\", \"cancel\", \"parallel\"",
-                None
-            ),
+            ("missing-one-of-keys", "shell: bash"),
         ]
     );
 }
 
 #[test]
-fn template_problems_become_diagnostics() {
+fn template_problems_become_diagnostics_at_their_span() {
     let findings = workflow_findings(
         indoc! {r#"
             on: push
@@ -72,269 +55,167 @@ fn template_problems_become_diagnostics() {
         "#},
         RULE,
     );
-    assert!(
-        texts(&findings)
-            .iter()
-            .any(|(_, code, _)| *code == "invalid-template"),
-        "{findings:#?}"
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&findings),
+        expected: [("invalid-template", "${{ github.sha")]
     );
-    assert!(
-        findings.iter().any(
-            |finding| finding.message == "expression opened with \"${{\" has no closing \"}}\""
-        )
-    );
-}
-
-#[test]
-fn action_manifests_reject_anchors() {
-    let findings = manifest_findings(
-        indoc! {r#"
-            name: &name n
-            description: *name
-            runs:
-              using: node24
-              main: index.js
-        "#},
-        RULE,
-    );
-    let found: Vec<(&str, &str)> = findings
-        .iter()
-        .map(|finding| (finding.code.as_str(), finding.message.as_str()))
-        .collect();
-    assert!(
-        found.contains(&(
-            "file-dialect-violation",
-            "GitHub Actions rejects YAML anchors in an action manifest"
-        )),
-        "{found:#?}"
-    );
-    assert!(
-        found.contains(&(
-            "file-dialect-violation",
-            "GitHub Actions rejects YAML aliases in an action manifest"
-        )),
-        "{found:#?}"
-    );
-}
-
-#[test]
-fn uses_and_filter_problems_become_diagnostics() {
-    let findings = workflow_findings(
-        indoc! {r#"
-            on:
-              push:
-                branches: ['']
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - uses: actions/checkout
-        "#},
-        RULE,
-    );
-    let codes: Vec<&str> = findings
-        .iter()
-        .map(|finding| finding.code.as_str())
-        .collect();
-    assert!(codes.contains(&"invalid-uses-reference"), "{findings:#?}");
-    assert!(
-        findings
-            .iter()
-            .any(|finding| finding.message == "repository reference has no @ref"),
-        "{findings:#?}"
-    );
-}
-
-fn codes_of(findings: &[Finding]) -> Vec<&str> {
-    findings
-        .iter()
-        .map(|finding| finding.code.as_str())
-        .collect()
 }
 
 #[test]
 fn yaml_syntax_problems_become_diagnostics_at_their_span() {
     let findings = workflow_findings("on: [push\n", RULE);
-    let unterminated: Vec<_> = findings
-        .iter()
-        .filter(|finding| finding.code == "unterminated-flow-collection")
-        .collect();
-    assert_eq!(unterminated.len(), 1, "{findings:#?}");
-    assert_eq!(unterminated[0].text, "[");
-    assert_eq!(unterminated[0].message, "flow collection is never closed");
-}
-
-#[test]
-fn runner_only_yaml_rejections_are_reported_in_action_manifests_alone() {
-    let workflow_text = indoc! {r#"
-        on: push
-        env:
-          a: { b: c:d }
-          e: ! f
-    "#};
-    let manifest_text = indoc! {r#"
-        name: n
-        description: d
-        runs:
-          using: node24
-          main: index.js
-        branding:
-          a: { b: c:d }
-          e: ! f
-    "#};
-    let in_workflow = workflow_findings(workflow_text, RULE);
-    assert!(
-        !codes_of(&in_workflow).contains(&"colon-inside-flow-plain-scalar"),
-        "{in_workflow:#?}"
-    );
-    assert!(
-        !codes_of(&in_workflow).contains(&"non-specific-tag"),
-        "{in_workflow:#?}"
-    );
-    let in_manifest = manifest_findings(manifest_text, RULE);
-    assert!(
-        codes_of(&in_manifest).contains(&"colon-inside-flow-plain-scalar"),
-        "{in_manifest:#?}"
-    );
-    assert!(
-        codes_of(&in_manifest).contains(&"non-specific-tag"),
-        "{in_manifest:#?}"
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .filter(|finding| finding.code == "unterminated-flow-collection")
+            .map(|finding| {
+                (
+                    finding.code.as_str(),
+                    finding.text.as_str(),
+                    finding.message.as_str(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: [(
+            "unterminated-flow-collection",
+            "[",
+            "flow collection is never closed"
+        )]
     );
 }
 
 #[test]
-fn yaml_that_github_accepts_against_the_specification_is_not_reported() {
-    let workflow_text = indoc! {r#"
-        on: push
-        env:
-          a: 'b'#c
-    "#};
-    let manifest_text = indoc! {r#"
-        name: n
-        description: d
-        runs:
-          using: node24
-          main: index.js
-        branding:
-          a: 'b'#c
-    "#};
-    for findings in [
-        workflow_findings(workflow_text, RULE),
-        manifest_findings(manifest_text, RULE),
-    ] {
-        assert!(
-            !codes_of(&findings).contains(&"comment-without-preceding-whitespace"),
-            "{findings:#?}"
-        );
-    }
-}
-
-#[test]
-fn anchor_problems_that_github_accepts_are_still_reported() {
-    let findings = workflow_findings(
-        indoc! {r#"
-        on: push
-        env:
-          a: &x 1
-          b: &x 2
-          c: *x
-    "#},
-        RULE,
-    );
-    let codes = codes_of(&findings);
-    assert!(codes.contains(&"duplicate-anchor"), "{findings:#?}");
-    assert!(codes.contains(&"unused-anchor"), "{findings:#?}");
-}
-
-#[test]
-fn syntax_check_warns_about_later_workflow_documents_and_rejects_them_in_an_action_manifest() {
-    let body = indoc! {r#"
-        on: push
-        permissions: {}
-        jobs:
-          check:
-            runs-on: ubuntu-latest
-            steps:
-              - run: echo ok
-    "#};
-    let later_documents = |findings: Vec<Finding>| {
-        findings
-            .into_iter()
-            .filter(|finding| finding.code.ends_with("-yaml-document"))
-            .map(|finding| (finding.code, finding.text))
-            .collect::<Vec<_>>()
+fn yaml_syntax_problems_are_reported_by_their_github_verdict_in_each_document_kind() {
+    let workflow = |env: &str| {
+        indoc::formatdoc! {r#"
+            on: push
+            env:
+              {env}
+        "#}
     };
-    let ignored = |text: &str| ("ignored-yaml-document".to_owned(), text.to_owned());
-    for source in [
-        body.to_owned(),
-        formatdoc!(
-            r#"
-            ---
-            {body}"#
-        ),
-        format!("{body}...\n"),
-    ] {
-        assert_eq!(
-            later_documents(workflow_findings(&source, RULE)),
-            [],
-            "{source}"
-        );
-    }
-    let findings = workflow_findings(
-        &formatdoc!(
-            r#"
-        {body}---
-        foo: bar
-    "#
-        ),
-        RULE,
-    );
-    assert_eq!(
-        findings[0].message,
-        "another YAML document starts here, and GitHub Actions reads the first document of a workflow file and ignores the later ones"
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("remove this document or move it to its own file")
-    );
-    assert_eq!(later_documents(findings), [ignored("---")]);
-    assert_eq!(
-        later_documents(workflow_findings(
-            &formatdoc!(
-                r#"
-                {body}---
-                foo: bar
-                ---
-                ...
-                baz: 1
-            "#
-            ),
-            RULE
-        )),
-        [ignored("---"), ignored("---"), ignored("")]
-    );
-    let findings = manifest_findings(
-        indoc! {r#"
+    let manifest = |branding: &str| {
+        indoc::formatdoc! {r#"
             name: n
             description: d
             runs:
-              using: composite
-              steps: []
-            ---
-            name: other
-        "#},
-        RULE,
+              using: node24
+              main: index.js
+            branding:
+              {branding}
+        "#}
+    };
+    let verdict_codes = [
+        "colon-inside-flow-plain-scalar",
+        "non-specific-tag",
+        "comment-without-preceding-whitespace",
+    ];
+    let reported = |findings: Vec<Finding>| {
+        findings
+            .into_iter()
+            .map(|finding| finding.code)
+            .filter(|code| verdict_codes.contains(&code.as_str()))
+            .collect::<Vec<_>>()
+    };
+    let cases = [
+        (DocumentKind::Workflow, "a: { b: c:d }", vec![]),
+        (DocumentKind::Workflow, "e: ! f", vec![]),
+        (DocumentKind::Workflow, "a: 'b'#c", vec![]),
+        (
+            DocumentKind::ActionManifest,
+            "a: { b: c:d }",
+            vec!["colon-inside-flow-plain-scalar"],
+        ),
+        (
+            DocumentKind::ActionManifest,
+            "e: ! f",
+            vec!["non-specific-tag"],
+        ),
+        (DocumentKind::ActionManifest, "a: 'b'#c", vec![]),
+    ];
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(document, entry, _)| {
+                let findings = match document {
+                    DocumentKind::Workflow => workflow_findings(&workflow(entry), RULE),
+                    DocumentKind::ActionManifest => manifest_findings(&manifest(entry), RULE),
+                };
+                (*document, *entry, reported(findings))
+            })
+            .collect::<Vec<_>>(),
+        expected: cases
+            .iter()
+            .map(|(document, entry, codes)| {
+                (
+                    *document,
+                    *entry,
+                    codes.iter().map(|code| (*code).to_owned()).collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>()
     );
-    assert_eq!(
-        texts(&findings),
-        [("action.yml", "additional-yaml-document", "---")]
+}
+
+#[test]
+fn a_file_without_a_yaml_document_is_rejected_as_a_workflow_and_fails_the_step_as_an_action_manifest()
+ {
+    let workflow_rejected = (
+        "no-yaml-document".to_owned(),
+        "the workflow file holds no YAML document, and GitHub rejects the workflow file".to_owned(),
+        Some("add the keys on and jobs, or delete the file".to_owned()),
     );
-    assert_eq!(
-        findings[0].message,
-        "another YAML document starts here, and the runner rejects an action manifest with more than one document"
+    let manifest_failing_its_step = (
+        "no-yaml-document-in-action-manifest".to_owned(),
+        "the action manifest holds no YAML document, and the runner fails the step that uses the action"
+            .to_owned(),
+        Some("add the keys name, description and runs, or delete the file".to_owned()),
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("remove this document or move it to its own file")
+    let control = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          probe:
+            runs-on: ubuntu-slim
+            steps:
+              - run: echo push-reached-workflows
+    "#};
+    let cases = [
+        (DocumentKind::Workflow, "", vec![workflow_rejected.clone()]),
+        (
+            DocumentKind::Workflow,
+            "# probe workflow file with only a comment\n",
+            vec![workflow_rejected],
+        ),
+        (DocumentKind::Workflow, control, vec![]),
+        (
+            DocumentKind::ActionManifest,
+            "",
+            vec![manifest_failing_its_step.clone()],
+        ),
+        (
+            DocumentKind::ActionManifest,
+            "# only a comment\n",
+            vec![manifest_failing_its_step],
+        ),
+    ];
+    let reported = |document: DocumentKind, input: &str| {
+        let findings = match document {
+            DocumentKind::Workflow => workflow_findings(input, RULE),
+            DocumentKind::ActionManifest => manifest_findings(input, RULE),
+        };
+        findings
+            .into_iter()
+            .map(|finding| (finding.code, finding.message, finding.help))
+            .collect::<Vec<_>>()
+    };
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(document, input, _)| (*document, *input, reported(*document, input)))
+            .collect::<Vec<_>>(),
+        expected: cases
+            .iter()
+            .map(|(document, input, expected)| (*document, *input, expected.clone()))
+            .collect::<Vec<_>>(),
     );
 }

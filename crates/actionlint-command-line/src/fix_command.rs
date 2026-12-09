@@ -227,12 +227,20 @@ mod tests {
             )
             .unwrap();
         let other = builder.add_source("config.toml", "a = 1\n").unwrap();
+        let release = builder
+            .add_document(
+                "release.yml",
+                concat!("on: push\n", "# \u{e9} jobs\n"),
+                DocumentKind::Workflow,
+                DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+            )
+            .unwrap();
         let project = builder.build();
-        assert_eq!(
-            editability(&project, document.source()),
-            SourceEditability::Editable
+        similar_asserts::assert_eq!(
+            actual: editability(&project, document.source()),
+            expected: SourceEditability::Editable
         );
-        assert_eq!(editability(&project, other), SourceEditability::NotEditable);
+        similar_asserts::assert_eq!(actual: editability(&project, other), expected: SourceEditability::NotEditable);
         let diagnostic = Diagnostic::new(
             RuleId::new("sample-rule").unwrap(),
             DiagnosticCode::new("sample-code").unwrap(),
@@ -256,9 +264,23 @@ mod tests {
             located(SourceId::new(9)),
             "message",
         );
+        let after_a_two_byte_character_on_the_second_line = Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            Severity::Warning,
+            Location {
+                source: release.source(),
+                span: Span::new(ByteOffset::new(14), ByteOffset::new(18)).unwrap(),
+            },
+            "message",
+        );
         let mut text = String::new();
         for (diagnostic, reason) in [
             (&diagnostic, SkippedFixReason::NeedsReview),
+            (
+                &after_a_two_byte_character_on_the_second_line,
+                SkippedFixReason::NeedsReview,
+            ),
             (&diagnostic, SkippedFixReason::EditsASourceThatIsNotEditable),
             (&unknown_source, SkippedFixReason::OverlapsAnEarlierFix),
         ] {
@@ -272,10 +294,13 @@ mod tests {
                 &mut text,
             );
         }
-        assert_eq!(
-            text,
-            concat!(
+        similar_asserts::assert_eq!(
+            actual: text,
+            expected: concat!(
                 "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
+                "    reason: the fix needs review\n",
+                "    help: pass --include-suggested to apply it\n",
+                "  release.yml:2:5 sample-rule/sample-code: Rewrite\n",
                 "    reason: the fix needs review\n",
                 "    help: pass --include-suggested to apply it\n",
                 "  ci.yml:1:1 sample-rule/sample-code: Rewrite\n",
@@ -283,7 +308,7 @@ mod tests {
                 "  sample-rule/sample-code: Rewrite\n",
                 "    reason: the fix edits text that an earlier fix edits\n",
                 "    help: run actionlint fix again\n",
-            )
+            ),
         );
     }
 }

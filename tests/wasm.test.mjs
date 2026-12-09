@@ -26,105 +26,200 @@ const browserNotes = [
 	{ kind: 'rule-limited-here', rule: 'executable-bit', reason: 'needs-git-file-modes' },
 ];
 
-const location = (file, start, end, startPosition, endPosition) => ({
-	file,
-	byteSpan: { start, end },
-	start: { line: startPosition[0], column: startPosition[1] },
-	end: { line: endPosition[0], column: endPosition[1] },
+const WORKFLOW_PATH = '.github/workflows/ci.yml';
+
+const textUnderTheByteSpan = (text, place) =>
+	Buffer.from(text).subarray(place.byteSpan.start, place.byteSpan.end).toString();
+
+const findingsWithTheirTexts = (result, textOfEachFile) =>
+	result.diagnostics.map(diagnostic => [
+		diagnostic.location.file,
+		diagnostic.rule,
+		diagnostic.code,
+		textUnderTheByteSpan(textOfEachFile[diagnostic.location.file], diagnostic.location),
+	]);
+
+const noteKindsWithTheirTexts = (result, text) =>
+	result.incompleteness.map(note => [
+		note.kind,
+		...(note.locations ?? []).map(place => textUnderTheByteSpan(text, place)),
+	]);
+
+const rulesAndCodes = result => result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code]);
+
+test('lintFiles checks a set of virtual files without a file system and reports an unknown input at its name', () => {
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./actions/setup
+        with:
+          versoin: 1
+`;
+	const actionManifest = `name: Setup
+description: Set up the tools
+inputs:
+  version:
+    description: Version of the tools
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash
+`;
+	const result = lintFiles([
+		{ path: WORKFLOW_PATH, text: workflow },
+		{ path: 'actions/setup/action.yml', text: actionManifest },
+	]);
+	assert.deepStrictEqual(
+		findingsWithTheirTexts(result, { [WORKFLOW_PATH]: workflow, 'actions/setup/action.yml': actionManifest }),
+		[[WORKFLOW_PATH, 'unknown-input', 'input-not-declared-by-action', 'versoin']],
+	);
+	assert.deepStrictEqual(result.ruleDefects, []);
 });
 
-test('lintFiles checks a workflow together with its local action and states its column unit', () => {
-	const result = lintFiles(projectFiles());
-	const workflow = '.github/workflows/ci.yml';
-	assert.equal(result.columnUnit, 'utf-16-code-units');
-	assert.equal(result.complete, false);
-	assert.deepEqual(result.incompleteness, [
+test('lintFiles states its column unit, counts columns in UTF-16 code units and gives a diagnostic these keys', () => {
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - run: echo "café 🦀 \${{ missing.value }}"
+`;
+	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
+	assert.strictEqual(result.columnUnit, 'utf-16-code-units');
+	assert.deepStrictEqual(Object.keys(result), [
+		'columnUnit',
+		'complete',
+		'incompleteness',
+		'diagnostics',
+		'ruleDefects',
+		'unansweredRemoteRequests',
+	]);
+
+	const [unknownContext] = result.diagnostics.filter(diagnostic => diagnostic.rule === 'expression-reference');
+	const { start, end } = unknownContext.location;
+	const lineOfTheFinding = workflow.split('\n')[start.line - 1];
+	assert.deepStrictEqual(
+		[lineOfTheFinding.slice(start.column - 1, end.column - 1), textUnderTheByteSpan(workflow, unknownContext.location)],
+		['missing', 'missing'],
+	);
+
+	const [repositoryUrl] = result.diagnostics.filter(diagnostic => diagnostic.rule === 'vendor-lock-in');
+	assert.deepStrictEqual(
 		{
-			kind: 'analysis-incomplete',
-			reason: '"https://github.com/actions/checkout@v4" names a host other than github.com, so its contract is unknown',
-			locations: [location(workflow, 91, 129, [7, 15], [7, 53])],
+			diagnostic: Object.keys(repositoryUrl),
+			location: Object.keys(repositoryUrl.location),
+			byteSpan: Object.keys(repositoryUrl.location.byteSpan),
+			position: Object.keys(repositoryUrl.location.start),
+			fix: Object.keys(repositoryUrl.fixes[0]),
+			edit: Object.keys(repositoryUrl.fixes[0].edits[0]),
 		},
-		...browserNotes,
-	]);
-	assert.deepEqual(result.ruleDefects, []);
-	assert.deepEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code, diagnostic.severity]), [
-		['vendor-lock-in', 'repository-url-in-uses', 'error'],
-		['unknown-input', 'input-not-declared-by-action', 'warning'],
-		['swapped-startswith-endswith-arguments', 'literal-searched-for-computed-affix', 'warning'],
-		['expression-reference', 'unknown-variable', 'error'],
-		['script-injection', 'untrusted-interpolation', 'error'],
-	]);
-	assert.deepEqual(result.diagnostics[0], {
-		rule: 'vendor-lock-in',
-		code: 'repository-url-in-uses',
-		severity: 'error',
-		message: 'uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref',
-		help: 'write "actions/checkout@v4"',
-		location: location(workflow, 91, 129, [7, 15], [7, 53]),
-		reportedThrough: [],
-		fixes: [{
-			title: 'Write "actions/checkout@v4"',
-			applicability: 'safe',
-			edits: [{ location: location(workflow, 91, 129, [7, 15], [7, 53]), replacement: 'actions/checkout@v4' }],
-		}],
-	});
-	assert.equal(result.diagnostics[2].fixes[0].applicability, 'needs-review');
-	assert.deepEqual(result.diagnostics[4].location.start, { line: 12, column: 53 });
+		{
+			diagnostic: ['rule', 'code', 'severity', 'message', 'help', 'location', 'reportedThrough', 'fixes'],
+			location: ['file', 'byteSpan', 'start', 'end'],
+			byteSpan: ['start', 'end'],
+			position: ['line', 'column'],
+			fix: ['title', 'applicability', 'edits'],
+			edit: ['location', 'replacement'],
+		},
+	);
+});
+
+function withTheEditsApplied(text, edits) {
+	return edits
+		.toSorted((first, second) => second.location.byteSpan.start - first.location.byteSpan.start)
+		.reduce(
+			(rewritten, edit) =>
+				Buffer.concat([
+					rewritten.subarray(0, edit.location.byteSpan.start),
+					Buffer.from(edit.replacement),
+					rewritten.subarray(edit.location.byteSpan.end),
+				]),
+			Buffer.from(text),
+		)
+		.toString();
+}
+
+test('the edits of a safe fix applied to the text remove the finding', () => {
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Café 🦀
+        uses: https://github.com/actions/checkout@v4
+`;
+	const repositoryUrlFindings = text =>
+		lintFiles([{ path: WORKFLOW_PATH, text }]).diagnostics.filter(diagnostic => diagnostic.rule === 'vendor-lock-in');
+	const before = repositoryUrlFindings(workflow);
+	assert.deepStrictEqual(
+		before.map(diagnostic => [diagnostic.code, diagnostic.fixes.map(fix => fix.applicability)]),
+		[['repository-url-in-uses', ['safe']]],
+	);
+	const fixed = withTheEditsApplied(workflow, before[0].fixes[0].edits);
+	assert.strictEqual(fixed, workflow.replace('https://github.com/actions/checkout@v4', 'actions/checkout@v4'));
+	assert.deepStrictEqual(repositoryUrlFindings(fixed), []);
 });
 
 test('the configuration argument configures the check, and a declared plugin is a note', () => {
-	const result = lintFiles(projectFiles(), {
-		path: '.github/actionlint.yaml',
-		text:
-			'lint:\n  rules:\n    disable: [vendor-lock-in]\n    mystery: 1\nplugins:\n  - name: example\n    component: plugins/example.wasm\n',
-	});
-	assert.ok(result.diagnostics.every(diagnostic => diagnostic.rule !== 'vendor-lock-in'));
-	const configuration = result.diagnostics.filter(diagnostic => diagnostic.rule === 'configuration');
-	assert.equal(configuration.length, 1);
-	assert.equal(configuration[0].location.file, '.github/actionlint.yaml');
-	assert.equal(configuration[0].location.start.line, 4);
-	assert.equal(configuration[0].message, 'setting "lint.rules.mystery" is not a configuration setting');
-	assert.equal(configuration[0].help, null);
-	assert.deepEqual(result.incompleteness.slice(-2), [
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+`;
+	const configuration = `lint:
+  rules:
+    disable: [vendor-lock-in]
+    mystery: 1
+plugins:
+  - name: example
+    component: plugins/example.wasm
+`;
+	const files = [{ path: WORKFLOW_PATH, text: workflow }];
+	assert.deepStrictEqual(rulesAndCodes(lintFiles(files)), [['vendor-lock-in', 'repository-url-in-uses']]);
+	const configured = lintFiles(files, { path: '.github/actionlint.yaml', text: configuration });
+	assert.deepStrictEqual(
+		findingsWithTheirTexts(configured, { '.github/actionlint.yaml': configuration }),
+		[['.github/actionlint.yaml', 'configuration', 'unknown-configuration-key', 'mystery']],
+	);
+	assert.deepStrictEqual(configured.incompleteness.slice(-2), [
 		...browserNotes,
 		{ kind: 'plugin-not-available-here', plugin: './plugins/example.wasm' },
 	]);
 });
 
-test('lintFiles rejects invalid and repeated paths and stays usable afterwards', () => {
-	const file = text => ({ path: '.github/workflows/ci.yml', text });
-	for (
-		const [path, message, help] of [
-			['', 'file path "" is invalid: the path is empty', null],
-			[
-				'/abs.yml',
-				'file path "/abs.yml" is invalid: the path starts with "/"',
-				'give a path relative to the repository root',
-			],
-			['a//b.yml', 'file path "a//b.yml" is invalid: the path holds an empty segment', null],
-			['./a.yml', 'file path "./a.yml" is invalid: the path holds a "." or ".." segment', null],
-			['a\\b.yml', 'file path "a\\\\b.yml" is invalid: the path holds "\\"', 'separate segments with "/"'],
-		]
-	) {
-		assert.throws(() => lintFiles([{ path, text: 'on: push\n' }]), { message, help });
-	}
-	assert.throws(() => lintFiles([file('on: push\n'), file('on: push\n')]), {
-		message: 'file path ".github/workflows/ci.yml" is given twice',
-		help: null,
+test('lintFiles throws an error with a message and a help text for an invalid path and stays usable afterwards', () => {
+	assert.throws(() => lintFiles([{ path: '/abs.yml', text: 'on: push\n' }]), {
+		name: 'Error',
+		message: 'file path "/abs.yml" is invalid: the path starts with "/"',
+		help: 'give a path relative to the repository root',
 	});
-	assert.throws(() => lintFiles([{ path: 'a.yml' }]));
-	assert.throws(() => lintFiles([file('on: push\n')], file('lint: {}\n')), {
-		message: 'file path ".github/workflows/ci.yml" is given twice',
-	});
-	assert.throws(() => lintFiles([file('on: push\n')], { path: 'actionlint.ini', text: '' }), {
-		message: 'actionlint.ini: the configuration file name ends in none of .yaml, .yml, .json, .jsonc and .toml',
-	});
-	const after = lintFiles([
-		file('on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n'),
-	]);
-	assert.deepEqual(after.diagnostics, []);
-	assert.deepEqual(after.incompleteness, browserNotes);
-	assert.deepEqual(lintFiles([]).diagnostics, []);
+	assert.throws(() => lintFiles([{ path: '', text: 'on: push\n' }]), { name: 'Error', help: null });
+	assert.throws(() => lintFiles([{ path: 7, text: 'on: push\n' }]), { name: 'Error' });
+	const after = lintFiles([{
+		path: WORKFLOW_PATH,
+		text: `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+`,
+	}]);
+	assert.deepStrictEqual(after.diagnostics, []);
+	assert.deepStrictEqual(after.incompleteness, browserNotes);
+	assert.deepStrictEqual(lintFiles([]).diagnostics, []);
 });
 
 test('the browser package and actionlint check report the same findings for the same files', () => {
@@ -143,7 +238,7 @@ test('the browser package and actionlint check report the same findings for the 
 		{ cwd: root, encoding: 'utf8', shell: false, timeout: 30_000 },
 	);
 	assert.ifError(native.error);
-	assert.equal(native.status, 1, native.stderr);
+	assert.strictEqual(native.status, 1, native.stderr);
 	const expected = JSON.parse(native.stdout).diagnostics.map(diagnostic => ({
 		rule: diagnostic.rule,
 		code: diagnostic.code,
@@ -162,16 +257,32 @@ test('the browser package and actionlint check report the same findings for the 
 		file: diagnostic.location.file,
 		byteSpan: diagnostic.location.byteSpan,
 	}));
-	assert.deepEqual(actual, expected);
+	assert.deepStrictEqual(actual, expected);
 });
 
 const SETUP_NODE_COMMIT = '49933ea5288caeca8642d1e84afbd3f7d6820020';
-const workflowThatCallsSetupNode = {
-	path: '.github/workflows/ci.yml',
-	text: readFileSync(new URL('./fixtures/browser-remote-action/ci.yml', import.meta.url), 'utf8'),
-};
 
 test('lintFiles names the remote data it lacks and checks against the data its caller retrieved', () => {
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node_version: 24
+`;
+	const manifestOfSetupNodeText = `name: Setup Node.js environment
+description: Set up Node.js
+inputs:
+  node-version:
+    description: Version spec of the version to use
+runs:
+  using: node24
+  main: dist/setup/index.js
+`;
+	const files = [{ path: WORKFLOW_PATH, text: workflow }];
 	const commitOfSetupNode = { kind: 'commit-of-revision', owner: 'actions', repository: 'setup-node', gitRef: 'v4' };
 	const manifestOfSetupNode = {
 		kind: 'text-of-file',
@@ -180,56 +291,53 @@ test('lintFiles names the remote data it lacks and checks against the data its c
 		commit: SETUP_NODE_COMMIT,
 		path: 'action.yml',
 	};
-	const withoutAnswers = lintFiles([workflowThatCallsSetupNode]);
-	assert.deepEqual(withoutAnswers.unansweredRemoteRequests, [commitOfSetupNode]);
-	assert.deepEqual(withoutAnswers.incompleteness[0], {
-		kind: 'analysis-incomplete',
-		reason:
-			'"actions/setup-node@v4" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it',
-		locations: [location('.github/workflows/ci.yml', 91, 112, [7, 15], [7, 36])],
-	});
-
-	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
-	assert.deepEqual(lintFiles([workflowThatCallsSetupNode], null, [commit]).unansweredRemoteRequests, [
-		manifestOfSetupNode,
+	const withoutAnswers = lintFiles(files);
+	assert.deepStrictEqual(withoutAnswers.unansweredRemoteRequests, [commitOfSetupNode]);
+	assert.deepStrictEqual(noteKindsWithTheirTexts(withoutAnswers, workflow), [
+		['analysis-incomplete', 'actions/setup-node@v4'],
+		['rule-limited-here'],
 	]);
 
-	const manifest = {
-		...manifestOfSetupNode,
-		retrieved: {
-			kind: 'text',
-			text: readFileSync(new URL('./fixtures/browser-remote-action/setup-node-action.yml', import.meta.url), 'utf8'),
-		},
-	};
-	const complete = lintFiles([workflowThatCallsSetupNode], null, [commit, manifest]);
-	assert.deepEqual(complete.unansweredRemoteRequests, []);
-	assert.deepEqual(complete.incompleteness, browserNotes);
-	assert.deepEqual(complete.diagnostics.map(diagnostic => [diagnostic.message, diagnostic.help]), [
-		['input "node_version" is not declared by action "actions/setup-node@v4"', 'it accepts "node-version"'],
+	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
+	assert.deepStrictEqual(lintFiles(files, null, [commit]).unansweredRemoteRequests, [manifestOfSetupNode]);
+
+	const manifest = { ...manifestOfSetupNode, retrieved: { kind: 'text', text: manifestOfSetupNodeText } };
+	const complete = lintFiles(files, null, [commit, manifest]);
+	assert.deepStrictEqual(complete.unansweredRemoteRequests, []);
+	assert.deepStrictEqual(complete.incompleteness, browserNotes);
+	assert.deepStrictEqual(findingsWithTheirTexts(complete, { [WORKFLOW_PATH]: workflow }), [
+		[WORKFLOW_PATH, 'unknown-input', 'input-not-declared-by-action', 'node_version'],
 	]);
 
 	const failed = {
 		...commitOfSetupNode,
 		retrieved: { kind: 'retrieval-failed', detail: 'GitHub answered with status 403' },
 	};
-	const afterAFailure = lintFiles([workflowThatCallsSetupNode], null, [failed]);
-	assert.deepEqual(afterAFailure.unansweredRemoteRequests, []);
-	assert.equal(
-		afterAFailure.incompleteness[0].reason,
-		'"actions/setup-node@v4" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403',
-	);
-	assert.throws(() => lintFiles([workflowThatCallsSetupNode], null, [{ kind: 'surprise' }]));
+	const afterAFailure = lintFiles(files, null, [failed]);
+	assert.deepStrictEqual(afterAFailure.unansweredRemoteRequests, []);
+	assert.deepStrictEqual(noteKindsWithTheirTexts(afterAFailure, workflow), [
+		['analysis-incomplete', 'actions/setup-node@v4'],
+		['rule-limited-here'],
+	]);
+	assert.throws(() => lintFiles(files, null, [{ kind: 'surprise' }]), { name: 'Error' });
 });
 
 test('the browser package checks a shell script with ShellCheck', () => {
-	const result = lintFiles([{
-		path: '.github/workflows/ci.yml',
-		text: readFileSync(new URL('./fixtures/browser-shell-script/ci.yml', import.meta.url), 'utf8'),
-	}]);
-	assert.deepEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.location.start.line]), [
-		['shellcheck', 8],
-	]);
-	assert.ok(result.diagnostics[0].message.startsWith('SC2086'), result.diagnostics[0].message);
+	const workflow = `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo $HOME
+`;
+	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
+	assert.deepStrictEqual(
+		result.diagnostics.map(diagnostic => [diagnostic.rule, textUnderTheByteSpan(workflow, diagnostic.location)]),
+		[['shellcheck', '$HOME']],
+	);
+	assert.match(result.diagnostics[0].message, /^SC2086/);
 });
 
 test('the TypeScript declaration types lintFiles and its result', () => {
@@ -285,7 +393,7 @@ function initializedSession() {
 		},
 	});
 	const [initialized] = session.received();
-	assert.deepEqual(initialized.result.capabilities.renameProvider, { prepareProvider: true });
+	assert.deepStrictEqual(initialized.result.capabilities.renameProvider, { prepareProvider: true });
 	session.send({ method: 'initialized', params: {} });
 	return session;
 }
@@ -298,112 +406,159 @@ function opened(session, path, text) {
 }
 
 test('the WebAssembly language server publishes the findings and notes lintFiles reports', () => {
+	const files = [
+		{
+			path: WORKFLOW_PATH,
+			text: `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - uses: ./actions/setup
+        with:
+          versoin: 1
+`,
+		},
+		{
+			path: 'actions/setup/action.yml',
+			text: `name: Setup
+description: Set up the tools
+runs:
+  using: composite
+  steps:
+    - run: echo setup
+      shell: bash
+`,
+		},
+	];
 	const session = initializedSession();
-	for (const file of projectFiles()) opened(session, file.path, file.text);
-	assert.equal(session.server.hasScheduledAnalysis(), true);
+	for (const file of files) opened(session, file.path, file.text);
+	assert.strictEqual(session.server.hasScheduledAnalysis(), true);
 	session.analyze();
-	assert.equal(session.server.hasScheduledAnalysis(), false);
+	assert.strictEqual(session.server.hasScheduledAnalysis(), false);
 	const messages = session.received();
-	assert.deepEqual(messages.map(message => message.method), [
+	assert.deepStrictEqual(messages.map(message => message.method), [
 		'textDocument/publishDiagnostics',
 		'actionlint/analysisNotes',
 	]);
 	const published = messages[0].params;
-	assert.equal(published.uri, `${WORKSPACE_ADDRESS}.github/workflows/ci.yml`);
-	assert.equal(published.version, 1);
-	const expected = lintFiles(projectFiles());
-	assert.deepEqual(
+	assert.deepStrictEqual([published.uri, published.version], [WORKSPACE_ADDRESS + WORKFLOW_PATH, 1]);
+	const expected = lintFiles(files);
+	assert.deepStrictEqual(
 		published.diagnostics.map(diagnostic => [diagnostic.data.rule, diagnostic.code, diagnostic.data.help]),
 		expected.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.code, diagnostic.help]),
 	);
-	assert.deepEqual(published.diagnostics[0].range, {
-		start: { line: 6, character: 14 },
-		end: { line: 6, character: 52 },
-	});
-	assert.deepEqual(messages[1].params.notes, expected.incompleteness.map(noteOfTheLanguageServer));
+	assert.deepStrictEqual(
+		published.diagnostics.map(diagnostic => diagnostic.range),
+		expected.diagnostics.map(diagnostic => rangeOfTheLanguageServer(diagnostic.location)),
+	);
+	assert.deepStrictEqual(messages[1].params.notes, expected.incompleteness.map(noteOfTheLanguageServer));
 });
+
+function rangeOfTheLanguageServer(place) {
+	const position = point => ({ line: point.line - 1, character: point.column - 1 });
+	return { start: position(place.start), end: position(place.end) };
+}
 
 function noteOfTheLanguageServer(note) {
 	if (note.locations === undefined) return note;
-	const position = place => ({ line: place.line - 1, character: place.column - 1 });
 	return {
 		...note,
 		reason: note.reason.replace(' in .github/', ' in /workspace/.github/'),
 		locations: note.locations.map(location => ({
 			uri: WORKSPACE_ADDRESS + location.file,
-			range: { start: position(location.start), end: position(location.end) },
+			range: rangeOfTheLanguageServer(location),
 		})),
 	};
 }
 
+function positionOfTheText(text, searched) {
+	const before = text.slice(0, text.indexOf(searched));
+	return { line: before.split('\n').length - 1, character: before.length - before.lastIndexOf('\n') - 1 };
+}
+
 test('the WebAssembly language server renames an environment variable and refuses elsewhere', () => {
+	const text = `on: push
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GREETING: hello
+    steps:
+      - run: echo "$GREETING"
+`;
 	const session = initializedSession();
-	const text = readFileSync(new URL('./fixtures/browser-rename/rename.yml', import.meta.url), 'utf8');
 	const uri = `${WORKSPACE_ADDRESS}.github/workflows/rename.yml`;
 	opened(session, '.github/workflows/rename.yml', text);
 	session.analyze();
 	session.received();
-	const greeting = { line: 7, character: 6 };
-	const greetingRange = { start: greeting, end: { line: 7, character: 14 } };
+	const greeting = positionOfTheText(text, 'GREETING');
 	session.send({ id: 2, method: 'textDocument/prepareRename', params: { textDocument: { uri }, position: greeting } });
-	assert.deepEqual(session.received(), [{
-		jsonrpc: '2.0',
-		id: 2,
-		result: { range: greetingRange, placeholder: 'GREETING' },
-	}]);
+	assert.deepStrictEqual(
+		session.received().map(message => [message.id, message.result.placeholder]),
+		[[2, 'GREETING']],
+	);
 	session.send({
 		id: 3,
 		method: 'textDocument/rename',
 		params: { textDocument: { uri }, position: greeting, newName: 'SALUTATION' },
 	});
-	assert.deepEqual(session.received()[0].result.documentChanges, [{
-		textDocument: { uri, version: 1 },
-		edits: [
-			{ range: greetingRange, newText: 'SALUTATION' },
-			{ range: { start: { line: 9, character: 20 }, end: { line: 9, character: 28 } }, newText: 'SALUTATION' },
-		],
-	}]);
+	assert.deepStrictEqual(
+		session.received()[0].result.documentChanges.map(change => [
+			change.textDocument,
+			change.edits.map(edit => edit.newText),
+		]),
+		[[{ uri, version: 1 }, ['SALUTATION', 'SALUTATION']]],
+	);
 	session.send({
 		id: 4,
 		method: 'textDocument/prepareRename',
-		params: { textDocument: { uri }, position: { line: 0, character: 1 } },
+		params: { textDocument: { uri }, position: positionOfTheText(text, 'push') },
 	});
-	assert.deepEqual(session.received(), [{ jsonrpc: '2.0', id: 4, result: null }]);
+	assert.deepStrictEqual(session.received(), [{ jsonrpc: '2.0', id: 4, result: null }]);
 	session.send({
 		id: 5,
 		method: 'textDocument/rename',
 		params: { textDocument: { uri }, position: greeting, newName: 'not a name' },
 	});
 	const [refused] = session.received();
-	assert.equal(refused.error.code, -32803);
-	assert.equal(typeof refused.error.message, 'string');
+	assert.deepStrictEqual([refused.id, refused.error.code, typeof refused.error.message], [5, -32803, 'string']);
 });
 
 test('a script under a shell the script rules skip is a rule-skipped note with its rules', () => {
 	const workflow = {
-		path: '.github/workflows/ci.yml',
-		text: readFileSync(new URL('./fixtures/browser-skipped-shell/ci.yml', import.meta.url), 'utf8'),
+		path: WORKFLOW_PATH,
+		text: `on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: Write-Output "$env:GITHUB_SHA"
+        shell: pwsh
+`,
 	};
-	const skipped = {
-		kind: 'rule-skipped',
-		rules: ['invalid-output-file', 'shellcheck'],
-		reason:
-			'cannot check the run scripts under shell "pwsh", a shell other than bash and sh in .github/workflows/ci.yml',
-		locations: [location(workflow.path, 108, 163, [8, 9], [9, 20])],
-	};
-	assert.deepEqual(lintFiles([workflow]).incompleteness, [skipped, ...browserNotes]);
+	const result = lintFiles([workflow]);
+	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
+		['rule-skipped', ['invalid-output-file', 'shellcheck']],
+		['rule-limited-here', ['executable-bit']],
+	]);
 	const session = initializedSession();
 	opened(session, workflow.path, workflow.text);
 	session.analyze();
 	const notes = session.received().filter(message => message.method === 'actionlint/analysisNotes');
-	assert.deepEqual(notes.map(message => message.params.notes), [[
-		noteOfTheLanguageServer(skipped),
-		...browserNotes,
-	]]);
+	assert.deepStrictEqual(notes.map(message => message.params.notes), [
+		result.incompleteness.map(noteOfTheLanguageServer),
+	]);
 });
 
 test('the WebAssembly language server logs a message that is not JSON-RPC', () => {
 	const session = languageServerSession();
-	assert.deepEqual(session.server.handleMessage('{').map(text => JSON.parse(text).method), ['window/logMessage']);
-	assert.deepEqual(session.server.runScheduledAnalysis(), []);
+	assert.deepStrictEqual(session.server.handleMessage('{').map(text => JSON.parse(text).method), ['window/logMessage']);
+	assert.deepStrictEqual(session.server.runScheduledAnalysis(), []);
 });

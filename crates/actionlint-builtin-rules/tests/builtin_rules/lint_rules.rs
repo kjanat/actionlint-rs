@@ -32,13 +32,13 @@ fn missing_permissions_follows_the_go_cases() {
         {LOCAL_JOB}"#
     );
     let none: [&str; 0] = [];
-    assert_eq!(
-        jobs_without_permissions("on: push\n", "", &build),
-        ["build"]
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: push\n", "", &build),
+        expected: ["build"]
     );
-    assert_eq!(
-        jobs_without_permissions("on: [push, pull_request]\n", "", &build),
-        ["build"]
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: [push, pull_request]\n", "", &build),
+        expected: ["build"]
     );
     for permissions in [
         "permissions: {}\n",
@@ -46,15 +46,15 @@ fn missing_permissions_follows_the_go_cases() {
         "permissions: write-all\n",
         "permissions: {contents: read}\n",
     ] {
-        assert_eq!(
-            jobs_without_permissions("on: push\n", permissions, &build),
-            none
+        similar_asserts::assert_eq!(
+            actual: jobs_without_permissions("on: push\n", permissions, &build),
+            expected: none
         );
         let job = format!("  build:\n    {permissions}{LOCAL_JOB}");
-        assert_eq!(jobs_without_permissions("on: push\n", "", &job), none);
+        similar_asserts::assert_eq!(actual: jobs_without_permissions("on: push\n", "", &job), expected: none);
     }
-    assert_eq!(
-        jobs_without_permissions(
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions(
             "on: push\n",
             "",
             &formatdoc!(
@@ -65,10 +65,10 @@ fn missing_permissions_follows_the_go_cases() {
                 {LOCAL_JOB}"#
             )
         ),
-        ["uncovered"]
+        expected: ["uncovered"]
     );
-    assert_eq!(
-        jobs_without_permissions(
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions(
             "on: push\n",
             "",
             &formatdoc!(
@@ -78,26 +78,26 @@ fn missing_permissions_follows_the_go_cases() {
                 {LOCAL_JOB}"#
             )
         ),
-        ["first", "second"]
+        expected: ["first", "second"]
     );
-    assert_eq!(
-        jobs_without_permissions("on: workflow_call\n", "", &build),
-        none
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: workflow_call\n", "", &build),
+        expected: none
     );
-    assert_eq!(
-        jobs_without_permissions("on: {workflow_call: {}}\n", "", &build),
-        none
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: {workflow_call: {}}\n", "", &build),
+        expected: none
     );
-    assert_eq!(
-        jobs_without_permissions("on: [workflow_call, push]\n", "", &build),
-        ["build"]
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: [workflow_call, push]\n", "", &build),
+        expected: ["build"]
     );
-    assert_eq!(
-        jobs_without_permissions("on: workflow_dispatch\n", "", &build),
-        ["build"]
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions("on: workflow_dispatch\n", "", &build),
+        expected: ["build"]
     );
-    assert_eq!(
-        jobs_without_permissions(
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions(
             "on: push\n",
             "",
             &formatdoc!(
@@ -106,10 +106,10 @@ fn missing_permissions_follows_the_go_cases() {
             {CALLING_JOB}"#
             )
         ),
-        ["build"]
+        expected: ["build"]
     );
-    assert_eq!(
-        jobs_without_permissions(
+    similar_asserts::assert_eq!(
+        actual: jobs_without_permissions(
             "on: push\n",
             "",
             &formatdoc!(
@@ -119,9 +119,9 @@ fn missing_permissions_follows_the_go_cases() {
                 {CALLING_JOB}"#
             )
         ),
-        none
+        expected: none
     );
-    assert_eq!(jobs_without_permissions("on: {}\n", "", &build), none);
+    similar_asserts::assert_eq!(actual: jobs_without_permissions("on: {}\n", "", &build), expected: none);
     let finding = workflow_findings(
         &formatdoc!(
             r#"
@@ -132,13 +132,13 @@ fn missing_permissions_follows_the_go_cases() {
         "missing-permissions",
     )
     .remove(0);
-    assert_eq!(
-        finding.message,
-        "job \"build\" does not declare token permissions, so the token gets the repository default"
+    similar_asserts::assert_eq!(
+        actual: finding.message,
+        expected: "job \"build\" does not declare token permissions, so the token gets the repository default"
     );
-    assert_eq!(
-        finding.help.as_deref(),
-        Some("add permissions to this job or the workflow, or use permissions: {} to grant none")
+    similar_asserts::assert_eq!(
+        actual: finding.help.as_deref(),
+        expected: Some("add permissions to this job or the workflow, or use permissions: {} to grant none")
     );
 }
 
@@ -159,17 +159,17 @@ fn job_timeout_reports_step_running_jobs_without_timeout() {
         ),
         "job-timeout",
     );
-    assert_eq!(
-        texts(&findings),
-        [("workflow.yml", "job-without-timeout", "missing")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("workflow.yml", "job-without-timeout", "missing")]
     );
-    assert_eq!(
-        findings[0].message,
-        "job \"missing\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "job \"missing\" sets no timeout-minutes, so a hung step keeps the runner for 360 minutes"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("set timeout-minutes on the job")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("set timeout-minutes on the job")
     );
 }
 
@@ -204,25 +204,25 @@ fn step_name_width_follows_the_go_cases() {
     };
     let none: Vec<(String, Option<String>)> = Vec::new();
     let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
-    assert_eq!(columns(&format!("name: {}", "a".repeat(73))), none);
-    assert_eq!(columns(&format!("name: {}", "a".repeat(74))), wide(74));
-    assert_eq!(columns(&format!("name: {}", "構".repeat(37))), wide(74));
-    assert_eq!(columns(&format!("name: {}", "構".repeat(36))), none);
-    assert_eq!(columns(&format!("name: {}{family}", "a".repeat(71))), none);
-    assert_eq!(columns(&format!("name: {}", "e\u{301}".repeat(73))), none);
-    assert_eq!(
-        columns(&format!("name: \"{}  \\n\\t b\"", "a".repeat(71))),
-        none
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "a".repeat(73))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "a".repeat(74))), expected: wide(74));
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "構".repeat(37))), expected: wide(74));
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "構".repeat(36))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}{family}", "a".repeat(71))), expected: none);
+    similar_asserts::assert_eq!(actual: columns(&format!("name: {}", "e\u{301}".repeat(73))), expected: none);
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: \"{}  \\n\\t b\"", "a".repeat(71))),
+        expected: none
     );
-    assert_eq!(
-        columns(&format!("name: \"{}  \\n b\"", "a".repeat(72))),
-        wide(74)
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: \"{}  \\n b\"", "a".repeat(72))),
+        expected: wide(74)
     );
-    assert_eq!(
-        columns(&format!("name: {} ${{{{ matrix.os }}}}", "a".repeat(74))),
-        none
+    similar_asserts::assert_eq!(
+        actual: columns(&format!("name: {} ${{{{ matrix.os }}}}", "a".repeat(74))),
+        expected: none
     );
-    assert_eq!(columns("id: build"), none);
+    similar_asserts::assert_eq!(actual: columns("id: build"), expected: none);
 }
 
 #[test]
@@ -259,9 +259,9 @@ fn step_name_width_reports_job_steps_and_composite_steps() {
         ),
     );
     let findings = findings(&fixture.build(), "step-name-truncated-in-job-log");
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "step-name-wider-than-job-log-line",
@@ -302,16 +302,16 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
         .map(|finding| finding.text)
         .collect()
     };
-    assert_eq!(
-        call("pull_request_target", ""),
-        [
+    similar_asserts::assert_eq!(
+        actual: call("pull_request_target", ""),
+        expected: [
             "example/repo/.github/workflows/build.yml@v1",
             "./.github/workflows/local.yml"
         ]
     );
     let none: [&str; 0] = [];
-    assert_eq!(call("pull_request_target", "cache-mode: none\n"), none);
-    assert_eq!(call("[push, pull_request]", ""), none);
+    similar_asserts::assert_eq!(actual: call("pull_request_target", "cache-mode: none\n"), expected: none);
+    similar_asserts::assert_eq!(actual: call("[push, pull_request]", ""), expected: none);
     let findings = workflow_findings(
         indoc! {r#"
             on: [issue_comment, push]
@@ -321,13 +321,13 @@ fn cache_call_unrestricted_reports_calls_on_low_trust_triggers() {
         "#},
         "cache-call-unrestricted",
     );
-    assert_eq!(
-        findings[0].message,
-        "the call of \"./.github/workflows/local.yml\" sets no cache-mode, and the low-trust \"issue_comment\" event starts this workflow, so the called workflow can request cache writes"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "the call of \"./.github/workflows/local.yml\" sets no cache-mode, and the low-trust \"issue_comment\" event starts this workflow, so the called workflow can request cache writes"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("set cache-mode: read or cache-mode: none on this job or the workflow")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("set cache-mode: read or cache-mode: none on this job or the workflow")
     );
 }
 
@@ -342,7 +342,7 @@ fn the_default_enablement_follows_the_go_defaults() {
         "workflow-command-syntax",
         "errexit-status",
     ] {
-        assert_eq!(state(rule), RuleState::Disabled, "{rule}");
+        similar_asserts::assert_eq!(actual: state(rule), expected: RuleState::Disabled, "{rule}");
     }
     for rule in [
         "missing-permissions",
@@ -351,6 +351,6 @@ fn the_default_enablement_follows_the_go_defaults() {
         "script-injection",
         "parallel-steps",
     ] {
-        assert_eq!(state(rule), RuleState::Enabled, "{rule}");
+        similar_asserts::assert_eq!(actual: state(rule), expected: RuleState::Enabled, "{rule}");
     }
 }

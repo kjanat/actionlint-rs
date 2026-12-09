@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use actionlint_diagnostic::DiagnosticWording;
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
@@ -26,7 +24,10 @@ fn template(kind: TemplateProblemKind) -> (&'static str, DiagnosticWording) {
 }
 
 fn lowering(kind: LoweringProblemKind) -> (&'static str, DiagnosticWording) {
-    let (code, wording) = lowering_problem(&LoweringProblem { span: span(), kind });
+    let (code, wording) = lowering_problem(
+        &LoweringProblem { span: span(), kind },
+        DocumentKind::Workflow,
+    );
     (code.name, wording)
 }
 
@@ -169,7 +170,7 @@ fn every_template_problem_has_a_message() {
         ),
     ];
     for (kind, expected) in cases {
-        assert_eq!(template(kind), expected);
+        similar_asserts::assert_eq!(actual: template(kind), expected: expected);
     }
     let tag_kinds = [
         (CoreSchemaScalarKind::Null, "null"),
@@ -179,9 +180,9 @@ fn every_template_problem_has_a_message() {
         (CoreSchemaScalarKind::String, "string"),
     ];
     for (tag_kind, name) in tag_kinds {
-        assert_eq!(
-            template(TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind }),
-            (
+        similar_asserts::assert_eq!(
+            actual: template(TemplateProblemKind::ScalarValueDoesNotMatchTag { tag_kind }),
+            expected: (
                 "invalid-scalar-tag",
                 DiagnosticWording::stating(format!("scalar does not match its {name} tag"))
             )
@@ -224,7 +225,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated(
                 "missing-required-key",
-                "The action manifest needs key \"runs\"",
+                "the action manifest needs key \"runs\"",
             ),
         ),
         (
@@ -234,7 +235,7 @@ fn key_and_shape_problems_have_messages() {
             },
             stated(
                 "missing-one-of-keys",
-                "A step of a composite action needs one of the keys \"run\", \"uses\"",
+                "a step of a composite action needs one of the keys \"run\", \"uses\"",
             ),
         ),
         (
@@ -281,13 +282,6 @@ fn key_and_shape_problems_have_messages() {
             ),
         ),
         (
-            LoweringProblemKind::NoYamlDocument,
-            stated(
-                "no-yaml-document",
-                "the file holds no YAML document, and GitHub Actions rejects a file without one",
-            ),
-        ),
-        (
             LoweringProblemKind::AdditionalYamlDocument {
                 handling: AdditionalYamlDocuments::IgnoredAfterTheFirst,
             },
@@ -308,9 +302,13 @@ fn key_and_shape_problems_have_messages() {
             ),
         ),
     ];
-    for (kind, expected) in cases {
-        assert_eq!(lowering(kind), expected);
-    }
+    similar_asserts::assert_eq!(
+        actual: cases
+            .iter()
+            .map(|(kind, _)| (kind.clone(), lowering(kind.clone())))
+            .collect::<Vec<_>>(),
+        expected: cases.to_vec()
+    );
     const EXPECTED_SHAPES: &[ExpectedShape] = &[
         ExpectedShape::Mapping,
         ExpectedShape::Sequence,
@@ -327,21 +325,35 @@ fn key_and_shape_problems_have_messages() {
         (FoundShape::Sequence, "a sequence"),
         (FoundShape::Mapping, "a mapping"),
     ];
-    for (found, name) in found_shapes {
-        assert_eq!(
-            lowering(LoweringProblemKind::WrongValueShape {
-                expected: EXPECTED_SHAPES,
-                found,
-            }),
-            stated(
-                "wrong-value-shape",
-                &format!(
-                    "value is {name}, and a mapping or a sequence or a string or a boolean or a number or null is expected here"
-                ),
-            )
-        );
-    }
-    for (usage, message) in [
+    similar_asserts::assert_eq!(
+        actual: found_shapes
+            .iter()
+            .map(|(found, _)| {
+                (
+                    *found,
+                    lowering(LoweringProblemKind::WrongValueShape {
+                        expected: EXPECTED_SHAPES,
+                        found: *found,
+                    }),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: found_shapes
+            .iter()
+            .map(|(found, name)| {
+                (
+                    *found,
+                    stated(
+                        "wrong-value-shape",
+                        &format!(
+                            "value is {name}, and a mapping or a sequence or a string or a boolean or a number or null is expected here"
+                        ),
+                    ),
+                )
+            })
+            .collect::<Vec<_>>()
+    );
+    let usages = [
         (
             ExpressionUsage::Value,
             "this value cannot contain an expression",
@@ -354,13 +366,23 @@ fn key_and_shape_problems_have_messages() {
             ExpressionUsage::InsertDirective,
             "${{ insert }} is not allowed here",
         ),
-    ] {
-        assert_eq!(
-            lowering(LoweringProblemKind::ExpressionNotAllowed { usage }),
-            stated("expression-not-allowed", message)
-        );
-    }
-    for (violation, document, message) in [
+    ];
+    similar_asserts::assert_eq!(
+        actual: usages
+            .iter()
+            .map(|(usage, _)| {
+                (
+                    *usage,
+                    lowering(LoweringProblemKind::ExpressionNotAllowed { usage: *usage }),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: usages
+            .iter()
+            .map(|(usage, message)| (*usage, stated("expression-not-allowed", message)))
+            .collect::<Vec<_>>()
+    );
+    let violations = [
         (
             DialectViolation::AnchorNotSupported,
             DocumentKind::ActionManifest,
@@ -376,15 +398,32 @@ fn key_and_shape_problems_have_messages() {
             DocumentKind::Workflow,
             "GitHub Actions rejects YAML merge keys in a workflow file",
         ),
-    ] {
-        assert_eq!(
-            lowering(LoweringProblemKind::DialectViolation {
-                violation,
-                document
-            }),
-            stated("file-dialect-violation", message)
-        );
-    }
+    ];
+    similar_asserts::assert_eq!(
+        actual: violations
+            .iter()
+            .map(|(violation, document, _)| {
+                (
+                    *violation,
+                    *document,
+                    lowering(LoweringProblemKind::DialectViolation {
+                        violation: *violation,
+                        document: *document,
+                    }),
+                )
+            })
+            .collect::<Vec<_>>(),
+        expected: violations
+            .iter()
+            .map(|(violation, document, message)| {
+                (
+                    *violation,
+                    *document,
+                    stated("file-dialect-violation", message),
+                )
+            })
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -412,13 +451,13 @@ fn value_domain_problems_name_the_domain() {
         (ValueDomain::CalledWorkflowSecrets, "secrets value"),
     ];
     for (domain, name) in domains {
-        assert_eq!(
-            lowering(LoweringProblemKind::DisallowedValue {
+        similar_asserts::assert_eq!(
+            actual: lowering(LoweringProblemKind::DisallowedValue {
                 domain,
                 found: "x".to_owned(),
                 allowed: &["a", "b"],
             }),
-            stated(
+            expected: stated(
                 "disallowed-value",
                 &format!("{name} \"x\" is not one of \"a\", \"b\"")
             )
@@ -464,9 +503,9 @@ fn uses_reference_problems_have_messages() {
         ),
     ];
     for (reason, message) in reasons {
-        assert_eq!(
-            lowering(LoweringProblemKind::InvalidUsesReference { reason }),
-            stated("invalid-uses-reference", message)
+        similar_asserts::assert_eq!(
+            actual: lowering(LoweringProblemKind::InvalidUsesReference { reason }),
+            expected: stated("invalid-uses-reference", message)
         );
     }
 }
@@ -519,38 +558,40 @@ fn every_mapping_position_has_a_distinct_name() {
         MappingPosition::CompositeUsesActionStep,
         MappingPosition::UndeterminedCompositeStep,
     ];
-    let names: BTreeSet<&str> = positions.into_iter().map(mapping_position_name).collect();
-    assert_eq!(names.len(), positions.len());
-    assert!(names.iter().all(|name| !name.is_empty()));
-}
-
-#[test]
-fn an_empty_position_name_capitalizes_to_nothing() {
-    assert_eq!(crate::syntax_check::capitalized(""), "");
-    assert_eq!(crate::syntax_check::capitalized("a job"), "A job");
+    let empty_or_shared_names: Vec<(MappingPosition, &str)> = positions
+        .into_iter()
+        .map(|position| (position, mapping_position_name(position)))
+        .filter(|(position, name)| {
+            name.is_empty()
+                || positions
+                    .into_iter()
+                    .any(|other| other != *position && mapping_position_name(other) == *name)
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: empty_or_shared_names, expected: []);
 }
 
 #[test]
 fn a_collection_under_insert_names_the_mapping_and_what_github_does_in_each_document_kind() {
-    assert_eq!(
-        lowering(LoweringProblemKind::InsertedCollectionNotExpected {
+    similar_asserts::assert_eq!(
+        actual: lowering(LoweringProblemKind::InsertedCollectionNotExpected {
             collection: InsertedCollection::Mapping,
             definition: LooseMappingDefinition::StepEnv,
             document: DocumentKind::Workflow,
         }),
-        stated_with_help(
+        expected: stated_with_help(
             "inserted-collection-not-expected",
             "the value of ${{ insert }} is a mapping in \"step-env\", and GitHub Actions rejects the file",
             "write the entries under \"step-env\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",
         )
     );
-    assert_eq!(
-        lowering(LoweringProblemKind::InsertedCollectionNotExpected {
+    similar_asserts::assert_eq!(
+        actual: lowering(LoweringProblemKind::InsertedCollectionNotExpected {
             collection: InsertedCollection::Sequence,
             definition: LooseMappingDefinition::StepWith,
             document: DocumentKind::ActionManifest,
         }),
-        stated_with_help(
+        expected: stated_with_help(
             "inserted-collection-not-expected-in-action-manifest",
             "the value of ${{ insert }} is a sequence in \"step-with\", and the runner fails the step",
             "write the entries under \"step-with\" without ${{ insert }}, or insert them from an expression such as ${{ fromJSON('{\"A\":\"b\"}') }}",

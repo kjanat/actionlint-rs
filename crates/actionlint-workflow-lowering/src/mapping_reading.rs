@@ -7,7 +7,7 @@ use actionlint_workflow_model::{
     ComputedKey, ComputedKeyEntry, MappingKey, MappingPosition, RawMappingEntry, Spanned,
     TemplatedMapping, TemplatedMappingEntry, UnknownKey,
 };
-use actionlint_yaml_syntax::ScalarStyle;
+use actionlint_yaml_syntax::{MappingKeyOrigin, ScalarStyle};
 
 use crate::dialects::DialectViolation;
 use crate::embedded_values::{delimited_expression, interpolated_text, literal_text};
@@ -22,6 +22,7 @@ use crate::problems::{
 pub(crate) struct LiteralEntry<'tree, 'yaml> {
     order: usize,
     pub(crate) key: Spanned<String>,
+    key_origin: MappingKeyOrigin,
     pub(crate) value: &'tree TemplateNode<'yaml>,
 }
 
@@ -200,6 +201,7 @@ impl Lowerer {
                         None => classified.literal_entries.push(LiteralEntry {
                             order,
                             key,
+                            key_origin: entry.key_origin,
                             value: &entry.value,
                         }),
                     }
@@ -392,6 +394,7 @@ impl Lowerer {
                 .find(|valid| comparison.matches(&entry.key.value, valid))
             {
                 Some(valid) => fields.values.push((*valid, entry.key.span, entry.value)),
+                None if entry.key_origin == MappingKeyOrigin::SuppliedByErrorRecovery => {}
                 None => {
                     self.report(
                         entry.key.span,

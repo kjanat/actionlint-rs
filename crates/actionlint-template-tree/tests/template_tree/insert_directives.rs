@@ -12,23 +12,41 @@ fn env_mapping_keeps_two_insert_directives_in_source_order() {
               ${{insert}}: {B: y}
         "#});
     let tree = fixture.tree();
-    assert!(tree.problems.is_empty(), "{:?}", tree.problems);
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
     let env = value(&tree.root, "env").as_mapping().unwrap();
     let directives: Vec<_> = env.insert_directive_entries().collect();
-    assert_eq!(directives.len(), 2);
+    similar_asserts::assert_eq!(actual: directives.len(), expected: 2);
     let MappingKey::InsertDirective(first) = directives[0].key_kind() else {
         panic!();
     };
-    assert_eq!(fixture.slice(first.delimited_span), "${{ insert }}");
-    assert_eq!(fixture.slice(first.inner_span), " insert ");
-    assert!(directives[0].value.is_single_expression());
-    assert_eq!(
-        fixture.slice(directives[0].value.span),
-        "${{ fromJSON(vars.ONE) }}"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(first.delimited_span),
+        expected: "${{ insert }}"
     );
-    assert_eq!(fixture.slice(directives[1].key.span), "${{insert}}");
-    assert!(directives[1].value.as_mapping().is_some());
-    assert_eq!(directives[1].key_kind().text(), None);
+    similar_asserts::assert_eq!(actual: fixture.slice(first.inner_span), expected: " insert ");
+    similar_asserts::assert_eq!(
+        actual: directives[0]
+            .value
+            .single_expression()
+            .map(|expression| fixture.slice(expression.delimited_span)),
+        expected: Some("${{ fromJSON(vars.ONE) }}")
+    );
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(directives[1].key.span),
+        expected: "${{insert}}"
+    );
+    let inserted_keys: Vec<_> = directives[1]
+        .value
+        .as_mapping()
+        .unwrap()
+        .entries_with_text_keys()
+        .map(|(key, _)| key)
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(directives[1].value.span), inserted_keys),
+        expected: ("{B: y}", vec!["B"])
+    );
+    similar_asserts::assert_eq!(actual: directives[1].key_kind().text(), expected: None);
 }
 
 fn key_shape(key: &str) -> (Option<&'static str>, Vec<TemplateProblemKind>) {
@@ -61,7 +79,7 @@ fn insert_is_matched_case_sensitively_with_any_inner_whitespace() {
         "\"${{\\tinsert }}\"",
         "!!str ${{ insert }}",
     ] {
-        assert_eq!(key_shape(key), (Some("insert directive"), vec![]), "{key}");
+        similar_asserts::assert_eq!(actual: key_shape(key), expected: (Some("insert directive"), vec![]), "{key}");
     }
     for key in [
         "${{ INSERT }}",
@@ -69,29 +87,29 @@ fn insert_is_matched_case_sensitively_with_any_inner_whitespace() {
         "${{ insertx }}",
         "${{ insert.x }}",
     ] {
-        assert_eq!(key_shape(key), (Some("expression"), vec![]), "{key}");
+        similar_asserts::assert_eq!(actual: key_shape(key), expected: (Some("expression"), vec![]), "{key}");
     }
 }
 
 #[test]
 fn insert_with_parameters_is_a_problem_and_the_key_stays_literal() {
-    assert_eq!(
-        key_shape("${{ insert foo }}"),
-        (
+    similar_asserts::assert_eq!(
+        actual: key_shape("${{ insert foo }}"),
+        expected: (
             Some("literal"),
             vec![TemplateProblemKind::InsertDirectiveWithParameters { parameter_count: 1 }]
         )
     );
-    assert_eq!(
-        key_shape("${{ insert format('a b', (c d)) }}"),
-        (
+    similar_asserts::assert_eq!(
+        actual: key_shape("${{ insert format('a b', (c d)) }}"),
+        expected: (
             Some("literal"),
             vec![TemplateProblemKind::InsertDirectiveWithParameters { parameter_count: 1 }]
         )
     );
-    assert_eq!(
-        key_shape("${{ insert 'a b'  c }}"),
-        (
+    similar_asserts::assert_eq!(
+        actual: key_shape("${{ insert 'a b'  c }}"),
+        expected: (
             Some("literal"),
             vec![TemplateProblemKind::InsertDirectiveWithParameters { parameter_count: 2 }]
         )
@@ -105,9 +123,9 @@ fn insert_with_surrounding_text_is_a_problem_and_the_key_stays_literal() {
         "${{ x }}${{ insert }}",
         "a ${{ insert }}",
     ] {
-        assert_eq!(
-            key_shape(key),
-            (
+        similar_asserts::assert_eq!(
+            actual: key_shape(key),
+            expected: (
                 Some("literal"),
                 vec![TemplateProblemKind::InsertDirectiveWithSurroundingText]
             ),
@@ -129,9 +147,9 @@ fn insert_outside_a_mapping_key_is_a_problem() {
         .iter()
         .map(|problem| (fixture.slice(problem.span), problem.kind.clone()))
         .collect();
-    assert_eq!(
-        kinds,
-        [
+    similar_asserts::assert_eq!(
+        actual: kinds,
+        expected: [
             (
                 "${{ insert }}",
                 TemplateProblemKind::InsertDirectiveOutsideMappingKey
@@ -142,11 +160,19 @@ fn insert_outside_a_mapping_key_is_a_problem() {
             ),
         ]
     );
-    assert!(matches!(
-        value(&tree.root, "value").kind,
-        TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(_))
-    ));
-    assert!(value(&tree.root, "value").expressions().next().is_none());
+    let TemplateNodeKind::Scalar(TemplateScalar::InsertDirective(directive)) =
+        &value(&tree.root, "value").kind
+    else {
+        panic!("{:?}", value(&tree.root, "value").kind);
+    };
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(directive.delimited_span),
+        expected: "${{ insert }}"
+    );
+    similar_asserts::assert_eq!(
+        actual: value(&tree.root, "value").expressions().count(),
+        expected: 0
+    );
 }
 
 #[test]
@@ -164,5 +190,15 @@ fn nested_insert_directives_are_recognised_in_inserted_mappings() {
         .insert_directive_entries()
         .next()
         .unwrap();
-    assert!(inner.value.as_mapping().is_some());
+    let inserted_keys: Vec<_> = inner
+        .value
+        .as_mapping()
+        .unwrap()
+        .entries_with_text_keys()
+        .map(|(key, _)| key)
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(inner.value.span), inserted_keys),
+        expected: ("{extra: [1, 2]}", vec!["extra"])
+    );
 }

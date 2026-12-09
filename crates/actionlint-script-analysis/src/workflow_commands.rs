@@ -181,8 +181,8 @@ mod tests {
 
     #[test]
     fn registered_commands_parse_and_other_command_shapes_are_problems() {
-        assert_eq!(
-            problems_of(&[
+        similar_asserts::assert_eq!(
+            actual: problems_of(&[
                 "::notice::Up to date",
                 "  ::Warning file=a.txt,line=1::text",
                 "::endgroup::",
@@ -197,7 +197,7 @@ mod tests {
                 "::set-output name=a::b ##[warning]x",
                 "::notise:: ##[warning]x",
             ]),
-            [
+            expected: [
                 None,
                 None,
                 None,
@@ -217,8 +217,8 @@ mod tests {
 
     #[test]
     fn stop_commands_silence_the_lines_until_the_token() {
-        assert_eq!(
-            problems_of(&[
+        similar_asserts::assert_eq!(
+            actual: problems_of(&[
                 "::stop-commands::pause%25token",
                 "::notise::example",
                 "::notice:example",
@@ -229,7 +229,7 @@ mod tests {
                 "##[older]",
                 "::notise::after",
             ]),
-            [
+            expected: [
                 None,
                 None,
                 None,

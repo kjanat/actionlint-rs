@@ -56,23 +56,23 @@ mod tests {
             DocumentKind::Workflow,
             DocumentRole::WorkflowInWorkflowsDirectory,
         ));
-        assert_eq!(
-            classify_discovered_file(".github/workflows/ci.yml"),
-            workflow
+        similar_asserts::assert_eq!(
+            actual: classify_discovered_file(".github/workflows/ci.yml"),
+            expected: workflow
         );
-        assert_eq!(
-            classify_discovered_file(".github/workflows/ci.yaml"),
-            workflow
+        similar_asserts::assert_eq!(
+            actual: classify_discovered_file(".github/workflows/ci.yaml"),
+            expected: workflow
         );
-        assert_eq!(classify_discovered_file(".github/workflows/.yml"), None);
-        assert_eq!(classify_discovered_file(".github/workflows/ci.json"), None);
-        assert_eq!(
-            classify_discovered_file(".github/workflows/nested/ci.yml"),
-            None
+        similar_asserts::assert_eq!(actual: classify_discovered_file(".github/workflows/.yml"), expected: None);
+        similar_asserts::assert_eq!(actual: classify_discovered_file(".github/workflows/ci.json"), expected: None);
+        similar_asserts::assert_eq!(
+            actual: classify_discovered_file(".github/workflows/nested/ci.yml"),
+            expected: None
         );
-        assert_eq!(
-            classify_discovered_file("sub/.github/workflows/ci.yml"),
-            None
+        similar_asserts::assert_eq!(
+            actual: classify_discovered_file("sub/.github/workflows/ci.yml"),
+            expected: None
         );
     }
 
@@ -82,33 +82,33 @@ mod tests {
             DocumentKind::ActionManifest,
             DocumentRole::ActionManifestByFileName,
         ));
-        assert_eq!(classify_discovered_file("action.yml"), manifest);
-        assert_eq!(
-            classify_discovered_file("actions/setup/action.yaml"),
-            manifest
+        similar_asserts::assert_eq!(actual: classify_discovered_file("action.yml"), expected: manifest);
+        similar_asserts::assert_eq!(
+            actual: classify_discovered_file("actions/setup/action.yaml"),
+            expected: manifest
         );
-        assert_eq!(classify_discovered_file(".github/workflows/action.yml"), {
+        similar_asserts::assert_eq!(actual: classify_discovered_file(".github/workflows/action.yml"), expected: {
             Some((
                 DocumentKind::Workflow,
                 DocumentRole::WorkflowInWorkflowsDirectory,
             ))
         });
-        assert_eq!(classify_discovered_file("actions/Action.yml"), None);
-        assert_eq!(classify_discovered_file("my-action.yml"), None);
+        similar_asserts::assert_eq!(actual: classify_discovered_file("actions/Action.yml"), expected: None);
+        similar_asserts::assert_eq!(actual: classify_discovered_file("my-action.yml"), expected: None);
     }
 
     #[test]
     fn a_named_file_outside_both_patterns_is_a_workflow_declared_by_the_caller() {
-        assert_eq!(
-            classify_named_file("examples/ci.yml"),
-            (
+        similar_asserts::assert_eq!(
+            actual: classify_named_file("examples/ci.yml"),
+            expected: (
                 DocumentKind::Workflow,
                 DocumentRole::DeclaredByCaller(DocumentKind::Workflow)
             )
         );
-        assert_eq!(
-            classify_named_file("tools/action.yml"),
-            (
+        similar_asserts::assert_eq!(
+            actual: classify_named_file("tools/action.yml"),
+            expected: (
                 DocumentKind::ActionManifest,
                 DocumentRole::ActionManifestByFileName
             )
@@ -117,11 +117,11 @@ mod tests {
 
     #[test]
     fn location_names_omit_a_current_directory_root() {
-        assert_eq!(location_name(Path::new("."), "action.yml"), "action.yml");
-        assert_eq!(location_name(Path::new(""), "action.yml"), "action.yml");
-        assert_eq!(
-            location_name(Path::new("fixtures/repo"), ".github/workflows/ci.yml"),
-            "fixtures/repo/.github/workflows/ci.yml"
+        similar_asserts::assert_eq!(actual: location_name(Path::new("."), "action.yml"), expected: "action.yml");
+        similar_asserts::assert_eq!(actual: location_name(Path::new(""), "action.yml"), expected: "action.yml");
+        similar_asserts::assert_eq!(
+            actual: location_name(Path::new("fixtures/repo"), ".github/workflows/ci.yml"),
+            expected: "fixtures/repo/.github/workflows/ci.yml"
         );
     }
 }

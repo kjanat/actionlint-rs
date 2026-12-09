@@ -317,15 +317,15 @@ mod tests {
             .findings
     }
 
-    fn summary(findings: &[TemplatedFinding]) -> Vec<(i64, Range<usize>, ReportedWhen)> {
-        findings
-            .iter()
+    fn summary(text: &str) -> Vec<(i64, &str, ReportedWhen)> {
+        diagnose(text)
+            .into_iter()
             .map(|finding| {
                 let ScriptFindingCode::ShellCheck(code) = finding.finding.code;
                 (
                     code,
-                    finding.finding.byte_range.clone(),
-                    finding.reported_when.clone(),
+                    &text[finding.finding.byte_range],
+                    finding.reported_when,
                 )
             })
             .collect()
@@ -343,10 +343,9 @@ mod tests {
 
     #[test]
     fn unknown_templates_are_masked_and_findings_always_apply() {
-        let text = "echo ${{ github.sha }} $1\n";
-        assert_eq!(
-            summary(&diagnose(text)),
-            [(2086, 23..25, ReportedWhen::Always)]
+        similar_asserts::assert_eq!(
+            actual: summary("echo ${{ github.sha }} $1\n"),
+            expected: [(2086, "$1", ReportedWhen::Always)]
         );
     }
 
@@ -354,23 +353,31 @@ mod tests {
     fn a_finding_that_only_one_value_causes_names_that_value() {
         let template = "${{ github.event_name == 'push' && '$HOME' || 'x' }}";
         let text = format!("echo {template} done\n");
-        let findings = summary(&diagnose(&text));
-        let template_range = 5..5 + template.len();
-        assert_eq!(
-            findings,
-            [
+        let places: Vec<_> = diagnose(&text)
+            .into_iter()
+            .map(|finding| {
+                let ScriptFindingCode::ShellCheck(code) = finding.finding.code;
+                let range = finding.finding.byte_range;
+                (
+                    code,
+                    &text[range.clone()],
+                    &text[range.start..],
+                    finding.reported_when,
+                )
+            })
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: places,
+            expected: [
                 (
                     2086,
-                    template_range.clone(),
+                    template,
+                    &text[text.find(template).unwrap()..],
                     ReportedWhen::SomeVariants {
                         alternatives: vec![when(&[(template, "$HOME")])]
                     }
                 ),
-                (
-                    1010,
-                    template_range.end + 1..template_range.end + 1,
-                    ReportedWhen::Always
-                ),
+                (1010, "", "done\n", ReportedWhen::Always),
             ]
         );
     }
@@ -385,63 +392,60 @@ mod tests {
             echo {home} $1
         "#
         );
-        let findings = summary(&diagnose(&text));
-        let second_line = "cat ".len() + exclude.len() + " x\n".len();
-        let home_start = second_line + "echo ".len();
-        let one = home_start + home.len() + 1;
-        assert!(
-            findings.contains(&(2086, one..one + 2, ReportedWhen::Always)),
-            "{findings:?}"
-        );
-        assert!(
-            findings.contains(&(
-                2086,
-                home_start..home_start + home.len(),
-                ReportedWhen::SomeVariants {
-                    alternatives: vec![when(&[(home, "$HOME")])]
-                }
-            )),
-            "{findings:?}"
-        );
-        assert!(
-            findings.contains(&(
-                2035,
-                4..4 + exclude.len(),
-                ReportedWhen::SomeVariants {
-                    alternatives: vec![when(&[(exclude, "*.txt")])]
-                }
-            )),
-            "{findings:?}"
+        similar_asserts::assert_eq!(
+            actual: summary(&text),
+            expected: [
+                (
+                    2035,
+                    exclude,
+                    ReportedWhen::SomeVariants {
+                        alternatives: vec![when(&[(exclude, "*.txt")])]
+                    }
+                ),
+                (
+                    2086,
+                    home,
+                    ReportedWhen::SomeVariants {
+                        alternatives: vec![when(&[(home, "$HOME")])]
+                    }
+                ),
+                (2086, "$1", ReportedWhen::Always),
+            ]
         );
     }
 
     #[test]
     fn templates_spanning_rows_or_yielding_rows_stay_masked() {
-        let findings = diagnose(indoc! {r#"
-            echo ${{
-            'a' }} $1
-        "#});
-        assert_eq!(summary(&findings).len(), 1);
-        let findings = diagnose(indoc! {r#"
-            echo ${{ inputs.a && 'x
-            y' || 'z' }} $1
-        "#});
-        assert_eq!(summary(&findings).len(), 1);
-        assert!(
-            findings
-                .iter()
-                .all(|finding| finding.reported_when == ReportedWhen::Always)
+        let scripts = [
+            indoc! {r#"
+                echo ${{
+                'a' }} $1
+            "#},
+            indoc! {r#"
+                echo ${{ inputs.a && 'x
+                y' || 'z' }} $1
+            "#},
+        ];
+        let findings: Vec<_> = scripts
+            .into_iter()
+            .map(|script| (script, summary(script)))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: findings,
+            expected: [
+                (scripts[0], vec![(2086, "$1", ReportedWhen::Always)]),
+                (scripts[1], vec![(2086, "$1", ReportedWhen::Always)]),
+            ]
         );
     }
 
     #[test]
     fn constant_templates_are_substituted_without_a_condition() {
-        let text = "echo ${{ '$x' }}\n";
-        assert_eq!(
-            summary(&diagnose(text)),
-            [
-                (2154, 5..text.len() - 1, ReportedWhen::Always),
-                (2086, 5..text.len() - 1, ReportedWhen::Always),
+        similar_asserts::assert_eq!(
+            actual: summary("echo ${{ '$x' }}\n"),
+            expected: [
+                (2154, "${{ '$x' }}", ReportedWhen::Always),
+                (2086, "${{ '$x' }}", ReportedWhen::Always),
             ]
         );
     }
@@ -456,18 +460,13 @@ mod tests {
             when(&[(first, "$A"), (second, "$C")]),
         ];
         let reported = ReportedWhen::SomeVariants { alternatives };
-        let first_range = 5..5 + first.len();
-        let second_range = first_range.end + 1..first_range.end + 1 + second.len();
-        let findings: Vec<_> = summary(&diagnose(&text))
+        let findings: Vec<_> = summary(&text)
             .into_iter()
             .filter(|(code, _, _)| *code == 2086)
             .collect();
-        assert_eq!(
-            findings,
-            [
-                (2086, first_range, reported.clone()),
-                (2086, second_range, reported)
-            ]
+        similar_asserts::assert_eq!(
+            actual: findings,
+            expected: [(2086, first, reported.clone()), (2086, second, reported)]
         );
     }
 
@@ -483,13 +482,15 @@ mod tests {
             echo {near}
         "#
         );
-        let findings = diagnose(&text);
-        assert_eq!(findings.len(), 1);
-        assert_eq!(
-            findings[0].reported_when,
-            ReportedWhen::SomeVariants {
-                alternatives: vec![when(&[(near, "$N")])]
-            }
+        similar_asserts::assert_eq!(
+            actual: summary(&text),
+            expected: [(
+                2086,
+                near,
+                ReportedWhen::SomeVariants {
+                    alternatives: vec![when(&[(near, "$N")])]
+                }
+            )]
         );
     }
 
@@ -506,12 +507,12 @@ mod tests {
             alternatives: 1,
         }];
         let map = |range: Range<usize>| original_range(&range, &substitutions, &templates);
-        assert_eq!(map(0..2), 0..2);
-        assert_eq!(map(1..4), 1..10);
-        assert_eq!(map(2..3), 2..10);
-        assert_eq!(map(3..5), 2..10);
-        assert_eq!(map(5..7), 10..12);
-        assert_eq!(map(4..4), 2..10);
+        similar_asserts::assert_eq!(actual: map(0..2), expected: 0..2);
+        similar_asserts::assert_eq!(actual: map(1..4), expected: 1..10);
+        similar_asserts::assert_eq!(actual: map(2..3), expected: 2..10);
+        similar_asserts::assert_eq!(actual: map(3..5), expected: 2..10);
+        similar_asserts::assert_eq!(actual: map(5..7), expected: 10..12);
+        similar_asserts::assert_eq!(actual: map(4..4), expected: 2..10);
     }
 
     #[test]
@@ -526,7 +527,22 @@ mod tests {
             value: String::new(),
             alternatives: 1,
         }];
-        assert_eq!(original_range(&(1..3), &substitutions, &templates), 7..9);
-        assert_eq!(original_range(&(0..1), &substitutions, &templates), 0..1);
+        similar_asserts::assert_eq!(actual: original_range(&(1..3), &substitutions, &templates), expected: 7..9);
+        similar_asserts::assert_eq!(actual: original_range(&(0..1), &substitutions, &templates), expected: 0..1);
+    }
+
+    #[test]
+    fn a_template_holding_closing_braces_in_a_string_is_masked_whole_and_keeps_later_offsets() {
+        let text = indoc! {r#"
+            if ${{ contains(github.ref, 'é}}') }}; then echo $1; fi
+            echo "${{ github.ref }}" $2
+        "#};
+        similar_asserts::assert_eq!(
+            actual: summary(text),
+            expected: [
+                (2086, "$1", ReportedWhen::Always),
+                (2086, "$2", ReportedWhen::Always),
+            ]
+        );
     }
 }

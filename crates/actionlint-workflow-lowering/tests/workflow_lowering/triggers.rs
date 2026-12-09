@@ -53,13 +53,13 @@ fn webhook(trigger: &Trigger) -> &actionlint_workflow_model::WebhookTriggerConfi
 #[test]
 fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
     let single = triggers_of("on: push");
-    assert_eq!(single.form, TriggerForm::SingleEvent);
-    assert_eq!(events(&single), known(&[TriggerEvent::Push]));
+    similar_asserts::assert_eq!(actual: single.form, expected: TriggerForm::SingleEvent);
+    similar_asserts::assert_eq!(actual: events(&single), expected: known(&[TriggerEvent::Push]));
     let sequence = triggers_of("on: [push, pull_request_target, workflow_dispatch]");
-    assert_eq!(sequence.form, TriggerForm::EventSequence);
-    assert_eq!(
-        events(&sequence),
-        known(&[
+    similar_asserts::assert_eq!(actual: sequence.form, expected: TriggerForm::EventSequence);
+    similar_asserts::assert_eq!(
+        actual: events(&sequence),
+        expected: known(&[
             TriggerEvent::Push,
             TriggerEvent::PullRequestTarget,
             TriggerEvent::WorkflowDispatch
@@ -71,31 +71,31 @@ fn triggers_are_read_from_a_string_a_sequence_and_a_mapping() {
           issues:
           watch: {types: started}
     "#});
-    assert_eq!(mapping.form, TriggerForm::EventMapping);
-    assert_eq!(
-        events(&mapping),
-        known(&[
+    similar_asserts::assert_eq!(actual: mapping.form, expected: TriggerForm::EventMapping);
+    similar_asserts::assert_eq!(
+        actual: events(&mapping),
+        expected: known(&[
             TriggerEvent::Fork,
             TriggerEvent::Issues,
             TriggerEvent::Watch
         ])
     );
-    assert_eq!(
-        mapping.triggers[0].configuration,
-        TriggerConfiguration::Unconfigured
+    similar_asserts::assert_eq!(
+        actual: mapping.triggers[0].configuration,
+        expected: TriggerConfiguration::Unconfigured
     );
-    assert_eq!(
-        mapping.triggers[1].configuration,
-        TriggerConfiguration::Unconfigured
+    similar_asserts::assert_eq!(
+        actual: mapping.triggers[1].configuration,
+        expected: TriggerConfiguration::Unconfigured
     );
-    assert_eq!(
-        webhook(&mapping.triggers[2])
+    similar_asserts::assert_eq!(
+        actual: webhook(&mapping.triggers[2])
             .activity_types
             .as_ref()
             .unwrap()
             .types[0]
             .activity_type,
-        Some(ActivityType::Started)
+        expected: Some(ActivityType::Started)
     );
 }
 
@@ -155,10 +155,10 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
         let fixture = Fixture::new(text);
         let lowered = fixture.workflow();
         let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
-        assert_eq!(events(triggers), expected_events, "{text}");
-        assert_eq!(
-            problem_texts(&fixture, &lowered),
-            expected_problems,
+        similar_asserts::assert_eq!(actual: events(triggers), expected: expected_events, "{text}");
+        similar_asserts::assert_eq!(
+            actual: problem_texts(&fixture, &lowered),
+            expected: expected_problems,
             "{text}"
         );
     }
@@ -170,7 +170,7 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
     "#});
     let lowered = fixture.workflow();
     let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
-    assert_eq!(webhook(&triggers.triggers[0]).filters.len(), 1);
+    similar_asserts::assert_eq!(actual: webhook(&triggers.triggers[0]).filters.len(), expected: 1);
     let fixture = Fixture::new(indoc! {r#"
         on:
           Pull_Request:
@@ -178,24 +178,24 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
         jobs: {}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(problem_texts(&fixture, &lowered), []);
+    similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);
     let triggers = lowered.value.as_ref().unwrap().triggers.as_ref().unwrap();
-    assert_eq!(
-        events(triggers),
-        [TriggerEventName::Known(TriggerEvent::PullRequest)]
+    similar_asserts::assert_eq!(
+        actual: events(triggers),
+        expected: [TriggerEventName::Known(TriggerEvent::PullRequest)]
     );
-    assert_eq!(
-        fixture.slice(triggers.triggers[0].event.span),
-        "Pull_Request"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(triggers.triggers[0].event.span),
+        expected: "Pull_Request"
     );
-    assert_eq!(
-        webhook(&triggers.triggers[0])
+    similar_asserts::assert_eq!(
+        actual: webhook(&triggers.triggers[0])
             .activity_types
             .as_ref()
             .unwrap()
             .types
             .len(),
-        1
+        expected: 1
     );
     let fixture = Fixture::new(indoc! {r#"
         on:
@@ -204,9 +204,9 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
         jobs: {}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "typo",
             LoweringProblemKind::UnknownKey {
                 key: "typo".to_owned(),
@@ -221,9 +221,9 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
         jobs: {}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "{a: b}",
             LoweringProblemKind::WrongValueShape {
                 expected: &[ExpectedShape::String],
@@ -250,9 +250,9 @@ fn push_filters_parse_their_patterns() {
         .iter()
         .map(|filter| filter.kind.value)
         .collect();
-    assert_eq!(
-        kinds,
-        [
+    similar_asserts::assert_eq!(
+        actual: kinds,
+        expected: [
             TriggerFilterKind::Branches,
             TriggerFilterKind::BranchesIgnore,
             TriggerFilterKind::Tags,
@@ -261,9 +261,9 @@ fn push_filters_parse_their_patterns() {
             TriggerFilterKind::PathsIgnore,
         ]
     );
-    assert_eq!(
-        configuration.filters[0].patterns[1].text.value,
-        "release/**"
+    similar_asserts::assert_eq!(
+        actual: configuration.filters[0].patterns[1].text.value,
+        expected: "release/**"
     );
     assert!(
         configuration
@@ -272,7 +272,7 @@ fn push_filters_parse_their_patterns() {
             .flat_map(|filter| &filter.patterns)
             .all(|pattern| matches!(pattern.pattern, ParsedFilterPattern::Parsed(_)))
     );
-    assert_eq!(configuration.activity_types, None);
+    similar_asserts::assert_eq!(actual: configuration.activity_types, expected: None);
 }
 
 #[test]
@@ -286,9 +286,9 @@ fn invalid_filter_patterns_point_into_the_source() {
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "\"${{ github.ref }}\"",
                 LoweringProblemKind::ExpressionNotAllowed {
@@ -306,13 +306,13 @@ fn invalid_filter_patterns_point_into_the_source() {
     );
     let workflow = lowered.value.unwrap();
     let configuration = webhook(&workflow.triggers.as_ref().unwrap().triggers[0]);
-    assert_eq!(
-        configuration.activity_types.as_ref().unwrap().types[0].activity_type,
-        Some(ActivityType::Opened)
+    similar_asserts::assert_eq!(
+        actual: configuration.activity_types.as_ref().unwrap().types[0].activity_type,
+        expected: Some(ActivityType::Opened)
     );
     let merged = &configuration.activity_types.as_ref().unwrap().types[1];
-    assert_eq!(merged.activity_type, None);
-    assert_eq!(fixture.slice(merged.text.span), "merged");
+    similar_asserts::assert_eq!(actual: merged.activity_type, expected: None);
+    similar_asserts::assert_eq!(actual: fixture.slice(merged.text.span), expected: "merged");
     let problem_texts_of =
         |filter: usize, pattern: usize| -> Vec<(&str, FilterPatternProblemKind)> {
             match &configuration.filters[filter].patterns[pattern].pattern {
@@ -323,9 +323,9 @@ fn invalid_filter_patterns_point_into_the_source() {
                 ParsedFilterPattern::Parsed(_) | ParsedFilterPattern::NotParsed => Vec::new(),
             }
         };
-    assert_eq!(
-        problem_texts_of(0, 0),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts_of(0, 0),
+        expected: [(
             "a",
             FilterPatternProblemKind::ReversedRange {
                 first: 'z',
@@ -333,23 +333,23 @@ fn invalid_filter_patterns_point_into_the_source() {
             }
         )]
     );
-    assert_eq!(
-        problem_texts_of(0, 1),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts_of(0, 1),
+        expected: [(
             "'${{ ''x[]'' }}'",
             FilterPatternProblemKind::EmptyCharacterClass
         )]
     );
-    assert_eq!(
-        problem_texts_of(1, 0),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts_of(1, 0),
+        expected: [(
             "\\x41..\\t",
             FilterPatternProblemKind::LeadingOrTrailingSpace
         )]
     );
-    assert_eq!(
-        fixture.slice(configuration.filters[0].kind.span),
-        "branches"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(configuration.filters[0].kind.span),
+        expected: "branches"
     );
 }
 
@@ -365,26 +365,26 @@ fn image_version_and_workflow_run_filters() {
                 workflows: [CI]
                 types: completed"#});
     let image_version = webhook(&triggers.triggers[0]);
-    assert_eq!(
-        image_version.filters[0].kind.value,
-        TriggerFilterKind::Names
+    similar_asserts::assert_eq!(
+        actual: image_version.filters[0].kind.value,
+        expected: TriggerFilterKind::Names
     );
-    assert_eq!(
-        image_version.filters[1].patterns[0].pattern,
-        ParsedFilterPattern::NotParsed
+    similar_asserts::assert_eq!(
+        actual: image_version.filters[1].patterns[0].pattern,
+        expected: ParsedFilterPattern::NotParsed
     );
     let workflow_run = webhook(&triggers.triggers[1]);
-    assert_eq!(
-        workflow_run.filters[0].kind.value,
-        TriggerFilterKind::Workflows
+    similar_asserts::assert_eq!(
+        actual: workflow_run.filters[0].kind.value,
+        expected: TriggerFilterKind::Workflows
     );
     assert!(matches!(
         workflow_run.filters[0].patterns[0].pattern,
         ParsedFilterPattern::Parsed(_)
     ));
-    assert_eq!(
-        workflow_run.activity_types.as_ref().unwrap().types[0].activity_type,
-        Some(ActivityType::Completed)
+    similar_asserts::assert_eq!(
+        actual: workflow_run.activity_types.as_ref().unwrap().types[0].activity_type,
+        expected: Some(ActivityType::Completed)
     );
 }
 
@@ -394,27 +394,27 @@ fn every_event_keeps_the_configuration_it_was_given() {
         on:
           create: {types: [x], tags: ['v*']}
           delete:"#});
-    assert_eq!(
-        events(&triggers),
-        known(&[TriggerEvent::Create, TriggerEvent::Delete])
+    similar_asserts::assert_eq!(
+        actual: events(&triggers),
+        expected: known(&[TriggerEvent::Create, TriggerEvent::Delete])
     );
     let create = webhook(&triggers.triggers[0]);
-    assert_eq!(
-        create.activity_types.as_ref().unwrap().types[0].text.value,
-        "x"
+    similar_asserts::assert_eq!(
+        actual: create.activity_types.as_ref().unwrap().types[0].text.value,
+        expected: "x"
     );
-    assert_eq!(create.filters[0].kind.value, TriggerFilterKind::Tags);
-    assert_eq!(
-        triggers.triggers[1].configuration,
-        TriggerConfiguration::Unconfigured
+    similar_asserts::assert_eq!(actual: create.filters[0].kind.value, expected: TriggerFilterKind::Tags);
+    similar_asserts::assert_eq!(
+        actual: triggers.triggers[1].configuration,
+        expected: TriggerConfiguration::Unconfigured
     );
-    assert_eq!(
-        actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Create),
-        [] as [&str; 0]
+    similar_asserts::assert_eq!(
+        actual: actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Create),
+        expected: [] as [&str; 0]
     );
-    assert_eq!(
-        actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Push),
-        [
+    similar_asserts::assert_eq!(
+        actual: actionlint_workflow_lowering::configuration_keys_of(TriggerEvent::Push),
+        expected: [
             "branches",
             "branches-ignore",
             "tags",
@@ -423,9 +423,9 @@ fn every_event_keeps_the_configuration_it_was_given() {
             "paths-ignore"
         ]
     );
-    assert_eq!(
-        actionlint_workflow_lowering::activity_types_of(TriggerEvent::Watch),
-        ["started"]
+    similar_asserts::assert_eq!(
+        actual: actionlint_workflow_lowering::activity_types_of(TriggerEvent::Watch),
+        expected: ["started"]
     );
 }
 
@@ -440,12 +440,12 @@ fn schedule_entries_are_lowered() {
     let TriggerConfiguration::Schedule(entries) = &triggers.triggers[0].configuration else {
         panic!()
     };
-    assert_eq!(entries[0].cron.as_ref().unwrap().value, "0 0 * * *");
-    assert_eq!(
-        entries[0].timezone.as_ref().unwrap().value,
-        "Europe/Amsterdam"
+    similar_asserts::assert_eq!(actual: entries[0].cron.as_ref().unwrap().value, expected: "0 0 * * *");
+    similar_asserts::assert_eq!(
+        actual: entries[0].timezone.as_ref().unwrap().value,
+        expected: "Europe/Amsterdam"
     );
-    assert_eq!(entries[1].timezone, None);
+    similar_asserts::assert_eq!(actual: entries[1].timezone, expected: None);
     let fixture = Fixture::new(indoc! {r#"
         on:
           schedule:
@@ -454,9 +454,9 @@ fn schedule_entries_are_lowered() {
         jobs: {}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "cron: x",
             LoweringProblemKind::WrongValueShape {
                 expected: &[ExpectedShape::Sequence],
@@ -464,9 +464,9 @@ fn schedule_entries_are_lowered() {
             }
         )]
     );
-    assert_eq!(
-        lowered.value.unwrap().triggers.unwrap().triggers[0].configuration,
-        TriggerConfiguration::Unreadable
+    similar_asserts::assert_eq!(
+        actual: lowered.value.unwrap().triggers.unwrap().triggers[0].configuration,
+        expected: TriggerConfiguration::Unreadable
     );
 }
 
@@ -480,9 +480,9 @@ fn an_absent_configuration_is_unconfigured_and_a_failed_one_is_unreadable() {
         jobs: {}
     "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "probe",
                 LoweringProblemKind::WrongValueShape {
@@ -507,9 +507,9 @@ fn an_absent_configuration_is_unconfigured_and_a_failed_one_is_unreadable() {
         .into_iter()
         .map(|trigger| trigger.configuration)
         .collect();
-    assert_eq!(
-        configurations,
-        [
+    similar_asserts::assert_eq!(
+        actual: configurations,
+        expected: [
             TriggerConfiguration::Unconfigured,
             TriggerConfiguration::Unreadable,
             TriggerConfiguration::Unreadable,
@@ -547,35 +547,35 @@ fn workflow_call_declares_inputs_secrets_and_outputs() {
         panic!()
     };
     let inputs = &call.inputs.as_ref().unwrap().declarations;
-    assert_eq!(inputs[0].name.value, "name");
-    assert_eq!(
-        inputs[0].input_type.as_ref().unwrap().value,
-        WorkflowCallInputType::String
+    similar_asserts::assert_eq!(actual: inputs[0].name.value, expected: "name");
+    similar_asserts::assert_eq!(
+        actual: inputs[0].input_type.as_ref().unwrap().value,
+        expected: WorkflowCallInputType::String
     );
     assert!(inputs[0].required.as_ref().unwrap().value);
-    assert_eq!(
-        single_expression(inputs[0].default.as_ref().unwrap()).text,
-        " github.actor "
+    similar_asserts::assert_eq!(
+        actual: single_expression(inputs[0].default.as_ref().unwrap()).text,
+        expected: " github.actor "
     );
-    assert_eq!(
-        literal(inputs[1].default.as_ref().unwrap()),
-        &ScalarValue::Number(3.0)
+    similar_asserts::assert_eq!(
+        actual: literal(inputs[1].default.as_ref().unwrap()),
+        expected: &ScalarValue::Number(3.0)
     );
-    assert_eq!(
-        inputs[1].input_type.as_ref().unwrap().value,
-        WorkflowCallInputType::Number
+    similar_asserts::assert_eq!(
+        actual: inputs[1].input_type.as_ref().unwrap().value,
+        expected: WorkflowCallInputType::Number
     );
-    assert_eq!(
-        inputs[2].input_type.as_ref().unwrap().value,
-        WorkflowCallInputType::Boolean
+    similar_asserts::assert_eq!(
+        actual: inputs[2].input_type.as_ref().unwrap().value,
+        expected: WorkflowCallInputType::Boolean
     );
-    assert_eq!(
-        literal(inputs[2].default.as_ref().unwrap()),
-        &ScalarValue::String(String::new())
+    similar_asserts::assert_eq!(
+        actual: literal(inputs[2].default.as_ref().unwrap()),
+        expected: &ScalarValue::String(String::new())
     );
     let secrets = &call.secrets.as_ref().unwrap().declarations;
-    assert_eq!(secrets[0].name.value, "token");
-    assert_eq!(secrets[0].description, None);
+    similar_asserts::assert_eq!(actual: secrets[0].name.value, expected: "token");
+    similar_asserts::assert_eq!(actual: secrets[0].description, expected: None);
     assert!(!secrets[1].required.as_ref().unwrap().value);
     let outputs = &call.outputs.as_ref().unwrap().declarations;
     assert!(matches!(
@@ -598,9 +598,9 @@ fn workflow_call_problems() {
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             ("''", LoweringProblemKind::EmptyString),
             (
                 "choice",
@@ -677,7 +677,7 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
     let Some(WorkflowDispatchInputs::Null { span }) = dispatch_of(&triggers).inputs else {
         panic!("{triggers:?}")
     };
-    assert_eq!(fixture.slice(span), "");
+    similar_asserts::assert_eq!(actual: fixture.slice(span), expected: "");
 
     let triggers = triggers_of(indoc! {r#"
             on:
@@ -692,16 +692,16 @@ fn null_workflow_dispatch_inputs_and_null_input_definitions_are_accepted() {
         .iter()
         .map(|input| input.name.value.as_str())
         .collect();
-    assert_eq!(names, ["implicit", "explicit", "typed"]);
-    assert_eq!(inputs[0].definition, WorkflowDispatchInputDefinition::Null);
-    assert_eq!(inputs[1].definition, WorkflowDispatchInputDefinition::Null);
-    assert_eq!(
-        dispatch_input_properties(&inputs[2])
+    similar_asserts::assert_eq!(actual: names, expected: ["implicit", "explicit", "typed"]);
+    similar_asserts::assert_eq!(actual: inputs[0].definition, expected: WorkflowDispatchInputDefinition::Null);
+    similar_asserts::assert_eq!(actual: inputs[1].definition, expected: WorkflowDispatchInputDefinition::Null);
+    similar_asserts::assert_eq!(
+        actual: dispatch_input_properties(&inputs[2])
             .input_type
             .as_ref()
             .unwrap()
             .value,
-        WorkflowDispatchInputType::Boolean
+        expected: WorkflowDispatchInputType::Boolean
     );
 }
 
@@ -740,9 +740,9 @@ fn unknown_keys_under_events_other_than_workflow_call_are_ignored_by_github() {
                 (slice, position, acceptance)
             })
             .collect();
-    assert_eq!(
-        acceptances,
-        [
+    similar_asserts::assert_eq!(
+        actual: acceptances,
+        expected: [
             (
                 "unknown-key",
                 MappingPosition::WorkflowDispatchTrigger,
@@ -799,35 +799,35 @@ fn workflow_dispatch_and_repository_dispatch() {
     };
     let inputs = &declared_dispatch_inputs(dispatch).declarations;
     let level = dispatch_input_properties(&inputs[0]);
-    assert_eq!(
-        level.input_type.as_ref().unwrap().value,
-        WorkflowDispatchInputType::Choice
+    similar_asserts::assert_eq!(
+        actual: level.input_type.as_ref().unwrap().value,
+        expected: WorkflowDispatchInputType::Choice
     );
-    assert_eq!(level.options.as_ref().unwrap().value.len(), 3);
-    assert_eq!(
-        level.default.as_ref().unwrap().value,
-        ScalarValue::String("info".to_owned())
+    similar_asserts::assert_eq!(actual: level.options.as_ref().unwrap().value.len(), expected: 3);
+    similar_asserts::assert_eq!(
+        actual: level.default.as_ref().unwrap().value,
+        expected: ScalarValue::String("info".to_owned())
     );
-    assert_eq!(
-        dispatch_input_properties(&inputs[1])
+    similar_asserts::assert_eq!(
+        actual: dispatch_input_properties(&inputs[1])
             .input_type
             .as_ref()
             .unwrap()
             .value,
-        WorkflowDispatchInputType::Environment
+        expected: WorkflowDispatchInputType::Environment
     );
     let TriggerConfiguration::RepositoryDispatch(repository_dispatch) =
         &triggers.triggers[1].configuration
     else {
         panic!()
     };
-    assert_eq!(
-        repository_dispatch.types.as_ref().unwrap().value[0].value,
-        "deploy"
+    similar_asserts::assert_eq!(
+        actual: repository_dispatch.types.as_ref().unwrap().value[0].value,
+        expected: "deploy"
     );
-    assert_eq!(
-        triggers.triggers[2].configuration,
-        TriggerConfiguration::Unconfigured
+    similar_asserts::assert_eq!(
+        actual: triggers.triggers[2].configuration,
+        expected: TriggerConfiguration::Unconfigured
     );
     let fixture = Fixture::new(indoc! {r#"
             on:
@@ -839,9 +839,9 @@ fn workflow_dispatch_and_repository_dispatch() {
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "text",
                 LoweringProblemKind::DisallowedValue {
@@ -871,9 +871,9 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "",
             LoweringProblemKind::WrongValueShape {
                 expected: &[ExpectedShape::Mapping],
@@ -892,5 +892,5 @@ fn a_workflow_call_input_with_a_null_value_is_a_wrong_shape_and_stays_declared()
         .flat_map(|section| &section.declarations)
         .map(|input| (input.name.value.as_str(), input.input_type.is_none()))
         .collect();
-    assert_eq!(inputs, [("empty_input", true)]);
+    similar_asserts::assert_eq!(actual: inputs, expected: [("empty_input", true)]);
 }

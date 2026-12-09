@@ -1,6 +1,7 @@
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::{
-    Anchor, AnchorDefinition, CollectionStyle, Node, OmissionReason, Tag, YamlDocument,
+    Anchor, AnchorDefinition, CollectionStyle, MappingKeyOrigin, Node, OmissionReason, Tag,
+    YamlDocument,
 };
 
 use crate::template_problems::TemplateProblem;
@@ -62,6 +63,7 @@ pub struct TemplateMapping<'yaml> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateMappingEntry<'yaml> {
     pub key: TemplateNode<'yaml>,
+    pub key_origin: MappingKeyOrigin,
     pub value: TemplateNode<'yaml>,
 }
 

@@ -3,7 +3,7 @@ use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_diagnostic::FixApplicability;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, texts, workflow_findings};
+use crate::common::{ProjectFixture, workflow_findings};
 
 const RULE: &str = "uncancellable-condition";
 
@@ -35,49 +35,90 @@ fn workflow(job_condition: &str, step_condition: &str) -> String {
 /// [uncancellable-condition-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/uncancellable-condition_test.go#L18
 #[test]
 fn job_conditions_that_survive_cancellation_are_reported() {
-    for (job_condition, step_condition, expected) in [
-        ("${{ always() }}", "", 1),
-        ("always()", "", 1),
-        ("${{ always() && !cancelled() }}", "", 0),
-        ("${{ always() && cancelled() }}", "", 1),
-        ("${{ always() || !cancelled() }}", "", 1),
-        ("${{ (always()) && failure() }}", "", 1),
-        ("${{ (always()) && !cancelled() }}", "", 0),
-        ("${{ always() && null }}", "", 0),
-        ("${{ always() && (0 || 0.0 || '') }}", "", 0),
-        ("${{ always() && github.ref == 'refs/heads/main' }}", "", 1),
-        ("${{ success() }}", "", 0),
-        ("${{ always(1) }}", "", 0),
-        ("'always()'", "", 1),
-        ("x ${{ always() }}", "", 0),
-        ("''", "", 0),
-        ("${{ always() && unknownfn() }}", "", 1),
-        ("${{ always( }}", "", 0),
-        ("", "${{ always() }}", 0),
-        ("", "always() && !cancelled()", 0),
-    ] {
-        assert_eq!(
-            workflow_findings(&workflow(job_condition, step_condition), RULE).len(),
-            expected,
-            "{job_condition} {step_condition}"
-        );
-    }
+    let cases: [(&str, &str, &[&str]); 19] = [
+        ("${{ always() }}", "", &["${{ always() }}"]),
+        ("always()", "", &["always()"]),
+        ("${{ always() && !cancelled() }}", "", &[]),
+        (
+            "${{ always() && cancelled() }}",
+            "",
+            &["${{ always() && cancelled() }}"],
+        ),
+        (
+            "${{ always() || !cancelled() }}",
+            "",
+            &["${{ always() || !cancelled() }}"],
+        ),
+        (
+            "${{ (always()) && failure() }}",
+            "",
+            &["${{ (always()) && failure() }}"],
+        ),
+        ("${{ (always()) && !cancelled() }}", "", &[]),
+        ("${{ always() && null }}", "", &[]),
+        ("${{ always() && (0 || 0.0 || '') }}", "", &[]),
+        (
+            "${{ always() && github.ref == 'refs/heads/main' }}",
+            "",
+            &["${{ always() && github.ref == 'refs/heads/main' }}"],
+        ),
+        ("${{ success() }}", "", &[]),
+        ("${{ always(1) }}", "", &[]),
+        ("'always()'", "", &["'always()'"]),
+        ("x ${{ always() }}", "", &[]),
+        ("''", "", &[]),
+        (
+            "${{ always() && unknownfn() }}",
+            "",
+            &["${{ always() && unknownfn() }}"],
+        ),
+        ("${{ always( }}", "", &[]),
+        ("", "${{ always() }}", &[]),
+        ("", "always() && !cancelled()", &[]),
+    ];
+    let actual: Vec<(&str, &str, Vec<String>)> = cases
+        .iter()
+        .map(|(job_condition, step_condition, _)| {
+            (
+                *job_condition,
+                *step_condition,
+                workflow_findings(&workflow(job_condition, step_condition), RULE)
+                    .into_iter()
+                    .map(|finding| finding.text)
+                    .collect(),
+            )
+        })
+        .collect();
+    let expected: Vec<(&str, &str, Vec<String>)> = cases
+        .iter()
+        .map(|(job_condition, step_condition, texts)| {
+            (
+                *job_condition,
+                *step_condition,
+                texts.iter().map(|text| (*text).to_owned()).collect(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(actual: actual, expected: expected);
     let findings = workflow_findings(&workflow("${{ always() }}", ""), RULE);
-    assert_eq!(
-        texts(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+                finding.help.as_deref(),
+            ))
+            .collect::<Vec<_>>(),
+        expected: vec![(
             "workflow.yml",
             "job-runs-after-cancellation",
-            "${{ always() }}"
-        )]
-    );
-    assert_eq!(
-        findings[0].message,
-        "this job can still run after the workflow is cancelled, because always() ignores cancellation"
-    );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("use !cancelled() unless the job must clean up or report after cancellation")
+            "${{ always() }}",
+            "this job can still run after the workflow is cancelled, because always() ignores cancellation",
+            Some("use !cancelled() unless the job must clean up or report after cancellation"),
+        )],
     );
 }
 
@@ -109,26 +150,26 @@ fn fixed(job_condition: &str) -> Option<(String, FixApplicability)> {
 /// [uncancellable-condition-fix-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/suspicious/uncancellable-condition_test.go#L83
 #[test]
 fn a_standalone_always_call_is_replaced_by_a_cancellation_guard_after_review() {
-    assert_eq!(
-        fixed("${{ always() }}"),
-        Some((
+    similar_asserts::assert_eq!(
+        actual: fixed("${{ always() }}"),
+        expected: Some((
             workflow("${{ !cancelled() }}", ""),
             FixApplicability::NeedsReview
         ))
     );
-    assert_eq!(
-        fixed("always()"),
-        Some((
+    similar_asserts::assert_eq!(
+        actual: fixed("always()"),
+        expected: Some((
             workflow("${{ !cancelled() }}", ""),
             FixApplicability::NeedsReview
         ))
     );
-    assert_eq!(
-        fixed("${{ always( ) }}"),
-        Some((
+    similar_asserts::assert_eq!(
+        actual: fixed("${{ always( ) }}"),
+        expected: Some((
             workflow("${{ !cancelled() }}", ""),
             FixApplicability::NeedsReview
         ))
     );
-    assert_eq!(fixed("${{ always() || !cancelled() }}"), None);
+    similar_asserts::assert_eq!(actual: fixed("${{ always() || !cancelled() }}"), expected: None);
 }

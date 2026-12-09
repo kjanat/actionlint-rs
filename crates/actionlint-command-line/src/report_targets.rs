@@ -3,7 +3,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use actionlint::report_rendering::{ReportFormat, ReportOptions, render_report};
+use actionlint::report_rendering::{
+    ReportFormat, ReportOptions, render_incompleteness_note_lines, render_report,
+    render_rule_defect_lines,
+};
 use actionlint::{ProjectAnalysis, TerminalColors};
 use fujo::{CliError, Output};
 
@@ -183,29 +186,92 @@ pub fn ensure_report_files_may_be_written(
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedReport {
+    pub destination: ReportDestination,
+    pub text: String,
+}
+
+pub fn rendered_reports(
+    targets: &[ReportTarget],
+    analyses: &[ProjectAnalysis<'_>],
+    standard_output_colors: TerminalColors,
+    hidden_remote_findings: usize,
+) -> Result<Vec<RenderedReport>, CliError> {
+    targets
+        .iter()
+        .map(|target| {
+            let colors = match target.destination {
+                ReportDestination::StandardOutput => standard_output_colors,
+                ReportDestination::File(_) => TerminalColors::Disabled,
+            };
+            render_report(
+                target.format,
+                analyses,
+                ReportOptions {
+                    colors,
+                    tool_version: env!("CARGO_PKG_VERSION"),
+                    hidden_remote_findings,
+                },
+            )
+            .map(|text| RenderedReport {
+                destination: target.destination.clone(),
+                text,
+            })
+            .map_err(|error| operational_failure("REPORT_FAILED", error))
+        })
+        .collect()
+}
+
+fn states_rule_defects_and_incompleteness_notes(format: ReportFormat) -> bool {
+    match format {
+        ReportFormat::Pretty
+        | ReportFormat::Json
+        | ReportFormat::JsonLines
+        | ReportFormat::Sarif => true,
+        ReportFormat::Text
+        | ReportFormat::OneLine
+        | ReportFormat::Gcc
+        | ReportFormat::GitHubAnnotations => false,
+    }
+}
+
+pub fn rule_defects_and_notes_for_standard_error(
+    targets: &[ReportTarget],
+    analyses: &[ProjectAnalysis<'_>],
+) -> String {
+    let stated_on_standard_output = targets.iter().any(|target| {
+        target.destination == ReportDestination::StandardOutput
+            && states_rule_defects_and_incompleteness_notes(target.format)
+    });
+    if stated_on_standard_output {
+        return String::new();
+    }
+    let mut text = render_rule_defect_lines(analyses, TerminalColors::Disabled);
+    text.push_str(&render_incompleteness_note_lines(
+        analyses,
+        TerminalColors::Disabled,
+    ));
+    text
+}
+
 pub fn write_reports(
     output: &Output,
     targets: &[ReportTarget],
     analyses: &[ProjectAnalysis<'_>],
     standard_output_colors: TerminalColors,
+    hidden_remote_findings: usize,
 ) -> Result<(), CliError> {
-    for target in targets {
-        let colors = match target.destination {
-            ReportDestination::StandardOutput => standard_output_colors,
-            ReportDestination::File(_) => TerminalColors::Disabled,
-        };
-        let report = render_report(
-            target.format,
-            analyses,
-            ReportOptions {
-                colors,
-                tool_version: env!("CARGO_PKG_VERSION"),
-            },
-        )
-        .map_err(|error| operational_failure("REPORT_FAILED", error))?;
-        match &target.destination {
-            ReportDestination::StandardOutput => output.raw_stdout(&report),
-            ReportDestination::File(path) => fs::write(path, report).map_err(|error| {
+    let reports = rendered_reports(
+        targets,
+        analyses,
+        standard_output_colors,
+        hidden_remote_findings,
+    )?;
+    for report in reports {
+        match &report.destination {
+            ReportDestination::StandardOutput => output.raw_stdout(&report.text),
+            ReportDestination::File(path) => fs::write(path, report.text).map_err(|error| {
                 operational_failure(
                     "REPORT_WRITE_FAILED",
                     format!("{}: {error}", path.display()),
@@ -213,6 +279,9 @@ pub fn write_reports(
             })?,
         }
     }
+    output.raw_stderr(&rule_defects_and_notes_for_standard_error(
+        targets, analyses,
+    ));
     Ok(())
 }
 
@@ -240,42 +309,42 @@ mod tests {
 
     #[test]
     fn targets_parse_bare_formats_comma_lists_and_files() {
-        assert_eq!(selection("pretty").0, [stdout(ReportFormat::Pretty)]);
-        assert_eq!(
-            selection("pretty,github").0,
-            [
+        similar_asserts::assert_eq!(actual: selection("pretty").0, expected: [stdout(ReportFormat::Pretty)]);
+        similar_asserts::assert_eq!(
+            actual: selection("pretty,github").0,
+            expected: [
                 stdout(ReportFormat::Pretty),
                 stdout(ReportFormat::GitHubAnnotations)
             ]
         );
-        assert_eq!(
-            selection("sarif=a,b.sarif").0,
-            [file(ReportFormat::Sarif, "a,b.sarif")]
+        similar_asserts::assert_eq!(
+            actual: selection("sarif=a,b.sarif").0,
+            expected: [file(ReportFormat::Sarif, "a,b.sarif")]
         );
-        assert_eq!(selection("json=-").0, [stdout(ReportFormat::Json)]);
-        assert_eq!(
-            "xml".parse::<ReportTargetSelection>(),
-            Err(InvalidReportTarget::UnknownFormat("xml".to_owned()))
+        similar_asserts::assert_eq!(actual: selection("json=-").0, expected: [stdout(ReportFormat::Json)]);
+        similar_asserts::assert_eq!(
+            actual: "xml".parse::<ReportTargetSelection>(),
+            expected: Err(InvalidReportTarget::UnknownFormat("xml".to_owned()))
         );
-        assert_eq!(
-            "json=".parse::<ReportTargetSelection>(),
-            Err(InvalidReportTarget::EmptyFileName("json=".to_owned()))
+        similar_asserts::assert_eq!(
+            actual: "json=".parse::<ReportTargetSelection>(),
+            expected: Err(InvalidReportTarget::EmptyFileName("json=".to_owned()))
         );
-        assert_eq!(
-            InvalidReportTarget::UnknownFormat("xml".to_owned()).to_string(),
-            "unknown report format \"xml\""
+        similar_asserts::assert_eq!(
+            actual: InvalidReportTarget::UnknownFormat("xml".to_owned()).to_string(),
+            expected: "unknown report format \"xml\""
         );
-        assert_eq!(
-            InvalidReportTarget::UnknownFormat("xml".to_owned()).help(),
-            Some("choose pretty, text, oneline, gcc, json, jsonl, sarif, github".to_owned())
+        similar_asserts::assert_eq!(
+            actual: InvalidReportTarget::UnknownFormat("xml".to_owned()).help(),
+            expected: Some("choose pretty, text, oneline, gcc, json, jsonl, sarif, github".to_owned())
         );
-        assert_eq!(
-            InvalidReportTarget::EmptyFileName("json=".to_owned()).to_string(),
-            "report target \"json=\" names no file after \"=\""
+        similar_asserts::assert_eq!(
+            actual: InvalidReportTarget::EmptyFileName("json=".to_owned()).to_string(),
+            expected: "report target \"json=\" names no file after \"=\""
         );
-        assert_eq!(
-            InvalidReportTarget::EmptyFileName("json=".to_owned()).help(),
-            Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
+        similar_asserts::assert_eq!(
+            actual: InvalidReportTarget::EmptyFileName("json=".to_owned()).help(),
+            expected: Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
         );
     }
 
@@ -290,45 +359,197 @@ mod tests {
 
     #[test]
     fn targets_default_to_pretty_and_reject_conflicts() {
-        assert_eq!(report_targets(&[]).unwrap(), [stdout(ReportFormat::Pretty)]);
-        assert_eq!(
-            report_targets(&texts(&["pretty", "pretty,github"])).unwrap(),
-            [
+        similar_asserts::assert_eq!(actual: report_targets(&[]).unwrap(), expected: [stdout(ReportFormat::Pretty)]);
+        similar_asserts::assert_eq!(
+            actual: report_targets(&texts(&["pretty", "pretty,github"])).unwrap(),
+            expected: [
                 stdout(ReportFormat::Pretty),
                 stdout(ReportFormat::GitHubAnnotations)
             ]
         );
-        assert_eq!(
-            failure(&texts(&["pretty", "json"])),
-            (
+        similar_asserts::assert_eq!(
+            actual: failure(&texts(&["pretty", "json"])),
+            expected: (
                 "MIXED_STANDARD_OUTPUT".to_owned(),
                 "a json, jsonl or sarif report needs standard output to itself".to_owned(),
                 Some("write the other reports to files with -o FORMAT=FILE".to_owned())
             )
         );
-        assert_eq!(
-            failure(&texts(&["json=a.json", "sarif=a.json"])),
-            (
+        similar_asserts::assert_eq!(
+            actual: failure(&texts(&["json=a.json", "sarif=a.json"])),
+            expected: (
                 "DUPLICATE_DESTINATION".to_owned(),
                 "two reports target a.json".to_owned(),
                 Some("choose a file for each".to_owned())
             )
         );
-        assert_eq!(
-            failure(&texts(&["json="])),
-            (
+        similar_asserts::assert_eq!(
+            actual: failure(&texts(&["json="])),
+            expected: (
                 "INVALID_VALUE".to_owned(),
                 "--output \"json=\" is invalid: report target \"json=\" names no file after \"=\""
                     .to_owned(),
                 Some("write FORMAT=FILE or FORMAT=- for standard output".to_owned())
             )
         );
-        assert_eq!(
-            report_targets(&texts(&["pretty", "sarif=a.sarif"])).unwrap(),
-            [
+        similar_asserts::assert_eq!(
+            actual: report_targets(&texts(&["pretty", "sarif=a.sarif"])).unwrap(),
+            expected: [
                 stdout(ReportFormat::Pretty),
                 file(ReportFormat::Sarif, "a.sarif")
             ]
+        );
+    }
+
+    use actionlint::AnalysisReport;
+    use actionlint::diagnostic::{
+        Completeness, Diagnostic, DiagnosticCode, Location, RuleId, Severity,
+    };
+    use actionlint::project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+    use actionlint::rule_api::RuleDefect;
+    use actionlint::source_text::{ByteOffset, Span};
+
+    fn project_with_one_workflow() -> Project {
+        let mut builder = ProjectBuilder::new();
+        builder
+            .add_document(
+                "ci.yml",
+                "on: push\n",
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        builder.build()
+    }
+
+    fn report_with_an_error_a_rule_defect_and_a_note(project: &Project) -> AnalysisReport {
+        AnalysisReport {
+            diagnostics: vec![Diagnostic::new(
+                RuleId::new("sample-rule").unwrap(),
+                DiagnosticCode::new("sample-code").unwrap(),
+                Severity::Error,
+                Location {
+                    source: project.documents()[0].source().id(),
+                    span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
+                },
+                "message",
+            )],
+            completeness: Completeness::incomplete("the cache holds no answer"),
+            rule_defects: vec![RuleDefect::UndeclaredCode {
+                rule: RuleId::new("sample-rule").unwrap(),
+                code: "missing",
+            }],
+        }
+    }
+
+    fn rendered(
+        format: ReportFormat,
+        analyses: &[ProjectAnalysis<'_>],
+        colors: TerminalColors,
+    ) -> String {
+        render_report(
+            format,
+            analyses,
+            ReportOptions {
+                colors,
+                tool_version: env!("CARGO_PKG_VERSION"),
+                hidden_remote_findings: 0,
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_report_on_standard_output_takes_the_colors_of_the_terminal_and_a_report_file_takes_none() {
+        let project = project_with_one_workflow();
+        let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
+        let analyses = [ProjectAnalysis {
+            project: &project,
+            analysis: &analysis,
+        }];
+        let colored = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Enabled);
+        let plain = rendered(ReportFormat::Pretty, &analyses, TerminalColors::Disabled);
+        assert_ne!(colored, plain);
+        let targets = [
+            stdout(ReportFormat::Pretty),
+            file(ReportFormat::Pretty, "report.txt"),
+        ];
+        similar_asserts::assert_eq!(
+            actual: rendered_reports(&targets, &analyses, TerminalColors::Enabled, 0).unwrap(),
+            expected: vec![
+                RenderedReport {
+                    destination: ReportDestination::StandardOutput,
+                    text: colored,
+                },
+                RenderedReport {
+                    destination: ReportDestination::File(PathBuf::from("report.txt")),
+                    text: plain.clone(),
+                },
+            ],
+        );
+        similar_asserts::assert_eq!(
+            actual: rendered_reports(&targets[..1], &analyses, TerminalColors::Disabled, 0).unwrap(),
+            expected: vec![RenderedReport {
+                destination: ReportDestination::StandardOutput,
+                text: plain,
+            }],
+        );
+    }
+
+    #[test]
+    fn standard_error_states_the_rule_defects_and_notes_that_no_report_on_standard_output_states() {
+        let project = project_with_one_workflow();
+        let analysis = report_with_an_error_a_rule_defect_and_a_note(&project);
+        let analyses = [ProjectAnalysis {
+            project: &project,
+            analysis: &analysis,
+        }];
+        let defect =
+            "rule defect: rule sample-rule reported code missing, which it does not declare\n";
+        let note = "note: the analysis is incomplete: the cache holds no answer\n";
+        let both = format!("{defect}{note}");
+        for (targets, expected) in [
+            (vec![stdout(ReportFormat::Pretty)], ""),
+            (vec![stdout(ReportFormat::Json)], ""),
+            (vec![stdout(ReportFormat::JsonLines)], ""),
+            (vec![stdout(ReportFormat::Sarif)], ""),
+            (vec![stdout(ReportFormat::Text)], both.as_str()),
+            (vec![stdout(ReportFormat::OneLine)], both.as_str()),
+            (vec![stdout(ReportFormat::Gcc)], both.as_str()),
+            (vec![stdout(ReportFormat::GitHubAnnotations)], both.as_str()),
+            (vec![file(ReportFormat::Json, "report.json")], both.as_str()),
+            (
+                vec![
+                    stdout(ReportFormat::OneLine),
+                    file(ReportFormat::Pretty, "report.txt"),
+                ],
+                both.as_str(),
+            ),
+            (
+                vec![stdout(ReportFormat::OneLine), stdout(ReportFormat::Pretty)],
+                "",
+            ),
+        ] {
+            similar_asserts::assert_eq!(
+                actual: rule_defects_and_notes_for_standard_error(&targets, &analyses),
+                expected: expected,
+                "{targets:?}"
+            );
+        }
+        let complete = AnalysisReport {
+            diagnostics: Vec::new(),
+            completeness: Completeness::complete(),
+            rule_defects: Vec::new(),
+        };
+        similar_asserts::assert_eq!(
+            actual: rule_defects_and_notes_for_standard_error(
+                &[stdout(ReportFormat::OneLine)],
+                &[ProjectAnalysis {
+                    project: &project,
+                    analysis: &complete,
+                }],
+            ),
+            expected: "",
         );
     }
 
@@ -340,14 +561,14 @@ mod tests {
             ExistingReportFiles::Refuse,
         )
         .unwrap_err();
-        assert_eq!(refused.code, "REPORT_EXISTS");
-        assert_eq!(
-            refused.message,
-            format!("report {} already exists", env!("CARGO_MANIFEST_PATH"))
+        similar_asserts::assert_eq!(actual: refused.code, expected: "REPORT_EXISTS");
+        similar_asserts::assert_eq!(
+            actual: refused.message,
+            expected: format!("report {} already exists", env!("CARGO_MANIFEST_PATH"))
         );
-        assert_eq!(
-            refused.suggest.as_deref(),
-            Some("choose another file or pass --force")
+        similar_asserts::assert_eq!(
+            actual: refused.suggest.as_deref(),
+            expected: Some("choose another file or pass --force")
         );
         assert!(
             ensure_report_files_may_be_written(&[existing], ExistingReportFiles::Replace).is_ok()

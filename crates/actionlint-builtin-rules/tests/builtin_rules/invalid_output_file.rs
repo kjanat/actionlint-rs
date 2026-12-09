@@ -1,9 +1,9 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::IncompletenessNote;
 use indoc::indoc;
 
-use crate::common::{ProjectFixture, texts, workflow_findings};
+use crate::common::{
+    ProjectFixture, skipped_rule_note_parts, skipped_rule_notes_naming_rule, texts,
+    workflow_findings,
+};
 
 const HELP: &str =
     "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
@@ -26,11 +26,11 @@ fn finding(code: &str, statement: &str) -> (String, String, String, Option<Strin
 
 #[test]
 fn a_line_without_a_record_form_is_reported_at_the_output_file() {
-    assert_eq!(
-        reported(include_str!(
+    similar_asserts::assert_eq!(
+        actual: reported(include_str!(
             "../../../../tests/fixtures/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml"
         )),
-        [finding(
+        expected: [finding(
             "line-without-a-record-form",
             "GITHUB_OUTPUT receives the line \"available\", which is neither NAME=value nor NAME<<DELIMITER",
         )]
@@ -39,11 +39,11 @@ fn a_line_without_a_record_form_is_reported_at_the_output_file() {
 
 #[test]
 fn a_delimited_record_without_a_name_or_a_delimiter_is_reported() {
-    assert_eq!(
-        reported(include_str!(
+    similar_asserts::assert_eq!(
+        actual: reported(include_str!(
             "../../../../tests/fixtures/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml"
         )),
-        [finding(
+        expected: [finding(
             "delimited-record-without-name-or-delimiter",
             "GITHUB_OUTPUT receives the record \"name<<\", which lacks a name or a delimiter",
         )]
@@ -52,11 +52,11 @@ fn a_delimited_record_without_a_name_or_a_delimiter_is_reported() {
 
 #[test]
 fn a_delimited_record_without_its_closing_delimiter_is_reported() {
-    assert_eq!(
-        reported(include_str!(
+    similar_asserts::assert_eq!(
+        actual: reported(include_str!(
             "../../../../tests/fixtures/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml"
         )),
-        [finding(
+        expected: [finding(
             "delimited-record-without-closing-delimiter",
             "GITHUB_OUTPUT receives the record \"name<<EOF\" and no line \"EOF\" that ends it",
         )]
@@ -78,9 +78,9 @@ fn the_environment_and_state_files_follow_the_same_record_format() {
         "#},
         "invalid-output-file",
     );
-    assert_eq!(
-        texts(&findings),
-        [
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [
             (
                 "workflow.yml",
                 "line-without-a-record-form",
@@ -93,12 +93,12 @@ fn the_environment_and_state_files_follow_the_same_record_format() {
             ),
         ]
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.message.as_str())
             .collect::<Vec<_>>(),
-        [
+        expected: [
             "GITHUB_ENV receives the line \"PATH_ENTRY\", which is neither NAME=value nor NAME<<DELIMITER",
             "GITHUB_STATE receives the record \"saved<<END\" and no line \"END\" that ends it",
         ]
@@ -114,7 +114,6 @@ fn scripts_outside_the_literal_forms_are_left_alone() {
               test:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: echo "$RESULT" >> "$GITHUB_OUTPUT"
                   - run: echo '${{ inputs.line }}' >> "$GITHUB_OUTPUT"
                   - run: |
                       make
@@ -122,7 +121,7 @@ fn scripts_outside_the_literal_forms_are_left_alone() {
         "#},
         "invalid-output-file",
     );
-    assert_eq!(texts(&findings), []);
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
 }
 
 #[test]
@@ -152,27 +151,21 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
                 - run: echo 'available' >> "$GITHUB_OUTPUT"
         "#},
     );
-    let project = fixture.build();
-    let report = analyze(&project, &builtin_rule_set().unwrap());
-    assert_eq!(
-        report
-            .completeness
-            .notes()
-            .into_iter()
-            .filter_map(|note| match note {
-                IncompletenessNote::RulesSkipped { rules, reason, .. }
-                    if rules
-                        .iter()
-                        .any(|rule| rule.as_str() == "invalid-output-file") =>
-                {
-                    Some(reason)
-                }
-                IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
-            })
-            .collect::<Vec<_>>(),
-        [
-            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh in workflow.yml",
-            "cannot check a run script that fails to parse in workflow.yml",
+    similar_asserts::assert_eq!(
+        actual: skipped_rule_notes_naming_rule(&fixture.build(), "invalid-output-file"),
+        expected: vec![
+            skipped_rule_note_parts(
+                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
+                "workflow.yml",
+                &[indoc! {r#"
+                    run: echo 'available' >> "$env:GITHUB_OUTPUT"
+                            shell: pwsh"#}],
+            ),
+            skipped_rule_note_parts(
+                "cannot check a run script that fails to parse",
+                "workflow.yml",
+                &["run: echo \"unterminated >> \"$GITHUB_OUTPUT\""],
+            ),
         ]
     );
 }

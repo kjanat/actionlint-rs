@@ -70,7 +70,7 @@ pub fn coerce_to_number(value: &LooseJsonValue) -> f64 {
 mod tests {
     use super::*;
 
-    const CORE_SCHEMA_NUMBER_TABLE: &str = "internal/languages/yaml/codec/core_schema_number_test.go TestCoreSchemaNumberMatchesRunnerConversion";
+    const CORE_SCHEMA_NUMBER_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/yaml/codec/core_schema_number_test.go#L8";
 
     fn same_number(left: f64, right: f64) -> bool {
         left.to_bits() == right.to_bits() || (left.is_nan() && right.is_nan())
@@ -169,7 +169,11 @@ mod tests {
             (LooseJsonValue::Array(Vec::new()), f64::NAN),
             (LooseJsonValue::Object(Default::default()), f64::NAN),
         ] {
-            assert!(same_number(coerce_to_number(&value), expected), "{value:?}");
+            assert!(
+                same_number(coerce_to_number(&value), expected),
+                "{value:?}: got {}, want {expected}",
+                coerce_to_number(&value)
+            );
         }
     }
 }

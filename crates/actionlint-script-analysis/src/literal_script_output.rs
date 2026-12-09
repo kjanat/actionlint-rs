@@ -578,25 +578,19 @@ mod tests {
         literal_standard_output(text, ShellDialect::Bash).unwrap()
     }
 
-    fn line(text: &str, byte_range: Range<usize>) -> StandardOutputLine {
-        StandardOutputLine {
-            text: text.to_owned(),
-            byte_range,
-        }
+    fn printed_lines(script: &str) -> (Vec<(String, &str)>, StandardOutputRest) {
+        let LiteralStandardOutput::Lines { lines, rest } = output_of(script) else {
+            panic!("{script:?} holds a template");
+        };
+        let lines = lines
+            .into_iter()
+            .map(|line| (line.text, &script[line.byte_range]))
+            .collect();
+        (lines, rest)
     }
 
-    fn complete(lines: Vec<StandardOutputLine>) -> LiteralStandardOutput {
-        LiteralStandardOutput::Lines {
-            lines,
-            rest: StandardOutputRest::Nothing,
-        }
-    }
-
-    fn followed_by_unknown_output(lines: Vec<StandardOutputLine>) -> LiteralStandardOutput {
-        LiteralStandardOutput::Lines {
-            lines,
-            rest: StandardOutputRest::OutputOutsideTheLiteralForms,
-        }
+    fn line<'script>(text: &str, source: &'script str) -> (String, &'script str) {
+        (text.to_owned(), source)
     }
 
     #[test]
@@ -610,26 +604,29 @@ mod tests {
             echo f | tee -a "$GITHUB_ENV"
             { echo g; }
         "#};
-        let start = |text: &str| script.find(text).unwrap();
-        assert_eq!(
-            output_of(script),
-            complete(vec![
-                line(
-                    "::notice::a b",
-                    start("\"::notice")..start("\"::notice") + 17
-                ),
-                line("cd", start("'c'")..start("'c'") + 3),
-                line("f", start("f |")..start("f |") + 1),
-                line("g", start("g;")..start("g;") + 1),
-            ])
+        similar_asserts::assert_eq!(
+            actual: printed_lines(script),
+            expected: (
+                vec![
+                    line("::notice::a b", r#""::notice::a" 'b'"#),
+                    line("cd", "'c'"),
+                    line("f", "f"),
+                    line("g", "g"),
+                ],
+                StandardOutputRest::Nothing,
+            )
         );
     }
 
     #[test]
     fn carriage_returns_and_line_feeds_end_lines() {
-        assert_eq!(
-            output_of("printf 'a\\r\\nb\\rc'\n"),
-            complete(vec![line("a", 7..18), line("b", 7..18), line("c", 7..18)])
+        let argument = r"'a\r\nb\rc'";
+        similar_asserts::assert_eq!(
+            actual: printed_lines("printf 'a\\r\\nb\\rc'\n"),
+            expected: (
+                vec![line("a", argument), line("b", argument), line("c", argument)],
+                StandardOutputRest::Nothing,
+            )
         );
     }
 
@@ -640,40 +637,29 @@ mod tests {
             ::warning::$x
             EOF
         "#};
-        let LiteralStandardOutput::Lines { lines, rest } = output_of(script) else {
-            panic!("the script holds no template");
-        };
-        assert_eq!(rest, StandardOutputRest::Nothing);
-        assert_eq!(
-            lines
-                .iter()
-                .map(|line| line.text.as_str())
-                .collect::<Vec<_>>(),
-            ["::warning::$x"]
+        similar_asserts::assert_eq!(
+            actual: printed_lines(script),
+            expected: (
+                vec![line("::warning::$x", "<<'EOF'")],
+                StandardOutputRest::Nothing,
+            )
         );
-        assert!(script[lines[0].byte_range.clone()].starts_with("<<'EOF'"));
     }
 
     #[test]
     fn exit_ends_the_output_and_other_statements_end_the_literal_forms() {
-        assert_eq!(
-            output_of(indoc! {"
+        let scripts = [
+            indoc! {"
                 echo a
                 exit 0
                 echo b
-            "}),
-            complete(vec![line("a", 5..6)])
-        );
-        assert_eq!(
-            output_of(indoc! {"
+            "},
+            indoc! {"
                 echo a
                 printf b
                 make
                 echo c
-            "}),
-            followed_by_unknown_output(vec![line("a", 5..6)])
-        );
-        for script in [
+            "},
             "set\n",
             "set -n\n",
             "set -v\n",
@@ -682,18 +668,43 @@ mod tests {
             "exit $status\n",
             "exit 1 2\n",
             "exit 0 >&2\n",
-        ] {
-            assert_eq!(
-                output_of(script),
-                followed_by_unknown_output(Vec::new()),
-                "{script:?}"
-            );
-        }
-        assert_eq!(
-            output_of("echo '${{ inputs.a }}'\n"),
-            LiteralStandardOutput::HoldsATemplate
+        ];
+        let printed: Vec<_> = scripts
+            .into_iter()
+            .map(|script| (script, printed_lines(script)))
+            .collect();
+        let unknown_output = (vec![], StandardOutputRest::OutputOutsideTheLiteralForms);
+        similar_asserts::assert_eq!(
+            actual: printed,
+            expected: [
+                (scripts[0], (vec![line("a", "a")], StandardOutputRest::Nothing)),
+                (
+                    scripts[1],
+                    (
+                        vec![line("a", "a")],
+                        StandardOutputRest::OutputOutsideTheLiteralForms
+                    )
+                ),
+                (scripts[2], unknown_output.clone()),
+                (scripts[3], unknown_output.clone()),
+                (scripts[4], unknown_output.clone()),
+                (scripts[5], unknown_output.clone()),
+                (scripts[6], unknown_output.clone()),
+                (scripts[7], unknown_output.clone()),
+                (scripts[8], unknown_output.clone()),
+                (scripts[9], unknown_output),
+            ]
         );
-        assert!(literal_standard_output("echo \"a\n", ShellDialect::Sh).is_err());
+        similar_asserts::assert_eq!(
+            actual: output_of("echo '${{ inputs.a }}'\n"),
+            expected: LiteralStandardOutput::HoldsATemplate
+        );
+        similar_asserts::assert_eq!(
+            actual: literal_standard_output("echo \"a\n", ShellDialect::Sh)
+                .err()
+                .map(|failure| failure.code),
+            expected: Some(1073)
+        );
     }
 
     #[test]
@@ -706,14 +717,14 @@ mod tests {
                     .collect::<Vec<_>>(),
             )
         };
-        assert_eq!(
-            printed(&["a\\tb\\r\\\\%%\\n"]),
-            Some("a\tb\r\\%\n".to_owned())
+        similar_asserts::assert_eq!(
+            actual: printed(&["a\\tb\\r\\\\%%\\n"]),
+            expected: Some("a\tb\r\\%\n".to_owned())
         );
-        assert_eq!(printed(&["%s", "a", "b"]), Some("ab".to_owned()));
-        assert_eq!(
-            printed(&["%s\\n", "a", "b"]),
-            Some(
+        similar_asserts::assert_eq!(actual: printed(&["%s", "a", "b"]), expected: Some("ab".to_owned()));
+        similar_asserts::assert_eq!(
+            actual: printed(&["%s\\n", "a", "b"]),
+            expected: Some(
                 indoc! {"
                 a
                 b
@@ -730,7 +741,7 @@ mod tests {
             &["\\x"],
             &[],
         ] {
-            assert_eq!(printed(arguments), None, "{arguments:?}");
+            similar_asserts::assert_eq!(actual: printed(arguments), expected: None, "{arguments:?}");
         }
     }
 }

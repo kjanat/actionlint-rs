@@ -1,4 +1,4 @@
-use actionlint_expression_syntax::ExpressionKind;
+use actionlint_expression_syntax::{ExpressionKind, SyntaxErrorKind, TokenKind};
 use actionlint_template_tree::{InterpolationSegment, TemplateProblemKind, TemplateScalar};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 use indoc::indoc;
@@ -45,107 +45,107 @@ fn interpolated(parts: &[&str]) -> Shape {
 
 #[test]
 fn whitespace_outside_the_delimiters_is_text_as_in_the_runner() {
-    assert_eq!(
-        shape_of("  ${{ '' }}   "),
-        Shape::ExpressionStringLiteral(String::new())
+    similar_asserts::assert_eq!(
+        actual: shape_of("  ${{ '' }}   "),
+        expected: Shape::ExpressionStringLiteral(String::new())
     );
-    assert_eq!(
-        shape_of("\"  ${{ '' }}  \""),
-        interpolated(&["  ", "< '' >", "  "])
+    similar_asserts::assert_eq!(
+        actual: shape_of("\"  ${{ '' }}  \""),
+        expected: interpolated(&["  ", "< '' >", "  "])
     );
-    assert_eq!(
-        shape_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: shape_of(indoc! {r#"
             |
                   ${{ '' }}"#}),
-        interpolated(&["< '' >", "\n"])
+        expected: interpolated(&["< '' >", "\n"])
     );
-    assert_eq!(
-        shape_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: shape_of(indoc! {r#"
             |-
                   ${{ fromJSON('{}') }}"#}),
-        Shape::SingleExpression
+        expected: Shape::SingleExpression
     );
-    assert_eq!(
-        shape_of("  ${{ fromJSON('{}') }}   "),
-        Shape::SingleExpression
+    similar_asserts::assert_eq!(
+        actual: shape_of("  ${{ fromJSON('{}') }}   "),
+        expected: Shape::SingleExpression
     );
-    assert_eq!(
-        shape_of("\" ${{ fromJSON('{}') }} \""),
-        interpolated(&[" ", "< fromJSON('{}') >", " "])
+    similar_asserts::assert_eq!(
+        actual: shape_of("\" ${{ fromJSON('{}') }} \""),
+        expected: interpolated(&[" ", "< fromJSON('{}') >", " "])
     );
-    assert_eq!(
-        shape_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: shape_of(indoc! {r#"
             |
                   ${{ fromJSON('{}') }}"#}),
-        interpolated(&["< fromJSON('{}') >", "\n"])
+        expected: interpolated(&["< fromJSON('{}') >", "\n"])
     );
 }
 
 #[test]
 fn a_whole_value_string_literal_expression_reads_as_its_string() {
-    assert_eq!(
-        shape_of("${{ './action' }}"),
-        Shape::ExpressionStringLiteral("./action".to_owned())
+    similar_asserts::assert_eq!(
+        actual: shape_of("${{ './action' }}"),
+        expected: Shape::ExpressionStringLiteral("./action".to_owned())
     );
-    assert_eq!(
-        shape_of("\"  ${{ './action' }}  \""),
-        interpolated(&["  ", "< './action' >", "  "])
+    similar_asserts::assert_eq!(
+        actual: shape_of("\"  ${{ './action' }}  \""),
+        expected: interpolated(&["  ", "< './action' >", "  "])
     );
-    assert_eq!(
-        shape_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: shape_of(indoc! {r#"
             |-
                       ${{ './action' }}"#}),
-        Shape::ExpressionStringLiteral("./action".to_owned())
+        expected: Shape::ExpressionStringLiteral("./action".to_owned())
     );
-    assert_eq!(
-        shape_of("${{ 'it''s' }}"),
-        Shape::ExpressionStringLiteral("it's".to_owned())
+    similar_asserts::assert_eq!(
+        actual: shape_of("${{ 'it''s' }}"),
+        expected: Shape::ExpressionStringLiteral("it's".to_owned())
     );
-    assert_eq!(shape_of("${{ ('grouped') }}"), Shape::SingleExpression);
-    assert_eq!(shape_of("${{ 'a' b }}"), Shape::SingleExpression);
-    assert_eq!(
-        shape_of("${{ 'unfinished }}"),
-        Shape::Literal(CoreSchemaScalarKind::String)
+    similar_asserts::assert_eq!(actual: shape_of("${{ ('grouped') }}"), expected: Shape::SingleExpression);
+    similar_asserts::assert_eq!(actual: shape_of("${{ 'a' b }}"), expected: Shape::SingleExpression);
+    similar_asserts::assert_eq!(
+        actual: shape_of("${{ 'unfinished }}"),
+        expected: Shape::Literal(CoreSchemaScalarKind::String)
     );
 }
 
 #[test]
 fn several_expressions_and_text_keep_their_order() {
-    assert_eq!(
-        shape_of("a ${{ x }}${{ y }} b"),
-        interpolated(&["a ", "< x >", "< y >", " b"])
+    similar_asserts::assert_eq!(
+        actual: shape_of("a ${{ x }}${{ y }} b"),
+        expected: interpolated(&["a ", "< x >", "< y >", " b"])
     );
-    assert_eq!(
-        shape_of("${{ x }}-${{ y }}"),
-        interpolated(&["< x >", "-", "< y >"])
+    similar_asserts::assert_eq!(
+        actual: shape_of("${{ x }}-${{ y }}"),
+        expected: interpolated(&["< x >", "-", "< y >"])
     );
 }
 
 #[test]
 fn values_without_an_opening_delimiter_are_literals_with_core_schema_kinds() {
-    assert_eq!(
-        shape_of("hello }} {{"),
-        Shape::Literal(CoreSchemaScalarKind::String)
+    similar_asserts::assert_eq!(
+        actual: shape_of("hello }} {{"),
+        expected: Shape::Literal(CoreSchemaScalarKind::String)
     );
-    assert_eq!(shape_of("3"), Shape::Literal(CoreSchemaScalarKind::Integer));
-    assert_eq!(
-        shape_of("1.5"),
-        Shape::Literal(CoreSchemaScalarKind::FloatingPoint)
+    similar_asserts::assert_eq!(actual: shape_of("3"), expected: Shape::Literal(CoreSchemaScalarKind::Integer));
+    similar_asserts::assert_eq!(
+        actual: shape_of("1.5"),
+        expected: Shape::Literal(CoreSchemaScalarKind::FloatingPoint)
     );
-    assert_eq!(
-        shape_of("true"),
-        Shape::Literal(CoreSchemaScalarKind::Boolean)
+    similar_asserts::assert_eq!(
+        actual: shape_of("true"),
+        expected: Shape::Literal(CoreSchemaScalarKind::Boolean)
     );
-    assert_eq!(shape_of(""), Shape::Literal(CoreSchemaScalarKind::Null));
-    assert_eq!(
-        shape_of("'3'"),
-        Shape::Literal(CoreSchemaScalarKind::String)
+    similar_asserts::assert_eq!(actual: shape_of(""), expected: Shape::Literal(CoreSchemaScalarKind::Null));
+    similar_asserts::assert_eq!(
+        actual: shape_of("'3'"),
+        expected: Shape::Literal(CoreSchemaScalarKind::String)
     );
-    assert_eq!(
-        shape_of(indoc! {r#"
+    similar_asserts::assert_eq!(
+        actual: shape_of(indoc! {r#"
             |
               3"#}),
-        Shape::Literal(CoreSchemaScalarKind::String)
+        expected: Shape::Literal(CoreSchemaScalarKind::String)
     );
 }
 
@@ -156,8 +156,8 @@ fn a_literal_keeps_its_decoded_value_and_style() {
     let TemplateScalar::Literal(literal) = scalar(value(&tree.root, "field")) else {
         panic!();
     };
-    assert_eq!(literal.value, "a'b");
-    assert_eq!(literal.style, ScalarStyle::SingleQuoted);
+    similar_asserts::assert_eq!(actual: literal.value, expected: "a'b");
+    similar_asserts::assert_eq!(actual: literal.style, expected: ScalarStyle::SingleQuoted);
 }
 
 #[test]
@@ -166,34 +166,44 @@ fn an_expression_with_syntax_errors_stays_an_expression() {
     let tree = fixture.tree();
     let env = value(&tree.root, "env");
     let expression = env.single_expression().unwrap();
-    assert!(!expression.syntax_errors.is_empty());
-    assert!(matches!(
-        expression.expression.kind,
-        ExpressionKind::FunctionCall { .. }
-    ));
-    assert!(tree.problems.is_empty());
+    let syntax_errors: Vec<_> = expression
+        .syntax_errors
+        .iter()
+        .map(|error| error.kind.clone())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: syntax_errors,
+        expected: [SyntaxErrorKind::UnexpectedTokenInsteadOfOperand {
+            found: TokenKind::EndOfExpression
+        }]
+    );
+    let ExpressionKind::FunctionCall { function, .. } = &expression.expression.kind else {
+        panic!("{:?}", expression.expression.kind);
+    };
+    similar_asserts::assert_eq!(actual: function.spelling, expected: "fromJSON");
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }
 
 #[test]
 fn an_unterminated_expression_is_a_problem_and_the_value_stays_literal() {
     let fixture = Fixture::new("run: echo ${{ a }} ${{ github.ref\n");
     let tree = fixture.tree();
-    assert_eq!(
-        scalar(value(&tree.root, "run")),
-        &TemplateScalar::Literal(actionlint_template_tree::LiteralScalar {
+    similar_asserts::assert_eq!(
+        actual: scalar(value(&tree.root, "run")),
+        expected: &TemplateScalar::Literal(actionlint_template_tree::LiteralScalar {
             value: "echo ${{ a }} ${{ github.ref",
             style: ScalarStyle::Plain,
             core_schema_kind: CoreSchemaScalarKind::String,
         })
     );
-    assert_eq!(tree.problems.len(), 1);
+    similar_asserts::assert_eq!(actual: tree.problems.len(), expected: 1);
     let problem = &tree.problems[0];
-    assert_eq!(fixture.slice(problem.span), "${{ github.ref");
+    similar_asserts::assert_eq!(actual: fixture.slice(problem.span), expected: "${{ github.ref");
     let TemplateProblemKind::UnterminatedExpression {
         opening_delimiter_span,
     } = problem.kind
     else {
         panic!("{problem:?}");
     };
-    assert_eq!(fixture.slice(opening_delimiter_span), "${{");
+    similar_asserts::assert_eq!(actual: fixture.slice(opening_delimiter_span), expected: "${{");
 }

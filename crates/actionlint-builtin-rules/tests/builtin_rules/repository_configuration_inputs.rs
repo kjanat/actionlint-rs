@@ -1,0 +1,706 @@
+use actionlint_analysis_engine::{AnalysisReport, analyze};
+use actionlint_builtin_rules::{
+    BuiltinRuleInputs, JobTimeoutLimits, RepositoryNames, RepositoryRunnerLabels, TimeoutMinutes,
+    builtin_rule_set_with_inputs, parse_runner_label_pattern,
+};
+use actionlint_diagnostic::IncompletenessNote;
+use actionlint_project_model::{
+    DocumentKind, DocumentRole, Project, ProjectBuilder, ReferenceUnavailability,
+    UnavailableReference, UsesSiteId,
+};
+use indoc::{formatdoc, indoc};
+
+use crate::common::ProjectFixture;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FindingOfAnyRule {
+    rule: String,
+    code: String,
+    text: String,
+    statement: String,
+    help: Option<String>,
+}
+
+fn analysis_with_inputs(project: &Project, inputs: BuiltinRuleInputs) -> AnalysisReport {
+    let report = analyze(project, &builtin_rule_set_with_inputs(inputs).unwrap());
+    similar_asserts::assert_eq!(actual: report.rule_defects, expected: []);
+    report
+}
+
+fn findings_with_inputs(project: &Project, inputs: BuiltinRuleInputs) -> Vec<FindingOfAnyRule> {
+    analysis_with_inputs(project, inputs)
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
+            FindingOfAnyRule {
+                rule: diagnostic.rule().to_string(),
+                code: diagnostic.code().to_string(),
+                text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                statement: diagnostic.message().to_owned(),
+                help: diagnostic.help().map(str::to_owned),
+            }
+        })
+        .collect()
+}
+
+fn workflow_findings_of_rule(
+    workflow: &str,
+    inputs: BuiltinRuleInputs,
+    rule: &str,
+) -> Vec<FindingOfAnyRule> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", workflow);
+    findings_with_inputs(&fixture.build(), inputs)
+        .into_iter()
+        .filter(|finding| finding.rule == rule)
+        .collect()
+}
+
+fn codes_and_texts(findings: &[FindingOfAnyRule]) -> Vec<(&str, &str)> {
+    findings
+        .iter()
+        .map(|finding| (finding.code.as_str(), finding.text.as_str()))
+        .collect()
+}
+
+fn wordings(findings: &[FindingOfAnyRule]) -> Vec<(&str, Option<&str>)> {
+    findings
+        .iter()
+        .map(|finding| (finding.statement.as_str(), finding.help.as_deref()))
+        .collect()
+}
+
+fn runners_declared_as(patterns: &[&str]) -> BuiltinRuleInputs {
+    BuiltinRuleInputs {
+        repository_runner_labels: RepositoryRunnerLabels::Declared(
+            patterns
+                .iter()
+                .map(|pattern| parse_runner_label_pattern(pattern).unwrap())
+                .collect(),
+        ),
+        ..BuiltinRuleInputs::default()
+    }
+}
+
+fn names_declared_as(names: &[&str]) -> RepositoryNames {
+    RepositoryNames::Declared(names.iter().map(|name| (*name).to_owned()).collect())
+}
+
+fn variables_and_secrets_declared_as(variables: &[&str], secrets: &[&str]) -> BuiltinRuleInputs {
+    BuiltinRuleInputs {
+        repository_variables: names_declared_as(variables),
+        repository_secrets: names_declared_as(secrets),
+        ..BuiltinRuleInputs::default()
+    }
+}
+
+fn timeouts_limited_to(minimum: Option<f64>, maximum: Option<f64>) -> BuiltinRuleInputs {
+    BuiltinRuleInputs {
+        job_timeout_limits: JobTimeoutLimits::new(
+            minimum.map(|minutes| TimeoutMinutes::new(minutes).unwrap()),
+            maximum.map(|minutes| TimeoutMinutes::new(minutes).unwrap()),
+        )
+        .unwrap(),
+        ..BuiltinRuleInputs::default()
+    }
+}
+
+/// Ported from `TestUnavailableRunnerLabelsDoNotBecomeAnEmptyAllowlist` in the Go implementation.
+///
+/// - [`repository_facts_test.go`, line 139][go-test]
+///
+/// [go-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/repository_facts_test.go#L139
+#[test]
+fn repository_runners_declare_the_labels_beyond_the_hosted_ones() {
+    let unknown_label = |label: &'static str| vec![("unknown-runner-label", label)];
+    let cases = [
+        (BuiltinRuleInputs::default(), "private-pool", vec![]),
+        (
+            runners_declared_as(&[]),
+            "private-pool",
+            unknown_label("private-pool"),
+        ),
+        (
+            runners_declared_as(&["private-pool"]),
+            "private-pool",
+            vec![],
+        ),
+        (
+            runners_declared_as(&[]),
+            "[self-hosted, Linux, ARM64, ubuntu-latest]",
+            vec![],
+        ),
+        (
+            runners_declared_as(&["gpu-*"]),
+            "[self-hosted, gpu-a100]",
+            vec![],
+        ),
+        (
+            runners_declared_as(&["gpu-*"]),
+            "[self-hosted, cpu-a100]",
+            unknown_label("cpu-a100"),
+        ),
+        (runners_declared_as(&[]), "${{ vars.RUNNER }}", vec![]),
+        (
+            runners_declared_as(&[]),
+            "{group: runners, labels: [private-pool]}",
+            unknown_label("private-pool"),
+        ),
+    ];
+    for (inputs, runs_on, expected) in cases {
+        let findings = workflow_findings_of_rule(
+            &formatdoc! {r#"
+                on: push
+                permissions: {{}}
+                jobs:
+                  build:
+                    runs-on: {runs_on}
+                    steps:
+                      - run: echo
+            "#},
+            inputs.clone(),
+            "runner-label",
+        );
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts(&findings),
+            expected: expected,
+            "{inputs:?} {runs_on}"
+        );
+    }
+    let findings = workflow_findings_of_rule(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: private-pool
+                steps:
+                  - run: echo
+        "#},
+        runners_declared_as(&[]),
+        "runner-label",
+    );
+    similar_asserts::assert_eq!(
+        actual: wordings(&findings),
+        expected: [(
+            "runner label \"private-pool\" is neither a GitHub-hosted label nor a self-hosted label, and no pattern in repository.runners matches it",
+            Some("fix the label, or add it to repository.runners")
+        )]
+    );
+}
+
+#[test]
+fn the_go_fixtures_for_repository_variables_and_secrets_report_each_unlisted_name() {
+    let cases = [
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.yml"
+            ),
+            BuiltinRuleInputs {
+                repository_variables: names_declared_as(&[]),
+                ..BuiltinRuleInputs::default()
+            },
+            ("unknown-configuration-variable", "vars.FOO"),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.yml"
+            ),
+            BuiltinRuleInputs {
+                repository_variables: names_declared_as(&["FOO"]),
+                ..BuiltinRuleInputs::default()
+            },
+            ("unknown-configuration-variable", "vars.BAR"),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.yml"
+            ),
+            BuiltinRuleInputs {
+                repository_secrets: names_declared_as(&[]),
+                ..BuiltinRuleInputs::default()
+            },
+            ("unknown-secret", "secrets.FOO"),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.yml"
+            ),
+            BuiltinRuleInputs {
+                repository_secrets: names_declared_as(&["FOO"]),
+                ..BuiltinRuleInputs::default()
+            },
+            ("unknown-secret", "secrets.BAR"),
+        ),
+    ];
+    for (workflow, inputs, expected) in cases {
+        let findings = workflow_findings_of_rule(workflow, inputs, "expression-reference");
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts(&findings),
+            expected: [expected],
+            "{workflow}"
+        );
+    }
+}
+
+const VARIABLE_AND_SECRET_WORKFLOW: &str = indoc! {r#"
+    on: push
+    permissions: {}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo
+            env:
+              A: ${{ vars.BAR }}
+              B: ${{ secrets.BAR }}
+"#};
+
+#[test]
+fn unlisted_variables_and_secrets_name_the_list_in_the_statement() {
+    let findings = workflow_findings_of_rule(
+        VARIABLE_AND_SECRET_WORKFLOW,
+        variables_and_secrets_declared_as(&[], &[]),
+        "expression-reference",
+    );
+    similar_asserts::assert_eq!(
+        actual: wordings(&findings),
+        expected: [
+            (
+                "configuration variable \"BAR\" is not in repository.variables, which lists no variable",
+                Some("add BAR to repository.variables in the configuration file"),
+            ),
+            (
+                "secret \"BAR\" is not in repository.secrets, which lists no secret",
+                Some("add BAR to repository.secrets in the configuration file"),
+            ),
+        ]
+    );
+    let findings = workflow_findings_of_rule(
+        VARIABLE_AND_SECRET_WORKFLOW,
+        variables_and_secrets_declared_as(&["FOO", "BAZ"], &["FOO", "BAZ"]),
+        "expression-reference",
+    );
+    similar_asserts::assert_eq!(
+        actual: wordings(&findings),
+        expected: [
+            (
+                "configuration variable \"BAR\" is not in repository.variables, which lists \"BAZ\", \"FOO\"",
+                Some("fix the name, or add BAR to repository.variables in the configuration file"),
+            ),
+            (
+                "secret \"BAR\" is not in repository.secrets, which lists \"BAZ\", \"FOO\"",
+                Some("fix the name, or add BAR to repository.secrets in the configuration file"),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn listed_builtin_declared_and_environment_names_are_not_reported() {
+    let reported = |workflow: &str, inputs: BuiltinRuleInputs| -> Vec<(String, String)> {
+        workflow_findings_of_rule(workflow, inputs, "expression-reference")
+            .into_iter()
+            .map(|finding| (finding.code, finding.text))
+            .collect()
+    };
+    let unknown = |code: &str, text: &str| (code.to_owned(), text.to_owned());
+    let empty_lists = || variables_and_secrets_declared_as(&[], &[]);
+    similar_asserts::assert_eq!(
+        actual: reported(VARIABLE_AND_SECRET_WORKFLOW, BuiltinRuleInputs::default()),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            VARIABLE_AND_SECRET_WORKFLOW,
+            variables_and_secrets_declared_as(&["bar"], &["bar"]),
+        ),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars['BAR'] }}
+                          B: ${{ secrets['BAR'] }}
+            "#},
+            empty_lists(),
+        ),
+        expected: [
+            unknown("unknown-configuration-variable", "vars['BAR']"),
+            unknown("unknown-secret", "secrets['BAR']"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars[env.NAME] }}
+                          B: ${{ vars.BAR + }}
+            "#},
+            empty_lists(),
+        ),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  call:
+                    uses: ./.github/workflows/callee.yml
+                    secrets:
+                      TOKEN: ${{ secrets.BAR }}
+            "#},
+            empty_lists(),
+        ),
+        expected: [unknown("unknown-secret", "secrets.BAR")]
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            indoc! {r#"
+                on:
+                  workflow_call:
+                    secrets:
+                      DEPLOY_KEY:
+                        required: true
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ secrets.GITHUB_TOKEN }}
+                          B: ${{ secrets.deploy_key }}
+            "#},
+            empty_lists(),
+        ),
+        expected: []
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  deploy:
+                    runs-on: ubuntu-latest
+                    environment: production
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars.BAR }}
+                          B: ${{ secrets.BAR }}
+            "#},
+            empty_lists(),
+        ),
+        expected: []
+    );
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NoteOfTheAnalysis {
+    Reason {
+        reason: String,
+        texts: Vec<String>,
+    },
+    RulesSkipped {
+        rules: Vec<String>,
+        explanation: String,
+        document: String,
+        texts: Vec<String>,
+    },
+}
+
+fn notes_with_inputs(project: &Project, inputs: BuiltinRuleInputs) -> Vec<NoteOfTheAnalysis> {
+    let texts_at = |locations: &[actionlint_diagnostic::Location]| -> Vec<String> {
+        locations
+            .iter()
+            .map(|location| {
+                project
+                    .source(location.source)
+                    .unwrap()
+                    .slice(location.span)
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    };
+    analysis_with_inputs(project, inputs)
+        .completeness
+        .notes()
+        .into_iter()
+        .map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } => NoteOfTheAnalysis::Reason {
+                reason: reason.to_owned(),
+                texts: texts_at(locations),
+            },
+            IncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } => NoteOfTheAnalysis::RulesSkipped {
+                rules: rules.iter().map(ToString::to_string).collect(),
+                explanation: reason.explanation.to_owned(),
+                document: reason.document.to_owned(),
+                texts: texts_at(locations),
+            },
+        })
+        .collect()
+}
+
+#[test]
+fn unlisted_names_in_a_deployment_environment_job_leave_a_note() {
+    let notes = |inputs: BuiltinRuleInputs| {
+        let mut fixture = ProjectFixture::new();
+        fixture.workflow(
+            "workflow.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  deploy:
+                    runs-on: ubuntu-latest
+                    environment: production
+                    steps:
+                      - run: echo
+                        env:
+                          A: ${{ vars.BAR }}
+            "#},
+        );
+        notes_with_inputs(&fixture.build(), inputs)
+    };
+    similar_asserts::assert_eq!(
+        actual: notes(BuiltinRuleInputs {
+            repository_variables: names_declared_as(&[]),
+            ..BuiltinRuleInputs::default()
+        }),
+        expected: [NoteOfTheAnalysis::RulesSkipped {
+            rules: vec!["expression-reference".to_owned()],
+            explanation: "cannot check the vars and secrets names of a job with a deployment environment, whose own variables and secrets the configuration does not list".to_owned(),
+            document: "workflow.yml".to_owned(),
+            texts: vec!["${{ vars.BAR }}".to_owned()],
+        }]
+    );
+    similar_asserts::assert_eq!(
+        actual: notes(BuiltinRuleInputs {
+            repository_variables: names_declared_as(&["BAR"]),
+            ..BuiltinRuleInputs::default()
+        }),
+        expected: []
+    );
+}
+
+#[test]
+fn a_composite_action_reports_only_that_its_variables_are_unavailable() {
+    let mut fixture = ProjectFixture::new();
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo
+                  shell: bash
+                  env:
+                    A: ${{ vars.BAR }}
+        "#},
+    );
+    let findings = findings_with_inputs(
+        &fixture.build(),
+        BuiltinRuleInputs {
+            repository_variables: names_declared_as(&["FOO"]),
+            ..BuiltinRuleInputs::default()
+        },
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.rule.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [("context-availability", "unavailable-context", "vars")]
+    );
+}
+
+#[test]
+fn the_go_fixtures_for_job_timeout_bounds_report_the_timeout_outside_them() {
+    let cases = [
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-above-maximum.yml"
+            ),
+            timeouts_limited_to(None, Some(60.0)),
+            ("timeout-above-configured-maximum", "120"),
+        ),
+        (
+            include_str!(
+                "../../../../tests/fixtures/go-codes/job-timeout/timeout-below-minimum.yml"
+            ),
+            timeouts_limited_to(Some(5.0), None),
+            ("timeout-below-configured-minimum", "1"),
+        ),
+    ];
+    for (workflow, inputs, expected) in cases {
+        let findings = workflow_findings_of_rule(workflow, inputs, "job-timeout");
+        similar_asserts::assert_eq!(
+            actual: codes_and_texts(&findings),
+            expected: [expected],
+            "{workflow}"
+        );
+    }
+}
+
+#[test]
+fn job_timeout_bounds_report_literal_timeouts_outside_them() {
+    let findings = workflow_findings_of_rule(
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              short:
+                runs-on: ubuntu-latest
+                timeout-minutes: 1
+                steps:
+                  - run: echo
+              long:
+                runs-on: ubuntu-latest
+                timeout-minutes: 120
+                steps:
+                  - run: echo
+              inside:
+                runs-on: ubuntu-latest
+                timeout-minutes: 30
+                steps:
+                  - run: echo
+              computed:
+                runs-on: ubuntu-latest
+                timeout-minutes: ${{ fromJSON(vars.TIMEOUT) }}
+                steps:
+                  - run: echo
+        "#},
+        timeouts_limited_to(Some(5.0), Some(60.0)),
+        "job-timeout",
+    );
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.statement.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "timeout-below-configured-minimum",
+                "1",
+                "job \"short\" sets timeout-minutes to 1, below the configured min-minutes of 5",
+                Some("raise timeout-minutes to at least 5"),
+            ),
+            (
+                "timeout-above-configured-maximum",
+                "120",
+                "job \"long\" sets timeout-minutes to 120, above the configured max-minutes of 60",
+                Some("lower timeout-minutes to at most 60"),
+            ),
+        ]
+    );
+}
+
+/// The mapping form follows the local action source mappings of the Go implementation.
+///
+/// - [`config.md`, lines 559 to 566][local-actions]
+///
+/// [local-actions]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/config.md#L559-L566
+#[test]
+fn a_missing_local_action_with_a_mapped_source_directory_names_the_mapping() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v6
+                      - uses: ./unmapped-missing
+                      - uses: ./mapped-missing
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    builder.record_local_action_source("mapped-missing", "nowhere");
+    let missing: Vec<(UsesSiteId, String)> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| (site.id, site.specification.text.value.clone()))
+        .filter(|(_, uses)| uses.starts_with("./"))
+        .collect();
+    for (site, reference) in missing {
+        builder
+            .record_unavailable_reference(UnavailableReference {
+                site,
+                reference,
+                reason: ReferenceUnavailability::NothingFoundAtReference,
+            })
+            .unwrap();
+    }
+    let findings: Vec<FindingOfAnyRule> =
+        findings_with_inputs(&builder.build(), BuiltinRuleInputs::default())
+            .into_iter()
+            .filter(|finding| finding.rule == "missing-local-action")
+            .collect();
+    similar_asserts::assert_eq!(
+        actual: findings
+            .iter()
+            .map(|finding| (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.statement.as_str(),
+                finding.help.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        expected: [
+            (
+                "local-action-not-found",
+                "./unmapped-missing",
+                "\"./unmapped-missing\" names directory \"unmapped-missing\", which has no action.yml, action.yaml or Dockerfile in this repository, and the step runs on a checkout of this repository",
+                None,
+            ),
+            (
+                "local-action-not-found",
+                "./mapped-missing",
+                "local-actions maps \"./mapped-missing\" to directory \"nowhere\", which has no action.yml, action.yaml or Dockerfile in this repository",
+                Some("map it to the checked-in directory that holds the action.yml"),
+            ),
+        ]
+    );
+}

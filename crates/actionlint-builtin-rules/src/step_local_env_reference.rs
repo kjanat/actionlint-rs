@@ -1,4 +1,4 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, Location, Severity};
 use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::{ProjectDocument, steps_in_sequence};
@@ -9,7 +9,7 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::{
     ExpressionOccurrence, ExpressionOwner, RunnerPlatform, StepPosition, StepSite,
 };
-use actionlint_source_text::{ColumnUnit, Span};
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     Defaults, EnvironmentVariables, Step, StepExecution, StepSequenceOwner, Templated,
     TemplatedMappingEntry,
@@ -80,16 +80,16 @@ impl Rule for StepLocalEnvReference {
             };
             let span = source_span(subject.expression, node.span);
             let reference = site.document.source().slice(span).unwrap_or(name);
-            let line = site
-                .document
-                .source()
-                .line_column(declaration.span.start(), ColumnUnit::Utf8Bytes)
-                .map_or(0, |position| position.one_based_line);
-            report.report(
+            let declaration_location = Location {
+                source: site.document.source().id(),
+                span: declaration.span,
+            };
+            report.report_with_related_locations(
                 &ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP,
                 span,
+                &[declaration_location],
                 DiagnosticWording::stating(format!(
-                    "\"{}\" is declared only in the env of the earlier step at line {line}, and the runner keeps a step's env to that step, so {reference} is empty here",
+                    "\"{}\" is declared only in the env of an earlier step, and the runner keeps it to that step, so {reference} is empty here",
                     declaration.name
                 ))
                 .with_help(format!(
@@ -227,12 +227,12 @@ impl<'project> EarlierStepEnvironment<'project> {
             }
             if let Some(Templated::Literal(environment)) = step_environment(step) {
                 for entry in &environment.value.entries {
-                    if let TemplatedMappingEntry::Named { name, .. } = entry
+                    if let TemplatedMappingEntry::Named { name, value } = entry
                         && !earlier.iter().any(|known| known.name == name.value)
                     {
                         earlier.push(EnvironmentDeclaration {
                             name: &name.value,
-                            span: name.span,
+                            span: name.span.cover(value.span()),
                         });
                     }
                 }

@@ -5,7 +5,7 @@ use actionlint_semantic_facts::{
 
 fn rendered(text: &str) -> Vec<(String, Vec<String>)> {
     let parsed = parse_expression(text);
-    assert_eq!(parsed.errors, [], "{text}");
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: [], "{text}");
     tainted_values_in_rendered_text(&parsed.expression)
         .into_iter()
         .map(|value| {
@@ -87,11 +87,11 @@ fn bracketed(path: &str, element: &str) -> String {
 #[test]
 fn every_untrusted_text_path_reaches_the_text_in_dotted_and_bracketed_form() {
     for path in UNTRUSTED_TEXT_PATHS {
-        assert_eq!(rendered_paths(path), [*path], "{path}");
-        assert_eq!(rendered_paths(&bracketed(path, "")), [*path], "{path}");
-        assert_eq!(
-            rendered_paths(&path.to_ascii_uppercase()),
-            [*path],
+        similar_asserts::assert_eq!(actual: rendered_paths(path), expected: [*path], "{path}");
+        similar_asserts::assert_eq!(actual: rendered_paths(&bracketed(path, "")), expected: [*path], "{path}");
+        similar_asserts::assert_eq!(
+            actual: rendered_paths(&path.to_ascii_uppercase()),
+            expected: [*path],
             "{path}"
         );
     }
@@ -101,21 +101,21 @@ fn every_untrusted_text_path_reaches_the_text_in_dotted_and_bracketed_form() {
 fn an_array_element_selected_by_index_reaches_the_text() {
     for path in UNTRUSTED_ARRAY_ELEMENT_PATHS {
         let indexed = path.replace(".*", "[0]");
-        assert_eq!(rendered_paths(&indexed), [*path], "{indexed}");
-        assert_eq!(rendered_paths(&bracketed(path, "[0]")), [*path], "{path}");
+        similar_asserts::assert_eq!(actual: rendered_paths(&indexed), expected: [*path], "{indexed}");
+        similar_asserts::assert_eq!(actual: rendered_paths(&bracketed(path, "[0]")), expected: [*path], "{path}");
     }
 }
 
 #[test]
 fn an_object_filter_renders_as_array_unless_an_index_or_join_selects_text() {
-    assert_eq!(
-        rendered_paths("github.event.commits.*.message"),
-        Vec::<String>::new()
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("github.event.commits.*.message"),
+        expected: Vec::<String>::new()
     );
-    assert_eq!(rendered_paths("github.event.*.body"), Vec::<String>::new());
-    assert_eq!(
-        rendered("github.event.*.body[0]"),
-        [(
+    similar_asserts::assert_eq!(actual: rendered_paths("github.event.*.body"), expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: rendered("github.event.*.body[0]"),
+        expected: [(
             "github.event.*.body[0]".to_owned(),
             vec![
                 "github.event.issue.body".to_owned(),
@@ -126,56 +126,56 @@ fn an_object_filter_renders_as_array_unless_an_index_or_join_selects_text() {
             ]
         )]
     );
-    assert_eq!(
-        rendered_paths("join(github.event.commits.*.message, ', ')"),
-        ["github.event.commits.*.message"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("join(github.event.commits.*.message, ', ')"),
+        expected: ["github.event.commits.*.message"]
     );
-    assert_eq!(
-        rendered_paths("github.event.*.author.email[0]"),
-        ["github.event.head_commit.author.email"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("github.event.*.author.email[0]"),
+        expected: ["github.event.head_commit.author.email"]
     );
-    assert_eq!(
-        rendered_paths("github.*.commits.*.message[0]"),
-        ["github.event.commits.*.message"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("github.*.commits.*.message[0]"),
+        expected: ["github.event.commits.*.message"]
     );
-    assert_eq!(rendered_paths("github.*[0]"), ["github.head_ref"]);
+    similar_asserts::assert_eq!(actual: rendered_paths("github.*[0]"), expected: ["github.head_ref"]);
 }
 
 #[test]
 fn values_reach_the_text_through_or_format_case_and_json_functions() {
-    assert_eq!(
-        rendered_paths("github.event.issue.body || github.event.issue.title"),
-        ["github.event.issue.body", "github.event.issue.title"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("github.event.issue.body || github.event.issue.title"),
+        expected: ["github.event.issue.body", "github.event.issue.title"]
     );
-    assert_eq!(
-        rendered_paths("'fallback' || github.event.issue.title"),
-        Vec::<String>::new()
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("'fallback' || github.event.issue.title"),
+        expected: Vec::<String>::new()
     );
-    assert_eq!(
-        rendered_paths(
+    similar_asserts::assert_eq!(
+        actual: rendered_paths(
             "format('{0} {1}', github.event.pages[0].page_name, github.event.issue.title)"
         ),
-        ["github.event.pages.*.page_name", "github.event.issue.title"]
+        expected: ["github.event.pages.*.page_name", "github.event.issue.title"]
     );
-    assert_eq!(
-        rendered_paths("case(github.event_name == 'push', github.event.issue.title, 'x')"),
-        ["github.event.issue.title"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("case(github.event_name == 'push', github.event.issue.title, 'x')"),
+        expected: ["github.event.issue.title"]
     );
-    assert_eq!(
-        rendered_paths("case(false, github.event.issue.title, github.head_ref)"),
-        ["github.head_ref"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("case(false, github.event.issue.title, github.head_ref)"),
+        expected: ["github.head_ref"]
     );
-    assert_eq!(
-        rendered_paths("toJSON(github.event.issue)"),
-        ["github.event.issue"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("toJSON(github.event.issue)"),
+        expected: ["github.event.issue"]
     );
-    assert_eq!(
-        rendered_paths("fromJSON(github.event.issue.body).name"),
-        ["github.event.issue.body"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("fromJSON(github.event.issue.body).name"),
+        expected: ["github.event.issue.body"]
     );
-    assert_eq!(
-        rendered_paths("fromJSON(github.event.issue.body)"),
-        ["github.event.issue.body"]
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("fromJSON(github.event.issue.body)"),
+        expected: ["github.event.issue.body"]
     );
 }
 
@@ -216,25 +216,25 @@ fn booleans_index_keys_and_string_predicates_do_not_reach_the_text() {
         "github.*.foo",
         "a.*",
     ] {
-        assert_eq!(rendered(text), [], "{text}");
+        similar_asserts::assert_eq!(actual: rendered(text), expected: [], "{text}");
     }
 }
 
 #[test]
 fn secrets_and_the_token_reach_the_text() {
-    assert_eq!(
-        rendered("secrets.TOKEN"),
-        [("secrets.TOKEN".to_owned(), vec!["secrets.TOKEN".to_owned()])]
+    similar_asserts::assert_eq!(
+        actual: rendered("secrets.TOKEN"),
+        expected: [("secrets.TOKEN".to_owned(), vec!["secrets.TOKEN".to_owned()])]
     );
-    assert_eq!(rendered_paths("github.token"), ["github.token"]);
-    assert_eq!(rendered_paths("github['TOKEN']"), ["github.token"]);
-    assert_eq!(rendered_paths("secrets[matrix.name]"), ["secrets"]);
-    assert_eq!(rendered_paths("toJSON(secrets)"), ["secrets"]);
-    assert_eq!(rendered_paths("secrets"), Vec::<String>::new());
-    assert_eq!(rendered_paths("secrets.TOKEN != ''"), Vec::<String>::new());
-    assert_eq!(
-        rendered_paths("format('{0}', secrets.A) || secrets.B"),
-        ["secrets.A", "secrets.B"]
+    similar_asserts::assert_eq!(actual: rendered_paths("github.token"), expected: ["github.token"]);
+    similar_asserts::assert_eq!(actual: rendered_paths("github['TOKEN']"), expected: ["github.token"]);
+    similar_asserts::assert_eq!(actual: rendered_paths("secrets[matrix.name]"), expected: ["secrets"]);
+    similar_asserts::assert_eq!(actual: rendered_paths("toJSON(secrets)"), expected: ["secrets"]);
+    similar_asserts::assert_eq!(actual: rendered_paths("secrets"), expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: rendered_paths("secrets.TOKEN != ''"), expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: rendered_paths("format('{0}', secrets.A) || secrets.B"),
+        expected: ["secrets.A", "secrets.B"]
     );
 }
 
@@ -245,11 +245,33 @@ fn the_result_keeps_lists_and_containers_for_callers() {
         .into_iter()
         .map(|value| value.shape)
         .collect();
-    assert_eq!(shapes, [ValueShape::ListOfText]);
+    similar_asserts::assert_eq!(actual: shapes, expected: [ValueShape::ListOfText]);
     let parsed = parse_expression("github.event.pull_request");
     let shapes: Vec<ValueShape> = tainted_values_reaching_result(&parsed.expression)
         .into_iter()
         .map(|value| value.shape)
         .collect();
-    assert_eq!(shapes, [ValueShape::Container]);
+    similar_asserts::assert_eq!(actual: shapes, expected: [ValueShape::Container]);
+}
+
+#[test]
+fn a_property_or_index_of_a_computed_value_keeps_the_span_of_the_untrusted_input() {
+    let cases = [
+        "fromJSON(github.event.issue.body).title",
+        "fromJSON(github.event.issue.body)['title']",
+    ];
+    similar_asserts::assert_eq!(
+        actual: cases.map(|text| (text, rendered(text))).to_vec(),
+        expected: cases
+        .map(|text| {
+            (
+                text,
+                vec![(
+                    "github.event.issue.body".to_owned(),
+                    vec!["github.event.issue.body".to_owned()],
+                )],
+            )
+        })
+        .to_vec(),
+    );
 }

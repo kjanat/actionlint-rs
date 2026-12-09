@@ -83,7 +83,7 @@ pub(crate) const TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS: &str = "17976931348623
 mod tests {
     use super::*;
 
-    const SOURCE_OF_TABLE: &str = "internal/languages/runnerjson/integer_reference_test.go TestFromJSONIntegerBoundariesAgainstRunner";
+    const SOURCE_OF_TABLE: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/runnerjson/integer_reference_test.go#L22";
 
     fn power_of_two(exponent: i32) -> f64 {
         2.0_f64.powi(exponent)
@@ -99,9 +99,9 @@ mod tests {
             (true, "9223372036854777855", -power_of_two(63)),
             (true, "9223372036854775809", -power_of_two(63)),
         ] {
-            assert_eq!(
-                truncate_integer_beyond_signed_64_bit_range(negative, digits),
-                expected,
+            similar_asserts::assert_eq!(
+                actual: truncate_integer_beyond_signed_64_bit_range(negative, digits),
+                expected: expected,
                 "{SOURCE_OF_TABLE} {digits}"
             );
         }
@@ -113,32 +113,32 @@ mod tests {
             MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS,
             ONE_ABOVE_MAXIMUM_FINITE_DOUBLE_DECIMAL_DIGITS,
         ] {
-            assert_eq!(
-                truncate_integer_beyond_signed_64_bit_range(false, digits),
-                f64::MAX
+            similar_asserts::assert_eq!(
+                actual: truncate_integer_beyond_signed_64_bit_range(false, digits),
+                expected: f64::MAX
             );
-            assert_eq!(
-                truncate_integer_beyond_signed_64_bit_range(true, digits),
-                f64::MIN
+            similar_asserts::assert_eq!(
+                actual: truncate_integer_beyond_signed_64_bit_range(true, digits),
+                expected: f64::MIN
             );
         }
     }
 
     #[test]
     fn two_to_the_power_of_1024_overflows_to_infinity() {
-        assert_eq!(
-            truncate_integer_beyond_signed_64_bit_range(
+        similar_asserts::assert_eq!(
+            actual: truncate_integer_beyond_signed_64_bit_range(
                 false,
                 TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS
             ),
-            f64::INFINITY
+            expected: f64::INFINITY
         );
-        assert_eq!(
-            truncate_integer_beyond_signed_64_bit_range(
+        similar_asserts::assert_eq!(
+            actual: truncate_integer_beyond_signed_64_bit_range(
                 true,
                 TWO_TO_THE_POWER_OF_1024_DECIMAL_DIGITS
             ),
-            f64::NEG_INFINITY
+            expected: f64::NEG_INFINITY
         );
     }
 }

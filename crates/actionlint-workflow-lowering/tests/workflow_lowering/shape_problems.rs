@@ -1,10 +1,14 @@
 use actionlint_workflow_lowering::{
-    ExpectedShape, ExpressionUsage, FoundShape, LoweringProblemKind, recognised_keys,
+    ExpectedShape, ExpressionUsage, FoundShape, GithubAcceptance, LoweringProblemKind,
+    recognised_keys,
 };
-use actionlint_workflow_model::MappingPosition;
+use actionlint_workflow_model::{
+    ComputedKey, MappingKey, MappingPosition, RawValueKind, ScalarValue, TemplatedMappingEntry,
+};
+use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 use indoc::{formatdoc, indoc};
 
-use crate::common::{Fixture, problem_texts};
+use crate::common::{Fixture, first_job, literal, problem_texts};
 
 fn wrong(expected: &'static [ExpectedShape], found: FoundShape) -> LoweringProblemKind {
     LoweringProblemKind::WrongValueShape { expected, found }
@@ -195,9 +199,9 @@ fn workflow_values_of_the_wrong_shape_are_reported_where_they_occur() {
         ),
     ];
     for (text, slice, kind) in cases {
-        assert_eq!(
-            workflow_problems(&text),
-            [(slice.to_owned(), kind)],
+        similar_asserts::assert_eq!(
+            actual: workflow_problems(&text),
+            expected: [(slice.to_owned(), kind)],
             "{text}"
         );
     }
@@ -271,7 +275,7 @@ fn an_expression_where_the_schema_allows_none_is_reported_and_dropped() {
             .filter(|(slice, _)| slice.contains("${{"))
             .map(|(_, kind)| kind)
             .collect();
-        assert_eq!(expression_problems, [&not_allowed], "{text}");
+        similar_asserts::assert_eq!(actual: expression_problems, expected: [&not_allowed], "{text}");
     }
     let fixture = Fixture::new(indoc! {r#"
         name: n
@@ -285,9 +289,9 @@ fn an_expression_where_the_schema_allows_none_is_reported_and_dropped() {
         branding: ${{ fromJSON(vars.BRANDING) }}
     "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             ("${{ fromJSON(vars.INPUT) }}", not_allowed.clone()),
             ("${{ fromJSON(vars.STEP) }}", not_allowed.clone()),
             ("${{ fromJSON(vars.BRANDING) }}", not_allowed),
@@ -304,9 +308,9 @@ fn manifest_values_of_the_wrong_shape_are_reported_where_they_occur() {
         branding: blue
     "#});
     let lowered = fixture.manifest();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [("blue", wrong(MAPPING, FoundShape::String))]
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("blue", wrong(MAPPING, FoundShape::String))]
     );
 }
 
@@ -327,21 +331,187 @@ fn expression_string_literals_read_as_literal_keys_and_values() {
                           ${{ inputs.key }}: value
         "#});
     let lowered = fixture.workflow();
-    assert!(lowered.problems.is_empty(), "{:?}", lowered.problems);
-    let debug = format!("{:?}", lowered.value);
-    assert!(
-        debug.contains("Named { name: Spanned { value: \"NAME\""),
-        "{debug}"
+    similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);
+    let workflow = lowered.value.unwrap();
+    let environment = literal(workflow.environment_variables.as_ref().unwrap());
+    let TemplatedMappingEntry::Named { name, .. } = &environment.entries[0] else {
+        panic!("{:?}", environment.entries[0])
+    };
+    similar_asserts::assert_eq!(
+        actual: (fixture.slice(name.span), name.value.as_str()),
+        expected: ("${{ 'NAME' }}", "NAME")
     );
-    assert!(debug.contains("Scalar(String(\"linux\"))"), "{debug}");
-    assert!(debug.contains("key: Computed(SingleExpression"), "{debug}");
+    let strategy = literal(first_job(&workflow).strategy.as_ref().unwrap());
+    let matrix = literal(strategy.matrix.as_ref().unwrap());
+    let TemplatedMappingEntry::Named { value: axis, .. } = &matrix.axes[0] else {
+        panic!("{:?}", matrix.axes[0])
+    };
+    similar_asserts::assert_eq!(
+        actual: &literal(axis)[0].kind,
+        expected: &RawValueKind::Scalar(ScalarValue::String("linux".to_owned()))
+    );
+    let combination = literal(&literal(matrix.include.as_ref().unwrap())[0]);
+    let TemplatedMappingEntry::Named { value: nested, .. } = &combination[0] else {
+        panic!("{:?}", combination[0])
+    };
+    let RawValueKind::Mapping(nested_entries) = &nested.kind else {
+        panic!("{:?}", nested.kind)
+    };
+    let MappingKey::Computed(ComputedKey::SingleExpression(key)) = &nested_entries[0].key else {
+        panic!("{:?}", nested_entries[0].key)
+    };
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(key.delimited_span),
+        expected: "${{ inputs.key }}"
+    );
+}
+
+#[test]
+fn an_unavailable_node_lowers_to_no_value_and_no_shape_problem() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                strategy:
+                  matrix:
+                    os: &axis [linux, *axis]
+        "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(actual: problem_texts(&fixture, &lowered), expected: []);
+    let workflow = lowered.value.unwrap();
+    let strategy = literal(first_job(&workflow).strategy.as_ref().unwrap());
+    let matrix = literal(strategy.matrix.as_ref().unwrap());
+    let TemplatedMappingEntry::Named { value: axis, .. } = &matrix.axes[0] else {
+        panic!("{:?}", matrix.axes[0])
+    };
+    let values: Vec<(&str, &RawValueKind)> = literal(axis)
+        .iter()
+        .map(|value| (fixture.slice(value.span), &value.kind))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: values,
+        expected: [
+            (
+                "linux",
+                &RawValueKind::Scalar(ScalarValue::String("linux".to_owned()))
+            ),
+            ("*axis", &RawValueKind::Unavailable),
+        ]
+    );
+}
+
+#[test]
+fn a_file_with_a_yaml_syntax_problem_still_lowers_the_parts_the_parser_kept() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                timeout-minutes: soon
+                if: ${{ a == 'b: c' }}
+        "#});
+    let syntax_problems: Vec<(&str, &YamlSyntaxProblemKind)> = fixture
+        .stream
+        .syntax_problems
+        .iter()
+        .map(|problem| (fixture.slice(problem.span), &problem.kind))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: syntax_problems,
+        expected: [(":", &YamlSyntaxProblemKind::MappingValueNotAllowed)]
+    );
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [("soon", wrong(&[ExpectedShape::Number], FoundShape::String))]
+    );
+}
+
+#[test]
+fn an_explicit_empty_key_of_a_job_is_an_unknown_key() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                ?
+                : y
+        "#});
+    similar_asserts::assert_eq!(
+        actual: fixture.stream.syntax_problems,
+        expected: []
+    );
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "",
+            LoweringProblemKind::UnknownKey {
+                key: String::new(),
+                position: MappingPosition::StepRunningJob,
+                valid_keys: recognised_keys(MappingPosition::StepRunningJob),
+                acceptance: GithubAcceptance::Rejected,
+            }
+        )]
+    );
+}
+
+#[test]
+fn a_value_indicator_without_a_key_in_a_job_is_a_yaml_problem_and_no_unknown_key() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                : y
+        "#});
+    let syntax_problems: Vec<(&str, &YamlSyntaxProblemKind)> = fixture
+        .stream
+        .syntax_problems
+        .iter()
+        .map(|problem| (fixture.slice(problem.span), &problem.kind))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: syntax_problems,
+        expected: [(":", &YamlSyntaxProblemKind::ValueIndicatorWithoutKey)]
+    );
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: []
+    );
+}
+
+#[test]
+fn a_quoted_empty_key_of_a_job_is_an_unknown_key() {
+    let fixture = Fixture::new(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                '': y
+        "#});
+    let lowered = fixture.workflow();
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
+            "''",
+            LoweringProblemKind::UnknownKey {
+                key: String::new(),
+                position: MappingPosition::StepRunningJob,
+                valid_keys: recognised_keys(MappingPosition::StepRunningJob),
+                acceptance: GithubAcceptance::Rejected,
+            }
+        )]
+    );
 }
 
 #[test]
 fn event_configurations_recognise_every_filter_key() {
-    assert_eq!(
-        recognised_keys(MappingPosition::EventConfiguration),
-        [
+    similar_asserts::assert_eq!(
+        actual: recognised_keys(MappingPosition::EventConfiguration),
+        expected: [
             "types",
             "branches",
             "branches-ignore",
@@ -353,5 +523,16 @@ fn event_configurations_recognise_every_filter_key() {
             "versions",
             "workflows",
         ]
+    );
+}
+
+#[test]
+fn a_source_without_a_yaml_document_is_one_empty_problem_at_the_start() {
+    similar_asserts::assert_eq!(
+        actual: actionlint_workflow_lowering::LoweringProblem::source_without_yaml_document(),
+        expected: actionlint_workflow_lowering::LoweringProblem {
+            span: actionlint_source_text::Span::empty_at(actionlint_source_text::ByteOffset::ZERO),
+            kind: LoweringProblemKind::NoYamlDocument,
+        }
     );
 }

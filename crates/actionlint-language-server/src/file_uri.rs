@@ -189,111 +189,111 @@ mod tests {
 
     #[test]
     fn file_uris_decode_to_absolute_paths() {
-        assert_eq!(
-            posix("file:///repository/.github/workflows/ci.yml"),
-            Ok("/repository/.github/workflows/ci.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: posix("file:///repository/.github/workflows/ci.yml"),
+            expected: Ok("/repository/.github/workflows/ci.yml".to_owned())
         );
-        assert_eq!(
-            posix("file://localhost/a%20b/%C3%A9.yml"),
-            Ok("/a b/é.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: posix("file://localhost/a%20b/%C3%A9.yml"),
+            expected: Ok("/a b/é.yml".to_owned())
         );
-        assert_eq!(
-            posix("file:///a/b.yml?query#fragment"),
-            Ok("/a/b.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: posix("file:///a/b.yml?query#fragment"),
+            expected: Ok("/a/b.yml".to_owned())
         );
     }
 
     #[test]
     fn other_schemes_hosts_and_encodings_are_problems() {
-        assert_eq!(
-            posix("untitled:Untitled-1"),
-            Err(FileUriProblem::NotAFileUri)
+        similar_asserts::assert_eq!(
+            actual: posix("untitled:Untitled-1"),
+            expected: Err(FileUriProblem::NotAFileUri)
         );
-        assert_eq!(
-            posix("file://server/share/a.yml"),
-            Err(FileUriProblem::NamesAnotherHost)
+        similar_asserts::assert_eq!(
+            actual: posix("file://server/share/a.yml"),
+            expected: Err(FileUriProblem::NamesAnotherHost)
         );
-        assert_eq!(
-            percent_decoded("/a%2"),
-            Err(FileUriProblem::InvalidPercentEncoding)
+        similar_asserts::assert_eq!(
+            actual: percent_decoded("/a%2"),
+            expected: Err(FileUriProblem::InvalidPercentEncoding)
         );
-        assert_eq!(
-            percent_decoded("/a%zz"),
-            Err(FileUriProblem::InvalidPercentEncoding)
+        similar_asserts::assert_eq!(
+            actual: percent_decoded("/a%zz"),
+            expected: Err(FileUriProblem::InvalidPercentEncoding)
         );
-        assert_eq!(posix("file:///a%FF"), Err(FileUriProblem::PathIsNotUtf8));
-        assert_eq!(
-            posix("file://localhost"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(actual: posix("file:///a%FF"), expected: Err(FileUriProblem::PathIsNotUtf8));
+        similar_asserts::assert_eq!(
+            actual: posix("file://localhost"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
     }
 
     #[test]
     fn windows_drive_uris_decode_to_drive_paths() {
-        assert_eq!(
-            windows("file:///C:/repository/.github/workflows/ci.yml"),
-            Ok(r"C:\repository\.github\workflows\ci.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: windows("file:///C:/repository/.github/workflows/ci.yml"),
+            expected: Ok(r"C:\repository\.github\workflows\ci.yml".to_owned())
         );
-        assert_eq!(
-            windows("file:///c%3A/a%20b/%C3%A9.yml"),
-            Ok(r"c:\a b\é.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: windows("file:///c%3A/a%20b/%C3%A9.yml"),
+            expected: Ok(r"c:\a b\é.yml".to_owned())
         );
-        assert_eq!(
-            windows("file://localhost/D:/a.yml"),
-            Ok(r"D:\a.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: windows("file://localhost/D:/a.yml"),
+            expected: Ok(r"D:\a.yml".to_owned())
         );
-        assert_eq!(windows("file:///C:"), Ok(r"C:\".to_owned()));
-        assert_eq!(windows("file:///C:/"), Ok(r"C:\".to_owned()));
-        assert_eq!(
-            windows("file:///repository/a.yml"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(actual: windows("file:///C:"), expected: Ok(r"C:\".to_owned()));
+        similar_asserts::assert_eq!(actual: windows("file:///C:/"), expected: Ok(r"C:\".to_owned()));
+        similar_asserts::assert_eq!(
+            actual: windows("file:///repository/a.yml"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
-        assert_eq!(
-            windows("file:///C:relative.yml"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(
+            actual: windows("file:///C:relative.yml"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
-        assert_eq!(
-            windows("file:///1:/a.yml"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(
+            actual: windows("file:///1:/a.yml"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
-        assert_eq!(windows("file://"), Err(FileUriProblem::PathIsNotAbsolute));
+        similar_asserts::assert_eq!(actual: windows("file://"), expected: Err(FileUriProblem::PathIsNotAbsolute));
     }
 
     #[test]
     fn windows_host_uris_decode_to_universal_naming_convention_paths() {
-        assert_eq!(
-            windows("file://server/share/a%20b.yml"),
-            Ok(r"\\server\share\a b.yml".to_owned())
+        similar_asserts::assert_eq!(
+            actual: windows("file://server/share/a%20b.yml"),
+            expected: Ok(r"\\server\share\a b.yml".to_owned())
         );
-        assert_eq!(
-            windows("file://server/share"),
-            Ok(r"\\server\share".to_owned())
+        similar_asserts::assert_eq!(
+            actual: windows("file://server/share"),
+            expected: Ok(r"\\server\share".to_owned())
         );
-        assert_eq!(
-            windows("file://server"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(
+            actual: windows("file://server"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
-        assert_eq!(
-            windows("file://server/"),
-            Err(FileUriProblem::PathIsNotAbsolute)
+        similar_asserts::assert_eq!(
+            actual: windows("file://server/"),
+            expected: Err(FileUriProblem::PathIsNotAbsolute)
         );
     }
 
     #[test]
     fn posix_paths_encode_every_byte_outside_the_unreserved_set() {
         let encoded = file_uri_text_of_path("/a b/é+c.yml", PathConvention::Posix);
-        assert_eq!(encoded.as_deref(), Some("file:///a%20b/%C3%A9%2Bc.yml"));
-        assert_eq!(
-            posix("file:///a%20b/%C3%A9%2Bc.yml"),
-            Ok("/a b/é+c.yml".to_owned())
+        similar_asserts::assert_eq!(actual: encoded.as_deref(), expected: Some("file:///a%20b/%C3%A9%2Bc.yml"));
+        similar_asserts::assert_eq!(
+            actual: posix("file:///a%20b/%C3%A9%2Bc.yml"),
+            expected: Ok("/a b/é+c.yml".to_owned())
         );
-        assert_eq!(
-            file_uri_text_of_path("relative/a.yml", PathConvention::Posix),
-            None
+        similar_asserts::assert_eq!(
+            actual: file_uri_text_of_path("relative/a.yml", PathConvention::Posix),
+            expected: None
         );
-        assert_eq!(
-            file_uri_text_of_path(r"C:\a.yml", PathConvention::Posix),
-            None
+        similar_asserts::assert_eq!(
+            actual: file_uri_text_of_path(r"C:\a.yml", PathConvention::Posix),
+            expected: None
         );
     }
 
@@ -307,10 +307,10 @@ mod tests {
         ];
         for (path, expected_uri) in round_trips {
             let encoded = file_uri_text_of_path(path, PathConvention::Windows);
-            assert_eq!(encoded.as_deref(), Some(expected_uri), "{path}");
-            assert_eq!(
-                windows(expected_uri),
-                Ok(path.replace('/', "\\")),
+            similar_asserts::assert_eq!(actual: encoded.as_deref(), expected: Some(expected_uri), "{path}");
+            similar_asserts::assert_eq!(
+                actual: windows(expected_uri),
+                expected: Ok(path.replace('/', "\\")),
                 "{expected_uri}"
             );
         }
@@ -322,9 +322,9 @@ mod tests {
             r"\\server\",
             r"\\\share\a.yml",
         ] {
-            assert_eq!(
-                file_uri_text_of_path(path, PathConvention::Windows),
-                None,
+            similar_asserts::assert_eq!(
+                actual: file_uri_text_of_path(path, PathConvention::Windows),
+                expected: None,
                 "{path}"
             );
         }
@@ -338,10 +338,10 @@ mod tests {
             "/a b.yml"
         };
         let encoded = file_uri_of_path(Path::new(path)).unwrap();
-        assert_eq!(path_of_file_uri(&encoded), Ok(PathBuf::from(path)));
-        assert_eq!(
-            path_of_file_uri(&uri("untitled:Untitled-1")),
-            Err(FileUriProblem::NotAFileUri)
+        similar_asserts::assert_eq!(actual: path_of_file_uri(&encoded), expected: Ok(PathBuf::from(path)));
+        similar_asserts::assert_eq!(
+            actual: path_of_file_uri(&uri("untitled:Untitled-1")),
+            expected: Err(FileUriProblem::NotAFileUri)
         );
     }
 }

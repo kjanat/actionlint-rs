@@ -72,6 +72,12 @@ fn configuration_flag() -> fujo::Input<PathBuf> {
     )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct PluginInConfigurationFile {
+    plugin: String,
+    configuration_file: String,
+}
+
 fn install_command() -> Command {
     let component = arg::path("component").describe("WebAssembly component file of the plugin");
     Command::new("install")
@@ -111,9 +117,16 @@ fn install_command() -> Command {
                 }
             };
             write_configuration(&path, &edited)?;
-            context
-                .out
-                .raw_stdout(&format!("declared plugin {name} in {display_name}\n"));
+            if context.out.options().json {
+                context.out.json(&PluginInConfigurationFile {
+                    plugin: name,
+                    configuration_file: display_name,
+                })?;
+            } else {
+                context
+                    .out
+                    .raw_stdout(&format!("declared plugin {name} in {display_name}\n"));
+            }
             Ok(())
         })
 }
@@ -136,9 +149,16 @@ fn remove_command() -> Command {
             let edited =
                 remove_plugin(&existing.text, existing.format, name).map_err(edit_failure)?;
             write_configuration(&existing.path, &edited)?;
-            context
-                .out
-                .raw_stdout(&format!("removed plugin {name} from {}\n", existing.name));
+            if context.out.options().json {
+                context.out.json(&PluginInConfigurationFile {
+                    plugin: name.clone(),
+                    configuration_file: existing.name,
+                })?;
+            } else {
+                context
+                    .out
+                    .raw_stdout(&format!("removed plugin {name} from {}\n", existing.name));
+            }
             Ok(())
         })
 }

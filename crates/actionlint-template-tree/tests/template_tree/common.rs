@@ -56,7 +56,7 @@ pub fn only_expression<'tree, 'yaml>(
     node: &'tree TemplateNode<'yaml>,
 ) -> &'tree TemplateExpression<'yaml> {
     let expressions: Vec<_> = node.expressions().collect();
-    assert_eq!(expressions.len(), 1, "{node:?}");
+    similar_asserts::assert_eq!(actual: expressions.len(), expected: 1, "{node:?}");
     expressions[0]
 }
 

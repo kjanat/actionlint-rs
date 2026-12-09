@@ -351,10 +351,29 @@ mod tests {
 
     const WORKFLOW_URI: &str = "file:///workspace/.github/workflows/ci.yml";
     const SETUP_NODE_COMMIT: &str = "49933ea5288caeca8642d1e84afbd3f7d6820020";
-    const WORKFLOW_THAT_CALLS_SETUP_NODE: &str =
-        include_str!("../../../tests/fixtures/browser-remote-action/ci.yml");
-    const SETUP_NODE_MANIFEST: &str =
-        include_str!("../../../tests/fixtures/browser-remote-action/setup-node-action.yml");
+
+    const WORKFLOW_THAT_CALLS_SETUP_NODE: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/setup-node@v4
+                with:
+                  node_version: 24
+    "#};
+
+    const SETUP_NODE_MANIFEST: &str = indoc! {r#"
+        name: Setup Node.js environment
+        description: Set up Node.js
+        inputs:
+          node-version:
+            description: Version spec of the version to use
+        runs:
+          using: node24
+          main: dist/setup/index.js
+    "#};
 
     fn handled(server: &mut BrowserLanguageServer, message: &Value) -> Vec<Value> {
         parsed(server.handle_message(&message.to_string()).unwrap())
@@ -378,9 +397,57 @@ mod tests {
             .collect()
     }
 
+    fn with_method<'messages>(messages: &'messages [Value], method: &str) -> Vec<&'messages Value> {
+        messages
+            .iter()
+            .filter(|message| message["method"] == method)
+            .collect()
+    }
+
+    fn requested_remote_data(messages: &[Value]) -> Vec<Value> {
+        with_method(messages, RETRIEVE_REMOTE_DATA_METHOD)
+            .into_iter()
+            .map(|request| request["params"]["requests"].clone())
+            .collect()
+    }
+
+    fn retrieval_request(messages: &[Value]) -> Value {
+        with_method(messages, RETRIEVE_REMOTE_DATA_METHOD)[0].clone()
+    }
+
+    fn detail_of_the_incomplete_analysis(messages: &[Value]) -> Vec<String> {
+        with_method(messages, language_server::ANALYSIS_NOTES_METHOD)
+            .into_iter()
+            .flat_map(|notification| {
+                notification["params"]["notes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+            })
+            .filter(|note| note["kind"] == "analysis-incomplete")
+            .filter_map(|note| note["reason"].as_str())
+            .filter_map(|reason| reason.rsplit_once(": "))
+            .map(|(_, detail)| detail.to_owned())
+            .collect()
+    }
+
+    fn published_codes(messages: &[Value]) -> Vec<Vec<&str>> {
+        with_method(messages, "textDocument/publishDiagnostics")
+            .into_iter()
+            .map(|publication| {
+                publication["params"]["diagnostics"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|diagnostic| diagnostic["code"].as_str())
+                    .collect()
+            })
+            .collect()
+    }
+
     fn server_with_the_workflow_open() -> BrowserLanguageServer {
         let mut server = BrowserLanguageServer::new().unwrap();
-        let initialized = handled(
+        handled(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
@@ -393,8 +460,6 @@ mod tests {
                 }
             }),
         );
-        assert_eq!(initialized[0]["id"], 1);
-        assert!(!server.has_scheduled_analysis());
         handled(
             &mut server,
             &json!({
@@ -408,7 +473,6 @@ mod tests {
                 } }
             }),
         );
-        assert!(server.has_scheduled_analysis());
         server
     }
 
@@ -436,61 +500,87 @@ mod tests {
         data
     }
 
-    const EXECUTABLE_BIT_NOTE: &str = "executable-bit";
+    #[test]
+    fn an_analysis_is_scheduled_by_a_document_and_runs_once() {
+        let mut server = BrowserLanguageServer::new().unwrap();
+        let scheduled_before_a_document = server.has_scheduled_analysis();
+        let mut server_with_a_document = server_with_the_workflow_open();
+        let scheduled_by_the_document = server_with_a_document.has_scheduled_analysis();
+        analyzed(&mut server_with_a_document);
+        similar_asserts::assert_eq!(
+            actual: [
+                scheduled_before_a_document,
+                scheduled_by_the_document,
+                server_with_a_document.has_scheduled_analysis()
+            ],
+            expected: [false, true, false]
+        );
+        similar_asserts::assert_eq!(
+            actual: analyzed(&mut server_with_a_document),
+            expected: Vec::<Value>::new()
+        );
+        similar_asserts::assert_eq!(actual: analyzed(&mut server), expected: Vec::<Value>::new());
+    }
 
     #[test]
     fn the_server_asks_the_client_for_remote_data_and_checks_again_with_each_answer() {
         let mut server = server_with_the_workflow_open();
         let first = analyzed(&mut server);
-        assert_eq!(
-            methods(&first),
-            ["actionlint/analysisNotes", RETRIEVE_REMOTE_DATA_METHOD]
+        similar_asserts::assert_eq!(
+            actual: methods(&first),
+            expected: ["actionlint/analysisNotes", RETRIEVE_REMOTE_DATA_METHOD]
         );
-        assert_eq!(
-            first[0]["params"]["notes"][0]["reason"],
-            "\"actions/setup-node@v4\" could not be retrieved, so its contract is unknown: the request failed: the client has not retrieved it"
+        similar_asserts::assert_eq!(
+            actual: detail_of_the_incomplete_analysis(&first),
+            expected: [NOT_RETRIEVED_BY_THE_CLIENT]
         );
-        assert_eq!(
-            first[1]["params"],
-            json!({ "requests": [commit_of_setup_node()] })
+        similar_asserts::assert_eq!(
+            actual: requested_remote_data(&first),
+            expected: [json!([commit_of_setup_node()])]
         );
-        assert!(!server.has_scheduled_analysis());
 
         let commit = with_retrieved(
             commit_of_setup_node(),
             json!({ "kind": "commit", "commit": SETUP_NODE_COMMIT }),
         );
-        assert_eq!(
-            handled(&mut server, &answer(&first[1], commit)),
-            Vec::<Value>::new()
+        similar_asserts::assert_eq!(
+            actual: handled(&mut server, &answer(&retrieval_request(&first), commit)),
+            expected: Vec::<Value>::new()
         );
         let second = analyzed(&mut server);
-        assert_eq!(
-            second[1]["params"],
-            json!({ "requests": [manifest_of_setup_node()] })
+        similar_asserts::assert_eq!(
+            actual: requested_remote_data(&second),
+            expected: [json!([manifest_of_setup_node()])]
         );
-        assert_ne!(second[1]["id"], first[1]["id"]);
+        similar_asserts::assert_eq!(
+            actual: [&retrieval_request(&first)["id"], &retrieval_request(&second)["id"]],
+            expected: [
+                &json!("actionlint/retrieveRemoteData/1"),
+                &json!("actionlint/retrieveRemoteData/2")
+            ]
+        );
 
         let manifest = with_retrieved(
             manifest_of_setup_node(),
             json!({ "kind": "text", "text": SETUP_NODE_MANIFEST }),
         );
-        handled(&mut server, &answer(&second[1], manifest));
+        handled(&mut server, &answer(&retrieval_request(&second), manifest));
         let complete = analyzed(&mut server);
-        assert_eq!(
-            methods(&complete),
-            [
-                "textDocument/publishDiagnostics",
-                "actionlint/analysisNotes"
-            ]
+        similar_asserts::assert_eq!(
+            actual: methods(&complete),
+            expected: ["textDocument/publishDiagnostics", "actionlint/analysisNotes"]
         );
-        assert_eq!(
-            complete[0]["params"]["diagnostics"][0]["code"],
-            "input-not-declared-by-action"
+        similar_asserts::assert_eq!(
+            actual: published_codes(&complete),
+            expected: [["input-not-declared-by-action"]]
         );
-        assert_eq!(
-            complete[1]["params"]["notes"],
-            json!([{ "kind": "rule-limited-here", "rule": EXECUTABLE_BIT_NOTE, "reason": "needs-git-file-modes" }])
+        similar_asserts::assert_eq!(
+            actual: &complete[1]["params"]["notes"],
+            expected: &json!([{
+                "kind": "rule-limited-here",
+                "rule": ExecutableBit::METADATA.id,
+                "reason": "needs-git-file-modes"
+            }])
         );
     }
 
@@ -502,12 +592,15 @@ mod tests {
             commit_of_setup_node(),
             json!({ "kind": "retrieval-failed", "detail": "GitHub answered with status 403" }),
         );
-        handled(&mut server, &answer(&first[1], failed));
+        handled(&mut server, &answer(&retrieval_request(&first), failed));
         let after_the_failure = analyzed(&mut server);
-        assert_eq!(methods(&after_the_failure), ["actionlint/analysisNotes"]);
-        assert_eq!(
-            after_the_failure[0]["params"]["notes"][0]["reason"],
-            "\"actions/setup-node@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403"
+        similar_asserts::assert_eq!(
+            actual: methods(&after_the_failure),
+            expected: ["actionlint/analysisNotes"]
+        );
+        similar_asserts::assert_eq!(
+            actual: detail_of_the_incomplete_analysis(&after_the_failure),
+            expected: ["GitHub answered with status 403"]
         );
         handled(
             &mut server,
@@ -520,10 +613,9 @@ mod tests {
                 }
             }),
         );
-        let after_the_edit = analyzed(&mut server);
-        assert_eq!(
-            after_the_edit[1]["params"],
-            json!({ "requests": [commit_of_setup_node()] })
+        similar_asserts::assert_eq!(
+            actual: requested_remote_data(&analyzed(&mut server)),
+            expected: [json!([commit_of_setup_node()])]
         );
     }
 
@@ -542,49 +634,74 @@ mod tests {
             }),
         );
         let published = analyzed(&mut server);
-        assert_eq!(published[0]["params"]["version"], 2);
-        assert!(!server.has_scheduled_analysis());
-        assert_eq!(analyzed(&mut server), Vec::<Value>::new());
+        similar_asserts::assert_eq!(
+            actual: with_method(&published, "textDocument/publishDiagnostics")
+                .into_iter()
+                .map(|publication| &publication["params"]["version"])
+                .collect::<Vec<_>>(),
+            expected: [&json!(2)]
+        );
+        similar_asserts::assert_eq!(
+            actual: requested_remote_data(&published),
+            expected: Vec::<Value>::new()
+        );
+    }
+
+    fn logged(messages: &[Value], prefix: &str) -> Vec<Value> {
+        messages
+            .iter()
+            .map(|message| {
+                json!([
+                    message["method"],
+                    message["params"]["type"],
+                    message["params"]["message"]
+                        .as_str()
+                        .and_then(|text| text.get(..prefix.len()))
+                ])
+            })
+            .collect()
     }
 
     #[test]
     fn an_unreadable_message_and_a_refused_retrieval_are_logged() {
         let mut server = server_with_the_workflow_open();
-        let first = analyzed(&mut server);
-        let logged = parsed(server.handle_message("{").unwrap());
-        assert_eq!(methods(&logged), [LOG_MESSAGE_METHOD]);
-        assert!(
-            logged[0]["params"]["message"]
-                .as_str()
-                .unwrap()
-                .starts_with("a message is not JSON-RPC: ")
+        let request = retrieval_request(&analyzed(&mut server));
+        let not_json_rpc = "a message is not JSON-RPC: ";
+        similar_asserts::assert_eq!(
+            actual: logged(&parsed(server.handle_message("{").unwrap()), not_json_rpc),
+            expected: vec![json!([LOG_MESSAGE_METHOD, 1, not_json_rpc])]
         );
         let refused = handled(
             &mut server,
             &json!({
                 "jsonrpc": "2.0",
-                "id": first[1]["id"],
+                "id": request["id"],
                 "error": { "code": -32603, "message": "the page closed" }
             }),
         );
-        assert_eq!(
-            refused[0]["params"],
-            json!({ "type": 1, "message": "the client did not retrieve the remote data: the page closed" })
+        similar_asserts::assert_eq!(
+            actual: refused,
+            expected: vec![json!({
+                "jsonrpc": "2.0",
+                "method": LOG_MESSAGE_METHOD,
+                "params": {
+                    "type": 1,
+                    "message": "the client did not retrieve the remote data: the page closed"
+                }
+            })]
         );
+        let invalid_data = "the retrieved remote data is invalid: ";
         let invalid = handled(
             &mut server,
-            &json!({ "jsonrpc": "2.0", "id": first[1]["id"], "result": { "retrieved": 3 } }),
+            &json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "retrieved": 3 } }),
         );
-        assert!(
-            invalid[0]["params"]["message"]
-                .as_str()
-                .unwrap()
-                .starts_with("the retrieved remote data is invalid: ")
+        similar_asserts::assert_eq!(
+            actual: logged(&invalid, invalid_data),
+            expected: vec![json!([LOG_MESSAGE_METHOD, 1, invalid_data])]
         );
-        assert!(!server.has_scheduled_analysis());
+        similar_asserts::assert_eq!(actual: server.has_scheduled_analysis(), expected: false);
     }
 }
-
 #[cfg(test)]
 mod workspace_shapes {
     use super::*;
@@ -663,6 +780,22 @@ mod workspace_shapes {
             .collect()
     }
 
+    fn publications(messages: &[Value]) -> Vec<Value> {
+        messages
+            .iter()
+            .filter(|message| message["method"] == "textDocument/publishDiagnostics")
+            .map(|message| {
+                let codes: Vec<&Value> = message["params"]["diagnostics"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|diagnostic| &diagnostic["code"])
+                    .collect();
+                json!([message["params"]["uri"], codes])
+            })
+            .collect()
+    }
+
     #[test]
     fn an_emptied_workspace_withdraws_its_findings_and_a_workspace_without_github_is_checked() {
         let mut server = initialized();
@@ -671,25 +804,19 @@ mod workspace_shapes {
             ".github/workflows/ci.yml",
             WORKFLOW_WITHOUT_JOBS,
         );
-        assert_eq!(
-            methods(&analyzed(&mut server)),
-            [
-                "textDocument/publishDiagnostics",
-                "actionlint/analysisNotes"
-            ]
+        let opened = analyzed(&mut server);
+        similar_asserts::assert_eq!(
+            actual: methods(&opened),
+            expected: ["textDocument/publishDiagnostics", "actionlint/analysisNotes"]
         );
         close(&mut server, ".github/workflows/ci.yml");
-        let emptied = analyzed(&mut server);
-        assert_eq!(
-            methods(&emptied),
-            [
-                "textDocument/publishDiagnostics",
-                "actionlint/analysisNotes"
-            ]
-        );
-        assert_eq!(
-            emptied[0]["params"],
-            json!({ "uri": uri_of(".github/workflows/ci.yml"), "diagnostics": [] })
+        similar_asserts::assert_eq!(
+            actual: analyzed(&mut server),
+            expected: vec![json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/publishDiagnostics",
+                "params": { "uri": uri_of(".github/workflows/ci.yml"), "diagnostics": [] }
+            })]
         );
         open(
             &mut server,
@@ -699,12 +826,16 @@ mod workspace_shapes {
                 description: Set up
                 runs:
                   using: composite
-                  steps: []
+                  steps:
+                    - run: echo setup
             "#},
         );
-        assert_eq!(
-            methods(&analyzed(&mut server)),
-            ["actionlint/analysisNotes"]
+        similar_asserts::assert_eq!(
+            actual: publications(&analyzed(&mut server)),
+            expected: vec![json!([
+                uri_of("actions/setup/action.yml"),
+                ["missing-required-key"]
+            ])]
         );
     }
 
@@ -714,22 +845,22 @@ mod workspace_shapes {
         let folders = EmptyWorkspaceFolders { roots: &roots };
         let root = Path::new("/workspace");
         let inside = Path::new("/workspace/action.yml");
-        assert_eq!(
-            folders.entry_kind(root),
-            Ok(Some(EntryKindAfterFollowingLinks::Directory))
+        similar_asserts::assert_eq!(
+            actual: folders.entry_kind(root),
+            expected: Ok(Some(EntryKindAfterFollowingLinks::Directory))
         );
-        assert_eq!(folders.entry_kind(inside), Ok(None));
-        assert_eq!(folders.read_directory(root), Ok(Vec::new()));
+        similar_asserts::assert_eq!(actual: folders.entry_kind(inside), expected: Ok(None));
+        similar_asserts::assert_eq!(actual: folders.read_directory(root), expected: Ok(Vec::new()));
         assert!(folders.read_directory(inside).unwrap_err().is_not_found());
-        assert_eq!(
-            folders.read_text_file(root).unwrap_err().failure,
-            FileSystemFailure::Io(io::ErrorKind::IsADirectory)
+        similar_asserts::assert_eq!(
+            actual: folders.read_text_file(root).unwrap_err().failure,
+            expected: FileSystemFailure::Io(io::ErrorKind::IsADirectory)
         );
         assert!(folders.read_text_file(inside).unwrap_err().is_not_found());
-        assert_eq!(folders.working_directory(), None);
-        assert_eq!(
-            folders.path_with_symbolic_links_resolved(inside),
-            Ok(inside.to_path_buf())
+        similar_asserts::assert_eq!(actual: folders.working_directory(), expected: None);
+        similar_asserts::assert_eq!(
+            actual: folders.path_with_symbolic_links_resolved(inside),
+            expected: Ok(inside.to_path_buf())
         );
     }
 }

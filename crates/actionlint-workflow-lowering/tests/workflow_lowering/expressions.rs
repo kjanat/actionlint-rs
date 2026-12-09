@@ -37,9 +37,9 @@ fn insert_directives_and_expression_keys_stay_in_environment_mappings() {
             jobs: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [(
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [(
             "LITERAL: mapping",
             LoweringProblemKind::InsertedCollectionNotExpected {
                 collection: InsertedCollection::Mapping,
@@ -57,7 +57,7 @@ fn insert_directives_and_expression_keys_stay_in_environment_mappings() {
     else {
         panic!()
     };
-    assert_eq!(fixture.slice(*directive_span), "${{ insert }}");
+    similar_asserts::assert_eq!(actual: fixture.slice(*directive_span), expected: "${{ insert }}");
     assert!(matches!(value.kind, RawValueKind::SingleExpression(_)));
     let TemplatedMappingEntry::Inserted { value, .. } = &environment.entries[1] else {
         panic!()
@@ -117,7 +117,7 @@ fn insert_directives_in_step_inputs_and_raw_values() {
     let TemplatedMappingEntry::Named { value, .. } = &inputs.entries[1] else {
         panic!()
     };
-    assert_eq!(literal(value), "24");
+    similar_asserts::assert_eq!(actual: literal(value), expected: "24");
     let strategy = literal(
         workflow.jobs.as_ref().unwrap().jobs[0]
             .strategy
@@ -161,9 +161,9 @@ fn computed_keys_are_rejected_where_github_allows_no_expressions() {
                     ${{ insert }}: {}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "${{ inputs.name }}",
                 LoweringProblemKind::ExpressionNotAllowed {
@@ -193,10 +193,10 @@ fn computed_keys_in_fixed_mappings_suppress_required_keys() {
                   ${{ inputs.key }}: production
         "#});
     let computed = &workflow.unrecognized.computed_keys;
-    assert_eq!(computed.len(), 2);
-    assert_eq!(
-        computed[0].position,
-        actionlint_workflow_model::MappingPosition::JobContainer
+    similar_asserts::assert_eq!(actual: computed.len(), expected: 2);
+    similar_asserts::assert_eq!(
+        actual: computed[0].position,
+        expected: actionlint_workflow_model::MappingPosition::JobContainer
     );
     assert!(matches!(computed[1].key, MappingKey::Computed(_)));
 }
@@ -222,23 +222,23 @@ fn expression_spans_map_back_through_escapes() {
     let InterpolatedSegment::Text(leading) = &interpolated.segments[0] else {
         panic!()
     };
-    assert_eq!(leading.value, "echo A ");
-    assert_eq!(fixture.slice(leading.span), "echo \\u0041 ");
+    similar_asserts::assert_eq!(actual: leading.value, expected: "echo A ");
+    similar_asserts::assert_eq!(actual: fixture.slice(leading.span), expected: "echo \\u0041 ");
     let InterpolatedSegment::Expression(expression) = &interpolated.segments[1] else {
         panic!()
     };
-    assert_eq!(
-        expression.delimiters,
-        ExpressionDelimiters::DollarDoubleBraces
+    similar_asserts::assert_eq!(
+        actual: expression.delimiters,
+        expected: ExpressionDelimiters::DollarDoubleBraces
     );
-    assert_eq!(
-        fixture.slice(expression.delimited_span),
-        "${{ github.sha }}"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ github.sha }}"
     );
     let sha = expression
         .source_span_of(span_in(&expression.text, "sha"))
         .unwrap();
-    assert_eq!(fixture.slice(sha), "sha");
+    similar_asserts::assert_eq!(actual: fixture.slice(sha), expected: "sha");
     let StepExecution::RunScript(second) = &steps[1].execution else {
         panic!()
     };
@@ -246,8 +246,94 @@ fn expression_spans_map_back_through_escapes() {
     let reference = expression
         .source_span_of(span_in(&expression.text, "github.ref"))
         .unwrap();
-    assert_eq!(fixture.slice(reference), "github.ref");
+    similar_asserts::assert_eq!(actual: fixture.slice(reference), expected: "github.ref");
     assert!(expression.syntax_errors.is_empty());
+}
+
+fn first_run_script_segments(
+    workflow: &actionlint_workflow_model::Workflow,
+) -> &[InterpolatedSegment] {
+    let StepExecution::RunScript(run) = &steps(workflow)[0].execution else {
+        panic!()
+    };
+    let Some(Templated::Interpolated(interpolated)) = &run.script else {
+        panic!("{:?}", run.script)
+    };
+    &interpolated.segments
+}
+
+#[test]
+fn expression_spans_in_a_folded_block_scalar_map_to_the_source() {
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - run: >
+                      echo one
+                      ${{ github.sha }} two
+        "#});
+    let [
+        InterpolatedSegment::Text(leading),
+        InterpolatedSegment::Expression(expression),
+        InterpolatedSegment::Text(trailing),
+    ] = first_run_script_segments(&workflow)
+    else {
+        panic!("{:?}", first_run_script_segments(&workflow))
+    };
+    similar_asserts::assert_eq!(
+        actual: (leading.value.as_str(), fixture.slice(leading.span)),
+        expected: ("echo one ", "echo one\n          ")
+    );
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ github.sha }}"
+    );
+    let sha = expression
+        .source_span_of(span_in(&expression.text, "sha"))
+        .unwrap();
+    similar_asserts::assert_eq!(actual: fixture.slice(sha), expected: "sha");
+    similar_asserts::assert_eq!(
+        actual: (trailing.value.as_str(), fixture.slice(trailing.span)),
+        expected: (" two\n", " two\n")
+    );
+}
+
+#[test]
+fn expression_spans_after_a_multi_byte_character_slice_to_the_expression() {
+    let (fixture, workflow) = workflow_without_problems(indoc! {r#"
+            on: push
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - run: "é😀 ${{ github.sha }} ü"
+        "#});
+    let [
+        InterpolatedSegment::Text(leading),
+        InterpolatedSegment::Expression(expression),
+        InterpolatedSegment::Text(trailing),
+    ] = first_run_script_segments(&workflow)
+    else {
+        panic!("{:?}", first_run_script_segments(&workflow))
+    };
+    similar_asserts::assert_eq!(
+        actual: (leading.value.as_str(), fixture.slice(leading.span)),
+        expected: ("é😀 ", "é😀 ")
+    );
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(expression.delimited_span),
+        expected: "${{ github.sha }}"
+    );
+    let sha = expression
+        .source_span_of(span_in(&expression.text, "sha"))
+        .unwrap();
+    similar_asserts::assert_eq!(actual: fixture.slice(sha), expected: "sha");
+    similar_asserts::assert_eq!(
+        actual: (trailing.value.as_str(), fixture.slice(trailing.span)),
+        expected: (" ü", " ü")
+    );
 }
 
 #[test]
@@ -282,13 +368,13 @@ fn conditions_are_implicit_expressions_or_templates() {
         })
         .collect();
     let implicit = implicit_condition(conditions[0]);
-    assert_eq!(implicit.delimiters, ExpressionDelimiters::Implicit);
-    assert_eq!(implicit.text, "github.event_name == 'push'");
+    similar_asserts::assert_eq!(actual: implicit.delimiters, expected: ExpressionDelimiters::Implicit);
+    similar_asserts::assert_eq!(actual: implicit.text, expected: "github.event_name == 'push'");
     let quoted = implicit
         .source_span_of(span_in(&implicit.text, "'push'"))
         .unwrap();
-    assert_eq!(fixture.slice(quoted), "\\x27push\\x27");
-    assert_eq!(implicit_condition(conditions[1]).text, "true");
+    similar_asserts::assert_eq!(actual: fixture.slice(quoted), expected: "\\x27push\\x27");
+    similar_asserts::assert_eq!(actual: implicit_condition(conditions[1]).text, expected: "true");
     assert!(matches!(conditions[2], Condition::Empty { .. }));
     assert!(matches!(
         conditions[3],
@@ -297,7 +383,7 @@ fn conditions_are_implicit_expressions_or_templates() {
     let Condition::Templated(literal_condition) = conditions[4] else {
         panic!()
     };
-    assert_eq!(literal(literal_condition), "literal");
+    similar_asserts::assert_eq!(actual: literal(literal_condition), expected: "literal");
 }
 
 #[test]
@@ -315,9 +401,9 @@ fn scalar_shapes_are_checked_for_typed_fields() {
                     background: ${{ true }}
         "#});
     let lowered = fixture.workflow();
-    assert_eq!(
-        problem_texts(&fixture, &lowered),
-        [
+    similar_asserts::assert_eq!(
+        actual: problem_texts(&fixture, &lowered),
+        expected: [
             (
                 "soon",
                 LoweringProblemKind::WrongValueShape {

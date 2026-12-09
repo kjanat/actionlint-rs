@@ -23,9 +23,9 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
         ),
         "cache-operation",
     );
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "workflow.yml",
             "actions/cache/save@v4",
             "\"actions/cache/save\" cannot save caches under cache-mode \"read\" of its job, and the step succeeds without it",
@@ -34,7 +34,7 @@ fn a_cache_save_under_a_read_cache_mode_of_the_job_from_the_go_fixture_is_report
             ),
         )]
     );
-    assert_eq!(findings[0].code, "cache-operation-blocked-by-cache-mode");
+    similar_asserts::assert_eq!(actual: findings[0].code, expected: "cache-operation-blocked-by-cache-mode");
 }
 
 #[test]
@@ -68,8 +68,8 @@ fn each_cache_action_is_checked_against_the_cache_mode_that_applies_to_its_job()
         "#},
         "cache-operation",
     );
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| (
                 finding.text.as_str(),
@@ -77,7 +77,7 @@ fn each_cache_action_is_checked_against_the_cache_mode_that_applies_to_its_job()
                 finding.help.as_deref()
             ))
             .collect::<Vec<_>>(),
-        [
+        expected: [
             (
                 "actions/cache/restore@v4",
                 "\"actions/cache/restore\" cannot restore caches under cache-mode \"write-only\" of its workflow, and the step succeeds without it",
@@ -109,7 +109,7 @@ fn a_composite_action_step_has_no_cache_mode_of_its_own() {
         "#},
         "cache-operation",
     );
-    assert_eq!(findings, []);
+    similar_asserts::assert_eq!(actual: findings, expected: []);
 }
 
 #[test]
@@ -129,9 +129,9 @@ fn a_cache_save_in_a_called_workflow_under_the_caller_cache_mode_from_the_go_fix
     );
     fixture.resolve_jobs_to_workflow("./.github/workflows/callee.yml", callee);
     let findings = findings(&fixture.build(), "cache-operation");
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "callee.yml",
             "actions/cache/save@v4",
             "\"actions/cache/save\" cannot save caches under cache-mode \"read\" of the calling job, and the step succeeds without it",
@@ -176,12 +176,12 @@ fn a_called_job_with_its_own_cache_mode_ignores_the_caller_cache_mode() {
     );
     fixture.resolve_jobs_to_workflow("./callee.yml", callee);
     let findings = findings(&fixture.build(), "cache-operation");
-    assert_eq!(
-        findings
+    similar_asserts::assert_eq!(
+        actual: findings
             .iter()
             .map(|finding| finding.text.as_str())
             .collect::<Vec<_>>(),
-        ["actions/cache/save@v4"]
+        expected: ["actions/cache/save@v4"]
     );
 }
 
@@ -205,9 +205,9 @@ fn a_called_job_asking_for_more_cache_access_than_the_caller_from_the_go_fixture
         .into_iter()
         .filter(|finding| finding.code == "called-workflow-requests-more-cache-access")
         .collect();
-    assert_eq!(
-        found(&findings),
-        [(
+    similar_asserts::assert_eq!(
+        actual: found(&findings),
+        expected: [(
             "caller.yml",
             "./.github/workflows/callee.yml",
             "reusable workflow \"./.github/workflows/callee.yml\" sets cache-mode \"write\" on its job \"test\", more cache access than cache-mode \"read\" of this job",
@@ -261,12 +261,12 @@ fn the_cache_mode_ceiling_reaches_through_a_called_job_without_its_own_cache_mod
         .into_iter()
         .filter(|finding| finding.code == "called-workflow-requests-more-cache-access")
         .collect();
-    assert_eq!(
-        found(&findings)
+    similar_asserts::assert_eq!(
+        actual: found(&findings)
             .iter()
             .map(|(document, text, message, _)| (*document, *text, *message))
             .collect::<Vec<_>>(),
-        [(
+        expected: [(
             "middle.yml",
             "./inner.yml",
             "reusable workflow \"./inner.yml\" sets cache-mode \"write-only\" on its job \"write-only\", more cache access than cache-mode \"read\" of this job",

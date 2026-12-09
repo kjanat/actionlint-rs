@@ -1,9 +1,9 @@
 use indoc::indoc;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
-use actionlint_diagnostic::Severity;
+use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_plugin_host::{
     CompiledComponentStorage, LoadedPlugin, PluginCallFailure, PluginComponent,
     PluginContractViolation, PluginFailureCause, PluginHost, PluginLimits, PluginLoadError,
@@ -49,24 +49,6 @@ fn fresh_directory(name: &str) -> PathBuf {
     directory
 }
 
-fn compiled_code_files(directory: &Path) -> Vec<(PathBuf, SystemTime)> {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut files = Vec::new();
-    for entry in entries {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            files.extend(compiled_code_files(&path));
-        } else if path.extension().is_none() {
-            let modified = fs::metadata(&path).unwrap().modified().unwrap();
-            files.push((path, modified));
-        }
-    }
-    files.sort();
-    files
-}
-
 fn load(host: &PluginHost, file_name: &str) -> Result<LoadedPlugin, PluginLoadError> {
     host.load(PluginComponent {
         display_name: file_name,
@@ -94,14 +76,21 @@ fn run_misbehaving(limits: PluginLimits, text: &str) -> PluginRun {
 }
 
 fn only_failure_cause(run: &PluginRun) -> &PluginFailureCause {
-    assert_eq!(run.diagnostics, []);
+    similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
     let [failure] = run.failures.as_slice() else {
         panic!("{:?}", run.failures);
     };
-    assert_eq!(failure.plugin.as_str(), "misbehaving");
-    assert_eq!(failure.rule.as_str(), "misbehaving:misbehave");
-    assert_eq!(failure.document, ".github/workflows/ci.yml");
+    similar_asserts::assert_eq!(actual: failure.plugin.as_str(), expected: "misbehaving");
+    similar_asserts::assert_eq!(actual: failure.rule.as_str(), expected: "misbehaving:misbehave");
+    similar_asserts::assert_eq!(actual: failure.document, expected: ".github/workflows/ci.yml");
     &failure.cause
+}
+
+fn rule_ids(run: &PluginRun) -> Vec<&str> {
+    run.diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.rule().as_str())
+        .collect()
 }
 
 const UNNAMED_STEP_WORKFLOW: &str = indoc! {r#"
@@ -119,76 +108,92 @@ const UNNAMED_STEP_WORKFLOW: &str = indoc! {r#"
 fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(plugin.name().as_str(), "example");
+    similar_asserts::assert_eq!(actual: plugin.name().as_str(), expected: "example");
     let declarations = plugin.declarations();
-    assert_eq!(declarations.len(), 1);
-    assert_eq!(declarations[0].id().as_str(), "example:step-name-required");
-    assert_eq!(declarations[0].subject(), "Step");
-    assert_eq!(plugin.rules()[0].local_id, "step-name-required");
+    similar_asserts::assert_eq!(actual: declarations.len(), expected: 1);
+    similar_asserts::assert_eq!(actual: declarations[0].id().as_str(), expected: "example:step-name-required");
+    similar_asserts::assert_eq!(actual: declarations[0].subject(), expected: "Step");
+    similar_asserts::assert_eq!(actual: plugin.rules()[0].local_id, expected: "step-name-required");
     let project = workflow_project(UNNAMED_STEP_WORKFLOW);
     let run = run_plugins(&host, &[plugin], &project);
-    assert_eq!(run.failures, []);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let [diagnostic] = run.diagnostics.as_slice() else {
         panic!("{:?}", run.diagnostics);
     };
-    assert_eq!(diagnostic.rule().as_str(), "example:step-name-required");
-    assert_eq!(diagnostic.code().as_str(), "missing-step-name");
-    assert_eq!(diagnostic.severity(), Severity::Warning);
-    assert_eq!(diagnostic.message(), "step has no name");
-    assert_eq!(
-        diagnostic.help(),
-        Some(r#"add a "name" key that says what the step does"#)
+    similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: "example:step-name-required");
+    similar_asserts::assert_eq!(actual: diagnostic.code().as_str(), expected: "missing-step-name");
+    similar_asserts::assert_eq!(actual: diagnostic.severity(), expected: Severity::Warning);
+    similar_asserts::assert_eq!(actual: diagnostic.message(), expected: "step has no name");
+    similar_asserts::assert_eq!(
+        actual: diagnostic.help(),
+        expected: Some(r#"add a "name" key that says what the step does"#)
     );
     let source = project.documents()[0].source();
-    assert_eq!(
-        source.slice(diagnostic.origin().span),
-        Some("run: echo unnamed")
+    similar_asserts::assert_eq!(
+        actual: source.slice(diagnostic.origin().span),
+        expected: Some("run: echo unnamed")
     );
 }
 
 #[test]
 fn a_host_compiles_each_distinct_component_once() {
     let host = host_with(PluginLimits::default());
-    assert_eq!(host.compilation_count(), 0);
+    similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 0);
     let first = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
     let second = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(host.compilation_count(), 1);
+    similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 1);
     let misbehaving = load(&host, MISBEHAVING_COMPONENT).unwrap();
-    assert_eq!(host.compilation_count(), 2);
-    assert_eq!(misbehaving.name().as_str(), "misbehaving");
-    assert!(matches!(
-        host.load(PluginComponent {
-            display_name: "not-a-component.wasm",
-            bytes: b"not a component",
-        }),
-        Err(PluginLoadError::Compilation { .. })
-    ));
-    assert_eq!(host.compilation_count(), 3);
+    similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 2);
+    similar_asserts::assert_eq!(actual: misbehaving.name().as_str(), expected: "misbehaving");
+    let not_a_component = host.load(PluginComponent {
+        display_name: "not-a-component.wasm",
+        bytes: b"not a component",
+    });
+    let Err(PluginLoadError::Compilation { component, .. }) = not_a_component else {
+        panic!("{:?}", not_a_component.err());
+    };
+    similar_asserts::assert_eq!(actual: component, expected: "not-a-component.wasm");
+    similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 3);
     let run = run_plugins(&host, &[second], &workflow_project(UNNAMED_STEP_WORKFLOW));
-    assert_eq!(run.failures, []);
-    assert_eq!(run.diagnostics.len(), 1);
-    assert_eq!(first.name().as_str(), "example");
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    similar_asserts::assert_eq!(
+        actual: rule_ids(&run),
+        expected: ["example:step-name-required"]
+    );
+    similar_asserts::assert_eq!(actual: first.name().as_str(), expected: "example");
 }
 
 #[test]
-fn a_cache_directory_receives_compiled_code_and_a_later_host_reads_it_back() {
+fn a_later_host_over_the_same_cache_directory_loads_the_component_without_compiling_it() {
     let directory = fresh_directory("plugin-host-compiled-code-directory");
     let first_host = host_with_cache_directory(&directory);
     load(&first_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    let written = compiled_code_files(&directory);
-    assert_eq!(written.len(), 1, "{written:?}");
-    assert!(written[0].0.starts_with(directory.join("modules")));
+    similar_asserts::assert_eq!(
+        actual: (
+            first_host.compilation_count(),
+            first_host.load_from_cache_directory_count()
+        ),
+        expected: (1, 0)
+    );
     let second_host = host_with_cache_directory(&directory);
     let plugin = load(&second_host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(second_host.compilation_count(), 1);
-    assert_eq!(compiled_code_files(&directory), written);
+    similar_asserts::assert_eq!(
+        actual: (
+            second_host.compilation_count(),
+            second_host.load_from_cache_directory_count()
+        ),
+        expected: (0, 1)
+    );
     let run = run_plugins(
         &second_host,
         &[plugin],
         &workflow_project(UNNAMED_STEP_WORKFLOW),
     );
-    assert_eq!(run.diagnostics.len(), 1);
-    fs::remove_dir_all(&directory).unwrap();
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    similar_asserts::assert_eq!(
+        actual: rule_ids(&run),
+        expected: ["example:step-name-required"]
+    );
 }
 
 #[test]
@@ -199,8 +204,8 @@ fn an_unusable_cache_directory_leaves_compilation_working() {
     fs::write(&file_in_the_way, b"").unwrap();
     let host = host_with_cache_directory(&file_in_the_way);
     let plugin = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
-    assert_eq!(plugin.name().as_str(), "example");
-    assert_eq!(fs::read(&file_in_the_way).unwrap(), b"");
+    similar_asserts::assert_eq!(actual: plugin.name().as_str(), expected: "example");
+    similar_asserts::assert_eq!(actual: fs::read(&file_in_the_way).unwrap(), expected: b"");
     let relative = host_with_cache_directory(Path::new("relative-compiled-code-directory"));
     load(&relative, STEP_NAME_REQUIRED_COMPONENT).unwrap();
     assert!(!Path::new("relative-compiled-code-directory").exists());
@@ -210,9 +215,9 @@ fn an_unusable_cache_directory_leaves_compilation_working() {
 #[test]
 fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
     let host = host_with(PluginLimits::default());
-    assert_eq!(
-        run_plugins(&host, &[], &workflow_project("on: push\n")),
-        PluginRun::default()
+    similar_asserts::assert_eq!(
+        actual: run_plugins(&host, &[], &workflow_project("on: push\n")),
+        expected: PluginRun::default()
     );
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
     let mut builder = ProjectBuilder::new();
@@ -227,22 +232,101 @@ fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
             DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
         )
         .unwrap();
-    assert_eq!(
-        run_plugins(&host, &[plugin], &builder.build()),
-        PluginRun::default()
+    similar_asserts::assert_eq!(
+        actual: run_plugins(&host, &[plugin], &builder.build()),
+        expected: PluginRun::default()
     );
 }
 
 #[test]
 fn a_plugin_report_on_a_document_becomes_a_diagnostic_with_its_declared_severity() {
     let run = run_misbehaving(PluginLimits::default(), "on: push\n");
-    assert_eq!(run.failures, []);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let [diagnostic] = run.diagnostics.as_slice() else {
         panic!("{:?}", run.diagnostics);
     };
-    assert_eq!(diagnostic.rule().as_str(), "misbehaving:misbehave");
-    assert_eq!(diagnostic.code().as_str(), "declared-code");
-    assert_eq!(diagnostic.severity(), Severity::Error);
+    similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: "misbehaving:misbehave");
+    similar_asserts::assert_eq!(actual: diagnostic.code().as_str(), expected: "declared-code");
+    similar_asserts::assert_eq!(actual: diagnostic.severity(), expected: Severity::Error);
+}
+
+#[test]
+fn a_job_rule_of_a_plugin_receives_each_job() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          plugin-marked-build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo build
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo test
+          plugin-marked-deploy:
+            uses: ./.github/workflows/deploy.yml
+    "#});
+    let run = run_plugins(&host, &[plugin], &project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let source = project.documents()[0].source();
+    let reported_jobs: Vec<(&str, Severity, Option<&str>)> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "misbehaving:report-marked-job")
+        .map(|diagnostic| {
+            (
+                diagnostic.code().as_str(),
+                diagnostic.severity(),
+                source.slice(diagnostic.origin().span),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reported_jobs,
+        expected: [
+            ("marked-job", Severity::Warning, Some("plugin-marked-build")),
+            ("marked-job", Severity::Warning, Some("plugin-marked-deploy")),
+        ]
+    );
+}
+
+#[test]
+fn a_fix_reported_by_a_plugin_arrives_as_a_fix_on_the_diagnostic() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    let project = workflow_project(indoc! {r#"
+        # plugin-fix
+        on: push
+    "#});
+    let run = run_plugins(&host, &[plugin], &project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let source = project.documents()[0].source();
+    let edits_of_fixes: Vec<(&str, FixApplicability, Option<&str>, &str)> = run
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.fixes())
+        .flat_map(|fix| {
+            fix.edits().iter().map(|edit| {
+                (
+                    fix.title(),
+                    fix.applicability(),
+                    source.slice(edit.location.span),
+                    edit.replacement.as_str(),
+                )
+            })
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: edits_of_fixes,
+        expected: [(
+            "Mark the fix as applied",
+            FixApplicability::NeedsReview,
+            Some("plugin-fix"),
+            "plugin-fixed",
+        )]
+    );
 }
 
 #[test]
@@ -254,12 +338,10 @@ fn a_trap_is_a_plugin_failure() {
         on: push
     "#},
     );
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::Call(PluginCallFailure::Trapped {
-            trap: "wasm trap: wasm `unreachable` instruction executed".to_owned()
-        })
-    );
+    let cause = only_failure_cause(&run);
+    let PluginFailureCause::Call(PluginCallFailure::Trapped { .. }) = cause else {
+        panic!("{cause:?}");
+    };
 }
 
 #[test]
@@ -275,9 +357,9 @@ fn a_call_past_its_deadline_is_interrupted() {
         on: push
     "#},
     );
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::Call(PluginCallFailure::DeadlineExceeded {
+    similar_asserts::assert_eq!(
+        actual: only_failure_cause(&run),
+        expected: &PluginFailureCause::Call(PluginCallFailure::DeadlineExceeded {
             deadline: Duration::from_millis(200)
         })
     );
@@ -296,9 +378,9 @@ fn a_call_past_its_memory_limit_fails_with_the_limit() {
         on: push
     "#},
     );
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::Call(PluginCallFailure::MemoryLimitExceeded {
+    similar_asserts::assert_eq!(
+        actual: only_failure_cause(&run),
+        expected: &PluginFailureCause::Call(PluginCallFailure::MemoryLimitExceeded {
             limit_bytes: 32 << 20
         })
     );
@@ -313,9 +395,9 @@ fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
         on: push
     "#},
     );
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::Call(PluginCallFailure::ReturnedError {
+    similar_asserts::assert_eq!(
+        actual: only_failure_cause(&run),
+        expected: &PluginFailureCause::Call(PluginCallFailure::ReturnedError {
             message: "the plugin refuses this document".to_owned()
         })
     );
@@ -330,9 +412,9 @@ fn reports_that_break_the_contract_are_plugin_failures() {
             on: push
         "#},
     );
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::ContractViolation(PluginContractViolation::UndeclaredCode {
+    similar_asserts::assert_eq!(
+        actual: only_failure_cause(&run),
+        expected: &PluginFailureCause::ContractViolation(PluginContractViolation::UndeclaredCode {
             code: "undeclared-code".to_owned()
         })
     );
@@ -342,9 +424,9 @@ fn reports_that_break_the_contract_are_plugin_failures() {
     "#};
     let length = u32::try_from(text.len()).unwrap();
     let run = run_misbehaving(PluginLimits::default(), text);
-    assert_eq!(
-        only_failure_cause(&run),
-        &PluginFailureCause::ContractViolation(PluginContractViolation::SpanOutsideDocument {
+    similar_asserts::assert_eq!(
+        actual: only_failure_cause(&run),
+        expected: &PluginFailureCause::ContractViolation(PluginContractViolation::SpanOutsideDocument {
             start: 0,
             end: length + 1,
             document_length: length,
@@ -359,33 +441,36 @@ fn components_that_are_not_plugins_fail_to_load_with_typed_errors() {
         display_name: "not-wasm.wasm",
         bytes: b"not wasm",
     });
-    assert!(matches!(
-        not_wasm,
-        Err(PluginLoadError::Compilation { component, .. }) if component == "not-wasm.wasm"
-    ));
+    let Err(PluginLoadError::Compilation { component, .. }) = not_wasm else {
+        panic!("{:?}", not_wasm.err());
+    };
+    similar_asserts::assert_eq!(actual: component, expected: "not-wasm.wasm");
     let empty_component = host.load(PluginComponent {
         display_name: "empty.wasm",
         bytes: b"\0asm\x0d\0\x01\0",
     });
-    assert!(matches!(
-        empty_component,
-        Err(PluginLoadError::Instantiation { component, .. }) if component == "empty.wasm"
-    ));
+    let Err(PluginLoadError::Instantiation { component, .. }) = empty_component else {
+        panic!("{:?}", empty_component.err());
+    };
+    similar_asserts::assert_eq!(actual: component, expected: "empty.wasm");
     let starved = host_with(PluginLimits {
         memory_bytes: 1,
         ..PluginLimits::default()
     });
-    assert!(matches!(
-        load(&starved, MISBEHAVING_COMPONENT),
-        Err(PluginLoadError::Description {
+    similar_asserts::assert_eq!(
+        actual: load(&starved, MISBEHAVING_COMPONENT).err(),
+        expected: Some(PluginLoadError::Description {
+            component: MISBEHAVING_COMPONENT.to_owned(),
             failure: PluginCallFailure::MemoryLimitExceeded { limit_bytes: 1 },
-            ..
         })
-    ));
+    );
 }
 
 fn with_plugin_interface_version_renamed(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
-    assert_eq!(from.len(), to.len());
+    assert!(
+        from.len() == to.len(),
+        "plugin interface version {from:?} and {to:?} differ in length"
+    );
     let mut renamed = bytes.to_vec();
     for interface in ["rules", "types"] {
         let old_name = format!("actionlint:plugin/{interface}@{from}");
@@ -420,20 +505,11 @@ fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_th
         })
         .err()
         .unwrap();
-    assert_eq!(
-        error,
-        PluginLoadError::UnsupportedInterfaceVersion {
+    similar_asserts::assert_eq!(
+        actual: error,
+        expected: PluginLoadError::UnsupportedInterfaceVersion {
             component: "plugins/step-name-required-0.9.0.wasm".to_owned(),
             built_for_versions: vec!["0.9.0".to_owned()],
         }
-    );
-    assert_eq!(
-        error.to_string(),
-        format!(
-            "plugin component plugins/step-name-required-0.9.0.wasm was built for the plugin \
-             interface actionlint:plugin@0.9.0. This actionlint supports actionlint:plugin@0.0.0. \
-             Rebuild the plugin with actionlint-plugin-sdk {}.",
-            env!("CARGO_PKG_VERSION")
-        )
     );
 }

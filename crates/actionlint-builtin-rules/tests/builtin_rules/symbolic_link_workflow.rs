@@ -31,16 +31,16 @@ fn a_workflow_file_that_is_a_symbolic_link_is_reported_and_a_regular_one_is_not(
         RepositoryFileMode::NonExecutableFile,
     );
     let findings = findings(&fixture.build(), RULE);
-    assert_eq!(
-        texts(&findings),
-        [("linked.yml", "workflow-file-is-symbolic-link", "")]
+    similar_asserts::assert_eq!(
+        actual: texts(&findings),
+        expected: [("linked.yml", "workflow-file-is-symbolic-link", "")]
     );
-    assert_eq!(
-        findings[0].message,
-        "\".github/workflows/linked.yml\" is a symbolic link, and GitHub loads no workflow through a link"
+    similar_asserts::assert_eq!(
+        actual: findings[0].message,
+        expected: "\".github/workflows/linked.yml\" is a symbolic link, and GitHub loads no workflow through a link"
     );
-    assert_eq!(
-        findings[0].help.as_deref(),
-        Some("replace the link with the file it points to")
+    similar_asserts::assert_eq!(
+        actual: findings[0].help.as_deref(),
+        expected: Some("replace the link with the file it points to")
     );
 }

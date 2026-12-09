@@ -69,9 +69,9 @@ mod tests {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let reference = PluginReference::LocalComponentFile { path: path.clone() };
         let resolved = resolve_plugin(&reference).unwrap();
-        assert_eq!(resolved.reference, reference);
-        assert_eq!(resolved.component_bytes, fs::read(&path).unwrap());
-        assert_eq!(reference.to_string(), path.display().to_string());
+        similar_asserts::assert_eq!(actual: resolved.reference, expected: reference);
+        similar_asserts::assert_eq!(actual: resolved.component_bytes, expected: fs::read(&path).unwrap());
+        similar_asserts::assert_eq!(actual: reference.to_string(), expected: path.display().to_string());
     }
 
     #[test]
@@ -81,12 +81,12 @@ mod tests {
             .unwrap_err();
         let PluginResolutionError::UnreadableComponentFile {
             path: reported_path,
-            ..
+            detail,
         } = &error;
-        assert_eq!(reported_path, &path);
-        assert!(error.to_string().starts_with(&format!(
-            "plugin component {} cannot be read: ",
-            path.display()
-        )));
+        similar_asserts::assert_eq!(actual: reported_path, expected: &path);
+        similar_asserts::assert_eq!(
+            actual: error.to_string(),
+            expected: format!("plugin component {} cannot be read: {detail}", path.display())
+        );
     }
 }

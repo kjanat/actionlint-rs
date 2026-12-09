@@ -2557,7 +2557,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/non-alphanumeric-class-member.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2568,7 +2569,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/empty-character-class.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2599,7 +2601,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/range-end-missing.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2641,7 +2644,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/missing-class-end.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2674,7 +2678,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/range-of-mixed-families.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2784,7 +2789,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/range-start-after-end.yml",
 			"note": "wrapped by filterpattern.go:194"
@@ -2795,7 +2801,8 @@
 			"source": "internal/model/workflows/filterpattern/filterpattern.go",
 			"classification": "covered",
 			"rust": [
-				"glob/invalid-filter-pattern"
+				"glob/invalid-filter-pattern",
+				"snapshot-version-pattern/invalid-snapshot-version-pattern"
 			],
 			"fixture": "tests/fixtures/go-codes/glob/repetition-after-special-character.yml",
 			"note": "wrapped by filterpattern.go:194; the what part is \"special character ? (zero or one)\" or \"special character + (one or more)\" (filterpattern.go:255, 258)"
@@ -4712,7 +4719,7 @@
 			"source": "internal/model/actionmeta/definition.go",
 			"classification": "covered-without-fixture",
 			"rust": [
-				"syntax-check/no-yaml-document"
+				"syntax-check/no-yaml-document-in-action-manifest"
 			],
 			"note": "Remote manifests only; an empty standalone manifest gives three missing-field findings instead. Needs network or cache."
 		},

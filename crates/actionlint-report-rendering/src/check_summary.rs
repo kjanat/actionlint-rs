@@ -1,6 +1,7 @@
 use actionlint_diagnostic::{Blocking, Severity};
 
 use crate::ProjectAnalysis;
+use crate::json_report::checked_file_count;
 use crate::line_report::{HELP_LINE_INDENTATION, NON_BLOCKING_MARK};
 
 fn counted(count: usize, singular: &str, plural: &str) -> String {
@@ -53,10 +54,7 @@ pub fn render_check_summary(
     projects: &[ProjectAnalysis<'_>],
     hidden_remote_findings: usize,
 ) -> String {
-    let files: usize = projects
-        .iter()
-        .map(|checked| checked.project.documents().len())
-        .sum();
+    let files = checked_file_count(projects);
     let blocking = SeverityCounts::of(projects, Blocking::BlocksTheCheck);
     let non_blocking = SeverityCounts::of(projects, Blocking::ReportedWithoutBlocking);
     let mut lines = vec![format!(

@@ -130,8 +130,18 @@ pub enum IncompletenessNote {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[tsify(missing_as_null)]
 pub enum RuleDefectReport {
-    UndeclaredCode { rule: String, code: String },
-    InvalidFix { rule: String, defect: String },
+    UndeclaredCode {
+        rule: String,
+        code: String,
+    },
+    InvalidFix {
+        rule: String,
+        defect: String,
+    },
+    Panicked {
+        rule: String,
+        message: Option<String>,
+    },
 }
 
 /// A question about a repository on github.com that the check asked and its caller has yet to
@@ -322,5 +332,270 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
             rule: rule.to_string(),
             defect: defect.to_string(),
         },
+        RuleDefect::Panicked { rule, message } => RuleDefectReport::Panicked {
+            rule: rule.to_string(),
+            message: message.clone(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use actionlint::diagnostic::{DiagnosticCode, DiagnosticWording, InvalidFix, RuleId, TextEdit};
+    use actionlint::project_model::ProjectBuilder;
+    use actionlint::source_text::{ByteOffset, SourceId, Span};
+    use indoc::indoc;
+
+    use super::*;
+
+    const TEXT_WITH_CHARACTERS_OUTSIDE_THE_BASIC_MULTILINGUAL_PLANE: &str = indoc! {"
+        a: 🦀 b
+        c: 🦀🦀 d
+    "};
+
+    fn project_with_one_source() -> (Project, SourceId) {
+        let mut builder = ProjectBuilder::new();
+        let source = builder
+            .add_source(
+                "ci.yml",
+                TEXT_WITH_CHARACTERS_OUTSIDE_THE_BASIC_MULTILINGUAL_PLANE,
+            )
+            .unwrap();
+        (builder.build(), source)
+    }
+
+    fn located(source: SourceId, start: u32, end: u32) -> Location {
+        Location {
+            source,
+            span: Span::new(ByteOffset::new(start), ByteOffset::new(end)).unwrap(),
+        }
+    }
+
+    fn place_in_ci_yml(
+        start: u32,
+        end: u32,
+        start_position: (u32, u32),
+        end_position: (u32, u32),
+    ) -> SourceLocation {
+        SourceLocation {
+            file: Some("ci.yml".to_owned()),
+            byte_span: ByteSpan { start, end },
+            start: Some(SourcePosition {
+                line: start_position.0,
+                column: start_position.1,
+            }),
+            end: Some(SourcePosition {
+                line: end_position.0,
+                column: end_position.1,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_character_outside_the_basic_multilingual_plane_counts_as_two_columns() {
+        let (project, source) = project_with_one_source();
+        similar_asserts::assert_eq!(
+            actual: source_location(&project, located(source, 8, 9)),
+            expected: place_in_ci_yml(8, 9, (1, 7), (1, 8))
+        );
+        similar_asserts::assert_eq!(
+            actual: source_location(&project, located(source, 22, 23)),
+            expected: place_in_ci_yml(22, 23, (2, 9), (2, 10))
+        );
+        similar_asserts::assert_eq!(
+            actual: source_location(&project, located(source, 3, 22)),
+            expected: place_in_ci_yml(3, 22, (1, 4), (2, 9))
+        );
+    }
+
+    #[test]
+    fn a_location_in_a_source_the_project_lacks_keeps_its_byte_span_without_file_and_positions() {
+        let (project, _) = project_with_one_source();
+        similar_asserts::assert_eq!(
+            actual: source_location(&project, located(SourceId::new(9), 8, 9)),
+            expected: SourceLocation {
+                file: None,
+                byte_span: ByteSpan { start: 8, end: 9 },
+                start: None,
+                end: None,
+            }
+        );
+    }
+
+    fn fix_with_two_edits(source: SourceId, applicability: FixApplicability) -> Fix {
+        Fix::new(
+            "Rewrite both",
+            applicability,
+            vec![
+                TextEdit {
+                    location: located(source, 22, 23),
+                    replacement: "e".to_owned(),
+                },
+                TextEdit {
+                    location: located(source, 8, 9),
+                    replacement: String::new(),
+                },
+            ],
+        )
+        .unwrap()
+    }
+
+    fn two_edits_in_ci_yml() -> Vec<TextReplacement> {
+        vec![
+            TextReplacement {
+                location: place_in_ci_yml(8, 9, (1, 7), (1, 8)),
+                replacement: String::new(),
+            },
+            TextReplacement {
+                location: place_in_ci_yml(22, 23, (2, 9), (2, 10)),
+                replacement: "e".to_owned(),
+            },
+        ]
+    }
+
+    #[test]
+    fn a_fix_keeps_its_title_its_safety_and_each_edit_with_its_place() {
+        let (project, source) = project_with_one_source();
+        similar_asserts::assert_eq!(
+            actual: lint_fix(&project, &fix_with_two_edits(source, FixApplicability::Safe)),
+            expected: LintFix {
+                title: "Rewrite both".to_owned(),
+                applicability: FixSafety::Safe,
+                edits: two_edits_in_ci_yml(),
+            }
+        );
+        similar_asserts::assert_eq!(
+            actual: lint_fix(
+                &project,
+                &fix_with_two_edits(source, FixApplicability::NeedsReview)
+            ),
+            expected: LintFix {
+                title: "Rewrite both".to_owned(),
+                applicability: FixSafety::NeedsReview,
+                edits: two_edits_in_ci_yml(),
+            }
+        );
+    }
+
+    fn sample_diagnostic(
+        severity: Severity,
+        origin: Location,
+        wording: DiagnosticWording,
+    ) -> Diagnostic {
+        Diagnostic::new(
+            RuleId::new("sample-rule").unwrap(),
+            DiagnosticCode::new("sample-code").unwrap(),
+            severity,
+            origin,
+            wording,
+        )
+    }
+
+    #[test]
+    fn a_diagnostic_keeps_its_rule_code_severity_wording_places_and_fixes() {
+        let (project, source) = project_with_one_source();
+        let with_everything = sample_diagnostic(
+            Severity::Warning,
+            located(source, 8, 9),
+            DiagnosticWording::stating("statement").with_help("help text"),
+        )
+        .with_reported_through(located(source, 22, 23))
+        .with_fix(fix_with_two_edits(source, FixApplicability::Safe));
+        similar_asserts::assert_eq!(
+            actual: lint_diagnostic(&project, &with_everything),
+            expected: LintDiagnostic {
+                rule: "sample-rule".to_owned(),
+                code: "sample-code".to_owned(),
+                severity: DiagnosticSeverity::Warning,
+                message: "statement".to_owned(),
+                help: Some("help text".to_owned()),
+                location: place_in_ci_yml(8, 9, (1, 7), (1, 8)),
+                reported_through: vec![place_in_ci_yml(22, 23, (2, 9), (2, 10))],
+                fixes: vec![LintFix {
+                    title: "Rewrite both".to_owned(),
+                    applicability: FixSafety::Safe,
+                    edits: two_edits_in_ci_yml(),
+                }],
+            }
+        );
+    }
+
+    #[test]
+    fn a_diagnostic_without_help_through_places_and_fixes_has_none_at_each_severity() {
+        let (project, source) = project_with_one_source();
+        let severities: Vec<DiagnosticSeverity> =
+            [Severity::Information, Severity::Warning, Severity::Error]
+                .into_iter()
+                .map(|severity| {
+                    let converted = lint_diagnostic(
+                        &project,
+                        &sample_diagnostic(
+                            severity,
+                            located(source, 8, 9),
+                            DiagnosticWording::stating("statement"),
+                        ),
+                    );
+                    similar_asserts::assert_eq!(
+                        actual: (
+                            converted.help,
+                            converted.reported_through,
+                            converted.fixes
+                        ),
+                        expected: (None, vec![], vec![])
+                    );
+                    converted.severity
+                })
+                .collect();
+        similar_asserts::assert_eq!(
+            actual: severities,
+            expected: [
+                DiagnosticSeverity::Information,
+                DiagnosticSeverity::Warning,
+                DiagnosticSeverity::Error
+            ]
+        );
+    }
+
+    #[test]
+    fn each_kind_of_rule_defect_names_its_rule_and_what_is_wrong() {
+        let rule = RuleId::new("sample-rule").unwrap();
+        similar_asserts::assert_eq!(
+            actual: rule_defect_report(&RuleDefect::UndeclaredCode {
+                rule: rule.clone(),
+                code: "mystery-code",
+            }),
+            expected: RuleDefectReport::UndeclaredCode {
+                rule: "sample-rule".to_owned(),
+                code: "mystery-code".to_owned(),
+            }
+        );
+        similar_asserts::assert_eq!(
+            actual: rule_defect_report(&RuleDefect::InvalidFix {
+                rule: rule.clone(),
+                defect: InvalidFix::NoEdits,
+            }),
+            expected: RuleDefectReport::InvalidFix {
+                rule: "sample-rule".to_owned(),
+                defect: InvalidFix::NoEdits.to_string(),
+            }
+        );
+        similar_asserts::assert_eq!(
+            actual: [Some("index out of bounds".to_owned()), None].map(|message| {
+                rule_defect_report(&RuleDefect::Panicked {
+                    rule: rule.clone(),
+                    message,
+                })
+            }),
+            expected: [
+                RuleDefectReport::Panicked {
+                    rule: "sample-rule".to_owned(),
+                    message: Some("index out of bounds".to_owned()),
+                },
+                RuleDefectReport::Panicked {
+                    rule: "sample-rule".to_owned(),
+                    message: None,
+                },
+            ]
+        );
     }
 }

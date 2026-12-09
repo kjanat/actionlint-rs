@@ -12,7 +12,7 @@ fn preorder_walk_finds_every_context_access_and_function_call() {
     let parsed = parse_expression(
         "contains(github.event.labels.*.name, inputs[env.KEY]) && !failure() || (vars.X == fromJSON('1'))",
     );
-    assert_eq!(parsed.errors, []);
+    similar_asserts::assert_eq!(actual: parsed.errors, expected: []);
     let mut contexts = Vec::new();
     let mut functions = Vec::new();
     for expression in parsed.expression.self_and_descendants_in_preorder() {
@@ -36,8 +36,8 @@ fn preorder_walk_finds_every_context_access_and_function_call() {
             | ExpressionKind::MissingAfterSyntaxError => {}
         }
     }
-    assert_eq!(contexts, ["github", "inputs", "env", "vars"]);
-    assert_eq!(functions, ["contains", "failure", "fromJSON"]);
+    similar_asserts::assert_eq!(actual: contexts, expected: ["github", "inputs", "env", "vars"]);
+    similar_asserts::assert_eq!(actual: functions, expected: ["contains", "failure", "fromJSON"]);
 }
 
 #[test]
@@ -49,8 +49,8 @@ fn children_are_listed_in_source_order() {
         .into_iter()
         .map(|child| child.span)
         .collect();
-    assert_eq!(names, [span(0, 4), span(8, 9)]);
-    assert_eq!(parse_expression("'leaf'").expression.children().len(), 0);
+    similar_asserts::assert_eq!(actual: names, expected: [span(0, 4), span(8, 9)]);
+    similar_asserts::assert_eq!(actual: parse_expression("'leaf'").expression.children().len(), expected: 0);
 }
 
 #[test]
@@ -65,9 +65,9 @@ fn leading_token_span_follows_go_first_token_rules() {
         ("!x", span(0, 1)),
         ("'text'", span(0, 6)),
     ] {
-        assert_eq!(
-            parse_expression(text).expression.leading_token_span(),
-            expected,
+        similar_asserts::assert_eq!(
+            actual: parse_expression(text).expression.leading_token_span(),
+            expected: expected,
             "{text}"
         );
     }
@@ -78,7 +78,7 @@ fn leading_token_span_follows_go_first_token_rules() {
             operands: Vec::new(),
         },
     };
-    assert_eq!(empty_chain.leading_token_span(), span(3, 9));
+    similar_asserts::assert_eq!(actual: empty_chain.leading_token_span(), expected: span(3, 9));
 }
 
 #[test]
@@ -87,5 +87,5 @@ fn identifiers_compare_case_insensitively_through_their_lowercase_name() {
         spelling: "fromJSON".to_owned(),
         span: span(0, 8),
     };
-    assert_eq!(identifier.case_insensitive_name(), "fromjson");
+    similar_asserts::assert_eq!(actual: identifier.case_insensitive_name(), expected: "fromjson");
 }

@@ -27,7 +27,10 @@ const GO_YAML_MESSAGE_PREFIX: &str = "could not parse as YAML: ";
 
 static GO_SOURCE: LazyLock<GoSourceDiagnostics> = LazyLock::new(|| {
     scan_go_source_diagnostics(&upstream_checkouts::actionlint()).unwrap_or_else(|error| {
-        panic!("{error:?}. Run `mise bootstrap --yes --only tools,repos` for the pinned checkout")
+        panic!(
+            "{error:?}. {}",
+            upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION
+        )
     })
 });
 
@@ -99,9 +102,9 @@ fn row_name(row: &GoDiagnosticRow) -> String {
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_inventory_describes_the_pinned_go_commit() {
     let mise_configuration = std::fs::read_to_string(repository_root().join("mise.toml")).unwrap();
-    assert_eq!(
-        INVENTORY.upstream_actionlint_commit,
-        pinned_upstream_actionlint_commit(&mise_configuration).unwrap()
+    similar_asserts::assert_eq!(
+        actual: INVENTORY.upstream_actionlint_commit,
+        expected: pinned_upstream_actionlint_commit(&mise_configuration).unwrap()
     );
 }
 
@@ -153,9 +156,9 @@ fn every_code_the_go_parser_drops_from_output_has_a_row() {
         .iter()
         .filter_map(|row| row.code_dropped_from_output.clone())
         .collect();
-    assert_eq!(
-        differences_between(&in_go_source, &in_inventory),
-        (Vec::new(), Vec::new())
+    similar_asserts::assert_eq!(
+        actual: differences_between(&in_go_source, &in_inventory),
+        expected: (Vec::new(), Vec::new())
     );
 }
 
@@ -168,9 +171,9 @@ fn every_rule_the_go_source_declares_has_a_row_and_every_row_rule_is_declared() 
         .filter(|row| row.source.is_some())
         .map(|row| row.rule.clone())
         .collect();
-    assert_eq!(
-        differences_between(&GO_SOURCE.rule_names, &in_inventory),
-        (Vec::new(), Vec::new())
+    similar_asserts::assert_eq!(
+        actual: differences_between(&GO_SOURCE.rule_names, &in_inventory),
+        expected: (Vec::new(), Vec::new())
     );
 }
 
@@ -188,7 +191,7 @@ fn every_rule_and_code_pair_of_the_go_source_has_a_row() {
         })
         .map(|pair| format!("{}/{}", pair.rule, pair.code))
         .collect();
-    assert_eq!(missing, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: missing, expected: Vec::<String>::new());
 }
 
 #[test]
@@ -216,7 +219,7 @@ fn every_row_message_occurs_in_its_go_source_file() {
             (!found).then(|| format!("{file}: {}", row_name(row)))
         })
         .collect();
-    assert_eq!(absent, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: absent, expected: Vec::<String>::new());
 }
 
 #[test]
@@ -241,7 +244,7 @@ fn every_row_has_a_fixture_exactly_when_its_classification_needs_one() {
         })
         .map(|row| format!("{}: {}", row.classification.name(), row_name(row)))
         .collect();
-    assert_eq!(wrong, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: wrong, expected: Vec::<String>::new());
 }
 
 #[test]
@@ -373,7 +376,7 @@ fn every_missing_row_with_a_fixture_is_an_actionlint_gap_of_the_comparison() {
             (!gaps.contains(&(&input, row.rule.as_str()))).then(|| fixture.clone())
         })
         .collect();
-    assert_eq!(unrecorded, Vec::<String>::new());
+    similar_asserts::assert_eq!(actual: unrecorded, expected: Vec::<String>::new());
 }
 
 #[test]

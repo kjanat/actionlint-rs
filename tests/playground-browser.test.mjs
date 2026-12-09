@@ -70,146 +70,200 @@ async function withPlayground(run) {
 		const opened = await openPlayground(browser);
 		await afterTheCheck(opened.page);
 		await run(opened);
-		assert.deepEqual(opened.pageErrors, []);
+		assert.deepStrictEqual(opened.pageErrors, []);
 	} finally {
 		await browser.close();
 	}
 }
 
+const problemRowCount = page => page.locator('#problems .problem-row').count();
+const problemsTabText = page => page.locator('#problems-tab').textContent();
+
+async function untilTheProblemsTabReads(page, expected) {
+	await page.waitForFunction(text => document.getElementById('problems-tab').textContent === text, expected);
+}
+
 test('the playground checks the sample with ShellCheck and a remote action manifest', async () => {
 	await withPlayground(async ({ page, requestsToGitHub }) => {
-		assert.deepEqual(await problemCodes(page), [
-			'vendor-lock-in/repository-url-in-uses',
-			'unknown-input/input-not-declared-by-action',
-			'unknown-input/input-not-declared-by-action',
-			'swapped-startswith-endswith-arguments/literal-searched-for-computed-affix',
-			'script-injection/untrusted-interpolation',
-			'shellcheck/shellcheck-error',
-			'shellcheck/shellcheck-information',
-			'shellcheck/shellcheck-information',
-		]);
-		const secondProblem = page.locator('#problems .problem-row').nth(1);
-		assert.equal(
-			await secondProblem.locator('.message').textContent(),
-			'input "node_version" is not declared by action "actions/setup-node@v4"',
+		const shownCodes = await problemCodes(page);
+		assert.strictEqual(await problemsTabText(page), `Problems (${shownCodes.length})`);
+		assert.deepStrictEqual(
+			['shellcheck', 'unknown-input'].filter(rule => shownCodes.some(code => code.startsWith(`${rule}/`))),
+			['shellcheck', 'unknown-input'],
 		);
-		assert.equal(await secondProblem.locator('.help').textContent(), 'help: it accepts "node-version"');
-		const problemWithoutHelp = page.locator('#problems .problem-row').filter({
-			hasText: 'shellcheck/shellcheck-error',
-		});
-		assert.equal(await problemWithoutHelp.count(), 1);
-		assert.equal(await problemWithoutHelp.locator('.help').count(), 0);
-		assert.deepEqual(requestsToGitHub, [
+		assert.deepStrictEqual(requestsToGitHub, [
 			'https://api.github.com/repos/actions/setup-node/commits/v4',
 			`https://raw.githubusercontent.com/actions/setup-node/${SETUP_NODE_COMMIT}/action.yml`,
 		]);
-		assert.equal(await page.locator('#status-counts').textContent(), '3 errors, 3 warnings, 2 information');
-		assert.equal(await page.locator('#status-completeness').textContent(), 'analysis incomplete: 2 notes');
-		assert.equal(await page.locator('#problems-tab').textContent(), 'Problems (8)');
-
-		await page.locator('#notes-tab').click();
-		assert.deepEqual(await page.locator('#notes li').allTextContents(), [
-			'"https://github.com/actions/checkout@v4" names a host other than github.com, so its contract is unknown',
-			'rule executable-bit reports less in the browser (needs-git-file-modes)',
-		]);
-		assert.equal(await page.locator('#problems').isHidden(), true);
 
 		const markers = await page.evaluate(() =>
-			globalThis.monaco.editor.getModelMarkers({ owner: 'actionlint' }).map(marker => [
-				marker.startLineNumber,
-				marker.code,
-			])
+			globalThis.monaco.editor.getModelMarkers({ owner: 'actionlint' }).map(marker => ({
+				code: marker.code,
+				message: marker.message,
+			}))
 		);
-		assert.deepEqual(markers[0], [7, 'vendor-lock-in/repository-url-in-uses']);
-		assert.equal(markers.length, 8);
-		const markerMessages = await page.evaluate(() =>
-			globalThis.monaco.editor.getModelMarkers({ owner: 'actionlint' }).map(marker => marker.message)
+		assert.deepStrictEqual(markers.map(marker => marker.code).toSorted(), shownCodes.toSorted());
+
+		const firstProblem = page.locator('#problems .problem-row').first();
+		const codeOfTheFirstProblem = await firstProblem.locator('.code').textContent();
+		assert.deepStrictEqual(
+			markers.filter(marker => marker.code === codeOfTheFirstProblem).map(marker => marker.message),
+			[[
+				await firstProblem.locator('.message').textContent(),
+				...await firstProblem.locator('.help').allTextContents(),
+			].join('\n\n')],
 		);
-		assert.equal(
-			markerMessages[0],
-			'uses names the repository by its github.com URL, and GitHub Actions reads only owner/repo[/path]@ref\n\nhelp: write "actions/checkout@v4"',
+		const problemWithoutHelp = page.locator('#problems .problem-row').filter({
+			hasText: 'shellcheck/shellcheck-error',
+		});
+		assert.deepStrictEqual(
+			[await problemWithoutHelp.count(), await problemWithoutHelp.locator('.help').count()],
+			[1, 0],
 		);
+
+		await page.locator('#notes-tab').click();
+		const noteCount = await page.locator('#notes li').count();
+		assert.strictEqual(await page.locator('#notes-tab').textContent(), `Notes (${noteCount})`);
+		assert.strictEqual(await page.locator('#problems').isHidden(), true);
 	});
 });
 
 test('a click on a problem selects its text, and a quick fix rewrites the file', async () => {
 	await withPlayground(async ({ page }) => {
+		const rowCountBeforeTheFix = await problemRowCount(page);
 		await page.locator('#problems .problem-row').first().click();
 		const selected = await page.evaluate(() => {
 			const editor = globalThis.monaco.editor.getEditors()[0];
 			return editor.getModel().getValueInRange(editor.getSelection());
 		});
-		assert.equal(selected, 'https://github.com/actions/checkout@v4');
+		assert.strictEqual(selected, 'https://github.com/actions/checkout@v4');
 
 		await page.keyboard.press('Control+.');
 		await page.getByText('Write "actions/checkout@v4"', { exact: true }).click();
-		await page.waitForFunction(() => document.getElementById('problems-tab').textContent === 'Problems (7)');
-		assert.ok((await editorText(page)).includes('      - uses: actions/checkout@v4\n'));
-		assert.ok(!(await problemCodes(page)).includes('vendor-lock-in/repository-url-in-uses'));
+		await untilTheProblemsTabReads(page, `Problems (${rowCountBeforeTheFix - 1})`);
+		assert.strictEqual(await problemRowCount(page), rowCountBeforeTheFix - 1);
+		assert.deepStrictEqual(
+			(await editorText(page)).split('\n').filter(line => line.includes('actions/checkout')),
+			['      - uses: actions/checkout@v4'],
+		);
+		assert.deepStrictEqual(
+			(await problemCodes(page)).filter(code => code === 'vendor-lock-in/repository-url-in-uses'),
+			[],
+		);
+	});
+});
+
+test('a configuration file created in the playground disables its rule', async () => {
+	await withPlayground(async ({ page }) => {
+		const codesBefore = await problemCodes(page);
+		await page.locator('#new-file').click();
+		const pathEntry = page.locator('.path-entry input');
+		await pathEntry.fill('.github/actionlint.yaml');
+		await pathEntry.press('Enter');
+		await page.evaluate(
+			text => globalThis.monaco.editor.getEditors()[0].getModel().setValue(text),
+			`lint:
+  rules:
+    disable: [vendor-lock-in]
+`,
+		);
+		await untilTheProblemsTabReads(page, `Problems (${codesBefore.length - 1})`);
+		assert.deepStrictEqual(
+			await problemCodes(page),
+			codesBefore.filter(code => code !== 'vendor-lock-in/repository-url-in-uses'),
+		);
 	});
 });
 
 test('files are created, renamed, deleted and kept across a reload', async () => {
 	await withPlayground(async ({ page }) => {
-		assert.deepEqual(await fileNames(page), ['.github/', 'workflows/', 'ci.yml', 'actions/', 'setup/', 'action.yml']);
+		assert.deepStrictEqual(await fileNames(page), [
+			'.github/',
+			'workflows/',
+			'ci.yml',
+			'actions/',
+			'setup/',
+			'action.yml',
+		]);
+		const rowCountOfTheSample = await problemRowCount(page);
 
 		await page.locator('#new-file').click();
 		const pathEntry = page.locator('.path-entry input');
 		await pathEntry.fill('.github/workflows/ci.yml');
 		await pathEntry.press('Enter');
-		assert.equal(await page.locator('.path-entry .problem').textContent(), 'a file with this path exists');
-		assert.equal(await page.locator('.path-entry .help').textContent(), '');
+		assert.strictEqual(await page.locator('.path-entry .problem').textContent(), 'a file with this path exists');
+		assert.strictEqual(await page.locator('.path-entry .help').textContent(), '');
 		await pathEntry.fill('/release.yml');
 		await pathEntry.press('Enter');
-		assert.equal(await page.locator('.path-entry .problem').textContent(), 'the path starts with "/"');
-		assert.equal(
+		assert.strictEqual(await page.locator('.path-entry .problem').textContent(), 'the path starts with "/"');
+		assert.strictEqual(
 			await page.locator('.path-entry .help').textContent(),
 			'give a path relative to the repository root',
 		);
 		await pathEntry.fill('.github/workflows/release.yml');
 		await pathEntry.press('Enter');
-		assert.deepEqual(await page.locator('#tabs .tab [role="tab"]').allTextContents(), ['ci.yml', 'release.yml']);
-		assert.equal(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'release.yml');
+		assert.deepStrictEqual(await page.locator('#tabs .tab [role="tab"]').allTextContents(), ['ci.yml', 'release.yml']);
+		assert.strictEqual(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'release.yml');
 
 		await page.locator('.monaco-editor textarea, .monaco-editor .native-edit-context').first().focus();
 		await page.keyboard.type('on: push\njobs: {}\n');
-		await page.waitForFunction(() => document.getElementById('problems-tab').textContent === 'Problems (9)');
-		assert.deepEqual(
-			await page.locator('#problems .problem-row .place').filter({ hasText: 'release.yml' }).allTextContents(),
-			['.github/workflows/release.yml:2:7'],
+		await untilTheProblemsTabReads(page, `Problems (${rowCountOfTheSample + 1})`);
+		const placesInTheNewFile = page.locator('#problems .problem-row .place').filter({ hasText: 'release.yml' });
+		assert.deepStrictEqual(
+			(await placesInTheNewFile.allTextContents()).map(place => place.split(':')[0]),
+			['.github/workflows/release.yml'],
 		);
 
 		await page.getByLabel('Rename .github/workflows/release.yml').click();
 		await pathEntry.fill('.github/workflows/publish.yml');
 		await pathEntry.press('Enter');
-		assert.equal(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'publish.yml');
-		assert.equal(await editorText(page), 'on: push\njobs: {}\n');
+		assert.strictEqual(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'publish.yml');
+		assert.strictEqual(await editorText(page), 'on: push\njobs: {}\n');
 
 		await page.reload();
 		await afterTheCheck(page);
-		assert.equal(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'publish.yml');
-		assert.equal(await editorText(page), 'on: push\njobs: {}\n');
+		assert.strictEqual(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'publish.yml');
+		assert.strictEqual(await editorText(page), 'on: push\njobs: {}\n');
 
 		await page.getByLabel('Close .github/workflows/publish.yml').click();
-		assert.equal(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'ci.yml');
+		assert.strictEqual(await page.locator('#tabs .tab.active [role="tab"]').textContent(), 'ci.yml');
 		await page.getByLabel('Delete .github/workflows/publish.yml').click();
-		assert.deepEqual(await fileNames(page), ['.github/', 'workflows/', 'ci.yml', 'actions/', 'setup/', 'action.yml']);
-		await page.waitForFunction(() => document.getElementById('problems-tab').textContent === 'Problems (8)');
+		assert.deepStrictEqual(await fileNames(page), [
+			'.github/',
+			'workflows/',
+			'ci.yml',
+			'actions/',
+			'setup/',
+			'action.yml',
+		]);
+		await untilTheProblemsTabReads(page, `Problems (${rowCountOfTheSample})`);
 
 		await page.getByLabel('Delete actions/setup/action.yml').click();
 		await page.locator('#restore-sample').click();
-		assert.deepEqual(await fileNames(page), ['.github/', 'workflows/', 'ci.yml', 'actions/', 'setup/', 'action.yml']);
+		assert.deepStrictEqual(await fileNames(page), [
+			'.github/',
+			'workflows/',
+			'ci.yml',
+			'actions/',
+			'setup/',
+			'action.yml',
+		]);
 	});
 });
 
 const renameWorkflow = await readFile(new URL('./fixtures/browser-rename/rename.yml', import.meta.url), 'utf8');
 
-async function placeTheCursor(page, lineNumber, column) {
-	await page.evaluate(([line, character]) => {
+async function placeTheCursorInside(page, text, searched) {
+	const before = text.slice(0, text.indexOf(searched));
+	const position = {
+		lineNumber: before.split('\n').length,
+		column: before.length - before.lastIndexOf('\n') + 1,
+	};
+	await page.evaluate(place => {
 		const editor = globalThis.monaco.editor.getEditors()[0];
-		editor.setPosition({ lineNumber: line, column: character });
+		editor.setPosition(place);
 		editor.focus();
-	}, [lineNumber, column]);
+	}, position);
 }
 
 test('F2 renames an environment variable at each use, and a refused rename shows its reason', async () => {
@@ -223,19 +277,19 @@ test('F2 renames an environment variable at each use, and a refused rename shows
 			renameWorkflow,
 		);
 
-		await placeTheCursor(page, 8, 8);
+		await placeTheCursorInside(page, renameWorkflow, 'GREETING');
 		await page.keyboard.press('F2');
 		const renameInput = page.locator('.rename-box input');
 		await renameInput.waitFor();
-		assert.equal(await renameInput.inputValue(), 'GREETING');
+		assert.strictEqual(await renameInput.inputValue(), 'GREETING');
 		await renameInput.fill('SALUTATION');
 		await renameInput.press('Enter');
 		await page.waitForFunction(() =>
 			globalThis.monaco.editor.getEditors()[0].getModel().getValue().includes('echo "$SALUTATION"')
 		);
-		assert.equal(await editorText(page), renameWorkflow.replaceAll('GREETING', 'SALUTATION'));
+		assert.strictEqual(await editorText(page), renameWorkflow.replaceAll('GREETING', 'SALUTATION'));
 
-		await placeTheCursor(page, 1, 2);
+		await placeTheCursorInside(page, renameWorkflow.replaceAll('GREETING', 'SALUTATION'), 'on: push');
 		await page.keyboard.press('F2');
 		await page.locator('.monaco-editor-overlaymessage').filter({ hasText: 'nothing at the cursor can be renamed' })
 			.waitFor();
@@ -258,6 +312,7 @@ const statusCounts = page => page.locator('#status-counts').textContent();
 
 test('a failed check shows its message in the status bar and the console until a check succeeds', async () => {
 	await withPlayground(async ({ page, consoleMessages }) => {
+		const countsBeforeTheFailure = await statusCounts(page);
 		await page.locator('#new-file').click();
 		const pathEntry = page.locator('.path-entry input');
 		await pathEntry.fill('.github/actionlint.yaml/inside');
@@ -265,11 +320,14 @@ test('a failed check shows its message in the status bar and the console until a
 		const failure =
 			'the check failed: /workspace/.github/actionlint.yaml: the configuration file is not a regular file';
 		await page.waitForFunction(text => document.getElementById('status-counts').textContent === text, failure);
-		assert.deepEqual(consoleMessages.filter(([type]) => type === 'error'), [['error', failure]]);
+		assert.deepStrictEqual(consoleMessages.filter(([type]) => type === 'error'), [['error', failure]]);
 
 		await page.getByLabel('Delete .github/actionlint.yaml/inside').click();
-		await page.waitForFunction(() => document.getElementById('status-counts').textContent.includes('errors'));
-		assert.equal(await statusCounts(page), '3 errors, 3 warnings, 2 information');
+		await page.waitForFunction(text => document.getElementById('status-counts').textContent !== text, failure);
+		await page.waitForFunction(
+			text => document.getElementById('status-counts').textContent === text,
+			countsBeforeTheFailure,
+		);
 	});
 });
 

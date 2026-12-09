@@ -6,12 +6,13 @@ use actionlint_expression_semantics::{
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence,
 };
 use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{analyzed_problems, source_span};
-use crate::pinned_sources;
+use crate::{github_probe_runs, pinned_sources};
 
 pub struct ExpressionType;
 
@@ -44,6 +45,16 @@ pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
     ),
 };
 
+pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
+    name: "input-default-result-type",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+        RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[github_probe_runs::BOOLEAN_INPUT_DEFAULT_FROM_A_STRING_INPUT_PROBE],
+        },
+    ),
+};
+
 impl Rule for ExpressionType {
     type Subject = Expression;
 
@@ -55,6 +66,7 @@ impl Rule for ExpressionType {
             &ARGUMENT_CONTENT_UNUSED,
             &OPERAND_TYPE_MISMATCH,
             &RESULT_TYPE_MISMATCH,
+            &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
         ],
     };
 
@@ -321,11 +333,23 @@ fn check_result_type(subject: &ExpressionOccurrence<'_>, report: &mut Reporter) 
             ConstantValue::DependsOnRuntime => return,
         },
     };
-    report.report(
-        &RESULT_TYPE_MISMATCH,
-        subject.expression.delimited_span,
-        message,
-    );
+    let code = match subject.fills {
+        FilledValueDefinition::BooleanInputDefault | FilledValueDefinition::NumberInputDefault => {
+            &INPUT_DEFAULT_RESULT_TYPE_MISMATCH
+        }
+        FilledValueDefinition::UncheckedValue
+        | FilledValueDefinition::Number
+        | FilledValueDefinition::Boolean
+        | FilledValueDefinition::String { .. }
+        | FilledValueDefinition::MappingOfStrings
+        | FilledValueDefinition::StringOrObjectWithRequiredProperty { .. }
+        | FilledValueDefinition::ObjectWithProperties { .. }
+        | FilledValueDefinition::ListOfStrings { .. }
+        | FilledValueDefinition::MatrixAxes
+        | FilledValueDefinition::MatrixAxisValues
+        | FilledValueDefinition::MatrixCombinations => &RESULT_TYPE_MISMATCH,
+    };
+    report.report(code, subject.expression.delimited_span, message);
 }
 
 fn evaluated_field_message(field: &str, needed: &str, found: &ValueType) -> DiagnosticWording {

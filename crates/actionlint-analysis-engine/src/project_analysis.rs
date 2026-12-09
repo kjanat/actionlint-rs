@@ -236,7 +236,8 @@ fn skipped_analysis_reasons(
             match document.origin() {
                 DocumentOrigin::ProjectFile => Some(SkippedRuleNote {
                     rule: skipped.rule.clone(),
-                    reason: format!("{} in {}", skipped.explanation, document.source().name()),
+                    explanation: skipped.explanation.clone(),
+                    document: document.source().name().to_owned(),
                     location: skipped.location,
                 }),
                 DocumentOrigin::RemoteRepositoryFile => None,

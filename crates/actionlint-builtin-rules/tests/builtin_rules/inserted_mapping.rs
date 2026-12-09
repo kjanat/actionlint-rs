@@ -37,9 +37,9 @@ fn an_empty_key_inserted_into_an_env_fails_the_job_or_the_step() {
         })
         .collect();
     let help = Some("give every key of the inserted mapping a name");
-    assert_eq!(
-        wordings,
-        [
+    similar_asserts::assert_eq!(
+        actual: wordings,
+        expected: [
             (
                 "empty-key-in-inserted-mapping",
                 "${{ fromJSON('{\"\":\"x\"}') }}",

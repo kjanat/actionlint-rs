@@ -18,14 +18,23 @@ fn expression_keys_are_kept_as_expressions() {
     else {
         panic!();
     };
-    assert_eq!(fixture.slice(single.delimited_span), "${{ matrix.key }}");
-    assert!(matches!(
-        mapping.entries[1].key_kind(),
-        MappingKey::Expression(ExpressionMappingKey::Interpolated(_))
-    ));
-    assert_eq!(mapping.entries[1].key_kind().text(), None);
-    assert_eq!(mapping.entries_with_text_keys().count(), 0);
-    assert!(tree.problems.is_empty());
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(single.delimited_span),
+        expected: "${{ matrix.key }}"
+    );
+    let MappingKey::Expression(ExpressionMappingKey::Interpolated(interpolated)) =
+        mapping.entries[1].key_kind()
+    else {
+        panic!("{:?}", mapping.entries[1].key_kind());
+    };
+    let interpolated_expressions: Vec<_> = interpolated
+        .expressions()
+        .map(|expression| fixture.slice(expression.delimited_span))
+        .collect();
+    similar_asserts::assert_eq!(actual: interpolated_expressions, expected: ["${{ x }}"]);
+    similar_asserts::assert_eq!(actual: mapping.entries[1].key_kind().text(), expected: None);
+    similar_asserts::assert_eq!(actual: mapping.entries_with_text_keys().count(), expected: 0);
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }
 
 #[test]
@@ -36,14 +45,14 @@ fn a_string_literal_expression_key_is_found_by_its_string() {
     let MappingKey::ExpressionStringLiteral(literal) = mapping.entries[0].key_kind() else {
         panic!();
     };
-    assert_eq!(
-        fixture.slice(literal.expression.delimited_span),
-        "${{ 'include' }}"
+    similar_asserts::assert_eq!(
+        actual: fixture.slice(literal.expression.delimited_span),
+        expected: "${{ 'include' }}"
     );
     let entry = mapping
         .first_entry_with_key("include", KeyComparison::Exact)
         .unwrap();
-    assert!(entry.value.as_sequence().is_some());
+    similar_asserts::assert_eq!(actual: fixture.slice(entry.value.span), expected: "[{base: two}]");
 }
 
 #[test]
@@ -60,26 +69,25 @@ fn duplicate_keys_are_kept_and_looked_up_with_the_chosen_comparison() {
         .entries_with_text_keys()
         .map(|(text, entry)| (text, fixture.slice(entry.value.span)))
         .collect();
-    assert_eq!(
-        texts,
-        [("Name", "1"), ("name", "2"), ("name", "3"), ("other", "4")]
+    similar_asserts::assert_eq!(
+        actual: texts,
+        expected: [("Name", "1"), ("name", "2"), ("name", "3"), ("other", "4")]
     );
     let exact: Vec<_> = mapping
         .entries_with_key("name", KeyComparison::Exact)
         .map(|entry| fixture.slice(entry.value.span))
         .collect();
-    assert_eq!(exact, ["2", "3"]);
+    similar_asserts::assert_eq!(actual: exact, expected: ["2", "3"]);
     let folded: Vec<_> = mapping
         .entries_with_key("NAME", KeyComparison::AsciiCaseInsensitive)
         .map(|entry| fixture.slice(entry.value.span))
         .collect();
-    assert_eq!(folded, ["1", "2", "3"]);
-    assert!(
-        mapping
-            .first_entry_with_key("NAME", KeyComparison::Exact)
-            .is_none()
+    similar_asserts::assert_eq!(actual: folded, expected: ["1", "2", "3"]);
+    similar_asserts::assert_eq!(
+        actual: mapping.first_entry_with_key("NAME", KeyComparison::Exact),
+        expected: None
     );
-    assert!(tree.problems.is_empty());
+    similar_asserts::assert_eq!(actual: tree.problems, expected: Vec::new());
 }
 
 #[test]
@@ -96,17 +104,17 @@ fn a_non_scalar_key_is_kept_and_reported() {
         let MappingKey::NonScalar(node) = entry.key_kind() else {
             panic!();
         };
-        assert_eq!(node, &entry.key);
-        assert_eq!(entry.key_kind().text(), None);
+        similar_asserts::assert_eq!(actual: node, expected: &entry.key);
+        similar_asserts::assert_eq!(actual: entry.key_kind().text(), expected: None);
     }
     let problems: Vec<_> = tree
         .problems
         .iter()
         .map(|problem| (fixture.slice(problem.span), problem.kind.clone()))
         .collect();
-    assert_eq!(
-        problems,
-        [
+    similar_asserts::assert_eq!(
+        actual: problems,
+        expected: [
             ("[a, b]", TemplateProblemKind::NonScalarMappingKey),
             ("{c: d}", TemplateProblemKind::NonScalarMappingKey),
         ]
@@ -122,9 +130,13 @@ fn node_accessors_return_nothing_for_other_kinds() {
     let tree = fixture.tree();
     let list = value(&tree.root, "list");
     let map = value(&tree.root, "map");
-    assert!(list.as_mapping().is_none());
-    assert!(list.as_scalar().is_none());
-    assert!(map.as_sequence().is_none());
-    assert!(!map.is_single_expression());
-    assert!(!value(map, "b").is_single_expression());
+    similar_asserts::assert_eq!(actual: list.as_mapping(), expected: None);
+    similar_asserts::assert_eq!(actual: list.as_scalar(), expected: None);
+    similar_asserts::assert_eq!(actual: map.as_sequence(), expected: None);
+    similar_asserts::assert_eq!(actual: map.single_expression(), expected: None);
+    similar_asserts::assert_eq!(actual: value(map, "b").single_expression(), expected: None);
+    similar_asserts::assert_eq!(
+        actual: (map.is_single_expression(), value(map, "b").is_single_expression()),
+        expected: (false, false)
+    );
 }
