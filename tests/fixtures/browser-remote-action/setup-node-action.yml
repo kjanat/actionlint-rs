@@ -1,0 +1,8 @@
+name: Setup Node.js environment
+description: Set up Node.js
+inputs:
+  node-version:
+    description: Version spec of the version to use
+runs:
+  using: node24
+  main: dist/setup/index.js

@@ -43,7 +43,7 @@ pub use actionlint_analysis_cancellation::{
 };
 pub use actionlint_analysis_engine::{AnalysisReport, analyze};
 pub use actionlint_host_interfaces::{
-    CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
+    CommitId, CommittedFileLocation, FileSystem, GitRepository, InMemoryFileSystem,
     InMemoryRemoteRepositoryFiles, RemoteFileContent, RemoteFileLocation, RemoteRepositoryFiles,
     RemoteRetrievalFailure, RemoteRevision, RevisionResolution,
 };

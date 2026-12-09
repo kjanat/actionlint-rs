@@ -23,7 +23,6 @@ function projectFiles(directory = project, prefix = '') {
 }
 
 const browserNotes = [
-	{ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' },
 	{ kind: 'rule-limited-here', rule: 'executable-bit', reason: 'needs-git-file-modes' },
 ];
 
@@ -83,7 +82,7 @@ test('the configuration argument configures the check, and a declared plugin is 
 	assert.equal(configuration.length, 1);
 	assert.equal(configuration[0].location.file, '.github/actionlint.yaml');
 	assert.equal(configuration[0].location.start.line, 4);
-	assert.deepEqual(result.incompleteness.slice(-3), [
+	assert.deepEqual(result.incompleteness.slice(-2), [
 		...browserNotes,
 		{ kind: 'plugin-not-available-here', plugin: './plugins/example.wasm' },
 	]);
@@ -159,13 +158,79 @@ test('the browser package and actionlint check report the same findings for the 
 	assert.deepEqual(actual, expected);
 });
 
+const SETUP_NODE_COMMIT = '49933ea5288caeca8642d1e84afbd3f7d6820020';
+const workflowThatCallsSetupNode = {
+	path: '.github/workflows/ci.yml',
+	text: readFileSync(new URL('./fixtures/browser-remote-action/ci.yml', import.meta.url), 'utf8'),
+};
+
+test('lintFiles names the remote data it lacks and checks against the data its caller retrieved', () => {
+	const commitOfSetupNode = { kind: 'commit-of-revision', owner: 'actions', repository: 'setup-node', gitRef: 'v4' };
+	const manifestOfSetupNode = {
+		kind: 'text-of-file',
+		owner: 'actions',
+		repository: 'setup-node',
+		commit: SETUP_NODE_COMMIT,
+		path: 'action.yml',
+	};
+	const withoutAnswers = lintFiles([workflowThatCallsSetupNode]);
+	assert.deepEqual(withoutAnswers.unansweredRemoteRequests, [commitOfSetupNode]);
+	assert.deepEqual(withoutAnswers.incompleteness[0], {
+		kind: 'analysis-incomplete',
+		reason:
+			'"actions/setup-node@v4" could not be retrieved, so its contract is unknown: the request failed: the caller of lintFiles has not retrieved it',
+	});
+
+	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
+	assert.deepEqual(lintFiles([workflowThatCallsSetupNode], null, [commit]).unansweredRemoteRequests, [
+		manifestOfSetupNode,
+	]);
+
+	const manifest = {
+		...manifestOfSetupNode,
+		retrieved: {
+			kind: 'text',
+			text: readFileSync(new URL('./fixtures/browser-remote-action/setup-node-action.yml', import.meta.url), 'utf8'),
+		},
+	};
+	const complete = lintFiles([workflowThatCallsSetupNode], null, [commit, manifest]);
+	assert.deepEqual(complete.unansweredRemoteRequests, []);
+	assert.deepEqual(complete.incompleteness, browserNotes);
+	assert.deepEqual(complete.diagnostics.map(diagnostic => diagnostic.message), [
+		'input "node_version" is not declared by action "actions/setup-node@v4"; it accepts "node-version"',
+	]);
+
+	const failed = {
+		...commitOfSetupNode,
+		retrieved: { kind: 'retrieval-failed', detail: 'GitHub answered with status 403' },
+	};
+	const afterAFailure = lintFiles([workflowThatCallsSetupNode], null, [failed]);
+	assert.deepEqual(afterAFailure.unansweredRemoteRequests, []);
+	assert.equal(
+		afterAFailure.incompleteness[0].reason,
+		'"actions/setup-node@v4" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403',
+	);
+	assert.throws(() => lintFiles([workflowThatCallsSetupNode], null, [{ kind: 'surprise' }]));
+});
+
+test('the browser package checks a shell script with ShellCheck', () => {
+	const result = lintFiles([{
+		path: '.github/workflows/ci.yml',
+		text: readFileSync(new URL('./fixtures/browser-shell-script/ci.yml', import.meta.url), 'utf8'),
+	}]);
+	assert.deepEqual(result.diagnostics.map(diagnostic => [diagnostic.rule, diagnostic.location.start.line]), [
+		['shellcheck', 8],
+	]);
+	assert.ok(result.diagnostics[0].message.startsWith('SC2086'), result.diagnostics[0].message);
+});
+
 test('the TypeScript declaration types lintFiles and its result', () => {
 	const declaration = readFileSync(new URL('../pkg/actionlint_rs.d.ts', import.meta.url), 'utf8');
 	for (
 		const expected of [
-			'export function lintFiles(files: ProjectFile[], configuration?: ProjectFile | null): LintResult;',
+			'export function lintFiles(\n\tfiles: ProjectFile[],\n\tconfiguration?: ProjectFile | null,\n\tretrievedRemoteData?: RetrievedRemoteData[] | null,\n): LintResult;',
 			'export interface ProjectFile {\n\tpath: string;\n\ttext: string;\n}',
-			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n}',
+			'export interface LintResult {\n\tcolumnUnit: ColumnUnitName;\n\tcomplete: boolean;\n\tincompleteness: IncompletenessNote[];\n\tdiagnostics: LintDiagnostic[];\n\truleDefects: RuleDefectReport[];\n\tunansweredRemoteRequests: RemoteRequest[];\n}',
 			"export type ColumnUnitName = 'utf-16-code-units';",
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
 			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",

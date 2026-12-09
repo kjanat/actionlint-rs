@@ -10,6 +10,9 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 layer = 4
 
+[features]
+shellcheck = ["actionlint/shellcheck"]
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

@@ -1,5 +1,18 @@
 /* tslint:disable */
 /* eslint-disable */
+/**
+ * A question about a repository on github.com that the check asked and its caller has yet to
+ * answer. The caller retrieves the answer and passes it to the next call as
+ * [`RetrievedRemoteData`].
+ */
+export type RemoteRequest = { kind: 'commit-of-revision'; owner: string; repository: string; gitRef: string } | {
+	kind: 'text-of-file';
+	owner: string;
+	repository: string;
+	commit: string;
+	path: string;
+};
+
 export interface ByteSpan {
 	start: number;
 	end: number;
@@ -27,6 +40,7 @@ export interface LintResult {
 	incompleteness: IncompletenessNote[];
 	diagnostics: LintDiagnostic[];
 	ruleDefects: RuleDefectReport[];
+	unansweredRemoteRequests: RemoteRequest[];
 }
 
 export interface ProjectFile {
@@ -63,6 +77,31 @@ export type IncompletenessNote =
 	| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }
 	| { kind: 'plugin-not-available-here'; plugin: string };
 
+export type RetrievedCommitOfRevision = { kind: 'commit'; commit: string } | { kind: 'revision-not-found' } | {
+	kind: 'retrieval-failed';
+	detail: string;
+};
+
+export type RetrievedRemoteData = {
+	kind: 'commit-of-revision';
+	owner: string;
+	repository: string;
+	gitRef: string;
+	retrieved: RetrievedCommitOfRevision;
+} | {
+	kind: 'text-of-file';
+	owner: string;
+	repository: string;
+	commit: string;
+	path: string;
+	retrieved: RetrievedTextOfFile;
+};
+
+export type RetrievedTextOfFile = { kind: 'text'; text: string } | { kind: 'file-not-found' } | {
+	kind: 'retrieval-failed';
+	detail: string;
+};
+
 export type RuleDefectReport = { kind: 'undeclared-code'; rule: string; code: string } | {
 	kind: 'invalid-fix';
 	rule: string;
@@ -71,18 +110,23 @@ export type RuleDefectReport = { kind: 'undeclared-code'; rule: string; code: st
 
 export type RuleUnavailabilityReason = 'links-gpl-licensed-shell-check' | 'needs-git-file-modes';
 
-export function lintFiles(files: ProjectFile[], configuration?: ProjectFile | null): LintResult;
+export function lintFiles(
+	files: ProjectFile[],
+	configuration?: ProjectFile | null,
+	retrievedRemoteData?: RetrievedRemoteData[] | null,
+): LintResult;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
 	readonly memory: WebAssembly.Memory;
-	readonly lintFiles: (a: number, b: number, c: number) => [number, number, number];
+	readonly lintFiles: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 	readonly __wbindgen_malloc: (a: number, b: number) => number;
 	readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 	readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-	readonly __wbindgen_externrefs: WebAssembly.Table;
+	readonly __wbindgen_exn_store: (a: number) => void;
 	readonly __externref_table_alloc: () => number;
+	readonly __wbindgen_externrefs: WebAssembly.Table;
 	readonly __externref_drop_slice: (a: number, b: number) => void;
 	readonly __externref_table_dealloc: (a: number) => void;
 	readonly __wbindgen_start: () => void;

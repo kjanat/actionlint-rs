@@ -127,6 +127,100 @@ pub enum RuleDefectReport {
     InvalidFix { rule: String, defect: String },
 }
 
+/// A question about a repository on github.com that the check asked and its caller has yet to
+/// answer. The caller retrieves the answer and passes it to the next call as
+/// [`RetrievedRemoteData`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Tsify)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+#[tsify(missing_as_null)]
+pub enum RemoteRequest {
+    CommitOfRevision {
+        owner: String,
+        repository: String,
+        git_ref: String,
+    },
+    TextOfFile {
+        owner: String,
+        repository: String,
+        commit: String,
+        path: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+#[tsify(missing_as_null)]
+pub enum RetrievedCommitOfRevision {
+    Commit { commit: String },
+    RevisionNotFound,
+    RetrievalFailed { detail: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+#[tsify(missing_as_null)]
+pub enum RetrievedTextOfFile {
+    Text { text: String },
+    FileNotFound,
+    RetrievalFailed { detail: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+#[tsify(missing_as_null)]
+pub enum RetrievedRemoteData {
+    CommitOfRevision {
+        owner: String,
+        repository: String,
+        git_ref: String,
+        retrieved: RetrievedCommitOfRevision,
+    },
+    TextOfFile {
+        owner: String,
+        repository: String,
+        commit: String,
+        path: String,
+        retrieved: RetrievedTextOfFile,
+    },
+}
+
+impl RetrievedRemoteData {
+    pub fn request(&self) -> RemoteRequest {
+        match self {
+            Self::CommitOfRevision {
+                owner,
+                repository,
+                git_ref,
+                ..
+            } => RemoteRequest::CommitOfRevision {
+                owner: owner.clone(),
+                repository: repository.clone(),
+                git_ref: git_ref.clone(),
+            },
+            Self::TextOfFile {
+                owner,
+                repository,
+                commit,
+                path,
+                ..
+            } => RemoteRequest::TextOfFile {
+                owner: owner.clone(),
+                repository: repository.clone(),
+                commit: commit.clone(),
+                path: path.clone(),
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 #[tsify(missing_as_null)]
@@ -136,6 +230,7 @@ pub struct LintResult {
     pub incompleteness: Vec<IncompletenessNote>,
     pub diagnostics: Vec<LintDiagnostic>,
     pub rule_defects: Vec<RuleDefectReport>,
+    pub unanswered_remote_requests: Vec<RemoteRequest>,
 }
 
 fn source_position(position: LineColumn) -> SourcePosition {
