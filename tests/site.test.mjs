@@ -43,6 +43,7 @@ test('the playground page and every module it loads resolve inside root and proj
 	}
 	const links = [...html.matchAll(/href="(\.[^"#]+)"/g)].map(match => match[1]);
 	assert.deepEqual(links, ['./api/actionlint/index.html']);
+	assert.match(html, /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="data:image\/svg\+xml,[^"]+"\s*>/);
 	for (const base of ['https://example.test/', 'https://example.test/actionlint-rs/']) {
 		for (const path of [entry, ...links, ...modules]) {
 			const url = new URL(path, base);
