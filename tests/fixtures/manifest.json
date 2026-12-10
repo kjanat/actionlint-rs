@@ -325,7 +325,7 @@
     { "file": "go-codes/script-injection/secret-interpolation.yml", "focus": ["go-diagnostic-inventory", "script-injection"] },
     { "file": "go-codes/script-injection/untrusted-interpolation-object-filter.yml", "focus": ["go-diagnostic-inventory", "script-injection"] },
     { "file": "go-codes/script-injection/untrusted-interpolation.yml", "focus": ["go-diagnostic-inventory", "script-injection"] },
-    { "file": "go-codes/script-interpolation/unknown-script-value-scalar-outside-data-argument.yml", "focus": ["go-diagnostic-inventory", "script-interpolation"] },
+    { "file": "go-codes/script-interpolation/unknown-script-value-scalar-pasted-into-script-text.yml", "focus": ["go-diagnostic-inventory", "script-interpolation"] },
     { "file": "go-codes/script-interpolation/unknown-script-value-unsafe-value.yml", "focus": ["go-diagnostic-inventory", "script-interpolation"] },
     { "file": "go-codes/shell-name/invalid-option-value.yml", "focus": ["go-diagnostic-inventory", "shell-name"] },
     { "file": "go-codes/shell-name/missing-option-argument.yml", "focus": ["go-diagnostic-inventory", "shell-name"] },

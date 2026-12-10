@@ -6651,7 +6651,7 @@
 			"findings": [
 				{
 					"category": "intended-difference",
-					"rationale": "Go reports errexit-status, invalid-output-file and workflow-command-syntax without a plugin. This implementation runs them in the rshellcheck plugin as rshellcheck:errexit-status, rshellcheck:invalid-output-file and rshellcheck:workflow-command-syntax, and the comparison runs actionlint check without plugins. The fixture configurations that set errexit-status or workflow-command-syntax name a rule this implementation does not have, and it reports each setting as naming an unknown rule.",
+					"rationale": "Go reports errexit-status without a plugin. This implementation runs it in the rshellcheck plugin as rshellcheck:errexit-status, and the comparison runs actionlint check without plugins. The fixture configuration that sets errexit-status names a rule this implementation does not have, and it reports the setting as naming an unknown rule.",
 					"sources": [
 						"plugins/rshellcheck/src/lib.rs",
 						"crates/actionlint-configuration/src/configuration_file.rs"
@@ -6665,67 +6665,6 @@
 							"line": 10,
 							"column": 17,
 							"rule": "errexit-status"
-						}
-					],
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 4,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 34,
-							"rule": "invalid-output-file"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 31,
-							"rule": "invalid-output-file"
-						}
-					]
-				},
-				"bounded/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 34,
-							"rule": "invalid-output-file"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-command-syntax/unknown-workflow-command.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 19,
-							"rule": "workflow-command-syntax"
-						}
-					],
-					"only_rust": [
-						{
-							"file": "actionlint.yaml",
-							"line": 4,
-							"column": 7,
-							"rule": "configuration"
-						}
-					]
-				},
-				"bounded/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml": {
-					"only_go": [
-						{
-							"line": 8,
-							"column": 19,
-							"rule": "workflow-command-syntax"
 						}
 					],
 					"only_rust": [

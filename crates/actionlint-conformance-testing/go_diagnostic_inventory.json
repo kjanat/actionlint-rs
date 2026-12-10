@@ -3199,7 +3199,7 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"rshellcheck:invalid-output-file/delimited-record-without-name-or-delimiter"
+				"invalid-output-file/delimited-record-without-name-or-delimiter"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml",
 			"note": "reported by the rshellcheck plugin"
@@ -3210,7 +3210,7 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"rshellcheck:invalid-output-file/line-without-a-record-form"
+				"invalid-output-file/line-without-a-record-form"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml",
 			"note": "reported by the rshellcheck plugin"
@@ -3221,7 +3221,7 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"rshellcheck:invalid-output-file/delimited-record-without-closing-delimiter"
+				"invalid-output-file/delimited-record-without-closing-delimiter"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml",
 			"note": "reported by the rshellcheck plugin"
@@ -3950,10 +3950,10 @@
 			"source": "internal/checking/rules/correctness/script-interpolation.go",
 			"classification": "covered",
 			"rust": [
-				"script-interpolation/scalar-outside-data-argument"
+				"script-interpolation/scalar-pasted-into-script-text"
 			],
-			"fixture": "tests/fixtures/go-codes/script-interpolation/unknown-script-value-scalar-outside-data-argument.yml",
-			"note": "boolean comparison in command position; Rust gives this template its own code scalar-outside-data-argument, Go reuses unknown-script-value"
+			"fixture": "tests/fixtures/go-codes/script-interpolation/unknown-script-value-scalar-pasted-into-script-text.yml",
+			"note": "boolean comparison in command position; Rust gives this template its own code scalar-pasted-into-script-text, Go reuses unknown-script-value"
 		},
 		{
 			"rule": "script-interpolation",
@@ -5861,7 +5861,7 @@
 			"source": "internal/model/commands/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"rshellcheck:workflow-command-syntax/unknown-workflow-command"
+				"workflow-command-syntax/unknown-workflow-command"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/unknown-workflow-command.yml",
 			"note": "reported by the rshellcheck plugin"
@@ -5872,7 +5872,7 @@
 			"source": "internal/model/commands/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"rshellcheck:workflow-command-syntax/workflow-command-without-closing-separator"
+				"workflow-command-syntax/workflow-command-without-closing-separator"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml",
 			"note": "reported by the rshellcheck plugin"

@@ -4,5 +4,5 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - run: | # ignore[rshellcheck:invalid-output-file]
+      - run: | # ignore[rshellcheck:errexit-status]
           echo "unterminated
