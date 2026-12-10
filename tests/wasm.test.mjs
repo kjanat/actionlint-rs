@@ -557,6 +557,44 @@ jobs:
 	]);
 });
 
+test('the WebAssembly language server treats its open files as the whole repository', () => {
+	const session = initializedSession();
+	opened(
+		session,
+		WORKFLOW_PATH,
+		`name: Build
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: ./actions/absent
+`,
+	);
+	session.analyze();
+	const messages = session.received();
+	assert.deepStrictEqual(
+		messages
+			.filter(message => message.method === 'textDocument/publishDiagnostics')
+			.flatMap(message => message.params.diagnostics.map(diagnostic => diagnostic.data.rule)),
+		['missing-local-action'],
+	);
+	assert.deepStrictEqual(
+		messages
+			.filter(message => message.method === 'actionlint/analysisNotes')
+			.flatMap(message => message.params.notes.map(note => [note.kind, note.rule ?? note.reason])),
+		[
+			[
+				'analysis-incomplete',
+				'"./actions/absent" names no action or workflow file at its ref, so its contract is unknown',
+			],
+			['rule-limited-here', 'executable-bit'],
+		],
+	);
+});
+
 test('the WebAssembly language server logs a message that is not JSON-RPC', () => {
 	const session = languageServerSession();
 	assert.deepStrictEqual(session.server.handleMessage('{').map(text => JSON.parse(text).method), ['window/logMessage']);

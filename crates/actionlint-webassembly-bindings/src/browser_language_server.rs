@@ -255,7 +255,7 @@ impl BrowserLanguageServer {
             platform_cache_directory: Some(PathBuf::from(IN_MEMORY_CACHE_DIRECTORY)),
             remote_files: &remote_files,
             plugins: PluginSupport::ReportConfiguredPluginsAsUnavailable,
-            repository_file_scope: RepositoryFileScope::SuppliedFilesOnly,
+            repository_file_scope: RepositoryFileScope::WholeRepository,
         };
         let completed = analyze_snapshot(
             &environment,
