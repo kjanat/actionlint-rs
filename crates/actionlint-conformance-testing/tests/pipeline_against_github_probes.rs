@@ -21,6 +21,25 @@ struct GithubProbeRun {
     evidence: &'static [(Severity, &'static str)],
 }
 
+impl GithubProbeRun {
+    const fn new(
+        workflow_file: &'static str,
+        github_run_id: u64,
+        outcome: GithubProbeOutcome,
+    ) -> Self {
+        Self {
+            workflow_file,
+            github_run_id,
+            outcome,
+            evidence: &[],
+        }
+    }
+
+    const fn with_evidence(self, evidence: &'static [(Severity, &'static str)]) -> Self {
+        Self { evidence, ..self }
+    }
+}
+
 struct LoadedAndNotTriggered {
     workflow_file: &'static str,
     control_run: u64,
@@ -37,6 +56,59 @@ struct ProbeDirectory {
 }
 
 impl ProbeDirectory {
+    const fn new(
+        name: &'static str,
+        repository: &'static str,
+        runs: &'static [GithubProbeRun],
+    ) -> Self {
+        Self {
+            name,
+            repository,
+            runs,
+            files_without_a_run: &[],
+            loaded_and_not_triggered: &[],
+            pushed_elsewhere: &[],
+            symbolic_links: &[],
+        }
+    }
+
+    const fn with_files_without_a_run(self, files_without_a_run: &'static [&'static str]) -> Self {
+        Self {
+            files_without_a_run,
+            ..self
+        }
+    }
+
+    const fn with_loaded_and_not_triggered(
+        self,
+        loaded_and_not_triggered: &'static [LoadedAndNotTriggered],
+    ) -> Self {
+        Self {
+            loaded_and_not_triggered,
+            ..self
+        }
+    }
+
+    const fn with_pushed_elsewhere(
+        self,
+        pushed_elsewhere: &'static [(&'static str, &'static str)],
+    ) -> Self {
+        Self {
+            pushed_elsewhere,
+            ..self
+        }
+    }
+
+    const fn with_symbolic_links(
+        self,
+        symbolic_links: &'static [(&'static str, &'static str)],
+    ) -> Self {
+        Self {
+            symbolic_links,
+            ..self
+        }
+    }
+
     fn pushed_path(&self, file: &str) -> String {
         self.pushed_elsewhere
             .iter()
@@ -385,2935 +457,2559 @@ const RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE: &[(&str, &str)] = &[(
     "probe-docker-step-action/action.yml",
     "probe-docker-step-action/action.yml",
 )];
-const ANCHORS_AND_EVENTS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-anchors-and-events",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-filter-the-event-lacks.yml",
-            github_run_id: 48073734649,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-schedule-in-sequence-without-cron.yml",
-            github_run_id: 48073734843,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-activity-type-the-event-lacks.yml",
-            github_run_id: 48073734675,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-duplicate-anchor-name.yml",
-            github_run_id: 48073734549,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-event-name.yml",
-            github_run_id: 48073732124,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-undefined-alias.yml",
-            github_run_id: 48073730015,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-step-key-in-upper-case.yml",
-            github_run_id: 48073727467,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-schedule-entry-without-cron.yml",
-            github_run_id: 48073722991,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-schedule-with-null-value.yml",
-            github_run_id: 48073725270,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-recursive-alias.yml",
-            github_run_id: 48073720706,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-event-name-twice-ignoring-case.yml",
-            github_run_id: 48073717966,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-alias-to-scalar-where-mapping-is-expected.yml",
-            github_run_id: 48073715479,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const ANCHORS_AND_EVENTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-anchors-and-events",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-filter-the-event-lacks.yml",
+            48073734649,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-schedule-in-sequence-without-cron.yml",
+            48073734843,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-activity-type-the-event-lacks.yml",
+            48073734675,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-duplicate-anchor-name.yml",
+            48073734549,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-event-name.yml",
+            48073732124,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-undefined-alias.yml",
+            48073730015,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-step-key-in-upper-case.yml",
+            48073727467,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-schedule-entry-without-cron.yml",
+            48073722991,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-schedule-with-null-value.yml",
+            48073725270,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-recursive-alias.yml",
+            48073720706,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-event-name-twice-ignoring-case.yml",
+            48073717966,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-alias-to-scalar-where-mapping-is-expected.yml",
+            48073715479,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const EVENT_KEYS_AND_CACHE_MODE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-event-keys-and-cache-mode",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-under-push.yml",
-            github_run_id: 48015369372,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-under-workflow-dispatch.yml",
-            github_run_id: 48015369417,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-null-workflow-dispatch-inputs.yml",
-            github_run_id: 48015369486,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cache-mode-at-workflow-root.yml",
-            github_run_id: 48015369457,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cache-mode-in-job.yml",
-            github_run_id: 48015369576,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-uses-with-spaces.yml",
-            github_run_id: 48015369409,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[],
-        },
+const EVENT_KEYS_AND_CACHE_MODE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-event-keys-and-cache-mode",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-unknown-key-under-push.yml",
+            48015369372,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-key-under-workflow-dispatch.yml",
+            48015369417,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-null-workflow-dispatch-inputs.yml",
+            48015369486,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-cache-mode-at-workflow-root.yml",
+            48015369457,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-cache-mode-in-job.yml",
+            48015369576,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-uses-with-spaces.yml",
+            48015369409,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const GO_COMPARISON: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-go-comparison",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-image-version-negation-only.yml",
-            github_run_id: 48078561793,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-types-filter.yml",
-            github_run_id: 48078562202,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-concurrency-queue-max-with-cancel-in-progress.yml",
-            github_run_id: 48078557610,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-in-background.yml",
-            github_run_id: 48078554717,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-event-name-in-upper-case-in-sequence.yml",
-            github_run_id: 48079100282,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-include-next-to-a-vector.yml",
-            github_run_id: 48080443649,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-container-empty-string.yml",
-            github_run_id: 48080443371,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-image-version-empty-names-and-versions.yml",
-            github_run_id: 48080443627,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-in-cancel.yml",
-            github_run_id: 48080443480,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-runner-group-with-empty-labels.yml",
-            github_run_id: 48080443594,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-schedule-sequence.yml",
-            github_run_id: 48080438051,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-workflows-filter.yml",
-            github_run_id: 48080440478,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-workflows-filter-under-push.yml",
-            github_run_id: 48082096724,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-uses-existing-workflow-outside-workflows-directory.yml",
-            github_run_id: 48080432404,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-snapshot-version-with-unclosed-class.yml",
-            github_run_id: 48080435116,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const GO_COMPARISON: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-go-comparison",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-image-version-negation-only.yml",
+            48078561793,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-types-filter.yml",
+            48078562202,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-concurrency-queue-max-with-cancel-in-progress.yml",
+            48078557610,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-in-background.yml",
+            48078554717,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-event-name-in-upper-case-in-sequence.yml",
+            48079100282,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-include-next-to-a-vector.yml",
+            48080443649,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-job-container-empty-string.yml",
+            48080443371,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-image-version-empty-names-and-versions.yml",
+            48080443627,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-in-cancel.yml",
+            48080443480,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-runner-group-with-empty-labels.yml",
+            48080443594,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-schedule-sequence.yml",
+            48080438051,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-workflows-filter.yml",
+            48080440478,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-workflows-filter-under-push.yml",
+            48082096724,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-job-uses-existing-workflow-outside-workflows-directory.yml",
+            48080432404,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-snapshot-version-with-unclosed-class.yml",
+            48080435116,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &["probe-called-workflow-outside-workflows-directory.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[(
+)
+.with_files_without_a_run(
+    &["probe-called-workflow-outside-workflows-directory.yml"],
+)
+.with_pushed_elsewhere(
+    &[(
         "probe-called-workflow-outside-workflows-directory.yml",
         "crates/actionlint-conformance-testing/probes/github/2026-12-08-go-comparison/probe-called-workflow-outside-workflows-directory.yml",
     )],
-    symbolic_links: &[],
-};
+);
 
-const INPUT_DEFAULT_ORDER: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-input-default-order",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-input-default-reads-a-later-input.yml",
-            github_run_id: 48098935442,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-input-default-reads-itself.yml",
-            github_run_id: 48098935325,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-default-is-a-string-literal.yml",
-            github_run_id: 48099231572,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-default-is-a-string-literal.yml",
-            github_run_id: 48099231498,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-default-from-a-string-input.yml",
-            github_run_id: 48098935433,
-            outcome: GithubProbeOutcome::RunFailedBeforeAnyJobRan,
-            evidence: &[],
-        },
+const INPUT_DEFAULT_ORDER: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-input-default-order",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-input-default-reads-a-later-input.yml",
+            48098935442,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-input-default-reads-itself.yml",
+            48098935325,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-default-is-a-string-literal.yml",
+            48099231572,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-default-is-a-string-literal.yml",
+            48099231498,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-default-from-a-string-input.yml",
+            48098935433,
+            GithubProbeOutcome::RunFailedBeforeAnyJobRan,
+        ),
     ],
-    files_without_a_run: &[
-        "probe-boolean-input-default-from-a-string-input-callee.yml",
-        "probe-boolean-input-default-is-a-string-literal-callee.yml",
-        "probe-input-default-reads-a-later-input-callee.yml",
-        "probe-input-default-reads-itself-callee.yml",
-        "probe-number-input-default-is-a-string-literal-callee.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-boolean-input-default-from-a-string-input-callee.yml",
+    "probe-boolean-input-default-is-a-string-literal-callee.yml",
+    "probe-input-default-reads-a-later-input-callee.yml",
+    "probe-input-default-reads-itself-callee.yml",
+    "probe-number-input-default-is-a-string-literal-callee.yml",
+]);
 
-const LOAD_TIME_RULES: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-load-time-rules",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-quoted-true-default-on-boolean-dispatch-input.yml",
-            github_run_id: 48044199356,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-service-without-image.yml",
-            github_run_id: 48044195192,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-needs-unknown-job.yml",
-            github_run_id: 48044197129,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-id-of-100-characters.yml",
-            github_run_id: 48044193334,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-container-without-image.yml",
-            github_run_id: 48044191166,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-id-with-double-underscore-prefix.yml",
-            github_run_id: 48044188839,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-duplicate-step-id-ignoring-case.yml",
-            github_run_id: 48044186240,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const LOAD_TIME_RULES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-load-time-rules",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-quoted-true-default-on-boolean-dispatch-input.yml",
+            48044199356,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-service-without-image.yml",
+            48044195192,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-needs-unknown-job.yml",
+            48044197129,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-id-of-100-characters.yml",
+            48044193334,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-container-without-image.yml",
+            48044191166,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-id-with-double-underscore-prefix.yml",
+            48044188839,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-duplicate-step-id-ignoring-case.yml",
+            48044186240,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const LOAD_TIME_VALUES: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-load-time-values",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-job-timeout-minutes-zero.yml",
-            github_run_id: 48074543199,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-needs-sequence.yml",
-            github_run_id: 48074542911,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-container-credentials-with-username-only.yml",
-            github_run_id: 48074542895,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-on-step-that-is-not-in-background.yml",
-            github_run_id: 48074543235,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-with-expression.yml",
-            github_run_id: 48074542905,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-string-input-with-options.yml",
-            github_run_id: 48074542919,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-choice-input-with-empty-options.yml",
-            github_run_id: 48074543043,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-branches-filter.yml",
-            github_run_id: 48074542904,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-paths-ignore-under-pull-request-review.yml",
-            github_run_id: 48074542918,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-timeout-minutes-negative-fraction.yml",
-            github_run_id: 48074543371,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-runs-on-sequence.yml",
-            github_run_id: 48074542907,
-            outcome: GithubProbeOutcome::RunCancelledWhileItsJobWaitedForARunner,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-schedule-with-unknown-timezone.yml",
-            github_run_id: 48074538802,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-all-false.yml",
-            github_run_id: 48074536101,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-permissions-write-string.yml",
-            github_run_id: 48074533405,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-matrix-vector-without-values.yml",
-            github_run_id: 48074527841,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-event-name-as-string.yml",
-            github_run_id: 48074525563,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-event-name-in-sequence.yml",
-            github_run_id: 48074522947,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-reusable-workflow-outside-workflows-directory.yml",
-            github_run_id: 48074520600,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-permissions-null.yml",
-            github_run_id: 48074518610,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-container-with-empty-image.yml",
-            github_run_id: 48074515582,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-matrix-with-empty-include-only.yml",
-            github_run_id: 48074511989,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const LOAD_TIME_VALUES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-load-time-values",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-job-timeout-minutes-zero.yml",
+            48074543199,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-needs-sequence.yml",
+            48074542911,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-container-credentials-with-username-only.yml",
+            48074542895,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-wait-on-step-that-is-not-in-background.yml",
+            48074543235,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-wait-with-expression.yml",
+            48074542905,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-string-input-with-options.yml",
+            48074542919,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-choice-input-with-empty-options.yml",
+            48074543043,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-branches-filter.yml",
+            48074542904,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-paths-ignore-under-pull-request-review.yml",
+            48074542918,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-job-timeout-minutes-negative-fraction.yml",
+            48074543371,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-runs-on-sequence.yml",
+            48074542907,
+            GithubProbeOutcome::RunCancelledWhileItsJobWaitedForARunner,
+        ),
+        GithubProbeRun::new(
+            "probe-schedule-with-unknown-timezone.yml",
+            48074538802,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-wait-all-false.yml",
+            48074536101,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-permissions-write-string.yml",
+            48074533405,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-matrix-vector-without-values.yml",
+            48074527841,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-event-name-as-string.yml",
+            48074525563,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-event-name-in-sequence.yml",
+            48074522947,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-reusable-workflow-outside-workflows-directory.yml",
+            48074520600,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-permissions-null.yml",
+            48074518610,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-container-with-empty-image.yml",
+            48074515582,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-matrix-with-empty-include-only.yml",
+            48074511989,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const REUSABLE_WORKFLOW_CALL_CONTRACTS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-call-contracts",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-push-only-callee.yml",
-            github_run_id: 48144513892,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-call-of-a-missing-workflow-file.yml",
-            github_run_id: 48144513722,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-call-of-a-push-only-workflow.yml",
-            github_run_id: 48144513713,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-given-expression-string-true.yml",
-            github_run_id: 48144514215,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-given-quoted-true.yml",
-            github_run_id: 48144514075,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-expression-string-five.yml",
-            github_run_id: 48144514152,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-quoted-five.yml",
-            github_run_id: 48144514241,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-given-expression-one.yml",
-            github_run_id: 48144514272,
-            outcome: GithubProbeOutcome::RunFailedBeforeAnyJobRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-a-formatted-word.yml",
-            github_run_id: 48144514285,
-            outcome: GithubProbeOutcome::RunFailedBeforeAnyJobRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-expression-true.yml",
-            github_run_id: 48144514122,
-            outcome: GithubProbeOutcome::RunFailedBeforeAnyJobRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-five-point-five.yml",
-            github_run_id: 48144514489,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-string-input-given-expression-five.yml",
-            github_run_id: 48144514188,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-string-input-given-expression-true.yml",
-            github_run_id: 48144514176,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-chain-of-ten-workflows.yml",
-            github_run_id: 48144514985,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-chain-of-eleven-workflows.yml",
-            github_run_id: 48144514975,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
+const REUSABLE_WORKFLOW_CALL_CONTRACTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-call-contracts",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-push-only-callee.yml",
+            48144513892,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-call-of-a-missing-workflow-file.yml",
+            48144513722,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-call-of-a-push-only-workflow.yml",
+            48144513713,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-given-expression-string-true.yml",
+            48144514215,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-given-quoted-true.yml",
+            48144514075,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-expression-string-five.yml",
+            48144514152,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-quoted-five.yml",
+            48144514241,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-given-expression-one.yml",
+            48144514272,
+            GithubProbeOutcome::RunFailedBeforeAnyJobRan,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-a-formatted-word.yml",
+            48144514285,
+            GithubProbeOutcome::RunFailedBeforeAnyJobRan,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-expression-true.yml",
+            48144514122,
+            GithubProbeOutcome::RunFailedBeforeAnyJobRan,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-five-point-five.yml",
+            48144514489,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-string-input-given-expression-five.yml",
+            48144514188,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-string-input-given-expression-true.yml",
+            48144514176,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-chain-of-ten-workflows.yml",
+            48144514985,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-chain-of-eleven-workflows.yml",
+            48144514975,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    files_without_a_run: &[
-        "probe-boolean-input-callee.yml",
-        "probe-chain-of-eleven-level-02-callee.yml",
-        "probe-chain-of-eleven-level-03-callee.yml",
-        "probe-chain-of-eleven-level-04-callee.yml",
-        "probe-chain-of-eleven-level-05-callee.yml",
-        "probe-chain-of-eleven-level-06-callee.yml",
-        "probe-chain-of-eleven-level-07-callee.yml",
-        "probe-chain-of-eleven-level-08-callee.yml",
-        "probe-chain-of-eleven-level-09-callee.yml",
-        "probe-chain-of-eleven-level-10-callee.yml",
-        "probe-chain-of-eleven-level-11-callee.yml",
-        "probe-chain-of-ten-level-02-callee.yml",
-        "probe-chain-of-ten-level-03-callee.yml",
-        "probe-chain-of-ten-level-04-callee.yml",
-        "probe-chain-of-ten-level-05-callee.yml",
-        "probe-chain-of-ten-level-06-callee.yml",
-        "probe-chain-of-ten-level-07-callee.yml",
-        "probe-chain-of-ten-level-08-callee.yml",
-        "probe-chain-of-ten-level-09-callee.yml",
-        "probe-chain-of-ten-level-10-callee.yml",
-        "probe-number-input-callee.yml",
-        "probe-string-input-callee.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-boolean-input-callee.yml",
+    "probe-chain-of-eleven-level-02-callee.yml",
+    "probe-chain-of-eleven-level-03-callee.yml",
+    "probe-chain-of-eleven-level-04-callee.yml",
+    "probe-chain-of-eleven-level-05-callee.yml",
+    "probe-chain-of-eleven-level-06-callee.yml",
+    "probe-chain-of-eleven-level-07-callee.yml",
+    "probe-chain-of-eleven-level-08-callee.yml",
+    "probe-chain-of-eleven-level-09-callee.yml",
+    "probe-chain-of-eleven-level-10-callee.yml",
+    "probe-chain-of-eleven-level-11-callee.yml",
+    "probe-chain-of-ten-level-02-callee.yml",
+    "probe-chain-of-ten-level-03-callee.yml",
+    "probe-chain-of-ten-level-04-callee.yml",
+    "probe-chain-of-ten-level-05-callee.yml",
+    "probe-chain-of-ten-level-06-callee.yml",
+    "probe-chain-of-ten-level-07-callee.yml",
+    "probe-chain-of-ten-level-08-callee.yml",
+    "probe-chain-of-ten-level-09-callee.yml",
+    "probe-chain-of-ten-level-10-callee.yml",
+    "probe-number-input-callee.yml",
+    "probe-string-input-callee.yml",
+]);
 
-const REUSABLE_WORKFLOW_CALLS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-calls",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-call-cycle.yml",
-            github_run_id: 48126720990,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-a-word.yml",
-            github_run_id: 48126721576,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-given-a-quoted-word.yml",
-            github_run_id: 48126721506,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-null-value-for-number-input.yml",
-            github_run_id: 48126721104,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-null-value-for-boolean-input.yml",
-            github_run_id: 48126721605,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-permissions-through-intermediate.yml",
-            github_run_id: 48126721520,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-null-value-for-string-input.yml",
-            github_run_id: 48126721106,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-null-literal-for-string-input.yml",
-            github_run_id: 48126721239,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-tilde-for-string-input.yml",
-            github_run_id: 48126721445,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-given-yes.yml",
-            github_run_id: 48126721185,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
+const REUSABLE_WORKFLOW_CALLS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-calls",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-call-cycle.yml",
+            48126720990,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-a-word.yml",
+            48126721576,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-given-a-quoted-word.yml",
+            48126721506,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-null-value-for-number-input.yml",
+            48126721104,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-null-value-for-boolean-input.yml",
+            48126721605,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-permissions-through-intermediate.yml",
+            48126721520,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-null-value-for-string-input.yml",
+            48126721106,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-null-literal-for-string-input.yml",
+            48126721239,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-tilde-for-string-input.yml",
+            48126721445,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-boolean-input-given-yes.yml",
+            48126721185,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
     ],
-    files_without_a_run: &[
-        "probe-boolean-input-given-yes-callee.yml",
-        "probe-call-cycle-callee.yml",
-        "probe-null-value-for-string-input-callee.yml",
-        "probe-number-input-given-a-word-callee.yml",
-        "probe-permissions-through-intermediate-middle-callee.yml",
-        "probe-permissions-through-intermediate-writer-callee.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-boolean-input-given-yes-callee.yml",
+    "probe-call-cycle-callee.yml",
+    "probe-null-value-for-string-input-callee.yml",
+    "probe-number-input-given-a-word-callee.yml",
+    "probe-permissions-through-intermediate-middle-callee.yml",
+    "probe-permissions-through-intermediate-writer-callee.yml",
+]);
 
-const REUSABLE_WORKFLOW_CHAIN_DEPTH: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-chain-depth",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-chain-of-twelve-workflows.yml",
-            github_run_id: 48144891352,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-chain-of-twenty-workflows.yml",
-            github_run_id: 48144891077,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-chain-of-fifty-workflows.yml",
-            github_run_id: 48144891064,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const REUSABLE_WORKFLOW_CHAIN_DEPTH: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-chain-depth",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-chain-of-twelve-workflows.yml",
+            48144891352,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-chain-of-twenty-workflows.yml",
+            48144891077,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-chain-of-fifty-workflows.yml",
+            48144891064,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &[
-        "probe-chain-of-fifty-level-02-callee.yml",
-        "probe-chain-of-fifty-level-03-callee.yml",
-        "probe-chain-of-fifty-level-04-callee.yml",
-        "probe-chain-of-fifty-level-05-callee.yml",
-        "probe-chain-of-fifty-level-06-callee.yml",
-        "probe-chain-of-fifty-level-07-callee.yml",
-        "probe-chain-of-fifty-level-08-callee.yml",
-        "probe-chain-of-fifty-level-09-callee.yml",
-        "probe-chain-of-fifty-level-10-callee.yml",
-        "probe-chain-of-fifty-level-11-callee.yml",
-        "probe-chain-of-fifty-level-12-callee.yml",
-        "probe-chain-of-fifty-level-13-callee.yml",
-        "probe-chain-of-fifty-level-14-callee.yml",
-        "probe-chain-of-fifty-level-15-callee.yml",
-        "probe-chain-of-fifty-level-16-callee.yml",
-        "probe-chain-of-fifty-level-17-callee.yml",
-        "probe-chain-of-fifty-level-18-callee.yml",
-        "probe-chain-of-fifty-level-19-callee.yml",
-        "probe-chain-of-fifty-level-20-callee.yml",
-        "probe-chain-of-fifty-level-21-callee.yml",
-        "probe-chain-of-fifty-level-22-callee.yml",
-        "probe-chain-of-fifty-level-23-callee.yml",
-        "probe-chain-of-fifty-level-24-callee.yml",
-        "probe-chain-of-fifty-level-25-callee.yml",
-        "probe-chain-of-fifty-level-26-callee.yml",
-        "probe-chain-of-fifty-level-27-callee.yml",
-        "probe-chain-of-fifty-level-28-callee.yml",
-        "probe-chain-of-fifty-level-29-callee.yml",
-        "probe-chain-of-fifty-level-30-callee.yml",
-        "probe-chain-of-fifty-level-31-callee.yml",
-        "probe-chain-of-fifty-level-32-callee.yml",
-        "probe-chain-of-fifty-level-33-callee.yml",
-        "probe-chain-of-fifty-level-34-callee.yml",
-        "probe-chain-of-fifty-level-35-callee.yml",
-        "probe-chain-of-fifty-level-36-callee.yml",
-        "probe-chain-of-fifty-level-37-callee.yml",
-        "probe-chain-of-fifty-level-38-callee.yml",
-        "probe-chain-of-fifty-level-39-callee.yml",
-        "probe-chain-of-fifty-level-40-callee.yml",
-        "probe-chain-of-fifty-level-41-callee.yml",
-        "probe-chain-of-fifty-level-42-callee.yml",
-        "probe-chain-of-fifty-level-43-callee.yml",
-        "probe-chain-of-fifty-level-44-callee.yml",
-        "probe-chain-of-fifty-level-45-callee.yml",
-        "probe-chain-of-fifty-level-46-callee.yml",
-        "probe-chain-of-fifty-level-47-callee.yml",
-        "probe-chain-of-fifty-level-48-callee.yml",
-        "probe-chain-of-fifty-level-49-callee.yml",
-        "probe-chain-of-fifty-level-50-callee.yml",
-        "probe-chain-of-twelve-level-02-callee.yml",
-        "probe-chain-of-twelve-level-03-callee.yml",
-        "probe-chain-of-twelve-level-04-callee.yml",
-        "probe-chain-of-twelve-level-05-callee.yml",
-        "probe-chain-of-twelve-level-06-callee.yml",
-        "probe-chain-of-twelve-level-07-callee.yml",
-        "probe-chain-of-twelve-level-08-callee.yml",
-        "probe-chain-of-twelve-level-09-callee.yml",
-        "probe-chain-of-twelve-level-10-callee.yml",
-        "probe-chain-of-twelve-level-11-callee.yml",
-        "probe-chain-of-twelve-level-12-callee.yml",
-        "probe-chain-of-twenty-level-02-callee.yml",
-        "probe-chain-of-twenty-level-03-callee.yml",
-        "probe-chain-of-twenty-level-04-callee.yml",
-        "probe-chain-of-twenty-level-05-callee.yml",
-        "probe-chain-of-twenty-level-06-callee.yml",
-        "probe-chain-of-twenty-level-07-callee.yml",
-        "probe-chain-of-twenty-level-08-callee.yml",
-        "probe-chain-of-twenty-level-09-callee.yml",
-        "probe-chain-of-twenty-level-10-callee.yml",
-        "probe-chain-of-twenty-level-11-callee.yml",
-        "probe-chain-of-twenty-level-12-callee.yml",
-        "probe-chain-of-twenty-level-13-callee.yml",
-        "probe-chain-of-twenty-level-14-callee.yml",
-        "probe-chain-of-twenty-level-15-callee.yml",
-        "probe-chain-of-twenty-level-16-callee.yml",
-        "probe-chain-of-twenty-level-17-callee.yml",
-        "probe-chain-of-twenty-level-18-callee.yml",
-        "probe-chain-of-twenty-level-19-callee.yml",
-        "probe-chain-of-twenty-level-20-callee.yml",
+)
+.with_files_without_a_run(&[
+    "probe-chain-of-fifty-level-02-callee.yml",
+    "probe-chain-of-fifty-level-03-callee.yml",
+    "probe-chain-of-fifty-level-04-callee.yml",
+    "probe-chain-of-fifty-level-05-callee.yml",
+    "probe-chain-of-fifty-level-06-callee.yml",
+    "probe-chain-of-fifty-level-07-callee.yml",
+    "probe-chain-of-fifty-level-08-callee.yml",
+    "probe-chain-of-fifty-level-09-callee.yml",
+    "probe-chain-of-fifty-level-10-callee.yml",
+    "probe-chain-of-fifty-level-11-callee.yml",
+    "probe-chain-of-fifty-level-12-callee.yml",
+    "probe-chain-of-fifty-level-13-callee.yml",
+    "probe-chain-of-fifty-level-14-callee.yml",
+    "probe-chain-of-fifty-level-15-callee.yml",
+    "probe-chain-of-fifty-level-16-callee.yml",
+    "probe-chain-of-fifty-level-17-callee.yml",
+    "probe-chain-of-fifty-level-18-callee.yml",
+    "probe-chain-of-fifty-level-19-callee.yml",
+    "probe-chain-of-fifty-level-20-callee.yml",
+    "probe-chain-of-fifty-level-21-callee.yml",
+    "probe-chain-of-fifty-level-22-callee.yml",
+    "probe-chain-of-fifty-level-23-callee.yml",
+    "probe-chain-of-fifty-level-24-callee.yml",
+    "probe-chain-of-fifty-level-25-callee.yml",
+    "probe-chain-of-fifty-level-26-callee.yml",
+    "probe-chain-of-fifty-level-27-callee.yml",
+    "probe-chain-of-fifty-level-28-callee.yml",
+    "probe-chain-of-fifty-level-29-callee.yml",
+    "probe-chain-of-fifty-level-30-callee.yml",
+    "probe-chain-of-fifty-level-31-callee.yml",
+    "probe-chain-of-fifty-level-32-callee.yml",
+    "probe-chain-of-fifty-level-33-callee.yml",
+    "probe-chain-of-fifty-level-34-callee.yml",
+    "probe-chain-of-fifty-level-35-callee.yml",
+    "probe-chain-of-fifty-level-36-callee.yml",
+    "probe-chain-of-fifty-level-37-callee.yml",
+    "probe-chain-of-fifty-level-38-callee.yml",
+    "probe-chain-of-fifty-level-39-callee.yml",
+    "probe-chain-of-fifty-level-40-callee.yml",
+    "probe-chain-of-fifty-level-41-callee.yml",
+    "probe-chain-of-fifty-level-42-callee.yml",
+    "probe-chain-of-fifty-level-43-callee.yml",
+    "probe-chain-of-fifty-level-44-callee.yml",
+    "probe-chain-of-fifty-level-45-callee.yml",
+    "probe-chain-of-fifty-level-46-callee.yml",
+    "probe-chain-of-fifty-level-47-callee.yml",
+    "probe-chain-of-fifty-level-48-callee.yml",
+    "probe-chain-of-fifty-level-49-callee.yml",
+    "probe-chain-of-fifty-level-50-callee.yml",
+    "probe-chain-of-twelve-level-02-callee.yml",
+    "probe-chain-of-twelve-level-03-callee.yml",
+    "probe-chain-of-twelve-level-04-callee.yml",
+    "probe-chain-of-twelve-level-05-callee.yml",
+    "probe-chain-of-twelve-level-06-callee.yml",
+    "probe-chain-of-twelve-level-07-callee.yml",
+    "probe-chain-of-twelve-level-08-callee.yml",
+    "probe-chain-of-twelve-level-09-callee.yml",
+    "probe-chain-of-twelve-level-10-callee.yml",
+    "probe-chain-of-twelve-level-11-callee.yml",
+    "probe-chain-of-twelve-level-12-callee.yml",
+    "probe-chain-of-twenty-level-02-callee.yml",
+    "probe-chain-of-twenty-level-03-callee.yml",
+    "probe-chain-of-twenty-level-04-callee.yml",
+    "probe-chain-of-twenty-level-05-callee.yml",
+    "probe-chain-of-twenty-level-06-callee.yml",
+    "probe-chain-of-twenty-level-07-callee.yml",
+    "probe-chain-of-twenty-level-08-callee.yml",
+    "probe-chain-of-twenty-level-09-callee.yml",
+    "probe-chain-of-twenty-level-10-callee.yml",
+    "probe-chain-of-twenty-level-11-callee.yml",
+    "probe-chain-of-twenty-level-12-callee.yml",
+    "probe-chain-of-twenty-level-13-callee.yml",
+    "probe-chain-of-twenty-level-14-callee.yml",
+    "probe-chain-of-twenty-level-15-callee.yml",
+    "probe-chain-of-twenty-level-16-callee.yml",
+    "probe-chain-of-twenty-level-17-callee.yml",
+    "probe-chain-of-twenty-level-18-callee.yml",
+    "probe-chain-of-twenty-level-19-callee.yml",
+    "probe-chain-of-twenty-level-20-callee.yml",
+]);
+
+const REUSABLE_WORKFLOW_CONTEXT_STRING_FOR_NUMBER_INPUT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-context-string-for-number-input",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-number-input-given-github-run-number.yml",
+            48147929962,
+            GithubProbeOutcome::RunFailedBeforeAnyJobRan,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-given-from-json-of-github-run-number.yml",
+            48147929923,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&["probe-context-string-number-input-callee.yml"]);
 
-const REUSABLE_WORKFLOW_CONTEXT_STRING_FOR_NUMBER_INPUT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-context-string-for-number-input",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-github-run-number.yml",
-            github_run_id: 48147929962,
-            outcome: GithubProbeOutcome::RunFailedBeforeAnyJobRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-given-from-json-of-github-run-number.yml",
-            github_run_id: 48147929923,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
+const REUSABLE_WORKFLOW_NESTED_DIRECTORY: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-nested-directory",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control-inside-workflows-directory.yml",
+            48116202845,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-dot-nested-directory.yml",
+            48116197570,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-dollar-nested-directory.yml",
+            48116199801,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &["probe-context-string-number-input-callee.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&["nested/probe-nested-callee.yml", "probe-inner.yml"]);
 
-const REUSABLE_WORKFLOW_NESTED_DIRECTORY: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-nested-directory",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control-inside-workflows-directory.yml",
-            github_run_id: 48116202845,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-dot-nested-directory.yml",
-            github_run_id: 48116197570,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-dollar-nested-directory.yml",
-            github_run_id: 48116199801,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const REUSABLE_WORKFLOW_REFERENCE_PREFIX: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-reference-prefix",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-dollar-inside.yml",
+            48115337569,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-dot-outside.yml",
+            48115334632,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-dollar-outside.yml",
+            48115331376,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-uses-dollar-slash-workflow-outside-workflows-directory.yml",
+            48115394330,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &["nested/probe-nested-callee.yml", "probe-inner.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&["probe-control-callee.yml"]);
 
-const REUSABLE_WORKFLOW_REFERENCE_PREFIX: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-reusable-workflow-reference-prefix",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-dollar-inside.yml",
-            github_run_id: 48115337569,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-dot-outside.yml",
-            github_run_id: 48115334632,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-dollar-outside.yml",
-            github_run_id: 48115331376,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-uses-dollar-slash-workflow-outside-workflows-directory.yml",
-            github_run_id: 48115394330,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const RUN_EFFECT_EVIDENCE_ACTION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-empty-action-manifest.yml",
+            48170481751,
+            GithubProbeOutcome::StepFailed,
+        ),
+        GithubProbeRun::new(
+            "probe-execution-file-missing.yml",
+            48170481885,
+            GithubProbeOutcome::StepFailed,
+        ),
+        GithubProbeRun::new(
+            "probe-script-without-executable-bit.yml",
+            48170482060,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "executable-bit/script-without-executable-bit",
+        )]),
     ],
-    files_without_a_run: &["probe-control-callee.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-docker-step-action/action.yml",
+    "probe-empty-action-manifest-action/action.yml",
+    "probe-execution-file-missing-action/action.yml",
+    "probe-input-not-declared-by-workflow-callee.yml",
+    "probe-invalid-container-image-action/action.yml",
+    "probe-required-input-not-supplied-callee.yml",
+    "probe-required-secret-not-supplied-callee.yml",
+    "probe-reusable-workflow-not-a-yaml-file-callee.txt",
+    "probe-script-without-executable-bit.sh",
+    "probe-secret-not-declared-by-workflow-callee.yml",
+    "probe-wrong-input-type-callee.yml",
+])
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_ACTION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-empty-action-manifest.yml",
-            github_run_id: 48170481751,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-execution-file-missing.yml",
-            github_run_id: 48170481885,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-script-without-executable-bit.yml",
-            github_run_id: 48170482060,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "executable-bit/script-without-executable-bit",
-            )],
-        },
+const RUN_EFFECT_EVIDENCE_CALL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-input-not-declared-by-workflow.yml",
+            48170482531,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/input-not-declared-by-workflow",
+        )]),
+        GithubProbeRun::new(
+            "probe-required-input-not-supplied.yml",
+            48170482094,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(Severity::Error, "workflow-call/required-input-not-supplied")]),
+        GithubProbeRun::new(
+            "probe-required-secret-not-supplied.yml",
+            48170482082,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/required-secret-not-supplied",
+        )]),
+        GithubProbeRun::new(
+            "probe-reusable-workflow-not-a-yaml-file.yml",
+            48170455595,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "reusable-workflow-path/reusable-workflow-not-a-yaml-file",
+        )]),
+        GithubProbeRun::new(
+            "probe-secret-not-declared-by-workflow.yml",
+            48170481765,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/secret-not-declared-by-workflow",
+        )]),
+        GithubProbeRun::new(
+            "probe-wrong-input-type-call-in-skipped-job.yml",
+            48170481755,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/input-value-does-not-match-input-type",
+        )]),
+        GithubProbeRun::new(
+            "probe-wrong-input-type-call.yml",
+            48170481886,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/input-value-does-not-match-input-type",
+        )]),
     ],
-    files_without_a_run: &[
-        "probe-docker-step-action/action.yml",
-        "probe-empty-action-manifest-action/action.yml",
-        "probe-execution-file-missing-action/action.yml",
-        "probe-input-not-declared-by-workflow-callee.yml",
-        "probe-invalid-container-image-action/action.yml",
-        "probe-required-input-not-supplied-callee.yml",
-        "probe-required-secret-not-supplied-callee.yml",
-        "probe-reusable-workflow-not-a-yaml-file-callee.txt",
-        "probe-script-without-executable-bit.sh",
-        "probe-secret-not-declared-by-workflow-callee.yml",
-        "probe-wrong-input-type-callee.yml",
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
+
+const RUN_EFFECT_EVIDENCE_CONTAINER: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-docker-action-call-in-skipped-job.yml",
+            48170482504,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-action-call-in-skipped-step.yml",
+            48170482314,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-action-call-on-ubuntu-slim.yml",
+            48170481891,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-docker-daemon",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-action-call-on-windows.yml",
+            48170482662,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-action-call-with-job-continue-on-error.yml",
+            48170481459,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-action-call-with-step-continue-on-error.yml",
+            48170485757,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-step-on-macos.yml",
+            48170481700,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-docker-step-on-windows.yml",
+            48170482143,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-action-runner/container-action-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-invalid-container-image.yml",
+            48170481954,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-job-container-on-macos.yml",
+            48170481907,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-job-container-on-windows.yml",
+            48170482065,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )]),
+        GithubProbeRun::new(
+            "probe-service-container-on-windows.yml",
+            48170482072,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "container-runner/container-on-runner-without-linux",
+        )]),
     ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_CALL: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-input-not-declared-by-workflow.yml",
-            github_run_id: 48170482531,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/input-not-declared-by-workflow",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-required-input-not-supplied.yml",
-            github_run_id: 48170482094,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(Severity::Error, "workflow-call/required-input-not-supplied")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-required-secret-not-supplied.yml",
-            github_run_id: 48170482082,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/required-secret-not-supplied",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-reusable-workflow-not-a-yaml-file.yml",
-            github_run_id: 48170455595,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "reusable-workflow-path/reusable-workflow-not-a-yaml-file",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-secret-not-declared-by-workflow.yml",
-            github_run_id: 48170481765,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/secret-not-declared-by-workflow",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wrong-input-type-call-in-skipped-job.yml",
-            github_run_id: 48170481755,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/input-value-does-not-match-input-type",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wrong-input-type-call.yml",
-            github_run_id: 48170481886,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/input-value-does-not-match-input-type",
-            )],
-        },
+const RUN_EFFECT_EVIDENCE_CRON: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-cron-empty-list-item.yml",
+            48170481771,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-cron-minute-out-of-range.yml",
+            48170432262,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
+        GithubProbeRun::new(
+            "probe-cron-range-starts-after-end.yml",
+            48170458367,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
+        GithubProbeRun::new(
+            "probe-cron-step-size-zero.yml",
+            48170413174,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
+        GithubProbeRun::new(
+            "probe-cron-unknown-month-name.yml",
+            48170435222,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
+        GithubProbeRun::new(
+            "probe-cron-with-four-fields.yml",
+            48170461049,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
+        GithubProbeRun::new(
+            "probe-cron-with-six-fields.yml",
+            48170426153,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "cron-schedule/invalid-cron-expression")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_CONTAINER: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-in-skipped-job.yml",
-            github_run_id: 48170482504,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-in-skipped-step.yml",
-            github_run_id: 48170482314,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-on-ubuntu-slim.yml",
-            github_run_id: 48170481891,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-docker-daemon",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-on-windows.yml",
-            github_run_id: 48170482662,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-with-job-continue-on-error.yml",
-            github_run_id: 48170481459,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-action-call-with-step-continue-on-error.yml",
-            github_run_id: 48170485757,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-step-on-macos.yml",
-            github_run_id: 48170481700,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-docker-step-on-windows.yml",
-            github_run_id: 48170482143,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "container-action-runner/container-action-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-invalid-container-image.yml",
-            github_run_id: 48170481954,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-container-on-macos.yml",
-            github_run_id: 48170481907,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "container-runner/container-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-container-on-windows.yml",
-            github_run_id: 48170482065,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "container-runner/container-on-runner-without-linux",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-service-container-on-windows.yml",
-            github_run_id: 48170482072,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "container-runner/container-on-runner-without-linux",
-            )],
-        },
+const RUN_EFFECT_EVIDENCE_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-format-placeholder-without-closing-brace.yml",
+            48170482015,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "expression-call/format-placeholder")]),
+        GithubProbeRun::new(
+            "probe-invalid-json-argument.yml",
+            48170482751,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "expression-call/invalid-json")]),
+        GithubProbeRun::new(
+            "probe-unavailable-context.yml",
+            48170446520,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "context-availability/unavailable-context")]),
+        GithubProbeRun::new(
+            "probe-unavailable-function.yml",
+            48170422742,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "context-availability/unavailable-function")]),
+        GithubProbeRun::new(
+            "probe-unknown-variable.yml",
+            48170468823,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "expression-reference/unknown-variable")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_CRON: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-cron-empty-list-item.yml",
-            github_run_id: 48170481771,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-minute-out-of-range.yml",
-            github_run_id: 48170432262,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-range-starts-after-end.yml",
-            github_run_id: 48170458367,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-step-size-zero.yml",
-            github_run_id: 48170413174,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-unknown-month-name.yml",
-            github_run_id: 48170435222,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-with-four-fields.yml",
-            github_run_id: 48170461049,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cron-with-six-fields.yml",
-            github_run_id: 48170426153,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "cron-schedule/invalid-cron-expression")],
-        },
+const RUN_EFFECT_EVIDENCE_GLOB: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-filter-pattern-at-brace-in-tag.yml",
+            48170482133,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-component-ending-with-lock-in-tag.yml",
+            48170482261,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-component-starting-with-dot-in-tag.yml",
+            48170481814,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-consecutive-dots-in-tag.yml",
+            48170482340,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-consecutive-slashes-in-path.yml",
+            48170482074,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-consecutive-slashes-in-tag.yml",
+            48170481549,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-control-character-in-tag.yml",
+            48170482031,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-dot-segment-in-path.yml",
+            48170481725,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-empty-character-class.yml",
+            48170403479,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-escaped-backslash-in-tag.yml",
+            48170481910,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-leading-slash-in-path.yml",
+            48170481791,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-leading-slash-in-tag.yml",
+            48170482410,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-leading-space-in-path.yml",
+            48170482057,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-filter-pattern-line-break.yml",
+            48170481746,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-nothing-after-negation.yml",
+            48170481781,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-only-plus.yml",
+            48170482091,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-plus-after-wildcard.yml",
+            48170415284,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-question-mark-after-wildcard.yml",
+            48170463521,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-range-of-letter-and-digit.yml",
+            48170471011,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-range-without-end.yml",
+            48170449408,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-reversed-range.yml",
+            48170473061,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-single-character-class.yml",
+            48170482151,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-filter-pattern-tilde-in-tag.yml",
+            48170482039,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-trailing-dot-in-tag.yml",
+            48170481815,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-trailing-slash-in-path.yml",
+            48170482404,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-trailing-slash-in-tag.yml",
+            48170482302,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-underscore-in-character-class.yml",
+            48170417284,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-unescaped-backslash-in-tag.yml",
+            48170482537,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "glob/filter-pattern-that-matches-nothing",
+        )]),
+        GithubProbeRun::new(
+            "probe-filter-pattern-unterminated-character-class.yml",
+            48170395248,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "glob/invalid-filter-pattern")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_EXPRESSION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-format-placeholder-without-closing-brace.yml",
-            github_run_id: 48170482015,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "expression-call/format-placeholder")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-invalid-json-argument.yml",
-            github_run_id: 48170482751,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "expression-call/invalid-json")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unavailable-context.yml",
-            github_run_id: 48170446520,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "context-availability/unavailable-context")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unavailable-function.yml",
-            github_run_id: 48170422742,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "context-availability/unavailable-function")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-variable.yml",
-            github_run_id: 48170468823,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "expression-reference/unknown-variable")],
-        },
+const RUN_EFFECT_EVIDENCE_PARALLEL: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-background-inside-parallel-group.yml",
+            48170481975,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Information,
+            "parallel-steps/background-inside-parallel-group",
+        )]),
+        GithubProbeRun::new(
+            "probe-cancel-inside-parallel-group.yml",
+            48170429597,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "parallel-steps/wait-or-cancel-inside-parallel-group",
+        )]),
+        GithubProbeRun::new(
+            "probe-nested-parallel-group.yml",
+            48170419720,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "parallel-steps/nested-parallel-group")]),
+        GithubProbeRun::new(
+            "probe-wait-inside-parallel-group.yml",
+            48170398020,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "parallel-steps/wait-or-cancel-inside-parallel-group",
+        )]),
+        GithubProbeRun::new(
+            "probe-wait-on-itself.yml",
+            48170408150,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "parallel-steps/step-references-itself")]),
+        GithubProbeRun::new(
+            "probe-wait-on-reserved-step-id.yml",
+            48170441885,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "parallel-steps/reference-to-reserved-step-id",
+        )]),
+        GithubProbeRun::new(
+            "probe-wait-on-unknown-step.yml",
+            48170400918,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "parallel-steps/reference-to-unknown-step")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_GLOB: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-at-brace-in-tag.yml",
-            github_run_id: 48170482133,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-component-ending-with-lock-in-tag.yml",
-            github_run_id: 48170482261,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-component-starting-with-dot-in-tag.yml",
-            github_run_id: 48170481814,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-consecutive-dots-in-tag.yml",
-            github_run_id: 48170482340,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-consecutive-slashes-in-path.yml",
-            github_run_id: 48170482074,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-consecutive-slashes-in-tag.yml",
-            github_run_id: 48170481549,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-control-character-in-tag.yml",
-            github_run_id: 48170482031,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-dot-segment-in-path.yml",
-            github_run_id: 48170481725,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-empty-character-class.yml",
-            github_run_id: 48170403479,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-escaped-backslash-in-tag.yml",
-            github_run_id: 48170481910,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-leading-slash-in-path.yml",
-            github_run_id: 48170481791,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-leading-slash-in-tag.yml",
-            github_run_id: 48170482410,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-leading-space-in-path.yml",
-            github_run_id: 48170482057,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-line-break.yml",
-            github_run_id: 48170481746,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-nothing-after-negation.yml",
-            github_run_id: 48170481781,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-only-plus.yml",
-            github_run_id: 48170482091,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-plus-after-wildcard.yml",
-            github_run_id: 48170415284,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-question-mark-after-wildcard.yml",
-            github_run_id: 48170463521,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-range-of-letter-and-digit.yml",
-            github_run_id: 48170471011,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-range-without-end.yml",
-            github_run_id: 48170449408,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-reversed-range.yml",
-            github_run_id: 48170473061,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-single-character-class.yml",
-            github_run_id: 48170482151,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-tilde-in-tag.yml",
-            github_run_id: 48170482039,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-trailing-dot-in-tag.yml",
-            github_run_id: 48170481815,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-trailing-slash-in-path.yml",
-            github_run_id: 48170482404,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-trailing-slash-in-tag.yml",
-            github_run_id: 48170482302,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-underscore-in-character-class.yml",
-            github_run_id: 48170417284,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-unescaped-backslash-in-tag.yml",
-            github_run_id: 48170482537,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "glob/filter-pattern-that-matches-nothing",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-filter-pattern-unterminated-character-class.yml",
-            github_run_id: 48170395248,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "glob/invalid-filter-pattern")],
-        },
+const RUN_EFFECT_EVIDENCE_PERMISSION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-models-permission-write.yml",
+            48170477815,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "permissions/invalid-permission-level")]),
+        GithubProbeRun::new(
+            "probe-permission-level-admin.yml",
+            48170452539,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "permissions/invalid-permission-level")]),
+        GithubProbeRun::new(
+            "probe-unknown-permission-scope.yml",
+            48170443958,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "permissions/unknown-permission-scope")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_PARALLEL: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-background-inside-parallel-group.yml",
-            github_run_id: 48170481975,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Information,
-                "parallel-steps/background-inside-parallel-group",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cancel-inside-parallel-group.yml",
-            github_run_id: 48170429597,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "parallel-steps/wait-or-cancel-inside-parallel-group",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-nested-parallel-group.yml",
-            github_run_id: 48170419720,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "parallel-steps/nested-parallel-group")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-inside-parallel-group.yml",
-            github_run_id: 48170398020,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "parallel-steps/wait-or-cancel-inside-parallel-group",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-on-itself.yml",
-            github_run_id: 48170408150,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "parallel-steps/step-references-itself")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-on-reserved-step-id.yml",
-            github_run_id: 48170441885,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "parallel-steps/reference-to-reserved-step-id",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-wait-on-unknown-step.yml",
-            github_run_id: 48170400918,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "parallel-steps/reference-to-unknown-step")],
-        },
+const RUN_EFFECT_EVIDENCE_SHAPE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-run-effect-evidence",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-job-with-empty-steps.yml",
+            48170466501,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "empty-job/job-without-steps")]),
+        GithubProbeRun::new(
+            "probe-job-without-steps-key.yml",
+            48170475412,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "empty-job/job-without-steps")]),
+        GithubProbeRun::new(
+            "probe-runner-group-with-unknown-prefix.yml",
+            48170437825,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "runner-label/invalid-runner-group-name")]),
+        GithubProbeRun::new(
+            "probe-runner-group-without-name.yml",
+            48170439944,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "runner-label/invalid-runner-group-name")]),
+        GithubProbeRun::new(
+            "probe-step-with-run-and-uses.yml",
+            48170406023,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/ambiguous-step-kind")]),
+        GithubProbeRun::new(
+            "probe-step-without-run-or-uses.yml",
+            48170410915,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/missing-one-of-keys")]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_pushed_elsewhere(RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE);
 
-const RUN_EFFECT_EVIDENCE_PERMISSION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-models-permission-write.yml",
-            github_run_id: 48170477815,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "permissions/invalid-permission-level")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-permission-level-admin.yml",
-            github_run_id: 48170452539,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "permissions/invalid-permission-level")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-permission-scope.yml",
-            github_run_id: 48170443958,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "permissions/unknown-permission-scope")],
-        },
+const WORKFLOW_CALL_QUOTED_DEFAULT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-workflow-call-quoted-default",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-boolean-input-default-is-a-quoted-true.yml",
+            48149228053,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+        GithubProbeRun::new(
+            "probe-number-input-default-is-a-quoted-five.yml",
+            48149228044,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-boolean-input-default-is-a-quoted-true-callee.yml",
+    "probe-number-input-default-is-a-quoted-five-callee.yml",
+]);
 
-const RUN_EFFECT_EVIDENCE_SHAPE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-run-effect-evidence",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-job-with-empty-steps.yml",
-            github_run_id: 48170466501,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "empty-job/job-without-steps")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-without-steps-key.yml",
-            github_run_id: 48170475412,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "empty-job/job-without-steps")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-runner-group-with-unknown-prefix.yml",
-            github_run_id: 48170437825,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "runner-label/invalid-runner-group-name")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-runner-group-without-name.yml",
-            github_run_id: 48170439944,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "runner-label/invalid-runner-group-name")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-step-with-run-and-uses.yml",
-            github_run_id: 48170406023,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/ambiguous-step-kind")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-step-without-run-or-uses.yml",
-            github_run_id: 48170410915,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/missing-one-of-keys")],
-        },
+const YAML_EXPRESSION_SYNTAX: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-yaml-expression-syntax",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-flow-sequence-unquoted-expression.yml",
+            47998208936,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-flow-sequence-quoted-expression.yml",
+            47998212886,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-plain-scalar-colon-space-in-expression-string.yml",
+            47998210709,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-repeated-insert-key.yml",
+            47998212725,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: RUN_EFFECT_EVIDENCE_PUSHED_ELSEWHERE,
-    symbolic_links: &[],
-};
+);
 
-const WORKFLOW_CALL_QUOTED_DEFAULT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-workflow-call-quoted-default",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-boolean-input-default-is-a-quoted-true.yml",
-            github_run_id: 48149228053,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-number-input-default-is-a-quoted-five.yml",
-            github_run_id: 48149228044,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
+const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-yaml-second-document",
+    "kjanat/actionlint-rs",
+    &[GithubProbeRun::new(
+        "probe-second-document-after-workflow.yml",
+        48116403953,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+);
+
+const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-yaml-service-parser",
+    "kjanat/actionlint-rs",
+    &[
+        GithubProbeRun::new(
+            "probe-hash-directly-after-flow-sequence.yml",
+            48019676923,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-colon-space-in-flow-plain-scalar.yml",
+            48019676829,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-bare-exclamation-tag.yml",
+            48019676893,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-flow-implicit-key-spanning-lines.yml",
+            48019672422,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-question-mark-in-flow-plain-scalar.yml",
+            48019674535,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-block-scalar-indentation-zero.yml",
+            48019670677,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-yaml-version-1-2-directive.yml",
+            48019668652,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-key-at-workflow-root.yml",
+            48019666809,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-leading-document-end-marker.yml",
+            48019664823,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-escaped-slash-in-double-quotes.yml",
+            48019662883,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-anchor-name-with-dot.yml",
+            48019660485,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-colon-at-flow-plain-scalar-start.yml",
+            48019658362,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-unknown-directive.yml",
+            48019653240,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-value-indicator-without-key.yml",
+            48019656116,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-tab-before-comment-line.yml",
+            48019651497,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-tab-after-sequence-dash.yml",
+            48019649927,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
     ],
-    files_without_a_run: &[
-        "probe-boolean-input-default-is-a-quoted-true-callee.yml",
-        "probe-number-input-default-is-a-quoted-five-callee.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const YAML_EXPRESSION_SYNTAX: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-yaml-expression-syntax",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-flow-sequence-unquoted-expression.yml",
-            github_run_id: 47998208936,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-flow-sequence-quoted-expression.yml",
-            github_run_id: 47998212886,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-plain-scalar-colon-space-in-expression-string.yml",
-            github_run_id: 47998210709,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-repeated-insert-key.yml",
-            github_run_id: 47998212725,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const YAML_SECOND_DOCUMENT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-yaml-second-document",
-    repository: "kjanat/actionlint-rs",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-second-document-after-workflow.yml",
-        github_run_id: 48116403953,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const YAML_SERVICE_PARSER: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-yaml-service-parser",
-    repository: "kjanat/actionlint-rs",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-hash-directly-after-flow-sequence.yml",
-            github_run_id: 48019676923,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-colon-space-in-flow-plain-scalar.yml",
-            github_run_id: 48019676829,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bare-exclamation-tag.yml",
-            github_run_id: 48019676893,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-flow-implicit-key-spanning-lines.yml",
-            github_run_id: 48019672422,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-question-mark-in-flow-plain-scalar.yml",
-            github_run_id: 48019674535,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-block-scalar-indentation-zero.yml",
-            github_run_id: 48019670677,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-yaml-version-1-2-directive.yml",
-            github_run_id: 48019668652,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-at-workflow-root.yml",
-            github_run_id: 48019666809,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-leading-document-end-marker.yml",
-            github_run_id: 48019664823,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-escaped-slash-in-double-quotes.yml",
-            github_run_id: 48019662883,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-anchor-name-with-dot.yml",
-            github_run_id: 48019660485,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-colon-at-flow-plain-scalar-start.yml",
-            github_run_id: 48019658362,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-directive.yml",
-            github_run_id: 48019653240,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-value-indicator-without-key.yml",
-            github_run_id: 48019656116,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-tab-before-comment-line.yml",
-            github_run_id: 48019651497,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-tab-after-sequence-dash.yml",
-            github_run_id: 48019649927,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ACTION_MANIFEST_NESTING_DEPTH: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-action-manifest-nesting-depth",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-action-manifest-nested-6-levels.yml",
-            github_run_id: 48323976074,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
-        },
-        GithubProbeRun {
-            workflow_file: "probe-action-manifest-nested-99-levels.yml",
-            github_run_id: 48323975987,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
-        },
-        GithubProbeRun {
-            workflow_file: "probe-action-manifest-nested-100-levels.yml",
-            github_run_id: 48323975955,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
-        },
-        GithubProbeRun {
-            workflow_file: "probe-action-manifest-nested-101-levels.yml",
-            github_run_id: 48323976711,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[
-                (
-                    Severity::Error,
-                    "syntax-check/inserted-collection-not-expected-in-action-manifest",
-                ),
-                (
-                    Severity::Error,
-                    "syntax-check/template-limit-exceeded-in-action-manifest",
-                ),
-            ],
-        },
-    ],
-    files_without_a_run: &[
-        "probe-action-manifest-nested-100-levels-action/action.yml",
-        "probe-action-manifest-nested-101-levels-action/action.yml",
-        "probe-action-manifest-nested-6-levels-action/action.yml",
-        "probe-action-manifest-nested-99-levels-action/action.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-action-manifest-nesting-depth-under-an-unknown-key",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-nested-6-levels.yml",
-            github_run_id: 48324322895,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-nested-99-levels.yml",
-            github_run_id: 48324322780,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-nested-100-levels.yml",
-            github_run_id: 48324322961,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(Severity::Warning, "syntax-check/ignored-unknown-key")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-unknown-key-nested-101-levels.yml",
-            github_run_id: 48324323085,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[
-                (
-                    Severity::Error,
-                    "syntax-check/template-limit-exceeded-in-action-manifest",
-                ),
-                (Severity::Warning, "syntax-check/ignored-unknown-key"),
-            ],
-        },
-    ],
-    files_without_a_run: &[
-        "probe-unknown-key-nested-100-levels-action/action.yml",
-        "probe-unknown-key-nested-101-levels-action/action.yml",
-        "probe-unknown-key-nested-6-levels-action/action.yml",
-        "probe-unknown-key-nested-99-levels-action/action.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ANNOTATION_COLUMNS_ON_SEVERAL_LINES: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-annotation-columns-on-several-lines",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-annotation-columns-on-several-lines.yml",
-        github_run_id: 48191367214,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ANNOTATION_COUNT_LIMITS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-annotation-count-limits",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-annotation-count-limits.yml",
-        github_run_id: 48278826144,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ANNOTATION_FROM_THE_GITHUB_FORMAT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-annotation-from-the-github-format",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-annotation-from-the-github-format.yml",
-        github_run_id: 48194714816,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &["probe-annotation-from-the-github-format.txt"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ANNOTATION_WORDING: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-annotation-wording",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-annotation-wording.yml",
-        github_run_id: 48191886103,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &["probe-annotation-wording.txt"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const ANNOTATION_WORDING_IN_ONE_PARAGRAPH: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-annotation-wording-in-one-paragraph",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-annotation-wording-in-one-paragraph.yml",
-        github_run_id: 48192964751,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &["probe-annotation-wording-in-one-paragraph.txt"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const CACHE_MODE_OPERATIONS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-cache-mode-operations",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-cache-save-without-cache-mode.yml",
-            github_run_id: 48326279506,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cache-save-under-read-cache-mode.yml",
-            github_run_id: 48326279161,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "cache-operation/cache-operation-blocked-by-cache-mode",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cache-restore-under-write-only-cache-mode.yml",
-            github_run_id: 48326279487,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "cache-operation/cache-operation-blocked-by-cache-mode",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-cache-under-none-cache-mode.yml",
-            github_run_id: 48326279226,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(
-                Severity::Warning,
-                "cache-operation/cache-operation-blocked-by-cache-mode",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-caller-read-cache-mode-calls-a-saving-workflow.yml",
-            github_run_id: 48326279522,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml",
-            github_run_id: 48326279366,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(
-                Severity::Error,
-                "workflow-call/called-workflow-requests-more-cache-access",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml",
-            github_run_id: 48326279348,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[
-        "reusable-cache-save-without-cache-mode.yml",
-        "reusable-calling-a-write-cache-mode-job.yml",
-        "reusable-write-cache-mode-job.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_FROM_AN_EXPRESSION: ProbeDirectory =
-    ProbeDirectory {
-        name: "2026-12-09-concurrency-queue-max-with-cancel-in-progress-from-an-expression",
-        repository: "kjanat/action-ref-lab",
-        runs: &[
-            GithubProbeRun {
-                workflow_file: "probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml",
-                github_run_id: 48323965210,
-                outcome: GithubProbeOutcome::RunFailedAtStartup,
-                evidence: &[(
-                    Severity::Error,
-                    "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
-                )],
-            },
-            GithubProbeRun {
-                workflow_file: "probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml",
-                github_run_id: 48323965177,
-                outcome: GithubProbeOutcome::WorkflowRan,
-                evidence: &[],
-            },
-            GithubProbeRun {
-                workflow_file: "probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml",
-                github_run_id: 48323965175,
-                outcome: GithubProbeOutcome::RunFailedAtStartup,
-                evidence: &[(
-                    Severity::Error,
-                    "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
-                )],
-            },
-        ],
-        files_without_a_run: &[],
-        loaded_and_not_triggered: &[],
-        pushed_elsewhere: &[],
-        symbolic_links: &[],
-    };
-
-const DOCKER_IMAGE_REFERENCE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-docker-image-reference",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48326236496,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-tag.yml",
-            github_run_id: 48326236515,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(Severity::Error, "uses-reference/empty-docker-image-tag")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-percent-in-image-name.yml",
-            github_run_id: 48326236505,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "uses-reference/character-not-allowed-in-docker-image",
-            )],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-empty-inserted-key-outside-the-workflow-env",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48326232650,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-inserted-key-in-job-env.yml",
-            github_run_id: 48326233042,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "inserted-mapping/empty-key-in-inserted-mapping",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-inserted-key-in-step-env.yml",
-            github_run_id: 48326233111,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "inserted-mapping/empty-key-in-inserted-mapping",
-            )],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const EXPRESSION_IN_STRUCTURAL_POSITION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-expression-in-structural-position",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-defaults.yml",
-            github_run_id: 48312775335,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-event-configuration.yml",
-            github_run_id: 48312757284,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-job-outputs.yml",
-            github_run_id: 48312760541,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-job.yml",
-            github_run_id: 48312763471,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-schedule-entry.yml",
-            github_run_id: 48312765860,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-step.yml",
-            github_run_id: 48312768009,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-expression-as-workflow-dispatch-input.yml",
-            github_run_id: 48312770602,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-string-as-event-configuration.yml",
-            github_run_id: 48312773149,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48311707743,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-run-name.yml",
-            github_run_id: 48311706949,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-empty-strategy.yml",
-            github_run_id: 48311699471,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-flow-mapping-key-with-colon-and-no-value.yml",
-            github_run_id: 48311699240,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-needs-repeating-a-job-in-other-case.yml",
-            github_run_id: 48311699174,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-timeout-minutes-infinity.yml",
-            github_run_id: 48311699330,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-with-empty-key.yml",
-            github_run_id: 48311699329,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-above-32-bits.yml",
-            github_run_id: 48311689649,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-hexadecimal-above-32-bits.yml",
-            github_run_id: 48311692154,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-infinity.yml",
-            github_run_id: 48311694364,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-repeating-a-literal-key.yml",
-            github_run_id: 48311696500,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_EXPRESSION_UNDER_CALL_WITH: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-expression-under-call-with",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-insert-expression-under-call-with.yml",
-        github_run_id: 48335243017,
-        outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-        evidence: &[(Severity::Error, "syntax-check/expression-not-allowed")],
-    }],
-    files_without_a_run: &["reusable-greeting.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-repeating-a-literal-key-where-a-mapping-is-allowed",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control-insert-a-new-with-key.yml",
-            github_run_id: 48330164755,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/expression-not-allowed")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-repeating-a-literal-with-key.yml",
-            github_run_id: 48330161331,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/expression-not-allowed")],
-        },
-    ],
-    files_without_a_run: &["reusable-greeting.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_REPEATING_A_LITERAL_KEY_WHERE_THE_VALUE_IS_ANY: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-repeating-a-literal-key-where-the-value-is-any",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-matrix-insert-a-new-axis.yml",
-            github_run_id: 48331007198,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-matrix-insert-repeating-an-axis.yml",
-            github_run_id: 48331007202,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-strategy-insert-max-parallel.yml",
-            github_run_id: 48331006818,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-strategy-insert-repeating-fail-fast.yml",
-            github_run_id: 48331007052,
-            outcome: GithubProbeOutcome::RunFailedAtStartup,
-            evidence: &[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-with-a-mapping-value-in-container-env",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-insert-expression-in-container-action-env.yml",
-            github_run_id: 48330753229,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[CONTAINER_ACTION_ON_UBUNTU_SLIM],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-expression-in-job-container-env.yml",
-            github_run_id: 48330753680,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[CONTAINER_ON_UBUNTU_SLIM],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-container-action-env.yml",
-            github_run_id: 48330753408,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[
-                CONTAINER_ACTION_ON_UBUNTU_SLIM,
-                (
-                    Severity::Error,
-                    "syntax-check/inserted-collection-not-expected-in-action-manifest",
-                ),
-            ],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-job-container-env.yml",
-            github_run_id: 48330744547,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[
-                (
-                    Severity::Error,
-                    "syntax-check/inserted-collection-not-expected",
-                ),
-                CONTAINER_ON_UBUNTU_SLIM,
-            ],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-service-env.yml",
-            github_run_id: 48330748685,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[
-                (
-                    Severity::Error,
-                    "syntax-check/inserted-collection-not-expected",
-                ),
-                CONTAINER_ON_UBUNTU_SLIM,
-            ],
-        },
-    ],
-    files_without_a_run: &[
-        "probe-insert-expression-in-container-action-env-action/action.yml",
-        "probe-insert-mapping-in-container-action-env-action/action.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_WITH_A_MAPPING_VALUE_IN_ENV: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-with-a-mapping-value-in-env",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-insert-expression-in-action-step-env.yml",
-            github_run_id: 48326967661,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-action-step-with.yml",
-            github_run_id: 48326967721,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: INSERTED_MAPPING_IN_AN_ACTION_MANIFEST,
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-job-env.yml",
-            github_run_id: 48326959648,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "syntax-check/inserted-collection-not-expected",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-workflow-step-env.yml",
-            github_run_id: 48326963030,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "syntax-check/inserted-collection-not-expected",
-            )],
-        },
-    ],
-    files_without_a_run: &[
-        "probe-insert-expression-in-action-step-env-action/action.yml",
-        "probe-insert-mapping-in-action-step-with-action/action.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-with-a-mapping-value-in-workflow-env-and-step-with",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-insert-expression-in-workflow-env.yml",
-            github_run_id: 48333675181,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-expression-in-workflow-step-with.yml",
-            github_run_id: 48333675223,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-workflow-env.yml",
-            github_run_id: 48333671664,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "syntax-check/inserted-collection-not-expected",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-mapping-in-workflow-step-with.yml",
-            github_run_id: 48333668132,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "syntax-check/inserted-collection-not-expected",
-            )],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-insert-with-a-sequence-value-in-env",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control-insert-expression-in-action-step-env.yml",
-            github_run_id: 48334686414,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-control-insert-expression-in-workflow-step-env.yml",
-            github_run_id: 48334686527,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-sequence-in-action-step-env.yml",
-            github_run_id: 48334686377,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
+const ACTION_MANIFEST_NESTING_DEPTH: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-action-manifest-nesting-depth",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-action-manifest-nested-6-levels.yml",
+            48323976074,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(INSERTED_MAPPING_IN_AN_ACTION_MANIFEST),
+        GithubProbeRun::new(
+            "probe-action-manifest-nested-99-levels.yml",
+            48323975987,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(INSERTED_MAPPING_IN_AN_ACTION_MANIFEST),
+        GithubProbeRun::new(
+            "probe-action-manifest-nested-100-levels.yml",
+            48323975955,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(INSERTED_MAPPING_IN_AN_ACTION_MANIFEST),
+        GithubProbeRun::new(
+            "probe-action-manifest-nested-101-levels.yml",
+            48323976711,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[
+            (
                 Severity::Error,
                 "syntax-check/inserted-collection-not-expected-in-action-manifest",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-insert-sequence-in-workflow-step-env.yml",
-            github_run_id: 48334683746,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
+            ),
+            (
+                Severity::Error,
+                "syntax-check/template-limit-exceeded-in-action-manifest",
+            ),
+        ]),
+    ],
+)
+.with_files_without_a_run(&[
+    "probe-action-manifest-nested-100-levels-action/action.yml",
+    "probe-action-manifest-nested-101-levels-action/action.yml",
+    "probe-action-manifest-nested-6-levels-action/action.yml",
+    "probe-action-manifest-nested-99-levels-action/action.yml",
+]);
+
+const ACTION_MANIFEST_NESTING_DEPTH_UNDER_AN_UNKNOWN_KEY: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-action-manifest-nesting-depth-under-an-unknown-key",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-unknown-key-nested-6-levels.yml",
+            48324322895,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+        GithubProbeRun::new(
+            "probe-unknown-key-nested-99-levels.yml",
+            48324322780,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+        GithubProbeRun::new(
+            "probe-unknown-key-nested-100-levels.yml",
+            48324322961,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(Severity::Warning, "syntax-check/ignored-unknown-key")]),
+        GithubProbeRun::new(
+            "probe-unknown-key-nested-101-levels.yml",
+            48324323085,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[
+            (
+                Severity::Error,
+                "syntax-check/template-limit-exceeded-in-action-manifest",
+            ),
+            (Severity::Warning, "syntax-check/ignored-unknown-key"),
+        ]),
+    ],
+)
+.with_files_without_a_run(&[
+    "probe-unknown-key-nested-100-levels-action/action.yml",
+    "probe-unknown-key-nested-101-levels-action/action.yml",
+    "probe-unknown-key-nested-6-levels-action/action.yml",
+    "probe-unknown-key-nested-99-levels-action/action.yml",
+]);
+
+const ANNOTATION_COLUMNS_ON_SEVERAL_LINES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-annotation-columns-on-several-lines",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-annotation-columns-on-several-lines.yml",
+        48191367214,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+);
+
+const ANNOTATION_COUNT_LIMITS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-annotation-count-limits",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-annotation-count-limits.yml",
+        48278826144,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+);
+
+const ANNOTATION_FROM_THE_GITHUB_FORMAT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-annotation-from-the-github-format",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-annotation-from-the-github-format.yml",
+        48194714816,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+)
+.with_files_without_a_run(&["probe-annotation-from-the-github-format.txt"]);
+
+const ANNOTATION_WORDING: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-annotation-wording",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-annotation-wording.yml",
+        48191886103,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+)
+.with_files_without_a_run(&["probe-annotation-wording.txt"]);
+
+const ANNOTATION_WORDING_IN_ONE_PARAGRAPH: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-annotation-wording-in-one-paragraph",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-annotation-wording-in-one-paragraph.yml",
+        48192964751,
+        GithubProbeOutcome::WorkflowRan,
+    )],
+)
+.with_files_without_a_run(&["probe-annotation-wording-in-one-paragraph.txt"]);
+
+const CACHE_MODE_OPERATIONS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-cache-mode-operations",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-cache-save-without-cache-mode.yml",
+            48326279506,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-cache-save-under-read-cache-mode.yml",
+            48326279161,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )]),
+        GithubProbeRun::new(
+            "probe-cache-restore-under-write-only-cache-mode.yml",
+            48326279487,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )]),
+        GithubProbeRun::new(
+            "probe-cache-under-none-cache-mode.yml",
+            48326279226,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(
+            Severity::Warning,
+            "cache-operation/cache-operation-blocked-by-cache-mode",
+        )]),
+        GithubProbeRun::new(
+            "probe-caller-read-cache-mode-calls-a-saving-workflow.yml",
+            48326279522,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml",
+            48326279366,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "workflow-call/called-workflow-requests-more-cache-access",
+        )]),
+        GithubProbeRun::new(
+            "probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml",
+            48326279348,
+            GithubProbeOutcome::RunFailedAtStartup,
+        ),
+    ],
+)
+.with_files_without_a_run(&[
+    "reusable-cache-save-without-cache-mode.yml",
+    "reusable-calling-a-write-cache-mode-job.yml",
+    "reusable-write-cache-mode-job.yml",
+]);
+
+const CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_FROM_AN_EXPRESSION: ProbeDirectory =
+    ProbeDirectory::new(
+        "2026-12-09-concurrency-queue-max-with-cancel-in-progress-from-an-expression",
+        "kjanat/action-ref-lab",
+        &[
+            GithubProbeRun::new(
+                "probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml",
+                48323965210,
+                GithubProbeOutcome::RunFailedAtStartup,
+            )
+            .with_evidence(&[(
+                Severity::Error,
+                "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+            )]),
+            GithubProbeRun::new(
+                "probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml",
+                48323965177,
+                GithubProbeOutcome::WorkflowRan,
+            ),
+            GithubProbeRun::new(
+                "probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml",
+                48323965175,
+                GithubProbeOutcome::RunFailedAtStartup,
+            )
+            .with_evidence(&[(
+                Severity::Error,
+                "concurrency-group/queue-maximum-with-cancel-in-progress-in-expression",
+            )]),
+        ],
+    );
+
+const DOCKER_IMAGE_REFERENCE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-docker-image-reference",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48326236496,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-tag.yml",
+            48326236515,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(Severity::Error, "uses-reference/empty-docker-image-tag")]),
+        GithubProbeRun::new(
+            "probe-percent-in-image-name.yml",
+            48326236505,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "uses-reference/character-not-allowed-in-docker-image",
+        )]),
+    ],
+);
+
+const EMPTY_INSERTED_KEY_OUTSIDE_THE_WORKFLOW_ENV: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-empty-inserted-key-outside-the-workflow-env",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48326232650,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-inserted-key-in-job-env.yml",
+            48326233042,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "inserted-mapping/empty-key-in-inserted-mapping",
+        )]),
+        GithubProbeRun::new(
+            "probe-empty-inserted-key-in-step-env.yml",
+            48326233111,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "inserted-mapping/empty-key-in-inserted-mapping",
+        )]),
+    ],
+);
+
+const EXPRESSION_IN_STRUCTURAL_POSITION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-expression-in-structural-position",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-expression-as-defaults.yml",
+            48312775335,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-event-configuration.yml",
+            48312757284,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-job-outputs.yml",
+            48312760541,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-job.yml",
+            48312763471,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-schedule-entry.yml",
+            48312765860,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-step.yml",
+            48312768009,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-expression-as-workflow-dispatch-input.yml",
+            48312770602,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-string-as-event-configuration.yml",
+            48312773149,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+    ],
+);
+
+const GO_SYNTAX_FINDINGS_WITHOUT_A_RUST_COUNTERPART: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-go-syntax-findings-without-a-rust-counterpart",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48311707743,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-run-name.yml",
+            48311706949,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-empty-strategy.yml",
+            48311699471,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-flow-mapping-key-with-colon-and-no-value.yml",
+            48311699240,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-needs-repeating-a-job-in-other-case.yml",
+            48311699174,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-timeout-minutes-infinity.yml",
+            48311699330,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-insert-with-empty-key.yml",
+            48311699329,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        ),
+        GithubProbeRun::new(
+            "probe-max-parallel-above-32-bits.yml",
+            48311689649,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-max-parallel-hexadecimal-above-32-bits.yml",
+            48311692154,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-max-parallel-infinity.yml",
+            48311694364,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-insert-repeating-a-literal-key.yml",
+            48311696500,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+    ],
+);
+
+const INSERT_EXPRESSION_UNDER_CALL_WITH: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-insert-expression-under-call-with",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-insert-expression-under-call-with.yml",
+        48335243017,
+        GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+    )
+    .with_evidence(&[(Severity::Error, "syntax-check/expression-not-allowed")])],
+)
+.with_files_without_a_run(&["reusable-greeting.yml"]);
+
+const INSERT_REPEATING_A_LITERAL_KEY_WHERE_A_MAPPING_IS_ALLOWED: ProbeDirectory =
+    ProbeDirectory::new(
+        "2026-12-09-insert-repeating-a-literal-key-where-a-mapping-is-allowed",
+        "kjanat/action-ref-lab",
+        &[
+            GithubProbeRun::new(
+                "probe-control-insert-a-new-with-key.yml",
+                48330164755,
+                GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+            )
+            .with_evidence(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+            GithubProbeRun::new(
+                "probe-insert-repeating-a-literal-with-key.yml",
+                48330161331,
+                GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+            )
+            .with_evidence(&[(Severity::Error, "syntax-check/expression-not-allowed")]),
+        ],
+    )
+    .with_files_without_a_run(&["reusable-greeting.yml"]);
+
+const INSERT_REPEATING_A_LITERAL_KEY_WHERE_THE_VALUE_IS_ANY: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-insert-repeating-a-literal-key-where-the-value-is-any",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-matrix-insert-a-new-axis.yml",
+            48331007198,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-matrix-insert-repeating-an-axis.yml",
+            48331007202,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")]),
+        GithubProbeRun::new(
+            "probe-strategy-insert-max-parallel.yml",
+            48331006818,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-strategy-insert-repeating-fail-fast.yml",
+            48331007052,
+            GithubProbeOutcome::RunFailedAtStartup,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/inserted-key-repeats-a-key")]),
+    ],
+);
+
+const INSERT_WITH_A_MAPPING_VALUE_IN_CONTAINER_ENV: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-insert-with-a-mapping-value-in-container-env",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-insert-expression-in-container-action-env.yml",
+            48330753229,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[CONTAINER_ACTION_ON_UBUNTU_SLIM]),
+        GithubProbeRun::new(
+            "probe-insert-expression-in-job-container-env.yml",
+            48330753680,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[CONTAINER_ON_UBUNTU_SLIM]),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-container-action-env.yml",
+            48330753408,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[
+            CONTAINER_ACTION_ON_UBUNTU_SLIM,
+            (
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected-in-action-manifest",
+            ),
+        ]),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-job-container-env.yml",
+            48330744547,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[
+            (
                 Severity::Error,
                 "syntax-check/inserted-collection-not-expected",
-            )],
-        },
-    ],
-    files_without_a_run: &[
-        "probe-control-insert-expression-in-action-step-env-action/action.yml",
-        "probe-insert-sequence-in-action-step-env-action/action.yml",
-    ],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const INVALID_SHELL_OPTION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-invalid-shell-option",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-bash-long-option-after-short-option.yml",
-            github_run_id: 48307322249,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
+            ),
+            CONTAINER_ON_UBUNTU_SLIM,
+        ]),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-service-env.yml",
+            48330748685,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[
+            (
                 Severity::Error,
-                "shell-name/long-shell-option-after-short-option",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-set-option-value-with-dash-in-defaults.yml",
-            github_run_id: 48307322343,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-set-option-value-with-dash.yml",
-            github_run_id: 48307322294,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-unknown-long-option.yml",
-            github_run_id: 48307322201,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/unknown-shell-option")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-unknown-shopt-option.yml",
-            github_run_id: 48307322276,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-unknown-short-option.yml",
-            github_run_id: 48307322284,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/unknown-shell-option")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-valid-options.yml",
-            github_run_id: 48307322250,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
+                "syntax-check/inserted-collection-not-expected",
+            ),
+            CONTAINER_ON_UBUNTU_SLIM,
+        ]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-insert-expression-in-container-action-env-action/action.yml",
+    "probe-insert-mapping-in-container-action-env-action/action.yml",
+]);
 
-const JOB_USES_FORMS: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-job-uses-forms",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-job-uses-builtin-name.yml",
-            github_run_id: 48312818464,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-uses-container-image.yml",
-            github_run_id: 48312820591,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-job-uses-whitespace-in-repository-path.yml",
-            github_run_id: 48312822488,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
+const INSERT_WITH_A_MAPPING_VALUE_IN_ENV: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-insert-with-a-mapping-value-in-env",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-insert-expression-in-action-step-env.yml",
+            48326967661,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-action-step-with.yml",
+            48326967721,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(INSERTED_MAPPING_IN_AN_ACTION_MANIFEST),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-job-env.yml",
+            48326959648,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )]),
+        GithubProbeRun::new(
+            "probe-insert-mapping-in-workflow-step-env.yml",
+            48326963030,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )]),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&[
+    "probe-insert-expression-in-action-step-env-action/action.yml",
+    "probe-insert-mapping-in-action-step-with-action/action.yml",
+]);
 
-const LOCAL_ACTION_PATH_CASE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-local-action-path-case",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-local-action-case-differs-on-ubuntu.yml",
-            github_run_id: 48324342250,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
+const INSERT_WITH_A_MAPPING_VALUE_IN_WORKFLOW_ENV_AND_STEP_WITH: ProbeDirectory =
+    ProbeDirectory::new(
+        "2026-12-09-insert-with-a-mapping-value-in-workflow-env-and-step-with",
+        "kjanat/action-ref-lab",
+        &[
+            GithubProbeRun::new(
+                "probe-insert-expression-in-workflow-env.yml",
+                48333675181,
+                GithubProbeOutcome::WorkflowRan,
+            ),
+            GithubProbeRun::new(
+                "probe-insert-expression-in-workflow-step-with.yml",
+                48333675223,
+                GithubProbeOutcome::WorkflowRan,
+            ),
+            GithubProbeRun::new(
+                "probe-insert-mapping-in-workflow-env.yml",
+                48333671664,
+                GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+            )
+            .with_evidence(&[(
                 Severity::Error,
-                "missing-local-action/local-action-directory-case-differs",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-local-action-case-differs-on-windows.yml",
-            github_run_id: 48324341975,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-local-action-case-matches-on-ubuntu.yml",
-            github_run_id: 48324342242,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-local-action-case-matches-on-windows.yml",
-            github_run_id: 48324342254,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
+                "syntax-check/inserted-collection-not-expected",
+            )]),
+            GithubProbeRun::new(
+                "probe-insert-mapping-in-workflow-step-with.yml",
+                48333668132,
+                GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+            )
+            .with_evidence(&[(
+                Severity::Error,
+                "syntax-check/inserted-collection-not-expected",
+            )]),
+        ],
+    );
+
+const INSERT_WITH_A_SEQUENCE_VALUE_IN_ENV: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-insert-with-a-sequence-value-in-env",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control-insert-expression-in-action-step-env.yml",
+            48334686414,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-control-insert-expression-in-workflow-step-env.yml",
+            48334686527,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-insert-sequence-in-action-step-env.yml",
+            48334686377,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected-in-action-manifest",
+        )]),
+        GithubProbeRun::new(
+            "probe-insert-sequence-in-workflow-step-env.yml",
+            48334683746,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "syntax-check/inserted-collection-not-expected",
+        )]),
     ],
-    files_without_a_run: &["README.md", "probe-case-action/action.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[(
-        "probe-case-action/action.yml",
-        "probe-case-action/action.yml",
+)
+.with_files_without_a_run(&[
+    "probe-control-insert-expression-in-action-step-env-action/action.yml",
+    "probe-insert-sequence-in-action-step-env-action/action.yml",
+]);
+
+const INVALID_SHELL_OPTION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-invalid-shell-option",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-bash-long-option-after-short-option.yml",
+            48307322249,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "shell-name/long-shell-option-after-short-option",
+        )]),
+        GithubProbeRun::new(
+            "probe-bash-set-option-value-with-dash-in-defaults.yml",
+            48307322343,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/invalid-shell-option-value")]),
+        GithubProbeRun::new(
+            "probe-bash-set-option-value-with-dash.yml",
+            48307322294,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/invalid-shell-option-value")]),
+        GithubProbeRun::new(
+            "probe-bash-unknown-long-option.yml",
+            48307322201,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/unknown-shell-option")]),
+        GithubProbeRun::new(
+            "probe-bash-unknown-shopt-option.yml",
+            48307322276,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/invalid-shell-option-value")]),
+        GithubProbeRun::new(
+            "probe-bash-unknown-short-option.yml",
+            48307322284,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/unknown-shell-option")]),
+        GithubProbeRun::new(
+            "probe-bash-valid-options.yml",
+            48307322250,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+    ],
+);
+
+const JOB_USES_FORMS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-job-uses-forms",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-job-uses-builtin-name.yml",
+            48312818464,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-uses-container-image.yml",
+            48312820591,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-job-uses-whitespace-in-repository-path.yml",
+            48312822488,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+    ],
+);
+
+const LOCAL_ACTION_PATH_CASE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-local-action-path-case",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-local-action-case-differs-on-ubuntu.yml",
+            48324342250,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "missing-local-action/local-action-directory-case-differs",
+        )]),
+        GithubProbeRun::new(
+            "probe-local-action-case-differs-on-windows.yml",
+            48324341975,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-local-action-case-matches-on-ubuntu.yml",
+            48324342242,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-local-action-case-matches-on-windows.yml",
+            48324342254,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+    ],
+)
+.with_files_without_a_run(&["README.md", "probe-case-action/action.yml"])
+.with_pushed_elsewhere(&[(
+    "probe-case-action/action.yml",
+    "probe-case-action/action.yml",
+)]);
+
+const MAX_PARALLEL_RANGE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-max-parallel-range",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48326249637,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-max-parallel-above-31-bits.yml",
+            48326243455,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "numeric-values/max-parallel-out-of-range")]),
+        GithubProbeRun::new(
+            "probe-max-parallel-largest-32-bit-value.yml",
+            48326246574,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "numeric-values/max-parallel-out-of-range")]),
+        GithubProbeRun::new(
+            "probe-max-parallel-negative-above-32-bits.yml",
+            48326234283,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "numeric-values/max-parallel-out-of-range")]),
+        GithubProbeRun::new(
+            "probe-max-parallel-negative-infinity.yml",
+            48326237300,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "numeric-values/max-parallel-out-of-range")]),
+        GithubProbeRun::new(
+            "probe-max-parallel-not-a-number.yml",
+            48326240551,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "numeric-values/max-parallel-out-of-range")]),
+    ],
+);
+
+const SHELL_OPTION_WITHOUT_ITS_VALUE: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-shell-option-without-its-value",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-bash-script-path-as-set-option-value.yml",
+            48315174975,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/invalid-shell-option-value")]),
+        GithubProbeRun::new(
+            "probe-bash-set-option-after-the-script-path.yml",
+            48315174988,
+            GithubProbeOutcome::WorkflowRan,
+        )
+        .with_evidence(&[(Severity::Error, "shell-name/missing-shell-option-value")]),
+    ],
+);
+
+const SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-symbolic-link-in-the-workflows-directory",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48313705999,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-symbolic-link.yml",
+            48313702754,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "symbolic-link-workflow/workflow-file-is-symbolic-link",
+        )]),
+    ],
+)
+.with_files_without_a_run(&["README.md", "target-of-the-symbolic-link.yml"])
+.with_pushed_elsewhere(&[(
+    "target-of-the-symbolic-link.yml",
+    "workflow-sources/target-of-the-symbolic-link.yml",
+)])
+.with_symbolic_links(&[("probe-symbolic-link.yml", "target-of-the-symbolic-link.yml")]);
+
+const UNRESOLVABLE_REPOSITORY_REFERENCES: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-unresolvable-repository-references",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-step-uses-builtin-name-with-ref.yml",
+            48312792227,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )]),
+        GithubProbeRun::new(
+            "probe-step-uses-builtin-name.yml",
+            48312788730,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/invalid-uses-reference")]),
+        GithubProbeRun::new(
+            "probe-step-uses-path-leaving-the-repository.yml",
+            48312792283,
+            GithubProbeOutcome::StepFailed,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "missing-local-action/local-action-before-checkout",
+        )]),
+        GithubProbeRun::new(
+            "probe-uses-colon-in-repository-path.yml",
+            48312792220,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )]),
+        GithubProbeRun::new(
+            "probe-uses-dot-segment-in-repository-path.yml",
+            48312792372,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )]),
+        GithubProbeRun::new(
+            "probe-uses-whitespace-in-git-ref.yml",
+            48312792196,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[(
+            Severity::Error,
+            "uses-reference/unresolvable-repository-reference",
+        )]),
+    ],
+);
+
+const WORKFLOW_ENV_IN_A_CALLED_WORKFLOW: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-workflow-env-in-a-called-workflow",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-workflow-env-in-a-called-workflow.yml",
+        48316837617,
+        GithubProbeOutcome::WorkflowRan,
     )],
-    symbolic_links: &[],
-};
+)
+.with_files_without_a_run(&["probe-workflow-env-in-a-called-workflow-callee.yml"]);
 
-const MAX_PARALLEL_RANGE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-max-parallel-range",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48326249637,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-above-31-bits.yml",
-            github_run_id: 48326243455,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-largest-32-bit-value.yml",
-            github_run_id: 48326246574,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-negative-above-32-bits.yml",
-            github_run_id: 48326234283,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-negative-infinity.yml",
-            github_run_id: 48326237300,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-max-parallel-not-a-number.yml",
-            github_run_id: 48326240551,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "numeric-values/max-parallel-out-of-range")],
-        },
+const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-workflow-name-from-a-literal-expression",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-control.yml",
+            48326958169,
+            GithubProbeOutcome::WorkflowRan,
+        ),
+        GithubProbeRun::new(
+            "probe-workflow-name-from-a-literal-expression.yml",
+            48326958374,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const SHELL_OPTION_WITHOUT_ITS_VALUE: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-shell-option-without-its-value",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-bash-script-path-as-set-option-value.yml",
-            github_run_id: 48315174975,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(Severity::Error, "shell-name/invalid-shell-option-value")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-bash-set-option-after-the-script-path.yml",
-            github_run_id: 48315174988,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[(Severity::Error, "shell-name/missing-shell-option-value")],
-        },
+const YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-yaml-anchor-plus-and-byte-order-mark",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-anchor-name-with-plus.yml",
+            48310606447,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        ),
+        GithubProbeRun::new(
+            "probe-byte-order-mark-before-the-first-key.yml",
+            48310609151,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
-const SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-symbolic-link-in-the-workflows-directory",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48313705999,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-symbolic-link.yml",
-            github_run_id: 48313702754,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(
-                Severity::Error,
-                "symbolic-link-workflow/workflow-file-is-symbolic-link",
-            )],
-        },
+const SARIF_HELP_TEXT_PLACEMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-sarif-help-text-placement",
+    "kjanat/action-ref-lab",
+    &[],
+)
+.with_files_without_a_run(&["sarif-help-text-placement.sarif"]);
+
+const CONTAINERS_ON_UBUNTU_SLIM: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-containers-on-ubuntu-slim",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-job-container-on-ubuntu-slim.yml",
+            48386243872,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[CONTAINER_ON_UBUNTU_SLIM]),
+        GithubProbeRun::new(
+            "probe-service-container-on-ubuntu-slim.yml",
+            48386243919,
+            GithubProbeOutcome::JobFailedBeforeItsSteps,
+        )
+        .with_evidence(&[CONTAINER_ON_UBUNTU_SLIM]),
     ],
-    files_without_a_run: &["README.md", "target-of-the-symbolic-link.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[(
-        "target-of-the-symbolic-link.yml",
-        "workflow-sources/target-of-the-symbolic-link.yml",
+);
+
+const FILTER_PATTERN_BACKSLASH_BEFORE_LETTER: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-filter-pattern-backslash-before-letter",
+    "kjanat/action-ref-lab",
+    &[GithubProbeRun::new(
+        "probe-branch-filter-backslash-before-letter-control.yml",
+        48386278180,
+        GithubProbeOutcome::WorkflowRan,
     )],
-    symbolic_links: &[("probe-symbolic-link.yml", "target-of-the-symbolic-link.yml")],
-};
+)
+.with_loaded_and_not_triggered(&[LoadedAndNotTriggered {
+    workflow_file: "probe-branch-filter-backslash-before-letter.yml",
+    control_run: 48386278180,
+}]);
 
-const UNRESOLVABLE_REPOSITORY_REFERENCES: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-unresolvable-repository-references",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-step-uses-builtin-name-with-ref.yml",
-            github_run_id: 48312792227,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "uses-reference/unresolvable-repository-reference",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-step-uses-builtin-name.yml",
-            github_run_id: 48312788730,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/invalid-uses-reference")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-step-uses-path-leaving-the-repository.yml",
-            github_run_id: 48312792283,
-            outcome: GithubProbeOutcome::StepFailed,
-            evidence: &[(
-                Severity::Error,
-                "missing-local-action/local-action-before-checkout",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-uses-colon-in-repository-path.yml",
-            github_run_id: 48312792220,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "uses-reference/unresolvable-repository-reference",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-uses-dot-segment-in-repository-path.yml",
-            github_run_id: 48312792372,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "uses-reference/unresolvable-repository-reference",
-            )],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-uses-whitespace-in-git-ref.yml",
-            github_run_id: 48312792196,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[(
-                Severity::Error,
-                "uses-reference/unresolvable-repository-reference",
-            )],
-        },
+const WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-09-workflow-file-without-a-yaml-document",
+    "kjanat/action-ref-lab",
+    &[
+        GithubProbeRun::new(
+            "probe-empty-workflow-file.yml",
+            48389530051,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/no-yaml-document")]),
+        GithubProbeRun::new(
+            "probe-workflow-file-with-only-a-comment.yml",
+            48389526706,
+            GithubProbeOutcome::WorkflowFileRejectedAtLoad,
+        )
+        .with_evidence(&[(Severity::Error, "syntax-check/no-yaml-document")]),
+        GithubProbeRun::new(
+            "probe-workflow-file-without-a-yaml-document-control.yml",
+            48389534019,
+            GithubProbeOutcome::WorkflowRan,
+        ),
     ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const WORKFLOW_ENV_IN_A_CALLED_WORKFLOW: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-workflow-env-in-a-called-workflow",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-workflow-env-in-a-called-workflow.yml",
-        github_run_id: 48316837617,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &["probe-workflow-env-in-a-called-workflow-callee.yml"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const WORKFLOW_NAME_FROM_A_LITERAL_EXPRESSION: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-workflow-name-from-a-literal-expression",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-control.yml",
-            github_run_id: 48326958169,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-workflow-name-from-a-literal-expression.yml",
-            github_run_id: 48326958374,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const YAML_ANCHOR_PLUS_AND_BYTE_ORDER_MARK: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-yaml-anchor-plus-and-byte-order-mark",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-anchor-name-with-plus.yml",
-            github_run_id: 48310606447,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-byte-order-mark-before-the-first-key.yml",
-            github_run_id: 48310609151,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const SARIF_HELP_TEXT_PLACEMENT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-sarif-help-text-placement",
-    repository: "kjanat/action-ref-lab",
-    runs: &[],
-    files_without_a_run: &["sarif-help-text-placement.sarif"],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const CONTAINERS_ON_UBUNTU_SLIM: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-containers-on-ubuntu-slim",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-job-container-on-ubuntu-slim.yml",
-            github_run_id: 48386243872,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[CONTAINER_ON_UBUNTU_SLIM],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-service-container-on-ubuntu-slim.yml",
-            github_run_id: 48386243919,
-            outcome: GithubProbeOutcome::JobFailedBeforeItsSteps,
-            evidence: &[CONTAINER_ON_UBUNTU_SLIM],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const FILTER_PATTERN_BACKSLASH_BEFORE_LETTER: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-08-filter-pattern-backslash-before-letter",
-    repository: "kjanat/action-ref-lab",
-    runs: &[GithubProbeRun {
-        workflow_file: "probe-branch-filter-backslash-before-letter-control.yml",
-        github_run_id: 48386278180,
-        outcome: GithubProbeOutcome::WorkflowRan,
-        evidence: &[],
-    }],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[LoadedAndNotTriggered {
-        workflow_file: "probe-branch-filter-backslash-before-letter.yml",
-        control_run: 48386278180,
-    }],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
-
-const WORKFLOW_FILE_WITHOUT_A_YAML_DOCUMENT: ProbeDirectory = ProbeDirectory {
-    name: "2026-12-09-workflow-file-without-a-yaml-document",
-    repository: "kjanat/action-ref-lab",
-    runs: &[
-        GithubProbeRun {
-            workflow_file: "probe-empty-workflow-file.yml",
-            github_run_id: 48389530051,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/no-yaml-document")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-workflow-file-with-only-a-comment.yml",
-            github_run_id: 48389526706,
-            outcome: GithubProbeOutcome::WorkflowFileRejectedAtLoad,
-            evidence: &[(Severity::Error, "syntax-check/no-yaml-document")],
-        },
-        GithubProbeRun {
-            workflow_file: "probe-workflow-file-without-a-yaml-document-control.yml",
-            github_run_id: 48389534019,
-            outcome: GithubProbeOutcome::WorkflowRan,
-            evidence: &[],
-        },
-    ],
-    files_without_a_run: &[],
-    loaded_and_not_triggered: &[],
-    pushed_elsewhere: &[],
-    symbolic_links: &[],
-};
+);
 
 const PROBE_DIRECTORIES: [&ProbeDirectory; 59] = [
     &ANCHORS_AND_EVENTS,

@@ -83,31 +83,33 @@ impl Subject for ReusableWorkflowCall {
             };
             let cache_mode = job_cache_mode(facts, call.document, call.workflow, call.job);
             for (grant, called_through) in grants {
-                occurrences.push(Occurrence {
-                    view: ReusableWorkflowCallView {
-                        job: call.job,
-                        call: job_call,
-                        uses: call.uses,
-                        expression_input_values: expression_input_values.clone(),
-                        deepest_call_chain_to_calling_workflow:
-                            deepest_call_chain_to_calling_workflow.clone(),
-                    },
-                    scope: Scope {
-                        document: call.document,
-                        owner: ScopeOwner::Job {
-                            workflow: call.workflow,
+                occurrences.push(
+                    Occurrence::new(
+                        ReusableWorkflowCallView {
                             job: call.job,
+                            call: job_call,
+                            uses: call.uses,
+                            expression_input_values: expression_input_values.clone(),
+                            deepest_call_chain_to_calling_workflow:
+                                deepest_call_chain_to_calling_workflow.clone(),
                         },
-                        alias_uses: &call.job.alias_uses,
-                    },
-                    inherited: WorkflowCallGrants {
-                        permissions: grant,
-                        cache_mode: cache_mode.clone(),
-                    },
-                    preceding: NothingPrecedes,
-                    callee,
-                    called_through,
-                });
+                        Scope {
+                            document: call.document,
+                            owner: ScopeOwner::Job {
+                                workflow: call.workflow,
+                                job: call.job,
+                            },
+                            alias_uses: &call.job.alias_uses,
+                        },
+                        WorkflowCallGrants {
+                            permissions: grant,
+                            cache_mode: cache_mode.clone(),
+                        },
+                        NothingPrecedes,
+                        callee,
+                    )
+                    .with_called_through(called_through),
+                );
             }
         }
         occurrences

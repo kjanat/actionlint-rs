@@ -115,11 +115,7 @@ fn sample_error(at: Location, wording: impl Into<DiagnosticWording>) -> Diagnost
 }
 
 fn complete_report_of(diagnostics: Vec<Diagnostic>) -> AnalysisReport {
-    AnalysisReport {
-        diagnostics,
-        completeness: Completeness::complete(),
-        rule_defects: Vec::new(),
-    }
+    AnalysisReport::new(Completeness::complete()).with_diagnostics(diagnostics)
 }
 
 fn report_options() -> ReportOptions<'static> {

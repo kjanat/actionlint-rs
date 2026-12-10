@@ -20,25 +20,26 @@ impl Subject for DocumentFile {
             .project()
             .documents()
             .iter()
-            .map(|document| Occurrence {
-                view: document,
-                scope: Scope {
+            .map(|document| {
+                Occurrence::new(
                     document,
-                    owner: ScopeOwner::DocumentFile,
-                    alias_uses: document
-                        .workflow()
-                        .map(|workflow| workflow.alias_uses.as_slice())
-                        .or_else(|| {
-                            document
-                                .action_manifest()
-                                .map(|manifest| manifest.alias_uses.as_slice())
-                        })
-                        .unwrap_or_default(),
-                },
-                inherited: NothingInherited,
-                preceding: NothingPrecedes,
-                callee: NotACallSite,
-                called_through: Vec::new(),
+                    Scope {
+                        document,
+                        owner: ScopeOwner::DocumentFile,
+                        alias_uses: document
+                            .workflow()
+                            .map(|workflow| workflow.alias_uses.as_slice())
+                            .or_else(|| {
+                                document
+                                    .action_manifest()
+                                    .map(|manifest| manifest.alias_uses.as_slice())
+                            })
+                            .unwrap_or_default(),
+                    },
+                    NothingInherited,
+                    NothingPrecedes,
+                    NotACallSite,
+                )
             })
             .collect()
     }

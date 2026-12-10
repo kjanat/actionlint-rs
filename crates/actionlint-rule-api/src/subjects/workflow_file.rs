@@ -18,14 +18,7 @@ where
             Callee<'project> = NotACallSite,
         >,
 {
-    Occurrence {
-        view,
-        scope,
-        inherited: NothingInherited,
-        preceding: NothingPrecedes,
-        callee: NotACallSite,
-        called_through: Vec::new(),
-    }
+    Occurrence::new(view, scope, NothingInherited, NothingPrecedes, NotACallSite)
 }
 
 impl Subject for WorkflowFile {

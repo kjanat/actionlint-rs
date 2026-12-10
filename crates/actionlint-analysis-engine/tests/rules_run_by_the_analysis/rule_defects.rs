@@ -2,8 +2,8 @@ use actionlint_analysis_engine::analyze;
 use actionlint_diagnostic::{FixApplicability, InvalidFix, RuleId, Severity};
 use actionlint_project_model::{Project, ProjectBuilder, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleDefect,
-    RuleMetadata, RuleSet,
+    DocumentFile, GithubRunEffect, PanicPayload, ProposedFix, Reporter, Rule, RuleCode,
+    RuleContext, RuleDefect, RuleMetadata, RuleSet,
 };
 
 use crate::common::{OBSERVED, add_workflow, observed, observed_findings};
@@ -162,12 +162,9 @@ fn a_rule_that_panics_stops_with_a_rule_defect_and_the_other_rules_keep_their_fi
     let report = analyze(&project, &rules);
     similar_asserts::assert_eq!(
         actual: report.rule_defects,
-        expected: [RuleDefect::Panicked {
-            rule: rule_id("panics-on-the-second-workflow"),
-            message: Some(
+        expected: [RuleDefect::Panicked { rule: rule_id("panics-on-the-second-workflow"), payload: PanicPayload::Text(
                 "the rule cannot read second.yml".to_owned()
-            ),
-        }]
+            ) }]
     );
     similar_asserts::assert_eq!(
         actual: observed_findings(&project, &report),
@@ -191,10 +188,7 @@ fn a_panic_without_text_becomes_a_rule_defect_without_a_message() {
     let report = analyze(&project, &rules);
     similar_asserts::assert_eq!(
         actual: report.rule_defects,
-        expected: [RuleDefect::Panicked {
-            rule: rule_id("panics-with-a-number"),
-            message: None,
-        }]
+        expected: [RuleDefect::Panicked { rule: rule_id("panics-with-a-number"), payload: PanicPayload::NotText }]
     );
     similar_asserts::assert_eq!(
         actual: observed_findings(&project, &report),

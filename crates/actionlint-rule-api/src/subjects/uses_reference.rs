@@ -38,17 +38,16 @@ impl Subject for UsesReference {
             let Some(specification) = &uses_step.uses else {
                 continue;
             };
-            occurrences.push(Occurrence {
-                view: UsesReferenceView {
+            occurrences.push(Occurrence::new(
+                UsesReferenceView {
                     specification,
                     site: UsesReferenceSite::Step { step: site.step },
                 },
-                scope: step_scope(&site),
-                inherited: NothingInherited,
-                preceding: NothingPrecedes,
-                callee: NotACallSite,
-                called_through: Vec::new(),
-            });
+                step_scope(&site),
+                NothingInherited,
+                NothingPrecedes,
+                NotACallSite,
+            ));
         }
         for document in facts.project().documents() {
             let Some(workflow) = document.workflow() else {
@@ -61,21 +60,20 @@ impl Subject for UsesReference {
                 let Some(specification) = &call.uses else {
                     continue;
                 };
-                occurrences.push(Occurrence {
-                    view: UsesReferenceView {
+                occurrences.push(Occurrence::new(
+                    UsesReferenceView {
                         specification,
                         site: UsesReferenceSite::ReusableWorkflowCall { job },
                     },
-                    scope: Scope {
+                    Scope {
                         document,
                         owner: ScopeOwner::Job { workflow, job },
                         alias_uses: &job.alias_uses,
                     },
-                    inherited: NothingInherited,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through: Vec::new(),
-                });
+                    NothingInherited,
+                    NothingPrecedes,
+                    NotACallSite,
+                ));
             }
         }
         occurrences.sort_by_key(|occurrence: &Occurrence<'project, Self>| {

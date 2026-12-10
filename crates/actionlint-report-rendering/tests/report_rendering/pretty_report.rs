@@ -6,7 +6,7 @@ use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{
     ProjectAnalysis, ReportFormat, TerminalColors, render_pretty_report,
 };
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
 
 use crate::{
@@ -335,28 +335,24 @@ fn the_pretty_report_marks_each_finding_reported_without_blocking() {
 fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
-    let first_analysis = AnalysisReport {
-        diagnostics: vec![sample_error(
+    let first_analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![sample_error(
             first.location_of("", "on"),
             "in the first project",
-        )],
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
+        )])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
-        }],
-    };
-    let second_analysis = AnalysisReport {
-        diagnostics: vec![sample_error(
+        }]);
+    let second_analysis = AnalysisReport::new(Completeness::complete())
+        .with_diagnostics(vec![sample_error(
             second.location_of("", "on"),
             "in the second project",
-        )],
-        completeness: Completeness::complete(),
-        rule_defects: vec![RuleDefect::InvalidFix {
+        )])
+        .with_rule_defects(vec![RuleDefect::InvalidFix {
             rule: RuleId::new("other-rule").unwrap(),
             defect: InvalidFix::NoEdits,
-        }],
-    };
+        }]);
     let words_of_the_fix_defect = InvalidFix::NoEdits.to_string();
     similar_asserts::assert_eq!(
         actual: rendered_projects(
@@ -393,20 +389,16 @@ fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects()
 #[test]
 fn the_pretty_report_names_a_rule_that_panicked_with_its_message_when_it_has_one() {
     let project = ProjectBuilder::new().build();
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::complete(),
-        rule_defects: vec![
-            RuleDefect::Panicked {
-                rule: RuleId::new("loud-rule").unwrap(),
-                message: Some("index out of bounds".to_owned()),
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("quiet-rule").unwrap(),
-                message: None,
-            },
-        ],
-    };
+    let analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+        RuleDefect::Panicked {
+            rule: RuleId::new("loud-rule").unwrap(),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("quiet-rule").unwrap(),
+            payload: PanicPayload::NotText,
+        },
+    ]);
     similar_asserts::assert_eq!(
         actual: rendered_report(ReportFormat::Pretty, &project, &analysis),
         expected: indoc! {r#"
@@ -432,14 +424,12 @@ fn rules_skipped_for_one_reason_get_one_note_in_the_pretty_report() {
         document: "ci.yml".to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::complete()
+    let analysis = AnalysisReport::new(
+        Completeness::complete()
             .with_skipped_rule_note(skipped("shellcheck", "run: a"))
             .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
             .with_skipped_rule_note(skipped("shellcheck", "run: b")),
-        rule_defects: Vec::new(),
-    };
+    );
     let sentence_of_the_note = analysis.completeness.notes()[0].to_string();
     similar_asserts::assert_eq!(
         actual: rendered_report(ReportFormat::Pretty, &workflow.project, &analysis),
@@ -469,8 +459,8 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
             name: ci
         "#},
     );
-    let analysis = AnalysisReport {
-        diagnostics: vec![
+    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![
             finding(
                 Severity::Error,
                 "sample-error",
@@ -490,13 +480,11 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
                 "the name is short",
             )
             .with_blocking(Blocking::ReportedWithoutBlocking),
-        ],
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
+        ])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
-        }],
-    };
+        }]);
     similar_asserts::assert_eq!(
         actual: render_pretty_report(
             &[ProjectAnalysis {
