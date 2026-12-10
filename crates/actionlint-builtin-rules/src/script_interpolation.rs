@@ -7,6 +7,7 @@ use actionlint_expression_types::{
     tainted_values_in_rendered_text,
 };
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
+use actionlint_project_model::StepSite;
 use actionlint_rule_api::{
     Expression as ExpressionSubject, ExpressionSettings, GithubRunEffect, Reporter, Rule, RuleCode,
     RuleContext, RuleMetadata,
@@ -23,6 +24,10 @@ use actionlint_workflow_model::{
 use crate::expression_rule_support::source_span;
 use crate::script_injection::{ScriptPlacement, script_placement};
 use crate::script_shell::ScriptShell;
+use crate::script_value_outcomes::{
+    composite_steps, every_outcome_comes_from_the_file_or_the_caller,
+    every_outcome_is_written_in_the_file,
+};
 
 pub struct ScriptInterpolation;
 
@@ -111,6 +116,20 @@ impl Rule for ScriptInterpolation {
         let expression = &subject.expression.expression;
         if invalidates_expression(analysis)
             || !tainted_values_in_rendered_text(expression).is_empty()
+        {
+            return;
+        }
+        if every_outcome_is_written_in_the_file(expression) {
+            return;
+        }
+        if let ExpressionOwner::Step(StepSite {
+            owner: StepSequenceOwner::CompositeAction { manifest },
+            ..
+        }) = subject.owner
+            && every_outcome_comes_from_the_file_or_the_caller(
+                expression,
+                &composite_steps(manifest),
+            )
         {
             return;
         }
@@ -442,7 +461,7 @@ fn string_literal(expression: &Expression) -> Option<&str> {
     Some(text)
 }
 
-fn reference_path(expression: &Expression) -> Option<String> {
+pub(crate) fn reference_path(expression: &Expression) -> Option<String> {
     match &ungrouped(expression).kind {
         ExpressionKind::ContextAccess(context) => Some(context.case_insensitive_name()),
         ExpressionKind::PropertyDereference { receiver, property } => Some(format!(
