@@ -544,6 +544,12 @@ pub(crate) fn validated_description(
         )
         .map_err(invalid)?
         .reading_script_languages(script_languages);
+        let declaration = match declared.default_state {
+            types::RuleDefaultState::EnabledByDefault => declaration,
+            types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
+                declaration.disabled_until_the_configuration_enables_it()
+            }
+        };
         rules.push(LoadedPluginRule {
             local_id: declared.id,
             subject,
@@ -555,6 +561,8 @@ pub(crate) fn validated_description(
 
 #[cfg(test)]
 mod tests {
+    use actionlint_rule_api::RuleDefaultState;
+
     use super::*;
 
     fn code(name: &str, default_severity: types::Severity) -> types::RuleCode {
@@ -583,6 +591,7 @@ mod tests {
             subject,
             codes,
             code_families: Vec::new(),
+            default_state: types::RuleDefaultState::EnabledByDefault,
         }
     }
 
@@ -830,6 +839,35 @@ mod tests {
                 GithubRunEffect::StepOrJobFailsWhenReached,
                 GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
                 GithubRunEffect::NoEffectOnTheRun,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_declared_default_state_maps_to_the_rule_api_default_state() {
+        let (_, rules) = validated_description(
+            "plugin.wasm",
+            description(
+                "example",
+                vec![
+                    rule("enabled", RuleSubject::Step, Vec::new()),
+                    types::RuleDeclaration {
+                        default_state:
+                            types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+                        ..rule("opt-in", RuleSubject::Step, Vec::new())
+                    },
+                ],
+            ),
+        )
+        .unwrap();
+        similar_asserts::assert_eq!(
+            actual: rules
+                .iter()
+                .map(|rule| rule.declaration.default_state())
+                .collect::<Vec<_>>(),
+            expected: [
+                RuleDefaultState::EnabledByDefault,
+                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
             ]
         );
     }

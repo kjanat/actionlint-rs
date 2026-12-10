@@ -11,6 +11,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, StepReference, UsesCaller, UsesResolution,
 };
+use actionlint_rule_api::RuleDefaultState;
 use actionlint_script_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
@@ -340,6 +341,40 @@ const UNQUOTED_VARIABLE: &str = indoc! {r#"
         steps:
           - run: echo $GREETING
 "#};
+
+#[test]
+fn errexit_status_and_workflow_command_syntax_wait_for_the_configuration_and_the_other_rules_run_by_default()
+ {
+    let plugin = shared_host()
+        .load(PluginComponent {
+            display_name: COMPONENT,
+            bytes: &component_bytes(),
+        })
+        .unwrap();
+    similar_asserts::assert_eq!(
+        actual: plugin
+            .declarations()
+            .iter()
+            .map(|declaration| (declaration.id().to_string(), declaration.default_state()))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("rshellcheck", RuleDefaultState::EnabledByDefault),
+            (
+                "rshellcheck:invalid-output-file",
+                RuleDefaultState::EnabledByDefault
+            ),
+            (
+                "rshellcheck:workflow-command-syntax",
+                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt
+            ),
+            (
+                "rshellcheck:errexit-status",
+                RuleDefaultState::DisabledUntilTheConfigurationEnablesIt
+            ),
+        ]
+        .map(|(rule, state)| (rule.to_owned(), state))
+    );
+}
 
 #[test]
 fn one_rule_reports_job_steps_and_composite_action_steps() {

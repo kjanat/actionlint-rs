@@ -5,6 +5,11 @@ use actionlint_rule_api::{
 use actionlint_workflow_model::{Step as StepDeclaration, Templated};
 use unicode_width::UnicodeWidthStr;
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 1146][step-name-truncated-disabled]
+///
+/// [step-name-truncated-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1146
 pub struct StepNameTruncatedInJobLog;
 
 pub const STEP_NAME_WIDER_THAN_JOB_LOG_LINE: RuleCode = RuleCode::new(
@@ -28,7 +33,8 @@ impl Rule for StepNameTruncatedInJobLog {
         "step-name-truncated-in-job-log",
         "Report step names wider than the job log page shows on one line",
         &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     fn check<'project>(
         &self,

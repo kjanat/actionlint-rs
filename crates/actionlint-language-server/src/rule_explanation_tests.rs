@@ -1,4 +1,3 @@
-use actionlint::builtin_rule_enablement;
 use actionlint::diagnostic::RuleId;
 use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
 
@@ -155,7 +154,7 @@ fn the_listing_of_a_script_rule_with_a_code_family_states_the_family_its_languag
     )
     .unwrap()
     .reading_script_languages(vec!["bash".to_owned(), "sh".to_owned()]);
-    let listed = listing(&declaration, &builtin_rule_enablement().unwrap());
+    let listed = listing(&declaration);
     similar_asserts::assert_eq!(
         actual: (listed.codes, listed.code_families, listed.script_languages),
         expected: (

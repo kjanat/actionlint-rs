@@ -8,6 +8,11 @@ use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Templated};
 
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 681][job-timeout-disabled]
+///
+/// [job-timeout-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L681
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct JobTimeout {
     pub limits: JobTimeoutLimits,
@@ -83,7 +88,8 @@ impl Rule for JobTimeout {
             &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
             &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
         ],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// A job without timeout-minutes runs for up to 360 minutes:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes>

@@ -32,7 +32,8 @@ impl Rule for WorkflowCommandSyntax {
             &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
         ],
     )
-    .reading_script_languages(&["bash", "sh"]);
+    .reading_script_languages(&["bash", "sh"])
+    .disabled_until_the_configuration_enables_it();
 
     fn check(
         &self,

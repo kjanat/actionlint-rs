@@ -11,7 +11,7 @@ use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration};
+use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration, RuleDefaultState};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
@@ -80,6 +80,20 @@ pub struct RuleEnablement {
 impl RuleEnablement {
     pub fn every_rule_enabled() -> Self {
         Self::default()
+    }
+
+    pub fn defaults_declared_by(declarations: &[RuleDeclaration]) -> Self {
+        declarations
+            .iter()
+            .fold(
+                Self::every_rule_enabled(),
+                |enablement, declaration| match declaration.default_state() {
+                    RuleDefaultState::EnabledByDefault => enablement,
+                    RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
+                        enablement.with_state(declaration.id().clone(), RuleState::Disabled)
+                    }
+                },
+            )
     }
 
     pub fn with_state(mut self, rule: RuleId, state: RuleState) -> Self {

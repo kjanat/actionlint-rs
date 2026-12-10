@@ -78,7 +78,8 @@ impl Rule for ShortJobIds {
     type Subject = Job;
 
     const METADATA: RuleMetadata =
-        RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID]);
+        RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID])
+            .disabled_until_the_configuration_enables_it();
 
     fn check(
         &self,
@@ -202,7 +203,8 @@ fn job(id: &str) -> Occurrence {
 }
 
 #[test]
-fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_codes() {
+fn the_description_lists_every_rule_with_its_subject_its_script_languages_its_codes_and_its_default_state()
+ {
     let declared =
         |id: &str, description: &str, subject, code: &str, severity, effect_on_github_run| {
             types::RuleDeclaration {
@@ -215,6 +217,7 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_co
                     effect_on_github_run,
                 }],
                 code_families: Vec::new(),
+                default_state: types::RuleDefaultState::EnabledByDefault,
             }
         };
     similar_asserts::assert_eq!(
@@ -238,14 +241,17 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_co
                     Severity::Error,
                     Some(GithubRunEffect::RunFailsAtLoadOrStartup)
                 ),
-                declared(
-                    "short-job-ids",
-                    "job ids are short",
-                    RuleSubject::Job,
-                    "long-id",
-                    Severity::Information,
-                    None
-                ),
+                types::RuleDeclaration {
+                    default_state: types::RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+                    ..declared(
+                        "short-job-ids",
+                        "job ids are short",
+                        RuleSubject::Job,
+                        "long-id",
+                        Severity::Information,
+                        None
+                    )
+                },
                 types::RuleDeclaration {
                     id: "wrapped-type-stub-checker".to_owned(),
                     description: "a wrapped tool checks type stubs".to_owned(),
@@ -255,6 +261,7 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_co
                         prefix: "PYI".to_owned(),
                         effect_on_github_run: None,
                     }],
+                    default_state: types::RuleDefaultState::EnabledByDefault,
                 },
                 types::RuleDeclaration {
                     id: "unquoted-scripts".to_owned(),
@@ -265,6 +272,7 @@ fn the_description_lists_every_rule_with_its_subject_its_script_languages_and_co
                         prefix: "PYI".to_owned(),
                         effect_on_github_run: None,
                     }],
+                    default_state: types::RuleDefaultState::EnabledByDefault,
                 },
             ],
         }

@@ -5,9 +5,7 @@ use std::time::Duration;
 
 use actionlint_analysis_cancellation::AnalysisCancellation;
 use actionlint_analysis_engine::AnalysisReport;
-use actionlint_builtin_rules::{
-    BuiltinRuleInputs, builtin_rule_enablement, builtin_rule_set_with_inputs,
-};
+use actionlint_builtin_rules::{BuiltinRuleInputs, builtin_rule_set_with_inputs};
 use actionlint_configuration::{
     CONFIGURATION_FILE_CANDIDATES, ConfigurationFormat, ConfigurationProblem,
     ConfigurationProblemSeverity, FileSelection, LocalActionSource, NO_PLUGIN_OPTIONS,
@@ -33,7 +31,7 @@ use actionlint_rule_api::RuleDeclaration;
 use actionlint_script_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
-    RemoteFindingVisibility, RepositoryRootInSourceNames, SuppressionPolicy,
+    RemoteFindingVisibility, RepositoryRootInSourceNames, RuleEnablement, SuppressionPolicy,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -466,7 +464,7 @@ pub fn resolved_lint_settings(
     configuration_source: SourceId,
     declarations: &[RuleDeclaration],
 ) -> Result<ResolvedLintSettings, CheckError> {
-    let defaults = builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?;
+    let defaults = RuleEnablement::defaults_declared_by(declarations);
     Ok(match &settings.configuration {
         Some(loaded) => resolve_lint_settings(
             &loaded.parsed.configuration,

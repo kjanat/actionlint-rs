@@ -1,7 +1,8 @@
 use actionlint_plugin_sdk::bindings::exports::actionlint::plugin::rules::Guest;
 use actionlint_plugin_sdk::types::{
     CheckResult, Document, Fix, FixApplicability, Occurrence, PluginDescription, Report, RuleCode,
-    RuleCodeFamily, RuleDeclaration, RuleSubject, Severity, SkippedAnalysis, Span, TextEdit,
+    RuleCodeFamily, RuleDeclaration, RuleDefaultState, RuleSubject, Severity, SkippedAnalysis,
+    Span, TextEdit,
 };
 
 struct MisbehavingPlugin;
@@ -102,6 +103,7 @@ fn script_rule(id: &str, description: &str, languages: &[&str]) -> RuleDeclarati
             effect_on_github_run: None,
         }],
         code_families: Vec::new(),
+        default_state: RuleDefaultState::EnabledByDefault,
     }
 }
 
@@ -165,6 +167,7 @@ impl Guest for MisbehavingPlugin {
                         effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
+                    default_state: RuleDefaultState::EnabledByDefault,
                 },
                 RuleDeclaration {
                     id: MARKED_JOB_RULE.to_owned(),
@@ -176,6 +179,7 @@ impl Guest for MisbehavingPlugin {
                         effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
+                    default_state: RuleDefaultState::EnabledByDefault,
                 },
                 RuleDeclaration {
                     id: OPTIONS_RULE.to_owned(),
@@ -187,6 +191,7 @@ impl Guest for MisbehavingPlugin {
                         effect_on_github_run: None,
                     }],
                     code_families: Vec::new(),
+                    default_state: RuleDefaultState::EnabledByDefault,
                 },
                 RuleDeclaration {
                     id: WRAPPED_TOOL_RULE.to_owned(),
@@ -198,6 +203,7 @@ impl Guest for MisbehavingPlugin {
                         prefix: WRAPPED_TOOL_CODE_PREFIX.to_owned(),
                         effect_on_github_run: None,
                     }],
+                    default_state: RuleDefaultState::EnabledByDefault,
                 },
                 script_rule(
                     SHELL_SCRIPTS_RULE,

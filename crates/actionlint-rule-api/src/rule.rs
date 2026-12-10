@@ -104,12 +104,19 @@ pub(crate) fn code_family_pattern(prefix: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RuleDefaultState {
+    EnabledByDefault,
+    DisabledUntilTheConfigurationEnablesIt,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
+    pub default_state: RuleDefaultState,
 }
 
 impl RuleMetadata {
@@ -123,6 +130,14 @@ impl RuleMetadata {
             description,
             codes,
             code_families: &[],
+            default_state: RuleDefaultState::EnabledByDefault,
+        }
+    }
+
+    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+        Self {
+            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
+            ..self
         }
     }
 

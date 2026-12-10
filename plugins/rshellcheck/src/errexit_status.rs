@@ -27,7 +27,8 @@ impl Rule for ErrexitStatus {
         "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
         &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
     )
-    .reading_script_languages(&["bash", "sh"]);
+    .reading_script_languages(&["bash", "sh"])
+    .disabled_until_the_configuration_enables_it();
 
     fn check(
         &self,

@@ -13,6 +13,11 @@ use crate::suspicious_expression_support::{
     ConditionField, condition_field, static_reference_path,
 };
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 76][case-insensitive-conditions-disabled]
+///
+/// [case-insensitive-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L76
 pub struct CaseInsensitiveConditions;
 
 pub const CASE_INSENSITIVE_IDENTITY_COMPARISON: RuleCode = RuleCode::new(
@@ -43,7 +48,8 @@ impl Rule for CaseInsensitiveConditions {
         "Report a workflow if condition that compares a ref, an identity, a label or \
                       an environment with a string literal",
         &[&CASE_INSENSITIVE_IDENTITY_COMPARISON],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// The runner compares strings without case.
     ///

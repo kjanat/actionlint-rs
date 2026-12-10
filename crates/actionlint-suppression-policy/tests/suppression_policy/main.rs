@@ -729,6 +729,29 @@ fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabl
 }
 
 #[test]
+fn a_rule_declared_disabled_until_the_configuration_enables_it_starts_disabled() {
+    let declaration = |name: &str| {
+        RuleDeclaration::new(
+            RuleId::new(name).unwrap(),
+            "description",
+            "Step",
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap()
+    };
+    let enablement = RuleEnablement::defaults_declared_by(&[
+        declaration("enabled-by-default"),
+        declaration("opt-in").disabled_until_the_configuration_enables_it(),
+    ]);
+    similar_asserts::assert_eq!(
+        actual: ["enabled-by-default", "opt-in", "undeclared"]
+            .map(|name| enablement.state_of(&RuleId::new(name).unwrap())),
+        expected: [RuleState::Enabled, RuleState::Disabled, RuleState::Enabled]
+    );
+}
+
+#[test]
 fn suppression_of_an_aliased_script_is_evaluated_at_its_anchor() {
     let rules = ["deprecated-commands", "unused-suppression"];
     let at_alias = workflow_project(indoc! {r#"

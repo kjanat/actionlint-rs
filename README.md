@@ -95,6 +95,16 @@ ShellCheck parser:
   under errexit.
 
 `options` sets `exclude` and `severity` for the ShellCheck codes alone.
+`rshellcheck:workflow-command-syntax` and `rshellcheck:errexit-status` stay off
+until the configuration enables them:
+
+```yaml
+lint:
+  rules:
+    suspicious:
+      rshellcheck:workflow-command-syntax: warn
+      rshellcheck:errexit-status: warn
+```
 
 ## Script languages
 
