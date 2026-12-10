@@ -139,16 +139,8 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
         "github.ref_name",
         "github.workflow",
         "github.actor",
-        "'argument with spaces'",
-        "'$(command)'",
-        "'safe; command'",
-        "'safe\"command'",
         "inputs.enabled && env.ARGUMENT || 'darwin'",
         "case(inputs.enabled, 'linux', env.ARGUMENT)",
-        "toJSON('safe')",
-        "'#comment'",
-        "'a!b'",
-        "'{a,b}'",
         "inputs.enabled && 'a=b' || 'b c'",
         "format('{0}', inputs.text, 1)",
         "inputs.count",
@@ -163,15 +155,10 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
         "toJSON(!github.repository)",
         "toJSON(inputs.enabled)",
         "inputs.include-hidden-files != 'true' && '--exclude=.[^/]*' || ''",
-        "'--exclude=x'",
         "inputs.enabled && 'a=b' || 'b'",
-        "'*.go'",
-        "'~/cache'",
         "contains(inputs.text, 'x')",
         "(inputs.text == 'x')",
         "!inputs.enabled",
-        "null",
-        "1",
         "github.repository_owner",
     ];
     let accepted = [
@@ -194,6 +181,19 @@ fn echo_arguments_take_only_the_values_that_a_command_word_takes() {
         "case(true, 'linux', env.ARGUMENT)",
         "case(false, env.ARGUMENT, 'linux')",
         "success()",
+        "'argument with spaces'",
+        "'$(command)'",
+        "'safe; command'",
+        "'safe\"command'",
+        "toJSON('safe')",
+        "'#comment'",
+        "'a!b'",
+        "'{a,b}'",
+        "'--exclude=x'",
+        "'*.go'",
+        "'~/cache'",
+        "null",
+        "1",
     ];
     let all: Vec<&str> = reported.iter().chain(&accepted).copied().collect();
     similar_asserts::assert_eq!(actual: findings_for("echo x${{ EXPRESSION }}", &all), expected: reported);
@@ -226,15 +226,11 @@ fn command_words_need_values_that_are_words_even_when_echo_would_take_them() {
     similar_asserts::assert_eq!(
         actual: findings_for("x${{ EXPRESSION }} y", &expressions),
         expected: [
-            "'a=b'",
-            "'*.go'",
             "inputs.enabled && '--exclude=x' || ''",
             "steps[inputs.id].outcome",
             "github.sha",
             "inputs.count",
             "toJSON(inputs.enabled)",
-            "'fi'",
-            "'2'",
             "inputs.enabled && inputs.text || 'b'",
             "inputs.enabled || 'b'",
             "!inputs.enabled",
@@ -257,8 +253,6 @@ fn arguments_of_a_named_command_take_only_values_that_are_words() {
         actual: findings_for("ls \"${{ EXPRESSION }}\"", &expressions),
         expected: [
             "inputs.enabled && '--exclude=x' || ''",
-            "'--allow-no-files --diff'",
-            "'a; id'",
             "inputs.text",
             "inputs.count",
         ]
@@ -469,7 +463,7 @@ fn computed_matrices_and_unknown_shells_prove_nothing() {
             "{DISPATCH_INPUTS}{}",
             pwsh.trim_start_matches("on: push\n")
         )),
-        expected: owned(&[(SYNTAX, "'linux'"), (SCALAR, "inputs.count")])
+        expected: owned(&[(SCALAR, "inputs.count")])
     );
 }
 
@@ -519,7 +513,6 @@ fn composite_action_run_steps_and_github_script_inputs_are_checked() {
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [
-            ("action.yml", SYNTAX, "inputs.value"),
             ("action.yml", SYNTAX, "github.sha"),
             ("action.yml", SYNTAX, "github.sha"),
             ("action.yml", SYNTAX, "github.sha"),
@@ -585,6 +578,68 @@ fn composite_steps_run_through_the_rule_from_a_calling_workflow() {
 fn a_run_value_that_is_one_expression_is_a_command_word() {
     similar_asserts::assert_eq!(
         actual: findings_for("${{ EXPRESSION }}", &["inputs.text", "'linux'"]),
+        expected: ["inputs.text"]
+    );
+}
+
+#[test]
+fn an_expression_whose_every_outcome_is_a_literal_of_the_file_is_the_authors_own_text() {
+    similar_asserts::assert_eq!(
+        actual: findings_for(
+            "fmt --diff ${{ EXPRESSION }}",
+            &[
+                "case(inputs.text == 'true', ' --excludes .github', '')",
+                "(inputs.enabled && ' --check; rm -rf x' || '')",
+                "case(inputs.text == 'a', 'b', inputs.id)",
+            ]
+        ),
+        expected: [
+            "(inputs.enabled && ' --check; rm -rf x' || '')",
+            "case(inputs.text == 'a', 'b', inputs.id)",
+        ]
+    );
+}
+
+#[test]
+fn a_composite_action_pastes_values_its_caller_supplies_without_a_finding() {
+    let manifest = indoc! {r#"
+        name: n
+        description: d
+        inputs:
+          extraArgs: {description: e}
+        runs:
+          using: composite
+          steps:
+            - id: from-inputs
+              shell: bash
+              run: echo "value=${{ inputs.extraArgs }}" >> "$GITHUB_OUTPUT"
+            - id: from-github
+              shell: bash
+              run: echo "value=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            - id: from-the-script
+              shell: bash
+              run: echo "value=$(date)" >> "$GITHUB_OUTPUT"
+            - shell: bash
+              run: |
+                fmt ${{ inputs.extraArgs }} ${{ format('--x={0}', inputs.extraArgs) }}
+                fmt ${{ steps.from-inputs.outputs.value }}
+                fmt ${{ steps.from-github.outputs.value }}
+                fmt ${{ steps.from-the-script.outputs.value }}
+    "#};
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(manifest, RULE)),
+        expected: [
+            ("action.yml", SYNTAX, "github.ref_name"),
+            ("action.yml", SYNTAX, "steps.from-github.outputs.value"),
+            ("action.yml", SYNTAX, "steps.from-the-script.outputs.value"),
+        ]
+    );
+}
+
+#[test]
+fn a_workflow_run_script_keeps_the_finding_for_its_own_inputs() {
+    similar_asserts::assert_eq!(
+        actual: findings_for("fmt ${{ EXPRESSION }}", &["inputs.text"]),
         expected: ["inputs.text"]
     );
 }
