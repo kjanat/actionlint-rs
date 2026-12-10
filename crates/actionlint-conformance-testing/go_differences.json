@@ -6646,6 +6646,483 @@
 					]
 				}
 			}
+		},
+		{
+			"findings": [
+				{
+					"category": "intended-difference",
+					"rationale": "Go reports errexit-status, invalid-output-file and workflow-command-syntax without a plugin. This implementation runs them in the rshellcheck plugin as rshellcheck:errexit-status, rshellcheck:invalid-output-file and rshellcheck:workflow-command-syntax, and the comparison runs actionlint check without plugins. The fixture configurations that set errexit-status or workflow-command-syntax name a rule this implementation does not have, and it reports each setting as naming an unknown rule.",
+					"sources": [
+						"plugins/rshellcheck/src/lib.rs",
+						"crates/actionlint-configuration/src/configuration_file.rs"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/errexit-status/status-read-after-errexit-command.yml": {
+					"only_go": [
+						{
+							"line": 10,
+							"column": 17,
+							"rule": "errexit-status"
+						}
+					],
+					"only_rust": [
+						{
+							"file": "actionlint.yaml",
+							"line": 4,
+							"column": 7,
+							"rule": "configuration"
+						}
+					]
+				},
+				"bounded/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 34,
+							"rule": "invalid-output-file"
+						}
+					]
+				},
+				"bounded/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 31,
+							"rule": "invalid-output-file"
+						}
+					]
+				},
+				"bounded/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 34,
+							"rule": "invalid-output-file"
+						}
+					]
+				},
+				"bounded/go-codes/workflow-command-syntax/unknown-workflow-command.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 19,
+							"rule": "workflow-command-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"file": "actionlint.yaml",
+							"line": 4,
+							"column": 7,
+							"rule": "configuration"
+						}
+					]
+				},
+				"bounded/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml": {
+					"only_go": [
+						{
+							"line": 8,
+							"column": 19,
+							"rule": "workflow-command-syntax"
+						}
+					],
+					"only_rust": [
+						{
+							"file": "actionlint.yaml",
+							"line": 4,
+							"column": 7,
+							"rule": "configuration"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "actionlint-gap",
+					"rationale": "Go parses a bash or sh script with ShellCheck and lets a template inside a data argument of echo or printf hold a number, a boolean, null, a comparison, a call of contains, startsWith, endsWith, hashFiles or a status function, github.sha and the other references it proves safe there, and a matrix value that some combinations lack. This implementation keeps the shell grammar out of its built-in rules, reads every template of a bash or sh script as a part of a command word, and reports script-interpolation on those values.",
+					"sources": [
+						"crates/actionlint-builtin-rules/src/script_interpolation.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/err/collection_identity.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
+					"only_rust": [
+						{
+							"line": 15,
+							"column": 39,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 15,
+							"column": 51,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 24,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
+					"only_rust": [
+						{
+							"line": 39,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/invalid_json_in_fromjson.yaml": {
+					"only_rust": [
+						{
+							"line": 18,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 19,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 20,
+							"column": 23,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 21,
+							"column": 23,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/matrix_scalar_invalid_yaml_tag.yaml": {
+					"only_rust": [
+						{
+							"line": 84,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/err/matrix_scalar_yaml_tags.yaml": {
+					"only_rust": [
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 34,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 35,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 36,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 37,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 38,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 39,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 40,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 41,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/contexts_and_builtin_funcs.yaml": {
+					"only_rust": [
+						{
+							"line": 17,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 18,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/examples/workflow_call_definitions.yaml": {
+					"only_rust": [
+						{
+							"line": 31,
+							"column": 66,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/bool_conversion.yaml": {
+					"only_rust": [
+						{
+							"line": 6,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/collection_comparisons.yaml": {
+					"only_rust": [
+						{
+							"line": 17,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 19,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 21,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 23,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 25,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 27,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 29,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/issue-235-expr-in-input-default-value.yaml": {
+					"only_rust": [
+						{
+							"line": 19,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/issue-250_quoted_scalar_in_matrix.yaml": {
+					"only_rust": [
+						{
+							"line": 51,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 52,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 53,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 54,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 55,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 56,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 57,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 58,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 59,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 60,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 61,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 62,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 63,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 64,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/issue-294_matrix_row_array_expression.yaml": {
+					"only_rust": [
+						{
+							"line": 10,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/special_function_availability.yaml": {
+					"only_rust": [
+						{
+							"line": 33,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/valid_comparisons.yaml": {
+					"only_rust": [
+						{
+							"line": 14,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 16,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 18,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 20,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 22,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 24,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 26,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 28,
+							"column": 24,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 30,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/workflow_call_event.yaml": {
+					"only_rust": [
+						{
+							"line": 34,
+							"column": 20,
+							"rule": "script-interpolation"
+						},
+						{
+							"line": 35,
+							"column": 20,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/ok/workflow_dispatch_input_types.yaml": {
+					"only_rust": [
+						{
+							"line": 74,
+							"column": 24,
+							"rule": "script-interpolation"
+						}
+					]
+				},
+				"internal/development/tests/integration/workflow/testdata/projects/trailing_zero_floats/workflows/reusable.yaml": {
+					"only_rust": [
+						{
+							"line": 12,
+							"column": 53,
+							"rule": "script-interpolation"
+						}
+					]
+				}
+			}
 		}
 	]
 }

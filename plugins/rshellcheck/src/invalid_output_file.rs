@@ -1,42 +1,37 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_project_model::UndeterminedShell;
-use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript, Severity};
+use actionlint_plugin_sdk::{
+    CheckInput, DiagnosticWording, Reporter, Rule, RuleCode, RuleMetadata,
 };
-use actionlint_script_analysis::{
+
+use crate::run_script_check::{UNPARSED_SCRIPT_EXPLANATION, script_file_shell, script_span};
+use crate::runner_file_writes::{
     RunnerFileRecordProblem, RunnerFileWrites, literal_runner_file_writes,
     runner_file_record_problem,
 };
 
-use crate::run_script_source_span::source_span_of_run_script_bytes;
-use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
-use crate::skipped_script_explanation::{UNPARSED_SCRIPT_EXPLANATION, skipped_script_explanation};
+pub(crate) struct InvalidOutputFile;
 
-pub struct InvalidOutputFile;
+const LINE_WITHOUT_A_RECORD_FORM: RuleCode =
+    RuleCode::new("line-without-a-record-form", Severity::Error)
+        .with_effect_on_github_run(GithubRunEffect::StepOrJobFailsWhenReached);
 
-pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode::new(
-    "line-without-a-record-form",
-    Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
-
-pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
+const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-name-or-delimiter",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+)
+.with_effect_on_github_run(GithubRunEffect::StepOrJobFailsWhenReached);
 
-pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
+const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
     "delimited-record-without-closing-delimiter",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached,
-);
+)
+.with_effect_on_github_run(GithubRunEffect::StepOrJobFailsWhenReached);
 
 const HELP: &str =
     "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
 
 impl Rule for InvalidOutputFile {
-    type Subject = RunStep;
+    type Subject = actionlint_plugin_sdk::RunScript;
 
     const METADATA: RuleMetadata = RuleMetadata::new(
         "invalid-output-file",
@@ -46,42 +41,27 @@ impl Rule for InvalidOutputFile {
             &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
             &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
         ],
-    );
+    )
+    .reading_script_languages(&["bash", "sh"]);
 
-    fn check<'project>(
+    fn check(
         &self,
-        subject: &RunStepView<'project>,
-        context: &RuleContext<'project, RunStep>,
+        script: &RunScript,
+        _input: &CheckInput<'_>,
         report: &mut Reporter,
-    ) {
-        let Some(script) = &subject.run.script_text else {
-            return;
-        };
-        let dialect = match shell_invocation_of(context.inherited()) {
-            ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => dialect,
-            ScriptShell::StopsBeforeTheScript
-            | ScriptShell::Unchecked(UncheckedScriptShell::Undetermined(
-                UndeterminedShell::CompositeStepWithoutShell,
-            )) => return,
-            ScriptShell::Unchecked(unchecked) => {
-                report.report_skipped_analysis(
-                    subject.step.span,
-                    skipped_script_explanation(&unchecked),
-                );
-                return;
-            }
+    ) -> Result<(), String> {
+        let Some((dialect, _)) = script_file_shell(script, report) else {
+            return Ok(());
         };
         let files = match literal_runner_file_writes(&script.text, dialect) {
             Ok(RunnerFileWrites::Literal(files)) => files,
             Ok(
                 RunnerFileWrites::HoldsATemplate
                 | RunnerFileWrites::HoldsAStatementOutsideTheLiteralForms,
-            ) => {
-                return;
-            }
+            ) => return Ok(()),
             Err(_) => {
-                report.report_skipped_analysis(subject.step.span, UNPARSED_SCRIPT_EXPLANATION);
-                return;
+                report.skip(script.step, UNPARSED_SCRIPT_EXPLANATION);
+                return Ok(());
             }
         };
         for contents in files {
@@ -113,14 +93,10 @@ impl Rule for InvalidOutputFile {
             };
             report.report(
                 code,
-                source_span_of_run_script_bytes(
-                    subject.step,
-                    subject.run,
-                    script,
-                    contents.destination_byte_range,
-                ),
+                script_span(script, contents.destination_byte_range),
                 DiagnosticWording::stating(statement).with_help(HELP),
             );
         }
+        Ok(())
     }
 }

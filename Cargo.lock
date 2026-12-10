@@ -286,6 +286,8 @@ name = "actionlint-plugin-rshellcheck"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
+ "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
@@ -388,9 +390,6 @@ dependencies = [
  "actionlint-expression-syntax",
  "actionlint-expression-types",
  "actionlint-github-runner-compatibility",
- "indoc",
- "rshellcheck-core",
- "serde_json",
  "similar-asserts",
 ]
 

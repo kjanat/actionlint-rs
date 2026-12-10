@@ -10,10 +10,6 @@ publish     = { workspace = true }
 [package.metadata.actionlint]
 layer = 4
 
-[features]
-default    = ["shellcheck"]
-shellcheck = ["actionlint-builtin-rules/shellcheck"]
-
 [dependencies]
 actionlint-analysis-cancellation = { workspace = true }
 actionlint-analysis-engine       = { workspace = true }
