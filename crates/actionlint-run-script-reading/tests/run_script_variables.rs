@@ -57,11 +57,13 @@ fn literal_text_reads_no_variable_and_a_bare_word_names_one() {
             EOF
             printenv F
             [[ -v G ]]
+            jq -n '$ENV.H'
         "#}),
         expected: [
             (NameInAnotherForm, "B".to_owned(), "B"),
             (NameInAnotherForm, "F".to_owned(), "F"),
             (NameInAnotherForm, "G".to_owned(), "G"),
+            (NameInAnotherForm, "H".to_owned(), "'$ENV.H'"),
         ]
     );
 }
@@ -274,7 +276,7 @@ fn a_name_attached_to_its_option_is_assigned() {
     use ShellVariablePlaceKind::Assignment;
     similar_asserts::assert_eq!(
         actual: places_and_texts(indoc! {r#"
-            printf -vHEAD_REF '%s' 1
+            printf -vHEAD_REF 1
             read -aBASE_REF <<< x
         "#}),
         expected: [

@@ -236,6 +236,30 @@ fn declaration_range(declaration: &NormalizedDeclaration<'_>) -> Range<usize> {
     declaration.head_span.start.offset()..end.offset()
 }
 
+/// Another program can read a variable whose name stands in its arguments, such as
+/// `jq -n '$ENV.NAME'`.
+fn names_in_text_outside_expansions(text: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    let mut rest = text;
+    let mut previous = None;
+    while let Some(start) =
+        rest.find(|character: char| character == '_' || character.is_ascii_alphanumeric())
+    {
+        let length = rest[start..]
+            .find(|character: char| character != '_' && !character.is_ascii_alphanumeric())
+            .unwrap_or(rest.len() - start);
+        let before = rest[..start].chars().next_back().or(previous);
+        let name = &rest[start..start + length];
+        let follows_a_dollar_sign = matches!(before, Some('$' | '{'));
+        if !follows_a_dollar_sign && is_a_variable_name(name) {
+            names.push(name);
+        }
+        previous = name.chars().next_back();
+        rest = &rest[start + length..];
+    }
+    names
+}
+
 fn name_before_subscript(text: &str) -> &str {
     text.split_once('[').map_or(text, |(name, _)| name)
 }
@@ -321,12 +345,12 @@ impl CommandReader<'_> {
         let Some(text) = static_word_text(word, self.source) else {
             return;
         };
-        let name = text.split_once('=').map_or(text.as_ref(), |(name, _)| {
-            name.strip_suffix('+').unwrap_or(name)
-        });
-        if is_a_variable_name(name) {
+        if text.starts_with('-') {
+            return;
+        }
+        for name in names_in_text_outside_expansions(&text) {
             self.place(
-                name_before_subscript(name),
+                name,
                 byte_range(word.span),
                 ShellVariablePlaceKind::NameInAnotherForm,
             );
