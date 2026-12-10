@@ -97,7 +97,7 @@ run = [
 run = [
   "cargo build --bin actionlint",
   "pnpm run site",
-  "kprint fmt pkg",
+  "kprint fmt --no-gitignore pkg",
   "pnpm run test:wasm",
   "pnpm run test:playground",
   "pnpm run test:site",
@@ -108,4 +108,4 @@ run = [
 ]
 
 [tasks.wasm]
-run = ["pnpm run build:wasm", "kprint fmt pkg"]
+run = ["pnpm run build:wasm", "kprint fmt --no-gitignore pkg"]
