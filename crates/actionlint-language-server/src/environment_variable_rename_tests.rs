@@ -98,7 +98,7 @@ fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_rea
 }
 
 #[test]
-fn single_quotes_comments_and_quoted_here_documents_are_renamed_as_text() {
+fn single_quotes_comments_and_quoted_here_documents_stay() {
     let text = indoc! {r#"
         on: push
         permissions: {}
@@ -118,7 +118,7 @@ fn single_quotes_comments_and_quoted_here_documents_are_renamed_as_text() {
     "#};
     similar_asserts::assert_eq!(
         actual: renamed(text, "      HEAD_", "BRANCH"),
-        expected: RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH"))
+        expected: with_occurrences_renamed(text, "HEAD_REF", &[0, 4], "BRANCH")
     );
 }
 
@@ -677,6 +677,16 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     steps:
                       - run: |
                           printenv HEAD_REF
+            "#},
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
+        ),
+        script_case(
+            indoc! {r#"
+                    env:
+                      HEAD_REF: a
+                    steps:
+                      - run: |
+                          jq -n '$ENV.HEAD_REF'
             "#},
             "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
         ),

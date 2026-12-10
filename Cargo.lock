@@ -291,6 +291,7 @@ dependencies = [
  "actionlint-plugin-host",
  "actionlint-plugin-sdk",
  "actionlint-project-model",
+ "actionlint-rule-api",
  "actionlint-script-analysis",
  "indoc",
  "rshellcheck-core",

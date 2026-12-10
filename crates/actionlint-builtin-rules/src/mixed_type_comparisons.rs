@@ -10,6 +10,11 @@ use crate::expression_rule_support::{source_span, subexpressions};
 use crate::string_conditions::is_string_reference;
 use crate::suspicious_expression_support::{ConditionField, condition_field};
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 782][mixed-type-comparisons-disabled]
+///
+/// [mixed-type-comparisons-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L782
 pub struct MixedTypeComparisons;
 
 pub const STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN: RuleCode = RuleCode::new(
@@ -26,7 +31,8 @@ impl Rule for MixedTypeComparisons {
         "Report a workflow if condition that compares a string reference with a \
                       number or boolean literal",
         &[&STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// The runner converts a string to a number when the other operand is a number or a boolean.
     ///

@@ -16,6 +16,11 @@ use crate::suspicious_expression_support::{
     comparison_operator_spelling, subexpression_type, value_kind_name,
 };
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 85][coercion-disabled]
+///
+/// [coercion-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L85
 pub struct Coercion;
 
 pub const COMPARISON_RELIES_ON_COERCION: RuleCode = RuleCode::new(
@@ -48,7 +53,8 @@ impl Rule for Coercion {
             &COMPARISON_RELIES_ON_COERCION,
             &ARGUMENT_CONVERTED_TO_STRING,
         ],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     fn check<'project>(
         &self,

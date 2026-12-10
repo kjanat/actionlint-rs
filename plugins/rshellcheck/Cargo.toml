@@ -24,6 +24,7 @@ serde_json                             = { workspace = true }
 actionlint-diagnostic      = { workspace = true }
 actionlint-plugin-host     = { workspace = true }
 actionlint-project-model   = { workspace = true }
+actionlint-rule-api        = { workspace = true }
 actionlint-script-analysis = { workspace = true }
 indoc                      = { workspace = true }
 similar-asserts.workspace  = true

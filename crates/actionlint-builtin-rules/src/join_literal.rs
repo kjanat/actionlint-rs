@@ -14,6 +14,11 @@ const JOIN_LITERAL_STATEMENT: &str = "join() returns this string literal unchang
 
 const JOIN_LITERAL_HELP: &str = "remove the call, or use format()";
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 691][join-literal-disabled]
+///
+/// [join-literal-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L691
 pub struct JoinLiteral;
 
 pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode::new(
@@ -29,7 +34,8 @@ impl Rule for JoinLiteral {
         "join-literal",
         "Report join() calls whose first argument is a string literal",
         &[&JOIN_OF_STRING_LITERAL],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// In the runner, `join()` returns a string argument unchanged.
     ///

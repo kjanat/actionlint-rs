@@ -8,6 +8,11 @@ use actionlint_rule_api::{
 use actionlint_typed_project_expressions::ConditionOccurrence;
 use actionlint_workflow_model::{Condition as ConditionValue, EmbeddedExpression, Templated};
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 1232][uncancellable-condition-disabled]
+///
+/// [uncancellable-condition-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1232
 pub struct UncancellableCondition;
 
 pub const JOB_RUNS_AFTER_CANCELLATION: RuleCode = RuleCode::new(
@@ -62,7 +67,8 @@ impl Rule for UncancellableCondition {
         "uncancellable-condition",
         "Report job conditions that call always() and can be true after the workflow is cancelled",
         &[&JOB_RUNS_AFTER_CANCELLATION],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// The truth of each status function follows `conditionContextTruth` in the Go implementation.
     ///

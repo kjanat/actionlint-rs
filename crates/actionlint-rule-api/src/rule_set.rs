@@ -14,8 +14,8 @@ use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::RuleContext;
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{
-    GithubRunEffect, ReportedText, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
-    code_family_prefix_is_valid,
+    GithubRunEffect, ReportedText, Rule, RuleDefaultState, RuleMetadata, code_belongs_to_family,
+    code_family_pattern, code_family_prefix_is_valid,
 };
 use crate::subject::Subject;
 
@@ -150,6 +150,7 @@ pub struct RuleDeclaration {
     codes: Vec<DeclaredCode>,
     code_families: Vec<DeclaredCodeFamily>,
     script_languages: Vec<String>,
+    default_state: RuleDefaultState,
 }
 
 impl RuleDeclaration {
@@ -208,12 +209,20 @@ impl RuleDeclaration {
             codes,
             code_families,
             script_languages: Vec::new(),
+            default_state: RuleDefaultState::EnabledByDefault,
         })
     }
 
     pub fn reading_script_languages(self, script_languages: Vec<String>) -> Self {
         Self {
             script_languages,
+            ..self
+        }
+    }
+
+    pub fn disabled_until_the_configuration_enables_it(self) -> Self {
+        Self {
+            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
             ..self
         }
     }
@@ -245,7 +254,13 @@ impl RuleDeclaration {
                 effect_on_github_run: family.effect_on_github_run,
             })
             .collect();
-        Self::new(id, metadata.description, subject, codes, code_families)
+        let declaration = Self::new(id, metadata.description, subject, codes, code_families)?;
+        Ok(match metadata.default_state {
+            RuleDefaultState::EnabledByDefault => declaration,
+            RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => {
+                declaration.disabled_until_the_configuration_enables_it()
+            }
+        })
     }
 
     pub fn id(&self) -> &RuleId {
@@ -270,6 +285,10 @@ impl RuleDeclaration {
 
     pub fn script_languages(&self) -> &[String] {
         &self.script_languages
+    }
+
+    pub fn default_state(&self) -> RuleDefaultState {
+        self.default_state
     }
 
     pub fn code_declaration(&self, name: &str) -> Option<CodeDeclaration<'_>> {
