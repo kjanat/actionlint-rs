@@ -11,6 +11,8 @@ const temporary = await mkdtemp(join(tmpdir(), 'actionlint-vscode-node-host-'));
 const workspace = join(temporary, 'workspace');
 const binaryThatFailsToServe = join(temporary, 'actionlint-that-prints-a-version-only');
 
+Reflect.deleteProperty(process.env, 'WAYLAND_DISPLAY');
+
 try {
 	await cp(fileURLToPath(new URL('../fixtures/workspace-with-a-defective-workflow', import.meta.url)), workspace, {
 		recursive: true,
@@ -32,6 +34,7 @@ try {
 		},
 		launchArgs: [
 			workspace,
+			'--ozone-platform=x11',
 			'--disable-extensions',
 			'--disable-workspace-trust',
 			'--user-data-dir',

@@ -3,8 +3,11 @@ import { fileURLToPath } from 'node:url';
 
 const extensionDirectory = fileURLToPath(new URL('../../', import.meta.url));
 
+Reflect.deleteProperty(process.env, 'WAYLAND_DISPLAY');
+
 await runTests({
 	browserType: 'chromium',
+	browserOptions: ['--ozone-platform=x11'],
 	headless: true,
 	quality: 'stable',
 	extensionDevelopmentPath: extensionDirectory,
