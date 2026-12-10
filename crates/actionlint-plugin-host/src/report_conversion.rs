@@ -138,11 +138,11 @@ mod tests {
             ),
             "described",
             "DocumentFile",
-            vec![DeclaredCode {
-                code: DiagnosticCode::new("declared").unwrap(),
-                default_severity: Severity::Warning,
-                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-            }],
+            vec![DeclaredCode::new(
+                DiagnosticCode::new("declared").unwrap(),
+                Severity::Warning,
+                GithubRunEffect::NoEffectOnTheRun,
+            )],
             vec![DeclaredCodeFamily {
                 prefix: "PYI".to_owned(),
                 effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,

@@ -12,12 +12,8 @@ struct ReportsAndSkipsEveryStep;
 impl Rule for ReportsAndSkipsEveryStep {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-and-skips",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-and-skips", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,

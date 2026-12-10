@@ -25,17 +25,17 @@ use crate::script_shell::ScriptShell;
 
 pub struct ScriptInterpolation;
 
-pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode {
-    name: "unknown-script-value",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode::new(
+    "unknown-script-value",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode {
-    name: "scalar-outside-data-argument",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode::new(
+    "scalar-outside-data-argument",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Insertion {
@@ -117,15 +117,14 @@ const ARGUMENT_SAFE_REFERENCES: [&str; 8] = [
 impl Rule for ScriptInterpolation {
     type Subject = ExpressionSubject;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "script-interpolation",
-        description: "Report template values that the runner pastes into script text where they may change its syntax, also inside quotes, because the runner substitutes the value before the shell reads the quotes",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "script-interpolation",
+        "Report template values that the runner pastes into script text where they may change its syntax, also inside quotes, because the runner substitutes the value before the shell reads the quotes",
+        &[
             &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
             &SCALAR_OUTSIDE_DATA_ARGUMENT,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

@@ -21,6 +21,7 @@ use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
     unlisted_repository_names,
 };
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExpressionReference {
@@ -28,61 +29,60 @@ pub struct ExpressionReference {
     pub repository_secrets: RepositoryNames,
 }
 
-pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
-    name: "unknown-variable",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
-        },
-    ),
-};
+pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new(
+    "unknown-variable",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
+    }),
+);
 
-pub const UNKNOWN_PROPERTY: RuleCode = RuleCode {
-    name: "unknown-property",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new(
+    "unknown-property",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode {
-    name: "undocumented-event-property",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode::new(
+    "undocumented-event-property",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_FUNCTION: RuleCode = RuleCode {
-    name: "unknown-function",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 126),
-    ),
-};
+pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new(
+    "unknown-function",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        126,
+    )),
+);
 
-pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode {
-    name: "invalid-variable-name",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode::new(
+    "invalid-variable-name",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode {
-    name: "unknown-configuration-variable",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode::new(
+    "unknown-configuration-variable",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_SECRET: RuleCode = RuleCode {
-    name: "unknown-secret",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_SECRET: RuleCode = RuleCode::new(
+    "unknown-secret",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ExpressionReference {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "expression-reference",
-        description: "Report expression contexts, properties and functions that do not exist",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "expression-reference",
+        "Report expression contexts, properties and functions that do not exist",
+        &[
             &UNKNOWN_CONTEXT,
             &UNKNOWN_PROPERTY,
             &UNDOCUMENTED_EVENT_PROPERTY,
@@ -91,17 +91,28 @@ impl Rule for ExpressionReference {
             &UNKNOWN_CONFIGURATION_VARIABLE,
             &UNKNOWN_SECRET,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,
-        _context: &RuleContext<'project, Expression>,
+        context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
         for problem in analyzed_problems(subject) {
-            let (code, message) = match &problem.kind {
+            let span = source_span(subject.expression, problem.span);
+            let rename = |written: &str, candidates: Vec<String>| {
+                close_spelling_rename(
+                    context,
+                    span,
+                    written,
+                    candidates
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|candidate| is_expression_identifier(candidate)),
+                )
+            };
+            let (code, message, fix) = match &problem.kind {
                 ExpressionProblemKind::UnknownContext { spelling } => (
                     &UNKNOWN_CONTEXT,
                     DiagnosticWording::stating(format!("\"{spelling}\" is not a context")).with_help(
@@ -110,10 +121,26 @@ impl Rule for ExpressionReference {
                             quoted_list(ContextName::ALL.iter().map(|context| context.name()))
                         ),
                     ),
+                    rename(
+                        spelling,
+                        ContextName::ALL
+                            .iter()
+                            .map(|context| context.name().to_owned())
+                            .collect(),
+                    ),
                 ),
                 ExpressionProblemKind::UnknownProperty { property, receiver } => (
                     &UNKNOWN_PROPERTY,
                     unknown_property_message(property, receiver),
+                    match receiver {
+                        ValueType::Object(object) => rename(property, known_property_names(object)),
+                        ValueType::Any
+                        | ValueType::Null
+                        | ValueType::Boolean
+                        | ValueType::Number
+                        | ValueType::String
+                        | ValueType::Array(_) => None,
+                    },
                 ),
                 ExpressionProblemKind::UndocumentedProperty { property, .. } => {
                     let events =
@@ -124,6 +151,7 @@ impl Rule for ExpressionReference {
                             "property \"{property}\" is absent from the webhook payload documentation of {}",
                             quoted_list(events)
                         )),
+                        None,
                     )
                 }
                 ExpressionProblemKind::UnknownFunction { spelling } => (
@@ -137,6 +165,13 @@ impl Rule for ExpressionReference {
                                     .map(|function| function.canonical_name())
                             )
                         ),
+                    ),
+                    rename(
+                        spelling,
+                        actionlint_expression_semantics::BuiltinFunction::ALL
+                            .iter()
+                            .map(|function| function.canonical_name().to_owned())
+                            .collect(),
                     ),
                 ),
                 ExpressionProblemKind::InvalidConfigurationVariableName { name, defect } => (
@@ -152,6 +187,7 @@ impl Rule for ExpressionReference {
                             character_name(*character)
                         ),
                     }),
+                    None,
                 ),
                 ExpressionProblemKind::ContextNotAvailable { .. }
                 | ExpressionProblemKind::SpecialFunctionNotAvailable { .. }
@@ -172,7 +208,7 @@ impl Rule for ExpressionReference {
                 | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
-            report.report(code, source_span(subject.expression, problem.span), message);
+            report_with_fix_when_available(report, code, span, message, fix);
         }
         report_unchecked_event_properties(subject, report);
         self.report_unlisted_repository_names(subject, report);
@@ -329,6 +365,11 @@ fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticW
             quoted_list(known.iter().map(String::as_str))
         ))
     }
+}
+
+fn is_expression_identifier(name: &str) -> bool {
+    name.chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
 }
 
 fn known_property_names(object: &ObjectType) -> Vec<String> {

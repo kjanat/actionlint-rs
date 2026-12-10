@@ -16,21 +16,20 @@ const JOIN_LITERAL_HELP: &str = "remove the call, or use format()";
 
 pub struct JoinLiteral;
 
-pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode {
-    name: "join-of-string-literal",
-    default_severity: Severity::Information,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const JOIN_OF_STRING_LITERAL: RuleCode = RuleCode::new(
+    "join-of-string-literal",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for JoinLiteral {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "join-literal",
-        description: "Report join() calls whose first argument is a string literal",
-        codes: &[&JOIN_OF_STRING_LITERAL],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "join-literal",
+        "Report join() calls whose first argument is a string literal",
+        &[&JOIN_OF_STRING_LITERAL],
+    );
 
     /// In the runner, `join()` returns a string argument unchanged.
     ///

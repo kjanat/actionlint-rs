@@ -9,11 +9,11 @@ use crate::expression_rule_support::{source_span, subexpressions};
 
 pub struct UnsoundTernary;
 
-pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode {
-    name: "falsy-middle-operand",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const FALSY_MIDDLE_OPERAND: RuleCode = RuleCode::new(
+    "falsy-middle-operand",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Truthiness {
@@ -31,12 +31,11 @@ impl Truthiness {
 impl Rule for UnsoundTernary {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "unsound-ternary",
-        description: "Report a && b || c expressions whose b is always falsy",
-        codes: &[&FALSY_MIDDLE_OPERAND],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unsound-ternary",
+        "Report a && b || c expressions whose b is always falsy",
+        &[&FALSY_MIDDLE_OPERAND],
+    );
 
     /// `&&` returns its first falsy operand and `||` its first truthy one in the runner.
     ///

@@ -10,29 +10,25 @@ use actionlint_workflow_model::{ActionExecution, UsesReference};
 
 pub struct ContainerActionRunner;
 
-pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode {
-    name: "container-action-on-runner-without-linux",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::DOCKER_STEP_ON_WINDOWS_PROBE,
-                github_probe_runs::DOCKER_STEP_ON_MACOS_PROBE,
-                github_probe_runs::DOCKER_ACTION_CALL_ON_WINDOWS_PROBE,
-            ],
-        },
-    ),
-};
+pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
+    "container-action-on-runner-without-linux",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::DOCKER_STEP_ON_WINDOWS_PROBE,
+            github_probe_runs::DOCKER_STEP_ON_MACOS_PROBE,
+            github_probe_runs::DOCKER_ACTION_CALL_ON_WINDOWS_PROBE,
+        ],
+    }),
+);
 
-pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode {
-    name: "container-action-on-runner-without-docker-daemon",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::DOCKER_ACTION_CALL_ON_UBUNTU_SLIM_PROBE],
-        },
-    ),
-};
+pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
+    "container-action-on-runner-without-docker-daemon",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::DOCKER_ACTION_CALL_ON_UBUNTU_SLIM_PROBE],
+    }),
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActionKind {
@@ -43,15 +39,14 @@ enum ActionKind {
 impl Rule for ContainerActionRunner {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "container-action-runner",
-        description: "Require a Linux runner with a Docker daemon for Docker container actions",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "container-action-runner",
+        "Require a Linux runner with a Docker daemon for Docker container actions",
+        &[
             &CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
             &CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

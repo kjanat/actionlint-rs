@@ -10,36 +10,30 @@ use actionlint_workflow_model::{Container, Templated};
 
 pub struct ContainerImage;
 
-pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
-    name: "service-container-without-image",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::SERVICE_WITHOUT_IMAGE_PROBE],
-        },
-    ),
-};
+pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode::new(
+    "service-container-without-image",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SERVICE_WITHOUT_IMAGE_PROBE],
+    }),
+);
 
-pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
-    name: "job-container-mapping-without-image-key",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::JOB_CONTAINER_WITHOUT_IMAGE_PROBE],
-        },
-    ),
-};
+pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode::new(
+    "job-container-mapping-without-image-key",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::JOB_CONTAINER_WITHOUT_IMAGE_PROBE],
+    }),
+);
 
-pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode {
-    name: "empty-image-after-docker-prefix",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-            1214,
-        ),
-    ),
-};
+pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode::new(
+    "empty-image-after-docker-prefix",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
+        1214,
+    )),
+);
 
 const DOCKER_PREFIX: &str = "docker://";
 
@@ -52,16 +46,15 @@ enum ImageText<'project> {
 impl Rule for ContainerImage {
     type Subject = ContainerOrService;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "container-image",
-        description: "Require an image for job and service containers",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "container-image",
+        "Require an image for job and service containers",
+        &[
             &SERVICE_CONTAINER_WITHOUT_IMAGE,
             &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
             &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

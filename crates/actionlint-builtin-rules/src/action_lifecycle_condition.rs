@@ -9,27 +9,26 @@ use actionlint_workflow_model::{
 
 pub struct ActionLifecycleCondition;
 
-pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode {
-    name: "pre-if-without-pre",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode::new(
+    "pre-if-without-pre",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode {
-    name: "post-if-without-post",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode::new(
+    "post-if-without-post",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ActionLifecycleCondition {
     type Subject = ActionExecution;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-lifecycle-condition",
-        description: "Report pre-if and post-if in an action without the script they guard",
-        codes: &[&PRE_IF_WITHOUT_PRE, &POST_IF_WITHOUT_POST],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-lifecycle-condition",
+        "Report pre-if and post-if in an action without the script they guard",
+        &[&PRE_IF_WITHOUT_PRE, &POST_IF_WITHOUT_POST],
+    );
 
     /// The runner reads pre-if and post-if of every action, and evaluates them only for an
     /// action that has a pre or a post script.

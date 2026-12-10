@@ -9,25 +9,22 @@ use actionlint_source_text::{ByteOffset, Span};
 
 pub struct SymbolicLinkWorkflow;
 
-pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode = RuleCode {
-    name: "workflow-file-is-symbolic-link",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE],
-        },
-    ),
-};
+pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode = RuleCode::new(
+    "workflow-file-is-symbolic-link",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE],
+    }),
+);
 
 impl Rule for SymbolicLinkWorkflow {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "symbolic-link-workflow",
-        description: "Report workflow files in .github/workflows that are symbolic links, which GitHub rejects at load",
-        codes: &[&WORKFLOW_FILE_IS_SYMBOLIC_LINK],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "symbolic-link-workflow",
+        "Report workflow files in .github/workflows that are symbolic links, which GitHub rejects at load",
+        &[&WORKFLOW_FILE_IS_SYMBOLIC_LINK],
+    );
 
     fn check<'project>(
         &self,

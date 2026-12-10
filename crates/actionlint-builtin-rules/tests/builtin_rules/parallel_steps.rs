@@ -1,5 +1,8 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
-use indoc::indoc;
+use crate::common::{
+    ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts, workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
+use indoc::{formatdoc, indoc};
 
 fn parallel_findings(text: &str) -> Vec<(String, String)> {
     workflow_findings(text, "parallel-steps")
@@ -263,4 +266,47 @@ fn expression_rules_check_wait_and_cancel_targets_like_a_step_name() {
         expected: []
     );
     similar_asserts::assert_eq!(actual: parallel_findings(workflow), expected: []);
+}
+
+fn workflow_with_background_steps_and_wait(first: &str, second: &str, wait: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - id: {first}
+                run: echo
+                background: true
+              - id: {second}
+                run: echo
+                background: true
+              - wait: [{wait}]
+    "#}
+}
+
+#[test]
+fn a_wait_target_one_edit_from_an_earlier_background_step_is_renamed_after_review() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            &workflow_with_background_steps_and_wait("server", "client", "sever"),
+            "parallel-steps"
+        ),
+        expected: [applied_fix(
+            r#"Rename "sever" to "server""#,
+            FixApplicability::NeedsReview,
+            &workflow_with_background_steps_and_wait("server", "client", "server"),
+            &[]
+        )]
+    );
+}
+
+#[test]
+fn a_wait_target_equally_close_to_two_background_steps_gets_no_rename() {
+    let text = workflow_with_background_steps_and_wait("build-a", "build-b", "build-c");
+    similar_asserts::assert_eq!(
+        actual: parallel_findings(&text),
+        expected: owned(&[("reference-to-unknown-step", "build-c")])
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, "parallel-steps"), expected: []);
 }

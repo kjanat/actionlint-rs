@@ -11,13 +11,15 @@ use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
 };
 
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+
 pub struct UnknownInput;
 
-pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode {
-    name: "input-not-declared-by-action",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode::new(
+    "input-not-declared-by-action",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// A container action accepts these inputs without declaring them.
 ///
@@ -29,12 +31,11 @@ const CONTAINER_ACTION_BUILT_IN_INPUTS: &[&str] = &["entryPoint", "args"];
 impl Rule for UnknownInput {
     type Subject = StepWith;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "unknown-input",
-        description: "Report step inputs that the called action does not declare",
-        codes: &[&INPUT_NOT_DECLARED_BY_ACTION],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unknown-input",
+        "Report step inputs that the called action does not declare",
+        &[&INPUT_NOT_DECLARED_BY_ACTION],
+    );
 
     fn check<'project>(
         &self,
@@ -53,6 +54,25 @@ impl Rule for UnknownInput {
             return;
         };
         let accepted = accepted_input_names(manifest);
+        let passed_names: Vec<&str> = inputs
+            .value
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                TemplatedMappingEntry::Named { name, .. } => Some(name.value.as_str()),
+                TemplatedMappingEntry::ComputedName { .. }
+                | TemplatedMappingEntry::Inserted { .. } => None,
+            })
+            .collect();
+        let accepted_names_not_passed: Vec<&str> = accepted
+            .iter()
+            .copied()
+            .filter(|accepted| {
+                !passed_names
+                    .iter()
+                    .any(|passed| equals_ordinal_ignore_case(accepted, passed))
+            })
+            .collect();
         for entry in &inputs.value.entries {
             let TemplatedMappingEntry::Named { name, .. } = entry else {
                 continue;
@@ -83,7 +103,8 @@ impl Rule for UnknownInput {
                         .join(", ")
                 ),
             };
-            report.report(
+            report_with_fix_when_available(
+                report,
                 &INPUT_NOT_DECLARED_BY_ACTION,
                 name.span,
                 DiagnosticWording::stating(format!(
@@ -91,6 +112,12 @@ impl Rule for UnknownInput {
                     name.value, subject.uses.text.value
                 ))
                 .with_help(declared_list),
+                close_spelling_rename(
+                    context,
+                    name.span,
+                    &name.value,
+                    accepted_names_not_passed.iter().copied(),
+                ),
             );
         }
     }

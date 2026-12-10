@@ -3,23 +3,18 @@ use actionlint_plugin_sdk::{
     DiagnosticWording, Plugin, PluginRules, Reporter, Rule, RuleCode, RuleMetadata,
 };
 
-const MISSING_STEP_NAME: RuleCode = RuleCode {
-    name: "missing-step-name",
-    default_severity: Severity::Warning,
-    effect_on_github_run: None,
-};
+const MISSING_STEP_NAME: RuleCode = RuleCode::new("missing-step-name", Severity::Warning);
 
 struct StepNameRequired;
 
 impl Rule for StepNameRequired {
     type Subject = actionlint_plugin_sdk::Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "step-name-required",
-        description: "Every step has a name",
-        codes: &[&MISSING_STEP_NAME],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "step-name-required",
+        "Every step has a name",
+        &[&MISSING_STEP_NAME],
+    );
 
     fn check(&self, step: &Step, _document: &Document, report: &mut Reporter) {
         if step.name.is_none() {

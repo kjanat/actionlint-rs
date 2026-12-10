@@ -18,17 +18,17 @@ use crate::suspicious_expression_support::{
 
 pub struct Coercion;
 
-pub const COMPARISON_RELIES_ON_COERCION: RuleCode = RuleCode {
-    name: "comparison-relies-on-coercion",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const COMPARISON_RELIES_ON_COERCION: RuleCode = RuleCode::new(
+    "comparison-relies-on-coercion",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const ARGUMENT_CONVERTED_TO_STRING: RuleCode = RuleCode {
-    name: "argument-converted-to-string",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ARGUMENT_CONVERTED_TO_STRING: RuleCode = RuleCode::new(
+    "argument-converted-to-string",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum EvaluationDemand {
@@ -40,16 +40,15 @@ enum EvaluationDemand {
 impl Rule for Coercion {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "coercion",
-        description: "Report comparisons and string parameters that rely on the type coercion of \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "coercion",
+        "Report comparisons and string parameters that rely on the type coercion of \
                       expressions",
-        codes: &[
+        &[
             &COMPARISON_RELIES_ON_COERCION,
             &ARGUMENT_CONVERTED_TO_STRING,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

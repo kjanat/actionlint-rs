@@ -9,21 +9,20 @@ use actionlint_workflow_model::{ActionInput, StepInputs, Templated, TemplatedMap
 
 pub struct RequiredInput;
 
-pub const REQUIRED_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
-    name: "required-input-not-supplied",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const REQUIRED_INPUT_NOT_SUPPLIED: RuleCode = RuleCode::new(
+    "required-input-not-supplied",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for RequiredInput {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "required-input",
-        description: "Report required action inputs without a default that a step does not supply",
-        codes: &[&REQUIRED_INPUT_NOT_SUPPLIED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "required-input",
+        "Report required action inputs without a default that a step does not supply",
+        &[&REQUIRED_INPUT_NOT_SUPPLIED],
+    );
 
     fn check<'project>(
         &self,

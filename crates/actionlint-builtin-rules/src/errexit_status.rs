@@ -18,21 +18,20 @@ pub struct ErrexitStatus;
 /// - [`ScriptHandlerHelpers.cs`, lines 18 and 19][runner-shell-arguments]
 ///
 /// [runner-shell-arguments]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L18-L19
-pub const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode = RuleCode {
-    name: "status-read-after-errexit-command",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const STATUS_READ_AFTER_ERREXIT_COMMAND: RuleCode = RuleCode::new(
+    "status-read-after-errexit-command",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ErrexitStatus {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: crate::ERREXIT_STATUS_RULE_ID,
-        description: "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
-        codes: &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        crate::ERREXIT_STATUS_RULE_ID,
+        "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
+        &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
+    );
 
     fn check<'project>(
         &self,

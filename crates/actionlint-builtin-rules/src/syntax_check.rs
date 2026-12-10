@@ -1,21 +1,26 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{DocumentOrigin, ProjectDocument};
 use actionlint_rule_api::{
-    DocumentFile, GithubProbeMeasurement, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    DocumentFile, GithubProbeMeasurement, GithubRunEffect, ProposedEdit, ProposedFix, Reporter,
+    Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_template_tree::{TemplateProblem, TemplateProblemKind};
 use actionlint_workflow_lowering::{
     AdditionalYamlDocuments, DialectViolation, DocumentKind, ExpectedShape, ExpressionUsage,
     FoundShape, GithubAcceptance, InsertedCollection, LoweringProblem, LoweringProblemKind,
     ValueDomain,
 };
-use actionlint_workflow_model::UnknownUsesReason;
+use actionlint_workflow_model::{TRIGGER_EVENT_NAMES, TriggerEventName, UnknownUsesReason};
 use actionlint_yaml_syntax::{CoreSchemaScalarKind, ScalarStyle};
 
 use crate::github_probe_runs;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
+use crate::source_text_edits::{
+    close_spelling_rename, editable_source_text, report_with_fix_when_available,
+    verbatim_scalar_replacement,
+};
 use crate::yaml_syntax_codes;
 use crate::yaml_syntax_problem_wording::{
     yaml_syntax_problem_is_reported, yaml_syntax_problem_wording,
@@ -24,11 +29,11 @@ use crate::yaml_syntax_problem_wording::{
 pub struct SyntaxCheck;
 
 const fn rejected_by_github(name: &'static str, evidence: RunEffectEvidence) -> RuleCode {
-    RuleCode {
+    RuleCode::new(
         name,
-        default_severity: Severity::Error,
-        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
-    }
+        Severity::Error,
+        GithubRunEffect::RunFailsAtLoadOrStartup(evidence),
+    )
 }
 
 const fn measured_on_github(measurements: &'static [GithubProbeMeasurement]) -> RunEffectEvidence {
@@ -50,11 +55,12 @@ pub const UNKNOWN_KEY: RuleCode = rejected_by_github(
         github_probe_runs::STEP_KEY_IN_UPPER_CASE_PROBE,
     ]),
 );
-pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode {
-    name: "ignored-unknown-key",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode::new(
+    "ignored-unknown-key",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github(
     "missing-required-key",
     measured_on_github(&[github_probe_runs::SCHEDULE_ENTRY_WITHOUT_CRON_PROBE]),
@@ -113,14 +119,14 @@ pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github(
         github_probe_runs::JOB_USES_BUILTIN_NAME_PROBE,
     ]),
 );
-pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode {
-    name: "invalid-container-image",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(actions_runner_source(
+pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode::new(
+    "invalid-container-image",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(actions_runner_source(
         "src/Runner.Worker/ActionManager.cs",
         1479,
     )),
-};
+);
 /// GitHub runs a local action whose `runs.image` is `alpine:3`.
 ///
 /// - `runs.image: alpine:3`: the workflow ran ([probe file][invalid-container-image],
@@ -128,11 +134,11 @@ pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode {
 ///
 /// [invalid-container-image]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-invalid-container-image.yml
 /// [invalid-container-image-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481954
-pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode {
-    name: "container-image-without-docker-prefix",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode::new(
+    "container-image-without-docker-prefix",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 /// GitHub rejects a workflow file that holds no YAML document.
 ///
 /// - zero bytes: GitHub rejected the workflow file at load ([probe file][empty],
@@ -151,22 +157,23 @@ pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github(
         github_probe_runs::WORKFLOW_FILE_WITH_ONLY_A_COMMENT_PROBE,
     ]),
 );
-pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode {
-    name: "no-yaml-document-in-action-manifest",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "no-yaml-document-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
         github_probe_runs::EMPTY_ACTION_MANIFEST_PROBE,
     ])),
-};
+);
 pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github(
     "additional-yaml-document",
     actions_runner_source(ACTION_MANIFEST_YAML_READER, 172),
 );
-pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode {
-    name: "ignored-yaml-document",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode::new(
+    "ignored-yaml-document",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 pub const UNKNOWN_EVENT: RuleCode = rejected_by_github(
     "unknown-event",
     measured_on_github(&[
@@ -190,14 +197,14 @@ pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github(
         371,
     ),
 );
-pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode {
-    name: "template-limit-exceeded-in-action-manifest",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "template-limit-exceeded-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
         github_probe_runs::ACTION_MANIFEST_NESTED_101_LEVELS_PROBE,
         github_probe_runs::UNKNOWN_KEY_NESTED_101_LEVELS_PROBE,
     ])),
-};
+);
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
@@ -291,16 +298,16 @@ pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode = rejected_by_github(
 /// [runs-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48330753408
 /// [sequence-step-env]: https://github.com/kjanat/action-ref-lab/blob/c095d0e67b02c9fb8c04b7364e041e3280f82c10/.github/workflows/probe-insert-sequence-in-action-step-env.yml
 /// [sequence-step-env-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48334686377
-pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCode {
-    name: "inserted-collection-not-expected-in-action-manifest",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
+pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "inserted-collection-not-expected-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(measured_on_github(&[
         github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_WITH_PROBE,
         github_probe_runs::INSERT_MAPPING_IN_ACTION_STEP_ENV_PROBE,
         github_probe_runs::INSERT_MAPPING_IN_CONTAINER_ACTION_ENV_PROBE,
         github_probe_runs::INSERT_SEQUENCE_IN_ACTION_STEP_ENV_PROBE,
     ])),
-};
+);
 pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github(
     "invalid-scalar-tag",
     actions_runner_source(WORKFLOW_YAML_READER, 72),
@@ -309,10 +316,10 @@ pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github(
 impl Rule for SyntaxCheck {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "syntax-check",
-        description: "Report YAML, template and structure problems that GitHub Actions rejects or ignores",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "syntax-check",
+        "Report YAML, template and structure problems that GitHub Actions rejects or ignores",
+        &[
             &UNKNOWN_KEY,
             &IGNORED_UNKNOWN_KEY,
             &MISSING_REQUIRED_KEY,
@@ -387,13 +394,12 @@ impl Rule for SyntaxCheck {
             &yaml_syntax_codes::TAG_SUFFIX_CHARACTER_OUTSIDE_THE_YAML_SPECIFICATION,
             &yaml_syntax_codes::TAG_HANDLE_DECLARED_IN_AN_EARLIER_DOCUMENT,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,
         subject: &&'project ProjectDocument,
-        _context: &RuleContext<'project, DocumentFile>,
+        context: &RuleContext<'project, DocumentFile>,
         report: &mut Reporter,
     ) {
         let problems = subject.problems();
@@ -431,9 +437,122 @@ impl Rule for SyntaxCheck {
                 ),
                 _ => lowering_problem(problem, subject.kind()),
             };
-            report.report(code, problem.span, message);
+            let fix = match subject.origin() {
+                DocumentOrigin::ProjectFile => lowering_problem_fix(context, subject, problem),
+                DocumentOrigin::RemoteRepositoryFile => None,
+            };
+            report_with_fix_when_available(report, code, problem.span, message, fix);
         }
     }
+}
+
+fn lowering_problem_fix(
+    context: &RuleContext<'_, DocumentFile>,
+    document: &ProjectDocument,
+    problem: &LoweringProblem,
+) -> Option<ProposedFix> {
+    match &problem.kind {
+        LoweringProblemKind::UnknownKey {
+            key,
+            valid_keys,
+            valid_keys_in_the_mapping,
+            ..
+        } => close_spelling_rename(
+            context,
+            problem.span,
+            key,
+            valid_keys
+                .iter()
+                .copied()
+                .filter(|valid| !valid_keys_in_the_mapping.contains(valid)),
+        ),
+        LoweringProblemKind::UnknownEvent { name } => {
+            let events_in_the_workflow: Vec<&str> = document
+                .workflow()
+                .and_then(|workflow| workflow.triggers.as_ref())
+                .into_iter()
+                .flat_map(|triggers| &triggers.triggers)
+                .filter_map(|trigger| match &trigger.event.value {
+                    TriggerEventName::Known(event) => TRIGGER_EVENT_NAMES
+                        .iter()
+                        .find(|(known, _)| known == event)
+                        .map(|(_, event_name)| *event_name),
+                    TriggerEventName::Unrecognized(_) => None,
+                })
+                .collect();
+            close_spelling_rename(
+                context,
+                problem.span,
+                name,
+                TRIGGER_EVENT_NAMES
+                    .iter()
+                    .map(|(_, event_name)| *event_name)
+                    .filter(|event_name| !events_in_the_workflow.contains(event_name)),
+            )
+        }
+        LoweringProblemKind::DisallowedValue { found, allowed, .. } => {
+            close_spelling_rename(context, problem.span, found, allowed.iter().copied())
+        }
+        LoweringProblemKind::ContainerImageNeitherDockerfileNorRegistry => {
+            let image = editable_source_text(context, problem.span)?;
+            let written_as_plain_scalar = image
+                .chars()
+                .next()
+                .is_some_and(|first| first.is_ascii_alphanumeric())
+                && !image.contains(char::is_whitespace)
+                && !image.contains("${{");
+            if !written_as_plain_scalar {
+                return None;
+            }
+            let prefixed = format!("docker://{image}");
+            let edit = verbatim_scalar_replacement(context, problem.span, image, prefixed.clone())?;
+            Some(ProposedFix {
+                title: format!("Write \"{prefixed}\""),
+                applicability: FixApplicability::Safe,
+                edits: vec![edit],
+            })
+        }
+        LoweringProblemKind::InvalidUsesReference {
+            reason: UnknownUsesReason::SelfRepositoryPathWithRef,
+        } => self_repository_ref_deletion(context, problem.span),
+        LoweringProblemKind::InvalidUsesReference { .. }
+        | LoweringProblemKind::MissingRequiredKey { .. }
+        | LoweringProblemKind::MissingOneOfKeys { .. }
+        | LoweringProblemKind::AmbiguousStepKind { .. }
+        | LoweringProblemKind::WrongValueShape { .. }
+        | LoweringProblemKind::EmptyString
+        | LoweringProblemKind::ExpressionNotAllowed { .. }
+        | LoweringProblemKind::DuplicateKey { .. }
+        | LoweringProblemKind::InsertedKeyRepeatsAKey { .. }
+        | LoweringProblemKind::NoYamlDocument
+        | LoweringProblemKind::AdditionalYamlDocument { .. }
+        | LoweringProblemKind::DialectViolation { .. }
+        | LoweringProblemKind::InsertedCollectionNotExpected { .. } => None,
+    }
+}
+
+fn self_repository_ref_deletion(
+    context: &RuleContext<'_, DocumentFile>,
+    span: Span,
+) -> Option<ProposedFix> {
+    let uses = editable_source_text(context, span)?;
+    if !uses.starts_with('$') || uses.contains(char::is_whitespace) {
+        return None;
+    }
+    let at = uses.find('@')?;
+    let git_ref = uses.get(at..)?;
+    let deleted = Span::new(
+        ByteOffset::from_usize(span.start().to_usize() + at)?,
+        span.end(),
+    )?;
+    Some(ProposedFix {
+        title: format!("Delete \"{git_ref}\""),
+        applicability: FixApplicability::NeedsReview,
+        edits: vec![ProposedEdit {
+            span: deleted,
+            replacement: String::new(),
+        }],
+    })
 }
 
 pub(crate) fn template_problem(

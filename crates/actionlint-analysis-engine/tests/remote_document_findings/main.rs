@@ -11,23 +11,19 @@ use indoc::{formatdoc, indoc};
 
 const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-const DOCUMENT_SEEN: RuleCode = RuleCode {
-    name: "document-seen",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const DOCUMENT_SEEN: RuleCode = RuleCode::new(
+    "document-seen",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsEachDocumentWithoutReadingItsCallers;
 
 impl Rule for ReportsEachDocumentWithoutReadingItsCallers {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-each-document",
-        description: "test rule",
-        codes: &[&DOCUMENT_SEEN],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-each-document", "test rule", &[&DOCUMENT_SEEN]);
 
     fn check<'project>(
         &self,

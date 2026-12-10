@@ -212,6 +212,7 @@ fn event_names_match_without_case_and_unknown_ones_are_reported_in_every_form() 
                 key: "typo".to_owned(),
                 position: MappingPosition::EventConfiguration,
                 valid_keys: recognised_keys(MappingPosition::EventConfiguration),
+                valid_keys_in_the_mapping: Vec::new(),
                 acceptance: GithubAcceptance::Ignored,
             }
         )]

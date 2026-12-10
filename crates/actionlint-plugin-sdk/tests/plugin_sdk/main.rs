@@ -7,35 +7,20 @@ use actionlint_plugin_sdk::{
     RuleCodeFamily, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
 };
 
-const UNNAMED: RuleCode = RuleCode {
-    name: "unnamed",
-    default_severity: Severity::Warning,
-    effect_on_github_run: None,
-};
+const UNNAMED: RuleCode = RuleCode::new("unnamed", Severity::Warning);
 
-const EMPTY: RuleCode = RuleCode {
-    name: "empty",
-    default_severity: Severity::Error,
-    effect_on_github_run: Some(GithubRunEffect::RunFailsAtLoadOrStartup),
-};
+const EMPTY: RuleCode = RuleCode::new("empty", Severity::Error)
+    .with_effect_on_github_run(GithubRunEffect::RunFailsAtLoadOrStartup);
 
-const LONG_ID: RuleCode = RuleCode {
-    name: "long-id",
-    default_severity: Severity::Information,
-    effect_on_github_run: None,
-};
+const LONG_ID: RuleCode = RuleCode::new("long-id", Severity::Information);
 
 struct StepNameRequired;
 
 impl Rule for StepNameRequired {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "step-name-required",
-        description: "steps have names",
-        codes: &[&UNNAMED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("step-name-required", "steps have names", &[&UNNAMED]);
 
     fn check(&self, step: &types::Step, _document: &Document, report: &mut Reporter) {
         if step.name.is_none() {
@@ -49,12 +34,8 @@ struct DocumentNotEmpty;
 impl Rule for DocumentNotEmpty {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "document-not-empty",
-        description: "documents have content",
-        codes: &[&EMPTY],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("document-not-empty", "documents have content", &[&EMPTY]);
 
     fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
         if document.text.is_empty() {
@@ -82,12 +63,8 @@ struct ShortJobIds;
 impl Rule for ShortJobIds {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "short-job-ids",
-        description: "job ids are short",
-        codes: &[&LONG_ID],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("short-job-ids", "job ids are short", &[&LONG_ID]);
 
     fn check(&self, job: &types::Job, _document: &Document, report: &mut Reporter) {
         if job.id.text.len() > 8 {
@@ -106,12 +83,12 @@ struct WrappedTypeStubChecker;
 impl Rule for WrappedTypeStubChecker {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "wrapped-type-stub-checker",
-        description: "a wrapped tool checks type stubs",
-        codes: &[],
-        code_families: &[&TYPE_STUB_CODES],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "wrapped-type-stub-checker",
+        "a wrapped tool checks type stubs",
+        &[],
+    )
+    .with_code_families(&[&TYPE_STUB_CODES]);
 
     fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
         if document.text.contains("from __future__") {

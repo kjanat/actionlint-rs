@@ -15,44 +15,41 @@ use crate::github_probe_runs;
 
 pub struct IfCondition;
 
-pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode {
-    name: "text-around-expression",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode::new(
+    "text-around-expression",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode {
-    name: "constant-true-condition",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode::new(
+    "constant-true-condition",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode {
-    name: "constant-false-condition",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE,
-                github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
-            ],
-        },
-    ),
-};
+pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode::new(
+    "constant-false-condition",
+    Severity::Warning,
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_JOB_PROBE,
+            github_probe_runs::DOCKER_ACTION_CALL_IN_SKIPPED_STEP_PROBE,
+        ],
+    }),
+);
 
 impl Rule for IfCondition {
     type Subject = Condition;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "if-cond",
-        description: "Report conditions that always evaluate to true or false",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "if-cond",
+        "Report conditions that always evaluate to true or false",
+        &[
             &TEXT_AROUND_EXPRESSION,
             &CONSTANT_TRUE_CONDITION,
             &CONSTANT_FALSE_CONDITION,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

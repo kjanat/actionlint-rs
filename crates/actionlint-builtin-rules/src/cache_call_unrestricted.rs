@@ -10,21 +10,20 @@ use crate::trigger_trust::low_trust_event_names;
 
 pub struct CacheCallUnrestricted;
 
-pub const REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE: RuleCode = RuleCode {
-    name: "reusable-workflow-call-without-cache-mode",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE: RuleCode = RuleCode::new(
+    "reusable-workflow-call-without-cache-mode",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for CacheCallUnrestricted {
     type Subject = ReusableWorkflowCall;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "cache-call-unrestricted",
-        description: "Report reusable workflow calls without a cache-mode in workflows that low-trust events start",
-        codes: &[&REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cache-call-unrestricted",
+        "Report reusable workflow calls without a cache-mode in workflows that low-trust events start",
+        &[&REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE],
+    );
 
     /// A called workflow can request cache writes unless the caller limits them:
     /// <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers>

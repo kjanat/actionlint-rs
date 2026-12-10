@@ -19,11 +19,11 @@ use crate::expression_rule_support::{evaluated_subexpressions, source_span};
 
 pub struct StepLocalEnvReference;
 
-pub const ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP: RuleCode = RuleCode {
-    name: "env-declared-only-by-an-earlier-step",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP: RuleCode = RuleCode::new(
+    "env-declared-only-by-an-earlier-step",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// Text that may export a variable to later steps: the markers of `mentionsExport` and a read of
 /// `github.env`.
@@ -44,12 +44,11 @@ const EXPORT_MARKERS: [&str; 5] = [
 impl Rule for StepLocalEnvReference {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "step-local-env-reference",
-        description: "Report env references to a variable that only the env of an earlier step declares",
-        codes: &[&ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "step-local-env-reference",
+        "Report env references to a variable that only the env of an earlier step declares",
+        &[&ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP],
+    );
 
     /// The runner gives each step its own env on top of the job env, and names compare without
     /// case on Windows only.

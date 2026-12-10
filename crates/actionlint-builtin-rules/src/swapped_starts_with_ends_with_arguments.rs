@@ -12,21 +12,20 @@ use crate::expression_rule_support::{
 
 pub struct SwappedStartsWithEndsWithArguments;
 
-pub const LITERAL_SEARCHED_FOR_COMPUTED_AFFIX: RuleCode = RuleCode {
-    name: "literal-searched-for-computed-affix",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const LITERAL_SEARCHED_FOR_COMPUTED_AFFIX: RuleCode = RuleCode::new(
+    "literal-searched-for-computed-affix",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for SwappedStartsWithEndsWithArguments {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "swapped-startswith-endswith-arguments",
-        description: "Report startsWith() and endsWith() calls that search a string literal for a computed value",
-        codes: &[&LITERAL_SEARCHED_FOR_COMPUTED_AFFIX],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "swapped-startswith-endswith-arguments",
+        "Report startsWith() and endsWith() calls that search a string literal for a computed value",
+        &[&LITERAL_SEARCHED_FOR_COMPUTED_AFFIX],
+    );
 
     /// Both functions search their first argument in the runner.
     ///

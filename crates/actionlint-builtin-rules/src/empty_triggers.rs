@@ -6,21 +6,20 @@ use actionlint_workflow_model::Workflow;
 
 pub struct EmptyTriggers;
 
-pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode {
-    name: "workflow-without-triggers",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode::new(
+    "workflow-without-triggers",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for EmptyTriggers {
     type Subject = WorkflowFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "empty-triggers",
-        description: "Report workflows whose on section names no event",
-        codes: &[&WORKFLOW_WITHOUT_TRIGGERS],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "empty-triggers",
+        "Report workflows whose on section names no event",
+        &[&WORKFLOW_WITHOUT_TRIGGERS],
+    );
 
     fn check<'project>(
         &self,

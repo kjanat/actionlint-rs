@@ -8,43 +8,37 @@ use actionlint_workflow_model::UsesReference;
 
 pub struct ReusableWorkflowPath;
 
-pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode {
-    name: "reusable-workflow-not-a-yaml-file",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::REUSABLE_WORKFLOW_NOT_A_YAML_FILE_PROBE],
-        },
-    ),
-};
+pub const REUSABLE_WORKFLOW_NOT_A_YAML_FILE: RuleCode = RuleCode::new(
+    "reusable-workflow-not-a-yaml-file",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::REUSABLE_WORKFLOW_NOT_A_YAML_FILE_PROBE],
+    }),
+);
 
-pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode {
-    name: "reusable-workflow-outside-workflows-directory",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::JOB_USES_EXISTING_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-                github_probe_runs::REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-                github_probe_runs::DOT_OUTSIDE_PROBE,
-                github_probe_runs::DOLLAR_OUTSIDE_PROBE,
-                github_probe_runs::JOB_USES_DOLLAR_SLASH_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
-                github_probe_runs::DOT_NESTED_DIRECTORY_PROBE,
-                github_probe_runs::DOLLAR_NESTED_DIRECTORY_PROBE,
-            ],
-        },
-    ),
-};
+pub const REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY: RuleCode = RuleCode::new(
+    "reusable-workflow-outside-workflows-directory",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::JOB_USES_EXISTING_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
+            github_probe_runs::REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
+            github_probe_runs::DOT_OUTSIDE_PROBE,
+            github_probe_runs::DOLLAR_OUTSIDE_PROBE,
+            github_probe_runs::JOB_USES_DOLLAR_SLASH_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY_PROBE,
+            github_probe_runs::DOT_NESTED_DIRECTORY_PROBE,
+            github_probe_runs::DOLLAR_NESTED_DIRECTORY_PROBE,
+        ],
+    }),
+);
 
-pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode {
-    name: "job-uses-names-no-workflow",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::JOB_USES_CONTAINER_IMAGE_PROBE],
-        },
-    ),
-};
+pub const JOB_USES_NAMES_NO_WORKFLOW: RuleCode = RuleCode::new(
+    "job-uses-names-no-workflow",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::JOB_USES_CONTAINER_IMAGE_PROBE],
+    }),
+);
 
 const WORKFLOW_CALL_FORMS: &str = "write owner/repo/.github/workflows/FILE.yml@REF, or \
                                    ./.github/workflows/FILE.yml for a workflow of this repository";
@@ -62,17 +56,16 @@ enum ReferenceForm {
 impl Rule for ReusableWorkflowPath {
     type Subject = ReusableWorkflowCall;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reusable-workflow-path",
-        description: "Require a job's uses to name a .yml or .yaml file directly in \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "reusable-workflow-path",
+        "Require a job's uses to name a .yml or .yaml file directly in \
                       .github/workflows",
-        codes: &[
+        &[
             &REUSABLE_WORKFLOW_NOT_A_YAML_FILE,
             &REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
             &JOB_USES_NAMES_NO_WORKFLOW,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

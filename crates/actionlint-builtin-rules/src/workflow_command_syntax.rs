@@ -26,32 +26,31 @@ const fn action_command_line(line: u32) -> GithubRunEffect {
     )
 }
 
-pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode = RuleCode {
-    name: "unknown-workflow-command",
-    default_severity: Severity::Warning,
-    effect_on_github_run: action_command_line(86),
-};
+pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode = RuleCode::new(
+    "unknown-workflow-command",
+    Severity::Warning,
+    action_command_line(86),
+);
 
-pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode {
-    name: "workflow-command-without-closing-separator",
-    default_severity: Severity::Warning,
-    effect_on_github_run: action_command_line(70),
-};
+pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode::new(
+    "workflow-command-without-closing-separator",
+    Severity::Warning,
+    action_command_line(70),
+);
 
 const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
 
 impl Rule for WorkflowCommandSyntax {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: crate::WORKFLOW_COMMAND_SYNTAX_RULE_ID,
-        description: "Report the lines a bash or sh run script prints with literal commands that start like a workflow command and that the runner prints as text",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        crate::WORKFLOW_COMMAND_SYNTAX_RULE_ID,
+        "Report the lines a bash or sh run script prints with literal commands that start like a workflow command and that the runner prints as text",
+        &[
             &UNKNOWN_WORKFLOW_COMMAND,
             &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

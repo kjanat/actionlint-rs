@@ -1,7 +1,8 @@
 use crate::common::{
-    OwnedFindingTexts, ProjectFixture, findings, manifest_findings, owned_texts, texts,
-    workflow_findings,
+    OwnedFindingTexts, ProjectFixture, applied_fix, applied_workflow_fixes, findings,
+    manifest_findings, owned_texts, texts, workflow_findings,
 };
+use actionlint_diagnostic::FixApplicability;
 use indoc::{formatdoc, indoc};
 
 const RULE: &str = "shell-name";
@@ -427,4 +428,54 @@ fn platforms_come_from_runner_labels() {
         ("windows-latest", Vec::new()),
     ];
     similar_asserts::assert_eq!(actual: actual, expected: expected);
+}
+
+fn workflow_with_shell(shell: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+                shell: {shell}
+    "#}
+}
+
+#[test]
+fn a_shell_name_option_or_option_value_with_one_close_spelling_is_renamed_to_it() {
+    for (written, title, fixed) in [
+        ("bassh", "Rename \"bassh\" to \"bash\"", "bash"),
+        (
+            "bash --nrc {0}",
+            "Rename \"--nrc\" to \"--norc\"",
+            "bash --norc {0}",
+        ),
+        (
+            "bash -euo -pipefail {0}",
+            "Rename \"-pipefail\" to \"pipefail\"",
+            "bash -euo pipefail {0}",
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow_with_shell(written), RULE),
+            expected: [applied_fix(
+                title,
+                FixApplicability::NeedsReview,
+                &workflow_with_shell(fixed),
+                &[],
+            )],
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn a_shell_name_between_two_equally_close_shells_gets_no_rename() {
+    let input = workflow_with_shell("bsh");
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(&input, RULE)),
+        expected: [("workflow.yml", "unknown-shell-name", "bsh")]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(&input, RULE), expected: []);
 }

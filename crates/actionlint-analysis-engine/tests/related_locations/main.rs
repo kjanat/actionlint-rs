@@ -6,11 +6,11 @@ use actionlint_rule_api::{
 };
 use actionlint_source_text::{ByteOffset, Span};
 
-const SHARED_CODE: RuleCode = RuleCode {
-    name: "shared",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const SHARED_CODE: RuleCode = RuleCode::new(
+    "shared",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsOneFindingWithTwoRelatedLocations;
 
@@ -30,12 +30,8 @@ fn location_of(document: &ProjectDocument, text: &str) -> Location {
 impl Rule for ReportsOneFindingWithTwoRelatedLocations {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-related-locations",
-        description: "test rule",
-        codes: &[&SHARED_CODE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-related-locations", "test rule", &[&SHARED_CODE]);
 
     fn check<'project>(
         &self,

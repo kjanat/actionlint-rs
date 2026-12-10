@@ -8,21 +8,21 @@ use actionlint_workflow_model::{ActionExecution, Templated, TemplatedMappingEntr
 
 pub struct ContainerActionOverridePrecedence;
 
-pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode = RuleCode {
-    name: "manifest-command-overrides-input",
-    default_severity: Severity::Information,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const MANIFEST_COMMAND_OVERRIDES_INPUT: RuleCode = RuleCode::new(
+    "manifest-command-overrides-input",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
 impl Rule for ContainerActionOverridePrecedence {
     type Subject = StepWith;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "container-action-override-precedence",
-        description: "Report entrypoint and args inputs that the container action manifest overrides",
-        codes: &[&MANIFEST_COMMAND_OVERRIDES_INPUT],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "container-action-override-precedence",
+        "Report entrypoint and args inputs that the container action manifest overrides",
+        &[&MANIFEST_COMMAND_OVERRIDES_INPUT],
+    );
 
     /// The runner prefers a nonempty `runs.entrypoint` and any `runs.args`.
     ///

@@ -304,7 +304,7 @@ test('a hover on a finding names its rule and explains it', async () => {
 		await page.locator('#problems .problem-row').first().click();
 		await page.evaluate(() => globalThis.monaco.editor.getEditors()[0].trigger('test', 'editor.action.showHover', {}));
 		const explanation = page.locator('.monaco-hover').filter({
-			hasText: 'Report uses references that name a repository by URL',
+			hasText: 'vendor-lock-in/repository-url-in-uses',
 		});
 		await explanation.first().waitFor();
 		assert.ok((await explanation.first().textContent()).includes('vendor-lock-in'));

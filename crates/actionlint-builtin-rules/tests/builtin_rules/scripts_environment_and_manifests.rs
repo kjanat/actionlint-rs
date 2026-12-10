@@ -1,4 +1,8 @@
-use crate::common::{ProjectFixture, findings, manifest_findings, texts, workflow_findings};
+use crate::common::{
+    ProjectFixture, applied_fix, applied_manifest_fixes, findings, manifest_findings, texts,
+    workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
 use indoc::{formatdoc, indoc};
 
 fn workflow_and_composite(
@@ -605,4 +609,40 @@ fn an_input_key_one_edit_from_a_documented_input_key_is_reported() {
             Some("rename it to \"description\""),
         )]
     );
+}
+
+fn manifest_with_branding_icon(icon: &str) -> String {
+    formatdoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: node24
+          main: index.js
+        branding:
+          icon: {icon}
+          color: blue
+    "#}
+}
+
+#[test]
+fn an_unknown_branding_icon_with_one_close_icon_is_renamed_to_it() {
+    similar_asserts::assert_eq!(
+        actual: applied_manifest_fixes(&manifest_with_branding_icon("gitbranch"), "action-branding"),
+        expected: [applied_fix(
+            "Rename \"gitbranch\" to \"git-branch\"",
+            FixApplicability::NeedsReview,
+            &manifest_with_branding_icon("git-branch"),
+            &[],
+        )]
+    );
+}
+
+#[test]
+fn an_unknown_branding_icon_between_two_equally_close_icons_gets_no_rename() {
+    let input = manifest_with_branding_icon("look");
+    similar_asserts::assert_eq!(
+        actual: texts(&manifest_findings(&input, "action-branding")),
+        expected: [("action.yml", "unknown-branding-icon", "look")]
+    );
+    similar_asserts::assert_eq!(actual: applied_manifest_fixes(&input, "action-branding"), expected: []);
 }

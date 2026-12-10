@@ -1,6 +1,10 @@
-use crate::common::{Finding, manifest_findings, workflow_findings};
+use crate::common::{
+    Finding, applied_fix, applied_manifest_fixes, applied_workflow_fixes, manifest_findings,
+    workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
 use actionlint_project_model::DocumentKind;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 const RULE: &str = "syntax-check";
 
@@ -217,5 +221,246 @@ fn a_file_without_a_yaml_document_is_rejected_as_a_workflow_and_fails_the_step_a
             .iter()
             .map(|(document, input, expected)| (*document, *input, expected.clone()))
             .collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn an_unknown_key_with_one_close_valid_key_is_renamed_to_it() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs_on: ubuntu-latest
+                    timeout-minuts: 5
+                    steps:
+                      - run: echo
+            "#},
+            RULE,
+        ),
+        expected: [
+            applied_fix(
+                "Rename \"runs_on\" to \"runs-on\"",
+                FixApplicability::Safe,
+                indoc! {r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                        timeout-minuts: 5
+                        steps:
+                          - run: echo
+                "#},
+                &["unknown-key"],
+            ),
+            applied_fix(
+                "Rename \"timeout-minuts\" to \"timeout-minutes\"",
+                FixApplicability::NeedsReview,
+                indoc! {r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs_on: ubuntu-latest
+                        timeout-minutes: 5
+                        steps:
+                          - run: echo
+                "#},
+                &["unknown-key", "missing-required-key"],
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            indoc! {r#"
+                on:
+                  push:
+                    branchs: [main]
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            RULE,
+        ),
+        expected: [applied_fix(
+            "Rename \"branchs\" to \"branches\"",
+            FixApplicability::NeedsReview,
+            indoc! {r#"
+                on:
+                  push:
+                    branches: [main]
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            &[],
+        )]
+    );
+}
+
+#[test]
+fn an_unknown_key_gets_no_rename_to_a_tied_key_a_key_of_the_mapping_or_through_quotes() {
+    let input = indoc! {r#"
+        on:
+          push:
+            tazhs-ignore: [docs]
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            runs_on: ubuntu-latest
+            "timeout-minuts": 5
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&workflow_findings(input, RULE)),
+        expected: [
+            ("ignored-unknown-key", "tazhs-ignore"),
+            ("unknown-key", "runs_on"),
+            ("unknown-key", "\"timeout-minuts\""),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(input, RULE), expected: []);
+}
+
+#[test]
+fn an_unknown_event_with_one_close_event_name_is_renamed_to_it() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            indoc! {r#"
+                on: [push, pull_requst]
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            RULE,
+        ),
+        expected: [applied_fix(
+            "Rename \"pull_requst\" to \"pull_request\"",
+            FixApplicability::NeedsReview,
+            indoc! {r#"
+                on: [push, pull_request]
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: echo
+            "#},
+            &[],
+        )]
+    );
+}
+
+#[test]
+fn an_unknown_event_between_two_equally_close_events_or_next_to_its_candidate_gets_no_rename() {
+    let input = indoc! {r#"
+        on:
+          workflow_ral:
+          issue_coment:
+          issue_comment:
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#};
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&workflow_findings(input, RULE)),
+        expected: [
+            ("unknown-event", "workflow_ral"),
+            ("unknown-event", "issue_coment"),
+        ]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(input, RULE), expected: []);
+}
+
+#[test]
+fn a_disallowed_value_with_one_close_allowed_value_is_renamed_to_it() {
+    let manifest = |using: &str| {
+        formatdoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: {using}
+              image: Dockerfile
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_manifest_fixes(&manifest("dokcer"), RULE),
+        expected: [applied_fix(
+            "Rename \"dokcer\" to \"docker\"",
+            FixApplicability::NeedsReview,
+            &manifest("docker"),
+            &[],
+        )]
+    );
+    similar_asserts::assert_eq!(
+        actual: codes_and_texts(&manifest_findings(&manifest("node22"), RULE)),
+        expected: [("disallowed-value", "node22")]
+    );
+    similar_asserts::assert_eq!(actual: applied_manifest_fixes(&manifest("node22"), RULE), expected: []);
+}
+
+#[test]
+fn a_registry_image_without_the_docker_prefix_gets_the_prefix() {
+    similar_asserts::assert_eq!(
+        actual: applied_manifest_fixes(
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: docker
+                  image: alpine:3
+            "#},
+            RULE,
+        ),
+        expected: [applied_fix(
+            "Write \"docker://alpine:3\"",
+            FixApplicability::Safe,
+            indoc! {r#"
+                name: n
+                description: d
+                runs:
+                  using: docker
+                  image: docker://alpine:3
+            "#},
+            &[],
+        )]
+    );
+}
+
+#[test]
+fn a_path_in_this_repository_with_a_ref_loses_the_ref() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: $/actions/setup@v1
+            "#},
+            RULE,
+        ),
+        expected: [applied_fix(
+            "Delete \"@v1\"",
+            FixApplicability::NeedsReview,
+            indoc! {r#"
+                on: push
+                jobs:
+                  test:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: $/actions/setup
+            "#},
+            &[],
+        )]
     );
 }

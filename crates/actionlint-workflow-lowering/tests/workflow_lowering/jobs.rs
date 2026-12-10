@@ -220,6 +220,7 @@ fn job_problems() {
                     key: "steps".to_owned(),
                     position: MappingPosition::ReusableWorkflowCallJob,
                     valid_keys: recognised_keys(MappingPosition::ReusableWorkflowCallJob),
+                    valid_keys_in_the_mapping: vec!["uses", "secrets"],
                     acceptance: GithubAcceptance::Rejected,
                 }
             ),

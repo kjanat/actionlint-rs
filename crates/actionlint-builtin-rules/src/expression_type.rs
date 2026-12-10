@@ -16,60 +16,56 @@ use crate::{github_probe_runs, pinned_sources};
 
 pub struct ExpressionType;
 
-pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode {
-    name: "argument-type",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ARGUMENT_TYPE_MISMATCH: RuleCode = RuleCode::new(
+    "argument-type",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode {
-    name: "argument-content-unused",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const ARGUMENT_CONTENT_UNUSED: RuleCode = RuleCode::new(
+    "argument-content-unused",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
-pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode {
-    name: "operand-type",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const OPERAND_TYPE_MISMATCH: RuleCode = RuleCode::new(
+    "operand-type",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
-    name: "result-type",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs",
-            360,
-        ),
-    ),
-};
+pub const RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
+    "result-type",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs",
+        360,
+    )),
+);
 
-pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode {
-    name: "input-default-result-type",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::BOOLEAN_INPUT_DEFAULT_FROM_A_STRING_INPUT_PROBE],
-        },
-    ),
-};
+pub const INPUT_DEFAULT_RESULT_TYPE_MISMATCH: RuleCode = RuleCode::new(
+    "input-default-result-type",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::BOOLEAN_INPUT_DEFAULT_FROM_A_STRING_INPUT_PROBE],
+    }),
+);
 
 impl Rule for ExpressionType {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "expression-type",
-        description: "Report expression operands and function arguments whose type makes the result meaningless or the evaluation fail",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "expression-type",
+        "Report expression operands and function arguments whose type makes the result meaningless or the evaluation fail",
+        &[
             &ARGUMENT_TYPE_MISMATCH,
             &ARGUMENT_CONTENT_UNUSED,
             &OPERAND_TYPE_MISMATCH,
             &RESULT_TYPE_MISMATCH,
             &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,
