@@ -50,7 +50,6 @@ fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character: '.' },
         YamlSyntaxProblemKind::ValueIndicatorWithoutKey,
         YamlSyntaxProblemKind::DocumentEndMarkerBeforeAnyDocument,
-        YamlSyntaxProblemKind::MissingDocumentStartMarker,
         YamlSyntaxProblemKind::TabInIndentation,
     ];
     for kind in rejected {
@@ -59,6 +58,8 @@ fn problems_that_github_accepts_against_the_yaml_specification_are_not_reported_
     for kind in [
         YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
         YamlSyntaxProblemKind::NonSpecificTag,
+        YamlSyntaxProblemKind::ContentAfterDocumentRoot,
+        YamlSyntaxProblemKind::MissingDocumentStartMarker,
     ] {
         similar_asserts::assert_eq!(
             actual: kind.github_verdict(),

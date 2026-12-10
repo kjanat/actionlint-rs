@@ -20,8 +20,7 @@ pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode::new(
     "script-without-executable-bit",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;

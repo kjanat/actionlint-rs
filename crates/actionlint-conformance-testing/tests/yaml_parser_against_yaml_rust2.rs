@@ -26,9 +26,27 @@ const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 ///
 /// GitHub rejects a workflow file with the anchor `&shared.env` or `&shared+env` at load.
 ///
+/// YAML allows `#` in a verbatim tag, and yaml-rust2 accepts `!<tag:a#b>`. YamlDotNet 5.3.0 ends a
+/// tag URI before `#`, and GitHub rejects the file at load. YAML makes a second `%TAG` directive
+/// for one handle an error, and yaml-rust2 accepts it. GitHub rejects the file at load.
+///
+/// - the tag URI characters: [`Scanner.cs`, line 2141][tag-uri]
+/// - the second `%TAG` directive: [YAML 1.2.2, section 6.8.2][tag-directive]
+///
+/// GitHub reads the first document of a workflow file up to its root node and ignores the rest,
+/// and yaml-rust2 rejects content after the root node.
+///
+/// ```yaml
+/// "a" "b"
+/// ```
+///
+/// GitHub read the root scalar `a` and rejected the file for that value.
+///
 /// [byte-order-mark]: https://yaml.org/spec/1.2.2/#52-character-encodings
 /// [anchor-name]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173
-const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 17] = [
+/// [tag-uri]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141
+/// [tag-directive]: https://yaml.org/spec/1.2.2/#682-tag-directives
+const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 21] = [
     (
         "2026-12-08-yaml-service-parser/probe-anchor-name-with-dot.yml",
         Category::ErrorReportedForFileReferenceAccepts,
@@ -96,6 +114,22 @@ const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 17] = [
     (
         "2026-12-09-yaml-anchor-plus-and-byte-order-mark/probe-byte-order-mark-before-the-first-key.yml",
         Category::TreeDiffersFromReference,
+    ),
+    (
+        "2026-12-10-yaml-root-scalar-documents/probe-content-after-document-root-in-first-document.yml",
+        Category::NoErrorReportedForFileReferenceRejects,
+    ),
+    (
+        "2026-12-10-yaml-scanner-and-tag-errors-in-workflows/probe-unterminated-verbatim-tag.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
+    ),
+    (
+        "2026-12-10-yaml-structure-errors-in-workflows/probe-content-after-document-root.yml",
+        Category::NoErrorReportedForFileReferenceRejects,
+    ),
+    (
+        "2026-12-10-yaml-structure-errors-in-workflows/probe-duplicate-tag-directive.yml",
+        Category::ErrorReportedForFileReferenceAccepts,
     ),
 ];
 const SKIPPED_DIRECTORY_NAMES: [&str; 5] = [".git", ".worktrees", "node_modules", "target", "dist"];

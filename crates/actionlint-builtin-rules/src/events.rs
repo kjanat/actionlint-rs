@@ -51,16 +51,14 @@ pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode::new(
     "empty-workflows-filter",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 /// GitHub rejects `schedule: []` at load.
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::new(
     "schedule-without-entries",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode::new(
     "too-many-workflow-dispatch-inputs",

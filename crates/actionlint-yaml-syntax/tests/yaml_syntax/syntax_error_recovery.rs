@@ -2,7 +2,7 @@ use indoc::indoc;
 
 use actionlint_yaml_syntax::{MappingKeyOrigin, YamlSyntaxProblemKind, YamlTokenCategory};
 
-use crate::common::{events_with_diagnostics, first_root, parse, slice};
+use crate::common::{codes, events_with_diagnostics, first_root, parse, render_stream, slice};
 
 fn assert_recovers(input: &str, expected_codes: &[&str], expected_events: &[&str]) {
     let (rendered, codes) = events_with_diagnostics(input);
@@ -595,21 +595,30 @@ fn unexpected_tokens_are_reported_and_skipped() {
 
 #[test]
 fn content_after_the_root_node_is_reported_once() {
-    assert_recovers(
-        "\"a\" \"b\" \"c\"",
-        &["content-after-document-root"],
-        &["+DOC", "=VAL \"a", "-DOC"],
-    );
-    assert_recovers(
-        "[a] b",
-        &["content-after-document-root"],
-        &["+DOC", "+SEQ []", "=VAL :a", "-SEQ", "-DOC"],
-    );
-    assert_recovers(
-        "[a] [b]",
-        &["content-after-document-root"],
-        &["+DOC", "+SEQ []", "=VAL :a", "-SEQ", "-DOC"],
-    );
+    for (input, expected_events) in [
+        (
+            "\"a\" \"b\" \"c\"",
+            ["+STR", "+DOC", "=VAL \"a", "-DOC", "-STR"].as_slice(),
+        ),
+        (
+            "[a] b",
+            &["+STR", "+DOC", "+SEQ []", "=VAL :a", "-SEQ", "-DOC", "-STR"],
+        ),
+        (
+            "[a] [b]",
+            &["+STR", "+DOC", "+SEQ []", "=VAL :a", "-SEQ", "-DOC", "-STR"],
+        ),
+    ] {
+        let (_, stream, _) = parse(input);
+        similar_asserts::assert_eq!(
+            actual: (codes(&stream.syntax_problems), render_stream(&stream)),
+            expected: (
+                vec!["content-after-document-root".to_owned()],
+                expected_events.join("\n")
+            ),
+            "input: {input:?}"
+        );
+    }
 }
 
 #[test]

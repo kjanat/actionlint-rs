@@ -35,8 +35,7 @@ pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new(
     "unknown-variable",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new(
     "unknown-property",

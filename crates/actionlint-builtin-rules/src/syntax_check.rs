@@ -35,28 +35,22 @@ const fn rejected_by_github(name: &'static str) -> RuleCode {
     )
 }
 
-pub const UNKNOWN_KEY: RuleCode = rejected_by_github("unknown-key").measured_on_github();
+pub const UNKNOWN_KEY: RuleCode = rejected_by_github("unknown-key");
 pub const IGNORED_UNKNOWN_KEY: RuleCode = RuleCode::new(
     "ignored-unknown-key",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 )
 .reporting_text_without_effect();
-pub const MISSING_REQUIRED_KEY: RuleCode =
-    rejected_by_github("missing-required-key").measured_on_github();
-pub const MISSING_ONE_OF_KEYS: RuleCode =
-    rejected_by_github("missing-one-of-keys").measured_on_github();
-pub const AMBIGUOUS_STEP_KIND: RuleCode =
-    rejected_by_github("ambiguous-step-kind").measured_on_github();
-pub const WRONG_VALUE_SHAPE: RuleCode =
-    rejected_by_github("wrong-value-shape").measured_on_github();
-pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string").measured_on_github();
-pub const EXPRESSION_NOT_ALLOWED: RuleCode =
-    rejected_by_github("expression-not-allowed").measured_on_github();
-pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key").measured_on_github();
-pub const DISALLOWED_VALUE: RuleCode = rejected_by_github("disallowed-value").measured_on_github();
-pub const INVALID_USES_REFERENCE: RuleCode =
-    rejected_by_github("invalid-uses-reference").measured_on_github();
+pub const MISSING_REQUIRED_KEY: RuleCode = rejected_by_github("missing-required-key");
+pub const MISSING_ONE_OF_KEYS: RuleCode = rejected_by_github("missing-one-of-keys");
+pub const AMBIGUOUS_STEP_KIND: RuleCode = rejected_by_github("ambiguous-step-kind");
+pub const WRONG_VALUE_SHAPE: RuleCode = rejected_by_github("wrong-value-shape");
+pub const EMPTY_STRING: RuleCode = rejected_by_github("empty-string");
+pub const EXPRESSION_NOT_ALLOWED: RuleCode = rejected_by_github("expression-not-allowed");
+pub const DUPLICATE_KEY: RuleCode = rejected_by_github("duplicate-key");
+pub const DISALLOWED_VALUE: RuleCode = rejected_by_github("disallowed-value");
+pub const INVALID_USES_REFERENCE: RuleCode = rejected_by_github("invalid-uses-reference");
 pub const INVALID_CONTAINER_IMAGE: RuleCode = RuleCode::new(
     "invalid-container-image",
     Severity::Error,
@@ -69,30 +63,71 @@ pub const CONTAINER_IMAGE_WITHOUT_DOCKER_PREFIX: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 /// GitHub rejects a workflow file that is empty or holds only a comment.
-pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document").measured_on_github();
+pub const NO_YAML_DOCUMENT: RuleCode = rejected_by_github("no-yaml-document");
 pub const NO_YAML_DOCUMENT_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "no-yaml-document-in-action-manifest",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
-pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = rejected_by_github("additional-yaml-document");
+);
+/// The runner fails the step that uses an action manifest with a second YAML document.
+///
+/// ```yaml
+/// runs:
+///   using: composite
+///   steps:
+///     - run: echo probe
+///       shell: bash
+/// ---
+/// name: second
+/// ```
+///
+/// The step failed with "Expected stream end parse event".
+pub const ADDITIONAL_YAML_DOCUMENT: RuleCode = RuleCode::new(
+    "additional-yaml-document",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
 pub const IGNORED_YAML_DOCUMENT: RuleCode = RuleCode::new(
     "ignored-yaml-document",
     Severity::Warning,
     GithubRunEffect::NoEffectOnTheRun,
 )
 .reporting_text_without_effect();
-pub const UNKNOWN_EVENT: RuleCode = rejected_by_github("unknown-event").measured_on_github();
+pub const UNKNOWN_EVENT: RuleCode = rejected_by_github("unknown-event");
+/// GitHub rejects a workflow file with a YAML merge key.
+///
+/// ```yaml
+/// defaults:
+///   run:
+///     <<: { shell: bash }
+/// ```
+///
+/// GitHub said "Unexpected value '<<'".
 pub const FILE_DIALECT_VIOLATION: RuleCode = rejected_by_github("file-dialect-violation");
-pub const INVALID_TEMPLATE: RuleCode = rejected_by_github("invalid-template").measured_on_github();
+/// The runner fails the step that uses an action manifest with a YAML anchor, alias or merge key.
+///
+/// ```yaml
+/// steps:
+///   - &first
+///     run: echo probe
+///     shell: bash
+/// ```
+///
+/// The step failed with "Unexpected type '' encountered while reading 'action manifest root'".
+/// A merge key failed the step with "Unexpected type 'MappingToken' encountered while reading
+/// 'environment value'".
+pub const FILE_DIALECT_VIOLATION_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
+    "file-dialect-violation-in-action-manifest",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
+pub const INVALID_TEMPLATE: RuleCode = rejected_by_github("invalid-template");
 pub const TEMPLATE_LIMIT_EXCEEDED: RuleCode = rejected_by_github("template-limit-exceeded");
 pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
     "template-limit-exceeded-in-action-manifest",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 /// GitHub loads a workflow whose `${{ insert }}` repeats a key of the mapping it inserts into, and
 /// fails the run at startup when it expands the insert:
 /// [`TemplateEvaluator.cs`, line 191][evaluator].
@@ -109,8 +144,7 @@ pub const TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST: RuleCode = RuleCode::new(
 /// insert of a new key, such as `arch` next to `os`, ran.
 ///
 /// [evaluator]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateEvaluator.cs#L191
-pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
-    rejected_by_github("inserted-key-repeats-a-key").measured_on_github();
+pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode = rejected_by_github("inserted-key-repeats-a-key");
 /// GitHub rejects a workflow file with a mapping or sequence under `${{ insert }}` in a mapping of
 /// strings.
 ///
@@ -124,7 +158,7 @@ pub const INSERTED_KEY_REPEATS_A_KEY: RuleCode =
 /// GitHub rejected the workflow file at load, as it did for the same insert in a job, workflow,
 /// job container or service `env` and in a step `with`.
 pub const INSERTED_COLLECTION_NOT_EXPECTED: RuleCode =
-    rejected_by_github("inserted-collection-not-expected").measured_on_github();
+    rejected_by_github("inserted-collection-not-expected");
 /// The runner fails the step that uses an action manifest with a mapping or sequence under
 /// `${{ insert }}` in a mapping of strings.
 ///
@@ -145,8 +179,7 @@ pub const INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST: RuleCode = RuleCo
     "inserted-collection-not-expected-in-action-manifest",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 pub const INVALID_SCALAR_TAG: RuleCode = rejected_by_github("invalid-scalar-tag");
 
 impl Rule for SyntaxCheck {
@@ -176,6 +209,7 @@ impl Rule for SyntaxCheck {
             &IGNORED_YAML_DOCUMENT,
             &UNKNOWN_EVENT,
             &FILE_DIALECT_VIOLATION,
+            &FILE_DIALECT_VIOLATION_IN_ACTION_MANIFEST,
             &INVALID_TEMPLATE,
             &TEMPLATE_LIMIT_EXCEEDED,
             &TEMPLATE_LIMIT_EXCEEDED_IN_ACTION_MANIFEST,
@@ -653,25 +687,29 @@ fn lowering_problem_statement(
             handling: AdditionalYamlDocuments::RejectTheFile,
         } => (
             &ADDITIONAL_YAML_DOCUMENT,
-            "another YAML document starts here, and the runner rejects an action manifest with more than one document".to_owned(),
+            "another YAML document starts here, and the runner fails the step that uses this action".to_owned(),
         ),
         LoweringProblemKind::DialectViolation {
             violation,
             document,
         } => {
-            let document = match document {
-                DocumentKind::Workflow => "a workflow file",
-                DocumentKind::ActionManifest => "an action manifest",
-            };
             let feature = match violation {
                 DialectViolation::AnchorNotSupported => "YAML anchors",
                 DialectViolation::AliasNotSupported => "YAML aliases",
                 DialectViolation::MergeKeyNotSupported => "YAML merge keys",
             };
-            (
-                &FILE_DIALECT_VIOLATION,
-                format!("GitHub Actions rejects {feature} in {document}"),
-            )
+            match document {
+                DocumentKind::Workflow => (
+                    &FILE_DIALECT_VIOLATION,
+                    format!("GitHub Actions rejects {feature} in a workflow file"),
+                ),
+                DocumentKind::ActionManifest => (
+                    &FILE_DIALECT_VIOLATION_IN_ACTION_MANIFEST,
+                    format!(
+                        "the runner rejects {feature} in an action manifest and fails the step that uses the action"
+                    ),
+                ),
+            }
         }
         LoweringProblemKind::InsertedCollectionNotExpected {
             collection,

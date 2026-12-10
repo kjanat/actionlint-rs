@@ -24,8 +24,7 @@ pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode::new(
     "cache-operation-blocked-by-cache-mode",
     Severity::Warning,
     GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
-)
-.measured_on_github();
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CacheAccess {

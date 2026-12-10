@@ -21,8 +21,7 @@ pub const EMPTY_KEY_IN_INSERTED_MAPPING: RuleCode = RuleCode::new(
     "empty-key-in-inserted-mapping",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 impl Rule for InsertedMapping {
     type Subject = Expression;
