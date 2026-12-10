@@ -1,4 +1,7 @@
-use crate::common::{ProjectFixture, findings, texts, workflow_findings};
+use crate::common::{
+    ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts, workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
 use indoc::{formatdoc, indoc};
 
 #[test]
@@ -180,4 +183,51 @@ fn write_all_grants_models_only_read() {
         actual: call_findings("permissions: {}\n", called)[0].message,
         expected: "reusable workflow \"./.github/workflows/called.yml\" fails to start: its job \"infer\" requests models: read (allowed none), more than this job grants"
     );
+}
+
+fn workflow_with_permissions(permissions: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        permissions:
+        {permissions}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#}
+}
+
+#[test]
+fn a_misspelled_scope_or_level_is_renamed_to_its_one_close_spelling() {
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(
+            &workflow_with_permissions("  issue: read\n  contents: Write"),
+            "permissions"
+        ),
+        expected: [
+            applied_fix(
+                r#"Rename "issue" to "issues""#,
+                FixApplicability::NeedsReview,
+                &workflow_with_permissions("  issues: read\n  contents: Write"),
+                &["invalid-permission-level"]
+            ),
+            applied_fix(
+                r#"Rename "Write" to "write""#,
+                FixApplicability::Safe,
+                &workflow_with_permissions("  issue: read\n  contents: write"),
+                &["unknown-permission-scope"]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_scope_close_only_to_a_scope_the_block_already_grants_gets_no_rename() {
+    let text = workflow_with_permissions("  issue: read\n  issues: write");
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(&text, "permissions")),
+        expected: [("workflow.yml", "unknown-permission-scope", "issue")]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, "permissions"), expected: []);
 }

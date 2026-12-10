@@ -14,6 +14,7 @@ pub struct JobId;
 pub const INVALID_JOB_ID: RuleCode = RuleCode {
     name: "invalid-job-id",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::JOB_ID_OF_100_CHARACTERS_PROBE],
@@ -24,6 +25,7 @@ pub const INVALID_JOB_ID: RuleCode = RuleCode {
 pub const RESERVED_JOB_ID_PREFIX: RuleCode = RuleCode {
     name: "reserved-job-id-prefix",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::JOB_ID_WITH_DOUBLE_UNDERSCORE_PREFIX_PROBE],

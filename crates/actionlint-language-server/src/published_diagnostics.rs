@@ -15,11 +15,13 @@ use lsp_types::{
 };
 
 use crate::analysis_notes::AnalysisNote;
+use crate::callee_hover::{HoverTargetContent, described_uses_locations};
 use crate::finding_syntax_context::{FindingSyntaxContext, ParsedYamlText};
 use crate::position_conversion::lsp_range;
 
 pub const DIAGNOSTIC_SOURCE: &str = "actionlint";
 pub const REPORTED_THROUGH_MESSAGE: &str = "the finding is reported through this location";
+pub const RELATED_LOCATION_MESSAGE: &str = "the finding refers to this location";
 pub const NEEDS_REVIEW_FIX_KIND: &str = "quickfix.needs-review";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +79,17 @@ pub struct PublishedFile {
     pub diagnostics: Vec<PublishedDiagnostic>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublishedHoverTarget {
+    pub path: PathBuf,
+    pub range: Range,
+    pub origin_text: String,
+    pub syntax_context: FindingSyntaxContext,
+    pub depends_on: BTreeSet<PathBuf>,
+    pub content: HoverTargetContent,
+    pub validity: PublishedValidity,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnplacedLocationReason {
     SourceIsMissing,
@@ -94,6 +107,7 @@ pub struct UnplacedDiagnostic {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PublishedAnalysis {
     pub files: Vec<PublishedFile>,
+    pub hover_targets: Vec<PublishedHoverTarget>,
     pub unplaced: Vec<UnplacedDiagnostic>,
     pub notes: Vec<AnalysisNote>,
 }
@@ -213,15 +227,29 @@ fn files_the_finding_depends_on(
     diagnostic: &Diagnostic,
     origin_path: &Path,
 ) -> BTreeSet<PathBuf> {
-    let mut depends_on: BTreeSet<PathBuf> = diagnostic
-        .reported_through()
-        .iter()
-        .chain(diagnostic.related_locations())
+    files_a_location_depends_on(
+        project,
+        diagnostic.origin(),
+        diagnostic
+            .reported_through()
+            .iter()
+            .chain(diagnostic.related_locations()),
+        origin_path,
+    )
+}
+
+fn files_a_location_depends_on<'location>(
+    project: &Project,
+    origin: Location,
+    other_locations: impl Iterator<Item = &'location Location>,
+    origin_path: &Path,
+) -> BTreeSet<PathBuf> {
+    let mut depends_on: BTreeSet<PathBuf> = other_locations
         .filter_map(|location| project.source(location.source))
         .map(|source| PathBuf::from(source.name()))
         .collect();
     let mut visited = BTreeSet::new();
-    let mut pending = vec![diagnostic.origin().source];
+    let mut pending = vec![origin.source];
     while let Some(source) = pending.pop() {
         if !visited.insert(source) {
             continue;
@@ -331,13 +359,20 @@ fn published_diagnostic(
     let related_information = diagnostic
         .reported_through()
         .iter()
-        .map(|location| {
+        .map(|location| (location, REPORTED_THROUGH_MESSAGE))
+        .chain(
+            diagnostic
+                .related_locations()
+                .iter()
+                .map(|location| (location, RELATED_LOCATION_MESSAGE)),
+        )
+        .map(|(location, message)| {
             place(project, *location, uri_of).map(|placed| DiagnosticRelatedInformation {
                 location: lsp_types::Location {
                     uri: placed.uri,
                     range: placed.range,
                 },
-                message: REPORTED_THROUGH_MESSAGE.to_owned(),
+                message: message.to_owned(),
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -383,12 +418,32 @@ pub fn published_analysis(
     uri_of: &dyn Fn(&Path) -> Option<Uri>,
 ) -> PublishedAnalysis {
     let mut files: BTreeMap<PathBuf, PublishedFile> = BTreeMap::new();
+    let mut hover_targets = Vec::new();
     let mut unplaced = Vec::new();
     for checked in projects {
         let mut documents = ParsedProjectDocuments {
             project: &checked.project,
             parsed: BTreeMap::new(),
         };
+        for described in described_uses_locations(&checked.project) {
+            let Ok(placed) = place(&checked.project, described.location, uri_of) else {
+                continue;
+            };
+            hover_targets.push(PublishedHoverTarget {
+                depends_on: files_a_location_depends_on(
+                    &checked.project,
+                    described.location,
+                    std::iter::empty(),
+                    &placed.path,
+                ),
+                syntax_context: documents.syntax_context_of(described.location),
+                path: placed.path,
+                range: placed.range,
+                origin_text: placed.text,
+                content: described.content,
+                validity: PublishedValidity::MatchesTheCurrentText,
+            });
+        }
         for diagnostic in &checked.analysis.diagnostics {
             match published_diagnostic(&mut documents, diagnostic, uri_of) {
                 Ok((path, uri, published)) => files
@@ -410,6 +465,7 @@ pub fn published_analysis(
     }
     PublishedAnalysis {
         files: files.into_values().collect(),
+        hover_targets,
         unplaced,
         notes: Vec::new(),
     }
@@ -450,7 +506,8 @@ mod tests {
     }
 
     #[test]
-    fn findings_carry_their_related_locations_and_fixes_or_name_why_they_have_no_place() {
+    fn findings_carry_their_reported_through_and_related_locations_and_fixes_or_name_why_they_have_no_place()
+     {
         let mut builder = ProjectBuilder::new();
         let first = builder.add_source("/repository/a.yml", "aé\n").unwrap();
         let second = builder.add_source("/repository/b.yml", "bb\n").unwrap();
@@ -466,6 +523,7 @@ mod tests {
         .unwrap();
         let placed = diagnostic(location(first, 0, 1))
             .with_reported_through(location(second, 1, 2))
+            .with_related_location(location(second, 0, 1))
             .with_fix(fix);
         let unfixable_edit = Fix::new(
             "Rename",
@@ -527,13 +585,22 @@ mod tests {
                         code_description: None,
                         source: Some(DIAGNOSTIC_SOURCE.to_owned()),
                         message: "job id is invalid".to_owned(),
-                        related_information: Some(vec![DiagnosticRelatedInformation {
-                            location: lsp_types::Location {
-                                uri: uri("file:///repository/b.yml"),
-                                range: range(1, 2),
+                        related_information: Some(vec![
+                            DiagnosticRelatedInformation {
+                                location: lsp_types::Location {
+                                    uri: uri("file:///repository/b.yml"),
+                                    range: range(1, 2),
+                                },
+                                message: REPORTED_THROUGH_MESSAGE.to_owned(),
                             },
-                            message: REPORTED_THROUGH_MESSAGE.to_owned(),
-                        }]),
+                            DiagnosticRelatedInformation {
+                                location: lsp_types::Location {
+                                    uri: uri("file:///repository/b.yml"),
+                                    range: range(0, 1),
+                                },
+                                message: RELATED_LOCATION_MESSAGE.to_owned(),
+                            },
+                        ]),
                         tags: None,
                         data: None,
                     },

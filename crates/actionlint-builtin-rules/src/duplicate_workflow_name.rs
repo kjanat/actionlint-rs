@@ -13,6 +13,7 @@ pub struct DuplicateWorkflowName;
 pub const WORKFLOW_NAME_USED_TWICE: RuleCode = RuleCode {
     name: "workflow-name-used-twice",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

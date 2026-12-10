@@ -19,30 +19,35 @@ pub struct WorkflowDispatchInputCheck;
 pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode {
     name: "choice-without-options",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const DUPLICATE_CHOICE_OPTION: RuleCode = RuleCode {
     name: "duplicate-choice-option",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const DEFAULT_NOT_AMONG_OPTIONS: RuleCode = RuleCode {
     name: "default-not-among-options",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const OPTIONS_WITHOUT_CHOICE_TYPE: RuleCode = RuleCode {
     name: "options-without-choice-type",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
     name: "default-does-not-match-input-type",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

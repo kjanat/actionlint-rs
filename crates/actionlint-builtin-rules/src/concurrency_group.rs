@@ -17,6 +17,7 @@ pub struct ConcurrencyGroup;
 pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode {
     name: "missing-concurrency-group",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
@@ -28,6 +29,7 @@ pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode {
 pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
     name: "concurrency-group-too-long",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
@@ -47,6 +49,7 @@ pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode {
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
     name: "queue-maximum-with-cancel-in-progress",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE],
@@ -73,6 +76,7 @@ pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode {
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode {
     name: "queue-maximum-with-cancel-in-progress-in-expression",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

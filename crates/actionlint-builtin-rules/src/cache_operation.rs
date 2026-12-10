@@ -39,6 +39,7 @@ pub struct CacheOperation;
 pub const CACHE_OPERATION_BLOCKED_BY_CACHE_MODE: RuleCode = RuleCode {
     name: "cache-operation-blocked-by-cache-mode",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

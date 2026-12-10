@@ -14,6 +14,7 @@ pub struct VendorLockIn;
 pub const REPOSITORY_URL_IN_USES: RuleCode = RuleCode {
     name: "repository-url-in-uses",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 1698),
     ),

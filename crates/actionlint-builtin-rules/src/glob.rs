@@ -16,6 +16,7 @@ pub struct Glob;
 pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode {
     name: "invalid-filter-pattern",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -37,12 +38,14 @@ pub const INVALID_FILTER_PATTERN: RuleCode = RuleCode {
 pub const FILTER_PATTERN_THAT_MATCHES_NOTHING: RuleCode = RuleCode {
     name: "filter-pattern-that-matches-nothing",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const NO_INCLUDING_FILTER_PATTERN: RuleCode = RuleCode {
     name: "no-including-filter-pattern",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

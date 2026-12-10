@@ -13,6 +13,7 @@ pub struct SnapshotVersionPattern;
 pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode = RuleCode {
     name: "invalid-snapshot-version-pattern",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

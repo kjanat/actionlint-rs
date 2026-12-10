@@ -10,7 +10,7 @@ pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
 pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect, SkippedRuleAnalysis};
 pub use crate::rule::{
     GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush, GithubRunEffect, PinnedSourceLine,
-    Rule, RuleCode, RuleCodeFamily, RuleMetadata, RunEffectEvidence,
+    ReportedTextTag, Rule, RuleCode, RuleCodeFamily, RuleMetadata, RunEffectEvidence,
 };
 pub use crate::rule_set::{
     CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,

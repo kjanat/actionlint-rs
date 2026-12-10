@@ -16,12 +16,14 @@ pub struct ActionOutputId;
 pub const INVALID_ACTION_INPUT_ID: RuleCode = RuleCode {
     name: "invalid-action-input-id",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode {
     name: "invalid-action-output-id",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

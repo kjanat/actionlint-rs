@@ -14,6 +14,7 @@ pub struct MixedTypeMatrixFilters;
 pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode = RuleCode {
     name: "matrix-filter-compares-different-types",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

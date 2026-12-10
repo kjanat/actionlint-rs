@@ -29,12 +29,14 @@ const fn action_command_line(line: u32) -> GithubRunEffect {
 pub const UNKNOWN_WORKFLOW_COMMAND: RuleCode = RuleCode {
     name: "unknown-workflow-command",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: action_command_line(86),
 };
 
 pub const WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR: RuleCode = RuleCode {
     name: "workflow-command-without-closing-separator",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: action_command_line(70),
 };
 

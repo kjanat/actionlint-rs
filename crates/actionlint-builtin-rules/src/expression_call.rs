@@ -1,23 +1,26 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_expression_semantics::{
     ArgumentCountRange, ExpressionProblemKind, JsonArgumentDefect, MaximumArgumentCount,
 };
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
+    Expression, GithubRunEffect, ProposedEdit, ProposedFix, ReportedTextTag, Reporter, Rule,
+    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_source_text::Span;
 
 use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
 use crate::github_probe_runs;
 use crate::pinned_sources;
+use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
 pub struct ExpressionCall;
 
 pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode {
     name: "missing-call",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 146),
     ),
@@ -26,6 +29,7 @@ pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode {
 pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode {
     name: "argument-count",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 346),
     ),
@@ -34,6 +38,7 @@ pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode {
 pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode {
     name: "format-placeholder",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::FORMAT_PLACEHOLDER_WITHOUT_CLOSING_BRACE_PROBE],
@@ -44,12 +49,14 @@ pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode {
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode {
     name: "unused-format-argument",
     default_severity: Severity::Warning,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode {
     name: "invalid-json",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::INVALID_JSON_ARGUMENT_PROBE],
@@ -60,12 +67,14 @@ pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode {
 pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode {
     name: "json-member-collision",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode {
     name: "permissive-json",
     default_severity: Severity::Information,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -90,19 +99,28 @@ impl Rule for ExpressionCall {
     fn check<'project>(
         &self,
         subject: &ExpressionOccurrence<'project>,
-        _context: &RuleContext<'project, Expression>,
+        context: &RuleContext<'project, Expression>,
         report: &mut Reporter,
     ) {
         for problem in analyzed_problems(subject) {
+            let span = source_span(subject.expression, problem.span);
+            let mut fix = None;
             let (code, message): (_, DiagnosticWording) = match &problem.kind {
-                ExpressionProblemKind::FunctionNameWithoutCall { function, spelling } => (
-                    &FUNCTION_NAME_WITHOUT_CALL,
-                    format!(
-                        "\"{spelling}\" names the function {}, which needs parentheses to be called",
-                        function.canonical_name()
+                ExpressionProblemKind::FunctionNameWithoutCall { function, spelling } => {
+                    let takes_no_arguments = function.default_argument_counts().maximum
+                        == MaximumArgumentCount::Bounded(0);
+                    if takes_no_arguments {
+                        fix = empty_call_fix(context, span, spelling);
+                    }
+                    (
+                        &FUNCTION_NAME_WITHOUT_CALL,
+                        format!(
+                            "\"{spelling}\" names the function {}, which needs parentheses to be called",
+                            function.canonical_name()
+                        )
+                        .into(),
                     )
-                    .into(),
-                ),
+                }
                 ExpressionProblemKind::WrongArgumentCount {
                     function,
                     given,
@@ -199,9 +217,24 @@ impl Rule for ExpressionCall {
                 | ExpressionProblemKind::CompositeIndex { .. }
                 | ExpressionProblemKind::ObjectFilterOnPrimitive { .. } => continue,
             };
-            report.report(code, source_span(subject.expression, problem.span), message);
+            report_with_fix_when_available(report, code, span, message, fix);
         }
     }
+}
+
+fn empty_call_fix(
+    context: &RuleContext<'_, Expression>,
+    span: Span,
+    spelling: &str,
+) -> Option<ProposedFix> {
+    (editable_source_text(context, span)? == spelling).then(|| ProposedFix {
+        title: format!("Write \"{spelling}()\""),
+        applicability: FixApplicability::Safe,
+        edits: vec![ProposedEdit {
+            span: Span::empty_at(span.end()),
+            replacement: "()".to_owned(),
+        }],
+    })
 }
 
 fn accepted_counts(accepted: ArgumentCountRange) -> String {

@@ -33,24 +33,28 @@ pub struct RunnerLabel {
 pub const CONFLICTING_RUNNER_LABELS: RuleCode = RuleCode {
     name: "conflicting-runner-labels",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const UNKNOWN_RUNNER_LABEL: RuleCode = RuleCode {
     name: "unknown-runner-label",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const EMPTY_RUNNER_LABEL_LIST: RuleCode = RuleCode {
     name: "empty-runner-label-list",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const INVALID_RUNNER_GROUP_NAME: RuleCode = RuleCode {
     name: "invalid-runner-group-name",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

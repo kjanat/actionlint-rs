@@ -14,6 +14,7 @@ const REMOTE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const DOCUMENT_SEEN: RuleCode = RuleCode {
     name: "document-seen",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

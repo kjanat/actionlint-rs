@@ -15,12 +15,14 @@ pub struct ScriptInjection;
 pub const UNTRUSTED_INTERPOLATION: RuleCode = RuleCode {
     name: "untrusted-interpolation",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SECRET_INTERPOLATION: RuleCode = RuleCode {
     name: "secret-interpolation",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -28,12 +28,14 @@ pub struct ScriptInterpolation;
 pub const VALUE_MAY_CHANGE_SCRIPT_SYNTAX: RuleCode = RuleCode {
     name: "unknown-script-value",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode {
     name: "scalar-outside-data-argument",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

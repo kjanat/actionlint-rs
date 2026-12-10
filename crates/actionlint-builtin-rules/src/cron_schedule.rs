@@ -9,6 +9,7 @@ use crate::cron_expression::{
     CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,
 };
 use crate::github_probe_runs;
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 pub struct CronSchedule;
 
@@ -20,6 +21,7 @@ pub struct CronSchedule;
 pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode {
     name: "invalid-cron-expression",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -37,6 +39,7 @@ pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode {
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
     name: "schedule-more-frequent-than-five-minutes",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -50,6 +53,7 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
 pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode {
     name: "unknown-time-zone",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::SCHEDULE_WITH_UNKNOWN_TIMEZONE_PROBE],
@@ -76,17 +80,25 @@ impl Rule for CronSchedule {
     fn check<'project>(
         &self,
         subject: &&'project ScheduleEntry,
-        _context: &RuleContext<'project, ScheduleTrigger>,
+        context: &RuleContext<'project, ScheduleTrigger>,
         report: &mut Reporter,
     ) {
         if let Some(time_zone) = &subject.timezone
             && !jiff_tzdb::available().any(|name| name == time_zone.value)
         {
-            report.report(
+            let fix = close_spelling_rename(
+                context,
+                time_zone.span,
+                &time_zone.value,
+                jiff_tzdb::available(),
+            );
+            report_with_fix_when_available(
+                report,
                 &UNKNOWN_TIME_ZONE,
                 time_zone.span,
                 DiagnosticWording::stating(format!("time zone \"{}\" is unknown", time_zone.value))
                     .with_help("name an IANA time zone such as \"Europe/Amsterdam\""),
+                fix,
             );
         }
         let Some(cron) = &subject.cron else {

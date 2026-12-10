@@ -13,6 +13,7 @@ pub struct ContainerImage;
 pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
     name: "service-container-without-image",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::SERVICE_WITHOUT_IMAGE_PROBE],
@@ -23,6 +24,7 @@ pub const SERVICE_CONTAINER_WITHOUT_IMAGE: RuleCode = RuleCode {
 pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
     name: "job-container-mapping-without-image-key",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::JOB_CONTAINER_WITHOUT_IMAGE_PROBE],
@@ -33,6 +35,7 @@ pub const JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY: RuleCode = RuleCode {
 pub const EMPTY_IMAGE_AFTER_DOCKER_PREFIX: RuleCode = RuleCode {
     name: "empty-image-after-docker-prefix",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         pinned_sources::actions_runner_line(
             "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",

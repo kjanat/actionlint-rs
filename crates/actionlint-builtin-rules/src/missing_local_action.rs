@@ -1,19 +1,20 @@
+use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use crate::{github_probe_runs, pinned_sources};
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
 use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, UsesStep, UsesStepView,
+    GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence, UsesStep, UsesStepView,
 };
 use actionlint_semantic_facts::{RunnerOperatingSystem, WorkspaceCheckout};
-use actionlint_source_text::Span;
-use actionlint_workflow_model::UsesReference;
+use actionlint_workflow_model::{UsesReference, UsesSpecification};
 
 pub struct MissingLocalAction;
 
 pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
     name: "local-action-not-found",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
     ),
@@ -22,6 +23,7 @@ pub const LOCAL_ACTION_NOT_FOUND: RuleCode = RuleCode {
 pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
     name: "local-action-before-checkout",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         pinned_sources::actions_runner_line("src/Runner.Worker/ActionManager.cs", 912),
     ),
@@ -51,6 +53,7 @@ pub const LOCAL_ACTION_BEFORE_CHECKOUT: RuleCode = RuleCode {
 pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode {
     name: "local-action-directory-case-differs",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
@@ -62,6 +65,7 @@ pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode {
 pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode {
     name: "local-action-directory-case-differs-on-an-undetermined-platform",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::LOCAL_ACTION_CASE_DIFFERS_ON_UBUNTU_PROBE],
@@ -133,11 +137,10 @@ impl Rule for MissingLocalAction {
                 _,
             ) if let Some(directory_in_repository) = directory_in_repository => {
                 report_directory_case_difference(
-                    uses.value.as_str(),
+                    context,
+                    subject.uses,
                     path,
                     directory_in_repository,
-                    context.inherited().operating_system,
-                    uses.span,
                     report,
                 );
             }
@@ -184,19 +187,19 @@ impl Rule for MissingLocalAction {
 }
 
 fn report_directory_case_difference(
-    uses: &str,
+    context: &RuleContext<'_, UsesStep>,
+    specification: &UsesSpecification,
     path: &str,
     directory_in_repository: &str,
-    operating_system: RunnerOperatingSystem,
-    span: Span,
     report: &mut Reporter,
 ) {
+    let uses = specification.text.value.as_str();
     let written = path
         .split('/')
         .filter(|segment| !segment.is_empty() && *segment != ".")
         .collect::<Vec<_>>()
         .join("/");
-    let (code, consequence) = match operating_system {
+    let (code, consequence) = match context.inherited().operating_system {
         RunnerOperatingSystem::Linux | RunnerOperatingSystem::LinuxWithoutDockerDaemon => (
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS,
             "and a Linux runner finds no action there",
@@ -207,16 +210,55 @@ fn report_directory_case_difference(
         ),
         RunnerOperatingSystem::Windows => return,
     };
-    report.report(
+    report_with_fix_when_available(
+        report,
         code,
-        span,
+        specification.text.span,
         DiagnosticWording::stating(format!(
             "\"{uses}\" names directory \"{written}\", which this repository spells \"{directory_in_repository}\", {consequence}"
         ))
         .with_help(format!(
             "spell the directory \"{directory_in_repository}\" as the repository does"
         )),
+        respelled_directory_fix(context, specification, directory_in_repository),
     );
+}
+
+/// The fix keeps the written prefix and separators and takes each directory name from the
+/// repository, when the written names match the repository's names one to one without case.
+fn respelled_directory_fix(
+    context: &RuleContext<'_, UsesStep>,
+    specification: &UsesSpecification,
+    directory_in_repository: &str,
+) -> Option<ProposedFix> {
+    let span = specification.verbatim_text_span?;
+    let uses = specification.text.value.as_str();
+    if editable_source_text(context, span)? != uses {
+        return None;
+    }
+    let mut repository_names = directory_in_repository.split('/');
+    let mut respelled = Vec::new();
+    for (index, segment) in uses.split('/').enumerate() {
+        let is_prefix = index == 0 && matches!(segment, "." | "$");
+        if is_prefix || segment.is_empty() || segment == "." {
+            respelled.push(segment);
+            continue;
+        }
+        let repository_name = repository_names.next()?;
+        if segment == ".." || !segment.eq_ignore_ascii_case(repository_name) {
+            return None;
+        }
+        respelled.push(repository_name);
+    }
+    if repository_names.next().is_some() {
+        return None;
+    }
+    let replacement = respelled.join("/");
+    Some(ProposedFix {
+        title: format!("Write \"{replacement}\""),
+        applicability: FixApplicability::Safe,
+        edits: vec![ProposedEdit { span, replacement }],
+    })
 }
 
 fn mapped_source<'project>(

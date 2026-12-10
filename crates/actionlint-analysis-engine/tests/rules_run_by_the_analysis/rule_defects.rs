@@ -11,6 +11,7 @@ use crate::common::{OBSERVED, add_workflow, observed, observed_findings};
 const UNDECLARED: RuleCode = RuleCode {
     name: "undeclared",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

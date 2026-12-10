@@ -1,7 +1,7 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    Trigger,
+    GithubRunEffect, ReportedTextTag, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
+    RunEffectEvidence, Trigger,
 };
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
@@ -12,30 +12,35 @@ use actionlint_workflow_model::{
 
 use crate::github_probe_runs;
 use crate::glob::filter_name;
+use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 pub struct Events;
 
 pub const ACTIVITY_TYPE_NOT_OF_EVENT: RuleCode = RuleCode {
     name: "activity-type-not-of-event",
     default_severity: Severity::Warning,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const FILTER_NOT_OF_EVENT: RuleCode = RuleCode {
     name: "filter-not-of-event",
     default_severity: Severity::Warning,
+    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const FILTER_WITH_ITS_IGNORE_FILTER: RuleCode = RuleCode {
     name: "filter-with-its-ignore-filter",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
     name: "workflow-run-without-workflows",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -50,6 +55,7 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode {
 pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
     name: "empty-workflows-filter",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::EMPTY_WORKFLOWS_FILTER_PROBE],
@@ -68,6 +74,7 @@ pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode {
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
     name: "schedule-without-entries",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::EMPTY_SCHEDULE_SEQUENCE_PROBE],
@@ -78,6 +85,7 @@ pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode {
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode {
     name: "too-many-workflow-dispatch-inputs",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -115,7 +123,7 @@ impl Rule for Events {
     fn check<'project>(
         &self,
         subject: &&'project TriggerDeclaration,
-        _context: &RuleContext<'project, Trigger>,
+        context: &RuleContext<'project, Trigger>,
         report: &mut Reporter,
     ) {
         let TriggerEventName::Known(event) = subject.event.value else {
@@ -124,7 +132,7 @@ impl Rule for Events {
         let event_name = event_name(event);
         match &subject.configuration {
             TriggerConfiguration::Webhook(webhook) => {
-                check_webhook(event, event_name, webhook, report);
+                check_webhook(context, event, event_name, webhook, report);
                 if event == TriggerEvent::WorkflowRun {
                     let workflows = webhook
                         .filters
@@ -206,6 +214,7 @@ fn report_workflow_run_without_workflows(trigger: &TriggerDeclaration, report: &
 ///
 /// [on-mapping-loose-keys]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L192
 fn check_webhook(
+    context: &RuleContext<'_, Trigger>,
     event: TriggerEvent,
     event_name: &str,
     webhook: &WebhookTriggerConfiguration,
@@ -229,7 +238,19 @@ fn check_webhook(
                 ))
                 .with_help(format!("the types are {}", quoted_list(supported_types)))
             };
-            report.report(&ACTIVITY_TYPE_NOT_OF_EVENT, entry.text.span, message);
+            let unlisted_types = supported_types.iter().copied().filter(|supported| {
+                !types
+                    .types
+                    .iter()
+                    .any(|listed| listed.text.value == *supported)
+            });
+            report_with_fix_when_available(
+                report,
+                &ACTIVITY_TYPE_NOT_OF_EVENT,
+                entry.text.span,
+                message,
+                close_spelling_rename(context, entry.text.span, &entry.text.value, unlisted_types),
+            );
         }
     }
     let supported_keys = configuration_keys_of(event);

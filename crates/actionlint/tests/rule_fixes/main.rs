@@ -520,10 +520,10 @@ fn an_unused_next_line_suppression_is_removed_with_its_line() {
 }
 
 #[test]
-fn a_suppression_with_a_used_selector_keeps_its_comment() {
-    let checked = check(
-        ".github/workflows/ci.yml",
-        indoc! {r#"
+fn an_unused_selector_beside_a_used_one_is_removed_and_the_comment_stays() {
+    assert_fix_removes_the_finding(&FixCase {
+        path: ".github/workflows/ci.yml",
+        before: indoc! {r#"
             on: push
             permissions: {}
             jobs:
@@ -533,17 +533,19 @@ fn a_suppression_with_a_used_selector_keeps_its_comment() {
                   - run: echo
                     shell: fish # actionlint:ignore shell-name, step-id
         "#},
-    );
-    let unused: Vec<_> = checked
-        .analysis
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() == "unused-suppression")
-        .collect();
-    assert!(!unused.is_empty());
-    assert!(
-        unused
-            .iter()
-            .all(|diagnostic| diagnostic.fixes().is_empty())
-    );
+        rule: "unused-suppression",
+        code: "unused-suppression-selector",
+        title: r#"Remove "step-id" from the suppression comment"#,
+        applicability: FixApplicability::Safe,
+        after: indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+                    shell: fish # actionlint:ignore shell-name
+        "#},
+    });
 }

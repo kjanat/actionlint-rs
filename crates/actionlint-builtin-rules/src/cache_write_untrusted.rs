@@ -12,6 +12,7 @@ pub struct CacheWriteUntrusted;
 pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode {
     name: "cache-writes-on-low-trust-trigger",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

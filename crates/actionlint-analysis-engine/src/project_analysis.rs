@@ -265,7 +265,7 @@ fn skipped_analysis_reasons(
         .collect()
 }
 
-fn unavailability_reason(unavailable: &UnavailableReference) -> String {
+pub fn unavailability_reason(unavailable: &UnavailableReference) -> String {
     let reference = &unavailable.reference;
     match &unavailable.reason {
         ReferenceUnavailability::NothingFoundAtReference => {

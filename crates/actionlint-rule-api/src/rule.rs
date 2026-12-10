@@ -135,10 +135,20 @@ impl GithubRunEffect {
     }
 }
 
+/// A property of the text a finding points at, which an editor shows on that text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReportedTextTag {
+    /// GitHub or the linter ignores the text, or nothing uses it.
+    UnusedOrIgnored,
+    /// The text uses a deprecated feature.
+    Deprecated,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RuleCode {
     pub name: &'static str,
     pub default_severity: Severity,
+    pub reported_text_tags: &'static [ReportedTextTag],
     pub effect_on_github_run: GithubRunEffect,
 }
 

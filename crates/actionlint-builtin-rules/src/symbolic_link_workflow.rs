@@ -12,6 +12,7 @@ pub struct SymbolicLinkWorkflow;
 pub const WORKFLOW_FILE_IS_SYMBOLIC_LINK: RuleCode = RuleCode {
     name: "workflow-file-is-symbolic-link",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::SYMBOLIC_LINK_IN_THE_WORKFLOWS_DIRECTORY_PROBE],

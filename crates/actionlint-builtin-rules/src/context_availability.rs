@@ -14,6 +14,7 @@ pub struct ContextAvailability;
 pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode {
     name: "unavailable-context",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::UNAVAILABLE_CONTEXT_PROBE],
@@ -24,6 +25,7 @@ pub const CONTEXT_NOT_AVAILABLE: RuleCode = RuleCode {
 pub const FUNCTION_NOT_AVAILABLE: RuleCode = RuleCode {
     name: "unavailable-function",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[github_probe_runs::UNAVAILABLE_FUNCTION_PROBE],

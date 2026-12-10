@@ -9,6 +9,7 @@ pub struct EmptyTriggers;
 pub const WORKFLOW_WITHOUT_TRIGGERS: RuleCode = RuleCode {
     name: "workflow-without-triggers",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

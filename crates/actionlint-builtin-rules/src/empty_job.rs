@@ -10,6 +10,7 @@ pub struct EmptyJob;
 pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode {
     name: "job-without-steps",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

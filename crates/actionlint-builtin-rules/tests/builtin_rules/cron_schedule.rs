@@ -1,4 +1,8 @@
-use crate::common::{Finding, ProjectFixture, findings, workflow_findings};
+use crate::common::{
+    Finding, ProjectFixture, applied_fix, applied_workflow_fixes, findings, texts,
+    workflow_findings,
+};
+use actionlint_diagnostic::FixApplicability;
 use indoc::{formatdoc, indoc};
 
 const RULE: &str = "cron-schedule";
@@ -350,4 +354,47 @@ fn an_empty_or_missing_cron_is_left_to_the_syntax_check() {
         RULE,
     );
     similar_asserts::assert_eq!(actual: missing, expected: []);
+}
+
+fn workflow_with_time_zone(time_zone: &str) -> String {
+    formatdoc! {r#"
+        on:
+          schedule:
+            - cron: "0 0 * * *"
+              timezone: {time_zone}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo
+    "#}
+}
+
+#[test]
+fn an_unknown_time_zone_with_one_close_time_zone_is_renamed_to_it() {
+    for (written, applicability) in [
+        ("europe/amsterdam", FixApplicability::Safe),
+        ("Europe/Amsterdm", FixApplicability::NeedsReview),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow_with_time_zone(written), RULE),
+            expected: [applied_fix(
+                &format!("Rename \"{written}\" to \"Europe/Amsterdam\""),
+                applicability,
+                &workflow_with_time_zone("Europe/Amsterdam"),
+                &[],
+            )],
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_time_zone_between_two_equally_close_time_zones_gets_no_rename() {
+    let input = workflow_with_time_zone("Etc/UCC");
+    similar_asserts::assert_eq!(
+        actual: texts(&workflow_findings(&input, RULE)),
+        expected: [("workflow.yml", "unknown-time-zone", "Etc/UCC")]
+    );
+    similar_asserts::assert_eq!(actual: applied_workflow_fixes(&input, RULE), expected: []);
 }

@@ -9,6 +9,7 @@ pub struct MissingPermissions;
 pub const JOB_WITHOUT_PERMISSIONS: RuleCode = RuleCode {
     name: "job-without-permissions",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -16,6 +16,7 @@ pub struct WorkflowCallInterfaceCheck;
 pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
     name: "default-does-not-match-input-type",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
@@ -31,12 +32,14 @@ pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode {
     name: "default-of-required-input",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode {
     name: "default-reads-unset-input",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

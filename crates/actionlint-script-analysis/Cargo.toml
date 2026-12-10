@@ -15,6 +15,7 @@ default    = ["shellcheck"]
 shellcheck = ["dep:rshellcheck-core"]
 
 [dependencies]
+actionlint-diagnostic                  = { workspace = true }
 actionlint-expression-semantics        = { workspace = true }
 actionlint-expression-syntax           = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }

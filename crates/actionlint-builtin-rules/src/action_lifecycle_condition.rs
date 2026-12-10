@@ -12,12 +12,14 @@ pub struct ActionLifecycleCondition;
 pub const PRE_IF_WITHOUT_PRE: RuleCode = RuleCode {
     name: "pre-if-without-pre",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const POST_IF_WITHOUT_POST: RuleCode = RuleCode {
     name: "post-if-without-post",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

@@ -12,6 +12,7 @@ pub struct RequiredInput;
 pub const REQUIRED_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
     name: "required-input-not-supplied",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

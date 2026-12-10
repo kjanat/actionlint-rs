@@ -85,7 +85,7 @@ pub fn severity_name(severity: Severity) -> &'static str {
     }
 }
 
-fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str {
+pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str {
     match effect {
         GithubRunEffect::RunFailsAtLoadOrStartup(_) => "the run fails at load or startup",
         GithubRunEffect::StepOrJobFailsWhenReached(_) => "the step or job fails when reached",
@@ -112,7 +112,9 @@ fn source_line(source: &'static str, line: PinnedSourceLine) -> Vec<RuleCodeEvid
     }]
 }
 
-fn run_effect_evidence_description(evidence: RunEffectEvidence) -> Vec<RuleCodeEvidence> {
+pub(crate) fn run_effect_evidence_description(
+    evidence: RunEffectEvidence,
+) -> Vec<RuleCodeEvidence> {
     match evidence {
         RunEffectEvidence::MeasuredOnGithub { measurements } => {
             measurements.iter().map(measurement_evidence).collect()

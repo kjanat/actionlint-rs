@@ -9,6 +9,7 @@ pub struct EmptyRun;
 pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode {
     name: "empty-run-script",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 

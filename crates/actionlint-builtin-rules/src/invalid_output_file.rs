@@ -31,18 +31,21 @@ const fn runner_line(line: u32) -> GithubRunEffect {
 pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode {
     name: "line-without-a-record-form",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: runner_line(438),
 };
 
 pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode {
     name: "delimited-record-without-name-or-delimiter",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: runner_line(413),
 };
 
 pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode {
     name: "delimited-record-without-closing-delimiter",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: runner_line(424),
 };
 

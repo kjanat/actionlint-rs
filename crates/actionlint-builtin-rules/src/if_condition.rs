@@ -18,18 +18,21 @@ pub struct IfCondition;
 pub const TEXT_AROUND_EXPRESSION: RuleCode = RuleCode {
     name: "text-around-expression",
     default_severity: Severity::Error,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const CONSTANT_TRUE_CONDITION: RuleCode = RuleCode {
     name: "constant-true-condition",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
 pub const CONSTANT_FALSE_CONDITION: RuleCode = RuleCode {
     name: "constant-false-condition",
     default_severity: Severity::Warning,
+    reported_text_tags: &[],
     effect_on_github_run: GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[

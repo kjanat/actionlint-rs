@@ -28,6 +28,7 @@ export function initializeParams(workspaceUri) {
 			workspace: { workspaceEdit: { documentChanges: true } },
 			textDocument: {
 				publishDiagnostics: { dataSupport: true, relatedInformation: true },
+				hover: { contentFormat: ['markdown', 'plaintext'] },
 				rename: { prepareSupport: true },
 			},
 			experimental: { [ANALYSIS_NOTES_METHOD]: true },
