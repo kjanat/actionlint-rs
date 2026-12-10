@@ -34,9 +34,11 @@ export function problemOfPath(path) {
 	return null;
 }
 
+const DEFAULT_PANEL = { height: null, collapsed: false };
+
 export function createWorkspace(files) {
 	const paths = files.map(file => file.path);
-	return { files, openPaths: paths.slice(0, 1), activePath: paths[0] ?? null };
+	return { files, openPaths: paths.slice(0, 1), activePath: paths[0] ?? null, panel: DEFAULT_PANEL };
 }
 
 const textOf = (workspace, path) => workspace.files.find(file => file.path === path)?.text;
@@ -84,10 +86,19 @@ export function withFileDeleted(workspace, path) {
 export function withFileRenamed(workspace, from, to) {
 	const renamed = path => path === from ? to : path;
 	return {
+		...workspace,
 		files: workspace.files.map(file => ({ path: renamed(file.path), text: file.text })),
 		openPaths: workspace.openPaths.map(renamed),
 		activePath: workspace.activePath === null ? null : renamed(workspace.activePath),
 	};
+}
+
+export function withPanelHeight(workspace, height) {
+	return { ...workspace, panel: { height, collapsed: false } };
+}
+
+export function withPanelCollapsed(workspace, collapsed) {
+	return { ...workspace, panel: { ...workspace.panel, collapsed } };
 }
 
 function insertInto(folder, segments, path) {
@@ -124,6 +135,13 @@ export function storedWorkspace(workspace) {
 
 const isText = value => typeof value === 'string';
 
+function panelFromStored(panel) {
+	const height = panel?.height;
+	const wellFormed = (height === null || (Number.isFinite(height) && height > 0))
+		&& typeof panel?.collapsed === 'boolean';
+	return wellFormed ? { height, collapsed: panel.collapsed } : DEFAULT_PANEL;
+}
+
 export function workspaceFromStored(stored, fallback) {
 	let parsed;
 	try {
@@ -143,6 +161,7 @@ export function workspaceFromStored(stored, fallback) {
 			files: files.map(({ path, text }) => ({ path, text })),
 			openPaths: parsed.openPaths,
 			activePath: parsed.activePath,
+			panel: panelFromStored(parsed.panel),
 		}
 		: fallback;
 }

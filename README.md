@@ -118,18 +118,21 @@ GPL-3.0-or-later. A build of `actionlint-webassembly-bindings` without the
 `shellcheck` feature leaves the rule and `LanguageServer` out and stays under
 the MIT license.
 
-`pnpm run playground` serves the playground at <http://127.0.0.1:4173>. It is
-an editor with a file explorer, tabs, a problems panel, quick fixes, hovers and
-rename (F2). It runs `LanguageServer` in a Web Worker
-(`examples/playground-language-server-worker.mjs`), and
+`pnpm run playground` starts the Vite development server for the playground at
+<http://localhost:5173/playground.html>. Run `pnpm run build:wasm` before it to
+create `pkg/`. The playground is an editor with a file explorer, tabs, a
+problems panel, quick fixes, hovers and rename (F2). It runs `LanguageServer` in
+a Web Worker (`examples/playground-language-server-worker.mjs`), and
 `examples/playground-language-client.mjs` connects it to the Monaco editor. It
-loads the Monaco editor from jsDelivr, keeps its files in the browser's local
-storage, and asks api.github.com and raw.githubusercontent.com for remote
-actions and reusable workflows.
+keeps its files and its layout in the browser's local storage, and asks
+api.github.com and raw.githubusercontent.com for remote actions and reusable
+workflows.
 
 ## GitHub Pages
 
-`pnpm run site` creates `_site/` with the playground at its root and the Rust
+`pnpm run site` builds `pkg/` and the Rust API documentation, bundles the
+playground with Vite (`vite.config.mjs`) and creates `_site/` with the
+playground at its root, its content-hashed files under `assets/` and the Rust
 API documentation under `api/`. The Pages workflow builds, tests and deploys it
 on pushes to `master`.
 

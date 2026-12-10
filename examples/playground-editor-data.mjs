@@ -26,24 +26,25 @@ export function problemsOf(diagnosticsByUri, pathOfUri) {
 		);
 }
 
+const countedNoun = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
+
+const PROBLEM_NOUNS = new Map([
+	['error', ['error', 'errors']],
+	['warning', ['warning', 'warnings']],
+	['information', ['information', 'information']],
+]);
+
 export function summaryOf(problems, notes, retrieving) {
-	const count = severity => problems.filter(problem => problem.severity === severity).length;
-	const lookups = retrieving === 0
-		? ''
-		: retrieving === 1
-		? 'retrieving 1 remote answer'
-		: `retrieving ${retrieving} remote answers`;
-	const completeness = notes.length === 0
-		? 'analysis complete'
-		: notes.length === 1
-		? 'analysis incomplete: 1 note'
-		: `analysis incomplete: ${notes.length} notes`;
+	const counts = SEVERITY_ORDER
+		.map(severity => ({ severity, count: problems.filter(problem => problem.severity === severity).length }))
+		.filter(({ severity, count }) => severity !== 'information' || count > 0);
 	return {
-		errors: count('error'),
-		warnings: count('warning'),
-		information: count('information'),
-		completeness,
-		lookups,
+		problems: {
+			counts,
+			label: counts.map(({ severity, count }) => countedNoun(count, ...PROBLEM_NOUNS.get(severity))).join(', '),
+		},
+		notes: notes.length === 0 ? null : countedNoun(notes.length, 'note', 'notes'),
+		lookups: retrieving === 0 ? null : 'Fetching actions…',
 	};
 }
 

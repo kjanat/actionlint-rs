@@ -8,8 +8,8 @@ on:
       - examples/playground*
       - scripts/build-site.mjs
       - scripts/build-wasm.mjs
-      - scripts/playground-files.mjs
       - tests/site.test.mjs
+      - vite.config.mjs
       - tests/wasm.test.mjs
       - tests/playground*.test.mjs
       - tests/fixtures/**
