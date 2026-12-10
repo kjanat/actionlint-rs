@@ -22,38 +22,31 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::SemanticFacts;
 use indoc::indoc;
 
-const FIRST: RuleCode = RuleCode {
-    name: "first-code",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
+const FIRST: RuleCode = RuleCode::new(
+    "first-code",
+    Severity::Warning,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::ActionsRunnerSource(
+        PinnedSourceLine {
             repository: "actions/runner",
             commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
             file: "src/Runner.Worker/ActionManager.cs",
             line: 912,
-        }),
-    ),
-};
+        },
+    )),
+);
 
-const UNDECLARED: RuleCode = RuleCode {
-    name: "undeclared-code",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const UNDECLARED: RuleCode = RuleCode::new(
+    "undeclared-code",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsEveryFile;
 
 impl Rule for ReportsEveryFile {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-every-file",
-        description: "test rule",
-        codes: &[&FIRST],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("reports-every-file", "test rule", &[&FIRST]);
 
     fn check<'project>(
         &self,
@@ -83,12 +76,7 @@ macro_rules! declared_rule {
         impl Rule for $name {
             type Subject = DocumentFile;
 
-            const METADATA: RuleMetadata = RuleMetadata {
-                id: $id,
-                description: "test rule",
-                codes: $codes,
-                code_families: &[],
-            };
+            const METADATA: RuleMetadata = RuleMetadata::new($id, "test rule", $codes);
 
             fn check<'project>(
                 &self,
@@ -101,12 +89,8 @@ macro_rules! declared_rule {
     };
 }
 
-const BAD_CODE: RuleCode = RuleCode {
-    name: "-bad",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const BAD_CODE: RuleCode =
+    RuleCode::new("-bad", Severity::Error, GithubRunEffect::NoEffectOnTheRun);
 
 declared_rule!(InvalidId, "Invalid", &[]);
 declared_rule!(InvalidCode, "invalid-code", &[&BAD_CODE]);
@@ -133,21 +117,20 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
     similar_asserts::assert_eq!(actual: declaration.description(), expected: "test rule");
     similar_asserts::assert_eq!(actual: declaration.subject(), expected: "DocumentFile");
     similar_asserts::assert_eq!(
-        actual: declaration.codes(),
-        expected: [DeclaredCode {
-            code: DiagnosticCode::new("first-code").unwrap(),
-            default_severity: Severity::Warning,
-            reported_text_tags: &[],
-            effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-                RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
-                    repository: "actions/runner",
-                    commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
-                    file: "src/Runner.Worker/ActionManager.cs",
-                    line: 912,
-                }),
-            ),
-        }]
-    );
+            actual: declaration.codes(),
+            expected: [DeclaredCode::new(
+    DiagnosticCode::new("first-code").unwrap(),
+    Severity::Warning,
+    GithubRunEffect::StepOrJobFailsWhenReached(
+                    RunEffectEvidence::ActionsRunnerSource(PinnedSourceLine {
+                        repository: "actions/runner",
+                        commit: "34c96b712197f3952e87e3c45135824c8d3b96ab",
+                        file: "src/Runner.Worker/ActionManager.cs",
+                        line: 912,
+                    }),
+                ),
+    )]
+        );
     similar_asserts::assert_eq!(
         actual: declaration.code_declaration("first-code"),
         expected: declaration.codes().first().map(CodeDeclaration::Fixed)
@@ -243,16 +226,13 @@ const UNKNOWN_KEY_AT_WORKFLOW_ROOT: GithubProbeMeasurement = GithubProbeMeasurem
 #[test]
 fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
     let id = RuleId::new("built-at-run-time").unwrap();
-    let code = DeclaredCode {
-        code: DiagnosticCode::new("only-code").unwrap(),
-        default_severity: Severity::Error,
-        reported_text_tags: &[],
-        effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-            RunEffectEvidence::MeasuredOnGithub {
-                measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
-            },
-        ),
-    };
+    let code = DeclaredCode::new(
+        DiagnosticCode::new("only-code").unwrap(),
+        Severity::Error,
+        GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+            measurements: &[UNKNOWN_KEY_AT_WORKFLOW_ROOT],
+        }),
+    );
     let declaration = RuleDeclaration::new(
         id.clone(),
         "described",
@@ -375,11 +355,12 @@ fn a_rule_declaration_rejects_an_invalid_prefix_overlapping_families_and_a_fixed
             "RunStep",
             codes
                 .iter()
-                .map(|code| DeclaredCode {
-                    code: DiagnosticCode::new(code).unwrap(),
-                    default_severity: Severity::Error,
-                    reported_text_tags: &[],
-                    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+                .map(|code| {
+                    DeclaredCode::new(
+                        DiagnosticCode::new(code).unwrap(),
+                        Severity::Error,
+                        GithubRunEffect::NoEffectOnTheRun,
+                    )
                 })
                 .collect(),
             prefixes
@@ -441,12 +422,9 @@ struct ReportsWrappedToolFindings;
 impl Rule for ReportsWrappedToolFindings {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-wrapped-tool-findings",
-        description: "test rule",
-        codes: &[],
-        code_families: &[&SHELLCHECK_LIKE_CODES],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-wrapped-tool-findings", "test rule", &[])
+            .with_code_families(&[&SHELLCHECK_LIKE_CODES]);
 
     fn check<'project>(
         &self,
@@ -625,12 +603,7 @@ struct ReportsWithFixes;
 impl Rule for ReportsWithFixes {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-with-fixes",
-        description: "test rule",
-        codes: &[&FIRST],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("reports-with-fixes", "test rule", &[&FIRST]);
 
     fn check<'project>(
         &self,
@@ -738,12 +711,7 @@ struct ReadsTheCallee;
 impl Rule for ReadsTheCallee {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reads-the-callee",
-        description: "test rule",
-        codes: &[],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("reads-the-callee", "test rule", &[]);
 
     fn check<'project>(
         &self,
@@ -766,12 +734,7 @@ struct IgnoresTheCallee;
 impl Rule for IgnoresTheCallee {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "ignores-the-callee",
-        description: "test rule",
-        codes: &[],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("ignores-the-callee", "test rule", &[]);
 
     fn check<'project>(
         &self,
@@ -830,24 +793,19 @@ fn a_rule_that_reads_an_unavailable_callee_records_an_incomplete_analysis_at_the
     similar_asserts::assert_eq!(actual: source.slice(location.span), expected: Some("actions/checkout@v4"));
 }
 
-const AT_EVERY_STEP: RuleCode = RuleCode {
-    name: "at-every-step",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const AT_EVERY_STEP: RuleCode = RuleCode::new(
+    "at-every-step",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsEveryStepAfterReadingItsRunner;
 
 impl Rule for ReportsEveryStepAfterReadingItsRunner {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reads-the-runner",
-        description: "test rule",
-        codes: &[&AT_EVERY_STEP],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reads-the-runner", "test rule", &[&AT_EVERY_STEP]);
 
     fn check<'project>(
         &self,
@@ -865,12 +823,8 @@ struct ReportsEveryStepWithoutReadingInheritedFacts;
 impl Rule for ReportsEveryStepWithoutReadingInheritedFacts {
     type Subject = Step;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reads-nothing-inherited",
-        description: "test rule",
-        codes: &[&AT_EVERY_STEP],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reads-nothing-inherited", "test rule", &[&AT_EVERY_STEP]);
 
     fn check<'project>(
         &self,
@@ -982,12 +936,11 @@ fn a_finding_in_a_shared_composite_action_lists_the_calls_only_when_the_rule_rea
     );
 }
 
-const CHECKED: RuleCode = RuleCode {
-    name: "checked",
-    default_severity: Severity::Information,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const CHECKED: RuleCode = RuleCode::new(
+    "checked",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct CountsCheckedDocuments {
     checked_documents: Arc<AtomicUsize>,
@@ -997,12 +950,8 @@ struct CountsCheckedDocuments {
 impl Rule for CountsCheckedDocuments {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "counts-checked-documents",
-        description: "test rule",
-        codes: &[&CHECKED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("counts-checked-documents", "test rule", &[&CHECKED]);
 
     fn check<'project>(
         &self,
@@ -1027,12 +976,8 @@ struct CountsCheckedDocumentsAfterTheFirstRule {
 impl Rule for CountsCheckedDocumentsAfterTheFirstRule {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "counts-after-the-first-rule",
-        description: "test rule",
-        codes: &[&CHECKED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("counts-after-the-first-rule", "test rule", &[&CHECKED]);
 
     fn check<'project>(
         &self,
@@ -1125,12 +1070,11 @@ fn a_request_in_the_last_subject_of_a_rule_stops_the_run_before_the_next_rule() 
     );
 }
 
-const MARKED_TEXT: RuleCode = RuleCode {
-    name: "marked-text",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const MARKED_TEXT: RuleCode = RuleCode::new(
+    "marked-text",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
     ($rule:ident, $subject:ty, $id:expr) => {
@@ -1141,12 +1085,7 @@ macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
         impl Rule for $rule {
             type Subject = $subject;
 
-            const METADATA: RuleMetadata = RuleMetadata {
-                id: $id,
-                description: "test rule",
-                codes: &[&MARKED_TEXT],
-                code_families: &[],
-            };
+            const METADATA: RuleMetadata = RuleMetadata::new($id, "test rule", &[&MARKED_TEXT]);
 
             fn check<'project>(
                 &self,

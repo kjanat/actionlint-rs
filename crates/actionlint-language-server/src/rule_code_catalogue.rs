@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, ReportedTextTag};
+use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, ReportedText};
 use actionlint::{SUPPRESSION_POLICY_RULE_CODES, builtin_rule_set};
 
 use crate::rule_explanation::{
@@ -11,18 +11,18 @@ use crate::rule_explanation::{
 pub struct CataloguedRuleCode {
     pub effect_on_github_run: &'static str,
     pub evidence: Vec<RuleCodeEvidence>,
-    pub reported_text_tags: &'static [ReportedTextTag],
+    pub reported_text: Option<ReportedText>,
 }
 
 impl CataloguedRuleCode {
-    fn of(effect: GithubRunEffect, reported_text_tags: &'static [ReportedTextTag]) -> Self {
+    fn of(effect: GithubRunEffect, reported_text: Option<ReportedText>) -> Self {
         Self {
             effect_on_github_run: effect_on_github_run_name(effect),
             evidence: effect
                 .evidence()
                 .map(run_effect_evidence_description)
                 .unwrap_or_default(),
-            reported_text_tags,
+            reported_text,
         }
     }
 }
@@ -44,10 +44,7 @@ impl RuleCodeCatalogue {
             for declared in declaration.codes() {
                 catalogue.codes.insert(
                     (rule.clone(), declared.code.to_string()),
-                    CataloguedRuleCode::of(
-                        declared.effect_on_github_run,
-                        declared.reported_text_tags,
-                    ),
+                    CataloguedRuleCode::of(declared.effect_on_github_run, declared.reported_text),
                 );
             }
             for family in declaration.code_families() {
@@ -57,7 +54,7 @@ impl RuleCodeCatalogue {
         for (rule, code) in SUPPRESSION_POLICY_RULE_CODES {
             catalogue.codes.insert(
                 (rule.to_owned(), code.name.to_owned()),
-                CataloguedRuleCode::of(code.effect_on_github_run, code.reported_text_tags),
+                CataloguedRuleCode::of(code.effect_on_github_run, code.reported_text),
             );
         }
         Ok(catalogue)
@@ -70,7 +67,7 @@ impl RuleCodeCatalogue {
         self.families
             .iter()
             .find(|(family_rule, family)| family_rule == rule && family.contains(code))
-            .map(|(_, family)| CataloguedRuleCode::of(family.effect_on_github_run, &[]))
+            .map(|(_, family)| CataloguedRuleCode::of(family.effect_on_github_run, None))
     }
 }
 
@@ -81,24 +78,24 @@ mod tests {
     #[test]
     fn the_catalogue_holds_builtin_codes_family_codes_and_suppression_policy_codes() {
         let catalogue = RuleCodeCatalogue::of_builtin_rules_and_the_suppression_policy().unwrap();
-        let tags_of = |rule: &str, code: &str| {
+        let reported_text_of = |rule: &str, code: &str| {
             catalogue
                 .code(rule, code)
-                .map(|catalogued| catalogued.reported_text_tags)
+                .map(|catalogued| catalogued.reported_text)
         };
         similar_asserts::assert_eq!(
             actual: [
-                tags_of("action-runtime", "runtime-replaced-by-node24"),
-                tags_of("unused-suppression", "unused-suppression-selector"),
-                tags_of("vendor-lock-in", "repository-url-in-uses"),
-                tags_of("shellcheck", "SC2086"),
-                tags_of("shellcheck", "unknown-code"),
+                reported_text_of("action-runtime", "runtime-replaced-by-node24"),
+                reported_text_of("unused-suppression", "unused-suppression-selector"),
+                reported_text_of("vendor-lock-in", "repository-url-in-uses"),
+                reported_text_of("shellcheck", "SC2086"),
+                reported_text_of("shellcheck", "unknown-code"),
             ],
             expected: [
-                Some(&[ReportedTextTag::Deprecated][..]),
-                Some(&[ReportedTextTag::UnusedOrIgnored][..]),
-                Some(&[][..]),
-                Some(&[][..]),
+                Some(Some(ReportedText::Deprecated)),
+                Some(Some(ReportedText::WithoutEffect)),
+                Some(None),
+                Some(None),
                 None,
             ]
         );

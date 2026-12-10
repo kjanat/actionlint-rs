@@ -13,49 +13,43 @@ use actionlint_workflow_model::{
 
 pub struct WorkflowCallInterfaceCheck;
 
-pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
-    name: "default-does-not-match-input-type",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::BOOLEAN_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
-                github_probe_runs::NUMBER_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_DEFAULT_IS_A_QUOTED_TRUE_PROBE,
-                github_probe_runs::NUMBER_INPUT_DEFAULT_IS_A_QUOTED_FIVE_PROBE,
-            ],
-        },
-    ),
-};
+pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
+    "default-does-not-match-input-type",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::BOOLEAN_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
+            github_probe_runs::NUMBER_INPUT_DEFAULT_IS_A_STRING_LITERAL_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_DEFAULT_IS_A_QUOTED_TRUE_PROBE,
+            github_probe_runs::NUMBER_INPUT_DEFAULT_IS_A_QUOTED_FIVE_PROBE,
+        ],
+    }),
+);
 
-pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode {
-    name: "default-of-required-input",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode::new(
+    "default-of-required-input",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode {
-    name: "default-reads-unset-input",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEFAULT_READS_UNSET_INPUT: RuleCode = RuleCode::new(
+    "default-reads-unset-input",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for WorkflowCallInterfaceCheck {
     type Subject = WorkflowCallInterface;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "workflow-call-interface",
-        description: "Check that workflow_call input defaults match their type and take effect",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "workflow-call-interface",
+        "Check that workflow_call input defaults match their type and take effect",
+        &[
             &DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
             &DEFAULT_OF_REQUIRED_INPUT,
             &DEFAULT_READS_UNSET_INPUT,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

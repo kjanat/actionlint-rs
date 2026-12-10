@@ -6,22 +6,20 @@ use actionlint_workflow_model::Templated;
 
 pub struct EmptyRun;
 
-pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode {
-    name: "empty-run-script",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const EMPTY_RUN_SCRIPT: RuleCode = RuleCode::new(
+    "empty-run-script",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for EmptyRun {
     type Subject = RunScript;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "empty-run",
-        description: "Report run steps whose script is empty",
-        codes: &[&EMPTY_RUN_SCRIPT],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "empty-run",
+        "Report run steps whose script is empty",
+        &[&EMPTY_RUN_SCRIPT],
+    );
 
     fn check<'project>(
         &self,

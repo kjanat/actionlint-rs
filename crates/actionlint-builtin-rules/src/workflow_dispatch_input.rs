@@ -16,56 +16,50 @@ pub struct WorkflowDispatchInputCheck;
 ///
 /// [choice-input-with-empty-options]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-choice-input-with-empty-options.yml
 /// [choice-input-with-empty-options-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074543043
-pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode {
-    name: "choice-without-options",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CHOICE_WITHOUT_OPTIONS: RuleCode = RuleCode::new(
+    "choice-without-options",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const DUPLICATE_CHOICE_OPTION: RuleCode = RuleCode {
-    name: "duplicate-choice-option",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DUPLICATE_CHOICE_OPTION: RuleCode = RuleCode::new(
+    "duplicate-choice-option",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const DEFAULT_NOT_AMONG_OPTIONS: RuleCode = RuleCode {
-    name: "default-not-among-options",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEFAULT_NOT_AMONG_OPTIONS: RuleCode = RuleCode::new(
+    "default-not-among-options",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const OPTIONS_WITHOUT_CHOICE_TYPE: RuleCode = RuleCode {
-    name: "options-without-choice-type",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const OPTIONS_WITHOUT_CHOICE_TYPE: RuleCode = RuleCode::new(
+    "options-without-choice-type",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
-    name: "default-does-not-match-input-type",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
+    "default-does-not-match-input-type",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for WorkflowDispatchInputCheck {
     type Subject = WorkflowDispatchInput;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "workflow-dispatch-input",
-        description: "Check workflow_dispatch input options and defaults against the input type",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "workflow-dispatch-input",
+        "Check workflow_dispatch input options and defaults against the input type",
+        &[
             &CHOICE_WITHOUT_OPTIONS,
             &DUPLICATE_CHOICE_OPTION,
             &DEFAULT_NOT_AMONG_OPTIONS,
             &OPTIONS_WITHOUT_CHOICE_TYPE,
             &DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

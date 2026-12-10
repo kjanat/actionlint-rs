@@ -2,29 +2,28 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 use actionlint_project_model::ActionContract;
 use actionlint_rule_api::{
-    GithubRunEffect, ReportedTextTag, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleMetadata, StepWith, StepWithView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
+    StepWithView,
 };
 use actionlint_workflow_model::{Templated, TemplatedMappingEntry};
 
 pub struct DeprecatedInput;
 
-pub const DEPRECATED_INPUT_SUPPLIED: RuleCode = RuleCode {
-    name: "deprecated-input-supplied",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[ReportedTextTag::Deprecated],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DEPRECATED_INPUT_SUPPLIED: RuleCode = RuleCode::new(
+    "deprecated-input-supplied",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_deprecated_text();
 
 impl Rule for DeprecatedInput {
     type Subject = StepWith;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "deprecated-input",
-        description: "Report step inputs that the called action marks as deprecated",
-        codes: &[&DEPRECATED_INPUT_SUPPLIED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "deprecated-input",
+        "Report step inputs that the called action marks as deprecated",
+        &[&DEPRECATED_INPUT_SUPPLIED],
+    );
 
     /// The runner warns about each supplied input that has a `deprecationMessage`.
     ///

@@ -6,22 +6,20 @@ use actionlint_workflow_model::ActionInput;
 
 pub struct ActionInputDeprecation;
 
-pub const EMPTY_DEPRECATION_MESSAGE: RuleCode = RuleCode {
-    name: "empty-deprecation-message",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const EMPTY_DEPRECATION_MESSAGE: RuleCode = RuleCode::new(
+    "empty-deprecation-message",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ActionInputDeprecation {
     type Subject = ActionInputDeclaration;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-input-deprecation",
-        description: "Require a deprecated action input to say what replaces it",
-        codes: &[&EMPTY_DEPRECATION_MESSAGE],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-input-deprecation",
+        "Require a deprecated action input to say what replaces it",
+        &[&EMPTY_DEPRECATION_MESSAGE],
+    );
 
     fn check<'project>(
         &self,

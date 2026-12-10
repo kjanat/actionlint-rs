@@ -10,12 +10,11 @@ use actionlint_workflow_model::{ActionExecution, Step, StepExecution, UsesRefere
 
 pub struct LocalActionPreHook;
 
-pub const PRE_HOOK_OF_LOCAL_ACTION_SKIPPED: RuleCode = RuleCode {
-    name: "pre-hook-of-local-action-skipped",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const PRE_HOOK_OF_LOCAL_ACTION_SKIPPED: RuleCode = RuleCode::new(
+    "pre-hook-of-local-action-skipped",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const NESTED_COMPOSITE_DEPTH_LIMIT: usize = 16;
 
@@ -29,12 +28,11 @@ enum PreHookOwner {
 impl Rule for LocalActionPreHook {
     type Subject = UsesStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "local-action-pre-hook",
-        description: "Report pre hooks that the runner skips for actions called with ./",
-        codes: &[&PRE_HOOK_OF_LOCAL_ACTION_SKIPPED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "local-action-pre-hook",
+        "Report pre hooks that the runner skips for actions called with ./",
+        &[&PRE_HOOK_OF_LOCAL_ACTION_SKIPPED],
+    );
 
     /// The runner prepares pre steps only for actions outside the self repository, and `./` maps
     /// to the self alias.

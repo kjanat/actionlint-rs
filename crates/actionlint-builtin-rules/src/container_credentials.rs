@@ -8,32 +8,29 @@ use actionlint_workflow_model::{Container, ContainerCredentials as Credentials, 
 
 pub struct ContainerCredentials;
 
-pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode {
-    name: "hardcoded-container-password",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const HARDCODED_CONTAINER_PASSWORD: RuleCode = RuleCode::new(
+    "hardcoded-container-password",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode {
-    name: "incomplete-registry-credentials",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INCOMPLETE_REGISTRY_CREDENTIALS: RuleCode = RuleCode::new(
+    "incomplete-registry-credentials",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ContainerCredentials {
     type Subject = ContainerOrService;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "credentials",
-        description: "Require container registry credentials to give both a username and a password, with the password from an expression such as the secrets context",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "credentials",
+        "Require container registry credentials to give both a username and a password, with the password from an expression such as the secrets context",
+        &[
             &HARDCODED_CONTAINER_PASSWORD,
             &INCOMPLETE_REGISTRY_CREDENTIALS,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

@@ -12,33 +12,28 @@ use actionlint_workflow_model::ActionManifest;
 
 pub struct MissingFile;
 
-pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode {
-    name: "execution-file-missing",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::EXECUTION_FILE_MISSING_PROBE],
-        },
-    ),
-};
+pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode::new(
+    "execution-file-missing",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::EXECUTION_FILE_MISSING_PROBE],
+    }),
+);
 
-pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode {
-    name: "execution-file-is-unbuilt-output",
-    default_severity: Severity::Information,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode::new(
+    "execution-file-is-unbuilt-output",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for MissingFile {
     type Subject = ActionManifestFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "missing-file",
-        description: "Report files that runs.main, runs.pre, runs.post or a local runs.image names and the repository lacks",
-        codes: &[&EXECUTION_FILE_MISSING, &EXECUTION_FILE_IS_UNBUILT_OUTPUT],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "missing-file",
+        "Report files that runs.main, runs.pre, runs.post or a local runs.image names and the repository lacks",
+        &[&EXECUTION_FILE_MISSING, &EXECUTION_FILE_IS_UNBUILT_OUTPUT],
+    );
 
     fn check<'project>(
         &self,

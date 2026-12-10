@@ -14,8 +14,8 @@ use actionlint_semantic_facts::SemanticFacts;
 use crate::context::RuleContext;
 use crate::reporter::{Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{
-    GithubRunEffect, ReportedTextTag, Rule, RuleMetadata, code_belongs_to_family,
-    code_family_pattern, code_family_prefix_is_valid,
+    GithubRunEffect, ReportedText, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
+    code_family_prefix_is_valid,
 };
 use crate::subject::Subject;
 
@@ -78,11 +78,27 @@ impl fmt::Display for InvalidRuleDeclaration {
 impl Error for InvalidRuleDeclaration {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DeclaredCode {
     pub code: DiagnosticCode,
     pub default_severity: Severity,
-    pub reported_text_tags: &'static [ReportedTextTag],
+    pub reported_text: Option<ReportedText>,
     pub effect_on_github_run: GithubRunEffect,
+}
+
+impl DeclaredCode {
+    pub fn new(
+        code: DiagnosticCode,
+        default_severity: Severity,
+        effect_on_github_run: GithubRunEffect,
+    ) -> Self {
+        Self {
+            code,
+            default_severity,
+            reported_text: None,
+            effect_on_github_run,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,7 +222,7 @@ impl RuleDeclaration {
                     .map(|name| DeclaredCode {
                         code: name,
                         default_severity: code.default_severity,
-                        reported_text_tags: code.reported_text_tags,
+                        reported_text: code.reported_text,
                         effect_on_github_run: code.effect_on_github_run,
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)

@@ -879,11 +879,12 @@ fn declared_rule(name: &str, codes: &[&str]) -> RuleDeclaration {
         "Job",
         codes
             .iter()
-            .map(|code| DeclaredCode {
-                code: DiagnosticCode::new(code).unwrap(),
-                default_severity: Severity::Error,
-                reported_text_tags: &[],
-                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+            .map(|code| {
+                DeclaredCode::new(
+                    DiagnosticCode::new(code).unwrap(),
+                    Severity::Error,
+                    GithubRunEffect::NoEffectOnTheRun,
+                )
             })
             .collect(),
         Vec::new(),

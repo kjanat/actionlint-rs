@@ -29,68 +29,60 @@ pub struct ExpressionReference {
     pub repository_secrets: RepositoryNames,
 }
 
-pub const UNKNOWN_CONTEXT: RuleCode = RuleCode {
-    name: "unknown-variable",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
-        },
-    ),
-};
+pub const UNKNOWN_CONTEXT: RuleCode = RuleCode::new(
+    "unknown-variable",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::UNKNOWN_VARIABLE_PROBE],
+    }),
+);
 
-pub const UNKNOWN_PROPERTY: RuleCode = RuleCode {
-    name: "unknown-property",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_PROPERTY: RuleCode = RuleCode::new(
+    "unknown-property",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode {
-    name: "undocumented-event-property",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNDOCUMENTED_EVENT_PROPERTY: RuleCode = RuleCode::new(
+    "undocumented-event-property",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_FUNCTION: RuleCode = RuleCode {
-    name: "unknown-function",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 126),
-    ),
-};
+pub const UNKNOWN_FUNCTION: RuleCode = RuleCode::new(
+    "unknown-function",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        126,
+    )),
+);
 
-pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode {
-    name: "invalid-variable-name",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_CONFIGURATION_VARIABLE_NAME: RuleCode = RuleCode::new(
+    "invalid-variable-name",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode {
-    name: "unknown-configuration-variable",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_CONFIGURATION_VARIABLE: RuleCode = RuleCode::new(
+    "unknown-configuration-variable",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const UNKNOWN_SECRET: RuleCode = RuleCode {
-    name: "unknown-secret",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNKNOWN_SECRET: RuleCode = RuleCode::new(
+    "unknown-secret",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ExpressionReference {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "expression-reference",
-        description: "Report expression contexts, properties and functions that do not exist",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "expression-reference",
+        "Report expression contexts, properties and functions that do not exist",
+        &[
             &UNKNOWN_CONTEXT,
             &UNKNOWN_PROPERTY,
             &UNDOCUMENTED_EVENT_PROPERTY,
@@ -99,8 +91,7 @@ impl Rule for ExpressionReference {
             &UNKNOWN_CONFIGURATION_VARIABLE,
             &UNKNOWN_SECRET,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

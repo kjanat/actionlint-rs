@@ -18,30 +18,26 @@ pub struct CronSchedule;
 /// - [`events.ts`, line 164][invalid-cron-expression]
 ///
 /// [invalid-cron-expression]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/events.ts#L164
-pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode {
-    name: "invalid-cron-expression",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CRON_WITH_FOUR_FIELDS_PROBE,
-                github_probe_runs::CRON_WITH_SIX_FIELDS_PROBE,
-                github_probe_runs::CRON_MINUTE_OUT_OF_RANGE_PROBE,
-                github_probe_runs::CRON_STEP_SIZE_ZERO_PROBE,
-                github_probe_runs::CRON_RANGE_STARTS_AFTER_END_PROBE,
-                github_probe_runs::CRON_UNKNOWN_MONTH_NAME_PROBE,
-            ],
-        },
-    ),
-};
+pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode::new(
+    "invalid-cron-expression",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::CRON_WITH_FOUR_FIELDS_PROBE,
+            github_probe_runs::CRON_WITH_SIX_FIELDS_PROBE,
+            github_probe_runs::CRON_MINUTE_OUT_OF_RANGE_PROBE,
+            github_probe_runs::CRON_STEP_SIZE_ZERO_PROBE,
+            github_probe_runs::CRON_RANGE_STARTS_AFTER_END_PROBE,
+            github_probe_runs::CRON_UNKNOWN_MONTH_NAME_PROBE,
+        ],
+    }),
+);
 
-pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
-    name: "schedule-more-frequent-than-five-minutes",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
+    "schedule-more-frequent-than-five-minutes",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// GitHub rejects an unknown schedule time zone.
 ///
@@ -50,32 +46,28 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode {
 ///
 /// [schedule-with-unknown-timezone]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-schedule-with-unknown-timezone.yml
 /// [schedule-with-unknown-timezone-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074538802
-pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode {
-    name: "unknown-time-zone",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::SCHEDULE_WITH_UNKNOWN_TIMEZONE_PROBE],
-        },
-    ),
-};
+pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new(
+    "unknown-time-zone",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SCHEDULE_WITH_UNKNOWN_TIMEZONE_PROBE],
+    }),
+);
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 
 impl Rule for CronSchedule {
     type Subject = ScheduleTrigger;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "cron-schedule",
-        description: "Validate the cron expression and the time zone of each schedule trigger",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cron-schedule",
+        "Validate the cron expression and the time zone of each schedule trigger",
+        &[
             &INVALID_CRON_EXPRESSION,
             &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
             &UNKNOWN_TIME_ZONE,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

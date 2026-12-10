@@ -18,19 +18,17 @@ use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_r
 
 pub struct NumericValues;
 
-pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode {
-    name: "truncated",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const MAX_PARALLEL_TRUNCATED: RuleCode = RuleCode::new(
+    "truncated",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
-    name: "non-positive",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new(
+    "non-positive",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// GitHub loads `max-parallel` up to 2147483647 and rejects a larger value, an infinity and NaN.
 ///
@@ -58,32 +56,28 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode {
 /// [negative-infinity-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326237300
 /// [not-a-number]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-not-a-number.yml
 /// [not-a-number-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326240551
-pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode {
-    name: "max-parallel-out-of-range",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::MAX_PARALLEL_ABOVE_32_BITS_PROBE,
-                github_probe_runs::MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE,
-                github_probe_runs::MAX_PARALLEL_INFINITY_PROBE,
-                github_probe_runs::MAX_PARALLEL_ABOVE_31_BITS_PROBE,
-                github_probe_runs::MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE,
-                github_probe_runs::MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE,
-                github_probe_runs::MAX_PARALLEL_NEGATIVE_INFINITY_PROBE,
-                github_probe_runs::MAX_PARALLEL_NOT_A_NUMBER_PROBE,
-            ],
-        },
-    ),
-};
+pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::new(
+    "max-parallel-out-of-range",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::MAX_PARALLEL_ABOVE_32_BITS_PROBE,
+            github_probe_runs::MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE,
+            github_probe_runs::MAX_PARALLEL_INFINITY_PROBE,
+            github_probe_runs::MAX_PARALLEL_ABOVE_31_BITS_PROBE,
+            github_probe_runs::MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE,
+            github_probe_runs::MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE,
+            github_probe_runs::MAX_PARALLEL_NEGATIVE_INFINITY_PROBE,
+            github_probe_runs::MAX_PARALLEL_NOT_A_NUMBER_PROBE,
+        ],
+    }),
+);
 
-pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode {
-    name: "trailing-zero-float",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new(
+    "trailing-zero-float",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 const SIGNIFICANT_DIGITS: usize = 15;
 
@@ -115,17 +109,16 @@ fn max_parallel_github_rejects(value: f64) -> Option<MaxParallelGithubRejects> {
 impl Rule for NumericValues {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "numeric-values",
-        description: "Report numbers that GitHub truncates or reads differently from their spelling",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "numeric-values",
+        "Report numbers that GitHub truncates or reads differently from their spelling",
+        &[
             &MAX_PARALLEL_TRUNCATED,
             &MAX_PARALLEL_NOT_POSITIVE,
             &MAX_PARALLEL_OUT_OF_RANGE,
             &TRAILING_ZERO_FLOAT,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

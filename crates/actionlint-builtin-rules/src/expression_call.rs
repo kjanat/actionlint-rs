@@ -4,8 +4,8 @@ use actionlint_expression_semantics::{
 };
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, ProposedEdit, ProposedFix, ReportedTextTag, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_source_text::Span;
@@ -17,74 +17,66 @@ use crate::source_text_edits::{editable_source_text, report_with_fix_when_availa
 
 pub struct ExpressionCall;
 
-pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode {
-    name: "missing-call",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 146),
-    ),
-};
+pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new(
+    "missing-call",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        146,
+    )),
+);
 
-pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode {
-    name: "argument-count",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line("src/Sdk/Expressions/ExpressionParser.cs", 346),
-    ),
-};
+pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new(
+    "argument-count",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/Expressions/ExpressionParser.cs",
+        346,
+    )),
+);
 
-pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode {
-    name: "format-placeholder",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::FORMAT_PLACEHOLDER_WITHOUT_CLOSING_BRACE_PROBE],
-        },
-    ),
-};
+pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new(
+    "format-placeholder",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::FORMAT_PLACEHOLDER_WITHOUT_CLOSING_BRACE_PROBE],
+    }),
+);
 
-pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode {
-    name: "unused-format-argument",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode::new(
+    "unused-format-argument",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
 
-pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode {
-    name: "invalid-json",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::INVALID_JSON_ARGUMENT_PROBE],
-        },
-    ),
-};
+pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new(
+    "invalid-json",
+    Severity::Error,
+    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::INVALID_JSON_ARGUMENT_PROBE],
+    }),
+);
 
-pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode {
-    name: "json-member-collision",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode::new(
+    "json-member-collision",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode {
-    name: "permissive-json",
-    default_severity: Severity::Information,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const PERMISSIVE_JSON_ARGUMENT: RuleCode = RuleCode::new(
+    "permissive-json",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for ExpressionCall {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "expression-call",
-        description: "Report function calls that the runner rejects or that fail when they run",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "expression-call",
+        "Report function calls that the runner rejects or that fail when they run",
+        &[
             &FUNCTION_NAME_WITHOUT_CALL,
             &WRONG_ARGUMENT_COUNT,
             &FORMAT_STRING_DEFECT,
@@ -93,8 +85,7 @@ impl Rule for ExpressionCall {
             &JSON_MEMBER_COLLISION,
             &PERMISSIVE_JSON_ARGUMENT,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

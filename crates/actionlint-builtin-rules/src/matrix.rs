@@ -16,77 +16,60 @@ use actionlint_workflow_model::{
 
 pub struct Matrix;
 
-pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode {
-    name: "empty-matrix-vector",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::MATRIX_VECTOR_WITHOUT_VALUES_PROBE],
-        },
-    ),
-};
+pub const EMPTY_MATRIX_VECTOR: RuleCode = RuleCode::new(
+    "empty-matrix-vector",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::MATRIX_VECTOR_WITHOUT_VALUES_PROBE],
+    }),
+);
 
-pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode {
-    name: "matrix-without-vector",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::MATRIX_WITH_EMPTY_INCLUDE_ONLY_PROBE],
-        },
-    ),
-};
+pub const MATRIX_WITHOUT_VECTOR: RuleCode = RuleCode::new(
+    "matrix-without-vector",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::MATRIX_WITH_EMPTY_INCLUDE_ONLY_PROBE],
+    }),
+);
 
-pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode {
-    name: "empty-matrix-include-entry",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-            265,
-        ),
-    ),
-};
+pub const EMPTY_MATRIX_INCLUDE_ENTRY: RuleCode = RuleCode::new(
+    "empty-matrix-include-entry",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+        265,
+    )),
+);
 
-pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode {
-    name: "empty-matrix-exclude-entry",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-            437,
-        ),
-    ),
-};
+pub const EMPTY_MATRIX_EXCLUDE_ENTRY: RuleCode = RuleCode::new(
+    "empty-matrix-exclude-entry",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+        437,
+    )),
+);
 
-pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode {
-    name: "unknown-matrix-exclude-key",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        pinned_sources::actions_runner_line(
-            "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
-            447,
-        ),
-    ),
-};
+pub const UNKNOWN_MATRIX_EXCLUDE_KEY: RuleCode = RuleCode::new(
+    "unknown-matrix-exclude-key",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
+        "src/Sdk/WorkflowParser/Conversion/MatrixBuilder.cs",
+        447,
+    )),
+);
 
-pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode {
-    name: "duplicate-matrix-value",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const DUPLICATE_MATRIX_VALUE: RuleCode = RuleCode::new(
+    "duplicate-matrix-value",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode {
-    name: "exclude-matches-no-combination",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const EXCLUDE_MATCHES_NO_COMBINATION: RuleCode = RuleCode::new(
+    "exclude-matches-no-combination",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct Vector<'project> {
     name: &'project Spanned<String>,
@@ -96,10 +79,10 @@ struct Vector<'project> {
 impl Rule for Matrix {
     type Subject = MatrixStrategy;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "matrix",
-        description: "Validate matrix vectors and the include and exclude entries that filter their combinations",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "matrix",
+        "Validate matrix vectors and the include and exclude entries that filter their combinations",
+        &[
             &EMPTY_MATRIX_VECTOR,
             &MATRIX_WITHOUT_VECTOR,
             &EMPTY_MATRIX_INCLUDE_ENTRY,
@@ -108,8 +91,7 @@ impl Rule for Matrix {
             &DUPLICATE_MATRIX_VALUE,
             &EXCLUDE_MATCHES_NO_COMBINATION,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

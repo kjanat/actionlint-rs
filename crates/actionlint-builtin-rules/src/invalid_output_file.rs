@@ -28,26 +28,23 @@ const fn runner_line(line: u32) -> GithubRunEffect {
     ))
 }
 
-pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode {
-    name: "line-without-a-record-form",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: runner_line(438),
-};
+pub const LINE_WITHOUT_A_RECORD_FORM: RuleCode = RuleCode::new(
+    "line-without-a-record-form",
+    Severity::Error,
+    runner_line(438),
+);
 
-pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode {
-    name: "delimited-record-without-name-or-delimiter",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: runner_line(413),
-};
+pub const DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER: RuleCode = RuleCode::new(
+    "delimited-record-without-name-or-delimiter",
+    Severity::Error,
+    runner_line(413),
+);
 
-pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode {
-    name: "delimited-record-without-closing-delimiter",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: runner_line(424),
-};
+pub const DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER: RuleCode = RuleCode::new(
+    "delimited-record-without-closing-delimiter",
+    Severity::Error,
+    runner_line(424),
+);
 
 const HELP: &str =
     "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
@@ -55,16 +52,15 @@ const HELP: &str =
 impl Rule for InvalidOutputFile {
     type Subject = RunStep;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "invalid-output-file",
-        description: "Check the records a bash or sh run script writes with literal commands to GITHUB_OUTPUT, GITHUB_ENV and GITHUB_STATE",
-        codes: &[
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "invalid-output-file",
+        "Check the records a bash or sh run script writes with literal commands to GITHUB_OUTPUT, GITHUB_ENV and GITHUB_STATE",
+        &[
             &LINE_WITHOUT_A_RECORD_FORM,
             &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
             &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

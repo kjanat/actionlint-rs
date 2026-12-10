@@ -44,12 +44,7 @@ struct RecordsTheFactsOfEveryExpression {
 impl Rule for RecordsTheFactsOfEveryExpression {
     type Subject = Expression;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "records-expression-facts",
-        description: "test rule",
-        codes: &[],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("records-expression-facts", "test rule", &[]);
 
     fn check<'project>(
         &self,
@@ -96,12 +91,7 @@ struct RecordsTheMatrixKeysOfEveryJob {
 impl Rule for RecordsTheMatrixKeysOfEveryJob {
     type Subject = Job;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "records-matrix-keys",
-        description: "test rule",
-        codes: &[],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new("records-matrix-keys", "test rule", &[]);
 
     fn check<'project>(
         &self,

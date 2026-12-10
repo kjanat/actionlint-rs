@@ -11,7 +11,7 @@ use actionlint_project_model::{
     DocumentId, DocumentKind, DocumentOrigin, Project, ProjectDocument, step_sequences_of,
     steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, ReportedTextTag, RuleCode, RuleDeclaration};
+use actionlint_rule_api::{GithubRunEffect, RuleCode, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{Document, JobKind, StepExecution, Templated};
 
@@ -25,30 +25,28 @@ pub const INLINE_SUPPRESSION_RULE: &str = "inline-suppression";
 pub const UNUSED_SUPPRESSION_RULE: &str = "unused-suppression";
 pub const FORBIDDEN_SUPPRESSION_RULE: &str = "forbidden-suppression";
 
-pub const INVALID_SUPPRESSION_DIRECTIVE: RuleCode = RuleCode {
-    name: "invalid-suppression-directive",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-pub const UNUSED_SUPPRESSION_SELECTOR: RuleCode = RuleCode {
-    name: "unused-suppression-selector",
-    default_severity: Severity::Information,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-pub const UNUSED_CONFIGURED_IGNORE: RuleCode = RuleCode {
-    name: "unused-configured-ignore",
-    default_severity: Severity::Information,
-    reported_text_tags: &[ReportedTextTag::UnusedOrIgnored],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-pub const FORBIDDEN_SUPPRESSION: RuleCode = RuleCode {
-    name: "forbidden-suppression",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_SUPPRESSION_DIRECTIVE: RuleCode = RuleCode::new(
+    "invalid-suppression-directive",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
+pub const UNUSED_SUPPRESSION_SELECTOR: RuleCode = RuleCode::new(
+    "unused-suppression-selector",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
+pub const UNUSED_CONFIGURED_IGNORE: RuleCode = RuleCode::new(
+    "unused-configured-ignore",
+    Severity::Information,
+    GithubRunEffect::NoEffectOnTheRun,
+)
+.reporting_text_without_effect();
+pub const FORBIDDEN_SUPPRESSION: RuleCode = RuleCode::new(
+    "forbidden-suppression",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 pub const SUPPRESSION_POLICY_RULE_CODES: [(&str, &RuleCode); 4] = [
     (INLINE_SUPPRESSION_RULE, &INVALID_SUPPRESSION_DIRECTIVE),

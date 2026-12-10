@@ -13,19 +13,17 @@ pub struct ActionInputId;
 
 pub struct ActionOutputId;
 
-pub const INVALID_ACTION_INPUT_ID: RuleCode = RuleCode {
-    name: "invalid-action-input-id",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_ACTION_INPUT_ID: RuleCode = RuleCode::new(
+    "invalid-action-input-id",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
-pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode {
-    name: "invalid-action-output-id",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INVALID_ACTION_OUTPUT_ID: RuleCode = RuleCode::new(
+    "invalid-action-output-id",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// The id pattern follows `checkActionIdentifiers` in the Go implementation, which checks
 /// characters only.
@@ -60,12 +58,11 @@ fn report_invalid_characters(
 impl Rule for ActionInputId {
     type Subject = ActionInputDeclaration;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-input-id",
-        description: "Report action input ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
-        codes: &[&INVALID_ACTION_INPUT_ID],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-input-id",
+        "Report action input ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
+        &[&INVALID_ACTION_INPUT_ID],
+    );
 
     fn check<'project>(
         &self,
@@ -80,12 +77,11 @@ impl Rule for ActionInputId {
 impl Rule for ActionOutputId {
     type Subject = ActionOutputDeclaration;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "action-output-id",
-        description: "Report action output ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
-        codes: &[&INVALID_ACTION_OUTPUT_ID],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "action-output-id",
+        "Report action output ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
+        &[&INVALID_ACTION_OUTPUT_ID],
+    );
 
     fn check<'project>(
         &self,

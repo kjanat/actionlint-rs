@@ -8,24 +8,19 @@ use actionlint_rule_api::{
 
 use crate::common::{OBSERVED, add_workflow, observed, observed_findings};
 
-const UNDECLARED: RuleCode = RuleCode {
-    name: "undeclared",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+const UNDECLARED: RuleCode = RuleCode::new(
+    "undeclared",
+    Severity::Error,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 struct ReportsEveryDocument;
 
 impl Rule for ReportsEveryDocument {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "reports-every-document",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("reports-every-document", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -42,12 +37,8 @@ struct ReportsAnUndeclaredCodeAndAnInvalidFix;
 impl Rule for ReportsAnUndeclaredCodeAndAnInvalidFix {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "defective-reports",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("defective-reports", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -75,12 +66,8 @@ struct PanicsOnTheSecondWorkflow;
 impl Rule for PanicsOnTheSecondWorkflow {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "panics-on-the-second-workflow",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("panics-on-the-second-workflow", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,
@@ -101,12 +88,8 @@ struct PanicsWithANumber;
 impl Rule for PanicsWithANumber {
     type Subject = DocumentFile;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "panics-with-a-number",
-        description: "test rule",
-        codes: &[&OBSERVED],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata =
+        RuleMetadata::new("panics-with-a-number", "test rule", &[&OBSERVED]);
 
     fn check<'project>(
         &self,

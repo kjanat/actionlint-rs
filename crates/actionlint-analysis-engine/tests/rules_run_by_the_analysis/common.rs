@@ -3,12 +3,11 @@ use actionlint_diagnostic::{Location, Severity};
 use actionlint_project_model::{DocumentId, DocumentKind, DocumentRole, Project, ProjectBuilder};
 use actionlint_rule_api::{GithubRunEffect, RuleCode};
 
-pub const OBSERVED: RuleCode = RuleCode {
-    name: "observed",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const OBSERVED: RuleCode = RuleCode::new(
+    "observed",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 pub fn add_workflow(builder: &mut ProjectBuilder, name: &str, text: &str) -> DocumentId {
     builder

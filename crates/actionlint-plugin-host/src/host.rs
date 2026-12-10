@@ -399,11 +399,12 @@ pub(crate) fn validated_description(
             .iter()
             .map(|code| {
                 DiagnosticCode::new(&code.name)
-                    .map(|name| DeclaredCode {
-                        code: name,
-                        default_severity: severity_of(code.default_severity),
-                        reported_text_tags: &[],
-                        effect_on_github_run: effect_on_github_run_of(code.effect_on_github_run),
+                    .map(|name| {
+                        DeclaredCode::new(
+                            name,
+                            severity_of(code.default_severity),
+                            effect_on_github_run_of(code.effect_on_github_run),
+                        )
                     })
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })

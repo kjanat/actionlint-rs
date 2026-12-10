@@ -38,87 +38,69 @@ pub struct WorkflowCall;
 /// [undeclared-input]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/inputs.ts#L36
 /// [missing-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L30
 /// [undeclared-secret]: https://github.com/actions/languageservices/blob/8e5973b4c9a14ebd526a44799823ac168dbcd291/workflow-parser/src/model/converter/job/secrets.ts#L39
-pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode {
-    name: "required-input-not-supplied",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::REQUIRED_INPUT_NOT_SUPPLIED_PROBE],
-        },
-    ),
-};
+pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode::new(
+    "required-input-not-supplied",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::REQUIRED_INPUT_NOT_SUPPLIED_PROBE],
+    }),
+);
 
-pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
-    name: "input-not-declared-by-workflow",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::INPUT_NOT_DECLARED_BY_WORKFLOW_PROBE],
-        },
-    ),
-};
+pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
+    "input-not-declared-by-workflow",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::INPUT_NOT_DECLARED_BY_WORKFLOW_PROBE],
+    }),
+);
 
-pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode {
-    name: "input-value-does-not-match-input-type",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::NUMBER_INPUT_GIVEN_A_WORD_PROBE,
-                github_probe_runs::NULL_VALUE_FOR_NUMBER_INPUT_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_GIVEN_YES_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_GIVEN_A_QUOTED_WORD_PROBE,
-                github_probe_runs::NULL_VALUE_FOR_BOOLEAN_INPUT_PROBE,
-                github_probe_runs::NUMBER_INPUT_GIVEN_A_FORMATTED_WORD_PROBE,
-                github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_TRUE_PROBE,
-                github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_STRING_FIVE_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_ONE_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_STRING_TRUE_PROBE,
-                github_probe_runs::NUMBER_INPUT_GIVEN_QUOTED_FIVE_PROBE,
-                github_probe_runs::BOOLEAN_INPUT_GIVEN_QUOTED_TRUE_PROBE,
-                github_probe_runs::NUMBER_INPUT_GIVEN_GITHUB_RUN_NUMBER_PROBE,
-                github_probe_runs::WRONG_INPUT_TYPE_CALL_PROBE,
-                github_probe_runs::WRONG_INPUT_TYPE_CALL_IN_SKIPPED_JOB_PROBE,
-            ],
-        },
-    ),
-};
+pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
+    "input-value-does-not-match-input-type",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::NUMBER_INPUT_GIVEN_A_WORD_PROBE,
+            github_probe_runs::NULL_VALUE_FOR_NUMBER_INPUT_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_GIVEN_YES_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_GIVEN_A_QUOTED_WORD_PROBE,
+            github_probe_runs::NULL_VALUE_FOR_BOOLEAN_INPUT_PROBE,
+            github_probe_runs::NUMBER_INPUT_GIVEN_A_FORMATTED_WORD_PROBE,
+            github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_TRUE_PROBE,
+            github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_STRING_FIVE_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_ONE_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_STRING_TRUE_PROBE,
+            github_probe_runs::NUMBER_INPUT_GIVEN_QUOTED_FIVE_PROBE,
+            github_probe_runs::BOOLEAN_INPUT_GIVEN_QUOTED_TRUE_PROBE,
+            github_probe_runs::NUMBER_INPUT_GIVEN_GITHUB_RUN_NUMBER_PROBE,
+            github_probe_runs::WRONG_INPUT_TYPE_CALL_PROBE,
+            github_probe_runs::WRONG_INPUT_TYPE_CALL_IN_SKIPPED_JOB_PROBE,
+        ],
+    }),
+);
 
-pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode {
-    name: "required-secret-not-supplied",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::REQUIRED_SECRET_NOT_SUPPLIED_PROBE],
-        },
-    ),
-};
+pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode::new(
+    "required-secret-not-supplied",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::REQUIRED_SECRET_NOT_SUPPLIED_PROBE],
+    }),
+);
 
-pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode {
-    name: "secret-not-declared-by-workflow",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::SECRET_NOT_DECLARED_BY_WORKFLOW_PROBE],
-        },
-    ),
-};
+pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
+    "secret-not-declared-by-workflow",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::SECRET_NOT_DECLARED_BY_WORKFLOW_PROBE],
+    }),
+);
 
-pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
-    name: "called-workflow-requests-more-permissions",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::PERMISSIONS_THROUGH_INTERMEDIATE_PROBE],
-        },
-    ),
-};
+pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode::new(
+    "called-workflow-requests-more-permissions",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::PERMISSIONS_THROUGH_INTERMEDIATE_PROBE],
+    }),
+);
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
 /// grants, also through a nested call.
@@ -132,11 +114,10 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode {
 /// [direct-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279366
 /// [nested]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml
 /// [nested-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279348
-pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode {
-    name: "called-workflow-requests-more-cache-access",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
+pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
+"called-workflow-requests-more-cache-access",
+Severity::Error,
+GithubRunEffect::RunFailsAtLoadOrStartup(
         RunEffectEvidence::MeasuredOnGithub {
             measurements: &[
                 github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_WRITE_CACHE_MODE_JOB_PROBE,
@@ -144,40 +125,31 @@ pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode {
             ],
         },
     ),
-};
+);
 
-pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode {
-    name: "reusable-workflow-file-not-found",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE],
-        },
-    ),
-};
+pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode::new(
+    "reusable-workflow-file-not-found",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE],
+    }),
+);
 
-pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode {
-    name: "called-workflow-lacks-workflow-call-trigger",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE],
-        },
-    ),
-};
+pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
+    "called-workflow-lacks-workflow-call-trigger",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE],
+    }),
+);
 
-pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode {
-    name: "reusable-workflow-call-cycle",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[github_probe_runs::CALL_CYCLE_PROBE],
-        },
-    ),
-};
+pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode::new(
+    "reusable-workflow-call-cycle",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[github_probe_runs::CALL_CYCLE_PROBE],
+    }),
+);
 
 /// A top-level workflow can nest ten calls, and GitHub rejects the eleventh.
 ///
@@ -192,20 +164,17 @@ pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode {
 /// [chain-of-twelve-workflows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144891352
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 
-pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode {
-    name: "reusable-workflow-nested-too-deeply",
-    default_severity: Severity::Error,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CHAIN_OF_TWELVE_WORKFLOWS_PROBE,
-                github_probe_runs::CHAIN_OF_TWENTY_WORKFLOWS_PROBE,
-                github_probe_runs::CHAIN_OF_FIFTY_WORKFLOWS_PROBE,
-            ],
-        },
-    ),
-};
+pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode::new(
+    "reusable-workflow-nested-too-deeply",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
+        measurements: &[
+            github_probe_runs::CHAIN_OF_TWELVE_WORKFLOWS_PROBE,
+            github_probe_runs::CHAIN_OF_TWENTY_WORKFLOWS_PROBE,
+            github_probe_runs::CHAIN_OF_FIFTY_WORKFLOWS_PROBE,
+        ],
+    }),
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {
@@ -256,11 +225,11 @@ struct SuppliedParameters<'project> {
 impl Rule for WorkflowCall {
     type Subject = ReusableWorkflowCall;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "workflow-call",
-        description: "Check the reusable workflow a job calls and the inputs, secrets and \
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "workflow-call",
+        "Check the reusable workflow a job calls and the inputs, secrets and \
                       permissions the job passes to it",
-        codes: &[
+        &[
             &REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED,
             &INPUT_NOT_DECLARED_BY_WORKFLOW,
             &INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE,
@@ -273,8 +242,7 @@ impl Rule for WorkflowCall {
             &REUSABLE_WORKFLOW_CALL_CYCLE,
             &REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
         ],
-        code_families: &[],
-    };
+    );
 
     fn check<'project>(
         &self,

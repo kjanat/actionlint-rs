@@ -9,22 +9,20 @@ use crate::trigger_trust::low_trust_event_names;
 
 pub struct CacheWriteUntrusted;
 
-pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode {
-    name: "cache-writes-on-low-trust-trigger",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const CACHE_WRITES_ON_LOW_TRUST_TRIGGER: RuleCode = RuleCode::new(
+    "cache-writes-on-low-trust-trigger",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 impl Rule for CacheWriteUntrusted {
     type Subject = CacheModeDeclaration;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "cache-write-untrusted",
-        description: "Report a cache-mode that grants cache writes in a workflow that low-trust events start",
-        codes: &[&CACHE_WRITES_ON_LOW_TRUST_TRIGGER],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "cache-write-untrusted",
+        "Report a cache-mode that grants cache writes in a workflow that low-trust events start",
+        &[&CACHE_WRITES_ON_LOW_TRUST_TRIGGER],
+    );
 
     fn check<'project>(
         &self,

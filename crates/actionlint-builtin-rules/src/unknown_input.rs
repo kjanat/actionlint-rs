@@ -15,12 +15,11 @@ use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_avail
 
 pub struct UnknownInput;
 
-pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode {
-    name: "input-not-declared-by-action",
-    default_severity: Severity::Warning,
-    reported_text_tags: &[],
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
+pub const INPUT_NOT_DECLARED_BY_ACTION: RuleCode = RuleCode::new(
+    "input-not-declared-by-action",
+    Severity::Warning,
+    GithubRunEffect::NoEffectOnTheRun,
+);
 
 /// A container action accepts these inputs without declaring them.
 ///
@@ -32,12 +31,11 @@ const CONTAINER_ACTION_BUILT_IN_INPUTS: &[&str] = &["entryPoint", "args"];
 impl Rule for UnknownInput {
     type Subject = StepWith;
 
-    const METADATA: RuleMetadata = RuleMetadata {
-        id: "unknown-input",
-        description: "Report step inputs that the called action does not declare",
-        codes: &[&INPUT_NOT_DECLARED_BY_ACTION],
-        code_families: &[],
-    };
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        "unknown-input",
+        "Report step inputs that the called action does not declare",
+        &[&INPUT_NOT_DECLARED_BY_ACTION],
+    );
 
     fn check<'project>(
         &self,
