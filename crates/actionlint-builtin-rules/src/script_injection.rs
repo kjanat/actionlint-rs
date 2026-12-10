@@ -1,11 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::ExpressionSite;
+use actionlint_expression_types::{ExpressionSite, TaintSource, tainted_values_in_rendered_text};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{
-    ExpressionOccurrence, ExpressionOwner, TaintSource, tainted_values_in_rendered_text,
-};
+use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{StepExecution, Templated, TemplatedMappingEntry};
 
 use crate::expression_rule_support::{quoted_list, source_span};

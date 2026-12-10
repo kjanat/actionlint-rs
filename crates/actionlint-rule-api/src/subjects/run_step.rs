@@ -1,6 +1,6 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{RunScriptStep, Step, StepExecution};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, Occurrence, Subject};
 use crate::subjects::step_context::{PrecedingSteps, StepSettings, step_invocations, step_scope};
 
@@ -21,13 +21,16 @@ impl Subject for RunStep {
     const NAME: &'static str = "RunStep";
     const OCCURS_IN: &'static str = "each run: step of a job and of a composite action";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let StepExecution::RunScript(run) = &site.step.execution else {
                 continue;
             };
-            for invocation in step_invocations(facts, &site) {
+            for invocation in step_invocations(call_graph, &site) {
                 occurrences.push(
                     Occurrence::new(
                         RunStepView {

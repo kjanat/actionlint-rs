@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use actionlint_diagnostic::Location;
-use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
+use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::is_truthy;
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentKind, Project, UsesCaller, UsesResolution, UsesSite,

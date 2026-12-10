@@ -17,7 +17,6 @@ actionlint-plugin-interface  = { workspace = true }
 actionlint-project-model     = { workspace = true }
 actionlint-rule-api          = { workspace = true }
 actionlint-script-analysis   = { workspace = true }
-actionlint-semantic-facts    = { workspace = true }
 actionlint-source-text       = { workspace = true }
 actionlint-workflow-model    = { workspace = true }
 sha2                         = { workspace = true }

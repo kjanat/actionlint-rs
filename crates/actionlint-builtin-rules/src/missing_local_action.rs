@@ -1,12 +1,11 @@
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, FixApplicability, Severity};
-use actionlint_project_model::{ReferenceUnavailability, UnavailableReference};
+use actionlint_project_model::{ReferenceUnavailability, UnavailableReference, WorkspaceCheckout};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
     RuleMetadata, UsesStep, UsesStepView,
 };
-use actionlint_semantic_facts::{RunnerOperatingSystem, WorkspaceCheckout};
-use actionlint_workflow_model::{UsesReference, UsesSpecification};
+use actionlint_workflow_model::{RunnerOperatingSystem, UsesReference, UsesSpecification};
 
 pub struct MissingLocalAction;
 

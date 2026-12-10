@@ -1,6 +1,6 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{Job, JobKind, Step, StepExecution, UsesSpecification};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::step_context::step_scope;
@@ -29,9 +29,12 @@ impl Subject for UsesReference {
     const OCCURS_IN: &'static str =
         "each uses: of a step, and of a job that calls a reusable workflow";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let StepExecution::UsesAction(uses_step) = &site.step.execution else {
                 continue;
             };
@@ -49,7 +52,7 @@ impl Subject for UsesReference {
                 NotACallSite,
             ));
         }
-        for document in facts.project().documents() {
+        for document in call_graph.project().documents() {
             let Some(workflow) = document.workflow() else {
                 continue;
             };

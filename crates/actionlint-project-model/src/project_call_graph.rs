@@ -1,0 +1,335 @@
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use actionlint_workflow_model::{
+    InheritedEnvironment, Job, JobKind, RunnerKnowledge, RunnerOperatingSystem, StepExecution,
+    StepSequenceOwner, Workflow, runner_knowledge_of_job, runner_operating_system_of_job,
+};
+
+use crate::call_graph::{
+    CacheModeGrant, CallEdges, CallerGrants, PermissionGrant, WorkflowCallSite, WorkflowInvocation,
+    effective_caller_grants, merge_invocation, starts_from_events, workflow_call_sites_of,
+};
+use crate::step_site_settings::{WorkspaceCheckout, initial_workspace_of_job};
+use crate::step_sites::{StepSite, index_step_sites};
+use crate::{DocumentId, DocumentOrigin, Project, ProjectDocument, StepReference, UsesLocation};
+
+const GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS: CallerGrants<'static> = CallerGrants {
+    permissions: PermissionGrant::Undetermined,
+    cache_mode: CacheModeGrant::Unrestricted,
+};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepSequenceInvocation<'project> {
+    pub runner: RunnerKnowledge,
+    pub operating_system: RunnerOperatingSystem,
+    pub environment: InheritedEnvironment<'project>,
+    pub workspace_at_start: WorkspaceCheckout,
+    pub called_through: Vec<UsesLocation>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct SettingsGivenByCaller<'project> {
+    runner: RunnerKnowledge,
+    operating_system: RunnerOperatingSystem,
+    environment: InheritedEnvironment<'project>,
+    workspace_at_start: WorkspaceCheckout,
+}
+
+impl<'project> SettingsGivenByCaller<'project> {
+    fn called_through(self, called_through: Vec<UsesLocation>) -> StepSequenceInvocation<'project> {
+        StepSequenceInvocation {
+            runner: self.runner,
+            operating_system: self.operating_system,
+            environment: self.environment,
+            workspace_at_start: self.workspace_at_start,
+            called_through,
+        }
+    }
+}
+
+pub struct ProjectCallGraph<'project> {
+    project: &'project Project,
+    step_sites: Vec<StepSite<'project>>,
+    edges: CallEdges,
+    composite_invocations: RefCell<BTreeMap<DocumentId, Vec<StepSequenceInvocation<'project>>>>,
+    workflow_invocations: RefCell<BTreeMap<DocumentId, Vec<WorkflowInvocation<'project>>>>,
+}
+
+impl<'project> ProjectCallGraph<'project> {
+    pub fn new(project: &'project Project) -> Self {
+        let step_sites = index_step_sites(project);
+        let edges = CallEdges::new(project, &step_sites);
+        Self {
+            project,
+            step_sites,
+            edges,
+            composite_invocations: RefCell::new(BTreeMap::new()),
+            workflow_invocations: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    pub fn project(&self) -> &'project Project {
+        self.project
+    }
+
+    pub fn step_site(&self, reference: StepReference) -> Option<StepSite<'project>> {
+        self.step_sites
+            .iter()
+            .find(|site| site.reference() == reference)
+            .copied()
+    }
+
+    pub fn step_sites(&self) -> Vec<StepSite<'project>> {
+        let mut sites: Vec<StepSite<'project>> = self.step_sites.clone();
+        sites.sort_by_key(StepSite::reference);
+        sites
+    }
+
+    pub fn composite_callers(&self, document: &ProjectDocument) -> Vec<StepSite<'project>> {
+        self.edges
+            .action_caller_indices(document.id())
+            .iter()
+            .filter_map(|index| self.step_sites.get(*index).copied())
+            .collect()
+    }
+
+    pub fn step_sequence_invocations(
+        &self,
+        document: &ProjectDocument,
+        owner: StepSequenceOwner<'project>,
+    ) -> Vec<StepSequenceInvocation<'project>> {
+        match owner {
+            StepSequenceOwner::Job { workflow, job } => {
+                vec![job_invocation(workflow, job)]
+            }
+            StepSequenceOwner::CompositeAction { .. } => {
+                if let Some(known) = self.composite_invocations.borrow().get(&document.id()) {
+                    return known.clone();
+                }
+                let mut invocations =
+                    self.composite_invocations_within(document, &mut BTreeSet::new());
+                if invocations.is_empty() {
+                    invocations.push(invocation_by_unknown_caller());
+                }
+                self.composite_invocations
+                    .borrow_mut()
+                    .insert(document.id(), invocations.clone());
+                invocations
+            }
+        }
+    }
+
+    fn composite_invocations_within(
+        &self,
+        document: &ProjectDocument,
+        visiting: &mut BTreeSet<DocumentId>,
+    ) -> Vec<StepSequenceInvocation<'project>> {
+        let callers = self.composite_callers(document);
+        if callers.is_empty() {
+            return vec![invocation_by_unknown_caller()];
+        }
+        if !visiting.insert(document.id()) {
+            return Vec::new();
+        }
+        let mut merged: Vec<(SettingsGivenByCaller<'project>, Vec<UsesLocation>)> = Vec::new();
+        for caller in callers {
+            let caller_invocations = match caller.owner {
+                StepSequenceOwner::Job { workflow, job } => {
+                    vec![job_invocation(workflow, job)]
+                }
+                StepSequenceOwner::CompositeAction { .. } => {
+                    self.composite_invocations_within(caller.document, visiting)
+                }
+            };
+            let Some(location) = uses_location_of_step(&caller) else {
+                continue;
+            };
+            for caller_invocation in caller_invocations {
+                let given = SettingsGivenByCaller {
+                    runner: caller_invocation.runner,
+                    operating_system: caller_invocation.operating_system,
+                    environment: caller.inherited_environment(&caller_invocation),
+                    workspace_at_start: caller.workspace_when_caller_runs(&caller_invocation),
+                };
+                let mut called_through = caller_invocation.called_through;
+                called_through.push(location);
+                merge_invocation(&mut merged, given, called_through);
+            }
+        }
+        visiting.remove(&document.id());
+        merged
+            .into_iter()
+            .map(|(given, called_through)| given.called_through(called_through))
+            .collect()
+    }
+
+    pub fn workflow_call_sites(&self) -> Vec<WorkflowCallSite<'project>> {
+        self.project
+            .documents()
+            .iter()
+            .flat_map(workflow_call_sites_of)
+            .collect()
+    }
+
+    pub fn workflow_invocations(
+        &self,
+        document: &ProjectDocument,
+    ) -> Vec<WorkflowInvocation<'project>> {
+        if let Some(known) = self.workflow_invocations.borrow().get(&document.id()) {
+            return known.clone();
+        }
+        let mut invocations = self.workflow_invocations_within(document, &mut BTreeSet::new());
+        if invocations.is_empty() {
+            invocations.push(WorkflowInvocation {
+                granted: GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS,
+                called_through: Vec::new(),
+            });
+        }
+        self.workflow_invocations
+            .borrow_mut()
+            .insert(document.id(), invocations.clone());
+        invocations
+    }
+
+    fn workflow_invocations_within(
+        &self,
+        document: &ProjectDocument,
+        visiting: &mut BTreeSet<DocumentId>,
+    ) -> Vec<WorkflowInvocation<'project>> {
+        let callers = self.edges.workflow_callers(document.id());
+        let mut merged: Vec<(CallerGrants<'project>, Vec<UsesLocation>)> = Vec::new();
+        let starts_by_itself = document.workflow().is_none_or(starts_from_events);
+        if starts_by_itself || callers.is_empty() {
+            merged.push((GRANTS_OF_A_WORKFLOW_STARTED_BY_EVENTS, Vec::new()));
+        }
+        if !callers.is_empty() && visiting.insert(document.id()) {
+            for (caller_document, index) in callers {
+                let Some(caller_document) = self.project.document(*caller_document) else {
+                    continue;
+                };
+                let Some(call) = workflow_call_sites_of(caller_document).get(*index).copied()
+                else {
+                    continue;
+                };
+                for caller_invocation in self.workflow_invocations_within(caller_document, visiting)
+                {
+                    let grant =
+                        effective_caller_grants(call.workflow, call.job, caller_invocation.granted);
+                    let mut called_through = caller_invocation.called_through;
+                    called_through.push(call.location());
+                    merge_invocation(&mut merged, grant, called_through);
+                }
+            }
+            visiting.remove(&document.id());
+        }
+        merged
+            .into_iter()
+            .map(|(granted, called_through)| WorkflowInvocation {
+                granted,
+                called_through,
+            })
+            .collect()
+    }
+
+    pub fn calls_from_project_files_reaching(&self, document: DocumentId) -> Vec<UsesLocation> {
+        let mut calls = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut pending = vec![document];
+        while let Some(callee) = pending.pop() {
+            if !visited.insert(callee) {
+                continue;
+            }
+            let step_calls = self
+                .edges
+                .action_caller_indices(callee)
+                .iter()
+                .filter_map(|index| self.step_sites.get(*index))
+                .filter_map(uses_location_of_step);
+            let job_calls =
+                self.edges
+                    .workflow_callers(callee)
+                    .iter()
+                    .filter_map(|(caller, index)| {
+                        let caller = self.project.document(*caller)?;
+                        workflow_call_sites_of(caller)
+                            .get(*index)
+                            .map(WorkflowCallSite::location)
+                    });
+            for call in step_calls.chain(job_calls) {
+                let from_project_file = self
+                    .project
+                    .document(call.document)
+                    .is_some_and(|caller| caller.origin() == DocumentOrigin::ProjectFile);
+                if from_project_file {
+                    calls.push(call);
+                } else {
+                    pending.push(call.document);
+                }
+            }
+        }
+        calls.sort_unstable();
+        calls.dedup();
+        calls
+    }
+
+    pub fn deepest_call_chain_to_workflow(&self, workflow: DocumentId) -> Vec<UsesLocation> {
+        self.edges
+            .deepest_call_chain_to(workflow)
+            .into_iter()
+            .filter_map(|(caller, index)| {
+                let caller = self.project.document(caller)?;
+                workflow_call_sites_of(caller)
+                    .get(index)
+                    .map(WorkflowCallSite::location)
+            })
+            .collect()
+    }
+
+    pub fn workflow_call_returns_to_caller(&self, caller: DocumentId, callee: DocumentId) -> bool {
+        self.edges.reaches(callee, caller)
+    }
+}
+
+fn job_invocation<'project>(
+    workflow: &'project Workflow,
+    job: &'project Job,
+) -> StepSequenceInvocation<'project> {
+    let job_environment = match &job.kind {
+        JobKind::StepRunning(step_running) => step_running.environment_variables.as_ref(),
+        JobKind::ReusableWorkflowCall(_) => None,
+    };
+    StepSequenceInvocation {
+        runner: runner_knowledge_of_job(job),
+        operating_system: runner_operating_system_of_job(job),
+        environment: InheritedEnvironment::Known {
+            blocks: workflow
+                .environment_variables
+                .iter()
+                .chain(job_environment)
+                .collect(),
+        },
+        workspace_at_start: initial_workspace_of_job(workflow, job),
+        called_through: Vec::new(),
+    }
+}
+
+fn invocation_by_unknown_caller<'project>() -> StepSequenceInvocation<'project> {
+    StepSequenceInvocation {
+        runner: RunnerKnowledge::UNDETERMINED,
+        operating_system: RunnerOperatingSystem::Undetermined,
+        environment: InheritedEnvironment::IncludesUnknownCallerEnvironment { blocks: Vec::new() },
+        workspace_at_start: WorkspaceCheckout::Undetermined,
+        called_through: Vec::new(),
+    }
+}
+
+fn uses_location_of_step(site: &StepSite<'_>) -> Option<UsesLocation> {
+    let StepExecution::UsesAction(uses_step) = &site.step.execution else {
+        return None;
+    };
+    uses_step.uses.as_ref().map(|uses| UsesLocation {
+        document: site.document.id(),
+        span: uses.occurrence_span(),
+    })
+}

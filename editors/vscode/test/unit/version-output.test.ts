@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { implementationOfVersionOutput } from '../../src/node/version-output.ts';
 
-test('actionlint-rs prints one line with a semantic version', () => {
+test('actionlint-rs prints one line with a version number', () => {
 	assert.deepStrictEqual(implementationOfVersionOutput('0.0.0\n'), { kind: 'actionlint-rs', version: '0.0.0' });
 	assert.deepStrictEqual(implementationOfVersionOutput('1.2.3-rc.1+build.5\r\n'), {
 		kind: 'actionlint-rs',

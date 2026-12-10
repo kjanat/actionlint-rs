@@ -1,6 +1,6 @@
 use actionlint_project_model::ProjectDocument;
-use actionlint_semantic_facts::SemanticFacts;
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 
@@ -15,8 +15,11 @@ impl Subject for DocumentFile {
     const NAME: &'static str = "DocumentFile";
     const OCCURS_IN: &'static str = "every workflow file and action manifest";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        facts
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        call_graph
             .project()
             .documents()
             .iter()

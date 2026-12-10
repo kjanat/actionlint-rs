@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_project_model::CacheModeGrant;
 use actionlint_rule_api::{
     GithubRunEffect, JobCacheMode, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
     StepCacheMode, UsesStep, UsesStepView,
 };
-use actionlint_semantic_facts::CacheModeGrant;
 use actionlint_workflow_model::CacheMode;
 
 pub struct CacheOperation;

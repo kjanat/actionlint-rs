@@ -1,10 +1,11 @@
 use actionlint_diagnostic::DiagnosticWording;
-use actionlint_expression_semantics::{
+use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
+use actionlint_expression_types::{
     ContextName, ExpressionAnalysis, ExpressionProblemKind, ValueType,
 };
-use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
-use actionlint_semantic_facts::{ExpressionOccurrence, ExpressionOwner, StepSite};
+use actionlint_project_model::StepSite;
 use actionlint_source_text::Span;
+use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{JobKind, StepSequenceOwner, TriggerConfiguration, Workflow};
 
 use crate::expression_rule_support::{quoted_list, source_span, subexpressions};
