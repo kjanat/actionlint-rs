@@ -8,7 +8,7 @@ mod syntax_problems;
 mod syntax_tree;
 mod tokens;
 
-use actionlint_source_text::SourceText;
+use actionlint_source_text::{SourceText, Span};
 
 pub use crate::comments::{Comment, CommentPlacement};
 pub use crate::core_schema::{CoreSchemaScalarKind, classify_plain_scalar};
@@ -17,7 +17,7 @@ pub use crate::scalar_source_map::{
     ScalarSourceMap, ScalarSourceSegment, ScalarSourceSegmentOrigin,
 };
 pub use crate::syntax_problems::{
-    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblem, YamlSyntaxProblemKind,
+    GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblem, YamlSyntaxProblemKind,
     YamlTokenCategory,
 };
 pub use crate::syntax_tree::{
@@ -48,6 +48,15 @@ pub fn parse_yaml_with_limits(source: &SourceText, limits: ParseLimits) -> YamlS
             distinct_problems.push(problem);
         }
     }
+    let misread_texts: Vec<(Span, Span)> = distinct_problems
+        .iter()
+        .filter_map(|problem| Some((problem.span, problem.misread_text()?)))
+        .collect();
+    distinct_problems.retain(|problem| {
+        !misread_texts
+            .iter()
+            .any(|(cause, misread)| problem.span != *cause && misread.contains_span(problem.span))
+    });
     YamlStream {
         byte_order_mark: scanner.byte_order_mark,
         documents,

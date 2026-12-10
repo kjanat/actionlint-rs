@@ -138,4 +138,13 @@ impl ProjectDocument {
     pub fn layout(&self) -> &DocumentLayout {
         &self.layout
     }
+
+    pub fn lies_in_text_misread_after_a_closing_quote(&self, span: Span) -> bool {
+        self.problems.yaml_syntax_problems.iter().any(|problem| {
+            problem.span != span
+                && problem
+                    .misread_text()
+                    .is_some_and(|misread| misread.contains_span(span))
+        })
+    }
 }
