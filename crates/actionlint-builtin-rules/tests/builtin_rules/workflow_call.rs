@@ -594,6 +594,31 @@ fn an_undeclared_input_or_secret_close_to_one_declared_name_is_renamed() {
 }
 
 #[test]
+fn two_undeclared_inputs_close_to_one_declared_input_get_renames_that_need_review() {
+    let with = |first: &str, second: &str| format!("{first}: 3\n      {second}: 4");
+    similar_asserts::assert_eq!(
+        actual: applied_caller_fixes(&caller_passing(
+            &with("retry_count", "retry-cont"),
+            "deploy_token: x"
+        )),
+        expected: [
+            applied_fix(
+                r#"Rename "retry_count" to "retry-count""#,
+                FixApplicability::NeedsReview,
+                &caller_passing(&with("retry-count", "retry-cont"), "deploy_token: x"),
+                &["input-not-declared-by-workflow"]
+            ),
+            applied_fix(
+                r#"Rename "retry-cont" to "retry-count""#,
+                FixApplicability::NeedsReview,
+                &caller_passing(&with("retry_count", "retry-count"), "deploy_token: x"),
+                &["input-not-declared-by-workflow"]
+            ),
+        ]
+    );
+}
+
+#[test]
 fn an_undeclared_input_equally_close_to_two_declared_inputs_gets_no_rename() {
     let caller = caller_passing("label-c: x", "deploy_token: x");
     similar_asserts::assert_eq!(

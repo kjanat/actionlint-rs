@@ -18,8 +18,8 @@ use crate::github_probe_runs;
 use crate::mapping_position_names::mapping_position_name;
 use crate::permissions::is_permissions_problem;
 use crate::source_text_edits::{
-    close_spelling_rename, editable_source_text, report_with_fix_when_available,
-    verbatim_scalar_replacement,
+    close_spelling_rename, close_spelling_rename_of_unknown_key, editable_source_text,
+    report_with_fix_when_available, verbatim_scalar_replacement,
 };
 use crate::yaml_syntax_codes;
 use crate::yaml_syntax_problem_wording::{
@@ -456,16 +456,26 @@ fn lowering_problem_fix(
             key,
             valid_keys,
             valid_keys_in_the_mapping,
+            unknown_keys_in_the_mapping,
             ..
-        } => close_spelling_rename(
-            context,
-            problem.span,
-            key,
-            valid_keys
+        } => {
+            let unknown_keys: Vec<&str> = unknown_keys_in_the_mapping
+                .iter()
+                .map(String::as_str)
+                .collect();
+            let absent_valid_keys: Vec<&str> = valid_keys
                 .iter()
                 .copied()
-                .filter(|valid| !valid_keys_in_the_mapping.contains(valid)),
-        ),
+                .filter(|valid| !valid_keys_in_the_mapping.contains(valid))
+                .collect();
+            close_spelling_rename_of_unknown_key(
+                context,
+                problem.span,
+                key,
+                &unknown_keys,
+                &absent_valid_keys,
+            )
+        }
         LoweringProblemKind::UnknownEvent { name } => {
             let events_in_the_workflow: Vec<&str> = document
                 .workflow()
@@ -480,14 +490,28 @@ fn lowering_problem_fix(
                     TriggerEventName::Unrecognized(_) => None,
                 })
                 .collect();
-            close_spelling_rename(
+            let unknown_events: Vec<&str> = document
+                .problems()
+                .lowering_problems
+                .iter()
+                .filter_map(|problem| {
+                    let LoweringProblemKind::UnknownEvent { name } = &problem.kind else {
+                        return None;
+                    };
+                    Some(name.as_str())
+                })
+                .collect();
+            let absent_events: Vec<&str> = TRIGGER_EVENT_NAMES
+                .iter()
+                .map(|(_, event_name)| *event_name)
+                .filter(|event_name| !events_in_the_workflow.contains(event_name))
+                .collect();
+            close_spelling_rename_of_unknown_key(
                 context,
                 problem.span,
                 name,
-                TRIGGER_EVENT_NAMES
-                    .iter()
-                    .map(|(_, event_name)| *event_name)
-                    .filter(|event_name| !events_in_the_workflow.contains(event_name)),
+                &unknown_events,
+                &absent_events,
             )
         }
         LoweringProblemKind::DisallowedValue { found, allowed, .. } => {

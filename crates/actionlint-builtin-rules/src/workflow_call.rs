@@ -11,6 +11,7 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::{
     CacheModeGrant, CallableContract, ExpressionInputValue, PermissionGrant,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,
@@ -20,7 +21,8 @@ use crate::cache_operation::{cache_access, cache_mode_spelling};
 use crate::github_probe_runs;
 use crate::permission_levels::{access_of, all_permission_scopes};
 use crate::source_text_edits::{
-    close_spelling_rename, expression_wrapped_in_function_fix, report_with_fix_when_available,
+    close_spelling_rename_of_unknown_key, expression_wrapped_in_function_fix,
+    report_with_fix_when_available,
 };
 use crate::workflow_call_interface::{expected_value_of_input_type, literal_matches_input_type};
 
@@ -679,28 +681,34 @@ fn check_parameters(
                 .any(|name| equals_ordinal_ignore_case(declared, &name.value))
         })
         .collect();
-    for name in &supplied.names {
-        let is_declared = declared_names
-            .iter()
-            .any(|declared| equals_ordinal_ignore_case(declared, &name.value));
-        if !is_declared {
-            report_with_fix_when_available(
-                report,
-                kind.undeclared_code(),
-                name.span,
-                DiagnosticWording::stating(format!(
-                    "{noun} \"{}\" is not declared by reusable workflow \"{workflow}\"",
-                    name.value
-                ))
-                .with_help(declared_list.as_str()),
-                close_spelling_rename(
-                    context,
-                    name.span,
-                    &name.value,
-                    declared_names_not_supplied.iter().copied(),
-                ),
-            );
-        }
+    let undeclared: Vec<(Span, &str)> = supplied
+        .names
+        .iter()
+        .filter(|name| {
+            !declared_names
+                .iter()
+                .any(|declared| equals_ordinal_ignore_case(declared, &name.value))
+        })
+        .map(|name| (name.span, name.value.as_str()))
+        .collect();
+    let undeclared_names: Vec<&str> = undeclared.iter().map(|&(_, name)| name).collect();
+    for &(span, name) in &undeclared {
+        report_with_fix_when_available(
+            report,
+            kind.undeclared_code(),
+            span,
+            DiagnosticWording::stating(format!(
+                "{noun} \"{name}\" is not declared by reusable workflow \"{workflow}\""
+            ))
+            .with_help(declared_list.as_str()),
+            close_spelling_rename_of_unknown_key(
+                context,
+                span,
+                name,
+                &undeclared_names,
+                &declared_names_not_supplied,
+            ),
+        );
     }
 }
 

@@ -88,6 +88,29 @@ pub(crate) fn close_spelling_rename<'candidate, S: Subject>(
     })
 }
 
+pub(crate) fn close_spelling_rename_of_unknown_key<S: Subject>(
+    context: &RuleContext<'_, S>,
+    span: Span,
+    written: &str,
+    unknown_keys_of_the_mapping: &[&str],
+    candidates: &[&str],
+) -> Option<ProposedFix> {
+    let mut fix = close_spelling_rename(context, span, written, candidates.iter().copied())?;
+    let destination = single_close_spelling(written, candidates.iter().copied())?.candidate;
+    let mut other_unknown_keys = unknown_keys_of_the_mapping.to_vec();
+    if let Some(own) = other_unknown_keys.iter().position(|key| *key == written) {
+        other_unknown_keys.remove(own);
+    }
+    let another_key_takes_the_destination = other_unknown_keys.iter().any(|other| {
+        single_close_spelling(other, candidates.iter().copied())
+            .is_some_and(|close| close.candidate == destination)
+    });
+    if another_key_takes_the_destination {
+        fix.applicability = FixApplicability::NeedsReview;
+    }
+    Some(fix)
+}
+
 pub(crate) fn report_with_fix_when_available(
     report: &mut Reporter,
     code: &'static RuleCode,

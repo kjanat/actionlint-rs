@@ -560,6 +560,39 @@ fn an_undeclared_input_close_to_one_declared_input_is_renamed() {
 }
 
 #[test]
+fn two_undeclared_inputs_close_to_one_declared_input_get_renames_that_need_review() {
+    let workflow = indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: ./local
+                with:
+                  fetch_depth: x
+                  fetch-dept: y
+    "#};
+    let renamed = |line: &str, renamed_line: &str| workflow.replacen(line, renamed_line, 1);
+    similar_asserts::assert_eq!(
+        actual: applied_fixes("workflow.yml", workflow, project_calling_the_local_action, RULE),
+        expected: [
+            applied_fix(
+                r#"Rename "fetch_depth" to "fetch-depth""#,
+                FixApplicability::NeedsReview,
+                &renamed("fetch_depth: x", "fetch-depth: x"),
+                &["input-not-declared-by-action"]
+            ),
+            applied_fix(
+                r#"Rename "fetch-dept" to "fetch-depth""#,
+                FixApplicability::NeedsReview,
+                &renamed("fetch-dept: y", "fetch-depth: y"),
+                &["input-not-declared-by-action"]
+            ),
+        ]
+    );
+}
+
+#[test]
 fn an_undeclared_input_equally_close_to_two_declared_inputs_gets_no_rename() {
     let workflow = workflow_passing_inputs("token-c");
     let project = project_calling_the_local_action(&workflow);

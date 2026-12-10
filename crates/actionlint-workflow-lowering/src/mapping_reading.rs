@@ -398,6 +398,17 @@ impl Lowerer {
                     .copied()
             })
             .collect();
+        let unknown_keys_in_the_mapping: Vec<String> = classified
+            .literal_entries
+            .iter()
+            .filter(|entry| {
+                entry.key_origin != MappingKeyOrigin::SuppliedByErrorRecovery
+                    && !valid_keys
+                        .iter()
+                        .any(|valid| comparison.matches(&entry.key.value, valid))
+            })
+            .map(|entry| entry.key.value.clone())
+            .collect();
         for entry in classified.literal_entries {
             match valid_keys
                 .iter()
@@ -413,6 +424,7 @@ impl Lowerer {
                             position,
                             valid_keys,
                             valid_keys_in_the_mapping: valid_keys_in_the_mapping.clone(),
+                            unknown_keys_in_the_mapping: unknown_keys_in_the_mapping.clone(),
                             acceptance,
                         },
                     );

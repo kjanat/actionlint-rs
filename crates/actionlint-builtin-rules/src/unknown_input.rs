@@ -7,11 +7,14 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, StepWith,
     StepWithView,
 };
+use actionlint_source_text::Span;
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Templated, TemplatedMappingEntry,
 };
 
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{
+    close_spelling_rename_of_unknown_key, report_with_fix_when_available,
+};
 
 pub struct UnknownInput;
 
@@ -73,25 +76,32 @@ impl Rule for UnknownInput {
                     .any(|passed| equals_ordinal_ignore_case(accepted, passed))
             })
             .collect();
-        for entry in &inputs.value.entries {
-            let TemplatedMappingEntry::Named { name, .. } = entry else {
-                continue;
-            };
-            // Input names compare without case in the runner.
-            //
-            // - the passed names: [`ActionRunner.cs`, line 187][passed-names]
-            // - the accepted names: [`ActionRunner.cs`, line 198][accepted-names]
-            // - the lookup: [`ActionRunner.cs`, line 227][lookup]
-            //
-            // [passed-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L187
-            // [accepted-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L198
-            // [lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L227
-            let declared = accepted
-                .iter()
-                .any(|accepted| equals_ordinal_ignore_case(accepted, &name.value));
-            if declared {
-                continue;
-            }
+        // Input names compare without case in the runner.
+        //
+        // - the passed names: [`ActionRunner.cs`, line 187][passed-names]
+        // - the accepted names: [`ActionRunner.cs`, line 198][accepted-names]
+        // - the lookup: [`ActionRunner.cs`, line 227][lookup]
+        //
+        // [passed-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L187
+        // [accepted-names]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L198
+        // [lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionRunner.cs#L227
+        let undeclared: Vec<(Span, &str)> = inputs
+            .value
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                TemplatedMappingEntry::Named { name, .. } => Some((name.span, name.value.as_str())),
+                TemplatedMappingEntry::ComputedName { .. }
+                | TemplatedMappingEntry::Inserted { .. } => None,
+            })
+            .filter(|(_, name)| {
+                !accepted
+                    .iter()
+                    .any(|accepted| equals_ordinal_ignore_case(accepted, name))
+            })
+            .collect();
+        let undeclared_names: Vec<&str> = undeclared.iter().map(|&(_, name)| name).collect();
+        for &(span, name) in &undeclared {
             let declared_list = match accepted.as_slice() {
                 [] => "it accepts no inputs".to_owned(),
                 names => format!(
@@ -106,17 +116,18 @@ impl Rule for UnknownInput {
             report_with_fix_when_available(
                 report,
                 &INPUT_NOT_DECLARED_BY_ACTION,
-                name.span,
+                span,
                 DiagnosticWording::stating(format!(
-                    "input \"{}\" is not declared by action \"{}\"",
-                    name.value, subject.uses.text.value
+                    "input \"{name}\" is not declared by action \"{}\"",
+                    subject.uses.text.value
                 ))
                 .with_help(declared_list),
-                close_spelling_rename(
+                close_spelling_rename_of_unknown_key(
                     context,
-                    name.span,
-                    &name.value,
-                    accepted_names_not_passed.iter().copied(),
+                    span,
+                    name,
+                    &undeclared_names,
+                    &accepted_names_not_passed,
                 ),
             );
         }

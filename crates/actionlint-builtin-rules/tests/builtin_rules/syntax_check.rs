@@ -303,6 +303,38 @@ fn an_unknown_key_with_one_close_valid_key_is_renamed_to_it() {
 }
 
 #[test]
+fn two_unknown_keys_of_one_mapping_close_to_one_key_get_renames_that_need_review() {
+    let workflow = |first: &str, second: &str| {
+        formatdoc! {r#"
+            on: push
+            jobs:
+              test:
+                {first}: ubuntu-latest
+                {second}: ubuntu-latest
+                steps:
+                  - run: echo
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("runs_on", "runs-o"), RULE),
+        expected: [
+            applied_fix(
+                "Rename \"runs_on\" to \"runs-on\"",
+                FixApplicability::NeedsReview,
+                &workflow("runs-on", "runs-o"),
+                &["unknown-key"],
+            ),
+            applied_fix(
+                "Rename \"runs-o\" to \"runs-on\"",
+                FixApplicability::NeedsReview,
+                &workflow("runs_on", "runs-on"),
+                &["unknown-key"],
+            ),
+        ]
+    );
+}
+
+#[test]
 fn an_unknown_key_gets_no_rename_to_a_tied_key_a_key_of_the_mapping_or_through_quotes() {
     let input = indoc! {r#"
         on:
@@ -354,6 +386,37 @@ fn an_unknown_event_with_one_close_event_name_is_renamed_to_it() {
             "#},
             &[],
         )]
+    );
+}
+
+#[test]
+fn two_unknown_events_close_to_one_event_get_renames_that_need_review() {
+    let workflow = |events: &str| {
+        formatdoc! {r#"
+            on: [{events}]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo
+        "#}
+    };
+    similar_asserts::assert_eq!(
+        actual: applied_workflow_fixes(&workflow("pull-request, pull_requst"), RULE),
+        expected: [
+            applied_fix(
+                "Rename \"pull-request\" to \"pull_request\"",
+                FixApplicability::NeedsReview,
+                &workflow("pull_request, pull_requst"),
+                &["unknown-event"],
+            ),
+            applied_fix(
+                "Rename \"pull_requst\" to \"pull_request\"",
+                FixApplicability::NeedsReview,
+                &workflow("pull-request, pull_request"),
+                &["unknown-event"],
+            ),
+        ]
     );
 }
 

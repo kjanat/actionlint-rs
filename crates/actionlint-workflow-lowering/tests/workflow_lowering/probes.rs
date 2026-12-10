@@ -124,6 +124,7 @@ fn the_unknown_event_key_probes_github_ran_report_a_key_github_ignores() {
                     position,
                     valid_keys: recognised_keys(position),
                     valid_keys_in_the_mapping,
+                    unknown_keys_in_the_mapping: vec!["unknown-probe-key".to_owned()],
                     acceptance: GithubAcceptance::Ignored,
                 }
             )]
@@ -144,6 +145,7 @@ fn the_unknown_root_key_probe_github_rejected_reports_a_key_github_rejects() {
                 position: MappingPosition::WorkflowRoot,
                 valid_keys: recognised_keys(MappingPosition::WorkflowRoot),
                 valid_keys_in_the_mapping: vec!["name", "on", "permissions", "jobs"],
+                unknown_keys_in_the_mapping: vec!["unknown-probe-root-key".to_owned()],
                 acceptance: GithubAcceptance::Rejected,
             }
         )]

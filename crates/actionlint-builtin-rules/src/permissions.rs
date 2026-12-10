@@ -12,7 +12,9 @@ use actionlint_workflow_model::{
     MappingPosition, PermissionGrant, Permissions as PermissionsDeclaration,
 };
 
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{
+    close_spelling_rename, close_spelling_rename_of_unknown_key, report_with_fix_when_available,
+};
 
 pub struct Permissions;
 
@@ -74,6 +76,15 @@ impl Rule for Permissions {
                 .collect(),
             PermissionGrant::ReadAll | PermissionGrant::WriteAll => Vec::new(),
         };
+        let unknown_scopes: Vec<&str> = within_block
+            .clone()
+            .filter_map(|problem| {
+                let LoweringProblemKind::UnknownKey { key, .. } = &problem.kind else {
+                    return None;
+                };
+                Some(key.as_str())
+            })
+            .collect();
         for problem in within_block {
             match &problem.kind {
                 LoweringProblemKind::UnknownKey { key, .. } => {
@@ -83,16 +94,23 @@ impl Rule for Permissions {
                                 "the scopes are {}",
                                 quoted_list(PERMISSION_SCOPES.iter().map(|(_, name)| *name))
                             ));
-                    let ungranted_scopes = PERMISSION_SCOPES
+                    let ungranted_scopes: Vec<&str> = PERMISSION_SCOPES
                         .iter()
                         .map(|(_, name)| *name)
-                        .filter(|name| !granted_scopes.contains(name));
+                        .filter(|name| !granted_scopes.contains(name))
+                        .collect();
                     report_with_fix_when_available(
                         report,
                         &UNKNOWN_PERMISSION_SCOPE,
                         problem.span,
                         wording,
-                        close_spelling_rename(context, problem.span, key, ungranted_scopes),
+                        close_spelling_rename_of_unknown_key(
+                            context,
+                            problem.span,
+                            key,
+                            &unknown_scopes,
+                            &ungranted_scopes,
+                        ),
                     );
                 }
                 LoweringProblemKind::DisallowedValue {
