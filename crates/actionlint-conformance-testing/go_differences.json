@@ -4379,7 +4379,7 @@
 					"only_rust": [
 						{
 							"file": "actionlint.yaml",
-							"line": 5,
+							"line": 4,
 							"column": 7,
 							"rule": "configuration"
 						}
@@ -4389,7 +4389,7 @@
 					"only_rust": [
 						{
 							"file": "actionlint.yaml",
-							"line": 5,
+							"line": 4,
 							"column": 7,
 							"rule": "configuration"
 						}
@@ -5200,7 +5200,7 @@
 					"only_rust": [
 						{
 							"file": "actionlint.yaml",
-							"line": 10,
+							"line": 9,
 							"column": 5,
 							"rule": "forbidden-suppression"
 						}

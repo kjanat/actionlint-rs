@@ -4,20 +4,17 @@ mod errexit_status_reads;
 mod literal_script_output;
 #[cfg(feature = "shellcheck")]
 mod runner_file_writes;
-mod script_diagnostics;
 mod script_facts;
 #[cfg(feature = "shellcheck")]
 mod shell_argument_proofs;
+mod shell_dialect;
 mod shell_invocation;
 mod shell_startup;
 #[cfg(feature = "shellcheck")]
 mod shell_variable_uses;
 #[cfg(feature = "shellcheck")]
-mod shellcheck;
-#[cfg(feature = "shellcheck")]
+mod shellcheck_positions;
 mod template_values;
-#[cfg(feature = "shellcheck")]
-mod templated_script;
 mod workflow_commands;
 
 #[cfg(feature = "shellcheck")]
@@ -33,19 +30,16 @@ pub use crate::runner_file_writes::{
     RunnerFile, RunnerFileContents, RunnerFileRecordProblem, RunnerFileWrites,
     literal_runner_file_writes, runner_file_record_problem,
 };
-pub use crate::script_diagnostics::{
-    ScriptDiagnosis, ScriptDiagnosisCompleteness, ScriptDiagnostics, ScriptFinding,
-    ScriptFindingCode, ScriptFindingSeverity, ShellDialect, ShellScript,
-};
 pub use crate::script_facts::{
     ScriptComment, ScriptFactSet, ScriptFacts, ScriptWrite, ScriptWriteTarget,
 };
 #[cfg(feature = "shellcheck")]
 pub use crate::shell_argument_proofs::{ShellArgumentProofs, prove_shell_arguments};
+pub use crate::shell_dialect::ShellDialect;
 pub use crate::shell_invocation::{
     InvalidShellArgument, InvalidShellArguments, ShellArgumentPlatform, ShellCommandOrigin,
     ShellInvocation, UndeterminedShellArguments, UnsupportedShellInvocation,
-    analyze_shell_invocation,
+    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name,
 };
 pub use crate::shell_startup::{
     ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup, is_shell_variable_name,
@@ -55,12 +49,5 @@ pub use crate::shell_variable_uses::{
     ShellParseFailure, ShellReadByComputedName, ShellVariableOccurrence, ShellVariableUses,
     UnplacedShellUse, shell_variable_uses,
 };
-#[cfg(feature = "shellcheck")]
-pub use crate::shellcheck::ShellCheck;
-#[cfg(feature = "shellcheck")]
 pub use crate::template_values::template_string_alternatives;
-#[cfg(feature = "shellcheck")]
-pub use crate::templated_script::{
-    ReportedWhen, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding,
-};
 pub use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};

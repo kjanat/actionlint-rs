@@ -34,7 +34,6 @@ mod script_injection;
 mod script_interpolation;
 mod scripts_environment_and_manifests;
 mod shell_name;
-mod shellcheck_scripts;
 mod step_local_env_reference;
 mod suspicious_expressions;
 mod symbolic_link_workflow;

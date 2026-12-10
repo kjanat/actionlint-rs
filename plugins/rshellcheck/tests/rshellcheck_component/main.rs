@@ -1,20 +1,286 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::{RunScriptDiagnostics, ShellCheckScripts, builtin_rule_set};
-use actionlint_diagnostic::Severity;
-use actionlint_rule_api::RuleSet;
-use actionlint_script_analysis::{
-    ReportedWhen, ScriptDiagnosisCompleteness, ScriptFinding, ScriptFindingCode,
-    ScriptFindingSeverity, ShellScript, TemplatedDiagnosis, TemplatedFinding,
+use std::fs;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use actionlint_diagnostic::{Completeness, IncompletenessNote, Severity};
+use actionlint_plugin_host::{
+    CompiledComponentStorage, PluginCallFailure, PluginComponent, PluginFailureCause, PluginHost,
+    PluginLimits, PluginRun, run_plugins,
+};
+use actionlint_project_model::{
+    Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
+    ProjectBuilder, StepReference, UsesCaller, UsesResolution,
 };
 use indoc::{formatdoc, indoc};
 
-use crate::common::{
-    Finding, OwnedFindingTexts, ProjectFixture, findings, manifest_findings, owned_texts,
-    skipped_rule_note_parts, skipped_rule_notes_naming_rule,
-    skipped_rule_notes_of_completeness_naming_rule, texts, workflow_findings,
-};
+const COMPONENT: &str = "actionlint_plugin_rshellcheck.wasm";
 
-const RULE: &str = "shellcheck";
+const RULE: &str = "rshellcheck";
+
+const NO_OPTIONS: &str = "{}";
+
+fn component_bytes() -> Vec<u8> {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release")
+        .join(COMPONENT);
+    fs::read(&path).unwrap_or_else(|error| {
+        panic!(
+            "{}: {error}. `mise run plugins` builds the plugin components",
+            path.display()
+        )
+    })
+}
+
+fn shared_host() -> &'static PluginHost {
+    static HOST: OnceLock<PluginHost> = OnceLock::new();
+    HOST.get_or_init(|| {
+        PluginHost::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+                directory: Path::new(env!("CARGO_TARGET_TMPDIR")).join("rshellcheck-compiled-code"),
+            },
+        )
+        .unwrap()
+    })
+}
+
+fn run_with_options(options: &str, project: &Project) -> PluginRun {
+    let host = shared_host();
+    let plugin = host
+        .load(PluginComponent {
+            display_name: COMPONENT,
+            bytes: &component_bytes(),
+        })
+        .unwrap()
+        .with_options(options.to_owned());
+    run_plugins(host, &[plugin], project)
+}
+
+struct ProjectFixture {
+    builder: ProjectBuilder,
+}
+
+impl ProjectFixture {
+    fn new() -> Self {
+        Self {
+            builder: ProjectBuilder::new(),
+        }
+    }
+
+    fn workflow(&mut self, name: &str, text: &str) -> DocumentId {
+        self.builder
+            .add_document(
+                name,
+                text,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap()
+    }
+
+    fn manifest(&mut self, name: &str, text: &str) -> DocumentId {
+        self.builder
+            .add_document(
+                name,
+                text,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap()
+    }
+
+    fn caller_step(&self, document: DocumentId, uses: &str) -> StepReference {
+        let steps: Vec<StepReference> = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .filter(|site| {
+                site.location.document == document && site.specification.text.value == uses
+            })
+            .filter_map(|site| match site.caller {
+                UsesCaller::Step(step) => Some(step),
+                UsesCaller::Job { .. } => None,
+            })
+            .collect();
+        let [step] = steps.as_slice() else {
+            panic!("{steps:?}");
+        };
+        *step
+    }
+
+    fn manifest_called_by(&mut self, name: &str, text: &str, caller: StepReference) {
+        let manifest = self.manifest(name, text);
+        let action = self
+            .builder
+            .add_action(Action {
+                identity: ActionIdentity::DirectoryInProject {
+                    path: name.trim_end_matches("/action.yml").to_owned(),
+                },
+                declaration: ActionDeclaration::ManifestFile { manifest },
+            })
+            .unwrap();
+        let site = self
+            .builder
+            .uses_sites()
+            .into_iter()
+            .find(|site| site.caller == UsesCaller::Step(caller))
+            .map(|site| site.id)
+            .unwrap();
+        self.builder
+            .resolve_uses(site, UsesResolution::Action(action))
+            .unwrap();
+    }
+
+    fn build(self) -> Project {
+        self.builder.build()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Finding {
+    document: String,
+    code: String,
+    severity: Severity,
+    text: String,
+    message: String,
+}
+
+fn findings_with_options(options: &str, project: &Project) -> Vec<Finding> {
+    let run = run_with_options(options, project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    run.diagnostics
+        .iter()
+        .map(|diagnostic| {
+            similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: RULE);
+            let source = project.source(diagnostic.origin().source).unwrap();
+            Finding {
+                document: source.name().to_owned(),
+                code: diagnostic.code().to_string(),
+                severity: diagnostic.severity(),
+                text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
+                message: diagnostic.message().to_owned(),
+            }
+        })
+        .collect()
+}
+
+fn findings(project: &Project) -> Vec<Finding> {
+    findings_with_options(NO_OPTIONS, project)
+}
+
+fn workflow_findings(text: &str) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    findings(&fixture.build())
+}
+
+fn manifest_findings(text: &str) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.manifest("action.yml", text);
+    findings(&fixture.build())
+}
+
+fn texts(findings: &[Finding]) -> Vec<(&str, &str, &str)> {
+    findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.document.as_str(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+            )
+        })
+        .collect()
+}
+
+type OwnedFindingTexts = Vec<(String, String, String)>;
+
+fn owned_texts(findings: &[Finding]) -> OwnedFindingTexts {
+    texts(findings)
+        .into_iter()
+        .map(|(document, code, text)| (document.to_owned(), code.to_owned(), text.to_owned()))
+        .collect()
+}
+
+fn codes_texts_and_messages(findings: &[Finding]) -> Vec<(&str, &str, &str)> {
+    findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.message.as_str(),
+            )
+        })
+        .collect()
+}
+
+fn unused_assignments(findings: &[Finding]) -> Vec<&str> {
+    findings
+        .iter()
+        .filter(|finding| finding.code == "SC2034")
+        .map(|finding| finding.text.as_str())
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SkippedNote {
+    explanation: String,
+    document: String,
+    location_texts: Vec<String>,
+}
+
+fn note(explanation: &str, document: &str, location_texts: &[&str]) -> SkippedNote {
+    SkippedNote {
+        explanation: explanation.to_owned(),
+        document: document.to_owned(),
+        location_texts: location_texts
+            .iter()
+            .map(|text| (*text).to_owned())
+            .collect(),
+    }
+}
+
+fn skipped_notes(project: &Project) -> Vec<SkippedNote> {
+    let run = run_with_options(NO_OPTIONS, project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let completeness = run.skipped_notes.into_iter().fold(
+        Completeness::complete(),
+        Completeness::with_skipped_rule_note,
+    );
+    completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::RulesSkipped {
+                rules,
+                reason,
+                locations,
+            } => {
+                similar_asserts::assert_eq!(
+                    actual: rules.iter().map(|rule| rule.as_str()).collect::<Vec<_>>(),
+                    expected: [RULE]
+                );
+                Some(SkippedNote {
+                    explanation: reason.explanation.to_owned(),
+                    document: reason.document.to_owned(),
+                    location_texts: locations
+                        .iter()
+                        .map(|location| {
+                            project
+                                .source(location.source)
+                                .unwrap()
+                                .slice(location.span)
+                                .unwrap()
+                                .to_owned()
+                        })
+                        .collect(),
+                })
+            }
+            IncompletenessNote::Reason { .. } => None,
+        })
+        .collect()
+}
 
 fn job_with_steps(steps: &str) -> String {
     formatdoc!(
@@ -27,6 +293,20 @@ fn job_with_steps(steps: &str) -> String {
         {steps}"#
     )
 }
+
+fn step_findings(step: &str) -> Vec<Finding> {
+    let indented: String = step.lines().map(|line| format!("      {line}\n")).collect();
+    workflow_findings(&job_with_steps(&indented))
+}
+
+const UNQUOTED_VARIABLE: &str = indoc! {r#"
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - run: echo $GREETING
+"#};
 
 #[test]
 fn one_rule_reports_job_steps_and_composite_action_steps() {
@@ -44,7 +324,7 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
                   shell: bash
         "#},
     );
-    let findings = findings(&fixture.build(), RULE);
+    let findings = findings(&fixture.build());
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [
@@ -59,67 +339,40 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
 
 #[test]
 fn findings_in_a_literal_block_map_to_their_source_line() {
-    let findings = workflow_findings(
-        &job_with_steps(concat!(
-            "      - run: |\n",
-            "          echo ok\n",
-            "          echo $1\n",
-        )),
-        RULE,
-    );
-    similar_asserts::assert_eq!(
-        actual: texts(&findings),
-        expected: [("workflow.yml", "SC2086", "$1")]
-    );
+    let findings = workflow_findings(&job_with_steps(concat!(
+        "      - run: |\n",
+        "          echo ok\n",
+        "          echo $1\n",
+    )));
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("workflow.yml", "SC2086", "$1")]);
 }
 
 #[test]
 fn findings_in_a_folded_block_map_across_folded_line_breaks() {
-    let findings = workflow_findings(
-        &job_with_steps(concat!(
-            "      - run: >\n",
-            "          echo\n",
-            "          ok $1\n",
-        )),
-        RULE,
-    );
-    similar_asserts::assert_eq!(
-        actual: texts(&findings),
-        expected: [("workflow.yml", "SC2086", "$1")]
-    );
+    let findings = workflow_findings(&job_with_steps(concat!(
+        "      - run: >\n",
+        "          echo\n",
+        "          ok $1\n",
+    )));
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("workflow.yml", "SC2086", "$1")]);
 }
 
 #[test]
 fn findings_in_a_double_quoted_scalar_map_across_escape_sequences() {
-    let findings = workflow_findings(
-        &job_with_steps("      - run: \"true\\n\\techo \\u00e9 $1\"\n"),
-        RULE,
-    );
-    similar_asserts::assert_eq!(
-        actual: texts(&findings),
-        expected: [("workflow.yml", "SC2086", "$1")]
-    );
+    let findings = workflow_findings(&job_with_steps(
+        "      - run: \"true\\n\\techo \\u00e9 $1\"\n",
+    ));
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("workflow.yml", "SC2086", "$1")]);
 }
 
 #[test]
 fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
-    let findings = workflow_findings(
-        &job_with_steps(concat!(
-            "      - run: &script echo $1\n",
-            "      - run: *script\n",
-            "      - run: [echo, $1]\n",
-        )),
-        RULE,
-    );
-    similar_asserts::assert_eq!(
-        actual: texts(&findings),
-        expected: [("workflow.yml", "SC2086", "$1")]
-    );
-}
-
-fn step_findings(step: &str) -> Vec<Finding> {
-    let indented: String = step.lines().map(|line| format!("      {line}\n")).collect();
-    workflow_findings(&job_with_steps(&indented), RULE)
+    let findings = workflow_findings(&job_with_steps(concat!(
+        "      - run: &script echo $1\n",
+        "      - run: *script\n",
+        "      - run: [echo, $1]\n",
+    )));
+    similar_asserts::assert_eq!(actual: texts(&findings), expected: [("workflow.yml", "SC2086", "$1")]);
 }
 
 #[test]
@@ -167,15 +420,23 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
                 - run: "echo ${{ github.event_name == 'push' && '$HOME' || 'x' }}"
             "#},
         ),
+        (
+            "matrix value",
+            indoc! {r#"
+                - run: |
+                    echo "${{ matrix.x }}"
+                    echo $1
+            "#},
+        ),
     ];
     let actual: Vec<(&str, Vec<(String, String)>)> = cases
         .iter()
         .map(|(case, step)| {
-            let codes_and_texts = step_findings(step)
+            let messages_and_texts = step_findings(step)
                 .into_iter()
                 .map(|finding| (finding.message, finding.text))
                 .collect();
-            (*case, codes_and_texts)
+            (*case, messages_and_texts)
         })
         .collect();
     let quote = || "Double quote to prevent globbing and word splitting".to_owned();
@@ -209,35 +470,27 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
                 "double-quoted scalar with a known template value",
                 vec![(quote_when_push(), known_template())],
             ),
+            ("matrix value", vec![(quote(), "$1".to_owned())]),
         ]
     );
 }
 
 #[test]
 fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_it() {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow(
-        "workflow.yml",
-        &job_with_steps(concat!(
-            "      - run: '[ -z \"$x\"]'\n",
-            "      - run: cd dir\n",
-            "        shell: bash {0}\n",
-            "      - run: echo $1\n",
-            "      - run: x=`date`\n",
-        )),
-    );
-    let project = fixture.build();
-    let report = analyze(&project, &builtin_rule_set().unwrap());
-    let codes_texts_and_severities: Vec<(&str, &str, Severity)> = report
-        .diagnostics
+    let findings = workflow_findings(&job_with_steps(concat!(
+        "      - run: '[ -z \"$x\"]'\n",
+        "      - run: cd dir\n",
+        "        shell: bash {0}\n",
+        "      - run: echo $1\n",
+        "      - run: x=`date`\n",
+    )));
+    let codes_texts_and_severities: Vec<(&str, &str, Severity)> = findings
         .iter()
-        .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
+        .map(|finding| {
             (
-                diagnostic.code().as_str(),
-                source.slice(diagnostic.origin().span).unwrap(),
-                diagnostic.severity(),
+                finding.code.as_str(),
+                finding.text.as_str(),
+                finding.severity,
             )
         })
         .collect();
@@ -253,15 +506,6 @@ fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_i
             ("SC2034", "x", Severity::Warning),
             ("SC2006", "`date`", Severity::Information),
         ]
-    );
-    let cd_message = report
-        .diagnostics
-        .iter()
-        .find(|diagnostic| diagnostic.code().as_str() == "SC2164")
-        .map(|diagnostic| diagnostic.message());
-    similar_asserts::assert_eq!(
-        actual: cd_message,
-        expected: Some("Use 'cd ... || exit' or 'cd ... || return' in case cd fails")
     );
 }
 
@@ -282,7 +526,7 @@ fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
         concat!("      - run: echo $1\n", "        shell: SH\n",),
     ]
     .concat();
-    let findings = workflow_findings(&job_with_steps(&steps), RULE);
+    let findings = workflow_findings(&job_with_steps(&steps));
     let codes: Vec<&str> = findings
         .iter()
         .map(|finding| finding.code.as_str())
@@ -301,19 +545,16 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
     let actual: Vec<(&str, OwnedFindingTexts)> = runners
         .iter()
         .map(|runs_on| {
-            let findings = workflow_findings(
-                &formatdoc!(
-                    r#"
-                        on: push
-                        jobs:
-                          test:
-                            runs-on: {runs_on}
-                            steps:
-                              - run: echo $1
-                    "#
-                ),
-                RULE,
-            );
+            let findings = workflow_findings(&formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: {runs_on}
+                        steps:
+                          - run: echo $1
+                "#
+            ));
             (*runs_on, owned_texts(&findings))
         })
         .collect();
@@ -333,49 +574,36 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
             ("${{ matrix.os }}", Vec::new()),
         ]
     );
-    let defaults = workflow_findings(
-        indoc! {r#"
-            on: push
-            defaults:
-              run:
-                shell: ${{ inputs.shell }}
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                steps:
-                  - run: echo $1
-        "#},
-        RULE,
-    );
+    let defaults = workflow_findings(indoc! {r#"
+        on: push
+        defaults:
+          run:
+            shell: ${{ inputs.shell }}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo $1
+    "#});
     similar_asserts::assert_eq!(actual: defaults, expected: []);
 }
 
 #[test]
 fn a_job_default_shell_chooses_the_dialect_of_its_scripts() {
-    let findings = workflow_findings(
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                defaults:
-                  run:
-                    shell: sh
-                steps:
-                  - run: "[[ -n x ]]"
-        "#},
-        RULE,
-    );
+    let findings = workflow_findings(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            defaults:
+              run:
+                shell: sh
+            steps:
+              - run: "[[ -n x ]]"
+    "#});
     similar_asserts::assert_eq!(
-        actual: findings
-            .iter()
-            .map(|finding| (finding.code.as_str(), finding.text.as_str(), finding.message.as_str()))
-            .collect::<Vec<_>>(),
-        expected: vec![(
-            "SC3010",
-            "[[ -n x ]]",
-            "In POSIX sh, [[ ]] is undefined",
-        )]
+        actual: codes_texts_and_messages(&findings),
+        expected: vec![("SC3010", "[[ -n x ]]", "In POSIX sh, [[ ]] is undefined")]
     );
 }
 
@@ -442,11 +670,8 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
                 - run: echo $1
         "#},
     );
-    let note = |explanation: &str, document: &str, location_texts: &[&str]| {
-        skipped_rule_note_parts(explanation, document, location_texts)
-    };
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        actual: skipped_notes(&fixture.build()),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
@@ -534,31 +759,25 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
 /// [excluded-codes]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/bundledproviders/shellcheck/preparation.jq#L25
 #[test]
 fn excluded_codes_follow_the_go_implementation() {
-    let findings = manifest_findings(
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: |
-                    source ./env.sh
-                    echo "$UNDEFINED_ELSEWHERE"
-                    if [ "a" = "b" ]; then echo; fi
-                    for x in 1; do echo "$x"; done
-                  shell: bash
-        "#},
-        RULE,
-    );
+    let findings = manifest_findings(indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: composite
+          steps:
+            - run: |
+                source ./env.sh
+                echo "$UNDEFINED_ELSEWHERE"
+                if [ "a" = "b" ]; then echo; fi
+                for x in 1; do echo "$x"; done
+              shell: bash
+    "#});
     similar_asserts::assert_eq!(actual: findings, expected: []);
 }
 
 #[test]
 fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
-    let findings = workflow_findings(
-        include_str!("testdata/shellcheck/errexit_by_shell.yaml"),
-        RULE,
-    );
+    let findings = workflow_findings(include_str!("testdata/errexit_by_shell.yaml"));
     let reported: Vec<&str> = findings
         .iter()
         .filter(|finding| finding.code == "SC2164")
@@ -576,22 +795,19 @@ fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
 
 #[test]
 fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell() {
-    let findings = manifest_findings(
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: cd bash_step
-                  shell: bash
-                - run: cd sh_step
-                  shell: sh
-                - run: cd bare_step
-                  shell: bash {0}
-        "#},
-        RULE,
-    );
+    let findings = manifest_findings(indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: composite
+          steps:
+            - run: cd bash_step
+              shell: bash
+            - run: cd sh_step
+              shell: sh
+            - run: cd bare_step
+              shell: bash {0}
+    "#});
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [("action.yml", "SC2164", "cd bare_step")]
@@ -647,20 +863,17 @@ fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
     let actual: Vec<(&str, OwnedFindingTexts)> = runners
         .iter()
         .map(|runs_on| {
-            let findings = workflow_findings(
-                &formatdoc!(
-                    r#"
-                        on: push
-                        jobs:
-                          test:
-                            runs-on: {runs_on}
-                            steps:
-                              - run: echo $1
-                                shell: bash -e {{0}} 'x y'
-                    "#
-                ),
-                RULE,
-            );
+            let findings = workflow_findings(&formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: {runs_on}
+                        steps:
+                          - run: echo $1
+                            shell: bash -e {{0}} 'x y'
+                "#
+            ));
             (*runs_on, owned_texts(&findings))
         })
         .collect();
@@ -709,10 +922,9 @@ fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() 
         )
     };
     let unused = |text: &str| -> Vec<String> {
-        workflow_findings(text, RULE)
+        unused_assignments(&workflow_findings(text))
             .into_iter()
-            .filter(|finding| finding.code == "SC2034")
-            .map(|finding| finding.text)
+            .map(str::to_owned)
             .collect()
     };
     similar_asserts::assert_eq!(actual: unused(&job("ubuntu-latest", "")), expected: ["undeclared"]);
@@ -735,14 +947,6 @@ fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() 
     );
 }
 
-fn unused_assignments(findings: &[Finding]) -> Vec<&str> {
-    findings
-        .iter()
-        .filter(|finding| finding.code == "SC2034")
-        .map(|finding| finding.text.as_str())
-        .collect()
-}
-
 #[test]
 fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix_runners() {
     let mut fixture = ProjectFixture::new();
@@ -760,7 +964,7 @@ fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix
                   - run: GITHUB_ACTION_PATH=1
         "#},
     );
-    let caller = fixture.caller_steps(workflow, "./local")[0];
+    let caller = fixture.caller_step(workflow, "./local");
     fixture.manifest_called_by(
         "local/action.yml",
         indoc! {r#"
@@ -780,7 +984,7 @@ fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix
         "#},
         caller,
     );
-    let findings = findings(&fixture.build(), RULE);
+    let findings = findings(&fixture.build());
     let unused_per_document: Vec<(&str, Vec<String>)> = ["local/action.yml", "workflow.yml"]
         .into_iter()
         .map(|document| {
@@ -789,13 +993,11 @@ fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix
                 .filter(|finding| finding.document == document)
                 .cloned()
                 .collect();
-            (
-                document,
-                unused_assignments(&of_document)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect(),
-            )
+            let unused: Vec<String> = unused_assignments(&of_document)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            (document, unused)
         })
         .collect();
     similar_asserts::assert_eq!(
@@ -809,24 +1011,21 @@ fn composite_steps_export_the_caller_environment_and_their_runtime_names_on_unix
 
 #[test]
 fn a_composite_action_without_a_known_caller_exports_no_names() {
-    let findings = manifest_findings(
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: |
-                    GITHUB_ACTION_PATH=1
-                    CALLER_NAME=2
-                    STEP_ONLY=3
-                    other=4
-                  shell: bash
-                  env:
-                    STEP_ONLY: x
-        "#},
-        RULE,
-    );
+    let findings = manifest_findings(indoc! {r#"
+        name: n
+        description: d
+        runs:
+          using: composite
+          steps:
+            - run: |
+                GITHUB_ACTION_PATH=1
+                CALLER_NAME=2
+                STEP_ONLY=3
+                other=4
+              shell: bash
+              env:
+                STEP_ONLY: x
+    "#});
     similar_asserts::assert_eq!(
         actual: unused_assignments(&findings),
         expected: ["GITHUB_ACTION_PATH", "CALLER_NAME", "STEP_ONLY", "other"]
@@ -835,72 +1034,45 @@ fn a_composite_action_without_a_known_caller_exports_no_names() {
 
 #[test]
 fn variables_missing_from_a_fully_literal_environment_stay_unreported() {
-    let findings = workflow_findings(
-        indoc! {r#"
-            on: push
+    let findings = workflow_findings(indoc! {r#"
+        on: push
+        env:
+          A: a
+        jobs:
+          test:
+            runs-on: ubuntu-latest
             env:
-              A: a
-            jobs:
-              test:
-                runs-on: ubuntu-latest
+              B: b
+            steps:
+              - run: echo "$A $B $C $c"
                 env:
-                  B: b
-                steps:
-                  - run: echo "$A $B $C $c"
-                    env:
-                      D: d
-        "#},
-        RULE,
-    );
+                  D: d
+    "#});
     similar_asserts::assert_eq!(actual: findings, expected: []);
 }
 
 #[test]
 fn computed_and_inserted_environment_names_export_nothing_extra() {
-    let findings = workflow_findings(
-        indoc! {r#"
-            on: push
-            jobs:
-              test:
-                runs-on: ubuntu-latest
-                env: ${{ fromJSON(inputs.env) }}
-                steps:
-                  - run: |
-                      known=1
-                    env:
-                      ${{ inputs.name }}: x
-                      ${{ insert }}:
-                        NAMED: y
-        "#},
-        RULE,
-    );
-    let unused: Vec<&str> = findings
-        .iter()
-        .filter(|finding| finding.code == "SC2034")
-        .map(|finding| finding.text.as_str())
-        .collect();
-    similar_asserts::assert_eq!(actual: unused, expected: ["known"]);
-}
-
-fn codes_texts_and_messages(findings: &[Finding]) -> Vec<(&str, &str, &str)> {
-    findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.code.as_str(),
-                finding.text.as_str(),
-                finding.message.as_str(),
-            )
-        })
-        .collect()
+    let findings = workflow_findings(indoc! {r#"
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env: ${{ fromJSON(inputs.env) }}
+            steps:
+              - run: |
+                  known=1
+                env:
+                  ${{ inputs.name }}: x
+                  ${{ insert }}:
+                    NAMED: y
+    "#});
+    similar_asserts::assert_eq!(actual: unused_assignments(&findings), expected: ["known"]);
 }
 
 #[test]
 fn known_template_values_are_checked_and_the_findings_name_the_value() {
-    let findings = workflow_findings(
-        include_str!("testdata/shellcheck/known_template_value.yaml"),
-        RULE,
-    );
+    let findings = workflow_findings(include_str!("testdata/known_template_value.yaml"));
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
         expected: vec![
@@ -920,14 +1092,11 @@ fn known_template_values_are_checked_and_the_findings_name_the_value() {
 
 #[test]
 fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
-    let findings = workflow_findings(
-        &job_with_steps(concat!(
-            "      - run: |\n",
-            "          cat ${{ inputs.glob && '*.txt' || '' }} x\n",
-            "          echo ${{ github.event_name == 'push' && '$HOME' || 'x' }} $1\n",
-        )),
-        RULE,
-    );
+    let findings = workflow_findings(&job_with_steps(concat!(
+        "      - run: |\n",
+        "          cat ${{ inputs.glob && '*.txt' || '' }} x\n",
+        "          echo ${{ github.event_name == 'push' && '$HOME' || 'x' }} $1\n",
+    )));
     let codes_and_messages: Vec<(&str, &str)> = findings
         .iter()
         .map(|finding| (finding.code.as_str(), finding.message.as_str()))
@@ -950,13 +1119,10 @@ fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
 
 #[test]
 fn alternatives_with_unusual_characters_are_quoted_by_code_point() {
-    let findings = workflow_findings(
-        &job_with_steps(&format!(
-            "      - run: echo ${{{{ inputs.a && '$A{}\"x\\y' || 'y' }}}}\n",
-            '\u{200B}'
-        )),
-        RULE,
-    );
+    let findings = workflow_findings(&job_with_steps(&format!(
+        "      - run: echo ${{{{ inputs.a && '$A{}\"x\\y' || 'y' }}}}\n",
+        '\u{200B}'
+    )));
     let messages: Vec<&str> = findings
         .iter()
         .filter(|finding| finding.code == "SC1073")
@@ -998,12 +1164,11 @@ fn jobs_of_workflow_each_alone(workflow: &str) -> Vec<(String, String)> {
 
 #[test]
 fn default_shell_detection_matches_the_go_fixture() {
-    let actual: Vec<(String, OwnedFindingTexts)> = jobs_of_workflow_each_alone(include_str!(
-        "testdata/shellcheck/default_shell_detection.yaml"
-    ))
-    .into_iter()
-    .map(|(job, workflow)| (job, owned_texts(&workflow_findings(&workflow, RULE))))
-    .collect();
+    let actual: Vec<(String, OwnedFindingTexts)> =
+        jobs_of_workflow_each_alone(include_str!("testdata/default_shell_detection.yaml"))
+            .into_iter()
+            .map(|(job, workflow)| (job, owned_texts(&workflow_findings(&workflow))))
+            .collect();
     let checked = || {
         vec![
             (
@@ -1039,20 +1204,20 @@ fn scripts_of_other_shells_are_not_checked_in_the_go_fixtures() {
     let fixtures = [
         (
             "job_default_shell_pwsh.yaml",
-            include_str!("testdata/shellcheck/job_default_shell_pwsh.yaml"),
+            include_str!("testdata/job_default_shell_pwsh.yaml"),
         ),
         (
             "workflow_default_shell_pwsh.yaml",
-            include_str!("testdata/shellcheck/workflow_default_shell_pwsh.yaml"),
+            include_str!("testdata/workflow_default_shell_pwsh.yaml"),
         ),
         (
             "windows_runner_default_shell.yaml",
-            include_str!("testdata/shellcheck/windows_runner_default_shell.yaml"),
+            include_str!("testdata/windows_runner_default_shell.yaml"),
         ),
     ];
     let actual: Vec<(&str, Vec<Finding>)> = fixtures
         .iter()
-        .map(|(name, text)| (*name, workflow_findings(text, RULE)))
+        .map(|(name, text)| (*name, workflow_findings(text)))
         .collect();
     let expected: Vec<(&str, Vec<Finding>)> = fixtures
         .iter()
@@ -1063,10 +1228,7 @@ fn scripts_of_other_shells_are_not_checked_in_the_go_fixtures() {
 
 #[test]
 fn positions_match_the_go_integration_fixture() {
-    let findings = workflow_findings(
-        include_str!("testdata/shellcheck/shellcheck_integration.yaml"),
-        RULE,
-    );
+    let findings = workflow_findings(include_str!("testdata/shellcheck_integration.yaml"));
     let quote = "Double quote to prevent globbing and word splitting";
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
@@ -1100,19 +1262,16 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
     let actual: Vec<(&str, Vec<String>)> = containers
         .iter()
         .map(|(case, container)| {
-            let messages = workflow_findings(
-                &formatdoc!(
-                    r#"
-                        on: push
-                        jobs:
-                          test:
-                            runs-on: ubuntu-latest
-                        {container}    steps:
-                              - run: "[[ -n x ]] && echo x"
-                    "#
-                ),
-                RULE,
-            )
+            let messages = workflow_findings(&formatdoc!(
+                r#"
+                    on: push
+                    jobs:
+                      test:
+                        runs-on: ubuntu-latest
+                    {container}    steps:
+                          - run: "[[ -n x ]] && echo x"
+                "#
+            ))
             .into_iter()
             .filter(|finding| finding.code == "SC3010")
             .map(|finding| finding.message)
@@ -1134,61 +1293,40 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
     );
 }
 
-struct StoppedDataflowWithAFindingOutsideTheScript;
-
-impl RunScriptDiagnostics for StoppedDataflowWithAFindingOutsideTheScript {
-    fn diagnose_run_script(&self, script: &ShellScript<'_>) -> TemplatedDiagnosis {
-        let outside = script.text.len() + 10;
-        TemplatedDiagnosis {
-            findings: vec![TemplatedFinding {
-                finding: ScriptFinding {
-                    byte_range: outside..outside + 5,
-                    severity: ScriptFindingSeverity::Warning,
-                    code: ScriptFindingCode::ShellCheck(2154),
-                    description: "Placed outside the script.".to_owned(),
-                },
-                reported_when: ReportedWhen::Always,
-            }],
-            completeness: ScriptDiagnosisCompleteness::DataflowChecksStopped {
-                internal_error: "Missing root",
-            },
-        }
-    }
+#[test]
+fn an_excluded_code_and_a_raised_minimum_severity_are_silent() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", UNQUOTED_VARIABLE);
+    let project = fixture.build();
+    let codes = |options: &str| -> Vec<String> {
+        findings_with_options(options, &project)
+            .into_iter()
+            .map(|finding| finding.code)
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            codes(NO_OPTIONS),
+            codes(r#"{"exclude":["SC2086"]}"#),
+            codes(r#"{"severity":"warning"}"#),
+        ],
+        expected: [vec!["SC2086".to_owned()], vec![], vec![]]
+    );
 }
 
 #[test]
-fn a_stopped_dataflow_analysis_is_noted_and_an_unplaced_finding_lands_on_the_script() {
+fn an_invalid_option_fails_the_plugin_call_with_its_message() {
     let mut fixture = ProjectFixture::new();
-    fixture.workflow("workflow.yml", &job_with_steps("      - run: echo $1\n"));
-    let project = fixture.build();
-    let rules = RuleSet::new()
-        .with_rule(ShellCheckScripts::with_backend(
-            StoppedDataflowWithAFindingOutsideTheScript,
-        ))
-        .unwrap();
-    let report = analyze(&project, &rules);
-    similar_asserts::assert_eq!(actual: report.rule_defects, expected: Vec::new());
-    let placed: Vec<(&str, &str)> = report
-        .diagnostics
-        .iter()
-        .map(|diagnostic| {
-            let source = project.source(diagnostic.origin().source).unwrap();
-            (
-                source.slice(diagnostic.origin().span).unwrap(),
-                diagnostic.message(),
-            )
-        })
-        .collect();
+    fixture.workflow("workflow.yml", UNQUOTED_VARIABLE);
+    let run = run_with_options(r#"{"shell":"bash"}"#, &fixture.build());
+    similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
+    let causes: Vec<&PluginFailureCause> =
+        run.failures.iter().map(|failure| &failure.cause).collect();
     similar_asserts::assert_eq!(
-        actual: placed,
-        expected: vec![("echo $1", "Placed outside the script")]
-    );
-    similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_of_completeness_naming_rule(&project, &report.completeness, RULE),
-        expected: vec![skipped_rule_note_parts(
-            "cannot report dataflow findings for a run script, where ShellCheck stopped its dataflow analysis with \"Missing root\"",
-            "workflow.yml",
-            &["run: echo $1"],
-        )]
+        actual: causes,
+        expected: [&PluginFailureCause::Call(PluginCallFailure::ReturnedError {
+            message: r#"rshellcheck has no option "shell". Its options are "exclude" and "severity""#
+                .to_owned()
+        })]
     );
 }

@@ -6,8 +6,8 @@ use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::parser::{ParseOutput, parse_script_with};
 use rshellcheck_core::{Severity, Shell};
 
-use crate::script_diagnostics::ShellDialect;
-use crate::shellcheck::byte_offset_of;
+use crate::shell_dialect::ShellDialect;
+use crate::shellcheck_positions::byte_offset_of;
 
 const MASK_CHARACTER: u8 = b'0';
 const DATA_PRINTING_COMMANDS: [&str; 2] = ["echo", "printf"];

@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::literal_script_output::{
     LiteralStatements, LiteralStatementsEnd, RunnerFileWrite, literal_statements,
 };
-use crate::script_diagnostics::ShellDialect;
+use crate::shell_dialect::ShellDialect;
 use crate::shell_variable_uses::ShellParseFailure;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

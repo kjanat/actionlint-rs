@@ -1,11 +1,14 @@
 use actionlint_diagnostic::DiagnosticWording;
 
-use crate::bindings::actionlint::plugin::types::{Fix, Report, Severity, Span};
+use crate::bindings::actionlint::plugin::types::{
+    CheckResult, Fix, Report, Severity, SkippedAnalysis, Span,
+};
 use crate::rule::RuleCode;
 
 #[derive(Debug, Default)]
 pub struct Reporter {
     reports: Vec<Report>,
+    skipped: Vec<SkippedAnalysis>,
 }
 
 impl Reporter {
@@ -49,6 +52,16 @@ impl Reporter {
         self.push_report(code, Some(severity), span, wording.into(), fixes);
     }
 
+    pub fn skip(&mut self, span: Span, explanation: impl Into<String>) {
+        let skipped = SkippedAnalysis {
+            span,
+            explanation: explanation.into(),
+        };
+        if !self.skipped.contains(&skipped) {
+            self.skipped.push(skipped);
+        }
+    }
+
     fn push_report(
         &mut self,
         code: &str,
@@ -68,7 +81,11 @@ impl Reporter {
         });
     }
 
-    pub(crate) fn into_reports(self) -> Vec<Report> {
-        self.reports
+    pub fn into_result(self, failure: Option<String>) -> CheckResult {
+        CheckResult {
+            reports: self.reports,
+            skipped: self.skipped,
+            failure,
+        }
     }
 }

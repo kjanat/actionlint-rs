@@ -316,8 +316,8 @@ test('both implementations read the same input name and run offline with externa
 	assert.equal(goEnvironment('/empty').XDG_CACHE_HOME, '/empty');
 	assert.equal(goEnvironment('/empty').XDG_CONFIG_HOME, '/empty');
 	assert.equal(inputName('bounded/clean.yml'), 'inputs/bounded/clean.yml');
-	assert.equal(rustConfiguration(null), 'lint:\n  rules:\n    disable: [shellcheck]\n');
-	const fixtureConfiguration = 'lint:\n  rules:\n    disable: [shellcheck]\n    suspicious:\n      coercion: on\n';
+	assert.equal(rustConfiguration(null), '{}\n');
+	const fixtureConfiguration = 'lint:\n  rules:\n    suspicious:\n      coercion: on\n';
 	assert.equal(rustConfiguration(fixtureConfiguration), fixtureConfiguration);
 });
 

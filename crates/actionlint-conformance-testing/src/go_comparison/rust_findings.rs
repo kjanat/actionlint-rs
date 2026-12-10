@@ -1,4 +1,3 @@
-use indoc::indoc;
 use std::path::{Path, PathBuf};
 
 use actionlint::{
@@ -25,11 +24,7 @@ const PROJECT_WORKFLOW_DIRECTORY: &str = "/.github/workflows/";
 const SINGLE_FILE_FIXTURE_DIRECTORIES: [&str; 3] =
     ["/testdata/ok", "/testdata/examples", "/testdata/err"];
 const GITHUB_DIRECTORY_NAME: &str = ".github";
-pub const RUST_CONFIGURATION_DISABLING_SHELLCHECK: &str = indoc! {r#"
-        lint:
-          rules:
-            disable: [shellcheck]
-    "#};
+pub const RUST_CONFIGURATION_WITHOUT_SETTINGS: &str = "{}\n";
 const CACHE_DIRECTORY: &str = "cache";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +86,7 @@ fn offline_with_empty_cache(
 
 pub fn rust_configuration_text(input_configuration: Option<&str>) -> String {
     input_configuration
-        .unwrap_or(RUST_CONFIGURATION_DISABLING_SHELLCHECK)
+        .unwrap_or(RUST_CONFIGURATION_WITHOUT_SETTINGS)
         .to_owned()
 }
 

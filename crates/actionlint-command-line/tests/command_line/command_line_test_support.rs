@@ -272,13 +272,13 @@ pub fn offline_json_check_report(
     json_check_report_of(&offline_json_check(directory, cache_directory, arguments))
 }
 
-pub fn example_plugin_component(file_name: &str) -> PathBuf {
+pub fn plugin_component(file_name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("../wasm32-wasip2/release")
         .join(file_name);
     assert!(
         path.is_file(),
-        "{}: `mise run plugins:examples` builds the example plugin components",
+        "{}: `mise run plugins` builds the plugin components",
         path.display()
     );
     path
@@ -286,3 +286,4 @@ pub fn example_plugin_component(file_name: &str) -> PathBuf {
 
 pub const STEP_NAME_REQUIRED_PLUGIN: &str = "actionlint_example_step_name_required_plugin.wasm";
 pub const MISBEHAVING_PLUGIN: &str = "actionlint_example_misbehaving_plugin.wasm";
+pub const RSHELLCHECK_PLUGIN: &str = "actionlint_plugin_rshellcheck.wasm";
