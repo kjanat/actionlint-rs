@@ -217,6 +217,7 @@ impl Rule for SyntaxCheck {
             &INSERTED_COLLECTION_NOT_EXPECTED,
             &INSERTED_COLLECTION_NOT_EXPECTED_IN_ACTION_MANIFEST,
             &yaml_syntax_codes::UNTERMINATED_QUOTED_SCALAR,
+            &yaml_syntax_codes::QUOTE_CLOSES_SCALAR_INSIDE_ITS_TEXT,
             &yaml_syntax_codes::INVALID_ESCAPE,
             &yaml_syntax_codes::TAB_IN_INDENTATION,
             &yaml_syntax_codes::UNEXPECTED_CHARACTER,

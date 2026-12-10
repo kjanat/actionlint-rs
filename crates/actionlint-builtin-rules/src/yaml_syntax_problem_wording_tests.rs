@@ -1,7 +1,8 @@
 use actionlint_diagnostic::Severity;
+use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_lowering::DocumentKind;
 use actionlint_yaml_syntax::{
-    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblemKind, YamlTokenCategory,
+    GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
 };
 
 use crate::yaml_syntax_problem_wording::{
@@ -48,6 +49,26 @@ fn every_wording_case() -> Vec<WordingCase> {
             "quoted scalar has no closing quote",
             Severity::Error,
         ),
+        WordingCase::new(
+            YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText {
+                quote: ScalarQuote::Single,
+                misread_text: Span::empty_at(ByteOffset::ZERO),
+            },
+            "quote-closes-scalar-inside-its-text",
+            "the single-quoted text ends at this quote, and YAML reads the rest of the line as more YAML",
+            Severity::Error,
+        )
+        .with_help("inside '…' write '' for a quote"),
+        WordingCase::new(
+            YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText {
+                quote: ScalarQuote::Double,
+                misread_text: Span::empty_at(ByteOffset::ZERO),
+            },
+            "quote-closes-scalar-inside-its-text",
+            "the double-quoted text ends at this quote, and YAML reads the rest of the line as more YAML",
+            Severity::Error,
+        )
+        .with_help(r#"inside "…" write \" for a quote"#),
         WordingCase::new(
             YamlSyntaxProblemKind::InvalidEscape {
                 sequence: "\\q".to_owned(),

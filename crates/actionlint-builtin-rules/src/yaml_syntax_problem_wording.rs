@@ -2,7 +2,7 @@ use actionlint_diagnostic::DiagnosticWording;
 use actionlint_rule_api::RuleCode;
 use actionlint_workflow_lowering::DocumentKind;
 use actionlint_yaml_syntax::{
-    GithubYamlVerdict, NodePropertyKind, YamlSyntaxProblemKind, YamlTokenCategory,
+    GithubYamlVerdict, NodePropertyKind, ScalarQuote, YamlSyntaxProblemKind, YamlTokenCategory,
 };
 
 use crate::syntax_check::code_point;
@@ -40,6 +40,12 @@ pub(crate) fn yaml_syntax_problem_wording(
         }
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { .. } => {
             wording.with_help("it reads only ASCII letters, digits, U+002D and U+005F")
+        }
+        YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText { quote, .. } => {
+            wording.with_help(match quote {
+                ScalarQuote::Single => "inside '…' write '' for a quote",
+                ScalarQuote::Double => "inside \"…\" write \\\" for a quote",
+            })
         }
         YamlSyntaxProblemKind::UnterminatedQuotedScalar
         | YamlSyntaxProblemKind::InvalidEscape { .. }
@@ -95,6 +101,16 @@ fn yaml_syntax_problem_statement(kind: &YamlSyntaxProblemKind) -> (&'static Rule
         YamlSyntaxProblemKind::UnterminatedQuotedScalar => (
             &codes::UNTERMINATED_QUOTED_SCALAR,
             "quoted scalar has no closing quote".to_owned(),
+        ),
+        YamlSyntaxProblemKind::QuoteClosesScalarInsideItsText { quote, .. } => (
+            &codes::QUOTE_CLOSES_SCALAR_INSIDE_ITS_TEXT,
+            format!(
+                "the {} text ends at this quote, and YAML reads the rest of the line as more YAML",
+                match quote {
+                    ScalarQuote::Single => "single-quoted",
+                    ScalarQuote::Double => "double-quoted",
+                }
+            ),
         ),
         YamlSyntaxProblemKind::InvalidEscape { sequence } => (
             &codes::INVALID_ESCAPE,
