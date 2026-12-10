@@ -550,6 +550,68 @@ fn toml_tables_of_plugins_are_added_after_the_last_and_removed_whole() {
     );
 }
 
+const TOML_TABLES_WITH_PLUGIN_OPTIONS: &str = indoc! {r#"
+    [[plugins]]
+    name      = "shellcheck"
+    component = "s.wasm"
+
+    [plugins.options]
+    severity = "warning"
+
+    [[plugins]]
+    name      = "ruff"
+    component = "r.wasm"
+
+    [plugins.options]
+    select = ["E"]
+
+    [network]
+    offline = true
+"#};
+
+#[test]
+fn toml_options_tables_of_a_plugin_stay_with_its_entry_when_plugins_are_added_or_removed() {
+    similar_asserts::assert_eq!(
+        actual: added(TOML_TABLES_WITH_PLUGIN_OPTIONS, ConfigurationFormat::Toml, &python()),
+        expected: indoc! {r#"
+            [[plugins]]
+            name      = "shellcheck"
+            component = "s.wasm"
+
+            [plugins.options]
+            severity = "warning"
+
+            [[plugins]]
+            name      = "ruff"
+            component = "r.wasm"
+
+            [plugins.options]
+            select = ["E"]
+
+            [[plugins]]
+            name      = "python"
+            component = "p.wasm"
+
+            [network]
+            offline = true
+        "#}
+    );
+    similar_asserts::assert_eq!(
+        actual: removed(TOML_TABLES_WITH_PLUGIN_OPTIONS, ConfigurationFormat::Toml, "shellcheck"),
+        expected: indoc! {r#"
+            [[plugins]]
+            name      = "ruff"
+            component = "r.wasm"
+
+            [plugins.options]
+            select = ["E"]
+
+            [network]
+            offline = true
+        "#}
+    );
+}
+
 const YAML_BLOCK: &str = indoc! {r#"
     # settings
     plugins:
