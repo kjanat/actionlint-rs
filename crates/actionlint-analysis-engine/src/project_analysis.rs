@@ -12,10 +12,35 @@ use actionlint_rule_api::{
 use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AnalysisReport {
     pub diagnostics: Vec<Diagnostic>,
     pub completeness: Completeness,
     pub rule_defects: Vec<RuleDefect>,
+}
+
+impl AnalysisReport {
+    pub fn new(completeness: Completeness) -> Self {
+        Self {
+            diagnostics: Vec::new(),
+            completeness,
+            rule_defects: Vec::new(),
+        }
+    }
+
+    pub fn with_diagnostics(self, diagnostics: Vec<Diagnostic>) -> Self {
+        Self {
+            diagnostics,
+            ..self
+        }
+    }
+
+    pub fn with_rule_defects(self, rule_defects: Vec<RuleDefect>) -> Self {
+        Self {
+            rule_defects,
+            ..self
+        }
+    }
 }
 
 pub fn analyze(project: &Project, rules: &RuleSet) -> AnalysisReport {
@@ -81,11 +106,9 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     let completeness = skipped_analysis_reasons(project, &run.skipped_analyses)
         .into_iter()
         .fold(completeness, Completeness::with_skipped_rule_note);
-    Ok(AnalysisReport {
-        diagnostics,
-        completeness,
-        rule_defects: run.defects,
-    })
+    Ok(AnalysisReport::new(completeness)
+        .with_diagnostics(diagnostics)
+        .with_rule_defects(run.defects))
 }
 
 fn expression_rules_reading_unavailable_outputs(

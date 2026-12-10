@@ -29,17 +29,18 @@ impl Subject for ScheduleTrigger {
                 let TriggerConfiguration::Schedule(entries) = &trigger.configuration else {
                     continue;
                 };
-                occurrences.extend(entries.iter().map(|entry| Occurrence {
-                    view: entry,
-                    scope: Scope {
-                        document,
-                        owner: ScopeOwner::Workflow { workflow },
-                        alias_uses: &workflow.alias_uses,
-                    },
-                    inherited: NothingInherited,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through: Vec::new(),
+                occurrences.extend(entries.iter().map(|entry| {
+                    Occurrence::new(
+                        entry,
+                        Scope {
+                            document,
+                            owner: ScopeOwner::Workflow { workflow },
+                            alias_uses: &workflow.alias_uses,
+                        },
+                        NothingInherited,
+                        NothingPrecedes,
+                        NotACallSite,
+                    )
                 }));
             }
         }

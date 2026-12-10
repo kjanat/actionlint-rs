@@ -536,21 +536,17 @@ mod tests {
         .unwrap();
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport {
-                diagnostics: vec![
-                    placed,
-                    diagnostic(location(SourceId::new(9), 0, 0)),
-                    diagnostic(location(first, 2, 3)),
-                    diagnostic(location(first, 0, 1)).with_fix(unfixable_edit),
-                    diagnostic(location(first, 0, 1)).with_reported_through(location(
-                        SourceId::new(9),
-                        0,
-                        0,
-                    )),
-                ],
-                completeness: Completeness::complete(),
-                rule_defects: Vec::new(),
-            },
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+                placed,
+                diagnostic(location(SourceId::new(9), 0, 0)),
+                diagnostic(location(first, 2, 3)),
+                diagnostic(location(first, 0, 1)).with_fix(unfixable_edit),
+                diagnostic(location(first, 0, 1)).with_reported_through(location(
+                    SourceId::new(9),
+                    0,
+                    0,
+                )),
+            ]),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,
@@ -673,14 +669,10 @@ mod tests {
             help: an id starts with an ASCII letter or "_""#};
         let checked = CheckedProject {
             project,
-            analysis: AnalysisReport {
-                diagnostics: vec![
-                    with_help(location(first, 0, 1)),
-                    with_help(location(first, 2, 3)),
-                ],
-                completeness: Completeness::complete(),
-                rule_defects: Vec::new(),
-            },
+            analysis: AnalysisReport::new(Completeness::complete()).with_diagnostics(vec![
+                with_help(location(first, 0, 1)),
+                with_help(location(first, 2, 3)),
+            ]),
             plugin_failures: Vec::new(),
             unavailable_plugins: Vec::new(),
             hidden_remote_findings: 0,

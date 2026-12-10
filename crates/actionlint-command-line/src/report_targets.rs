@@ -423,8 +423,8 @@ mod tests {
     }
 
     fn report_with_an_error_a_rule_defect_and_a_note(project: &Project) -> AnalysisReport {
-        AnalysisReport {
-            diagnostics: vec![Diagnostic::new(
+        AnalysisReport::new(Completeness::incomplete("the cache holds no answer"))
+            .with_diagnostics(vec![Diagnostic::new(
                 RuleId::new("sample-rule").unwrap(),
                 DiagnosticCode::new("sample-code").unwrap(),
                 Severity::Error,
@@ -433,13 +433,11 @@ mod tests {
                     span: Span::new(ByteOffset::new(0), ByteOffset::new(2)).unwrap(),
                 },
                 "message",
-            )],
-            completeness: Completeness::incomplete("the cache holds no answer"),
-            rule_defects: vec![RuleDefect::UndeclaredCode {
+            )])
+            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
                 code: "missing".to_owned(),
-            }],
-        }
+            }])
     }
 
     fn rendered(
@@ -536,11 +534,7 @@ mod tests {
                 "{targets:?}"
             );
         }
-        let complete = AnalysisReport {
-            diagnostics: Vec::new(),
-            completeness: Completeness::complete(),
-            rule_defects: Vec::new(),
-        };
+        let complete = AnalysisReport::new(Completeness::complete());
         similar_asserts::assert_eq!(
             actual: rule_defects_and_notes_for_standard_error(
                 &[stdout(ReportFormat::OneLine)],

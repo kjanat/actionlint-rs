@@ -379,6 +379,30 @@ struct RefusalCase {
     help: &'static str,
 }
 
+impl RefusalCase {
+    fn new(
+        text: String,
+        cursor_after: &'static str,
+        statement: &'static str,
+        help: &'static str,
+    ) -> Self {
+        Self {
+            text,
+            cursor_after,
+            new_name: None,
+            statement,
+            help,
+        }
+    }
+
+    fn with_new_name(self, new_name: &'static str) -> Self {
+        Self {
+            new_name: Some(new_name),
+            ..self
+        }
+    }
+}
+
 const JOB_PRELUDE: &str = indoc! {r#"
     on: push
     permissions: {}
@@ -408,73 +432,67 @@ fn job(body: &str) -> String {
 }
 
 fn refusal_cases() -> Vec<RefusalCase> {
-    let script_case = |script: &str, statement: &'static str| RefusalCase {
-        text: job(script),
-        cursor_after: "      HEAD_",
-        new_name: None,
-        statement,
-        help: BY_HAND,
+    let script_case = |script: &str, statement: &'static str| {
+        RefusalCase::new(job(script), "      HEAD_", statement, BY_HAND)
     };
     vec![
-        RefusalCase {
-            text: job(indoc! {r#"
+        RefusalCase::new(
+            job(indoc! {r#"
                     steps:
                       - run: echo "$HOME"
             "#}),
-            cursor_after: "$HO",
-            new_name: None,
-            statement: "no env block of this file declares \"HOME\"",
-            help: "rename a variable at its declaration or at a use of a declared variable",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "$HO",
+            "no env block of this file declares \"HOME\"",
+            "rename a variable at its declaration or at a use of a declared variable",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       INPUT_NAME: x
                     steps:
                       - run: echo "$INPUT_NAME"
             "#}),
-            cursor_after: "  INPUT_",
-            new_name: None,
-            statement: "the runner and actions read variables whose names start with \"INPUT_\"",
-            help: "rename \"INPUT_NAME\" by hand where you know every reader",
-        },
-        RefusalCase {
-            text: job(BASE),
-            cursor_after: "      HEAD_",
-            new_name: Some("GITHUB_REF_COPY"),
-            statement: "the runner and actions read variables whose names start with \"GITHUB_\"",
-            help: "choose a new name without the prefix \"GITHUB_\"",
-        },
-        RefusalCase {
-            text: job(BASE),
-            cursor_after: "      HEAD_",
-            new_name: Some("A=B"),
-            statement: "environment variable name \"A=B\" contains \"=\"",
-            help: "a name cannot contain \"&\", \"=\", U+0020 or U+0009",
-        },
-        RefusalCase {
-            text: job(BASE),
-            cursor_after: "      HEAD_",
-            new_name: Some("A-B"),
-            statement: "a shell reads \"A-B\" as something other than one variable name",
-            help: "a name starts with an ASCII letter or \"_\" and continues with ASCII letters, digits and \"_\"",
-        },
-        RefusalCase {
-            text: job(BASE),
-            cursor_after: "      HEAD_",
-            new_name: Some("BASE_REF"),
-            statement: "\"BASE_REF\" is already declared or read on line 8, where \"HEAD_REF\" is visible",
-            help: "choose a name that is free wherever the variable is visible",
-        },
-        RefusalCase {
-            text: job(BASE),
-            cursor_after: "      HEAD_",
-            new_name: Some("OTHER"),
-            statement: "\"OTHER\" is already declared or read on line 10, where \"HEAD_REF\" is visible",
-            help: "choose a name that is free wherever the variable is visible",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "  INPUT_",
+            "the runner and actions read variables whose names start with \"INPUT_\"",
+            "rename \"INPUT_NAME\" by hand where you know every reader",
+        ),
+        RefusalCase::new(
+            job(BASE),
+            "      HEAD_",
+            "the runner and actions read variables whose names start with \"GITHUB_\"",
+            "choose a new name without the prefix \"GITHUB_\"",
+        )
+        .with_new_name("GITHUB_REF_COPY"),
+        RefusalCase::new(
+            job(BASE),
+            "      HEAD_",
+            "environment variable name \"A=B\" contains \"=\"",
+            "a name cannot contain \"&\", \"=\", U+0020 or U+0009",
+        )
+        .with_new_name("A=B"),
+        RefusalCase::new(
+            job(BASE),
+            "      HEAD_",
+            "a shell reads \"A-B\" as something other than one variable name",
+            "a name starts with an ASCII letter or \"_\" and continues with ASCII letters, digits and \"_\"",
+        )
+        .with_new_name("A-B"),
+        RefusalCase::new(
+            job(BASE),
+            "      HEAD_",
+            "\"BASE_REF\" is already declared or read on line 8, where \"HEAD_REF\" is visible",
+            "choose a name that is free wherever the variable is visible",
+        )
+        .with_new_name("BASE_REF"),
+        RefusalCase::new(
+            job(BASE),
+            "      HEAD_",
+            "\"OTHER\" is already declared or read on line 10, where \"HEAD_REF\" is visible",
+            "choose a name that is free wherever the variable is visible",
+        )
+        .with_new_name("OTHER"),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
@@ -482,66 +500,62 @@ fn refusal_cases() -> Vec<RefusalCase> {
                           NEW_REF: b
                         run: echo "$HEAD_REF"
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: Some("NEW_REF"),
-            statement: "\"NEW_REF\" is already declared or read on line 10, where \"HEAD_REF\" is visible",
-            help: "choose a name that is free wherever the variable is visible",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "\"NEW_REF\" is already declared or read on line 10, where \"HEAD_REF\" is visible",
+            "choose a name that is free wherever the variable is visible",
+        )
+        .with_new_name("NEW_REF"),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env: ${{ fromJSON(vars.JOB_ENV) }}
                     steps:
                       - env:
                           HEAD_REF: a
                         run: echo "$HEAD_REF"
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: Some("NEW_REF"),
-            statement: "\"NEW_REF\" is already declared or read on line 6, where \"HEAD_REF\" is visible",
-            help: "choose a name that is free wherever the variable is visible",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "\"NEW_REF\" is already declared or read on line 6, where \"HEAD_REF\" is visible",
+            "choose a name that is free wherever the variable is visible",
+        )
+        .with_new_name("NEW_REF"),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                       ${{ insert }}: ${{ fromJSON(vars.MORE) }}
                     steps:
                       - run: echo "$HEAD_REF"
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the env block on line 7 also takes keys from an expression",
-            help: "write every key of that block as text",
-        },
-        RefusalCase {
-            text: job(STEP_ENVIRONMENT_FROM_AN_EXPRESSION),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the env block on line 9 takes keys from an expression and may declare \"HEAD_REF\"",
-            help: "write every key of that block as text",
-        },
-        RefusalCase {
-            text: job(STEP_ENVIRONMENT_FROM_AN_EXPRESSION),
-            cursor_after: "$HEAD_",
-            new_name: None,
-            statement: "the env block on line 9 takes keys from an expression and may declare \"HEAD_REF\"",
-            help: "write every key of that block as text",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the env block on line 7 also takes keys from an expression",
+            "write every key of that block as text",
+        ),
+        RefusalCase::new(
+            job(STEP_ENVIRONMENT_FROM_AN_EXPRESSION),
+            "      HEAD_",
+            "the env block on line 9 takes keys from an expression and may declare \"HEAD_REF\"",
+            "write every key of that block as text",
+        ),
+        RefusalCase::new(
+            job(STEP_ENVIRONMENT_FROM_AN_EXPRESSION),
+            "$HEAD_",
+            "the env block on line 9 takes keys from an expression and may declare \"HEAD_REF\"",
+            "write every key of that block as text",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env: &shared
                       HEAD_REF: a
                     steps:
                       - uses: actions/checkout@v4
                         with: *shared
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the YAML anchor around line 7 is reused where the rename cannot follow it",
-            help: "copy the anchored content to each place that reuses it",
-        },
-        RefusalCase {
-            text: indoc! {r#"
+            "      HEAD_",
+            "the YAML anchor around line 7 is reused where the rename cannot follow it",
+            "copy the anchored content to each place that reuses it",
+        ),
+        RefusalCase::new(
+            indoc! {r#"
                 on: push
                 permissions: {}
                 jobs:
@@ -558,13 +572,12 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       - *step
             "#}
             .to_owned(),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the text on line 10 is reused through a YAML alias, and \"HEAD_REF\" in it means different variables",
-            help: "copy the anchored content to each place that reuses it",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the text on line 10 is reused through a YAML alias, and \"HEAD_REF\" in it means different variables",
+            "copy the anchored content to each place that reuses it",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     services:
                       db:
                         image: postgres:17
@@ -573,11 +586,10 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     steps:
                       - run: echo hi
             "#}),
-            cursor_after: "  HEAD_",
-            new_name: None,
-            statement: "the service container on line 10 passes its env to the program of its image",
-            help: BY_HAND,
-        },
+            "  HEAD_",
+            "the service container on line 10 passes its env to the program of its image",
+            BY_HAND,
+        ),
         script_case(
             indoc! {r#"
                     env:
@@ -718,133 +730,123 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "#},
             "an expression on line 9 writes \"HEAD_REF\" into the run script as text",
         ),
-        RefusalCase {
-            text: job(indoc! {r#"
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - shell: sh -o
                         run: echo "$HEAD_REF"
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the run script on line 10 runs under a shell whose arguments stop it before it reads the script",
-            help: "fix the shell, then rename again",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the run script on line 10 runs under a shell whose arguments stop it before it reads the script",
+            "fix the shell, then rename again",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - run: |
                           echo "$HEAD_REF
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the run script on line 10 fails to parse, and ShellCheck reports SC1073 \"Couldn't parse this double quoted string. Fix to allow more checks.\"",
-            help: "fix the script, then rename again",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the run script on line 10 fails to parse, and ShellCheck reports SC1073 \"Couldn't parse this double quoted string. Fix to allow more checks.\"",
+            "fix the script, then rename again",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - run: echo '${{ toJSON(env) }}'
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the expression on line 9 reads the whole env context",
-            help: "read each variable by name, as in env.HEAD_REF",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the expression on line 9 reads the whole env context",
+            "read each variable by name, as in env.HEAD_REF",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - if: env[format('{0}_REF', 'HEAD')] == 'x'
                         run: echo hi
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the expression on line 9 reads env with a computed key",
-            help: "read each variable by name, as in env.HEAD_REF",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the expression on line 9 reads env with a computed key",
+            "read each variable by name, as in env.HEAD_REF",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - if: ${{ env.HEAD_REF == }}
                         run: echo hi
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the expression on line 9 has syntax errors",
-            help: "fix it, then rename again",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the expression on line 9 has syntax errors",
+            "fix it, then rename again",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - if: env.head_ref == 'x'
                         run: echo hi
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the expression on line 9 reads env.head_ref, and Windows runners match it to \"HEAD_REF\"",
-            help: "write env.HEAD_REF",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "the expression on line 9 reads env.head_ref, and Windows runners match it to \"HEAD_REF\"",
+            "write env.HEAD_REF",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       "HEAD\u005FREF": a
                     steps:
                       - run: echo hi
             "#}),
-            cursor_after: "\"HEAD",
-            new_name: None,
-            statement: "\"HEAD_REF\" on line 7 is written with YAML escapes",
-            help: "write the name as plain text",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "\"HEAD",
+            "\"HEAD_REF\" on line 7 is written with YAML escapes",
+            "write the name as plain text",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - run: "echo \"$HEAD\u005FREF\""
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "\"HEAD_REF\" on line 9 is written with YAML escapes",
-            help: "write the name as plain text",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "\"HEAD_REF\" on line 9 is written with YAML escapes",
+            "write the name as plain text",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - if: "env.HEAD\u005FREF == 'x'"
                         run: echo hi
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "\"HEAD_REF\" on line 9 is written with YAML escapes",
-            help: "write the name as plain text",
-        },
-        RefusalCase {
-            text: job(indoc! {r#"
+            "      HEAD_",
+            "\"HEAD_REF\" on line 9 is written with YAML escapes",
+            "write the name as plain text",
+        ),
+        RefusalCase::new(
+            job(indoc! {r#"
                     env:
                       HEAD_REF: a
                     steps:
                       - uses: actions/checkout@v4
                         run: echo hi
             "#}),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the step on line 9 has both or neither of run and uses",
-            help: "fix it, then rename again",
-        },
+            "      HEAD_",
+            "the step on line 9 has both or neither of run and uses",
+            "fix it, then rename again",
+        ),
     ]
 }
 
@@ -885,8 +887,8 @@ fn each_refusal_names_what_blocks_the_rename() {
 #[test]
 fn shells_of_windows_and_unknown_runners_refuse_the_rename() {
     let cases = [
-        RefusalCase {
-            text: indoc! {r#"
+        RefusalCase::new(
+            indoc! {r#"
                 on: push
                 permissions: {}
                 jobs:
@@ -899,13 +901,12 @@ fn shells_of_windows_and_unknown_runners_refuse_the_rename() {
                         run: echo hi
             "#}
             .to_owned(),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the run script on line 10 runs under shell \"bash -e 'x' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes",
-            help: BY_HAND,
-        },
-        RefusalCase {
-            text: indoc! {r#"
+            "      HEAD_",
+            "the run script on line 10 runs under shell \"bash -e 'x' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes",
+            BY_HAND,
+        ),
+        RefusalCase::new(
+            indoc! {r#"
                 on: push
                 permissions: {}
                 jobs:
@@ -917,11 +918,10 @@ fn shells_of_windows_and_unknown_runners_refuse_the_rename() {
                       - run: echo hi
             "#}
             .to_owned(),
-            cursor_after: "      HEAD_",
-            new_name: None,
-            statement: "the run script on line 9 runs in the default shell of a runner of unknown platform",
-            help: BY_HAND,
-        },
+            "      HEAD_",
+            "the run script on line 9 runs in the default shell of a runner of unknown platform",
+            BY_HAND,
+        ),
     ];
     let (actual, expected) = refusal_answers(&cases);
     similar_asserts::assert_eq!(actual: actual, expected: expected);
@@ -950,8 +950,8 @@ fn a_composite_action_step_without_a_shell_refuses_the_rename() {
 
 #[test]
 fn the_default_shell_of_a_windows_runner_refuses_the_rename() {
-    let case = RefusalCase {
-        text: indoc! {r#"
+    let case = RefusalCase::new(
+        indoc! {r#"
             on: push
             permissions: {}
             jobs:
@@ -963,11 +963,10 @@ fn the_default_shell_of_a_windows_runner_refuses_the_rename() {
                   - run: echo hi
         "#}
         .to_owned(),
-        cursor_after: "      HEAD_",
-        new_name: None,
-        statement: "the run script on line 9 runs in the default shell of a Windows runner, PowerShell",
-        help: BY_HAND,
-    };
+        "      HEAD_",
+        "the run script on line 9 runs in the default shell of a Windows runner, PowerShell",
+        BY_HAND,
+    );
     let (actual, expected) = refusal_answers(std::slice::from_ref(&case));
     similar_asserts::assert_eq!(actual: actual, expected: expected);
 }

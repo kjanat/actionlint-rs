@@ -28,17 +28,19 @@ impl Subject for RunStep {
                 continue;
             };
             for invocation in step_invocations(facts, &site) {
-                occurrences.push(Occurrence {
-                    view: RunStepView {
-                        step: site.step,
-                        run,
-                    },
-                    scope: step_scope(&site),
-                    inherited: invocation.settings,
-                    preceding: invocation.preceding,
-                    callee: NotACallSite,
-                    called_through: invocation.called_through,
-                });
+                occurrences.push(
+                    Occurrence::new(
+                        RunStepView {
+                            step: site.step,
+                            run,
+                        },
+                        step_scope(&site),
+                        invocation.settings,
+                        invocation.preceding,
+                        NotACallSite,
+                    )
+                    .with_called_through(invocation.called_through),
+                );
             }
         }
         occurrences

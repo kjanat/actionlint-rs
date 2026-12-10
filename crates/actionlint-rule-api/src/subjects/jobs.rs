@@ -167,18 +167,17 @@ impl Subject for ContainerOrService {
             };
             let runner = runner_operating_system_of_job(job);
             let mut add = |container, role| {
-                occurrences.push(Occurrence {
-                    view: ContainerOrServiceView {
+                occurrences.push(Occurrence::new(
+                    ContainerOrServiceView {
                         job,
                         container,
                         role,
                     },
-                    scope: job_scope(document, workflow, job),
-                    inherited: runner,
-                    preceding: NothingPrecedes,
-                    callee: NotACallSite,
-                    called_through: Vec::new(),
-                });
+                    job_scope(document, workflow, job),
+                    runner,
+                    NothingPrecedes,
+                    NotACallSite,
+                ));
             };
             if let Some(container) = &step_running.container {
                 add(container, ContainerRole::JobContainer);

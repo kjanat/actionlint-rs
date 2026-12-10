@@ -5,7 +5,7 @@ use actionlint_diagnostic::{
 };
 use actionlint_project_model::ProjectBuilder;
 use actionlint_report_rendering::{ProjectAnalysis, ReportFormat};
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
 
 use crate::{
@@ -571,35 +571,32 @@ fn github_annotations_list_errors_then_warnings_then_notices_across_projects() {
 #[test]
 fn github_annotations_print_no_note_about_incompleteness_and_no_rule_defect() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete("the plugin timed out").with_skipped_rule_note(
-            SkippedRuleNote {
-                rule: RuleId::new("shellcheck").unwrap(),
-                explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
-                document: "ci.yml".to_owned(),
-                location: workflow.location_of("on: ", "push"),
-            },
-        ),
-        rule_defects: vec![
-            RuleDefect::UndeclaredCode {
-                rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code".to_owned(),
-            },
-            RuleDefect::InvalidFix {
-                rule: RuleId::new("sample-rule").unwrap(),
-                defect: InvalidFix::NoEdits,
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("loud-rule").unwrap(),
-                message: Some("index out of bounds".to_owned()),
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("quiet-rule").unwrap(),
-                message: None,
-            },
-        ],
-    };
+    let analysis = AnalysisReport::new(
+        Completeness::incomplete("the plugin timed out").with_skipped_rule_note(SkippedRuleNote {
+            rule: RuleId::new("shellcheck").unwrap(),
+            explanation: "cannot check the run scripts under shell \"pwsh\"".to_owned(),
+            document: "ci.yml".to_owned(),
+            location: workflow.location_of("on: ", "push"),
+        }),
+    )
+    .with_rule_defects(vec![
+        RuleDefect::UndeclaredCode {
+            rule: RuleId::new("sample-rule").unwrap(),
+            code: "missing-code".to_owned(),
+        },
+        RuleDefect::InvalidFix {
+            rule: RuleId::new("sample-rule").unwrap(),
+            defect: InvalidFix::NoEdits,
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("loud-rule").unwrap(),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("quiet-rule").unwrap(),
+            payload: PanicPayload::NotText,
+        },
+    ]);
     similar_asserts::assert_eq!(
         actual: rendered_report(ReportFormat::GitHubAnnotations, &workflow.project, &analysis),
         expected: "",

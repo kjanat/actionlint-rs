@@ -196,6 +196,13 @@ A person reads this code and these tests. Write for that reader.
 - A text with tabs, carriage returns or trailing spaces is `concat!` with one
   string per line of text, so each invisible character shows as its escape.
 - `mise run lint` fails on a string literal with two or more `\n`.
+- A value type that many places declare has a constructor for what every value has and one
+  method for each property that only some values have, such as
+  `RuleCode::new(…).reporting_deprecated_text()`.
+- A property that resists a plain method name is a sign that the type holds two things.
+  Split it into two types or an enum.
+- `mise run lint` fails on a field that more than five literals of one type set to an empty
+  value, such as `None`, `&[]` or `Vec::new()`. It counts test code and product code apart.
 - A comment on a constant, function, type, trait, module or `impl` is a documentation
   comment, `///`, so an editor shows it where the item is used. `//` is for a
   remark inside a function body.

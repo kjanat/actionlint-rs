@@ -8,7 +8,7 @@ use actionlint_report_rendering::{
     JsonByteSpan, JsonColumnUnit, JsonLocation, JsonPosition, JsonReport, ProjectAnalysis,
     ReportFormat, json_report,
 };
-use actionlint_rule_api::RuleDefect;
+use actionlint_rule_api::{PanicPayload, RuleDefect};
 use indoc::indoc;
 use serde_json::{Value, json};
 
@@ -42,8 +42,8 @@ fn property_of_each(diagnostics: &[Value], property: &str) -> Vec<Value> {
 fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order() {
     let workflow = ProjectWithOneSourceFile::named("ci.yml", "on: push\n");
     let at_the_trigger = workflow.location_of("on: ", "push");
-    let analysis = AnalysisReport {
-        diagnostics: vec![
+    let analysis = AnalysisReport::new(Completeness::incomplete("the plugin timed out"))
+        .with_diagnostics(vec![
             sample_error(
                 at_the_trigger,
                 DiagnosticWording::stating("the trigger is wrong").with_help("write another"),
@@ -61,13 +61,11 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
                 .unwrap(),
             )
             .with_blocking(Blocking::ReportedWithoutBlocking),
-        ],
-        completeness: Completeness::incomplete("the plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
+        ])
+        .with_rule_defects(vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
             code: "missing-code".to_owned(),
-        }],
-    };
+        }]);
     similar_asserts::assert_eq!(
         actual: rendered_report(ReportFormat::Json, &workflow.project, &analysis),
         expected: concat!(
@@ -385,28 +383,24 @@ fn a_json_diagnostic_has_a_blocking_field_when_it_is_reported_without_blocking()
 #[test]
 fn the_json_report_names_each_rule_defect_by_kind() {
     let project = ProjectBuilder::new().build();
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::complete(),
-        rule_defects: vec![
-            RuleDefect::UndeclaredCode {
-                rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code".to_owned(),
-            },
-            RuleDefect::InvalidFix {
-                rule: RuleId::new("other-rule").unwrap(),
-                defect: InvalidFix::NoEdits,
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("loud-rule").unwrap(),
-                message: Some("index out of bounds".to_owned()),
-            },
-            RuleDefect::Panicked {
-                rule: RuleId::new("quiet-rule").unwrap(),
-                message: None,
-            },
-        ],
-    };
+    let analysis = AnalysisReport::new(Completeness::complete()).with_rule_defects(vec![
+        RuleDefect::UndeclaredCode {
+            rule: RuleId::new("sample-rule").unwrap(),
+            code: "missing-code".to_owned(),
+        },
+        RuleDefect::InvalidFix {
+            rule: RuleId::new("other-rule").unwrap(),
+            defect: InvalidFix::NoEdits,
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("loud-rule").unwrap(),
+            payload: PanicPayload::Text("index out of bounds".to_owned()),
+        },
+        RuleDefect::Panicked {
+            rule: RuleId::new("quiet-rule").unwrap(),
+            payload: PanicPayload::NotText,
+        },
+    ]);
     let json = json_of_report(&project, &analysis);
     similar_asserts::assert_eq!(
         actual: (&json["complete"], &json["rule_defects"]),
@@ -446,17 +440,15 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_re
         document: reason_the_rules_were_skipped.document.to_owned(),
         location: workflow.location_of("", text_under_the_span),
     };
-    let analysis = AnalysisReport {
-        diagnostics: Vec::new(),
-        completeness: Completeness::incomplete_at(
+    let analysis = AnalysisReport::new(
+        Completeness::incomplete_at(
             "the action could not be fetched",
             workflow.location_of("", "steps"),
         )
         .with_skipped_rule_note(skipped("shellcheck", "run: a"))
         .with_skipped_rule_note(skipped("invalid-output-file", "run: a"))
         .with_skipped_rule_note(skipped("shellcheck", "run: b")),
-        rule_defects: Vec::new(),
-    };
+    );
     let json = json_of_report(&workflow.project, &analysis);
     similar_asserts::assert_eq!(
         actual: (&json["complete"], &json["reasons_for_incompleteness"]),
@@ -501,28 +493,26 @@ fn the_json_report_is_incomplete_with_a_reason_and_with_rules_skipped_for_one_re
 fn the_json_report_joins_the_findings_notes_and_rule_defects_of_all_projects() {
     let first = ProjectWithOneSourceFile::named("first.yml", "on: push\n");
     let second = ProjectWithOneSourceFile::named("second.yml", "on: pull_request\n");
-    let first_analysis = AnalysisReport {
-        diagnostics: vec![sample_error(
-            first.location_of("", "on"),
-            "in the first project",
-        )],
-        completeness: Completeness::incomplete("the first plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
-            rule: RuleId::new("first-rule").unwrap(),
-            code: "missing-code".to_owned(),
-        }],
-    };
-    let second_analysis = AnalysisReport {
-        diagnostics: vec![sample_error(
-            second.location_of("", "on"),
-            "in the second project",
-        )],
-        completeness: Completeness::incomplete("the second plugin timed out"),
-        rule_defects: vec![RuleDefect::UndeclaredCode {
-            rule: RuleId::new("second-rule").unwrap(),
-            code: "missing-code".to_owned(),
-        }],
-    };
+    let first_analysis =
+        AnalysisReport::new(Completeness::incomplete("the first plugin timed out"))
+            .with_diagnostics(vec![sample_error(
+                first.location_of("", "on"),
+                "in the first project",
+            )])
+            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+                rule: RuleId::new("first-rule").unwrap(),
+                code: "missing-code".to_owned(),
+            }]);
+    let second_analysis =
+        AnalysisReport::new(Completeness::incomplete("the second plugin timed out"))
+            .with_diagnostics(vec![sample_error(
+                second.location_of("", "on"),
+                "in the second project",
+            )])
+            .with_rule_defects(vec![RuleDefect::UndeclaredCode {
+                rule: RuleId::new("second-rule").unwrap(),
+                code: "missing-code".to_owned(),
+            }]);
     let json = json_of_projects(&[
         ProjectAnalysis {
             project: &first.project,
