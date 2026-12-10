@@ -327,9 +327,9 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
             rule: rule.to_string(),
             defect: defect.to_string(),
         },
-        RuleDefect::Panicked { rule, message } => RuleDefectReport::Panicked {
+        RuleDefect::Panicked { rule, payload } => RuleDefectReport::Panicked {
             rule: rule.to_string(),
-            message: message.clone(),
+            message: payload.text().map(str::to_owned),
         },
     }
 }
@@ -338,6 +338,7 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
 mod tests {
     use actionlint::diagnostic::{DiagnosticCode, DiagnosticWording, InvalidFix, RuleId, TextEdit};
     use actionlint::project_model::ProjectBuilder;
+    use actionlint::rule_api::PanicPayload;
     use actionlint::source_text::{ByteOffset, SourceId, Span};
     use indoc::indoc;
 
@@ -575,10 +576,14 @@ mod tests {
             }
         );
         similar_asserts::assert_eq!(
-            actual: [Some("index out of bounds".to_owned()), None].map(|message| {
+            actual: [
+                PanicPayload::Text("index out of bounds".to_owned()),
+                PanicPayload::NotText,
+            ]
+            .map(|payload| {
                 rule_defect_report(&RuleDefect::Panicked {
                     rule: rule.clone(),
-                    message,
+                    payload,
                 })
             }),
             expected: [
