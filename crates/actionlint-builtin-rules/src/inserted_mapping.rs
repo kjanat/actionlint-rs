@@ -1,10 +1,10 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{ConstantValue, ExpressionSite, evaluate_constant};
+use actionlint_expression_types::{ConstantValue, ExpressionSite, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{ExpressionOccurrence, ExpressionPlacement};
+use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionPlacement};
 
 pub struct InsertedMapping;
 

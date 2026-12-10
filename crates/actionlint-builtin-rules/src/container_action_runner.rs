@@ -4,8 +4,9 @@ use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
     UsesStepView,
 };
-use actionlint_semantic_facts::{RunnerOperatingSystem, StaticCondition, static_condition};
-use actionlint_workflow_model::{ActionExecution, UsesReference};
+use actionlint_workflow_model::{
+    ActionExecution, RunnerOperatingSystem, StaticCondition, UsesReference, static_condition,
+};
 
 pub struct ContainerActionRunner;
 

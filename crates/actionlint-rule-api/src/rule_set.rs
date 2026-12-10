@@ -9,8 +9,8 @@ use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, Fix, IncompleteRuleAnalysis, InvalidIdentifier, Location, RuleId,
     Severity,
 };
-use actionlint_semantic_facts::SemanticFacts;
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::RuleContext;
 use crate::reporter::{PanicPayload, Reporter, RuleDefect, SkippedRuleAnalysis};
 use crate::rule::{
@@ -288,7 +288,7 @@ trait RegisteredRule {
     fn run(
         &self,
         rule: &RuleId,
-        facts: &SemanticFacts<'_>,
+        graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
         output: &mut RuleRun,
         stop_requested: &dyn Fn() -> bool,
     );
@@ -298,17 +298,18 @@ impl<R: Rule> RegisteredRule for R {
     fn run(
         &self,
         rule: &RuleId,
-        facts: &SemanticFacts<'_>,
+        graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
         output: &mut RuleRun,
         stop_requested: &dyn Fn() -> bool,
     ) {
-        for occurrence in R::Subject::occurrences(facts) {
+        for occurrence in R::Subject::occurrences(graph_and_expressions) {
             if stop_requested() {
                 return;
             }
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses.to_vec();
-            let (view, context) = RuleContext::new(facts.project(), occurrence);
+            let (view, context) =
+                RuleContext::new(graph_and_expressions.call_graph().project(), occurrence);
             let mut reporter = Reporter::new(
                 rule.clone(),
                 R::METADATA.codes,
@@ -319,20 +320,25 @@ impl<R: Rule> RegisteredRule for R {
             self.check(&view, &context, &mut reporter);
             if let Some(site) = context
                 .unavailable_callee_that_was_read()
-                .and_then(|unavailable| facts.project().uses_site(unavailable.site))
+                .and_then(|unavailable| {
+                    graph_and_expressions
+                        .call_graph()
+                        .project()
+                        .uses_site(unavailable.site)
+                })
             {
                 output
                     .incomplete_rule_analyses
                     .push(IncompleteRuleAnalysis {
                         rule: rule.clone(),
-                        location_lacking_facts: Location {
+                        unchecked_location: Location {
                             source: site.location.document.source(),
                             span: site.location.span,
                         },
                     });
             }
             let calls: Vec<Location> = context
-                .calls_behind_facts_that_were_read()
+                .calls_behind_caller_dependent_values_that_were_read()
                 .iter()
                 .map(|call| Location {
                     source: call.document.source(),
@@ -350,12 +356,12 @@ impl<R: Rule> RegisteredRule for R {
                 }));
             output.defects.extend(reported.defects);
             for skipped in reported.skipped_analyses {
-                let lacking_facts = IncompleteRuleAnalysis {
+                let left_unchecked = IncompleteRuleAnalysis {
                     rule: skipped.rule.clone(),
-                    location_lacking_facts: skipped.location,
+                    unchecked_location: skipped.location,
                 };
-                if !output.incomplete_rule_analyses.contains(&lacking_facts) {
-                    output.incomplete_rule_analyses.push(lacking_facts);
+                if !output.incomplete_rule_analyses.contains(&left_unchecked) {
+                    output.incomplete_rule_analyses.push(left_unchecked);
                 }
                 if !output.skipped_analyses.contains(&skipped) {
                     output.skipped_analyses.push(skipped);
@@ -403,8 +409,8 @@ impl RuleSet {
             .collect()
     }
 
-    pub fn run(&self, facts: &SemanticFacts<'_>) -> RuleRun {
-        match self.run_until_cancelled(facts, &UncancellableAnalysis) {
+    pub fn run(&self, graph_and_expressions: &CallGraphAndTypedExpressions<'_>) -> RuleRun {
+        match self.run_until_cancelled(graph_and_expressions, &UncancellableAnalysis) {
             Ok(run) => run,
             Err(never) => match never {},
         }
@@ -412,13 +418,18 @@ impl RuleSet {
 
     pub fn run_until_cancelled<C: CancellationCheckpoint>(
         &self,
-        facts: &SemanticFacts<'_>,
+        graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
         cancellation: &C,
     ) -> Result<RuleRun, C::Cancelled> {
         let mut output = RuleRun::default();
         let stop_requested = || cancellation.stop_when_requested().is_err();
         for registered in &self.rules {
-            run_recording_a_panic_as_a_rule_defect(registered, facts, &mut output, &stop_requested);
+            run_recording_a_panic_as_a_rule_defect(
+                registered,
+                graph_and_expressions,
+                &mut output,
+                &stop_requested,
+            );
             cancellation.stop_when_requested()?;
         }
         output.diagnostics = merged_by_origin(output.diagnostics);
@@ -432,13 +443,15 @@ impl RuleSet {
 /// [`catch_unwind`]: https://doc.rust-lang.org/std/panic/fn.catch_unwind.html
 fn run_recording_a_panic_as_a_rule_defect(
     registered: &ValidatedRule,
-    facts: &SemanticFacts<'_>,
+    graph_and_expressions: &CallGraphAndTypedExpressions<'_>,
     output: &mut RuleRun,
     stop_requested: &dyn Fn() -> bool,
 ) {
     let rule = &registered.declaration.id;
     let ran = panic::catch_unwind(AssertUnwindSafe(|| {
-        registered.rule.run(rule, facts, output, stop_requested);
+        registered
+            .rule
+            .run(rule, graph_and_expressions, output, stop_requested);
     }));
     if let Err(payload) = ran {
         output.defects.push(RuleDefect::Panicked {

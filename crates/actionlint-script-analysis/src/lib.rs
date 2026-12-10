@@ -4,7 +4,7 @@ mod errexit_status_reads;
 mod literal_script_output;
 #[cfg(feature = "shellcheck")]
 mod runner_file_writes;
-mod script_facts;
+mod script_comments_and_writes;
 #[cfg(feature = "shellcheck")]
 mod shell_argument_proofs;
 mod shell_dialect;
@@ -30,8 +30,9 @@ pub use crate::runner_file_writes::{
     RunnerFile, RunnerFileContents, RunnerFileRecordProblem, RunnerFileWrites,
     literal_runner_file_writes, runner_file_record_problem,
 };
-pub use crate::script_facts::{
-    ScriptComment, ScriptFactSet, ScriptFacts, ScriptWrite, ScriptWriteTarget,
+pub use crate::script_comments_and_writes::{
+    ScriptComment, ScriptCommentAndWriteReader, ScriptCommentsAndWrites, ScriptWrite,
+    ScriptWriteTarget,
 };
 #[cfg(feature = "shellcheck")]
 pub use crate::shell_argument_proofs::{ShellArgumentProofs, prove_shell_arguments};

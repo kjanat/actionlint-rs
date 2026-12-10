@@ -1,0 +1,22 @@
+[package]
+name        = "actionlint-expression-types"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Types, contexts, functions, constant evaluation and untrusted inputs of GitHub Actions expressions"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+layer = 1
+
+[dependencies]
+actionlint-expression-syntax           = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-source-text                 = { workspace = true }
+
+[dev-dependencies]
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

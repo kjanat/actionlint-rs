@@ -3,7 +3,7 @@ use actionlint_expression_syntax::{Expression as ExpressionNode, ExpressionKind,
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{source_span, subexpressions};
 

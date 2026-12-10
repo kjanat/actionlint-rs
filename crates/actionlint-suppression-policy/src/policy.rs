@@ -663,7 +663,7 @@ fn report_directive_use(
     let unused = |selector: &SuppressionSelector, matches: usize| {
         matches == 0
             && selects_an_enabled_rule(policy, selector)
-            && !selected_rule_lacked_facts_under_directive(
+            && !selected_rule_left_a_location_unchecked_under_directive(
                 directive_use,
                 selector,
                 incomplete_rule_analyses,
@@ -736,7 +736,7 @@ fn report_directive_use(
     }
 }
 
-fn selected_rule_lacked_facts_under_directive(
+fn selected_rule_left_a_location_unchecked_under_directive(
     directive_use: &DirectiveUse<'_>,
     selector: &SuppressionSelector,
     incomplete_rule_analyses: &[IncompleteRuleAnalysis],
@@ -744,13 +744,11 @@ fn selected_rule_lacked_facts_under_directive(
     let document = directive_use.document;
     let selected_rules = selector.rules();
     incomplete_rule_analyses.iter().any(|analysis| {
-        let lacking_facts = analysis.location_lacking_facts;
-        if lacking_facts.source != document.source().id()
-            || !selected_rules.contains(&&analysis.rule)
-        {
+        let unchecked = analysis.unchecked_location;
+        if unchecked.source != document.source().id() || !selected_rules.contains(&&analysis.rule) {
             return false;
         }
-        let region = enclosing_step_or_job(document, lacking_facts.span);
+        let region = enclosing_step_or_job(document, unchecked.span);
         directive_use.directive.lines.overlaps(LineRange {
             first: line_of(document, region.start()),
             last: line_of(document, region.end()),

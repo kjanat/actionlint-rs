@@ -1,16 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::ValueType;
+use actionlint_expression_types::ValueType;
 use actionlint_github_runner_compatibility::{
     compare_ordinal_ignore_case, equals_ordinal_ignore_case,
 };
-use actionlint_project_model::UsesLocation;
+use actionlint_project_model::{CacheModeGrant, CallableInterface, PermissionGrant, UsesLocation};
 use actionlint_rule_api::{
     GithubRunEffect, JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
     ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{
-    CacheModeGrant, CallableInterface, ExpressionInputValue, PermissionGrant,
-};
+use actionlint_typed_project_expressions::ExpressionInputValue;
 use actionlint_workflow_model::{
     CacheMode, CalledWorkflowSecrets, Permissions, ScalarValue, Spanned, Templated,
     TemplatedMapping, TemplatedMappingEntry, Workflow, WorkflowCallInputType,

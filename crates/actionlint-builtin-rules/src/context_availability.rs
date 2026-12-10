@@ -1,9 +1,9 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{ExpressionProblemKind, ExpressionSite};
+use actionlint_expression_types::{ExpressionProblemKind, ExpressionSite};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{analyzed_problems, context_list, quoted_list, source_span};
 

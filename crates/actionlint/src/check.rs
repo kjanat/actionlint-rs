@@ -347,7 +347,7 @@ fn run_check_plugins(
                 completeness
                     .with_incomplete_rule_analysis(IncompleteRuleAnalysis {
                         rule: note.rule.clone(),
-                        location_lacking_facts: note.location,
+                        unchecked_location: note.location,
                     })
                     .with_skipped_rule_note(note)
             });

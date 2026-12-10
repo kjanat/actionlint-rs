@@ -35,7 +35,7 @@ Each ported item arrives with the test data or the cited source that proves it.
 | Action invocation inputs and container builtin inputs                     | `tests/conformance/testdata/action-invocation`                  |
 | Output behaviour of real shells                                           | `tests/conformance/scripts`                                     |
 | Context availability per key, event payloads, runner labels, runtime ages | the generated tables                                            |
-| File dialect facts                                                        | issue 338 (anchors in `action.yml`)                             |
+| File dialect rules                                                        | issue 338 (anchors in `action.yml`)                             |
 
 Document kinds, parsing flow, model shapes, rule declaration, rule registration,
 rule applicability, suppression, configuration scoping and the plugin protocol
@@ -209,7 +209,7 @@ pub struct Parsed<T> {
 }
 ```
 
-A syntax diagnostic and an incomplete analysis are separate facts.
+A syntax diagnostic and an incomplete analysis are separate values.
 
 ## Diagnostics
 
@@ -239,7 +239,9 @@ pub trait Subject: 'static {
     type Preceding<'p>: Copy;
     type Callee<'p>: Copy;
     const NAME: &'static str;
-    fn occurrences<'p>(facts: &SemanticFacts<'p>) -> Vec<Occurrence<'p, Self>>;
+    fn occurrences<'p>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'p>,
+    ) -> Vec<Occurrence<'p, Self>>;
 }
 
 pub trait Rule {
@@ -306,13 +308,26 @@ Subjects: `DocumentFile`, `WorkflowFile`, `Trigger`, `ScheduleTrigger`,
 `ActionManifestFile`, `ActionInputDeclaration`, `ActionOutputDeclaration`,
 `ActionExecution`, `ActionBranding`, `CacheModeDeclaration`.
 
-`actionlint-semantic-facts` computes the shared analyses once per project:
-expression types, context availability, taint, the job graph, matrix domains,
-effective permissions and the call graph. Rules read the resulting facts.
+What a rule reads beyond its subject lives with the data it is computed from:
+
+- `actionlint-workflow-model` computes what one workflow or job determines on
+  its own: the job graph, matrix domains, the runner of a job, constant
+  conditions and the environment a step inherits.
+- `actionlint-expression-types` types an expression, evaluates constants and
+  traces untrusted inputs.
+- `actionlint-project-model` holds `ProjectCallGraph`, the calls between the
+  files of a project, and the shell, working directory, environment and
+  checkout of each step.
+- `actionlint-typed-project-expressions` holds `TypedProjectExpressions`, every
+  expression of the project typed with the contexts and event payloads
+  available where it stands.
+
+`actionlint-rule-api` passes `CallGraphAndTypedExpressions` to
+`Subject::occurrences`.
 
 The call graph holds every edge from a calling step to an action manifest and
 from a calling job to a reusable workflow. A step sequence of a composite action
-has one invocation per distinct set of facts its callers give it: runner,
+has one invocation per distinct set of settings its callers give it: runner,
 environment and workspace. A reusable workflow has one invocation per distinct
 granted permissions, and one with undetermined permissions when an event starts
 it. A cycle adds no invocation. The engine runs a rule once per invocation of
@@ -326,9 +341,10 @@ and forbidden suppressions.
 
 ## Scripts
 
-`actionlint-script-analysis` defines `ScriptFacts`: comments, and writes to
-stdout, stderr and files, with the origin of each written part. It analyzes the
-shell invocation of a step and reads shell scripts for the built-in rules.
+`actionlint-script-analysis` defines `ScriptCommentAndWriteReader`: it reads the
+comments of a script and its writes to stdout, stderr and files, with the origin
+of each written part. It analyzes the shell invocation of a step and reads shell
+scripts for the built-in rules.
 
 A script linter, such as ShellCheck, Ruff or Shuck, is a plugin on the
 `run-script` subject. The host owns the rule, the diagnostic and the
@@ -399,18 +415,18 @@ rules in `mise run lint`, and CI runs it.
 | 1     | `actionlint-github-runner-compatibility` | .NET string comparison, number coercion, loose JSON                   |
 | 1     | `actionlint-yaml-syntax`                 | lossless YAML tree with anchors, aliases and tags                     |
 | 1     | `actionlint-expression-syntax`           | expression lexer and parser                                           |
-| 1     | `actionlint-expression-semantics`        | types, contexts, functions, constant evaluation                       |
+| 1     | `actionlint-expression-types`            | types, contexts, functions, constant evaluation, untrusted inputs     |
 | 1     | `actionlint-glob-matching`               | filter pattern syntax and matching                                    |
 | 1     | `actionlint-template-tree`               | YAML tree with expressions and `${{ insert }}` keys recognised        |
-| 1     | `actionlint-workflow-model`              | the typed model, data only                                            |
+| 1     | `actionlint-workflow-model`              | the typed model, job graph, matrix domains, runners, conditions       |
 | 1     | `actionlint-workflow-lowering`           | YAML tree to model, file dialects                                     |
 | 1     | `actionlint-analysis-cancellation`       | cooperative cancellation of a running analysis                        |
-| 2     | `actionlint-project-model`               | the immutable `Project`: documents, actions, resolutions              |
-| 2     | `actionlint-semantic-facts`              | shared analyses                                                       |
+| 2     | `actionlint-project-model`               | the immutable `Project`, the call graph, the settings of each step    |
+| 2     | `actionlint-typed-project-expressions`   | every expression of the project with its type                         |
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
 | 2     | `actionlint-builtin-rules`               | the rules                                                             |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
-| 2     | `actionlint-script-analysis`             | `ScriptFacts`, shell invocations, shell script readers                |
+| 2     | `actionlint-script-analysis`             | shell invocations, shell script readers, script comments and writes   |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |
 | 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                     |
@@ -444,7 +460,7 @@ Each step ends when its exit condition holds in CI.
    `UsesReference`. Exit: every workflow and action manifest in the corpus
    lowers, and round-trips its source spans.
 4. **Engine and first rules.** `actionlint-rule-api`,
-   `actionlint-semantic-facts`, `actionlint-analysis-engine`, plus
+   `actionlint-typed-project-expressions`, `actionlint-analysis-engine`, plus
    `unpinned-reference`, `cron syntax`, `shell-name`, `unknown-input` and
    `executable-bit`. Exit: each rule runs on job steps and composite steps from
    one implementation.
