@@ -1,0 +1,13 @@
+name: Greet
+description: Print a greeting
+inputs:
+  greeting:
+    description: The words to print
+    required: true
+runs:
+  using: composite
+  steps:
+    - run: echo "$GREETING"
+      shell: bash
+      env:
+        GREETING: ${{ inputs.greeting }}
