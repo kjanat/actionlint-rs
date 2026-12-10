@@ -5,6 +5,7 @@ use std::time::Duration;
 use actionlint_diagnostic::{InvalidFix, InvalidIdentifier, RuleId, RuleNamespace};
 use actionlint_plugin_interface::{PLUGIN_INTERFACE_PACKAGE, PLUGIN_INTERFACE_VERSION};
 use actionlint_rule_api::InvalidRuleDeclaration;
+use actionlint_script_analysis::InvalidScriptLanguage;
 
 use crate::plugin_interface_versions::supported_plugin_interface_versions;
 
@@ -164,6 +165,16 @@ pub enum PluginLoadError {
         plugin: RuleNamespace,
         rule: RuleId,
     },
+    RunScriptRuleWithoutLanguages {
+        plugin: RuleNamespace,
+        rule: RuleId,
+    },
+    InvalidScriptLanguage {
+        plugin: RuleNamespace,
+        rule: RuleId,
+        language: String,
+        error: InvalidScriptLanguage,
+    },
 }
 
 impl fmt::Display for PluginLoadError {
@@ -224,6 +235,19 @@ impl fmt::Display for PluginLoadError {
             Self::BuiltinRuleId { plugin, rule } => write!(
                 formatter,
                 "plugin {plugin} declares rule {rule}, and a built-in rule has that id"
+            ),
+            Self::RunScriptRuleWithoutLanguages { plugin, rule } => write!(
+                formatter,
+                "plugin {plugin} declares rule {rule} on run scripts without a script language"
+            ),
+            Self::InvalidScriptLanguage {
+                plugin,
+                rule,
+                language,
+                error,
+            } => write!(
+                formatter,
+                "plugin {plugin} declares rule {rule} with script language {language:?}: {error}"
             ),
         }
     }
@@ -402,6 +426,24 @@ mod tests {
                     rule: RuleId::new("expression").unwrap(),
                 },
                 "plugin example declares rule expression, and a built-in rule has that id"
+                    .to_owned(),
+            ),
+            (
+                PluginLoadError::RunScriptRuleWithoutLanguages {
+                    plugin: namespace(),
+                    rule: RuleId::in_namespace(&namespace(), &RuleId::new("scripts").unwrap()),
+                },
+                "plugin example declares rule example:scripts on run scripts without a script language"
+                    .to_owned(),
+            ),
+            (
+                PluginLoadError::InvalidScriptLanguage {
+                    plugin: namespace(),
+                    rule: RuleId::in_namespace(&namespace(), &RuleId::new("scripts").unwrap()),
+                    language: "Bash".to_owned(),
+                    error: InvalidScriptLanguage::UnexpectedCharacter('B'),
+                },
+                "plugin example declares rule example:scripts with script language \"Bash\": a script language name holds U+0042"
                     .to_owned(),
             ),
         ];

@@ -12,6 +12,7 @@ mod occurrences;
 mod plugin_interface_versions;
 mod report_conversion;
 mod running;
+mod unchecked_scripts;
 
 pub use crate::bindings::actionlint::plugin::types as plugin_types;
 pub use crate::failures::{
@@ -19,7 +20,8 @@ pub use crate::failures::{
 };
 pub use crate::host::{
     CompiledComponentStorage, LoadedPlugin, LoadedPluginRule, NO_PLUGIN_OPTIONS, PluginComponent,
-    PluginHost, PluginHostError, PluginLimits,
+    PluginHost, PluginHostError, PluginLimits, PluginRuleSubject,
 };
 pub use crate::report_conversion::diagnostics_from_reports;
 pub use crate::running::{PluginRun, run_plugins};
+pub use crate::unchecked_scripts::{UncheckedScript, UncheckedScriptReason};

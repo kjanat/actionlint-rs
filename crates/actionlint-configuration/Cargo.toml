@@ -15,6 +15,7 @@ actionlint-builtin-rules      = { workspace = true }
 actionlint-diagnostic         = { workspace = true }
 actionlint-glob-matching      = { workspace = true }
 actionlint-rule-api           = { workspace = true }
+actionlint-script-analysis    = { workspace = true }
 actionlint-source-text        = { workspace = true }
 actionlint-suppression-policy = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }

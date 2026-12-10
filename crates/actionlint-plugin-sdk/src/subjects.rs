@@ -1,9 +1,13 @@
-use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence, SubjectKind};
+use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence, RuleSubject};
 
 pub trait Subject {
-    const KIND: SubjectKind;
+    const NAME: &'static str;
+
+    const READS_RUN_SCRIPTS: bool;
 
     type View;
+
+    fn rule_subject(script_languages: &[&str]) -> RuleSubject;
 
     fn view_of<'call>(
         occurrence: &'call Occurrence,
@@ -20,9 +24,15 @@ pub struct Step;
 pub struct RunScript;
 
 impl Subject for DocumentFile {
-    const KIND: SubjectKind = SubjectKind::DocumentFile;
+    const NAME: &'static str = "document-file";
+
+    const READS_RUN_SCRIPTS: bool = false;
 
     type View = Document;
+
+    fn rule_subject(_script_languages: &[&str]) -> RuleSubject {
+        RuleSubject::DocumentFile
+    }
 
     fn view_of<'call>(
         occurrence: &'call Occurrence,
@@ -36,9 +46,15 @@ impl Subject for DocumentFile {
 }
 
 impl Subject for Job {
-    const KIND: SubjectKind = SubjectKind::Job;
+    const NAME: &'static str = "job";
+
+    const READS_RUN_SCRIPTS: bool = false;
 
     type View = types::Job;
+
+    fn rule_subject(_script_languages: &[&str]) -> RuleSubject {
+        RuleSubject::Job
+    }
 
     fn view_of<'call>(
         occurrence: &'call Occurrence,
@@ -52,9 +68,15 @@ impl Subject for Job {
 }
 
 impl Subject for Step {
-    const KIND: SubjectKind = SubjectKind::Step;
+    const NAME: &'static str = "step";
+
+    const READS_RUN_SCRIPTS: bool = false;
 
     type View = types::Step;
+
+    fn rule_subject(_script_languages: &[&str]) -> RuleSubject {
+        RuleSubject::Step
+    }
 
     fn view_of<'call>(
         occurrence: &'call Occurrence,
@@ -68,9 +90,20 @@ impl Subject for Step {
 }
 
 impl Subject for RunScript {
-    const KIND: SubjectKind = SubjectKind::RunScript;
+    const NAME: &'static str = "run-script";
+
+    const READS_RUN_SCRIPTS: bool = true;
 
     type View = types::RunScript;
+
+    fn rule_subject(script_languages: &[&str]) -> RuleSubject {
+        RuleSubject::RunScript(
+            script_languages
+                .iter()
+                .map(|language| (*language).to_owned())
+                .collect(),
+        )
+    }
 
     fn view_of<'call>(
         occurrence: &'call Occurrence,

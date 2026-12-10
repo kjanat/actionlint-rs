@@ -1,6 +1,6 @@
 use crate::bindings::actionlint::plugin::types::{
     self, CheckResult, Document, GithubRunEffect, Occurrence, PluginDescription, RuleDeclaration,
-    Severity, SubjectKind,
+    RuleSubject, Severity,
 };
 use crate::reporter::Reporter;
 use crate::subjects::Subject;
@@ -43,6 +43,7 @@ pub struct RuleMetadata {
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
+    pub script_languages: &'static [&'static str],
 }
 
 impl RuleMetadata {
@@ -56,6 +57,7 @@ impl RuleMetadata {
             description,
             codes,
             code_families: &[],
+            script_languages: &[],
         }
     }
 
@@ -65,6 +67,13 @@ impl RuleMetadata {
     ) -> Self {
         Self {
             code_families,
+            ..self
+        }
+    }
+
+    pub const fn reading_script_languages(self, script_languages: &'static [&'static str]) -> Self {
+        Self {
+            script_languages,
             ..self
         }
     }
@@ -98,18 +107,9 @@ pub trait Plugin {
 trait RegisteredRule {
     fn metadata(&self) -> RuleMetadata;
 
-    fn subject(&self) -> SubjectKind;
+    fn subject(&self) -> RuleSubject;
 
     fn check_occurrences(&self, input: &CheckInput<'_>, occurrences: &[Occurrence]) -> CheckResult;
-}
-
-fn subject_name(subject: SubjectKind) -> &'static str {
-    match subject {
-        SubjectKind::DocumentFile => "document-file",
-        SubjectKind::Job => "job",
-        SubjectKind::Step => "step",
-        SubjectKind::RunScript => "run-script",
-    }
 }
 
 impl<R: Rule> RegisteredRule for R {
@@ -117,8 +117,15 @@ impl<R: Rule> RegisteredRule for R {
         R::METADATA
     }
 
-    fn subject(&self) -> SubjectKind {
-        <R::Subject as Subject>::KIND
+    fn subject(&self) -> RuleSubject {
+        const {
+            assert!(
+                R::METADATA.script_languages.is_empty()
+                    != <R::Subject as Subject>::READS_RUN_SCRIPTS,
+                "a rule on the run-script subject declares the script languages it reads, and a rule on another subject declares none"
+            );
+        }
+        <R::Subject as Subject>::rule_subject(R::METADATA.script_languages)
     }
 
     fn check_occurrences(&self, input: &CheckInput<'_>, occurrences: &[Occurrence]) -> CheckResult {
@@ -128,7 +135,7 @@ impl<R: Rule> RegisteredRule for R {
                 let failure = format!(
                     "rule {} checks {} occurrences and received another subject",
                     R::METADATA.id,
-                    subject_name(<R::Subject as Subject>::KIND)
+                    <R::Subject as Subject>::NAME
                 );
                 return reporter.into_result(Some(failure));
             };
