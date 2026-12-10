@@ -18,8 +18,6 @@ run('cargo', [
 	'wasm-release',
 	'-p',
 	'actionlint-webassembly-bindings',
-	'--features',
-	'shellcheck',
 	'--lib',
 	'--target-dir',
 	'target',

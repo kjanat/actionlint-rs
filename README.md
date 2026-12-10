@@ -65,8 +65,7 @@ Two extensions of the protocol reach only a client that asks for them:
 ## ShellCheck
 
 ShellCheck runs as the plugin `plugins/rshellcheck`, a WebAssembly component
-that
-links `rshellcheck-core`. `mise run plugins` builds it to
+that links `rshellcheck-core`. `mise run plugins` builds it to
 `target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm`, and
 `actionlint plugin install <component>` declares it in the configuration file.
 Its findings read `rshellcheck/SC2086`. Its options sit under the `options` key
@@ -84,6 +83,18 @@ plugins:
 `exclude` adds ShellCheck codes to the codes the plugin never reports, and
 `severity` sets the lowest severity it reports: `error`, `warning`, `info` or
 `style`.
+
+The plugin holds three more rules that read bash and sh scripts with the
+ShellCheck parser:
+
+- `rshellcheck:invalid-output-file` checks the records that literal commands
+  write to `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_STATE`.
+- `rshellcheck:workflow-command-syntax` checks the workflow commands that a
+  script prints, such as `::notice::`.
+- `rshellcheck:errexit-status` reports a read of `$?` right after a command
+  under errexit.
+
+`options` sets `exclude` and `severity` for the ShellCheck codes alone.
 
 ## Script languages
 
@@ -168,13 +179,7 @@ server sends the request `actionlint/retrieveRemoteData` with
 client answers `{ "retrieved": [...] }` in the form of `retrievedRemoteData`,
 and the server checks again. The notes name plugins as unavailable.
 
-`pkg/` links `rshellcheck-core` for the rules `invalid-output-file`,
-`workflow-command-syntax` and `errexit-status`, for the shell positions that
-`script-interpolation` reads, and for the rename of environment variables in
-scripts, so the built package is distributed under GPL-3.0-or-later. A build of
-`actionlint-webassembly-bindings` without the `shellcheck` feature leaves those
-rules and `LanguageServer` out and stays under the MIT license. The package runs
-no plugin, so it reports no ShellCheck finding.
+The package runs no plugin, so it reports no finding of `rshellcheck`.
 
 `pnpm run playground` starts the Vite development server for the playground at
 <http://localhost:5173/playground.html>. Run `pnpm run build:wasm` before it to

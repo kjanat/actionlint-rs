@@ -1,15 +1,16 @@
 use indoc::indoc;
 
-use crate::common::{
-    ProjectFixture, skipped_rule_note_parts, skipped_rule_notes_naming_rule, texts,
-    workflow_findings,
+use crate::{
+    ProjectFixture, note, rule_findings, rule_workflow_findings, skipped_notes_naming_rule, texts,
 };
+
+const RULE: &str = "rshellcheck:invalid-output-file";
 
 const HELP: &str =
     "write NAME=value, or NAME<<DELIMITER, the value lines and DELIMITER on a line of its own";
 
 fn reported(workflow: &str) -> Vec<(String, String, String, Option<String>)> {
-    workflow_findings(workflow, "invalid-output-file")
+    rule_workflow_findings(RULE, workflow)
         .into_iter()
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect()
@@ -65,7 +66,8 @@ fn a_delimited_record_without_its_closing_delimiter_is_reported() {
 
 #[test]
 fn the_environment_and_state_files_follow_the_same_record_format() {
-    let findings = workflow_findings(
+    let findings = rule_workflow_findings(
+        RULE,
         indoc! {r#"
             on: push
             jobs:
@@ -76,7 +78,6 @@ fn the_environment_and_state_files_follow_the_same_record_format() {
                   - run: echo 'saved<<END' >> "$GITHUB_STATE"
                   - run: printf 'name=value\n' >> "$GITHUB_OUTPUT"
         "#},
-        "invalid-output-file",
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
@@ -107,7 +108,8 @@ fn the_environment_and_state_files_follow_the_same_record_format() {
 
 #[test]
 fn scripts_outside_the_literal_forms_are_left_alone() {
-    let findings = workflow_findings(
+    let findings = rule_workflow_findings(
+        RULE,
         indoc! {r#"
             on: push
             jobs:
@@ -119,9 +121,33 @@ fn scripts_outside_the_literal_forms_are_left_alone() {
                       make
                       echo 'available' >> "$GITHUB_OUTPUT"
         "#},
-        "invalid-output-file",
     );
     similar_asserts::assert_eq!(actual: texts(&findings), expected: []);
+}
+
+#[test]
+fn a_composite_action_step_is_checked_like_a_job_step() {
+    let mut fixture = ProjectFixture::new();
+    fixture.manifest(
+        "action.yml",
+        indoc! {r#"
+            name: n
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo 'available' >> "$GITHUB_OUTPUT"
+                  shell: bash
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: texts(&rule_findings(RULE, &fixture.build())),
+        expected: [(
+            "action.yml",
+            "line-without-a-record-form",
+            "\"$GITHUB_OUTPUT\""
+        )]
+    );
 }
 
 #[test]
@@ -135,33 +161,22 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
               test:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: echo 'available' >> "$env:GITHUB_OUTPUT"
-                    shell: pwsh
+                  - run: echo 'available' >> "$GITHUB_OUTPUT"
+                    shell: bash -c {0}
                   - run: echo "unterminated >> "$GITHUB_OUTPUT"
         "#},
     );
-    fixture.manifest(
-        "action.yml",
-        indoc! {r#"
-            name: n
-            description: d
-            runs:
-              using: composite
-              steps:
-                - run: echo 'available' >> "$GITHUB_OUTPUT"
-        "#},
-    );
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&fixture.build(), "invalid-output-file"),
+        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
         expected: vec![
-            skipped_rule_note_parts(
-                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
+            note(
+                "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}",
                 "workflow.yml",
                 &[indoc! {r#"
-                    run: echo 'available' >> "$env:GITHUB_OUTPUT"
-                            shell: pwsh"#}],
+                    run: echo 'available' >> "$GITHUB_OUTPUT"
+                            shell: bash -c {0}"#}],
             ),
-            skipped_rule_note_parts(
+            note(
                 "cannot check a run script that fails to parse",
                 "workflow.yml",
                 &["run: echo \"unterminated >> \"$GITHUB_OUTPUT\""],

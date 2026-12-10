@@ -27,8 +27,6 @@ mod empty_job;
 mod empty_run;
 mod empty_triggers;
 mod environment_variable_names;
-#[cfg(feature = "shellcheck")]
-mod errexit_status;
 mod events;
 mod executable_bit;
 mod expression_call;
@@ -42,8 +40,6 @@ mod glob_tests;
 mod identifier_validation;
 mod if_condition;
 mod inserted_mapping;
-#[cfg(feature = "shellcheck")]
-mod invalid_output_file;
 mod job_id;
 mod job_needs;
 mod job_timeout;
@@ -72,8 +68,6 @@ mod script_injection;
 mod script_interpolation;
 mod script_shell;
 mod shell_name;
-#[cfg(feature = "shellcheck")]
-mod skipped_script_explanation;
 mod snapshot_version_pattern;
 mod source_text_edits;
 mod step_id;
@@ -96,8 +90,6 @@ mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
 mod workflow_call_interface;
-#[cfg(feature = "shellcheck")]
-mod workflow_command_syntax;
 mod workflow_dispatch_input;
 mod workflow_entry_job;
 mod workflow_run_names;
@@ -173,8 +165,6 @@ pub use crate::environment_variable_names::{
     EnvironmentVariableNames, INVALID_ENVIRONMENT_VARIABLE_NAME,
     invalid_environment_variable_name_wording,
 };
-#[cfg(feature = "shellcheck")]
-pub use crate::errexit_status::{ErrexitStatus, STATUS_READ_AFTER_ERREXIT_COMMAND};
 pub use crate::events::{
     ACTIVITY_TYPE_NOT_OF_EVENT, EMPTY_WORKFLOWS_FILTER, Events, FILTER_NOT_OF_EVENT,
     FILTER_WITH_ITS_IGNORE_FILTER, SCHEDULE_WITHOUT_ENTRIES, TOO_MANY_WORKFLOW_DISPATCH_INPUTS,
@@ -206,11 +196,6 @@ pub use crate::if_condition::{
     CONSTANT_FALSE_CONDITION, CONSTANT_TRUE_CONDITION, IfCondition, TEXT_AROUND_EXPRESSION,
 };
 pub use crate::inserted_mapping::{EMPTY_KEY_IN_INSERTED_MAPPING, InsertedMapping};
-#[cfg(feature = "shellcheck")]
-pub use crate::invalid_output_file::{
-    DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER, DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
-    InvalidOutputFile, LINE_WITHOUT_A_RECORD_FORM,
-};
 pub use crate::job_id::{INVALID_JOB_ID, JobId, RESERVED_JOB_ID_PREFIX};
 pub use crate::job_needs::{
     JobNeedsCheck, NEEDS_DEPENDENCY_CYCLE, NEEDS_JOB_THAT_NEVER_STARTS, NEEDS_UNKNOWN_JOB,
@@ -314,10 +299,6 @@ pub use crate::workflow_call_interface::{
     DEFAULT_DOES_NOT_MATCH_INPUT_TYPE, DEFAULT_OF_REQUIRED_INPUT, DEFAULT_READS_UNSET_INPUT,
     WorkflowCallInterfaceCheck,
 };
-#[cfg(feature = "shellcheck")]
-pub use crate::workflow_command_syntax::{
-    UNKNOWN_WORKFLOW_COMMAND, WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR, WorkflowCommandSyntax,
-};
 pub use crate::workflow_dispatch_input::{
     CHOICE_WITHOUT_OPTIONS, DEFAULT_NOT_AMONG_OPTIONS, DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
     DUPLICATE_CHOICE_OPTION, OPTIONS_WITHOUT_CHOICE_TYPE, WorkflowDispatchInputCheck,
@@ -351,15 +332,14 @@ pub fn builtin_rule_set() -> Result<RuleSet, InvalidRuleDeclaration> {
 pub fn builtin_rule_set_with_inputs(
     inputs: BuiltinRuleInputs,
 ) -> Result<RuleSet, InvalidRuleDeclaration> {
-    let rules = RuleSet::new()
+    RuleSet::new()
         .with_rule(SyntaxCheck)?
         .with_rule(UnpinnedReference)?
         .with_rule(CronSchedule)?
         .with_rule(ShellName)?
         .with_rule(UnknownInput)?
         .with_rule(RequiredInput)?
-        .with_rule(WorkflowCall)?;
-    with_shellcheck(rules)?
+        .with_rule(WorkflowCall)?
         .with_rule(ExecutableBit)?
         .with_rule(ExpressionSyntax)?
         .with_rule(ExpressionReference {
@@ -442,22 +422,6 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MixedTypeMatrixFilters)
 }
 
-pub const WORKFLOW_COMMAND_SYNTAX_RULE_ID: &str = "workflow-command-syntax";
-
-pub const ERREXIT_STATUS_RULE_ID: &str = "errexit-status";
-#[cfg(feature = "shellcheck")]
-fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
-    rules
-        .with_rule(InvalidOutputFile)?
-        .with_rule(WorkflowCommandSyntax)?
-        .with_rule(ErrexitStatus)
-}
-
-#[cfg(not(feature = "shellcheck"))]
-fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
-    Ok(rules)
-}
-
 /// The Go implementation ships these rules disabled.
 ///
 /// - `unpinned-reference`: [`rules.md`, line 1272][unpinned-reference-disabled]
@@ -470,8 +434,6 @@ fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
 /// - `mixed-type-comparisons`: [`rules.md`, line 782][mixed-type-comparisons-disabled]
 /// - `mixed-type-matrix-filters`: [`rules.md`, line 791][mixed-type-matrix-filters-disabled]
 /// - `string-conditions`: [`rules.md`, line 1177][string-conditions-disabled]
-/// - `workflow-command-syntax`: [`rules.md`, line 1318][workflow-command-syntax-disabled]
-/// - `errexit-status`: [`rules.md`, line 386][errexit-status-disabled]
 ///
 /// [unpinned-reference-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1272
 /// [job-timeout-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L681
@@ -483,8 +445,6 @@ fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
 /// [mixed-type-comparisons-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L782
 /// [mixed-type-matrix-filters-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L791
 /// [string-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1177
-/// [workflow-command-syntax-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1318
-/// [errexit-status-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L386
 pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
     [
         UnpinnedReference::METADATA.id,
@@ -497,8 +457,6 @@ pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
         MixedTypeComparisons::METADATA.id,
         MixedTypeMatrixFilters::METADATA.id,
         StringConditions::METADATA.id,
-        WORKFLOW_COMMAND_SYNTAX_RULE_ID,
-        ERREXIT_STATUS_RULE_ID,
     ]
     .into_iter()
     .try_fold(RuleEnablement::every_rule_enabled(), |enablement, rule| {

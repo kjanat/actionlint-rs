@@ -6,15 +6,14 @@ use crate::{Editor, disk, methods, position_of, publication, publications, uri_o
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
 
-const WORKFLOW_WITH_A_PWSH_STEP: &str = indoc! {r#"
+const WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION: &str = indoc! {r#"
     on: push
     permissions: {}
     jobs:
       test:
-        runs-on: ubuntu-latest
+        runs-on: ${{ vars.RUNNER }}
         steps:
-          - run: Write-Output "$env:GITHUB_SHA"
-            shell: pwsh
+          - run: ./build.sh
 "#};
 
 fn note_of_the_host() -> AnalysisNote {
@@ -29,7 +28,11 @@ fn sent_after_opening(
 ) -> (Editor, Vec<Value>) {
     let mut editor = Editor::with_capabilities(capabilities);
     editor.notes_of_the_host = notes_of_the_host;
-    editor.open(WORKFLOW, 1, WORKFLOW_WITH_A_PWSH_STEP);
+    editor.open(
+        WORKFLOW,
+        1,
+        WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION,
+    );
     let sent = editor.analyze();
     (editor, sent)
 }
@@ -49,13 +52,13 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
             notes[1]
         ]),
         expected: json!([
-            { "kind": "rule-skipped", "rules": ["invalid-output-file"], "uri": uri_of(WORKFLOW) },
+            { "kind": "rule-skipped", "rules": ["executable-bit"], "uri": uri_of(WORKFLOW) },
             { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
         ])
     );
     similar_asserts::assert_eq!(
         actual: &notes[0]["locations"][0]["range"]["start"],
-        expected: &position_of(WORKFLOW_WITH_A_PWSH_STEP, "run: Write-Output")
+        expected: &position_of(WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION, "./build.sh")
     );
 }
 
@@ -78,7 +81,7 @@ fn a_client_without_the_notes_capability_receives_a_located_note_as_an_informati
                     "code": "analysis-incomplete",
                     "source": "actionlint",
                     "message": format!(
-                        "rule invalid-output-file {}",
+                        "rule executable-bit {}",
                         note["reason"].as_str().unwrap()
                     )
                 }]
@@ -107,7 +110,11 @@ fn a_note_without_a_place_in_an_open_document_is_shown_once() {
             .collect::<Vec<Value>>(),
         expected: vec![json!({ "type": 3, "message": note_of_the_host().worded() })]
     );
-    editor.replace_text(WORKFLOW, 2, WORKFLOW_WITH_A_PWSH_STEP);
+    editor.replace_text(
+        WORKFLOW,
+        2,
+        WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION,
+    );
     similar_asserts::assert_eq!(
         actual: methods(&editor.analyze()),
         expected: ["textDocument/publishDiagnostics"]
@@ -120,13 +127,14 @@ fn unchanged_notes_are_sent_once_and_changed_notes_again() {
     editor.replace_text(
         WORKFLOW,
         2,
-        &format!("{WORKFLOW_WITH_A_PWSH_STEP}# edited\n"),
+        &format!("{WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION}# edited\n"),
     );
     similar_asserts::assert_eq!(actual: methods(&editor.analyze()), expected: Vec::<String>::new());
     editor.replace_text(
         WORKFLOW,
         3,
-        &WORKFLOW_WITH_A_PWSH_STEP.replace("        shell: pwsh\n", ""),
+        &WORKFLOW_WITH_A_SCRIPT_ON_A_RUNNER_FROM_AN_EXPRESSION
+            .replace("${{ vars.RUNNER }}", "ubuntu-latest"),
     );
     let sent = editor.analyze();
     similar_asserts::assert_eq!(actual: methods(&sent), expected: ["actionlint/analysisNotes"]);
@@ -140,10 +148,9 @@ fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() 
         permissions: {}
         jobs:
           test:
-            runs-on: ubuntu-latest
+            runs-on: ${{ vars.RUNNER }}
             steps:
-              - run: Write-Output "$env:GITHUB_SHA"
-                shell: pwsh
+              - run: ./build.sh
               - if: startsWith('refs/tags/', github.ref)
                 run: echo tag
     "#};
@@ -155,7 +162,7 @@ fn the_scripts_of_disabled_rules_give_neither_a_note_diagnostic_nor_a_message() 
             indoc! {r#"
                 lint:
                   rules:
-                    disable: [invalid-output-file]
+                    disable: [executable-bit]
             "#},
         ),
     ]);

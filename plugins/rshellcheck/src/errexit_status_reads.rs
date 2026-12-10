@@ -5,13 +5,13 @@ use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::interface::PositionMap;
 
-use crate::shell_dialect::ShellDialect;
-use crate::shell_startup::{ShellOptionGroup, ShellOptionState, ShellStartup};
-use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck_positions::byte_offset_of;
+use actionlint_plugin_sdk::types::{ShellDialect, ShellOption, ShellOptionGroup};
+
+use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
+use crate::shellcheck_diagnosis::byte_offset_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StatusReadsAfterErrexitCommands {
+pub(crate) enum StatusReadsAfterErrexitCommands {
     HoldsATemplate,
     Found(Vec<Range<usize>>),
 }
@@ -59,11 +59,11 @@ const COMMANDS_THAT_RUN_UNSEEN_CODE: [&str; 9] = [
 /// [posix-set]: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_26
 /// [go-analysis]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/model/scripts/errexit.go#L15
 /// [bash-capture]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/development/tests/conformance/scripts/testdata/bash-reference.txt
-pub fn status_reads_after_errexit_commands(
+pub(crate) fn status_reads_after_errexit_commands(
     text: &str,
     dialect: ShellDialect,
-    startup: &ShellStartup,
-) -> Result<StatusReadsAfterErrexitCommands, ShellParseFailure> {
+    startup_options: &[ShellOption],
+) -> Result<StatusReadsAfterErrexitCommands, ShellScriptFailsToParse> {
     if !scan_template_expressions(text)
         .terminated_expressions
         .is_empty()
@@ -71,10 +71,8 @@ pub fn status_reads_after_errexit_commands(
         return Ok(StatusReadsAfterErrexitCommands::HoldsATemplate);
     }
     let enabled_at_start = |name: &str| {
-        startup.settings().iter().any(|setting| {
-            setting.group == ShellOptionGroup::Set
-                && setting.name == name
-                && setting.state == ShellOptionState::Enabled
+        startup_options.iter().any(|option| {
+            option.group == ShellOptionGroup::Set && option.name == name && option.enabled
         })
     };
     if enabled_at_start("noexec") || enabled_at_start("onecmd") {
@@ -432,14 +430,17 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
-    use crate::shell_startup::ShellOptionSetting;
 
-    fn bash_with_errexit() -> ShellStartup {
-        ShellStartup::from_invocation_settings(&[ShellOptionSetting {
+    fn set_option(name: &str) -> ShellOption {
+        ShellOption {
             group: ShellOptionGroup::Set,
-            name: "errexit",
-            state: ShellOptionState::Enabled,
-        }])
+            name: name.to_owned(),
+            enabled: true,
+        }
+    }
+
+    fn bash_with_errexit() -> Vec<ShellOption> {
+        vec![set_option("errexit")]
     }
 
     fn reads_in(text: &str) -> Vec<&str> {
@@ -536,7 +537,7 @@ mod tests {
 
     #[test]
     fn startup_options_and_templates_decide_whether_the_script_is_read() {
-        let without_errexit = ShellStartup::default();
+        let without_errexit: Vec<ShellOption> = Vec::new();
         similar_asserts::assert_eq!(
             actual: status_reads_after_errexit_commands(
                 "false; status=$?",
@@ -546,18 +547,7 @@ mod tests {
             .unwrap(),
             expected: StatusReadsAfterErrexitCommands::Found(Vec::new())
         );
-        let noexec = ShellStartup::from_invocation_settings(&[
-            ShellOptionSetting {
-                group: ShellOptionGroup::Set,
-                name: "errexit",
-                state: ShellOptionState::Enabled,
-            },
-            ShellOptionSetting {
-                group: ShellOptionGroup::Set,
-                name: "noexec",
-                state: ShellOptionState::Enabled,
-            },
-        ]);
+        let noexec = vec![set_option("errexit"), set_option("noexec")];
         similar_asserts::assert_eq!(
             actual: status_reads_after_errexit_commands("false; status=$?", ShellDialect::Bash, &noexec)
                 .unwrap(),

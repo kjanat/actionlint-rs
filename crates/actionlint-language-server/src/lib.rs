@@ -19,6 +19,7 @@ mod rule_code_catalogue;
 mod rule_explanation;
 #[cfg(test)]
 mod rule_explanation_tests;
+mod shell_variable_mentions_by_text;
 mod snapshot_analysis;
 mod text_change_mapping;
 
