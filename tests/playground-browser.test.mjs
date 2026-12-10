@@ -433,12 +433,14 @@ test('the status bar names the notes only when there are some, and a click shows
 	await withPlayground(async ({ page }) => {
 		assert.deepStrictEqual(await page.locator('#status-notes').isHidden(), true);
 		await page.evaluate(
-			fishStep => {
+			jobOnARunnerFromAnExpression => {
 				const model = globalThis.monaco.editor.getEditors()[0].getModel();
-				model.setValue(model.getValue() + fishStep);
+				model.setValue(model.getValue() + jobOnARunnerFromAnExpression);
 			},
-			`      - run: echo fish
-        shell: fish
+			`  build:
+    runs-on: \${{ vars.RUNNER }}
+    steps:
+      - run: ./build.sh
 `,
 		);
 		await page.locator('#status-notes').waitFor();
@@ -577,12 +579,6 @@ test('the About dialog opens from the title bar by keyboard and names each progr
 				address: 'https://github.com/kjanat/actionlint-rs',
 				licence: 'MIT License',
 				licenceAddress: 'https://github.com/kjanat/actionlint-rs/blob/master/LICENSE',
-			},
-			{
-				name: 'rshellcheck-core',
-				address: 'https://github.com/kjanat/shellcheck-rs',
-				licence: 'GPL-3.0-or-later',
-				licenceAddress: 'https://www.gnu.org/licenses/gpl-3.0.html',
 			},
 			{
 				name: 'Monaco Editor',

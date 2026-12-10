@@ -65,7 +65,7 @@ format = { alias = ["fmt", "f"], run = "kprint fmt" }
 [tasks.lint]
 run = [
   "kprint check",
-  "cargo clippy --workspace --all-targets --features actionlint-webassembly-bindings/shellcheck -- -D warnings",
+  "cargo clippy --workspace --all-targets -- -D warnings",
   "pnpm run check:layers",
   "node scripts/check-readable-string-literals.mjs",
   "node scripts/check-binary-under-test-use.mjs",
@@ -89,7 +89,7 @@ run = "cargo run -p actionlint-conformance-testing --example record_loose_mappin
 
 [tasks.test]
 depends = ["plugins"]
-run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
+run     = "cargo test --workspace"
 
 [tasks."test:compatibility"]
 depends = ["record:go-findings"]

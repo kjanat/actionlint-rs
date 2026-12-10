@@ -14,6 +14,10 @@ use actionlint_project_model::{
 use actionlint_script_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
+mod errexit_status;
+mod invalid_output_file;
+mod workflow_command_syntax;
+
 const COMPONENT: &str = "actionlint_plugin_rshellcheck.wasm";
 
 const RULE: &str = "rshellcheck";
@@ -144,15 +148,16 @@ struct Finding {
     severity: Severity,
     text: String,
     message: String,
+    help: Option<String>,
 }
 
-fn findings_with_options(options: &str, project: &Project) -> Vec<Finding> {
+fn rule_findings_with_options(rule: &str, options: &str, project: &Project) -> Vec<Finding> {
     let run = run_with_options(options, project);
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     run.diagnostics
         .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == rule)
         .map(|diagnostic| {
-            similar_asserts::assert_eq!(actual: diagnostic.rule().as_str(), expected: RULE);
             let source = project.source(diagnostic.origin().source).unwrap();
             Finding {
                 document: source.name().to_owned(),
@@ -160,19 +165,32 @@ fn findings_with_options(options: &str, project: &Project) -> Vec<Finding> {
                 severity: diagnostic.severity(),
                 text: source.slice(diagnostic.origin().span).unwrap().to_owned(),
                 message: diagnostic.message().to_owned(),
+                help: diagnostic.help().map(str::to_owned),
             }
         })
         .collect()
 }
 
+fn findings_with_options(options: &str, project: &Project) -> Vec<Finding> {
+    rule_findings_with_options(RULE, options, project)
+}
+
+fn rule_findings(rule: &str, project: &Project) -> Vec<Finding> {
+    rule_findings_with_options(rule, NO_OPTIONS, project)
+}
+
 fn findings(project: &Project) -> Vec<Finding> {
-    findings_with_options(NO_OPTIONS, project)
+    rule_findings(RULE, project)
+}
+
+fn rule_workflow_findings(rule: &str, text: &str) -> Vec<Finding> {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow("workflow.yml", text);
+    rule_findings(rule, &fixture.build())
 }
 
 fn workflow_findings(text: &str) -> Vec<Finding> {
-    let mut fixture = ProjectFixture::new();
-    fixture.workflow("workflow.yml", text);
-    findings(&fixture.build())
+    rule_workflow_findings(RULE, text)
 }
 
 fn manifest_findings(text: &str) -> Vec<Finding> {
@@ -242,7 +260,7 @@ fn note(explanation: &str, document: &str, location_texts: &[&str]) -> SkippedNo
     }
 }
 
-fn skipped_notes(project: &Project) -> Vec<SkippedNote> {
+fn skipped_notes_naming_rule(project: &Project, rule: &str) -> Vec<SkippedNote> {
     let run = run_with_options(NO_OPTIONS, project);
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let completeness = run.skipped_notes.into_iter().fold(
@@ -257,27 +275,41 @@ fn skipped_notes(project: &Project) -> Vec<SkippedNote> {
                 rules,
                 reason,
                 locations,
-            } => {
-                similar_asserts::assert_eq!(
-                    actual: rules.iter().map(|rule| rule.as_str()).collect::<Vec<_>>(),
-                    expected: [RULE]
-                );
-                Some(SkippedNote {
-                    explanation: reason.explanation.to_owned(),
-                    document: reason.document.to_owned(),
-                    location_texts: locations
-                        .iter()
-                        .map(|location| {
-                            project
-                                .source(location.source)
-                                .unwrap()
-                                .slice(location.span)
-                                .unwrap()
-                                .to_owned()
-                        })
-                        .collect(),
-                })
-            }
+            } if rules.iter().any(|skipping| skipping.as_str() == rule) => Some(SkippedNote {
+                explanation: reason.explanation.to_owned(),
+                document: reason.document.to_owned(),
+                location_texts: locations
+                    .iter()
+                    .map(|location| {
+                        project
+                            .source(location.source)
+                            .unwrap()
+                            .slice(location.span)
+                            .unwrap()
+                            .to_owned()
+                    })
+                    .collect(),
+            }),
+            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect()
+}
+
+fn explanations_and_rules_of_skipped_notes(project: &Project) -> Vec<(String, Vec<String>)> {
+    let run = run_with_options(NO_OPTIONS, project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let completeness = run.skipped_notes.into_iter().fold(
+        Completeness::complete(),
+        Completeness::with_skipped_rule_note,
+    );
+    completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::RulesSkipped { rules, reason, .. } => Some((
+                reason.explanation.to_owned(),
+                rules.iter().map(|rule| rule.as_str().to_owned()).collect(),
+            )),
             IncompletenessNote::Reason { .. } => None,
         })
         .collect()
@@ -672,7 +704,7 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_notes(&fixture.build()),
+        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
         expected: vec![
             note(
                 "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}",

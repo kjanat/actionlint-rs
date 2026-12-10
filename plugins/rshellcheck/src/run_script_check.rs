@@ -1,7 +1,9 @@
 use actionlint_plugin_sdk::Reporter;
+use std::ops::Range;
+
 use actionlint_plugin_sdk::types::{
-    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect,
-    ShellScriptInput, UndeterminedShellArguments,
+    RunScript, RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption,
+    ShellScriptInput, Span, UndeterminedShellArguments,
 };
 use rshellcheck_core::Shell;
 
@@ -12,24 +14,44 @@ use crate::template_variants::{
     ReportedWhen, TemplateAssignment, TemplatedDiagnosis, TemplatedFinding, diagnose_with_templates,
 };
 
-pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
-    let (dialect, shell_options) = match &script.shell.sh_family {
+pub(crate) const UNPARSED_SCRIPT_EXPLANATION: &str =
+    "cannot check a run script that fails to parse";
+
+pub(crate) fn script_file_shell<'script>(
+    script: &'script RunScript,
+    report: &mut Reporter,
+) -> Option<(ShellDialect, &'script [ShellOption])> {
+    match &script.shell.sh_family {
         Some(ShFamilyShell {
             dialect,
             input: ShellScriptInput::ScriptFile(shell_options),
-        }) => (dialect, shell_options),
+        }) => Some((*dialect, shell_options)),
         Some(ShFamilyShell {
             input: ShellScriptInput::InvalidArguments,
             ..
-        }) => return,
+        }) => None,
         Some(ShFamilyShell {
             input: ShellScriptInput::OtherInput | ShellScriptInput::UndeterminedArguments(_),
             ..
         })
         | None => {
             report.skip(script.step, unchecked_command_explanation(&script.shell));
-            return;
+            None
         }
+    }
+}
+
+pub(crate) fn script_span(script: &RunScript, byte_range: Range<usize>) -> Span {
+    u32::try_from(byte_range.start)
+        .ok()
+        .zip(u32::try_from(byte_range.end).ok())
+        .and_then(|(start, end)| script.document_span(start, end))
+        .unwrap_or(script.span)
+}
+
+pub(crate) fn check_run_script(script: &RunScript, options: &Options, report: &mut Reporter) {
+    let Some((dialect, shell_options)) = script_file_shell(script, report) else {
+        return;
     };
     let exported = match script.platform {
         RunnerPlatform::LinuxOrMacos => exported_names(&script.environment.names),
@@ -66,11 +88,7 @@ fn report_diagnosis(script: &RunScript, diagnosis: TemplatedDiagnosis, report: &
         reported_when,
     } in diagnosis.findings
     {
-        let span = u32::try_from(finding.byte_range.start)
-            .ok()
-            .zip(u32::try_from(finding.byte_range.end).ok())
-            .and_then(|(start, end)| script.document_span(start, end))
-            .unwrap_or(script.span);
+        let span = script_span(script, finding.byte_range);
         let description = finding
             .description
             .strip_suffix('.')

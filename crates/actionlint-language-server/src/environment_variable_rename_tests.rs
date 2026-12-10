@@ -98,7 +98,7 @@ fn renaming_at_the_declaration_or_at_a_script_read_renames_the_key_and_every_rea
 }
 
 #[test]
-fn single_quotes_comments_and_quoted_here_documents_stay() {
+fn single_quotes_comments_and_quoted_here_documents_are_renamed_as_text() {
     let text = indoc! {r#"
         on: push
         permissions: {}
@@ -114,12 +114,11 @@ fn single_quotes_comments_and_quoted_here_documents_stay() {
                   cat <<'EOF'
                   $HEAD_REF
                   EOF
-                  jq -n '$ENV.HEAD_REF'
                   echo "$HEAD_REF"
     "#};
     similar_asserts::assert_eq!(
         actual: renamed(text, "      HEAD_", "BRANCH"),
-        expected: with_occurrences_renamed(text, "HEAD_REF", &[0, 5], "BRANCH")
+        expected: RenameAnswer::Renamed(text.replace("HEAD_REF", "BRANCH"))
     );
 }
 
@@ -646,16 +645,6 @@ fn refusal_cases() -> Vec<RefusalCase> {
                     env:
                       HEAD_REF: a
                     steps:
-                      - run: |
-                          unset "$name"
-            "#},
-            "the run script on line 10 unsets a variable whose name is computed",
-        ),
-        script_case(
-            indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
                       - shell: ${{ vars.SHELL }}
                         run: echo hi
             "#},
@@ -687,29 +676,9 @@ fn refusal_cases() -> Vec<RefusalCase> {
                       HEAD_REF: a
                     steps:
                       - run: |
-                          echo "${!name}"
-            "#},
-            "the run script on line 10 reads a variable through an indirect expansion",
-        ),
-        script_case(
-            indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
-                      - run: |
                           printenv HEAD_REF
             "#},
-            "the run script on line 10 runs \"printenv\", which reads variables by name",
-        ),
-        script_case(
-            indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
-                      - run: |
-                          declare -p
-            "#},
-            "the run script on line 10 lists variables with \"declare\"",
+            "the run script on line 10 names \"HEAD_REF\" in a form the server cannot rename",
         ),
         script_case(
             indoc! {r#"
@@ -741,18 +710,6 @@ fn refusal_cases() -> Vec<RefusalCase> {
             "      HEAD_",
             "the run script on line 10 runs under a shell whose arguments stop it before it reads the script",
             "fix the shell, then rename again",
-        ),
-        RefusalCase::new(
-            job(indoc! {r#"
-                    env:
-                      HEAD_REF: a
-                    steps:
-                      - run: |
-                          echo "$HEAD_REF
-            "#}),
-            "      HEAD_",
-            "the run script on line 10 fails to parse, and ShellCheck reports SC1073 \"Couldn't parse this double quoted string. Fix to allow more checks.\"",
-            "fix the script, then rename again",
         ),
         RefusalCase::new(
             job(indoc! {r#"

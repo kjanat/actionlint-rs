@@ -693,10 +693,10 @@
 			"source": "internal/checking/rules/suspicious/errexit-status.go",
 			"classification": "covered",
 			"rust": [
-				"errexit-status/status-read-after-errexit-command"
+				"rshellcheck:errexit-status/status-read-after-errexit-command"
 			],
 			"fixture": "tests/fixtures/go-codes/errexit-status/status-read-after-errexit-command.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "event-payload",
@@ -3199,10 +3199,10 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"invalid-output-file/delimited-record-without-name-or-delimiter"
+				"rshellcheck:invalid-output-file/delimited-record-without-name-or-delimiter"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-empty-name-or-delimiter.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "invalid-output-file",
@@ -3210,10 +3210,10 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"invalid-output-file/line-without-a-record-form"
+				"rshellcheck:invalid-output-file/line-without-a-record-form"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/line-neither-name-value-nor-heredoc.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "invalid-output-file",
@@ -3221,10 +3221,10 @@
 			"source": "internal/model/scripts/output_file.go",
 			"classification": "covered",
 			"rust": [
-				"invalid-output-file/delimited-record-without-closing-delimiter"
+				"rshellcheck:invalid-output-file/delimited-record-without-closing-delimiter"
 			],
 			"fixture": "tests/fixtures/go-codes/invalid-output-file/multiline-record-without-matching-delimiter.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "job-needs",
@@ -5861,10 +5861,10 @@
 			"source": "internal/model/commands/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"workflow-command-syntax/unknown-workflow-command"
+				"rshellcheck:workflow-command-syntax/unknown-workflow-command"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/unknown-workflow-command.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "workflow-command-syntax",
@@ -5872,10 +5872,10 @@
 			"source": "internal/model/commands/workflow.go",
 			"classification": "covered",
 			"rust": [
-				"workflow-command-syntax/workflow-command-without-closing-separator"
+				"rshellcheck:workflow-command-syntax/workflow-command-without-closing-separator"
 			],
 			"fixture": "tests/fixtures/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml",
-			"note": ""
+			"note": "reported by the rshellcheck plugin"
 		},
 		{
 			"rule": "workflow-run-names",

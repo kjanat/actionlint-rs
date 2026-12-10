@@ -1,4 +1,3 @@
-#[cfg(feature = "shellcheck")]
 mod browser_language_server;
 mod lint_result;
 mod project_file_linting;
@@ -7,7 +6,6 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsError, JsValue};
 
-#[cfg(feature = "shellcheck")]
 pub use crate::browser_language_server::{
     BrowserLanguageServer, BrowserLanguageServerError, RETRIEVE_REMOTE_DATA_METHOD,
 };
@@ -48,13 +46,11 @@ pub fn lint_files(
     Ok(result.into_ts().map_err(JsError::from)?)
 }
 
-#[cfg(feature = "shellcheck")]
 #[wasm_bindgen(js_name = LanguageServer)]
 pub struct WebAssemblyLanguageServer {
     server: BrowserLanguageServer,
 }
 
-#[cfg(feature = "shellcheck")]
 #[wasm_bindgen(js_class = LanguageServer)]
 impl WebAssemblyLanguageServer {
     #[wasm_bindgen(constructor)]

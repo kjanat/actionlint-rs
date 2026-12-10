@@ -7,7 +7,8 @@ mod unused_selector_removal;
 use actionlint_analysis_engine::analyze;
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
 use actionlint_diagnostic::{
-    Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location, RuleId, Severity,
+    Completeness, Diagnostic, DiagnosticCode, DiagnosticWording, IncompletenessNote, Location,
+    RuleId, RuleNamespace, Severity, SkippedRuleNote,
 };
 use actionlint_glob_matching::{FilterPatternKind, parse_filter_pattern};
 use actionlint_project_model::{
@@ -650,107 +651,77 @@ fn disabled_rules_drop_their_diagnostics_and_their_selectors_stay_quiet() {
 
 #[test]
 fn a_disabled_rule_leaves_no_skipped_rule_note_and_a_shared_note_keeps_its_enabled_rules() {
-    let project = workflow_project(indoc! {r#"
-        on: push
-        jobs:
-          test:
-            runs-on: ubuntu-latest
-            steps:
-              - run: Write-Output "::notise::text"
-                shell: pwsh
-    "#});
-    let analysis = analyze(&project, &builtin_rule_set().unwrap());
     let script_rules = [
-        "errexit-status",
-        "invalid-output-file",
-        "workflow-command-syntax",
+        "rshellcheck",
+        "rshellcheck:errexit-status",
+        "rshellcheck:invalid-output-file",
     ];
-    let notes_of_script_rules = |states: &[(&str, RuleState)]| {
+    let rule_id = |text: &str| match text.split_once(':') {
+        Some((plugin, local)) => RuleId::in_namespace(
+            &RuleNamespace::new(plugin).unwrap(),
+            &RuleId::new(local).unwrap(),
+        ),
+        None => RuleId::new(text).unwrap(),
+    };
+    let completeness = script_rules
+        .iter()
+        .fold(Completeness::complete(), |completeness, rule| {
+            completeness.with_skipped_rule_note(SkippedRuleNote {
+                rule: rule_id(rule),
+                explanation: "cannot check the run scripts under shell \"bash -c {0}\"".to_owned(),
+                document: ".github/workflows/ci.yml".to_owned(),
+                location: declared_at(),
+            })
+        });
+    let rules_of_each_note = |states: &[(&str, RuleState)]| {
         let enablement = states.iter().fold(
             RuleEnablement::every_rule_enabled(),
-            |enablement, (rule, state)| enablement.with_state(RuleId::new(rule).unwrap(), *state),
+            |enablement, (rule, state)| enablement.with_state(rule_id(rule), *state),
         );
         enablement
-            .completeness_of_enabled_rules(analysis.completeness.clone())
+            .completeness_of_enabled_rules(completeness.clone())
             .notes()
             .into_iter()
             .filter_map(|note| match note {
-                IncompletenessNote::RulesSkipped {
-                    rules,
-                    reason,
-                    locations,
-                } if rules
-                    .iter()
-                    .any(|rule| script_rules.contains(&rule.as_str())) =>
-                {
-                    Some((
-                        rules
-                            .iter()
-                            .map(|rule| rule.as_str().to_owned())
-                            .collect::<Vec<_>>(),
-                        reason.explanation.to_owned(),
-                        reason.document.to_owned(),
-                        locations
-                            .iter()
-                            .map(|location| {
-                                project
-                                    .source(location.source)
-                                    .unwrap()
-                                    .slice(location.span)
-                                    .unwrap()
-                                    .to_owned()
-                            })
-                            .collect::<Vec<_>>(),
-                    ))
-                }
-                IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
+                IncompletenessNote::RulesSkipped { rules, .. } => Some(
+                    rules
+                        .iter()
+                        .map(|rule| rule.as_str().to_owned())
+                        .collect::<Vec<_>>(),
+                ),
+                IncompletenessNote::Reason { .. } => None,
             })
             .collect::<Vec<_>>()
     };
-    let note_of = |rules: &[&str]| {
-        vec![(
-            rules.iter().map(|rule| (*rule).to_owned()).collect(),
-            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh"
-                .to_owned(),
-            ".github/workflows/ci.yml".to_owned(),
-            vec![
-                indoc! {r#"
-                    run: Write-Output "::notise::text"
-                            shell: pwsh"#}
-                .to_owned(),
-            ],
-        )]
-    };
+    let owned = |rules: &[&str]| vec![rules.iter().map(|rule| (*rule).to_owned()).collect()];
     similar_asserts::assert_eq!(
         actual: vec![
-            ("every rule enabled", notes_of_script_rules(&[])),
+            ("every rule enabled", rules_of_each_note(&[])),
             (
-                "invalid-output-file with its own severity",
-                notes_of_script_rules(&[(
-                    "invalid-output-file",
+                "rshellcheck with its own severity",
+                rules_of_each_note(&[(
+                    "rshellcheck",
                     RuleState::EnabledWithSeverity(Severity::Warning),
                 )]),
             ),
             (
-                "invalid-output-file and errexit-status disabled",
-                notes_of_script_rules(&[
-                    ("invalid-output-file", RuleState::Disabled),
-                    ("errexit-status", RuleState::Disabled),
+                "rshellcheck and rshellcheck:errexit-status disabled",
+                rules_of_each_note(&[
+                    ("rshellcheck", RuleState::Disabled),
+                    ("rshellcheck:errexit-status", RuleState::Disabled),
                 ]),
             ),
             (
                 "every script rule disabled",
-                notes_of_script_rules(
-                    &script_rules.map(|rule| (rule, RuleState::Disabled)),
-                ),
+                rules_of_each_note(&script_rules.map(|rule| (rule, RuleState::Disabled))),
             ),
         ],
         expected: vec![
-            ("every rule enabled", note_of(&script_rules)),
-            ("invalid-output-file with its own severity", note_of(&script_rules)),
+            ("every rule enabled", owned(&script_rules)),
+            ("rshellcheck with its own severity", owned(&script_rules)),
             (
-                "invalid-output-file and errexit-status disabled",
-                note_of(&["workflow-command-syntax"]),
+                "rshellcheck and rshellcheck:errexit-status disabled",
+                owned(&["rshellcheck:invalid-output-file"]),
             ),
             ("every script rule disabled", Vec::new()),
         ],
