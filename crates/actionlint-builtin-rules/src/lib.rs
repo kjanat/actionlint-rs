@@ -98,10 +98,10 @@ mod yaml_syntax_problem_wording;
 #[cfg(test)]
 mod yaml_syntax_problem_wording_tests;
 
-use actionlint_diagnostic::{DiagnosticWording, InvalidIdentifier, RuleId};
+use actionlint_diagnostic::DiagnosticWording;
 use actionlint_glob_matching::FilterPatternProblemKind;
-use actionlint_rule_api::{InvalidRuleDeclaration, Rule, RuleSet};
-use actionlint_suppression_policy::{RuleEnablement, RuleState};
+use actionlint_rule_api::{InvalidRuleDeclaration, RuleSet};
+use actionlint_suppression_policy::RuleEnablement;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
 pub use crate::action_branding::{ActionBrandingCheck, UNKNOWN_BRANDING_ICON};
@@ -422,44 +422,8 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MixedTypeMatrixFilters)
 }
 
-/// The Go implementation ships these rules disabled.
-///
-/// - `unpinned-reference`: [`rules.md`, line 1272][unpinned-reference-disabled]
-/// - `job-timeout`: [`rules.md`, line 681][job-timeout-disabled]
-/// - `step-name-truncated-in-job-log`: [`rules.md`, line 1146][step-name-truncated-disabled]
-/// - `join-literal`: [`rules.md`, line 691][join-literal-disabled]
-/// - `uncancellable-condition`: [`rules.md`, line 1232][uncancellable-condition-disabled]
-/// - `case-insensitive-conditions`: [`rules.md`, line 76][case-insensitive-conditions-disabled]
-/// - `coercion`: [`rules.md`, line 85][coercion-disabled]
-/// - `mixed-type-comparisons`: [`rules.md`, line 782][mixed-type-comparisons-disabled]
-/// - `mixed-type-matrix-filters`: [`rules.md`, line 791][mixed-type-matrix-filters-disabled]
-/// - `string-conditions`: [`rules.md`, line 1177][string-conditions-disabled]
-///
-/// [unpinned-reference-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1272
-/// [job-timeout-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L681
-/// [step-name-truncated-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1146
-/// [join-literal-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L691
-/// [uncancellable-condition-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1232
-/// [case-insensitive-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L76
-/// [coercion-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L85
-/// [mixed-type-comparisons-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L782
-/// [mixed-type-matrix-filters-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L791
-/// [string-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1177
-pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidIdentifier> {
-    [
-        UnpinnedReference::METADATA.id,
-        JobTimeout::METADATA.id,
-        StepNameTruncatedInJobLog::METADATA.id,
-        JoinLiteral::METADATA.id,
-        UncancellableCondition::METADATA.id,
-        CaseInsensitiveConditions::METADATA.id,
-        Coercion::METADATA.id,
-        MixedTypeComparisons::METADATA.id,
-        MixedTypeMatrixFilters::METADATA.id,
-        StringConditions::METADATA.id,
-    ]
-    .into_iter()
-    .try_fold(RuleEnablement::every_rule_enabled(), |enablement, rule| {
-        Ok(enablement.with_state(RuleId::new(rule)?, RuleState::Disabled))
-    })
+pub fn builtin_rule_enablement() -> Result<RuleEnablement, InvalidRuleDeclaration> {
+    Ok(RuleEnablement::defaults_declared_by(
+        &builtin_rule_set()?.declarations(),
+    ))
 }

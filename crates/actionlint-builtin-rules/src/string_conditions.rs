@@ -13,6 +13,11 @@ use crate::suspicious_expression_support::{
     ConditionField, condition_field, static_reference_path, subexpression_type,
 };
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 1177][string-conditions-disabled]
+///
+/// [string-conditions-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L1177
 pub struct StringConditions;
 
 pub const BARE_STRING_CONDITION: RuleCode = RuleCode::new(
@@ -43,7 +48,8 @@ impl Rule for StringConditions {
         "string-conditions",
         "Report an if condition that is a bare string reference",
         &[&BARE_STRING_CONDITION],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     fn check<'project>(
         &self,

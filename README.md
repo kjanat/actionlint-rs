@@ -73,6 +73,16 @@ and sh scripts:
 | `rshellcheck:errexit-status`          | a read of `$?` right after a command under errexit               |
 
 `exclude` and `severity` apply to ShellCheck codes only.
+`rshellcheck:workflow-command-syntax` and `rshellcheck:errexit-status` are off
+until the configuration turns them on:
+
+```yaml
+lint:
+  rules:
+    suspicious:
+      rshellcheck:workflow-command-syntax: warn
+      rshellcheck:errexit-status: warn
+```
 
 ## Script languages
 
