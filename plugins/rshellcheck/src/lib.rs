@@ -29,7 +29,8 @@ impl Rule for ShellCheckRunScripts {
         "Check bash and sh run scripts with ShellCheck",
         &[],
     )
-    .with_code_families(&[&SHELLCHECK_CODES]);
+    .with_code_families(&[&SHELLCHECK_CODES])
+    .reading_script_languages(&["bash", "sh"]);
 
     fn check(
         &self,
@@ -59,18 +60,18 @@ actionlint_plugin_sdk::export_plugin!(RshellcheckPlugin);
 mod tests {
     use actionlint_plugin_sdk::check_plugin_rule;
     use actionlint_plugin_sdk::types::{
-        CheckResult, Document, DocumentKind, EffectiveShell, EnvironmentNames, Occurrence, Report,
-        RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption,
-        ShellOptionGroup, ShellOrigin, ShellScriptInput, SkippedAnalysis, SourceSegment,
-        SourceSegmentKind, Span, TextRange, UndeterminedShell, UndeterminedShellArguments,
+        CheckResult, Document, DocumentKind, EnvironmentNames, Occurrence, Report, RunnerPlatform,
+        Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption, ShellOptionGroup,
+        ShellOrigin, ShellScriptInput, SkippedAnalysis, SourceSegment, SourceSegmentKind, Span,
+        TextRange, UndeterminedShellArguments,
     };
 
     use super::*;
 
     const STEP: Span = Span { start: 0, end: 30 };
 
-    fn bash(input: ShellScriptInput) -> EffectiveShell {
-        EffectiveShell::Command(ShellCommand {
+    fn bash(input: ShellScriptInput) -> ShellCommand {
+        ShellCommand {
             command_line: "bash".to_owned(),
             origin: ShellOrigin::RunnerDefault,
             interpreter: "bash".to_owned(),
@@ -78,10 +79,10 @@ mod tests {
                 dialect: ShellDialect::Bash,
                 input,
             }),
-        })
+        }
     }
 
-    fn script(text: &str, shell: EffectiveShell, platform: RunnerPlatform) -> RunScript {
+    fn script(text: &str, shell: ShellCommand, platform: RunnerPlatform) -> RunScript {
         let length = u32::try_from(text.len()).unwrap();
         RunScript {
             step: STEP,
@@ -102,6 +103,7 @@ mod tests {
                 kind: SourceSegmentKind::Copied,
             }],
             templates: Vec::new(),
+            language: "bash".to_owned(),
             shell,
             platform,
             environment: EnvironmentNames {
@@ -198,17 +200,15 @@ mod tests {
 
     #[test]
     fn a_script_that_rshellcheck_cannot_check_is_skipped_with_the_reason() {
-        let command = |command_line: &str, sh_family| {
-            EffectiveShell::Command(ShellCommand {
-                command_line: command_line.to_owned(),
-                origin: ShellOrigin::Step,
-                interpreter: command_line
-                    .split(' ')
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned(),
-                sh_family,
-            })
+        let command = |command_line: &str, sh_family| ShellCommand {
+            command_line: command_line.to_owned(),
+            origin: ShellOrigin::Step,
+            interpreter: command_line
+                .split(' ')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            sh_family,
         };
         let sh_family = |input| {
             Some(ShFamilyShell {
@@ -238,12 +238,6 @@ mod tests {
                 )),
             ),
             command("bash -q {0}", sh_family(ShellScriptInput::InvalidArguments)),
-            EffectiveShell::Undetermined(UndeterminedShell::WrittenAsExpression),
-            EffectiveShell::Undetermined(UndeterminedShell::RunnerDefaultOnWindows),
-            EffectiveShell::Undetermined(UndeterminedShell::RunnerDefaultOnUndeterminedPlatform),
-            EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression),
-            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
-            EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell),
         ];
         let skipped: Vec<(Vec<SkippedAnalysis>, Vec<Report>)> = shells
             .into_iter()
@@ -269,12 +263,6 @@ mod tests {
                 skip(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
                 skip(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),
                 skip(r#"cannot check the run scripts under shell "bash --rcfile x {0}", whose options lie outside the known options of that shell"#),
-                (Vec::new(), Vec::new()),
-                skip("cannot check the run scripts whose shell holds an expression"),
-                skip("cannot check the run scripts without a shell on Windows runners, which run them in PowerShell"),
-                skip("cannot check the run scripts without a shell on runners of unknown platform"),
-                skip("cannot check the run scripts under run defaults written as an expression"),
-                skip("cannot check the run scripts without a shell in a job whose container image is an expression or missing"),
                 (Vec::new(), Vec::new()),
             ]
         );

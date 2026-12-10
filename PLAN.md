@@ -367,12 +367,20 @@ A plugin rule declares `code-families` next to its `codes`. A `report` of a
 family code carries the `severity` of the finding, and a `report` of a declared
 code carries none. The host fails the plugin call on a report that breaks this.
 
-The `run-script` subject is one occurrence per invocation of a `run:` step: the
-decoded script, the segments that map its bytes to the document, each
-`${{ }}` with its literal alternatives, the effective shell, the runner
-platform and the environment names. `check` receives the options of the plugin
-entry as JSON text and returns reports, skipped analyses and an optional
-failure. The host keeps the reports of a failed call.
+The `run-script` subject is one occurrence per invocation of a `run:` step and
+language of its shell: the decoded script, the segments that map its bytes to
+the document, each `${{ }}` with its literal alternatives, the language, the
+shell command, the runner platform and the environment names. `check` receives
+the options of the plugin entry as JSON text and returns reports, skipped
+analyses and an optional failure. The host keeps the reports of a failed call.
+
+A rule on the `run-script` subject declares the script languages it reads. The
+host sends a script to every rule that reads its language. A shell name that
+the runner knows gives the language: `bash`, `sh`, `pwsh`, `powershell`,
+`python` or `cmd`. The `shells` table of the configuration gives the language of
+any other command. A shell expression gives one occurrence for each literal
+value it can take. When a loaded rule reads run scripts, the host notes each
+script that no rule reads, such as `"pwsh": not checked (no plugin)`.
 
 The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
 changes in place. A release copies the text to

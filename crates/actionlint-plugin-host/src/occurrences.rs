@@ -1,4 +1,5 @@
-use actionlint_expression_syntax::scan_template_expressions;
+use actionlint_diagnostic::Location;
+use actionlint_expression_syntax::{Expression, ExpressionKind, scan_template_expressions};
 use actionlint_project_model::{
     DocumentId, DocumentKind, EffectiveShell, Project, ProjectDocument, SettingOrigin,
     UndeterminedShell, UsesLocation,
@@ -7,18 +8,22 @@ use actionlint_rule_api::{
     CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
 };
 use actionlint_script_analysis::{
-    ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellOptionGroup,
-    ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
-    analyze_shell_invocation, sh_family_dialect, shell_interpreter_name,
-    template_string_alternatives,
+    CustomShells, ScriptLanguage, ShellArgumentPlatform, ShellCommandOrigin, ShellDialect,
+    ShellInvocation, ShellLanguage, ShellOptionGroup, ShellOptionSetting, ShellOptionState,
+    UndeterminedShellArguments, UnsupportedShellInvocation, analyze_shell_invocation,
+    sh_family_dialect, shell_interpreter_name, shell_language, template_string_alternatives,
 };
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{
-    AliasUseSite, InheritedEnvironment, Job, JobKind, RunnerPlatform, Spanned, Step, StepExecution,
-    StepSequenceOwner, Templated, TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap,
+    AliasUseSite, EmbeddedExpression, InheritedEnvironment, InterpolatedSegment, Job, JobKind,
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, RawValueKind,
+    RunnerPlatform, ScalarValue, Spanned, Step, StepExecution, StepSequenceOwner, Templated,
+    TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap, matrix_domains_of,
 };
 
-use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence, SubjectKind};
+use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence};
+use crate::host::PluginRuleSubject;
+use crate::unchecked_scripts::UncheckedScriptReason;
 
 pub(crate) struct SubjectOccurrence<'project> {
     pub document: DocumentId,
@@ -27,15 +32,37 @@ pub(crate) struct SubjectOccurrence<'project> {
     pub called_through: Vec<UsesLocation>,
 }
 
+pub(crate) enum ScriptShellOutcome {
+    Language {
+        language: ScriptLanguage,
+        occurrence: Box<Occurrence>,
+    },
+    Unchecked(UncheckedScriptReason),
+}
+
+pub(crate) struct RunScriptOccurrence<'project> {
+    pub document: DocumentId,
+    pub alias_uses: &'project [AliasUseSite],
+    pub called_through: Vec<UsesLocation>,
+    pub outcomes: Vec<ScriptShellOutcome>,
+    pub shell_location: Location,
+}
+
+pub(crate) struct OccurrenceToCheck<'found> {
+    pub occurrence: &'found Occurrence,
+    pub alias_uses: &'found [AliasUseSite],
+    pub called_through: &'found [UsesLocation],
+}
+
 pub(crate) struct SubjectOccurrences<'project> {
     document_files: Vec<SubjectOccurrence<'project>>,
     jobs: Vec<SubjectOccurrence<'project>>,
     steps: Vec<SubjectOccurrence<'project>>,
-    run_scripts: Vec<SubjectOccurrence<'project>>,
+    run_scripts: Vec<RunScriptOccurrence<'project>>,
 }
 
 impl<'project> SubjectOccurrences<'project> {
-    pub fn collect(project: &'project Project) -> Self {
+    pub fn collect(project: &'project Project, shells: &CustomShells) -> Self {
         let graph_and_expressions = CallGraphAndTypedExpressions::new(project);
         let document_files = project
             .documents()
@@ -83,21 +110,45 @@ impl<'project> SubjectOccurrences<'project> {
             .iter()
             .map(|occurrence| {
                 let view = occurrence.view();
-                let composite = matches!(
-                    occurrence.scope().owner,
-                    ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. })
+                let scope = occurrence.scope();
+                let settings = occurrence.inherited();
+                let (composite, job) = match scope.owner {
+                    ScopeOwner::Steps(StepSequenceOwner::CompositeAction { .. }) => (true, None),
+                    ScopeOwner::Steps(StepSequenceOwner::Job { job, .. }) => (false, Some(job)),
+                    ScopeOwner::DocumentFile
+                    | ScopeOwner::Workflow { .. }
+                    | ScopeOwner::Job { .. }
+                    | ScopeOwner::ActionManifest { .. } => (false, None),
+                };
+                let source = scope.document.source();
+                let script = ScriptWithoutShell::of(
+                    view.step,
+                    view.run.script.as_ref(),
+                    view.script,
+                    settings,
+                    composite,
                 );
-                SubjectOccurrence {
-                    document: occurrence.scope().document.id(),
-                    occurrence: Occurrence::RunScript(run_script_view(
-                        view.step,
-                        view.run.script.as_ref(),
-                        view.script,
-                        occurrence.inherited(),
-                        composite,
-                    )),
-                    alias_uses: occurrence.scope().alias_uses,
+                let outcomes = shell_outcomes(settings, job, source, shells)
+                    .into_iter()
+                    .map(|outcome| match outcome {
+                        ShellOutcome::Command { language, shell } => ScriptShellOutcome::Language {
+                            occurrence: Box::new(Occurrence::RunScript(
+                                script.with_shell(&language, shell),
+                            )),
+                            language,
+                        },
+                        ShellOutcome::Unchecked(reason) => ScriptShellOutcome::Unchecked(reason),
+                    })
+                    .collect();
+                RunScriptOccurrence {
+                    document: scope.document.id(),
+                    alias_uses: scope.alias_uses,
                     called_through: occurrence.called_through().to_vec(),
+                    outcomes,
+                    shell_location: Location {
+                        source: source.id(),
+                        span: written_shell_span(settings.shell).unwrap_or(view.step.span),
+                    },
                 }
             })
             .collect();
@@ -111,18 +162,62 @@ impl<'project> SubjectOccurrences<'project> {
 
     pub fn in_document(
         &self,
-        subject: SubjectKind,
+        subject: &PluginRuleSubject,
         document: DocumentId,
-    ) -> impl Iterator<Item = &SubjectOccurrence<'project>> {
+    ) -> Vec<OccurrenceToCheck<'_>> {
         let occurrences = match subject {
-            SubjectKind::DocumentFile => &self.document_files,
-            SubjectKind::Job => &self.jobs,
-            SubjectKind::Step => &self.steps,
-            SubjectKind::RunScript => &self.run_scripts,
+            PluginRuleSubject::DocumentFile => &self.document_files,
+            PluginRuleSubject::Job => &self.jobs,
+            PluginRuleSubject::Step => &self.steps,
+            PluginRuleSubject::RunScript { .. } => {
+                return self.run_script_occurrences(subject, document);
+            }
         };
         occurrences
             .iter()
-            .filter(move |occurrence| occurrence.document == document)
+            .filter(|found| found.document == document)
+            .map(|found| OccurrenceToCheck {
+                occurrence: &found.occurrence,
+                alias_uses: found.alias_uses,
+                called_through: &found.called_through,
+            })
+            .collect()
+    }
+
+    fn run_script_occurrences(
+        &self,
+        subject: &PluginRuleSubject,
+        document: DocumentId,
+    ) -> Vec<OccurrenceToCheck<'_>> {
+        self.run_scripts_in(document)
+            .flat_map(|found| {
+                found
+                    .outcomes
+                    .iter()
+                    .filter_map(move |outcome| match outcome {
+                        ScriptShellOutcome::Language {
+                            language,
+                            occurrence,
+                        } if subject.reads_script_language(language) => Some(OccurrenceToCheck {
+                            occurrence: occurrence.as_ref(),
+                            alias_uses: found.alias_uses,
+                            called_through: &found.called_through,
+                        }),
+                        ScriptShellOutcome::Language { .. } | ScriptShellOutcome::Unchecked(_) => {
+                            None
+                        }
+                    })
+            })
+            .collect()
+    }
+
+    pub fn run_scripts_in(
+        &self,
+        document: DocumentId,
+    ) -> impl Iterator<Item = &RunScriptOccurrence<'project>> {
+        self.run_scripts
+            .iter()
+            .filter(move |found| found.document == document)
     }
 }
 
@@ -220,39 +315,70 @@ fn step_view(source: &SourceText, owner: StepSequenceOwner<'_>, step: &Step) -> 
     }
 }
 
-fn run_script_view(
-    step: &Step,
-    script_value: Option<&Templated<String>>,
-    script: &TextWithSourceMap,
-    settings: &StepSettings<'_>,
-    composite: bool,
-) -> types::RunScript {
-    types::RunScript {
-        step: plugin_span(step.span),
-        span: plugin_span(script_value.map_or(step.span, Templated::span)),
-        text: script.text.clone(),
-        segments: script
-            .source_map
-            .segments()
-            .iter()
-            .map(|segment| types::SourceSegment {
-                text: text_range(segment.text_range),
-                document: plugin_span(segment.source),
-                kind: match segment.origin {
-                    TextSourceOrigin::CopiedFromSource => types::SourceSegmentKind::Copied,
-                    TextSourceOrigin::EscapeSequence => types::SourceSegmentKind::EscapeSequence,
-                    TextSourceOrigin::LineBreaks => types::SourceSegmentKind::LineBreaks,
-                },
-            })
-            .collect(),
-        templates: script_templates(&script.text),
-        shell: effective_shell(settings.shell, settings.runner.platform),
-        platform: match settings.runner.platform {
-            RunnerPlatform::MacOsOrLinux => types::RunnerPlatform::LinuxOrMacos,
-            RunnerPlatform::Windows => types::RunnerPlatform::Windows,
-            RunnerPlatform::Undetermined => types::RunnerPlatform::Undetermined,
-        },
-        environment: environment_names(&settings.environment, composite),
+struct ScriptWithoutShell {
+    step: types::Span,
+    span: types::Span,
+    text: String,
+    segments: Vec<types::SourceSegment>,
+    templates: Vec<types::ScriptTemplate>,
+    platform: types::RunnerPlatform,
+    environment: types::EnvironmentNames,
+}
+
+impl ScriptWithoutShell {
+    fn of(
+        step: &Step,
+        script_value: Option<&Templated<String>>,
+        script: &TextWithSourceMap,
+        settings: &StepSettings<'_>,
+        composite: bool,
+    ) -> Self {
+        Self {
+            step: plugin_span(step.span),
+            span: plugin_span(script_value.map_or(step.span, Templated::span)),
+            text: script.text.clone(),
+            segments: script
+                .source_map
+                .segments()
+                .iter()
+                .map(|segment| types::SourceSegment {
+                    text: text_range(segment.text_range),
+                    document: plugin_span(segment.source),
+                    kind: match segment.origin {
+                        TextSourceOrigin::CopiedFromSource => types::SourceSegmentKind::Copied,
+                        TextSourceOrigin::EscapeSequence => {
+                            types::SourceSegmentKind::EscapeSequence
+                        }
+                        TextSourceOrigin::LineBreaks => types::SourceSegmentKind::LineBreaks,
+                    },
+                })
+                .collect(),
+            templates: script_templates(&script.text),
+            platform: match settings.runner.platform {
+                RunnerPlatform::MacOsOrLinux => types::RunnerPlatform::LinuxOrMacos,
+                RunnerPlatform::Windows => types::RunnerPlatform::Windows,
+                RunnerPlatform::Undetermined => types::RunnerPlatform::Undetermined,
+            },
+            environment: environment_names(&settings.environment, composite),
+        }
+    }
+
+    fn with_shell(
+        &self,
+        language: &ScriptLanguage,
+        shell: types::ShellCommand,
+    ) -> types::RunScript {
+        types::RunScript {
+            step: self.step,
+            span: self.span,
+            text: self.text.clone(),
+            segments: self.segments.clone(),
+            templates: self.templates.clone(),
+            language: language.as_str().to_owned(),
+            shell,
+            platform: self.platform,
+            environment: self.environment.clone(),
+        }
     }
 }
 
@@ -271,34 +397,77 @@ fn script_templates(text: &str) -> Vec<types::ScriptTemplate> {
 
 const BASH_COMMAND: &str = "bash";
 
+const WINDOWS_DEFAULT_COMMAND: &str = "pwsh";
+
 const CONTAINER_DEFAULT_COMMAND: &str = "sh";
 
-fn effective_shell(shell: EffectiveShell<'_>, platform: RunnerPlatform) -> types::EffectiveShell {
-    let argument_platform = match platform {
+const MAXIMUM_SHELL_OUTCOMES: usize = 32;
+
+const MATRIX_CONTEXT: &str = "matrix";
+
+enum ShellOutcome {
+    Command {
+        language: ScriptLanguage,
+        shell: types::ShellCommand,
+    },
+    Unchecked(UncheckedScriptReason),
+}
+
+fn written_shell_span(shell: EffectiveShell<'_>) -> Option<Span> {
+    match shell {
+        EffectiveShell::Selected { selection, .. } => Some(selection.span()),
+        EffectiveShell::RunnerDefault { .. }
+        | EffectiveShell::JobContainerDefault
+        | EffectiveShell::Undetermined(_) => None,
+    }
+}
+
+fn shell_origin(origin: SettingOrigin) -> types::ShellOrigin {
+    match origin {
+        SettingOrigin::Step => types::ShellOrigin::Step,
+        SettingOrigin::JobDefaults => types::ShellOrigin::JobDefaults,
+        SettingOrigin::WorkflowDefaults => types::ShellOrigin::WorkflowDefaults,
+    }
+}
+
+fn shell_outcomes(
+    settings: &StepSettings<'_>,
+    job: Option<&Job>,
+    source: &SourceText,
+    shells: &CustomShells,
+) -> Vec<ShellOutcome> {
+    let argument_platform = match settings.runner.platform {
         RunnerPlatform::MacOsOrLinux => ShellArgumentPlatform::Unix,
         RunnerPlatform::Windows | RunnerPlatform::Undetermined => {
             ShellArgumentPlatform::WindowsOrUndetermined
         }
     };
-    let undetermined = types::EffectiveShell::Undetermined;
-    let (command_line, origin, command_origin, argument_platform) = match shell {
-        EffectiveShell::Selected {
-            selection: Templated::Literal(selection),
-            origin,
-        } => (
-            selection.value.as_str(),
-            match origin {
-                SettingOrigin::Step => types::ShellOrigin::Step,
-                SettingOrigin::JobDefaults => types::ShellOrigin::JobDefaults,
-                SettingOrigin::WorkflowDefaults => types::ShellOrigin::WorkflowDefaults,
-            },
+    let selected = |command_line: &str, origin| {
+        command_outcome(
+            command_line,
+            shell_origin(origin),
             ShellCommandOrigin::Selected,
             argument_platform,
-        ),
-        EffectiveShell::Selected {
-            selection: Templated::SingleExpression(_) | Templated::Interpolated(_),
-            ..
-        } => return undetermined(types::UndeterminedShell::WrittenAsExpression),
+            shells,
+        )
+    };
+    match settings.shell {
+        EffectiveShell::Selected { selection, origin } => {
+            match literal_command_lines(selection, job) {
+                Some(command_lines) => command_lines
+                    .iter()
+                    .map(|command_line| selected(command_line, origin))
+                    .collect(),
+                None => vec![ShellOutcome::Unchecked(
+                    UncheckedScriptReason::ShellSetAtRunTime {
+                        shell: source
+                            .slice(selection.span())
+                            .unwrap_or_default()
+                            .to_owned(),
+                    },
+                )],
+            }
+        }
         // The runner runs a script without a shell through bash on Linux and macOS.
         //
         // - [`ScriptHandler.cs`, line 201][default-shell]
@@ -306,74 +475,199 @@ fn effective_shell(shell: EffectiveShell<'_>, platform: RunnerPlatform) -> types
         // [default-shell]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/Handlers/ScriptHandler.cs#L201
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::MacOsOrLinux,
-        } => (
+        } => vec![command_outcome(
             BASH_COMMAND,
             types::ShellOrigin::RunnerDefault,
             ShellCommandOrigin::RunnerDefault,
             argument_platform,
-        ),
+            shells,
+        )],
+        // The runner runs a script without a shell through pwsh on Windows.
+        //
+        // - [`ScriptHandler.cs`, line 190][windows-default-shell]
+        //
+        // [windows-default-shell]: https://github.com/actions/runner/blob/f9900d85bf95e738c59bb801af4757eac7c1cc26/src/Runner.Worker/Handlers/ScriptHandler.cs#L190
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::Windows,
-        } => return undetermined(types::UndeterminedShell::RunnerDefaultOnWindows),
+        } => vec![command_outcome(
+            WINDOWS_DEFAULT_COMMAND,
+            types::ShellOrigin::RunnerDefault,
+            ShellCommandOrigin::RunnerDefault,
+            argument_platform,
+            shells,
+        )],
         EffectiveShell::RunnerDefault {
             platform: RunnerPlatform::Undetermined,
-        } => return undetermined(types::UndeterminedShell::RunnerDefaultOnUndeterminedPlatform),
-        EffectiveShell::JobContainerDefault => (
+        } => vec![ShellOutcome::Unchecked(
+            UncheckedScriptReason::RunnerPlatformUnknown,
+        )],
+        EffectiveShell::JobContainerDefault => vec![command_outcome(
             CONTAINER_DEFAULT_COMMAND,
             types::ShellOrigin::JobContainerDefault,
             ShellCommandOrigin::RunnerDefault,
             ShellArgumentPlatform::Unix,
+            shells,
+        )],
+        EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell) => Vec::new(),
+        EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression) => {
+            vec![ShellOutcome::Unchecked(
+                UncheckedScriptReason::RunDefaultsSetAtRunTime,
+            )]
+        }
+        EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined) => {
+            vec![ShellOutcome::Unchecked(
+                UncheckedScriptReason::JobContainerUnknown,
+            )]
+        }
+    }
+}
+
+fn literal_command_lines(selection: &Templated<String>, job: Option<&Job>) -> Option<Vec<String>> {
+    let parts: Vec<Vec<String>> = match selection {
+        Templated::Literal(literal) => vec![vec![literal.value.clone()]],
+        Templated::SingleExpression(expression) => vec![expression_outcomes(expression, job)?],
+        Templated::Interpolated(interpolated) => interpolated
+            .segments
+            .iter()
+            .map(|segment| match segment {
+                InterpolatedSegment::Text(text) => Some(vec![text.value.clone()]),
+                InterpolatedSegment::Expression(expression) => expression_outcomes(expression, job),
+            })
+            .collect::<Option<_>>()?,
+    };
+    let mut command_lines = vec![String::new()];
+    for alternatives in parts {
+        let mut extended: Vec<String> = Vec::new();
+        for command_line in &command_lines {
+            for alternative in &alternatives {
+                let joined = format!("{command_line}{alternative}");
+                if extended.contains(&joined) {
+                    continue;
+                }
+                if extended.len() == MAXIMUM_SHELL_OUTCOMES {
+                    return None;
+                }
+                extended.push(joined);
+            }
+        }
+        command_lines = extended;
+    }
+    Some(command_lines)
+}
+
+fn expression_outcomes(expression: &EmbeddedExpression, job: Option<&Job>) -> Option<Vec<String>> {
+    template_string_alternatives(&expression.text)
+        .or_else(|| matrix_key_outcomes(&expression.expression, job?))
+}
+
+fn matrix_key_outcomes(expression: &Expression, job: &Job) -> Option<Vec<String>> {
+    let ExpressionKind::PropertyDereference { receiver, property } = &expression.kind else {
+        return None;
+    };
+    let ExpressionKind::ContextAccess(context) = &receiver.kind else {
+        return None;
+    };
+    if context.case_insensitive_name() != MATRIX_CONTEXT {
+        return None;
+    }
+    let key = property.case_insensitive_name();
+    let MatrixDomains::Keys(keys) = matrix_domains_of(job) else {
+        return None;
+    };
+    let Some(MatrixKeyDomain {
+        values: MatrixKeyValues::Enumerated(values),
+        presence: MatrixKeyPresence::InEveryCombination,
+        ..
+    }) = keys.iter().find(|domain| domain.name == key)
+    else {
+        return None;
+    };
+    values
+        .iter()
+        .map(|value| match &value.kind {
+            RawValueKind::Scalar(ScalarValue::String(text)) => Some(text.clone()),
+            RawValueKind::Scalar(_)
+            | RawValueKind::SingleExpression(_)
+            | RawValueKind::Interpolated(_)
+            | RawValueKind::Sequence(_)
+            | RawValueKind::Mapping(_)
+            | RawValueKind::Unavailable => None,
+        })
+        .collect()
+}
+
+fn command_outcome(
+    command_line: &str,
+    origin: types::ShellOrigin,
+    command_origin: ShellCommandOrigin,
+    argument_platform: ShellArgumentPlatform,
+    shells: &CustomShells,
+) -> ShellOutcome {
+    let interpreter = shell_interpreter_name(command_line);
+    let (language, sh_family) = match shell_language(command_line, shells) {
+        ShellLanguage::BuiltinShell(language) => (
+            language,
+            sh_family_dialect(interpreter).map(|dialect| types::ShFamilyShell {
+                dialect: plugin_shell_dialect(dialect),
+                input: script_input(analyze_shell_invocation(
+                    command_line,
+                    command_origin,
+                    argument_platform,
+                )),
+            }),
         ),
-        EffectiveShell::Undetermined(reason) => {
-            return undetermined(match reason {
-                UndeterminedShell::CompositeStepWithoutShell => {
-                    types::UndeterminedShell::CompositeStepWithoutShell
-                }
-                UndeterminedShell::RunDefaultsWrittenAsExpression => {
-                    types::UndeterminedShell::RunDefaultsWrittenAsExpression
-                }
-                UndeterminedShell::JobContainerUndetermined => {
-                    types::UndeterminedShell::JobContainerUndetermined
-                }
+        ShellLanguage::CustomShell(custom) => (
+            custom.language().clone(),
+            custom
+                .language()
+                .sh_family_dialect()
+                .map(|dialect| types::ShFamilyShell {
+                    dialect: plugin_shell_dialect(dialect),
+                    input: types::ShellScriptInput::ScriptFile(
+                        custom.startup_options().iter().map(shell_option).collect(),
+                    ),
+                }),
+        ),
+        ShellLanguage::UnknownCustomShell => {
+            return ShellOutcome::Unchecked(UncheckedScriptReason::UnknownShell {
+                command: command_line.to_owned(),
             });
         }
     };
-    let interpreter = shell_interpreter_name(command_line);
-    let sh_family = sh_family_dialect(interpreter).map(|dialect| types::ShFamilyShell {
-        dialect: match dialect {
-            ShellDialect::Bash => types::ShellDialect::Bash,
-            ShellDialect::Sh => types::ShellDialect::Sh,
+    ShellOutcome::Command {
+        language,
+        shell: types::ShellCommand {
+            command_line: command_line.to_owned(),
+            origin,
+            interpreter: interpreter.to_owned(),
+            sh_family,
         },
-        input: script_input(analyze_shell_invocation(
-            command_line,
-            command_origin,
-            argument_platform,
-        )),
-    });
-    types::EffectiveShell::Command(types::ShellCommand {
-        command_line: command_line.to_owned(),
-        origin,
-        interpreter: interpreter.to_owned(),
-        sh_family,
-    })
+    }
+}
+
+fn plugin_shell_dialect(dialect: ShellDialect) -> types::ShellDialect {
+    match dialect {
+        ShellDialect::Bash => types::ShellDialect::Bash,
+        ShellDialect::Sh => types::ShellDialect::Sh,
+    }
+}
+
+fn shell_option(setting: &ShellOptionSetting) -> types::ShellOption {
+    types::ShellOption {
+        group: match setting.group {
+            ShellOptionGroup::Set => types::ShellOptionGroup::Set,
+            ShellOptionGroup::Shopt => types::ShellOptionGroup::Shopt,
+        },
+        name: setting.name.to_owned(),
+        enabled: setting.state == ShellOptionState::Enabled,
+    }
 }
 
 fn script_input(invocation: ShellInvocation) -> types::ShellScriptInput {
     match invocation {
         ShellInvocation::ReadsRunBlockAsScriptFile { startup, .. } => {
             types::ShellScriptInput::ScriptFile(
-                startup
-                    .settings()
-                    .iter()
-                    .map(|setting| types::ShellOption {
-                        group: match setting.group {
-                            ShellOptionGroup::Set => types::ShellOptionGroup::Set,
-                            ShellOptionGroup::Shopt => types::ShellOptionGroup::Shopt,
-                        },
-                        name: setting.name.to_owned(),
-                        enabled: setting.state == ShellOptionState::Enabled,
-                    })
-                    .collect(),
+                startup.settings().iter().map(shell_option).collect(),
             )
         }
         ShellInvocation::StopsBeforeTheScript(_) => types::ShellScriptInput::InvalidArguments,
@@ -487,6 +781,7 @@ fn environment_names(
 #[cfg(test)]
 mod tests {
     use actionlint_project_model::{DocumentRole, ProjectBuilder};
+    use actionlint_script_analysis::CustomShell;
     use indoc::indoc;
 
     use super::*;
@@ -554,19 +849,20 @@ mod tests {
             )
             .unwrap();
         let project = builder.build();
-        let collected = SubjectOccurrences::collect(&project);
+        let collected = SubjectOccurrences::collect(&project, &CustomShells::default());
         let in_document = |subject, document| -> Vec<Occurrence> {
             collected
-                .in_document(subject, document)
+                .in_document(&subject, document)
+                .into_iter()
                 .map(|found| found.occurrence.clone())
                 .collect()
         };
         similar_asserts::assert_eq!(
-            actual: in_document(SubjectKind::DocumentFile, workflow),
+            actual: in_document(PluginRuleSubject::DocumentFile, workflow),
             expected: [Occurrence::DocumentFile]
         );
-        similar_asserts::assert_eq!(actual: in_document(SubjectKind::Job, manifest), expected: []);
-        let jobs = in_document(SubjectKind::Job, workflow);
+        similar_asserts::assert_eq!(actual: in_document(PluginRuleSubject::Job, manifest), expected: []);
+        let jobs = in_document(PluginRuleSubject::Job, workflow);
         let [Occurrence::Job(build), Occurrence::Job(call)] = jobs.as_slice() else {
             panic!("{jobs:?}");
         };
@@ -578,7 +874,7 @@ mod tests {
         similar_asserts::assert_eq!(actual: build.kind, expected: types::JobKind::StepRunning);
         similar_asserts::assert_eq!(actual: call.kind, expected: types::JobKind::ReusableWorkflowCall);
         similar_asserts::assert_eq!(actual: call.name, expected: None);
-        let steps = in_document(SubjectKind::Step, workflow);
+        let steps = in_document(PluginRuleSubject::Step, workflow);
         let [
             Occurrence::Step(run),
             Occurrence::Step(uses),
@@ -608,7 +904,7 @@ mod tests {
         );
         similar_asserts::assert_eq!(actual: uses.name, expected: None);
         similar_asserts::assert_eq!(actual: other.execution, expected: types::StepExecution::Other);
-        let composite = in_document(SubjectKind::Step, manifest);
+        let composite = in_document(PluginRuleSubject::Step, manifest);
         let [Occurrence::Step(composite)] = composite.as_slice() else {
             panic!("{composite:?}");
         };
@@ -637,13 +933,17 @@ mod tests {
     }
 
     fn run_scripts_in(project: &Project, document: DocumentId) -> Vec<types::RunScript> {
-        SubjectOccurrences::collect(project)
-            .in_document(SubjectKind::RunScript, document)
-            .map(|found| {
-                let Occurrence::RunScript(script) = &found.occurrence else {
-                    panic!("{:?}", found.occurrence);
-                };
-                script.clone()
+        SubjectOccurrences::collect(project, &CustomShells::default())
+            .run_scripts_in(document)
+            .flat_map(|found| &found.outcomes)
+            .map(|outcome| match outcome {
+                ScriptShellOutcome::Language { occurrence, .. } => match occurrence.as_ref() {
+                    Occurrence::RunScript(script) => script.clone(),
+                    other @ (Occurrence::DocumentFile
+                    | Occurrence::Job(_)
+                    | Occurrence::Step(_)) => panic!("{other:?}"),
+                },
+                ScriptShellOutcome::Unchecked(reason) => panic!("{reason}"),
             })
             .collect()
     }
@@ -762,22 +1062,90 @@ mod tests {
         }
     }
 
-    fn command(
+    #[derive(Debug, PartialEq)]
+    enum Outcome {
+        Checked {
+            language: String,
+            shell: types::ShellCommand,
+            platform: types::RunnerPlatform,
+        },
+        Unchecked {
+            note: String,
+            at: String,
+        },
+    }
+
+    fn checked(
+        language: &str,
         command_line: &str,
         origin: types::ShellOrigin,
         interpreter: &str,
         sh_family: Option<types::ShFamilyShell>,
-    ) -> types::EffectiveShell {
-        types::EffectiveShell::Command(types::ShellCommand {
-            command_line: command_line.to_owned(),
-            origin,
-            interpreter: interpreter.to_owned(),
-            sh_family,
-        })
+    ) -> Outcome {
+        Outcome::Checked {
+            language: language.to_owned(),
+            shell: types::ShellCommand {
+                command_line: command_line.to_owned(),
+                origin,
+                interpreter: interpreter.to_owned(),
+                sh_family,
+            },
+            platform: types::RunnerPlatform::LinuxOrMacos,
+        }
+    }
+
+    fn unchecked(note: &str, at: &str) -> Outcome {
+        Outcome::Unchecked {
+            note: note.to_owned(),
+            at: at.to_owned(),
+        }
+    }
+
+    fn outcomes_of(workflow: &str, shells: &CustomShells) -> Vec<Vec<Outcome>> {
+        let mut builder = ProjectBuilder::new();
+        let document = builder
+            .add_document(
+                ".github/workflows/ci.yml",
+                workflow,
+                DocumentKind::Workflow,
+                DocumentRole::WorkflowInWorkflowsDirectory,
+            )
+            .unwrap();
+        let project = builder.build();
+        SubjectOccurrences::collect(&project, shells)
+            .run_scripts_in(document)
+            .map(|found| {
+                found
+                    .outcomes
+                    .iter()
+                    .map(|outcome| match outcome {
+                        ScriptShellOutcome::Language {
+                            language,
+                            occurrence,
+                        } => {
+                            let Occurrence::RunScript(script) = occurrence.as_ref() else {
+                                panic!("{occurrence:?}");
+                            };
+                            similar_asserts::assert_eq!(actual: script.language.as_str(), expected: language.as_str());
+                            Outcome::Checked {
+                                language: script.language.clone(),
+                                shell: script.shell.clone(),
+                                platform: script.platform,
+                            }
+                        }
+                        ScriptShellOutcome::Unchecked(reason) => unchecked(
+                            &reason.to_string(),
+                            &workflow[found.shell_location.span.start().to_usize()
+                                ..found.shell_location.span.end().to_usize()],
+                        ),
+                    })
+                    .collect()
+            })
+            .collect()
     }
 
     #[test]
-    fn the_effective_shell_names_its_command_origin_interpreter_and_startup_options() {
+    fn the_language_and_shell_of_a_script_follow_its_command_origin_and_startup_options() {
         let workflow = indoc! {r#"
             on: push
             defaults:
@@ -829,91 +1197,316 @@ mod tests {
                 steps:
                   - run: echo 8
         "#};
-        let shells_and_platforms =
-            |text: &str| -> Vec<(types::EffectiveShell, types::RunnerPlatform)> {
-                run_scripts_of(text)
-                    .into_iter()
-                    .map(|script| (script.shell, script.platform))
-                    .collect()
-            };
+        let shells = CustomShells::default();
         similar_asserts::assert_eq!(
-            actual: shells_and_platforms(workflow),
+            actual: outcomes_of(workflow, &shells),
             expected: [
-                (
-                    command(
-                        "sh",
-                        types::ShellOrigin::WorkflowDefaults,
-                        "sh",
-                        Some(sh_family(types::ShellDialect::Sh, &[("errexit", true)]))
-                    ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    command("python", types::ShellOrigin::Step, "python", None),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    command(
-                        "bash -eo pipefail -c {0}",
+                vec![checked(
+                    "sh",
+                    "sh",
+                    types::ShellOrigin::WorkflowDefaults,
+                    "sh",
+                    Some(sh_family(types::ShellDialect::Sh, &[("errexit", true)]))
+                )],
+                vec![checked("python", "python", types::ShellOrigin::Step, "python", None)],
+                vec![checked(
+                    "bash",
+                    "bash -eo pipefail -c {0}",
+                    types::ShellOrigin::Step,
+                    "bash",
+                    Some(types::ShFamilyShell {
+                        dialect: types::ShellDialect::Bash,
+                        input: types::ShellScriptInput::OtherInput,
+                    })
+                )],
+                vec![checked(
+                    "bash",
+                    "bash --noprofile -x {0}",
+                    types::ShellOrigin::JobDefaults,
+                    "bash",
+                    Some(sh_family(types::ShellDialect::Bash, &[("xtrace", true)]))
+                )],
+                vec![unchecked(
+                    r#""${{ matrix.shell }}": not checked (shell set at run time)"#,
+                    "${{ matrix.shell }}"
+                )],
+            ]
+        );
+        similar_asserts::assert_eq!(
+            actual: outcomes_of(other, &shells),
+            expected: [
+                vec![checked(
+                    "bash",
+                    "bash",
+                    types::ShellOrigin::RunnerDefault,
+                    "bash",
+                    Some(sh_family(types::ShellDialect::Bash, &[("errexit", true)]))
+                )],
+                vec![checked(
+                    "sh",
+                    "sh",
+                    types::ShellOrigin::JobContainerDefault,
+                    "sh",
+                    Some(sh_family(types::ShellDialect::Sh, &[("errexit", true)]))
+                )],
+                vec![Outcome::Checked {
+                    language: "pwsh".to_owned(),
+                    shell: types::ShellCommand {
+                        command_line: "pwsh".to_owned(),
+                        origin: types::ShellOrigin::RunnerDefault,
+                        interpreter: "pwsh".to_owned(),
+                        sh_family: None,
+                    },
+                    platform: types::RunnerPlatform::Windows,
+                }],
+                vec![unchecked(
+                    r#""run": not checked (runner platform unknown)"#,
+                    "run: echo 8"
+                )],
+            ]
+        );
+    }
+
+    #[test]
+    fn the_shells_table_gives_a_custom_shell_its_language_and_startup_options() {
+        let workflow = indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo 1
+                    shell: nix  develop -c bash {0}
+                  - run: fn main() {}
+                    shell: actions-shell rust-script {0}
+                  - run: print(1)
+                    shell: /opt/py/bin/python3 {0}
+        "#};
+        let language = |name: &str| ScriptLanguage::new(name).unwrap();
+        let shells = CustomShells::new(vec![
+            CustomShell::new("nix develop -c bash {0}", language("bash")).with_startup_options(
+                vec![ShellOptionSetting {
+                    group: ShellOptionGroup::Set,
+                    name: "errexit",
+                    state: ShellOptionState::Enabled,
+                }],
+            ),
+            CustomShell::new("actions-shell rust-script {0}", language("rust")),
+        ]);
+        similar_asserts::assert_eq!(
+            actual: outcomes_of(workflow, &shells),
+            expected: [
+                vec![checked(
+                    "bash",
+                    "nix  develop -c bash {0}",
+                    types::ShellOrigin::Step,
+                    "nix",
+                    Some(sh_family(types::ShellDialect::Bash, &[("errexit", true)]))
+                )],
+                vec![checked(
+                    "rust",
+                    "actions-shell rust-script {0}",
+                    types::ShellOrigin::Step,
+                    "actions-shell",
+                    None
+                )],
+                vec![unchecked(
+                    r#""/opt/py/bin/python3 {0}": not checked (unknown shell)"#,
+                    "/opt/py/bin/python3 {0}"
+                )],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shell_expression_with_literal_outcomes_gives_one_script_per_outcome() {
+        let workflow = indoc! {r#"
+            on: push
+            jobs:
+              matrix:
+                strategy:
+                  matrix:
+                    shell: [bash, pwsh, bash]
+                    flags: [-e, -x]
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo 1
+                    shell: ${{ matrix.shell }}
+                  - run: echo 2
+                    shell: bash ${{ matrix.flags }} {0}
+                  - run: echo 3
+                    shell: ${{ github.ref == 'main' && 'sh' || 'nix-shell {0}' }}
+                  - run: echo 4
+                    shell: ${{ inputs.shell }}
+              expression-defaults:
+                runs-on: ubuntu-latest
+                defaults:
+                  run: ${{ fromJSON(vars.DEFAULTS) }}
+                steps:
+                  - run: echo 5
+              expression-container:
+                runs-on: ubuntu-latest
+                container: ${{ vars.IMAGE }}
+                steps:
+                  - run: echo 6
+        "#};
+        let bash_with = |command_line: &str, option: &str| {
+            checked(
+                "bash",
+                command_line,
+                types::ShellOrigin::Step,
+                "bash",
+                Some(sh_family(types::ShellDialect::Bash, &[(option, true)])),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: outcomes_of(workflow, &CustomShells::default()),
+            expected: [
+                vec![
+                    checked(
+                        "bash",
+                        "bash",
                         types::ShellOrigin::Step,
                         "bash",
                         Some(types::ShFamilyShell {
                             dialect: types::ShellDialect::Bash,
-                            input: types::ShellScriptInput::OtherInput,
+                            input: types::ShellScriptInput::ScriptFile(vec![
+                                types::ShellOption {
+                                    group: types::ShellOptionGroup::Set,
+                                    name: "errexit".to_owned(),
+                                    enabled: true,
+                                },
+                                types::ShellOption {
+                                    group: types::ShellOptionGroup::Set,
+                                    name: "pipefail".to_owned(),
+                                    enabled: true,
+                                },
+                            ]),
                         })
                     ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    command(
-                        "bash --noprofile -x {0}",
-                        types::ShellOrigin::JobDefaults,
-                        "bash",
-                        Some(sh_family(types::ShellDialect::Bash, &[("xtrace", true)]))
-                    ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    types::EffectiveShell::Undetermined(
-                        types::UndeterminedShell::WrittenAsExpression
-                    ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-            ]
-        );
-        similar_asserts::assert_eq!(
-            actual: shells_and_platforms(other),
-            expected: [
-                (
-                    command(
-                        "bash",
-                        types::ShellOrigin::RunnerDefault,
-                        "bash",
-                        Some(sh_family(types::ShellDialect::Bash, &[("errexit", true)]))
-                    ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    command(
+                    checked("pwsh", "pwsh", types::ShellOrigin::Step, "pwsh", None),
+                ],
+                vec![bash_with("bash -e {0}", "errexit"), bash_with("bash -x {0}", "xtrace")],
+                vec![
+                    checked(
                         "sh",
-                        types::ShellOrigin::JobContainerDefault,
+                        "sh",
+                        types::ShellOrigin::Step,
                         "sh",
                         Some(sh_family(types::ShellDialect::Sh, &[("errexit", true)]))
                     ),
-                    types::RunnerPlatform::LinuxOrMacos
-                ),
-                (
-                    types::EffectiveShell::Undetermined(
-                        types::UndeterminedShell::RunnerDefaultOnWindows
+                    unchecked(
+                        r#""nix-shell {0}": not checked (unknown shell)"#,
+                        "${{ github.ref == 'main' && 'sh' || 'nix-shell {0}' }}"
                     ),
-                    types::RunnerPlatform::Windows
-                ),
-                (
-                    types::EffectiveShell::Undetermined(
-                        types::UndeterminedShell::RunnerDefaultOnUndeterminedPlatform
-                    ),
-                    types::RunnerPlatform::Undetermined
-                ),
+                ],
+                vec![unchecked(
+                    r#""${{ inputs.shell }}": not checked (shell set at run time)"#,
+                    "${{ inputs.shell }}"
+                )],
+                vec![unchecked(
+                    r#""defaults.run": not checked (set at run time)"#,
+                    "run: echo 5"
+                )],
+                vec![unchecked(
+                    r#""run": not checked (job container unknown)"#,
+                    "run: echo 6"
+                )],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shell_with_too_many_or_non_text_outcomes_is_set_at_run_time() {
+        let workflow = indoc! {r#"
+            on: push
+            jobs:
+              matrix:
+                strategy:
+                  matrix:
+                    first: [a, b, c, d, e, f]
+                    second: [a, b, c, d, e, f]
+                    number: [1, 2]
+                    include:
+                      - first: a
+                        extra: bash
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo 1
+                    shell: ${{ matrix.first }} ${{ matrix.second }}
+                  - run: echo 2
+                    shell: ${{ matrix.number }}
+                  - run: echo 3
+                    shell: ${{ matrix.extra }}
+                  - run: echo 4
+                    shell: ${{ matrix.missing }}
+                  - run: echo 5
+                    shell: ${{ fromJSON(inputs.shells).first }}
+        "#};
+        let set_at_run_time = |shell: &str| {
+            vec![unchecked(
+                &format!(r#""{shell}": not checked (shell set at run time)"#),
+                shell,
+            )]
+        };
+        similar_asserts::assert_eq!(
+            actual: outcomes_of(workflow, &CustomShells::default()),
+            expected: [
+                set_at_run_time("${{ matrix.first }} ${{ matrix.second }}"),
+                set_at_run_time("${{ matrix.number }}"),
+                set_at_run_time("${{ matrix.extra }}"),
+                set_at_run_time("${{ matrix.missing }}"),
+                set_at_run_time("${{ fromJSON(inputs.shells).first }}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_composite_step_has_no_outcome_without_a_shell_and_no_matrix_for_its_shell_expression() {
+        let composite = indoc! {r#"
+            name: Composite
+            description: d
+            runs:
+              using: composite
+              steps:
+                - run: echo composite
+                - run: echo literal outcomes
+                  shell: ${{ inputs.posix == 'true' && 'sh' || 'bash' }}
+                - run: echo matrix
+                  shell: ${{ matrix.shell }}
+        "#};
+        let mut builder = ProjectBuilder::new();
+        let manifest = builder
+            .add_document(
+                "action.yml",
+                composite,
+                DocumentKind::ActionManifest,
+                DocumentRole::ActionManifestByFileName,
+            )
+            .unwrap();
+        let project = builder.build();
+        let outcomes: Vec<Vec<String>> =
+            SubjectOccurrences::collect(&project, &CustomShells::default())
+                .run_scripts_in(manifest)
+                .map(|found| {
+                    found
+                        .outcomes
+                        .iter()
+                        .map(|outcome| match outcome {
+                            ScriptShellOutcome::Language { language, .. } => {
+                                language.as_str().to_owned()
+                            }
+                            ScriptShellOutcome::Unchecked(reason) => reason.to_string(),
+                        })
+                        .collect()
+                })
+                .collect();
+        similar_asserts::assert_eq!(
+            actual: outcomes,
+            expected: [
+                vec![],
+                vec!["sh".to_owned(), "bash".to_owned()],
+                vec![r#""${{ matrix.shell }}": not checked (shell set at run time)"#.to_owned()],
             ]
         );
     }

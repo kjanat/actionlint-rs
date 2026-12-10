@@ -85,6 +85,39 @@ plugins:
 `severity` sets the lowest severity it reports: `error`, `warning`, `info` or
 `style`.
 
+## Script languages
+
+A plugin rule on `run:` scripts declares the script languages it reads.
+`rshellcheck` reads `bash` and `sh`. The check sends each script to every rule
+that reads the language of its shell, and `rules list` and
+`plugin inspect <component>` show the languages of each rule.
+
+- `bash`, `sh`, `pwsh`, `powershell`, `python` and `cmd` name their own
+  language, alone or with arguments. A step without a shell runs `bash` on Linux
+  and macOS, `pwsh` on Windows and `sh` in a job container.
+- The `shells` table of the configuration names the language of any other
+  command, such as `nix develop -c bash {0}` or `/usr/bin/bash {0}`.
+- A shell expression, such as `${{ matrix.shell }}`, takes the language of each
+  literal value it can have.
+
+```yaml
+shells:
+  - command: nix develop -c bash {0}
+    language: bash
+    options: [errexit]
+  - command: actions-shell rust-script {0}
+    language: rust
+```
+
+`command` matches the `shell:` value of a step exactly, after each run of
+spaces and tabs becomes one space. A later entry wins over an earlier entry
+with the same command. `options` lists the shell options that are on when the
+script starts. Only `bash` and `sh` take options.
+
+While a plugin reads run scripts, the check notes each script that no rule
+reads, such as `"pwsh": not checked (no plugin)` or
+`"perl {0}": not checked (unknown shell)`.
+
 ## Browser
 
 ```js

@@ -30,6 +30,7 @@ use actionlint_reference_resolution::{
     RemoteFileCachePolicy,
 };
 use actionlint_rule_api::RuleDeclaration;
+use actionlint_script_analysis::CustomShells;
 use actionlint_source_text::{ColumnUnit, SourceId, SourceText, Span};
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, RepositoryRootInSourceNames, SuppressionPolicy,
@@ -164,6 +165,13 @@ impl EffectiveSettings {
                 })
                 .unwrap_or_default(),
         }
+    }
+
+    pub fn custom_shells(&self) -> CustomShells {
+        self.configuration
+            .as_ref()
+            .map(|loaded| loaded.parsed.configuration.custom_shells())
+            .unwrap_or_default()
     }
 
     pub fn local_action_sources(&self) -> &[LocalActionSource] {
@@ -782,6 +790,7 @@ pub fn check_paths_with_configuration_until_cancelled(
         };
         let remote =
             (environment.remote_files)(settings.remote_file_cache_policy(), &cache_directory);
+        let custom_shells = settings.custom_shells();
         let mut project_result = analyze_discovered_project(
             project,
             ProjectHosts {
@@ -795,6 +804,7 @@ pub fn check_paths_with_configuration_until_cancelled(
                 declarations: &declarations,
                 policy: &policy,
                 plugins: &plugins,
+                custom_shells: &custom_shells,
                 configuration_completeness,
             },
             cancellation,
