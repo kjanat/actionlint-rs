@@ -275,7 +275,7 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
   prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of
   the family is the prefix, then capital letters, then digits, such as
-  `shellcheck/SC2086`. Each finding of a family code carries the tool's
+  `rshellcheck/SC2086`. Each finding of a family code carries the tool's
   severity. Configuration, suppression and `rules list` accept and show family
   codes like declared codes.
 - `Reporter` takes a declared `RuleCode`, or a declared `RuleCodeFamily` with
@@ -329,30 +329,37 @@ and forbidden suppressions.
 
 ## Scripts
 
-`actionlint-script-analysis` defines two traits:
+`actionlint-script-analysis` defines `ScriptFacts`: comments, and writes to
+stdout, stderr and files, with the origin of each written part. It analyzes the
+shell invocation of a step and reads shell scripts for the built-in rules.
 
-- `ScriptDiagnostics`: findings for one script.
-- `ScriptFacts`: comments, and writes to stdout, stderr and files, with the
-  origin of each written part.
-
-A provider knows one language. The host owns the rule, the diagnostic and the
+A script linter, such as ShellCheck, Ruff or Shuck, is a plugin on the
+`run-script` subject. The host owns the rule, the diagnostic and the
 suppression.
 
 ## Plugins
 
 Three kinds of provider sit behind the same traits:
 
-1. Rust crates compiled into the binary. ShellCheck through `shellcheck-rs` is
-   the first.
+1. Rust crates compiled into the binary.
 2. WebAssembly components run by wasmtime. `actionlint-plugin-interface` holds
    one WIT package with one world and optional exports. The host compiles each
    component from its WebAssembly bytes and sets a memory limit and a deadline
-   per call.
+   per call. It links a WASI context with random numbers and clocks, and
+   without files, network, environment variables and arguments. Script linters
+   live in `plugins/`: `plugins/rshellcheck` runs ShellCheck.
 3. An external command that prints SARIF.
 
 A plugin rule declares `code-families` next to its `codes`. A `report` of a
 family code carries the `severity` of the finding, and a `report` of a declared
 code carries none. The host fails the plugin call on a report that breaks this.
+
+The `run-script` subject is one occurrence per invocation of a `run:` step: the
+decoded script, the segments that map its bytes to the document, each
+`${{ }}` with its literal alternatives, the effective shell, the runner
+platform and the environment names. `check` receives the options of the plugin
+entry as JSON text and returns reports, skipped analyses and an optional
+failure. The host keeps the reports of a failed call.
 
 The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
 changes in place. A release copies the text to
@@ -406,7 +413,7 @@ rules in `mise run lint`, and CI runs it.
 | 2     | `actionlint-rule-api`                    | `Rule`, `Subject`, `RuleContext`, `Reporter`                          |
 | 2     | `actionlint-builtin-rules`               | the rules                                                             |
 | 2     | `actionlint-suppression-policy`          | inline directives, configured ignores, thresholds                     |
-| 2     | `actionlint-script-analysis`             | `ScriptDiagnostics`, `ScriptFacts`, compiled-in providers             |
+| 2     | `actionlint-script-analysis`             | `ScriptFacts`, shell invocations, shell script readers                |
 | 2     | `actionlint-analysis-engine`             | `analyze(&Project, &Settings, &ScriptProviders) -> AnalysisReport`    |
 | 3     | `actionlint-host-interfaces`             | `FileSystem`, `GitRepository`, `HttpClient`, `ProcessRunner`, `Clock` |
 | 3     | `actionlint-project-discovery`           | finds documents and assigns roles                                     |
@@ -447,7 +454,7 @@ Each step ends when its exit condition holds in CI.
 5. **Check command.** `actionlint-command-line` with `check` and the JSON and
    pretty formats. Exit: `actionlint check` lints this repository.
 6. **Discovery, resolution, scripts.** Local actions, reusable workflows, remote
-   metadata with a cache, compiled-in ShellCheck. Exit: call-site rules pass
+   metadata with a cache, shell script analysis. Exit: call-site rules pass
    their conformance data offline from a warm cache.
 7. **Remaining rules and policy.** Exit: every subject in the list has its
    rules, and suppression directives work in workflows and manifests.
@@ -501,8 +508,13 @@ Each step ends when its exit condition holds in CI.
   is unchanged. An edit withholds them until the recheck when it touches their
   text, a file their document reaches through a call, a caller they are reported
   through, the configuration, or another file a fix modifies.
-- **Plugin rule ids:** `<plugin name>:<rule id>`. A plugin failure makes the
-  analysis incomplete and exits 2.
+- **Plugin rule ids:** `<plugin name>:<rule id>`, and the plugin name alone for
+  a rule named like its plugin. A plugin failure makes the analysis incomplete
+  and exits 2.
+- **ShellCheck:** the plugin `plugins/rshellcheck`, under GPL-3.0-or-later.
+  Nothing outside `plugins/rshellcheck` depends on it. The built-in rules that
+  read shell scripts link `rshellcheck-core` through the cargo feature
+  `shellcheck`.
 - **Rule enablement:** policy over the rule set in
   `actionlint-suppression-policy`. The rule runs, and the policy decides what
   the report shows.
@@ -515,10 +527,6 @@ Each step ends when its exit condition holds in CI.
 
 - fujo 0.3.0: with a default command, `--help` lists no subcommands.
   It has no flag groups and no `--help=TOPIC`.
-- `rshellcheck-core` is GPL-3.0-or-later and this workspace is MIT.
-  The `actionlint` binary links it through the cargo feature `shellcheck`, on by
-  default and off in `pkg/`.
-  Keep it compiled in, or move ShellCheck to a WebAssembly component?
 - wasmtime doubles the release binary to 15.1 MB and CI to about 7 minutes. Keep
   plugin hosting in the default build?
 - Publish crates on crates.io under `actionlint-*`?

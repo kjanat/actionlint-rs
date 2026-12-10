@@ -10,16 +10,34 @@ use crate::plugin_interface_versions::supported_plugin_interface_versions;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCallFailure {
-    Trapped { trap: String },
-    DeadlineExceeded { deadline: Duration },
-    MemoryLimitExceeded { limit_bytes: usize },
-    ReturnedError { message: String },
+    Trapped {
+        trap: String,
+        standard_error: String,
+    },
+    DeadlineExceeded {
+        deadline: Duration,
+    },
+    MemoryLimitExceeded {
+        limit_bytes: usize,
+    },
+    ReturnedError {
+        message: String,
+    },
 }
 
 impl fmt::Display for PluginCallFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Trapped { trap } => write!(formatter, "it trapped: {trap}"),
+            Self::Trapped {
+                trap,
+                standard_error,
+            } => match standard_error.trim_end() {
+                "" => write!(formatter, "it trapped: {trap}"),
+                written => write!(
+                    formatter,
+                    "it trapped: {trap}. It wrote to standard error: {written}"
+                ),
+            },
             Self::DeadlineExceeded { deadline } => write!(
                 formatter,
                 "it ran longer than its deadline of {} ms",
@@ -142,6 +160,10 @@ pub enum PluginLoadError {
     DuplicatePluginName {
         plugin: RuleNamespace,
     },
+    BuiltinRuleId {
+        plugin: RuleNamespace,
+        rule: RuleId,
+    },
 }
 
 impl fmt::Display for PluginLoadError {
@@ -199,6 +221,10 @@ impl fmt::Display for PluginLoadError {
             Self::DuplicatePluginName { plugin } => {
                 write!(formatter, "two plugin components are named {plugin}")
             }
+            Self::BuiltinRuleId { plugin, rule } => write!(
+                formatter,
+                "plugin {plugin} declares rule {rule}, and a built-in rule has that id"
+            ),
         }
     }
 }
@@ -233,8 +259,17 @@ mod tests {
             (
                 PluginFailureCause::Call(PluginCallFailure::Trapped {
                     trap: "wasm trap".to_owned(),
+                    standard_error: String::new(),
                 }),
                 "it trapped: wasm trap",
+            ),
+            (
+                PluginFailureCause::Call(PluginCallFailure::Trapped {
+                    trap: "wasm trap".to_owned(),
+                    standard_error: concat!("panicked at src/lib.rs:3:5:\n", "no shell\n")
+                        .to_owned(),
+                }),
+                "it trapped: wasm trap. It wrote to standard error: panicked at src/lib.rs:3:5:\nno shell",
             ),
             (
                 PluginFailureCause::Call(PluginCallFailure::DeadlineExceeded {
@@ -360,6 +395,14 @@ mod tests {
                     plugin: namespace(),
                 },
                 "two plugin components are named example".to_owned(),
+            ),
+            (
+                PluginLoadError::BuiltinRuleId {
+                    plugin: namespace(),
+                    rule: RuleId::new("expression").unwrap(),
+                },
+                "plugin example declares rule expression, and a built-in rule has that id"
+                    .to_owned(),
             ),
         ];
         for (error, message) in cases {

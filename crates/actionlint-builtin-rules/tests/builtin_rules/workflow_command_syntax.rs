@@ -180,7 +180,6 @@ fn one_note_for_a_skipped_script_lists_every_script_rule_that_skips_it() {
                     vec![
                         "errexit-status",
                         "invalid-output-file",
-                        "shellcheck",
                         "workflow-command-syntax",
                     ],
                 ),

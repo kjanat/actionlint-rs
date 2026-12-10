@@ -1,6 +1,4 @@
 lint:
-  rules:
-    disable: [shellcheck]
   lifecycle:
     policies:
       - id: notify-early

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { commentsStringsAndCharactersIn } from './check-readable-string-literals.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const directoriesWithRustSources = ['crates', 'examples/plugins'];
+const directoriesWithRustSources = ['crates', 'plugins', 'examples/plugins'];
 const directoriesThatHoldNoSourceOfOurs = new Set(['target', 'upstream']);
 export const mostLiteralsThatGiveOneFieldAnEmptyValue = 5;
 

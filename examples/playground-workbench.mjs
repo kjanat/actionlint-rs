@@ -55,6 +55,11 @@ jobs:
           for file in $(ls *.yml); do
             echo $file
           done
+  deploy:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo deploy
 `,
 		},
 		{

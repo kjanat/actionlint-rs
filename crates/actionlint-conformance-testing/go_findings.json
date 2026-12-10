@@ -244,7 +244,7 @@
 			"source": "tests/fixtures/unsupported-runner.yml",
 			"source_sha256": "f06d6b0e9f4bcdaf8ee7941d32d12f6fa87abaceb1363dbd266af8d755cdfc93",
 			"configuration": "tests/fixtures/custom-runner.config.yml",
-			"configuration_sha256": "0c58a40c0f286cab3fcf485d4f55a63f5170388cd0b3dbcdfacdbd2cce0d8573",
+			"configuration_sha256": "5b0d3af85f2dae02cebbf765bb750b9f5e77726fde1eb16714a95e7c149f65dc",
 			"findings": [
 				{
 					"line": 4,
@@ -307,7 +307,7 @@
 			"source": "tests/fixtures/go-codes/action-metadata-read/source-mapping-ambiguous-case/.github/workflows/test.yml",
 			"source_sha256": "1ce6807567bb8131422d9e2bfb51a25a94a124d34111a978ed1e6920a04538c3",
 			"configuration": "tests/fixtures/go-codes/action-metadata-read/source-mapping-ambiguous-case.config.yml",
-			"configuration_sha256": "f12dd8f6ff7c58131dd7820e2880526f7797e3f2adf3efba6115fac2b05e0921",
+			"configuration_sha256": "a97f97df74c5c089456a94e54ba1a322f8f45085d830c3ddd77cba7e336ccb87",
 			"findings": [
 				{
 					"line": 8,
@@ -339,7 +339,7 @@
 			"source": "tests/fixtures/go-codes/action-runtime/runtime-deprecated-node20-github-com/.github/workflows/test.yml",
 			"source_sha256": "5f22da743a1518f533c65701015042c11b4afb5bfba91b6322119ccad1832f10",
 			"configuration": "tests/fixtures/go-codes/action-runtime/runtime-deprecated-node20-github-com.config.yml",
-			"configuration_sha256": "f7d29e3252ffe526f8f3ec023d186a4e5e1c19d97ba7d2e1968c52bf52836dfb",
+			"configuration_sha256": "55c56ee24e1263acfd1a49c67d7a5c9517e3603dd784d0081ebbd80e1038960c",
 			"findings": [
 				{
 					"line": 8,
@@ -431,7 +431,7 @@
 			"source": "tests/fixtures/go-codes/case-insensitive-conditions/case-insensitive-conditions.yml",
 			"source_sha256": "c586d9d92ccff1baa8334915440bf462c2b9a7fc4e5fed15688bd90253ebf777",
 			"configuration": "tests/fixtures/go-codes/case-insensitive-conditions/case-insensitive-conditions.config.yml",
-			"configuration_sha256": "3d1bd787d5ba69c4429875f097fc9f30c855221b33f6d8f6cd050e2275b0da01",
+			"configuration_sha256": "08ea967d18ccc74fa63b5b4909867d8f632d56ecac53bd446439d16c826a8ad4",
 			"findings": [
 				{
 					"line": 8,
@@ -447,7 +447,7 @@
 			"source": "tests/fixtures/go-codes/coercion/coercion-comparison.yml",
 			"source_sha256": "cca6dee60384805bc8874caca317cfd533116e649377e2c21f107f001ba51938",
 			"configuration": "tests/fixtures/go-codes/coercion/coercion-comparison.config.yml",
-			"configuration_sha256": "5fbc01084c097114e92f78757cba81d17d9bb1e5ec020f21c345e292f6daf70b",
+			"configuration_sha256": "d4e87149a12b92a849d1f150f3a34fd27f2cf0693ba4b1c1556d429b09339680",
 			"findings": [
 				{
 					"line": 9,
@@ -463,7 +463,7 @@
 			"source": "tests/fixtures/go-codes/coercion/coercion-in-action-manifest/action.yml",
 			"source_sha256": "4e33fcc55927feed9959cd59aa1d7edf92dbe7b85cdb66ff69de35b92e3da67f",
 			"configuration": "tests/fixtures/go-codes/coercion/coercion-in-action-manifest.config.yml",
-			"configuration_sha256": "5fbc01084c097114e92f78757cba81d17d9bb1e5ec020f21c345e292f6daf70b",
+			"configuration_sha256": "d4e87149a12b92a849d1f150f3a34fd27f2cf0693ba4b1c1556d429b09339680",
 			"findings": [
 				{
 					"line": 8,
@@ -479,7 +479,7 @@
 			"source": "tests/fixtures/go-codes/coercion/coercion-string-argument.yml",
 			"source_sha256": "67cf9083c1879eb60dbc984f1f2a023d4f12ac7f3f219cf315713e6a31390330",
 			"configuration": "tests/fixtures/go-codes/coercion/coercion-string-argument.config.yml",
-			"configuration_sha256": "5fbc01084c097114e92f78757cba81d17d9bb1e5ec020f21c345e292f6daf70b",
+			"configuration_sha256": "d4e87149a12b92a849d1f150f3a34fd27f2cf0693ba4b1c1556d429b09339680",
 			"findings": [
 				{
 					"line": 9,
@@ -929,7 +929,7 @@
 			"source": "tests/fixtures/go-codes/errexit-status/status-read-after-errexit-command.yml",
 			"source_sha256": "bf1d1f14e0a1cc12d0a924e37a688467cd8c574c7746b56d2dab7ed6841d0474",
 			"configuration": "tests/fixtures/go-codes/errexit-status/status-read-after-errexit-command.config.yml",
-			"configuration_sha256": "5e8f4674feb2088ad3fafe5d44fb2278d110774ae5495b8dd9f9bdc06d2dc9ee",
+			"configuration_sha256": "1054f7ad2937ffcfe53dd7bc0fea6df2b44ce43904ca2950a9510ecd5fce14f6",
 			"findings": [
 				{
 					"line": 10,
@@ -1426,7 +1426,7 @@
 			"source": "tests/fixtures/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.yml",
 			"source_sha256": "073b14d01c6732bb31e09957d4da96823632a9ca8db8fd61824c1b91fe357286",
 			"configuration": "tests/fixtures/go-codes/excessive-macos-runner-usage/matrix-above-macos-job-limit.config.yml",
-			"configuration_sha256": "94c27f882efcd736eaaff3967f6f58b978e756c523b81053da550edb377a4175",
+			"configuration_sha256": "5ee5fb89c401f76b604ffe7b82694b55216363c0dfc0c16f399ba3a74b7e16de",
 			"findings": [
 				{
 					"line": 6,
@@ -1442,7 +1442,7 @@
 			"source": "tests/fixtures/go-codes/excessive-macos-runner-usage/superseded-pull-request-runs.yml",
 			"source_sha256": "6580114ed1173b66e44950951ec348570e24c4538bf76b9d3a0a8d25a86eb253",
 			"configuration": "tests/fixtures/go-codes/excessive-macos-runner-usage/superseded-pull-request-runs.config.yml",
-			"configuration_sha256": "94c27f882efcd736eaaff3967f6f58b978e756c523b81053da550edb377a4175",
+			"configuration_sha256": "5ee5fb89c401f76b604ffe7b82694b55216363c0dfc0c16f399ba3a74b7e16de",
 			"findings": [
 				{
 					"line": 1,
@@ -1890,7 +1890,7 @@
 			"source": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.yml",
 			"source_sha256": "732366e6f77fe2f7de346cc32e6700a36d56e39fed6810bcf9d22626eec34513",
 			"configuration": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-empty-list.config.yml",
-			"configuration_sha256": "c12943b62646107479b7962e3c0099a9853bb216b18d943c6753ee72486fd2b7",
+			"configuration_sha256": "2ac58e271856117615797f290aebf686e74ebd4f54a652098be1959f9f7b43f5",
 			"findings": [
 				{
 					"line": 9,
@@ -1906,7 +1906,7 @@
 			"source": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.yml",
 			"source_sha256": "bbbf24b825b871bf5582ba1904cb39771c95b8d670f869298e586c41c67589b4",
 			"configuration": "tests/fixtures/go-codes/expression-reference/unknown-config-variable-undefined.config.yml",
-			"configuration_sha256": "9761091412fc1db550a4c03028fec5a3657d8714fbd4ee6054de7862f0c99870",
+			"configuration_sha256": "d46867d041d2c1d7b20cff843ee3de3e55ed5a07b10d1d8679941c3214ac9a3f",
 			"findings": [
 				{
 					"line": 9,
@@ -2034,7 +2034,7 @@
 			"source": "tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.yml",
 			"source_sha256": "899b05150b1cec977865c5192dafab87f7cee94d58a259a7c785e9fa2439c9ab",
 			"configuration": "tests/fixtures/go-codes/expression-reference/unknown-secret-empty-list.config.yml",
-			"configuration_sha256": "b93c3de65cbbe3ebd8c5501a518d57f2f43a449e894659cad827bc9fabd9b05d",
+			"configuration_sha256": "93996f5bfb2e4387c63dc35893cd86befce442f86eb9727bb359931380fb999b",
 			"findings": [
 				{
 					"line": 9,
@@ -2050,7 +2050,7 @@
 			"source": "tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.yml",
 			"source_sha256": "fec48af458ba21f76307d3e0885651071e630c9f301c9e1fbb1b0d0e7f5c17ee",
 			"configuration": "tests/fixtures/go-codes/expression-reference/unknown-secret-undefined.config.yml",
-			"configuration_sha256": "ffb02feaac6e70f1d581b174a59af87954134f28a3f60d9a6eb71e2589420d65",
+			"configuration_sha256": "66a3f6c09f6202c4209c09ac1defb6e922121a4a3dd0da1cf413360bb2b3adff",
 			"findings": [
 				{
 					"line": 9,
@@ -3143,7 +3143,7 @@
 			"source": "tests/fixtures/go-codes/forbidden-suppression/configured-suppression-disallowed-by-policy.yml",
 			"source_sha256": "69273d566e7f652b2cf2e5d77ac8371d400a65797a897eceb5ca5751f0cc795d",
 			"configuration": "tests/fixtures/go-codes/forbidden-suppression/configured-suppression-disallowed-by-policy.config.yml",
-			"configuration_sha256": "b45fddaa72291a5bd94d2edf878283e52293570a0d28dd8792bf72f6ff767374",
+			"configuration_sha256": "0ad60b11b91b3ae108fe643d1687674eba3f295ddfef68ac980ec0d851658512",
 			"findings": [
 				{
 					"line": 3,
@@ -3158,7 +3158,7 @@
 			"source": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml",
 			"source_sha256": "c247b1ac256b0d4a923391257da8b8da80ccb8c8f9674465eae949d8a8fbbfae",
 			"configuration": "tests/fixtures/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.config.yml",
-			"configuration_sha256": "2855fd0a77a402622eb18bbce747647c2b47648af796af2d934bdf31ca3e1b52",
+			"configuration_sha256": "18cb3ddaa50ba460dbf7962f3eb2288a025451721364a7449872c8d0e264648e",
 			"findings": [
 				{
 					"line": 7,
@@ -3173,7 +3173,7 @@
 			"source": "tests/fixtures/go-codes/forbidden-suppression/inline-suppression-disallowed-by-policy.yml",
 			"source_sha256": "08be40c26e22d3acff9635c7a3462e9284ade04d1b9f096a6399004f182d1bd5",
 			"configuration": "tests/fixtures/go-codes/forbidden-suppression/inline-suppression-disallowed-by-policy.config.yml",
-			"configuration_sha256": "2855fd0a77a402622eb18bbce747647c2b47648af796af2d934bdf31ca3e1b52",
+			"configuration_sha256": "18cb3ddaa50ba460dbf7962f3eb2288a025451721364a7449872c8d0e264648e",
 			"findings": [
 				{
 					"line": 3,
@@ -4229,7 +4229,7 @@
 			"source": "tests/fixtures/go-codes/job-timeout/missing-timeout.yml",
 			"source_sha256": "0983d0c2f89c234f02b8b0642b99fd36a3dd6ff56b14e682f7f964c6e27a49c8",
 			"configuration": "tests/fixtures/go-codes/job-timeout/missing-timeout.config.yml",
-			"configuration_sha256": "ef7dee749fad909453d258a919bb14ad0c983d522ccbd0e62ffdf792e99d9f9d",
+			"configuration_sha256": "469d8d87f631ca3bf1bd2495c01db870516d57d50018fd39fb8bc2539607369b",
 			"findings": [
 				{
 					"line": 4,
@@ -4244,7 +4244,7 @@
 			"source": "tests/fixtures/go-codes/job-timeout/timeout-above-maximum.yml",
 			"source_sha256": "6f5cdd237ec00db1415619ecf192cfb8a9a5d62bec050671470a6e0a0f822578",
 			"configuration": "tests/fixtures/go-codes/job-timeout/timeout-above-maximum.config.yml",
-			"configuration_sha256": "9a379472ad5ae08910ed004616245372b647fc019b0d7cd16810ddf16e941f68",
+			"configuration_sha256": "10df4477991f99c4b7cb1c80e0b16b864b7d041e4dfc7ec7ce9f7b1ce4f303fb",
 			"findings": [
 				{
 					"line": 6,
@@ -4259,7 +4259,7 @@
 			"source": "tests/fixtures/go-codes/job-timeout/timeout-below-minimum.yml",
 			"source_sha256": "e81d169a3d0277913de11f64ba991014edc4a671f90cda7a7411117682063910",
 			"configuration": "tests/fixtures/go-codes/job-timeout/timeout-below-minimum.config.yml",
-			"configuration_sha256": "971a820ac505f553eb35bd6a11e9bf1e097f9a0f6760db6b45dd092610b524aa",
+			"configuration_sha256": "3fb7c09f2ff9f6ff2f84322240237c5d16f3062eaf8d4f451188d83a8c5b0263",
 			"findings": [
 				{
 					"line": 6,
@@ -4274,7 +4274,7 @@
 			"source": "tests/fixtures/go-codes/join-literal/join-literal-in-action-manifest/action.yml",
 			"source_sha256": "d1dc4ec1035c830a301725a3dd0a6c19ef2d88135e8a6ae53a6ea3fe9c4349aa",
 			"configuration": "tests/fixtures/go-codes/join-literal/join-literal-in-action-manifest.config.yml",
-			"configuration_sha256": "cd7edd223c6fe162a2911d11d5025e89d763a1406f196328e6c5a4c0b1846d1f",
+			"configuration_sha256": "1ae0a89b4f50a1265ded84ec9b30f195482c464ff810483d5f3637fdc98b65bb",
 			"findings": [
 				{
 					"line": 6,
@@ -4290,7 +4290,7 @@
 			"source": "tests/fixtures/go-codes/join-literal/join-literal.yml",
 			"source_sha256": "965c11ba31268a5d9585894cd1b4aad28bb21df03910a0c4182b01f4f3202581",
 			"configuration": "tests/fixtures/go-codes/join-literal/join-literal.config.yml",
-			"configuration_sha256": "cd7edd223c6fe162a2911d11d5025e89d763a1406f196328e6c5a4c0b1846d1f",
+			"configuration_sha256": "1ae0a89b4f50a1265ded84ec9b30f195482c464ff810483d5f3637fdc98b65bb",
 			"findings": [
 				{
 					"line": 9,
@@ -4449,7 +4449,7 @@
 			"source": "tests/fixtures/go-codes/missing-local-action/source-mapping-without-action/.github/workflows/test.yml",
 			"source_sha256": "0d6c28cc57e412ff756af73914151cdfa7c55c3da949351e4d624cf41fde419e",
 			"configuration": "tests/fixtures/go-codes/missing-local-action/source-mapping-without-action.config.yml",
-			"configuration_sha256": "83dde9a85e85c333a3bd7d66906945976b89a4fec946e8735b9bae4b4091a591",
+			"configuration_sha256": "20277a2479ff5577b6bd6ff292c865df62eb9327494ce3a65f72e2e120443476",
 			"findings": [
 				{
 					"line": 8,
@@ -4479,7 +4479,7 @@
 			"source": "tests/fixtures/go-codes/missing-permissions/workflow-without-permissions.yml",
 			"source_sha256": "b3f9eb39a6cf6362ee45009406e71b83e32026e0c7507393c69be67ea68b3912",
 			"configuration": "tests/fixtures/go-codes/missing-permissions/workflow-without-permissions.config.yml",
-			"configuration_sha256": "65c0fbe18cf8a48244a817e557fb16017bae9ad966efabb7c6a6706933eb61c4",
+			"configuration_sha256": "a61508ad73d87c6034e3818467e56463d596ceab133fe9a4a988556763107e4d",
 			"findings": [
 				{
 					"line": 1,
@@ -4526,7 +4526,7 @@
 			"source": "tests/fixtures/go-codes/mixed-type-comparisons/mixed-type-comparisons.yml",
 			"source_sha256": "5d3363a05dcf59c92c1e2c22889f3f3f1f82744dd8c655c2ca958f8ef8b8d635",
 			"configuration": "tests/fixtures/go-codes/mixed-type-comparisons/mixed-type-comparisons.config.yml",
-			"configuration_sha256": "e55c3af8e0652096d36a86d66e964a6c8a1b4a2de60c5fa851dce7f07593f9ea",
+			"configuration_sha256": "71d740f31ac0bff580d40e7e5b39b7b55fb7b1195595c7461c1de03810039c21",
 			"findings": [
 				{
 					"line": 8,
@@ -4542,7 +4542,7 @@
 			"source": "tests/fixtures/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.yml",
 			"source_sha256": "035217c94b16a4430b5e3838c6f64dee3433ca8690a0fea5cf35fd94f727ce99",
 			"configuration": "tests/fixtures/go-codes/mixed-type-matrix-filters/mixed-type-matrix-filters.config.yml",
-			"configuration_sha256": "a675dd27d728d170767537aca9982ee1d0eee82ceda7ccf2b053911309a610a5",
+			"configuration_sha256": "f888cf625008e6be14fe5de52e9c3587ae3847c19b50938c885019d85eb9711f",
 			"findings": [
 				{
 					"line": 10,
@@ -4795,7 +4795,7 @@
 			"source": "tests/fixtures/go-codes/runner-label/unknown-label.yml",
 			"source_sha256": "6603dfaa7ff98b800561f5e2c55675b6e9a1be3356cfbc9ecdd682a84162e9ae",
 			"configuration": "tests/fixtures/go-codes/runner-label/unknown-label.config.yml",
-			"configuration_sha256": "fc705801e384601475910d603a998a1f759ba359e74c5e1aee4f67f00a6fbb96",
+			"configuration_sha256": "6ab4bdddf0d5abf479621f43250904024e1371c1a9c4c6b7d29a5b9664a3198e",
 			"findings": [
 				{
 					"line": 5,
@@ -4834,7 +4834,7 @@
 			"source": "tests/fixtures/go-codes/runner-support/hosted-arm32-deprecated.yml",
 			"source_sha256": "7a958f7f65680994d9d675a0972458f05cdf707bc136ef85bedaf926190fc748",
 			"configuration": "tests/fixtures/go-codes/runner-support/hosted-arm32-deprecated.config.yml",
-			"configuration_sha256": "f7d29e3252ffe526f8f3ec023d186a4e5e1c19d97ba7d2e1968c52bf52836dfb",
+			"configuration_sha256": "55c56ee24e1263acfd1a49c67d7a5c9517e3603dd784d0081ebbd80e1038960c",
 			"fixture_go_arguments": [
 				"--as-of",
 				"2026-11-20",
@@ -4862,7 +4862,7 @@
 			"source": "tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.yml",
 			"source_sha256": "43322f64a137d531133251308f221a4e481e99044948674401ed8aaded4dcde5",
 			"configuration": "tests/fixtures/go-codes/runner-support/self-hosted-arm32-support-will-end.config.yml",
-			"configuration_sha256": "72d47b82fb535035f533c5f9867d492771530c2b79df6cf165350e278a9239db",
+			"configuration_sha256": "52910d1504a2fb7535f37c23377cc44acfb564a937a6326ae3b9374d38c8d0c4",
 			"fixture_go_arguments": [
 				"--as-of",
 				"2026-09-01",
@@ -4884,7 +4884,7 @@
 			"source": "tests/fixtures/go-codes/runner-support/self-hosted-arm32.yml",
 			"source_sha256": "43322f64a137d531133251308f221a4e481e99044948674401ed8aaded4dcde5",
 			"configuration": "tests/fixtures/go-codes/runner-support/self-hosted-arm32.config.yml",
-			"configuration_sha256": "f7d29e3252ffe526f8f3ec023d186a4e5e1c19d97ba7d2e1968c52bf52836dfb",
+			"configuration_sha256": "55c56ee24e1263acfd1a49c67d7a5c9517e3603dd784d0081ebbd80e1038960c",
 			"findings": [
 				{
 					"line": 5,
@@ -4900,7 +4900,7 @@
 			"source": "tests/fixtures/go-codes/runner-support/support-starts-later.yml",
 			"source_sha256": "63942f7bcbbd1c2c2a9207144cccfe975a6a60cbfe05859aa57b8489d08dd6c4",
 			"configuration": "tests/fixtures/go-codes/runner-support/support-starts-later.config.yml",
-			"configuration_sha256": "06bd7a56ff85d560e89bb675aadf11fa603332cff51797521d343e6d7a770db2",
+			"configuration_sha256": "a310c1d514b7153c596a6a866c4797e6d8db29b0054e38881757db0d25dd8ce0",
 			"fixture_go_arguments": [
 				"--runner-provider",
 				"snapshot",
@@ -4988,7 +4988,7 @@
 			"source": "tests/fixtures/go-codes/runtime-lifecycle/support-ends.yml",
 			"source_sha256": "564be9181ed8384fa09b064e50bd8ef1f979da56d99613afa29449e373396433",
 			"configuration": "tests/fixtures/go-codes/runtime-lifecycle/support-ends.config.yml",
-			"configuration_sha256": "a97766ecdbfd23f281d971034a944c2d06295e43e1ad6aae16b587660a626e41",
+			"configuration_sha256": "e03e1bcb73f797315ebd207b69cddd8d5e8615670c41fb423c5b91f99008127a",
 			"findings": [
 				{
 					"line": 9,
@@ -5211,7 +5211,7 @@
 			"source": "tests/fixtures/go-codes/step-name-truncated-in-job-log/step-name-too-wide.yml",
 			"source_sha256": "ef768c32161fecd24eb4c3972dccae43d947ce59cfd87aa07dc67653c2206889",
 			"configuration": "tests/fixtures/go-codes/step-name-truncated-in-job-log/step-name-too-wide.config.yml",
-			"configuration_sha256": "9bbe2ffa5ae23323e72a7cf5991489b19ea1f50a374645ba650dea3f932123f2",
+			"configuration_sha256": "cf0637b9795059935d08a279cb64bd60764871bdb3a0f5513b98f0e590044db5",
 			"findings": [
 				{
 					"line": 7,
@@ -5226,7 +5226,7 @@
 			"source": "tests/fixtures/go-codes/string-conditions/string-conditions-in-action-manifest/action.yml",
 			"source_sha256": "e29dc91119e06ff59f5b08ad041473e6256e4c2437555c13a01429bc6ce8bd10",
 			"configuration": "tests/fixtures/go-codes/string-conditions/string-conditions-in-action-manifest.config.yml",
-			"configuration_sha256": "8bdda091317656108b0033b6496c34c3f3ee05bc545b762a9aaa217798421cae",
+			"configuration_sha256": "ceef8c5bb05f00d40eeec0825ac6a116f488da7a534624ada9df1bc311300d0d",
 			"findings": [
 				{
 					"line": 11,
@@ -5242,7 +5242,7 @@
 			"source": "tests/fixtures/go-codes/string-conditions/string-conditions.yml",
 			"source_sha256": "ca20e463b9ba734f2de10ef8b41741653ea57cf19ce28c8ca40c649d253afc30",
 			"configuration": "tests/fixtures/go-codes/string-conditions/string-conditions.config.yml",
-			"configuration_sha256": "8bdda091317656108b0033b6496c34c3f3ee05bc545b762a9aaa217798421cae",
+			"configuration_sha256": "ceef8c5bb05f00d40eeec0825ac6a116f488da7a534624ada9df1bc311300d0d",
 			"findings": [
 				{
 					"line": 8,
@@ -7089,7 +7089,7 @@
 			"source": "tests/fixtures/go-codes/uncancellable-condition/always-condition.yml",
 			"source_sha256": "656dd7bfc24047be63b1bf8ad0d9f9129f4cc2afacdeec04e8c54d5502dc0f39",
 			"configuration": "tests/fixtures/go-codes/uncancellable-condition/always-condition.config.yml",
-			"configuration_sha256": "8e25f3278681cac801a836a97a5dfc82c02833659050a32a309c33e269b870df",
+			"configuration_sha256": "b37ec4c35a976c30f539609270513163c8401db27d9dffd01418d00a9ca6e209",
 			"findings": [
 				{
 					"line": 5,
@@ -7120,7 +7120,7 @@
 			"source": "tests/fixtures/go-codes/unpinned-reference/action-ref-not-a-commit.yml",
 			"source_sha256": "9caa2944492c8101aa06a6c09b88476e320bed5d8343998307ed5fe76ed6160a",
 			"configuration": "tests/fixtures/go-codes/unpinned-reference/action-ref-not-a-commit.config.yml",
-			"configuration_sha256": "993dfed394f7abc2037ae3015c4ed9cc2300dcc83febffa5f1fca9c0b2c48786",
+			"configuration_sha256": "e092bb9d5eedcad6038a0e9fb6416f37b5be449e01b48a5eb3e0904ae66f3150",
 			"findings": [
 				{
 					"line": 7,
@@ -7135,7 +7135,7 @@
 			"source": "tests/fixtures/go-codes/unpinned-reference/docker-image-without-digest.yml",
 			"source_sha256": "3cecdc9e714be0943b09ee46c40fdd33d731753685563451de4957db66634a0b",
 			"configuration": "tests/fixtures/go-codes/unpinned-reference/docker-image-without-digest.config.yml",
-			"configuration_sha256": "993dfed394f7abc2037ae3015c4ed9cc2300dcc83febffa5f1fca9c0b2c48786",
+			"configuration_sha256": "e092bb9d5eedcad6038a0e9fb6416f37b5be449e01b48a5eb3e0904ae66f3150",
 			"findings": [
 				{
 					"line": 7,
@@ -7150,7 +7150,7 @@
 			"source": "tests/fixtures/go-codes/unpinned-reference/reusable-workflow-ref-not-a-commit.yml",
 			"source_sha256": "047060119faa9363bb1b5dd89ea20e59ab4a5f2e4d2aa1fd85d13777393f7e40",
 			"configuration": "tests/fixtures/go-codes/unpinned-reference/reusable-workflow-ref-not-a-commit.config.yml",
-			"configuration_sha256": "993dfed394f7abc2037ae3015c4ed9cc2300dcc83febffa5f1fca9c0b2c48786",
+			"configuration_sha256": "e092bb9d5eedcad6038a0e9fb6416f37b5be449e01b48a5eb3e0904ae66f3150",
 			"findings": [
 				{
 					"line": 5,
@@ -7467,7 +7467,7 @@
 			"source": "tests/fixtures/go-codes/workflow-command-syntax/unknown-workflow-command.yml",
 			"source_sha256": "a777b67305feac57503b6e1cc6083ee70cdad133e8fe766042b09c5745684491",
 			"configuration": "tests/fixtures/go-codes/workflow-command-syntax/unknown-workflow-command.config.yml",
-			"configuration_sha256": "1563972872223ff3e6cf2d689e34f6c1e7c8734cf61f8174bad229431a6aa17e",
+			"configuration_sha256": "4179c78af75455b5644f88b03d23f28fc328512574e39ce6b8b712b8287479ec",
 			"findings": [
 				{
 					"line": 8,
@@ -7482,7 +7482,7 @@
 			"source": "tests/fixtures/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.yml",
 			"source_sha256": "607dce768b83291626d31fe0d0a728b54cceaace3347b6386fe5572e75668de5",
 			"configuration": "tests/fixtures/go-codes/workflow-command-syntax/workflow-command-without-closing-separator.config.yml",
-			"configuration_sha256": "1563972872223ff3e6cf2d689e34f6c1e7c8734cf61f8174bad229431a6aa17e",
+			"configuration_sha256": "4179c78af75455b5644f88b03d23f28fc328512574e39ce6b8b712b8287479ec",
 			"findings": [
 				{
 					"line": 8,

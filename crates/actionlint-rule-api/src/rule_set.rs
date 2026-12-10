@@ -466,7 +466,7 @@ fn text_of_panic_payload(payload: &(dyn Any + Send)) -> PanicPayload {
         .map_or(PanicPayload::NotText, PanicPayload::Text)
 }
 
-fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+pub fn merged_by_origin(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let mut merged: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());
     for diagnostic in diagnostics {
         let earlier = merged.iter_mut().find(|earlier| {
