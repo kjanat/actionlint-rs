@@ -676,6 +676,16 @@ pub(crate) fn project_inputs_in_located_roots(
     Ok(roots.into_iter().map(|root| root.input).collect())
 }
 
+pub fn project_root_of_the_working_directory(
+    file_system: &dyn FileSystem,
+) -> Result<PathBuf, CheckError> {
+    let inputs = project_inputs_in_located_roots(file_system, &[])?;
+    Ok(inputs
+        .into_iter()
+        .next()
+        .map_or_else(|| PathBuf::from(CURRENT_DIRECTORY), |input| input.root))
+}
+
 pub fn check_paths_with_configuration(
     environment: &CheckEnvironment<'_>,
     paths: &[PathBuf],

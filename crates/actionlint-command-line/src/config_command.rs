@@ -13,7 +13,8 @@ use actionlint::source_text::SourceId;
 use actionlint::{
     EffectiveSettings, LoadedConfiguration, NativeFileSystem, NetworkAccess, RuleState,
     TerminalColors, builtin_rule_set, check_configuration_file, check_verdict,
-    default_cache_directory, effective_settings, resolved_lint_settings,
+    default_cache_directory, effective_settings, project_root_of_the_working_directory,
+    resolved_lint_settings,
 };
 use fujo::{CliError, Command, flag, group};
 use serde::Serialize;
@@ -189,9 +190,11 @@ fn render_effective_listing(listing: &EffectiveConfigurationListing) -> String {
 }
 
 fn current_settings(project: &ProjectInputValues<'_>) -> Result<EffectiveSettings, CliError> {
+    let project_root = project_root_of_the_working_directory(&NativeFileSystem)
+        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
     effective_settings(
         &NativeFileSystem,
-        Path::new(PROJECT_ROOT),
+        &project_root,
         &command_line_settings(project),
         default_cache_directory(),
     )

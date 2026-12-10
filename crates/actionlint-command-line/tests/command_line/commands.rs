@@ -734,6 +734,30 @@ fn config_show_names_the_origin_of_each_value() {
 }
 
 #[test]
+fn config_show_in_a_subdirectory_resolves_configured_paths_against_the_project_root() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-subdirectory");
+    tree.write(
+        ".github/actionlint.toml",
+        indoc! {r#"
+            [network]
+            cache-directory = "cache"
+        "#},
+    );
+    tree.write("src/README.md", "");
+    let (file, settings) = shown_settings(&run_in(
+        &tree.path("src"),
+        &["config", "show", "--json", "--offline"],
+    ));
+    similar_asserts::assert_eq!(
+        actual: (file, shown(&settings, &["network.cache-directory"])),
+        expected: (
+            json!("../.github/actionlint.toml"),
+            vec![setting("network.cache-directory", "../cache", "../.github/actionlint.toml")],
+        ),
+    );
+}
+
+#[test]
 fn config_show_names_the_level_of_one_code_and_its_origin() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-code");
     tree.write(
@@ -1064,6 +1088,45 @@ fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languag
             &["rules", "list"],
         )),
         expected: OPERATIONAL_FAILURE,
+    );
+}
+
+#[test]
+fn rules_list_and_rules_explain_in_a_subdirectory_load_the_plugins_of_the_project_root() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-rules-in-a-subdirectory");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        ".github/actionlint.yaml",
+        indoc! {r#"
+            plugins:
+              - name: misbehaving
+                component: misbehaving.wasm
+        "#},
+    );
+    tree.write("src/README.md", "");
+    let subdirectory = tree.path("src");
+    let listed = parsed_json(&run_in(&subdirectory, &["rules", "list", "--json"]));
+    let explained = parsed_json(&run_in(
+        &subdirectory,
+        &[
+            "rules",
+            "explain",
+            "--json",
+            "misbehaving:report-python-scripts",
+        ],
+    ));
+    let plugin_rule_listed = listed["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["rule"] == "misbehaving:report-python-scripts");
+    similar_asserts::assert_eq!(
+        actual: (plugin_rule_listed, explained["rule"].clone()),
+        expected: (true, json!("misbehaving:report-python-scripts")),
     );
 }
 

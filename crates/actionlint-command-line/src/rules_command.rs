@@ -1,8 +1,6 @@
-use std::path::Path;
-
 use actionlint::{
     CommandLineSettings, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
-    effective_settings, load_plugins,
+    effective_settings, load_plugins, project_root_of_the_working_directory,
 };
 use actionlint_language_server::{
     RulesListing, render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
@@ -11,12 +9,12 @@ use fujo::{CliError, Command, arg, group};
 
 use crate::operational_failure::operational_failure;
 
-const PROJECT_ROOT: &str = ".";
-
 fn listings() -> Result<RulesListing, CliError> {
+    let project_root = project_root_of_the_working_directory(&NativeFileSystem)
+        .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
     let settings = effective_settings(
         &NativeFileSystem,
-        Path::new(PROJECT_ROOT),
+        &project_root,
         &CommandLineSettings::default(),
         None,
     )
