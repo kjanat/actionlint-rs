@@ -132,17 +132,8 @@ fn schema_names(contexts: &BTreeSet<AllowedContext>) -> BTreeSet<AvailableName> 
         .collect()
 }
 
-/// The schema gives these positions no context, and GitHub loaded an expression there.
-///
-/// - `wait: ${{ github.run_id }}`: the workflow ran
-///   ([probe file][wait-with-expression], [run][wait-with-expression-run])
-/// - `cancel: ${{ github.run_id }}`: the workflow ran
-///   ([probe file][expression-in-cancel], [run][expression-in-cancel-run])
-///
-/// [wait-with-expression]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-wait-with-expression.yml
-/// [wait-with-expression-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542905
-/// [expression-in-cancel]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-expression-in-cancel.yml
-/// [expression-in-cancel-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080443480
+/// The schema gives these positions no context, and GitHub loads and runs a workflow with
+/// `wait: ${{ github.run_id }}` or `cancel: ${{ github.run_id }}`.
 const SITES_WHERE_GITHUB_LOADED_AN_EXPRESSION_THE_SCHEMA_FORBIDS: [ExpressionSite; 2] = [
     ExpressionSite::JobStepWaitTargets,
     ExpressionSite::JobStepCancelTarget,

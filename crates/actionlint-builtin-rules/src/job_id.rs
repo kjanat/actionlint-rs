@@ -1,10 +1,9 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::Job as JobDeclaration;
 
-use crate::github_probe_runs;
 use crate::identifier_validation::{
     IdentifierDefect, describe_identifier_defect, identifier_defect,
 };
@@ -14,18 +13,16 @@ pub struct JobId;
 pub const INVALID_JOB_ID: RuleCode = RuleCode::new(
     "invalid-job-id",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::JOB_ID_OF_100_CHARACTERS_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const RESERVED_JOB_ID_PREFIX: RuleCode = RuleCode::new(
     "reserved-job-id-prefix",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::JOB_ID_WITH_DOUBLE_UNDERSCORE_PREFIX_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 impl Rule for JobId {
     type Subject = Job;

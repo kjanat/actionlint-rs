@@ -7,26 +7,19 @@ use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{character_name, source_span};
-use crate::pinned_sources;
 
 pub struct ExpressionSyntax;
 
 pub const INVALID_EXPRESSION_SYNTAX: RuleCode = RuleCode::new(
     "invalid-syntax",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/Expressions/ExpressionParser.cs",
-        44,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const EXPRESSION_EXCEEDS_MAXIMUM_LENGTH: RuleCode = RuleCode::new(
     "expression-exceeds-maximum-length",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/Expressions/ExpressionParser.cs",
-        445,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 /// The runner rejects longer expressions.

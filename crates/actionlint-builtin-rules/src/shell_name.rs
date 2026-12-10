@@ -4,11 +4,10 @@ use crate::script_shell::shell_argument_platform;
 use crate::source_text_edits::{
     close_spelling_rename, report_with_fix_when_available, verbatim_scalar_replacement,
 };
-use crate::{github_probe_runs, pinned_sources};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, ShellSelection, ShellSelectionView,
+    ShellSelection, ShellSelectionView,
 };
 use actionlint_script_analysis::{
     InvalidShellArgument, InvalidShellArguments, ShellCommandOrigin, ShellDialect, ShellInvocation,
@@ -23,69 +22,48 @@ pub struct ShellName;
 pub const UNKNOWN_SHELL_NAME: RuleCode = RuleCode::new(
     "unknown-shell-name",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/Handlers/ScriptHandler.cs",
-        245,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER: RuleCode = RuleCode::new(
     "shell-arguments-without-script-placeholder",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::actions_runner_line(
-        "src/Runner.Worker/Handlers/ScriptHandler.cs",
-        245,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const UNKNOWN_SHELL_OPTION: RuleCode = RuleCode::new(
     "unknown-shell-option",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::BASH_UNKNOWN_LONG_OPTION_PROBE,
-            github_probe_runs::BASH_UNKNOWN_SHORT_OPTION_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const INVALID_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
     "invalid-shell-option-value",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_PROBE,
-            github_probe_runs::BASH_SET_OPTION_VALUE_WITH_DASH_IN_DEFAULTS_PROBE,
-            github_probe_runs::BASH_UNKNOWN_SHOPT_OPTION_PROBE,
-            github_probe_runs::BASH_SCRIPT_PATH_AS_SET_OPTION_VALUE_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const MISSING_SHELL_OPTION_VALUE: RuleCode = RuleCode::new(
     "missing-shell-option-value",
     Severity::Error,
-    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::BASH_SET_OPTION_AFTER_THE_SCRIPT_PATH_PROBE],
-    }),
-);
+    GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+)
+.measured_on_github();
 
 pub const SHELL_OPTION_WITHOUT_ITS_FILE_NAME: RuleCode = RuleCode::new(
     "shell-option-without-its-file-name",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(pinned_sources::go_implementation_line(
-        "internal/model/commands/invocation.go",
-        368,
-    )),
+    GithubRunEffect::StepOrJobFailsWhenReached,
 );
 
 pub const LONG_SHELL_OPTION_AFTER_SHORT_OPTION: RuleCode = RuleCode::new(
     "long-shell-option-after-short-option",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::BASH_LONG_OPTION_AFTER_SHORT_OPTION_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
 

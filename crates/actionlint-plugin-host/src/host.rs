@@ -11,7 +11,7 @@ use std::time::Duration;
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{
     DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
-    RunEffectEvidence, Subject,
+    Subject,
 };
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker};
@@ -353,10 +353,10 @@ pub(crate) fn severity_of(severity: types::Severity) -> Severity {
 fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunEffect {
     match effect {
         Some(types::GithubRunEffect::RunFailsAtLoadOrStartup) => {
-            GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin)
+            GithubRunEffect::RunFailsAtLoadOrStartup
         }
         Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
-            GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin)
+            GithubRunEffect::StepOrJobFailsWhenReached
         }
         Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
     }
@@ -586,8 +586,8 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: effects,
             expected: [
-                GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin),
-                GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin),
+                GithubRunEffect::RunFailsAtLoadOrStartup,
+                GithubRunEffect::StepOrJobFailsWhenReached,
                 GithubRunEffect::NoEffectOnTheRun,
             ]
         );
@@ -617,9 +617,7 @@ mod tests {
                 },
                 DeclaredCodeFamily {
                     prefix: "E".to_owned(),
-                    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
-                        RunEffectEvidence::DeclaredByPlugin
-                    ),
+                    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached,
                 },
             ]
         );

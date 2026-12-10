@@ -11,12 +11,8 @@ use crate::located_text::locate;
 /// GitHub's diff view shows a message in a fixed-width font, keeps its line breaks and
 /// indentation, and scrolls sideways from about 155 columns on.
 ///
-/// - twelve wordings of one annotation: the workflow ran
-///   ([probe file][annotation-wording], [run][annotation-wording-run]). The diff view kept every
-///   line break and every leading space, and gave a 190-column line a scrollbar.
-///
-/// [annotation-wording]: https://github.com/kjanat/action-ref-lab/blob/8f4ef58bc27881963e19bb5eb1a69694a7110667/.github/workflows/probe-annotation-wording.yml
-/// [annotation-wording-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48191886103
+/// For twelve wordings of one annotation, the diff view kept every line break and every leading
+/// space, and gave a 190-column line a scrollbar.
 const WIDEST_MESSAGE_LINE_IN_COLUMNS: usize = 120;
 
 const INDENTATION_OF_A_LISTED_LINE: &str = "  ";
@@ -24,13 +20,9 @@ const INDENTATION_OF_A_LISTED_LINE: &str = "  ";
 /// GitHub keeps the first 10 errors, the first 10 warnings and the first 10 notices of a step,
 /// and at most 50 annotations of a job. It drops the others without a message.
 ///
-/// - one step with 12 warnings, 12 errors and 12 notices, then four steps with 10 warnings each:
-///   the workflow ran ([probe file][annotation-count-limits], [run][annotation-count-limits-run]).
-///   GitHub stored numbers 01 to 10 of each kind from step 1, the warnings of steps 2 and 3, and
-///   nothing from steps 4 and 5: 50 annotations.
-///
-/// [annotation-count-limits]: https://github.com/kjanat/action-ref-lab/blob/55d0179fc75a01f9e2dfdd0e074ccd1097e091fa/.github/workflows/probe-annotation-count-limits.yml
-/// [annotation-count-limits-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48278826144
+/// For one step with 12 warnings, 12 errors and 12 notices, then four steps with 10 warnings
+/// each, GitHub stored numbers 01 to 10 of each kind from step 1, the warnings of steps 2 and 3,
+/// and nothing from steps 4 and 5: 50 annotations.
 const MOST_ANNOTATIONS_OF_ONE_KIND_GITHUB_KEEPS_PER_STEP: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,13 +187,8 @@ fn line_and_column(position: LineColumn) -> (u32, u32) {
 /// GitHub stores an annotation over several lines without its columns and shows it under the
 /// last line of the span. `actions-rs` leaves the columns out of such a command.
 ///
-/// - three annotations over lines 2 to 4, with and without `col` and `endColumn`: the workflow ran
-///   ([probe file][annotation-columns-on-several-lines],
-///   [run][annotation-columns-on-several-lines-run]). All three came back with
-///   `start_column: null` and `end_column: null`, and the diff view drew them under line 4.
-///
-/// [annotation-columns-on-several-lines]: https://github.com/kjanat/action-ref-lab/blob/63702138fc3f12725e21086b83f6cbda316e4671/.github/workflows/probe-annotation-columns-on-several-lines.yml
-/// [annotation-columns-on-several-lines-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48191367214
+/// Three annotations over lines 2 to 4, with and without `col` and `endColumn`, came back with
+/// `start_column: null` and `end_column: null`, and the diff view drew them under line 4.
 struct AnnotationOfFindings<'report> {
     findings: Vec<LocatedFinding<'report>>,
 }

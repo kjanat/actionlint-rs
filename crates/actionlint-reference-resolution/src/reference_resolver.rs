@@ -345,10 +345,7 @@ impl ReferenceResolver<'_> {
 
     /// A host file system that ignores case finds a wrongly cased directory, so the spelling is
     /// compared through directory listings. A Linux runner fails such a step and a Windows runner
-    /// runs it: [probe run 48324342250][linux] and [probe run 48324341975][windows].
-    ///
-    /// [linux]: https://github.com/kjanat/action-ref-lab/actions/runs/48324342250
-    /// [windows]: https://github.com/kjanat/action-ref-lab/actions/runs/48324341975
+    /// runs it.
     fn directory_spelling_in_repository(&self, directory: &str) -> DirectorySpellingInRepository {
         let mut in_repository: Vec<String> = Vec::new();
         let mut differs_in_case = false;

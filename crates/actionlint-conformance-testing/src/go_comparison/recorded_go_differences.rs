@@ -53,11 +53,11 @@ pub enum RecordedGoDifferencesError {
     BlankRationale {
         group_index: usize,
     },
-    AssessmentWithoutEvidence {
+    AssessmentWithoutSources {
         group_index: usize,
         category: AssessmentCategory,
     },
-    BlankEvidence {
+    BlankSource {
         group_index: usize,
     },
 }
@@ -86,18 +86,18 @@ pub fn validate_recorded_go_differences(
             if finding.rationale.trim().is_empty() {
                 return Err(RecordedGoDifferencesError::BlankRationale { group_index });
             }
-            if finding.category != AssessmentCategory::Unassessed && finding.evidence.is_empty() {
-                return Err(RecordedGoDifferencesError::AssessmentWithoutEvidence {
+            if finding.category != AssessmentCategory::Unassessed && finding.sources.is_empty() {
+                return Err(RecordedGoDifferencesError::AssessmentWithoutSources {
                     group_index,
                     category: finding.category,
                 });
             }
             if finding
-                .evidence
+                .sources
                 .iter()
-                .any(|evidence| evidence.trim().is_empty())
+                .any(|source| source.trim().is_empty())
             {
-                return Err(RecordedGoDifferencesError::BlankEvidence { group_index });
+                return Err(RecordedGoDifferencesError::BlankSource { group_index });
             }
         }
     }

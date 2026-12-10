@@ -36,7 +36,6 @@ mod expression_reference;
 mod expression_rule_support;
 mod expression_syntax;
 mod expression_type;
-mod github_probe_runs;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
@@ -63,7 +62,6 @@ mod object_rendered_as_text;
 mod parallel_steps;
 mod permission_levels;
 mod permissions;
-mod pinned_sources;
 mod repository_name_references;
 mod required_input;
 mod reusable_workflow_path;
@@ -202,7 +200,6 @@ pub use crate::expression_type::{
     ARGUMENT_CONTENT_UNUSED, ARGUMENT_TYPE_MISMATCH, ExpressionType, OPERAND_TYPE_MISMATCH,
     RESULT_TYPE_MISMATCH,
 };
-pub use crate::github_probe_runs::GITHUB_PROBE_MEASUREMENTS;
 pub use crate::glob::{
     FILTER_PATTERN_THAT_MATCHES_NOTHING, Glob, INVALID_FILTER_PATTERN, NO_INCLUDING_FILTER_PATTERN,
 };

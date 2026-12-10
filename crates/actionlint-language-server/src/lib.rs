@@ -43,8 +43,8 @@ pub use crate::published_diagnostics::{
     DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, RELATED_LOCATION_MESSAGE, REPORTED_THROUGH_MESSAGE,
 };
 pub use crate::rule_explanation::{
-    RuleCodeDetail, RuleCodeEvidence, RuleCodeFamilyListing, RuleCodeListing, RuleListing,
-    RuleListingError, RulesListing, builtin_rule_listings, render_rule_listing,
-    render_rules_listing, rule_explanation, severity_name,
+    RuleCodeDetail, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RuleListingError,
+    RulesListing, builtin_rule_listings, render_rule_listing, render_rules_listing,
+    rule_explanation, severity_name,
 };
 pub use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};

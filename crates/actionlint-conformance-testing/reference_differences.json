@@ -5,7 +5,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "The language service and SchemaStore reject an unknown key under an event configuration. The runner loads workflows with workflow-root, whose on-mapping types only workflow_call and accepts any value for every other event. The language service fixtures that reject these keys skip the C# parser, and on-workflow_dispatch-unknown-keys-ignored expects acceptance. Lowering reports these keys with GitHub acceptance Ignored.",
-					"evidence": [
+					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid-config.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/events-single-invalid.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/on-workflow_dispatch-unknown-keys-ignored.yml",
@@ -35,7 +35,7 @@
 				{
 					"category": "adapter-limit",
 					"rationale": "Resolution boundary: the upstream fixture supplies remote reusable workflows to a mock file provider. The adapter lowers the caller document alone and resolves no remote bodies, permissions or nested calls.",
-					"evidence": [
+					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-reusable-workflow-job-inputs-required.yml",
 						"source:crates/actionlint-conformance-testing/src/reference_conformance/language_services_adapter.rs"
 					]
@@ -181,7 +181,7 @@
 				{
 					"category": "adapter-limit",
 					"rationale": "These fixtures set max-depth: 5, max-file-size: 124, max-job-limit: 8 with a remote workflow, or max-result-size, and expect the matching limit error. The adapter applies no fixture limit option and counts only a Rust depth-limit problem as the witness for max-depth.",
-					"evidence": [
+					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-depth.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-file-size.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-max-job-limit-with-reusable-workflow.yml",
@@ -214,7 +214,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "The runner reader fixture runs with anchors disallowed, an option of the runner parser. GitHub accepts anchors and aliases in workflow files, and the language service tests accept them.",
-					"evidence": [
+					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/errors-anchor-tag.yml",
 						"fixture:languageservices/languageservice/src/validate.yaml-anchors.test.ts/should handle scalar anchors",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ParseOptions.cs#L24",
@@ -234,7 +234,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "SchemaStore rejects a composite action output without value and a JavaScript action output with value. The runner action schema makes description and value optional on every output, and the composite handler reads value only when it is present. The runner loads both manifests.",
-					"evidence": [
+					"sources": [
 						"fixture:schemastore/src/negative_test/github-action/composite-output-missing-value.json",
 						"fixture:schemastore/src/negative_test/github-action/javascript-output-with-value.json",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/action_yaml.json#L38-L45",
@@ -258,7 +258,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "SchemaStore rejects a tags filter under image_version and an issue_comment activity type outside created, edited and deleted. The runner loads workflows with workflow-root, whose on-mapping accepts any value for every event except workflow_call, so the runner accepts both. The events rule warns about both with filter-not-of-event and activity-type-not-of-event, and the pipeline verdict counts neither as a rejection.",
-					"evidence": [
+					"sources": [
 						"fixture:schemastore/src/negative_test/github-workflow/image-version-unknown-key.yaml",
 						"fixture:schemastore/src/negative_test/github-workflow/issue-comment-invalid-type.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
@@ -282,7 +282,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "SchemaStore rejects a choice input of workflow_dispatch without options. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule reports it as choice-without-options, and the pipeline verdict does not count it as a rejection.",
-					"evidence": [
+					"sources": [
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-choice-without-options.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/workflow-v1.0.json#L185-L193",
@@ -302,7 +302,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "SchemaStore rejects a quoted boolean default on a boolean input and a native boolean default on a string input. The runner loads workflows with workflow-root, which accepts any workflow_dispatch value, and the runner converter reads only the input type. The workflow-dispatch-input rule warns about a boolean default on a string input with default-does-not-match-input-type and accepts the quoted default true on a boolean input, which GitHub passes as the text true.",
-					"evidence": [
+					"sources": [
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-bool-default-.yaml",
 						"fixture:schemastore/src/negative_test/github-workflow/workflow_dispatch-inputs-string-default-bool.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs#L37",
@@ -327,7 +327,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite judges streams against YAML 1.2. GitHub reads workflows and action manifests with YamlDotNet.Signed 5.3.0. For these streams the Rust parser gives the verdict that tools/yamldotnet-verdicts recorded for that library: it accepts 9HCY, DK95/01, S98Z and Y79Y/003 and rejects 6CA3, DK95/00 and Q5MG.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/9HCY/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"source:crates/actionlint-conformance-testing/yamldotnet_verdicts.json"
@@ -382,7 +382,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts these streams with a %YAML 1.2 or 1.3 directive. The Parser of YamlDotNet.Signed 5.3.0 reads only version 1.1 and rejects them, and the Rust parser reports unsupported-yaml-version. DK95/07 also has a tab alone on a line, and W4TN has a line at column 0 inside a top-level literal scalar, which YamlDotNet reads as a directive.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/27NA/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L321-L324",
@@ -457,7 +457,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts a reserved directive. The Scanner of YamlDotNet.Signed 5.3.0 reads only the YAML and TAG directives and rejects every other name, and the Rust parser reports unknown-directive.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/2LFX/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L732-L744",
@@ -505,7 +505,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts a bare document after a document end marker and a stream that starts with a document end marker. The Parser of YamlDotNet.Signed 5.3.0 requires a document start marker on every document after the first and reads a leading document end marker as a document without content, and the Rust parser reports missing-document-start-marker and document-end-marker-before-any-document. M7A3 also has a line at column 0 inside a top-level literal scalar.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/7Z25/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L250-L283",
@@ -556,7 +556,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts a mapping entry whose key is omitted before the value indicator. The Parser of YamlDotNet.Signed 5.3.0 requires a key token where a block mapping key or a flow entry starts, and its Scanner reads U+003A at the start of a flow token as a value indicator. The Rust parser reports value-indicator-without-key.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/2JQS/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L683-L711",
@@ -655,7 +655,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts these flow collections. In a flow collection the Scanner of YamlDotNet.Signed 5.3.0 drops a simple key once its line ends, ends a plain scalar at U+003F and reads U+003A at the start of a token as a value indicator. A value indicator or a key indicator then follows an entry without a separator, and the Parser rejects it. The Rust parser reports missing-flow-entry-separator or value-indicator-without-key.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/4MUZ/00/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L240-L252",
@@ -788,7 +788,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts these tabs as separation or as block scalar content. The Scanner of YamlDotNet.Signed 5.3.0 skips a tab only in flow context or where no simple key may start, rejects a tab before the indentation of a block scalar line, and rejects a tab before the indentation of a plain scalar continuation line. The Rust parser reports tab-in-indentation.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/6BCT/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L491-L494",
@@ -878,7 +878,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts a tag that ends before U+002C in a flow mapping. The Scanner of YamlDotNet.Signed 5.3.0 reads U+002C as a tag character, so WZ62 loses the separator between two entries. The Rust parser reports duplicate-node-property and missing-flow-entry-separator.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/WZ62/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L2141",
@@ -903,7 +903,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts anchor names with any character outside flow indicators. The Scanner of YamlDotNet.Signed 5.3.0 reads anchor and alias names from ASCII letters, digits, U+002D and U+005F and ends them at U+003A, so 2SXE gets a second value indicator on one line. The Rust parser reports unsupported-anchor-name-character, empty-anchor-name, empty-alias-name and mapping-value-not-allowed.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/8XYN/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173",
@@ -946,7 +946,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "YAML 1.2 defines the escape sequence \\/ and lacks \\'. The Scanner of YamlDotNet.Signed 5.3.0 has the opposite table: it rejects 3UYS and decodes HRE5. The Rust parser reports invalid-escape for 3UYS and accepts HRE5 with a problem that GitHub accepts against the YAML specification.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/3UYS/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L40-L60",
@@ -975,7 +975,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite accepts a top-level folded scalar with content at column 0. The Scanner of YamlDotNet.Signed 5.3.0 indents block scalar content by at least one column, ends the scalar before the first line and rejects the rest of the document. The Rust parser reports content-after-document-root.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/DK3J/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1550",
@@ -1007,7 +1007,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite rejects a comment without whitespace before it. The Scanner of YamlDotNet.Signed 5.3.0 starts a comment at U+0023 wherever it scans for the next token, after a directive and after a block scalar header. The Rust parser accepts these streams with comment-without-preceding-whitespace, a problem that GitHub accepts against the YAML specification.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/9JBA/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L556",
@@ -1046,7 +1046,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite rejects flow content and quoted scalar lines at the indentation of the parent block. The Scanner of YamlDotNet.Signed 5.3.0 checks no indentation in flow context or inside a quoted scalar. The Rust parser accepts these streams with flow-content-line-not-indented, a problem that GitHub accepts against the YAML specification.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/9C9N/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L639-L646",
@@ -1071,7 +1071,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite rejects U+002D before a flow indicator. The Scanner of YamlDotNet.Signed 5.3.0 starts a plain scalar at U+002D unless whitespace follows it. The Rust parser accepts these streams with plain-scalar-dash-before-flow-indicator, a problem that GitHub accepts against the YAML specification.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/G5U8/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L470-L475",
@@ -1095,7 +1095,7 @@
 				{
 					"category": "intended-difference",
 					"rationale": "The YAML Test Suite rejects a tag handle declared in an earlier document and a tag with U+002C. The Parser of YamlDotNet.Signed 5.3.0 keeps %TAG directives for later documents without directives, and its Scanner reads U+002C as a tag character. The Rust parser accepts these streams with tag-handle-declared-in-an-earlier-document and tag-suffix-character-outside-the-yaml-specification, problems that GitHub accepts against the YAML specification.",
-					"evidence": [
+					"sources": [
 						"fixture:yaml-test-suite/QLJ7/in.yaml",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Sdk.csproj#L29",
 						"https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Parser.cs#L346-L353",
@@ -1120,7 +1120,7 @@
 				{
 					"category": "extra-lint",
 					"rationale": "SchemaStore checks the shape of the manifest, and the runner reads pre-if and post-if without parsing them when it loads the manifest. The runner runs pre-if and post-if as the condition of the action step, and the expression parser then rejects the named value linux in runner.os == linux. The expression-reference rule reports linux as an unknown context.",
-					"evidence": [
+					"sources": [
 						"upstream/actions-runner src/Runner.Worker/ActionManifestManager.cs:480",
 						"upstream/actions-runner src/Runner.Worker/ActionManager.cs:387",
 						"upstream/actions-runner src/Sdk/Expressions/ExpressionParser.cs:146"
@@ -1153,7 +1153,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "The fixture gives two composite steps the id pleasantries. SchemaStore checks the shape of each step and not the uniqueness of ids. The runner converts composite steps with ConvertToSteps, whose IdBuilder rejects an id used twice in one step sequence, compared without case.",
-					"evidence": [
+					"sources": [
 						"fixture:schemastore/src/test/github-action/composite-run-steps.json",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L432",
 						"https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/Conversion/IdBuilder.cs#L143-L147"
@@ -1166,7 +1166,7 @@
 				{
 					"category": "reference-gap",
 					"rationale": "The fixture holds a job with neither steps nor uses. The language service reader and SchemaStore accept it. GitHub rejects a workflow file with a job without a steps key or with an empty steps sequence at load, and the empty-job rule reports it as job-without-steps.",
-					"evidence": [
+					"sources": [
 						"fixture:languageservices/workflow-parser/testdata/reader/concurrency.yml",
 						"fixture:languageservices/workflow-parser/testdata/reader/misc-jobs.yml",
 						"fixture:schemastore/src/test/github-workflow/1162.yaml",
