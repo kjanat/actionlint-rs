@@ -232,10 +232,27 @@ fn toml_plugin_table_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-fn next_toml_table_start(text: &str, after: usize) -> usize {
-    let mut offset = after;
-    for line in text.get(after..).unwrap_or_default().split_inclusive('\n') {
-        if offset > after && line.trim_start().starts_with('[') {
+fn toml_table_header_name(line: &str) -> Option<String> {
+    let header = line.trim_start().strip_prefix('[')?;
+    let header = header.strip_prefix('[').unwrap_or(header);
+    let name = header.get(..header.find(']')?)?;
+    Some(
+        name.chars()
+            .filter(|character| {
+                !character.is_whitespace() && *character != '"' && *character != '\''
+            })
+            .collect(),
+    )
+}
+
+/// In TOML, a header such as `[plugins.options]` after `[[plugins]]` opens a table of the last
+/// array entry.
+fn end_of_toml_plugin_entry(text: &str, start: usize) -> usize {
+    let mut offset = start;
+    for line in text.get(start..).unwrap_or_default().split_inclusive('\n') {
+        let ends_the_entry =
+            toml_table_header_name(line).is_some_and(|name| !name.starts_with("plugins."));
+        if offset > start && ends_the_entry {
             return offset;
         }
         offset += line.len();
@@ -378,7 +395,7 @@ pub fn add_plugin(
                     detail: "no [[plugins]] table header",
                 });
             };
-            let end = next_toml_table_start(text, *last);
+            let end = end_of_toml_plugin_entry(text, *last);
             let before = with_final_line_break(text.get(..end).unwrap_or_default());
             let blank = if before.ends_with(concat!("\n", "\n",)) {
                 ""
@@ -455,7 +472,7 @@ pub fn remove_plugin(
                 .ok_or(ConfigurationEditError::UnsupportedLayout {
                     detail: "the [[plugins]] headers do not match the plugins",
                 })?;
-            let end = next_toml_table_start(text, start);
+            let end = end_of_toml_plugin_entry(text, start);
             let before = text.get(..start).unwrap_or_default();
             let after = text.get(end..).unwrap_or_default();
             let before = if after.is_empty() {
