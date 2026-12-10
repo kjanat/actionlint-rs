@@ -1,4 +1,4 @@
-import init, { LanguageServer } from './pkg/actionlint_rs.js';
+import init, { LanguageServer } from '../pkg/actionlint_rs.js';
 
 const MILLISECONDS_OF_QUIET_BEFORE_AN_ANALYSIS = 200;
 const ERROR_MESSAGE_TYPE = 1;
