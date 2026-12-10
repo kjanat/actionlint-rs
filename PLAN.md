@@ -366,6 +366,10 @@ A plugin rule declares `code-families` next to its `codes`. A `report` of a
 family code carries the `severity` of the finding, and a `report` of a declared
 code carries none. The host fails the plugin call on a report that breaks this.
 
+A rule, built in or from a plugin, declares its `default-state`: enabled by
+default, or disabled until the configuration enables it. The configuration
+starts from the default states of every declared rule.
+
 The `run-script` subject is one occurrence per invocation of a `run:` step and
 language of its shell: the decoded script, the segments that map its bytes to
 the document, each `${{ }}` with its literal alternatives, the language, the
@@ -379,7 +383,10 @@ the runner knows gives the language: `bash`, `sh`, `pwsh`, `powershell`,
 `python` or `cmd`. The `shells` table of the configuration gives the language of
 any other command. A shell expression gives one occurrence for each literal
 value it can take. When a loaded rule reads run scripts, the host notes each
-script that no rule reads, such as `"pwsh": not checked (no plugin)`.
+script that no rule reads, such as `"pwsh": not checked (no plugin)`. The
+check drops that note where an error is shown at its place. It drops a
+skipped-analysis note of a plugin rule where an error of the same plugin is
+shown inside its place.
 
 The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
 changes in place. A release copies the text to

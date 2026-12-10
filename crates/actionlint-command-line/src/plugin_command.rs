@@ -236,9 +236,7 @@ fn inspect_command() -> Command {
             };
             let inspected = InspectedPlugin {
                 plugin: name,
-                rules: rule_listings_of(&plugins.declarations())
-                    .map_err(|error| operational_failure("INVALID_RULES", error))?
-                    .rules,
+                rules: rule_listings_of(&plugins.declarations()).rules,
             };
             if context.out.options().json {
                 context.out.json(&inspected)?;

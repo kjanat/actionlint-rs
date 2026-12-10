@@ -1,5 +1,5 @@
 {
-	"upstream_actionlint_commit": "8512f5c5ff5f94f29063212904499398416d87dd",
+	"upstream_actionlint_commit": "3c7960291258f80751b94dbec4fcac1544268b88",
 	"go_arguments": [
 		"check",
 		"--offline",

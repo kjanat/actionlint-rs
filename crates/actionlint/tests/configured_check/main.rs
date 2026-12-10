@@ -1234,6 +1234,191 @@ fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_note
     );
 }
 
+fn rshellcheck_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins` builds the plugin components",
+        path.display()
+    );
+    path
+}
+
+fn checked_with_rshellcheck(workflow: &str, configuration: &str) -> CheckedProject {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file("repo/.github/workflows/ci.yml", workflow)
+        .with_file("repo/.github/actionlint.yaml", configuration);
+    let environment = CheckEnvironment {
+        plugins: PluginSupport::RunComponents(PluginRuntime::new(
+            PluginLimits::default(),
+            CompiledComponentStorage::ProcessMemoryAndUserCacheDirectory {
+                directory: Path::new(env!("CARGO_TARGET_TMPDIR")).join("rshellcheck-compiled-code"),
+            },
+        )),
+        ..environment(
+            &file_system,
+            &no_remote_files,
+            Some(PathBuf::from("platform-cache")),
+        )
+    };
+    check_paths_with_configuration(
+        &environment,
+        &[PathBuf::from("repo")],
+        &CommandLineSettings {
+            plugin_components: vec![rshellcheck_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap()
+    .remove(0)
+}
+
+#[test]
+fn a_script_that_fails_to_parse_gets_no_skipped_note_of_rshellcheck_beside_its_shown_parse_error() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "unterminated
+    "#};
+    let configurations = [
+        ("every rule at its default", "lint: {}\n"),
+        (
+            "rshellcheck disabled",
+            indoc! {r#"
+                lint:
+                  rules:
+                    disable: [rshellcheck]
+            "#},
+        ),
+        (
+            "rshellcheck lowered to a warning",
+            indoc! {r#"
+                lint:
+                  rules:
+                    suspicious:
+                      rshellcheck: warn
+            "#},
+        ),
+        (
+            "rshellcheck disabled and rshellcheck:errexit-status enabled",
+            indoc! {r#"
+                lint:
+                  rules:
+                    disable: [rshellcheck]
+                    suspicious:
+                      rshellcheck:errexit-status: warn
+            "#},
+        ),
+    ];
+    let actual: Vec<(&str, bool, Vec<Vec<String>>)> = configurations
+        .iter()
+        .map(|(case, configuration)| {
+            let checked = checked_with_rshellcheck(workflow, configuration);
+            let shows_a_parse_error_of_rshellcheck =
+                checked.analysis.diagnostics.iter().any(|diagnostic| {
+                    diagnostic.rule().as_str() == "rshellcheck"
+                        && diagnostic.severity() == Severity::Error
+                });
+            let rules_of_each_note = rules_and_located_texts_of_each_incompleteness_note(&checked)
+                .into_iter()
+                .map(|(rules, skipped, located_texts)| {
+                    similar_asserts::assert_eq!(
+                        actual: (skipped, located_texts),
+                        expected: (
+                            Some((
+                                "cannot check a run script that fails to parse",
+                                "repo/.github/workflows/ci.yml"
+                            )),
+                            vec![("- ", "run: echo \"unterminated")]
+                        ),
+                    );
+                    rules.into_iter().map(str::to_owned).collect()
+                })
+                .collect();
+            (
+                *case,
+                shows_a_parse_error_of_rshellcheck,
+                rules_of_each_note,
+            )
+        })
+        .collect();
+    let rules = |names: &[&str]| vec![names.iter().map(|name| (*name).to_owned()).collect()];
+    similar_asserts::assert_eq!(
+        actual: actual,
+        expected: vec![
+            ("every rule at its default", true, Vec::new()),
+            ("rshellcheck disabled", false, rules(&["rshellcheck:invalid-output-file"])),
+            (
+                "rshellcheck lowered to a warning",
+                false,
+                rules(&["rshellcheck:invalid-output-file"])
+            ),
+            (
+                "rshellcheck disabled and rshellcheck:errexit-status enabled",
+                false,
+                rules(&["rshellcheck:errexit-status", "rshellcheck:invalid-output-file"])
+            ),
+        ]
+    );
+}
+
+#[test]
+fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_the_configuration_enables_them()
+ {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  echo "::notise::text"
+                  make
+                  echo "$?"
+    "#};
+    let opt_in_codes = |configuration: &str| -> Vec<(String, String)> {
+        checked_with_rshellcheck(workflow, configuration)
+            .analysis
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.rule().namespace() == Some("rshellcheck"))
+            .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.code().to_string()))
+            .collect()
+    };
+    similar_asserts::assert_eq!(
+        actual: [
+            opt_in_codes("lint: {}\n"),
+            opt_in_codes(indoc! {r#"
+                lint:
+                  rules:
+                    suspicious:
+                      rshellcheck:errexit-status: warn
+                      rshellcheck:workflow-command-syntax: true
+            "#}),
+        ],
+        expected: [
+            Vec::new(),
+            vec![
+                (
+                    "rshellcheck:workflow-command-syntax".to_owned(),
+                    "unknown-workflow-command".to_owned()
+                ),
+                (
+                    "rshellcheck:errexit-status".to_owned(),
+                    "status-read-after-errexit-command".to_owned()
+                ),
+            ],
+        ]
+    );
+}
+
 fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")

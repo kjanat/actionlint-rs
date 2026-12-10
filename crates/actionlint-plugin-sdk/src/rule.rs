@@ -1,6 +1,6 @@
 use crate::bindings::actionlint::plugin::types::{
     self, CheckResult, Document, GithubRunEffect, Occurrence, PluginDescription, RuleDeclaration,
-    RuleSubject, Severity,
+    RuleDefaultState, RuleSubject, Severity,
 };
 use crate::reporter::Reporter;
 use crate::subjects::Subject;
@@ -44,6 +44,7 @@ pub struct RuleMetadata {
     pub codes: &'static [&'static RuleCode],
     pub code_families: &'static [&'static RuleCodeFamily],
     pub script_languages: &'static [&'static str],
+    pub default_state: RuleDefaultState,
 }
 
 impl RuleMetadata {
@@ -58,6 +59,7 @@ impl RuleMetadata {
             codes,
             code_families: &[],
             script_languages: &[],
+            default_state: RuleDefaultState::EnabledByDefault,
         }
     }
 
@@ -74,6 +76,13 @@ impl RuleMetadata {
     pub const fn reading_script_languages(self, script_languages: &'static [&'static str]) -> Self {
         Self {
             script_languages,
+            ..self
+        }
+    }
+
+    pub const fn disabled_until_the_configuration_enables_it(self) -> Self {
+        Self {
+            default_state: RuleDefaultState::DisabledUntilTheConfigurationEnablesIt,
             ..self
         }
     }
@@ -192,6 +201,7 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
                             effect_on_github_run: family.effect_on_github_run,
                         })
                         .collect(),
+                    default_state: metadata.default_state,
                 }
             })
             .collect(),

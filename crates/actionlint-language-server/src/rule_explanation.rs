@@ -1,14 +1,11 @@
 use std::error::Error;
 use std::fmt::{self, Write};
 
-use actionlint::diagnostic::{InvalidIdentifier, Severity};
+use actionlint::diagnostic::Severity;
 use actionlint::rule_api::{
-    GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, subject_description,
+    GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, RuleDefaultState, subject_description,
 };
-use actionlint::{
-    RuleEnablement, builtin_rule_enablement, builtin_rule_set, go_rule_correspondence,
-    go_rule_ids_selecting,
-};
+use actionlint::{builtin_rule_set, go_rule_correspondence, go_rule_ids_selecting};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,14 +42,12 @@ pub struct RulesListing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleListingError {
     InvalidRuleDeclaration(InvalidRuleDeclaration),
-    InvalidRuleIdentifier(InvalidIdentifier),
 }
 
 impl fmt::Display for RuleListingError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidRuleDeclaration(error) => error.fmt(formatter),
-            Self::InvalidRuleIdentifier(error) => error.fmt(formatter),
         }
     }
 }
@@ -80,14 +75,17 @@ pub(crate) fn effect_on_github_run_name(effect: GithubRunEffect) -> &'static str
 
 const UNDESCRIBED_SUBJECT: &str = "the places its plugin selects";
 
-pub(crate) fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleListing {
+pub(crate) fn listing(declaration: &RuleDeclaration) -> RuleListing {
     RuleListing {
         rule: declaration.id().to_string(),
         description: declaration.description().to_owned(),
         subject: declaration.subject(),
         subject_occurs_in: subject_description(declaration.subject())
             .map_or(UNDESCRIBED_SUBJECT, |subject| subject.occurs_in),
-        enabled_by_default: enablement.state_of(declaration.id()).is_enabled(),
+        enabled_by_default: match declaration.default_state() {
+            RuleDefaultState::EnabledByDefault => true,
+            RuleDefaultState::DisabledUntilTheConfigurationEnablesIt => false,
+        },
         codes: declaration
             .codes()
             .iter()
@@ -121,19 +119,13 @@ pub fn rule_listings_with_plugin_rules(
         .map_err(RuleListingError::InvalidRuleDeclaration)?
         .declarations();
     declarations.extend_from_slice(plugin_rules);
-    rule_listings_of(&declarations)
+    Ok(rule_listings_of(&declarations))
 }
 
-pub fn rule_listings_of(
-    declarations: &[RuleDeclaration],
-) -> Result<RulesListing, RuleListingError> {
-    let enablement = builtin_rule_enablement().map_err(RuleListingError::InvalidRuleIdentifier)?;
-    let mut rules: Vec<RuleListing> = declarations
-        .iter()
-        .map(|declaration| listing(declaration, &enablement))
-        .collect();
+pub fn rule_listings_of(declarations: &[RuleDeclaration]) -> RulesListing {
+    let mut rules: Vec<RuleListing> = declarations.iter().map(listing).collect();
     rules.sort_by(|left, right| left.rule.cmp(&right.rule));
-    Ok(RulesListing { rules })
+    RulesListing { rules }
 }
 
 fn enablement_word(enabled: bool) -> &'static str {

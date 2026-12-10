@@ -12,12 +12,12 @@ use actionlint_analysis_engine::sort_diagnostics;
 use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
 
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
-use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+use actionlint_builtin_rules::builtin_rule_set;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_diagnostic::{IncompleteRuleAnalysis, Severity};
+use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
@@ -46,8 +46,11 @@ use actionlint_reference_resolution::{ResolutionError, resolve_references_in_dis
 use actionlint_report_rendering::ProjectAnalysis;
 use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
 use actionlint_script_analysis::CustomShells;
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_suppression_policy::RuleState;
 use actionlint_suppression_policy::{
-    RemoteFindingVisibility, SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
+    RemoteFindingVisibility, RuleEnablement, SuppressionPolicy, UnusedConfiguredIgnoreReporting,
+    apply_policy,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,8 +320,23 @@ fn run_check_plugins(
     _project: &Project,
     _analysis: &mut AnalysisReport,
     _shells: &CustomShells,
+    _enablement: &RuleEnablement,
 ) -> Vec<PluginFailure> {
     Vec::new()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn is_shown_as_an_error(diagnostic: &Diagnostic, enablement: &RuleEnablement) -> bool {
+    match enablement.state_of_code(diagnostic.rule(), diagnostic.code()) {
+        RuleState::Enabled => diagnostic.severity() == Severity::Error,
+        RuleState::EnabledWithSeverity(severity) => severity == Severity::Error,
+        RuleState::Disabled => false,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn plugin_name_of_rule(rule: &RuleId) -> &str {
+    rule.namespace().unwrap_or(rule.as_str())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -327,11 +345,23 @@ fn run_check_plugins(
     project: &Project,
     analysis: &mut AnalysisReport,
     shells: &CustomShells,
+    enablement: &RuleEnablement,
 ) -> Vec<PluginFailure> {
     let Some(host) = &plugins.host else {
         return Vec::new();
     };
     let plugin_run = run_plugins(host, &plugins.loaded, project, shells);
+    let errors_of_plugin_rules: Vec<(String, Location)> = plugin_run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| is_shown_as_an_error(diagnostic, enablement))
+        .map(|diagnostic| {
+            (
+                plugin_name_of_rule(diagnostic.rule()).to_owned(),
+                diagnostic.origin(),
+            )
+        })
+        .collect();
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
     let diagnostics = &analysis.diagnostics;
@@ -340,10 +370,19 @@ fn run_check_plugins(
         .into_iter()
         .filter(|script| {
             !diagnostics.iter().any(|diagnostic| {
-                diagnostic.severity() == Severity::Error && diagnostic.origin() == script.location
+                is_shown_as_an_error(diagnostic, enablement)
+                    && diagnostic.origin() == script.location
             })
         })
         .map(|script| Completeness::incomplete_at(script.reason.to_string(), script.location));
+    let skipped_notes_without_an_error_of_their_plugin_there =
+        plugin_run.skipped_notes.into_iter().filter(|note| {
+            !errors_of_plugin_rules.iter().any(|(plugin, error)| {
+                plugin == plugin_name_of_rule(&note.rule)
+                    && error.source == note.location.source
+                    && note.location.span.contains_span(error.span)
+            })
+        });
     let completeness = plugin_run
         .failures
         .iter()
@@ -353,18 +392,17 @@ fn run_check_plugins(
             std::mem::take(&mut analysis.completeness),
             Completeness::combined_with,
         );
-    analysis.completeness =
-        plugin_run
-            .skipped_notes
-            .into_iter()
-            .fold(completeness, |completeness, note| {
-                completeness
-                    .with_incomplete_rule_analysis(IncompleteRuleAnalysis {
-                        rule: note.rule.clone(),
-                        unchecked_location: note.location,
-                    })
-                    .with_skipped_rule_note(note)
-            });
+    analysis.completeness = skipped_notes_without_an_error_of_their_plugin_there.fold(
+        completeness,
+        |completeness, note| {
+            completeness
+                .with_incomplete_rule_analysis(IncompleteRuleAnalysis {
+                    rule: note.rule.clone(),
+                    unchecked_location: note.location,
+                })
+                .with_skipped_rule_note(note)
+        },
+    );
     plugin_run.failures
 }
 
@@ -473,7 +511,7 @@ pub fn check_paths_with_plugins(
     let mut declarations = rules.declarations();
     declarations.extend(plugins.declarations());
     let policy = SuppressionPolicy {
-        enablement: builtin_rule_enablement().map_err(CheckError::InvalidPolicyIdentifier)?,
+        enablement: RuleEnablement::defaults_declared_by(&declarations),
         ..SuppressionPolicy::default()
     };
     let cancellation = AnalysisCancellation::never_cancelled();
@@ -586,7 +624,13 @@ pub(crate) fn analyze_discovered_project(
     let project = project.into_builder().build();
     let mut analysis =
         analyze_until_cancelled(&project, rules, cancellation).map_err(CheckError::Cancelled)?;
-    let plugin_failures = run_check_plugins(plugins, &project, &mut analysis, custom_shells);
+    let plugin_failures = run_check_plugins(
+        plugins,
+        &project,
+        &mut analysis,
+        custom_shells,
+        &policy.enablement,
+    );
     let unavailable_plugins = plugins.unavailable_references().to_vec();
     let plugin_rules_skip_remote_documents = policy.remote_findings
         == RemoteFindingVisibility::EveryFinding

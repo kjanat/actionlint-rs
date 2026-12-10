@@ -13,7 +13,7 @@ pub use crate::reporter::{
     PanicPayload, ProposedEdit, ProposedFix, Reporter, RuleDefect, SkippedRuleAnalysis,
 };
 pub use crate::rule::{
-    GithubRunEffect, ReportedText, Rule, RuleCode, RuleCodeFamily, RuleMetadata,
+    GithubRunEffect, ReportedText, Rule, RuleCode, RuleCodeFamily, RuleDefaultState, RuleMetadata,
 };
 pub use crate::rule_set::{
     CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,

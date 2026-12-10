@@ -9,6 +9,11 @@ use actionlint_workflow_model::{
     ScalarValue, Templated, TemplatedMappingEntry,
 };
 
+/// The Go implementation ships this rule disabled.
+///
+/// - [`rules.md`, line 791][mixed-type-matrix-filters-disabled]
+///
+/// [mixed-type-matrix-filters-disabled]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/docs/rules.md#L791
 pub struct MixedTypeMatrixFilters;
 
 pub const MATRIX_FILTER_COMPARES_DIFFERENT_TYPES: RuleCode = RuleCode::new(
@@ -25,7 +30,8 @@ impl Rule for MixedTypeMatrixFilters {
         "Report a matrix include or exclude value whose scalar type differs from the \
                       vector values it is compared with",
         &[&MATRIX_FILTER_COMPARES_DIFFERENT_TYPES],
-    );
+    )
+    .disabled_until_the_configuration_enables_it();
 
     /// The runner matches an include or exclude value with the loose equality of expressions.
     ///
