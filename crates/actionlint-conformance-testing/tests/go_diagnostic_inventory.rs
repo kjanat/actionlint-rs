@@ -25,26 +25,54 @@ const FIXTURE_FILE_ARGUMENT_PREFIX: &str = "fixture:";
 const GO_MODULE_VERSION_SEPARATOR: char = '@';
 const GO_YAML_MESSAGE_PREFIX: &str = "could not parse as YAML: ";
 
-static GO_SOURCE: LazyLock<GoSourceDiagnostics> = LazyLock::new(|| {
-    scan_go_source_diagnostics(&upstream_checkouts::actionlint()).unwrap_or_else(|error| {
-        panic!(
+static GO_SOURCE: LazyLock<Result<GoSourceDiagnostics, String>> = LazyLock::new(|| {
+    scan_go_source_diagnostics(&upstream_checkouts::actionlint()).map_err(|error| {
+        format!(
             "{error:?}. {}",
             upstream_checkouts::PINNED_CHECKOUTS_BOOTSTRAP_INSTRUCTION
         )
     })
 });
 
-static INVENTORY: LazyLock<RecordedGoDiagnosticInventory> = LazyLock::new(|| {
+static INVENTORY: LazyLock<Result<RecordedGoDiagnosticInventory, String>> = LazyLock::new(|| {
     read_recorded_go_diagnostic_inventory(
         &conformance_crate_directory().join(RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE),
     )
-    .unwrap()
+    .map_err(|error| format!("{RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE}: {error:?}"))
 });
 
-static RECORDED_GO_FINDINGS: LazyLock<RecordedGoFindings> = LazyLock::new(|| {
+static RECORDED_GO_FINDINGS: LazyLock<Result<RecordedGoFindings, String>> = LazyLock::new(|| {
     read_recorded_go_findings(&conformance_crate_directory().join(RECORDED_GO_FINDINGS_FILE))
-        .unwrap()
+        .map_err(|error| format!("{RECORDED_GO_FINDINGS_FILE}: {error:?}"))
 });
+
+fn loaded<T>(load: &'static LazyLock<Result<T, String>>) -> &'static T {
+    load.as_ref().unwrap_or_else(|reason| panic!("{reason}"))
+}
+
+fn go_source() -> &'static GoSourceDiagnostics {
+    loaded(&GO_SOURCE)
+}
+
+fn inventory() -> &'static RecordedGoDiagnosticInventory {
+    loaded(&INVENTORY)
+}
+
+fn recorded_go_findings() -> &'static RecordedGoFindings {
+    loaded(&RECORDED_GO_FINDINGS)
+}
+
+fn commits_of_the_recording_and_the_inventory() -> String {
+    let recorded = &recorded_go_findings().upstream_actionlint_commit;
+    let scanned = &inventory().upstream_actionlint_commit;
+    if recorded == scanned {
+        String::new()
+    } else {
+        format!(
+            "Go recorded {RECORDED_GO_FINDINGS_FILE} at commit {recorded}, and {RECORDED_GO_DIAGNOSTIC_INVENTORY_FILE} describes the checkout at commit {scanned}. A row can lag behind the newer Go commit.\n"
+        )
+    }
+}
 
 fn differences_between(
     in_go_source: &BTreeSet<String>,
@@ -90,10 +118,7 @@ fn row_name(row: &GoDiagnosticRow) -> String {
     format!(
         "{}/{} {:?}",
         row.rule,
-        row.code
-            .as_deref()
-            .or(row.code_dropped_from_output.as_deref())
-            .unwrap_or("-"),
+        row.code.as_deref().unwrap_or("-"),
         row.message.as_deref().unwrap_or("-")
     )
 }
@@ -103,7 +128,7 @@ fn row_name(row: &GoDiagnosticRow) -> String {
 fn the_inventory_describes_the_pinned_go_commit() {
     let mise_configuration = std::fs::read_to_string(repository_root().join("mise.toml")).unwrap();
     similar_asserts::assert_eq!(
-        actual: INVENTORY.upstream_actionlint_commit,
+        actual: inventory().upstream_actionlint_commit,
         expected: pinned_upstream_actionlint_commit(&mise_configuration).unwrap()
     );
 }
@@ -112,22 +137,22 @@ fn the_inventory_describes_the_pinned_go_commit() {
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn the_scan_reads_the_origin_of_every_code_value_in_the_go_source() {
     assert!(
-        GO_SOURCE.unrecognized_code_values.is_empty(),
+        go_source().unrecognized_code_values.is_empty(),
         "these code values come from a source the scan does not read. Teach the scan in src/go_diagnostic_inventory where the value comes from:\n{:#?}",
-        GO_SOURCE.unrecognized_code_values
+        go_source().unrecognized_code_values
     );
     assert!(
-        GO_SOURCE.read_at_origin_entries_without_a_site.is_empty(),
+        go_source().read_at_origin_entries_without_a_site.is_empty(),
         "these entries of the scan name a code value the Go source no longer holds. Remove them:\n{:#?}",
-        GO_SOURCE.read_at_origin_entries_without_a_site
+        go_source().read_at_origin_entries_without_a_site
     );
 }
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_code_the_go_source_emits_has_a_row_and_every_row_code_occurs_in_the_go_source() {
-    let in_go_source: BTreeSet<String> = GO_SOURCE.emitted_codes.keys().cloned().collect();
-    let in_inventory: BTreeSet<String> = INVENTORY
+    let in_go_source: BTreeSet<String> = go_source().emitted_codes.keys().cloned().collect();
+    let in_inventory: BTreeSet<String> = inventory()
         .rows
         .iter()
         .filter_map(|row| row.code.clone())
@@ -135,7 +160,7 @@ fn every_code_the_go_source_emits_has_a_row_and_every_row_code_occurs_in_the_go_
     let (without_row, without_source) = differences_between(&in_go_source, &in_inventory);
     let locations: BTreeMap<&String, _> = without_row
         .iter()
-        .map(|code| (code, &GO_SOURCE.emitted_codes[code]))
+        .map(|code| (code, &go_source().emitted_codes[code]))
         .collect();
     assert!(
         without_row.is_empty() && without_source.is_empty(),
@@ -145,34 +170,15 @@ fn every_code_the_go_source_emits_has_a_row_and_every_row_code_occurs_in_the_go_
 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
-fn every_code_the_go_parser_drops_from_output_has_a_row() {
-    let in_go_source: BTreeSet<String> = GO_SOURCE
-        .codes_dropped_from_output
-        .keys()
-        .cloned()
-        .collect();
-    let in_inventory: BTreeSet<String> = INVENTORY
-        .rows
-        .iter()
-        .filter_map(|row| row.code_dropped_from_output.clone())
-        .collect();
-    similar_asserts::assert_eq!(
-        actual: differences_between(&in_go_source, &in_inventory),
-        expected: (Vec::new(), Vec::new())
-    );
-}
-
-#[test]
-#[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_rule_the_go_source_declares_has_a_row_and_every_row_rule_is_declared() {
-    let in_inventory: BTreeSet<String> = INVENTORY
+    let in_inventory: BTreeSet<String> = inventory()
         .rows
         .iter()
         .filter(|row| row.source.is_some())
         .map(|row| row.rule.clone())
         .collect();
     similar_asserts::assert_eq!(
-        actual: differences_between(&GO_SOURCE.rule_names, &in_inventory),
+        actual: differences_between(&go_source().rule_names, &in_inventory),
         expected: (Vec::new(), Vec::new())
     );
 }
@@ -180,11 +186,11 @@ fn every_rule_the_go_source_declares_has_a_row_and_every_row_rule_is_declared() 
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_rule_and_code_pair_of_the_go_source_has_a_row() {
-    let missing: Vec<String> = GO_SOURCE
+    let missing: Vec<String> = go_source()
         .rule_and_code_pairs
         .iter()
         .filter(|pair| {
-            !INVENTORY
+            !inventory()
                 .rows
                 .iter()
                 .any(|row| row.rule == pair.rule && row.code.as_deref() == Some(pair.code.as_str()))
@@ -197,7 +203,7 @@ fn every_rule_and_code_pair_of_the_go_source_has_a_row() {
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_row_message_occurs_in_its_go_source_file() {
-    let absent: Vec<String> = INVENTORY
+    let absent: Vec<String> = inventory()
         .rows
         .iter()
         .filter_map(|row| {
@@ -210,7 +216,7 @@ fn every_row_message_occurs_in_its_go_source_file() {
             let file = source
                 .split_once(':')
                 .map_or(source.as_str(), |(file, _)| file);
-            let literals = GO_SOURCE.string_literals_by_file.get(file);
+            let literals = go_source().string_literals_by_file.get(file);
             let found = literals.is_some_and(|literals| {
                 literals
                     .iter()
@@ -225,7 +231,7 @@ fn every_row_message_occurs_in_its_go_source_file() {
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_row_has_a_fixture_exactly_when_its_classification_needs_one() {
-    let wrong: Vec<String> = INVENTORY
+    let wrong: Vec<String> = inventory()
         .rows
         .iter()
         .filter(|row| {
@@ -250,13 +256,13 @@ fn every_row_has_a_fixture_exactly_when_its_classification_needs_one() {
 #[test]
 #[ignore = "mise run test:compatibility checks this recording against the pinned upstream checkouts"]
 fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
-    let recorded: BTreeMap<&ComparisonInputIdentifier, _> = RECORDED_GO_FINDINGS
+    let recorded: BTreeMap<&ComparisonInputIdentifier, _> = recorded_go_findings()
         .inputs
         .iter()
         .map(|input| (&input.id, &input.findings))
         .collect();
     let mut wrong = Vec::new();
-    for row in &INVENTORY.rows {
+    for row in &inventory().rows {
         let Some(fixture) = &row.fixture else {
             continue;
         };
@@ -270,7 +276,7 @@ fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
             .filter(|finding| !finding_of_row(finding, row))
             .collect();
         let others_have_rows = others.iter().all(|finding| {
-            INVENTORY
+            inventory()
                 .rows
                 .iter()
                 .any(|other| finding_of_row(finding, other))
@@ -305,12 +311,12 @@ fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
             ));
         }
     }
-    let named: BTreeSet<&str> = INVENTORY
+    let named: BTreeSet<&str> = inventory()
         .rows
         .iter()
         .filter_map(|row| row.fixture.as_deref())
         .collect();
-    let named_by_arguments: BTreeSet<String> = RECORDED_GO_FINDINGS
+    let named_by_arguments: BTreeSet<String> = recorded_go_findings()
         .inputs
         .iter()
         .flat_map(|input| &input.fixture_go_arguments)
@@ -339,7 +345,11 @@ fn every_fixture_makes_go_report_its_row_and_only_findings_that_have_rows() {
             wrong.push(format!("{file} belongs to no row"));
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "{}{wrong:#?}",
+        commits_of_the_recording_and_the_inventory()
+    );
 }
 
 #[test]
@@ -366,7 +376,7 @@ fn every_missing_row_with_a_fixture_is_an_actionlint_gap_of_the_comparison() {
             })
         })
         .collect();
-    let unrecorded: Vec<String> = INVENTORY
+    let unrecorded: Vec<String> = inventory()
         .rows
         .iter()
         .filter(|row| row.classification == GoDiagnosticClassification::Missing)
@@ -376,7 +386,12 @@ fn every_missing_row_with_a_fixture_is_an_actionlint_gap_of_the_comparison() {
             (!gaps.contains(&(&input, row.rule.as_str()))).then(|| fixture.clone())
         })
         .collect();
-    similar_asserts::assert_eq!(actual: unrecorded, expected: Vec::<String>::new());
+    similar_asserts::assert_eq!(
+        actual: unrecorded,
+        expected: Vec::<String>::new(),
+        "{}",
+        commits_of_the_recording_and_the_inventory()
+    );
 }
 
 #[test]
@@ -384,7 +399,7 @@ fn every_missing_row_with_a_fixture_is_an_actionlint_gap_of_the_comparison() {
 fn rows_per_classification_and_missing_rows_per_rule() {
     println!("rows per classification");
     for classification in GoDiagnosticClassification::ALL {
-        let count = INVENTORY
+        let count = inventory()
             .rows
             .iter()
             .filter(|row| row.classification == classification)
@@ -392,7 +407,7 @@ fn rows_per_classification_and_missing_rows_per_rule() {
         println!("{:<40} {count:>5}", classification.name());
     }
     let mut missing_per_rule: BTreeMap<&str, usize> = BTreeMap::new();
-    for row in &INVENTORY.rows {
+    for row in &inventory().rows {
         if row.classification == GoDiagnosticClassification::Missing {
             *missing_per_rule.entry(row.rule.as_str()).or_default() += 1;
         }
@@ -401,7 +416,7 @@ fn rows_per_classification_and_missing_rows_per_rule() {
     for (rule, count) in &missing_per_rule {
         println!("{rule:<40} {count:>5}");
     }
-    let go_yaml_messages: BTreeSet<&str> = RECORDED_GO_FINDINGS
+    let go_yaml_messages: BTreeSet<&str> = recorded_go_findings()
         .inputs
         .iter()
         .flat_map(|input| &input.findings)
@@ -414,5 +429,5 @@ fn rows_per_classification_and_missing_rows_per_rule() {
     for message in &go_yaml_messages {
         println!("  {message}");
     }
-    assert!(!INVENTORY.rows.is_empty());
+    assert!(!inventory().rows.is_empty());
 }

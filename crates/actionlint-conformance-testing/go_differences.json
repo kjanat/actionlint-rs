@@ -5211,6 +5211,58 @@
 		{
 			"findings": [
 				{
+					"category": "actionlint-gap",
+					"rationale": "not implemented",
+					"evidence": [
+						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L67",
+						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/suppression/inline.go#L278",
+						"https://github.com/kjanat/actionlint/blob/8512f5c5ff5f94f29063212904499398416d87dd/internal/results/policy/inline.go#L119"
+					]
+				}
+			],
+			"differences": {
+				"bounded/go-codes/forbidden-suppression/diagnostic-code-suppression-disallowed-by-policy.yml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 40,
+							"rule": "forbidden-suppression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 23,
+							"rule": "script-injection"
+						},
+						{
+							"line": 7,
+							"column": 40,
+							"rule": "inline-suppression"
+						}
+					]
+				},
+				"bounded/go-codes/inline-suppression/unknown-suppression-rule.yml": {
+					"only_go": [
+						{
+							"line": 7,
+							"column": 24,
+							"rule": "unused-suppression"
+						}
+					],
+					"only_rust": [
+						{
+							"line": 7,
+							"column": 24,
+							"rule": "inline-suppression"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
 					"category": "extra-lint",
 					"rationale": "Both report the empty workflows pattern. This implementation also reports the empty string in syntax-check.",
 					"evidence": [

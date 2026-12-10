@@ -129,10 +129,10 @@ also applies the machine setup of the global mise configuration.
 | `mise run test`                  | Runs the Rust tests.                                                                    |
 | `mise run wasm`                  | Rebuilds `pkg/` and formats it.                                                         |
 | `mise run test:js`               | Builds the site and runs the Node.js tests.                                             |
-| `mise run test:compatibility`    | Checks each recording against its `upstream/` pin. The Compatibility workflow runs it.  |
+| `mise run test:compatibility`    | Records Go findings, then checks each recording. The Compatibility workflow runs it.    |
 | `mise run check`                 | Runs `test:js`, `test` and `lint` in that order.                                        |
 | `mise run plugins:examples`      | Builds the example plugins for `wasm32-wasip2`. `test` runs it first.                   |
-| `mise run record:go-findings`    | Rebuilds `go_findings.json` from the Go checkout. It needs Go.                          |
+| `mise run record:go-findings`    | Rebuilds `go_findings.json` with the Go package that pkg.pr.new builds from `master`.   |
 | `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue.     |
 | `mise run record:loose-mappings` | Rebuilds the table of mappings without properties from the workflow and action schemas. |
 
@@ -148,10 +148,10 @@ for WebAssembly, and on a native-only dependency in the facade or in a crate tha
 
 After a push to `master`, check the three workflows: CI, Compatibility and Pages.
 
-A test that checks a recording against an `upstream/` pin carries `#[ignore]` and runs in
-`mise run test:compatibility`: the Go comparison, the event payload table, the freshness of the
-YamlDotNet verdicts and the case counts of the reference suites. `mise run test` stays green when a
-pin moves. A test of our own behaviour against a reference stays in `mise run test`.
+A test that checks a recording against an `upstream/` pin or against Go at `master` carries
+`#[ignore]` and runs in `mise run test:compatibility`: the Go comparison, the event payload table,
+the freshness of the YamlDotNet verdicts and the case counts of the reference suites.
+`mise run test` stays green when a pin moves. A test of our own behaviour against a reference stays in `mise run test`.
 
 Name crates, types and functions in full words that say what they hold or do:
 `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.

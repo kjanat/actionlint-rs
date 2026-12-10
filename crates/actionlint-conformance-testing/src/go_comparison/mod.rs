@@ -19,9 +19,8 @@ pub use recorded_go_differences::{
 };
 pub use recorded_go_findings::{
     ComparisonInputIdentifier, InputTexts, RecordedGoFinding, RecordedGoFindings,
-    RecordedGoFindingsError, RecordedGoInput, check_recorded_commit_against_pin,
-    pinned_upstream_actionlint_commit, read_input_texts, read_recorded_go_findings,
-    sha256_hexadecimal,
+    RecordedGoFindingsError, RecordedGoInput, pinned_upstream_actionlint_commit, read_input_texts,
+    read_recorded_go_findings, sha256_hexadecimal,
 };
 pub use rust_findings::{
     GoTestProject, GoTestProjectFile, RUST_CONFIGURATION_DISABLING_SHELLCHECK,
