@@ -3,20 +3,21 @@ use std::ops::Range;
 use crate::literal_script_output::{
     LiteralStatements, LiteralStatementsEnd, RunnerFileWrite, literal_statements,
 };
-use crate::shell_dialect::ShellDialect;
-use crate::shell_variable_uses::ShellParseFailure;
+use actionlint_plugin_sdk::types::ShellDialect;
+
+use crate::shell_script_parsing::ShellScriptFailsToParse;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum RunnerFile {
+pub(crate) enum RunnerFile {
     Output,
     Environment,
     State,
 }
 
 impl RunnerFile {
-    pub const ALL: [Self; 3] = [Self::Output, Self::Environment, Self::State];
+    pub(crate) const ALL: [Self; 3] = [Self::Output, Self::Environment, Self::State];
 
-    pub fn variable_name(self) -> &'static str {
+    pub(crate) fn variable_name(self) -> &'static str {
         match self {
             Self::Output => "GITHUB_OUTPUT",
             Self::Environment => "GITHUB_ENV",
@@ -26,23 +27,23 @@ impl RunnerFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunnerFileContents {
+pub(crate) struct RunnerFileContents {
     pub file: RunnerFile,
     pub text: String,
     pub destination_byte_range: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RunnerFileWrites {
+pub(crate) enum RunnerFileWrites {
     Literal(Vec<RunnerFileContents>),
     HoldsATemplate,
     HoldsAStatementOutsideTheLiteralForms,
 }
 
-pub fn literal_runner_file_writes(
+pub(crate) fn literal_runner_file_writes(
     text: &str,
     dialect: ShellDialect,
-) -> Result<RunnerFileWrites, ShellParseFailure> {
+) -> Result<RunnerFileWrites, ShellScriptFailsToParse> {
     Ok(match literal_statements(text, dialect)? {
         LiteralStatements::HoldsATemplate => RunnerFileWrites::HoldsATemplate,
         LiteralStatements::Evaluated {
@@ -87,7 +88,7 @@ fn final_contents(writes: &[RunnerFileWrite]) -> Vec<RunnerFileContents> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RunnerFileRecordProblem {
+pub(crate) enum RunnerFileRecordProblem {
     LineIsNeitherForm { line: String },
     DelimitedRecordWithEmptyNameOrDelimiter { line: String },
     DelimitedRecordWithoutItsDelimiter { name: String, delimiter: String },
@@ -101,7 +102,7 @@ pub enum RunnerFileRecordProblem {
 ///
 /// [record-forms]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/FileCommandManager.cs#L391-L439
 /// [windows-line-ends]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/FileCommandManager.cs#L483
-pub fn runner_file_record_problem(text: &str) -> Option<RunnerFileRecordProblem> {
+pub(crate) fn runner_file_record_problem(text: &str) -> Option<RunnerFileRecordProblem> {
     let unix = record_problem(text, false)?;
     record_problem(text, true)?;
     Some(unix)

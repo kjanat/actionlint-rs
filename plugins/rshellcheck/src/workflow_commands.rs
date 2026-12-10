@@ -1,7 +1,7 @@
 use actionlint_github_runner_compatibility::equals_ordinal_ignore_case;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WorkflowCommandLineProblem {
+pub(crate) enum WorkflowCommandLineProblem {
     UnknownCommand { name: String },
     CommandWithoutClosingSeparator { name: String },
 }
@@ -51,7 +51,7 @@ fn is_registered(name: &str) -> bool {
 ///
 /// [stop-and-resume]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionCommandManager.cs#L85-L124
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct WorkflowCommandReader {
+pub(crate) struct WorkflowCommandReader {
     resume_token: Option<String>,
 }
 
@@ -98,7 +98,7 @@ fn unescaped_command_data(data: &str) -> String {
 }
 
 impl WorkflowCommandReader {
-    pub fn read_line(&mut self, line: &str) -> Option<WorkflowCommandLineProblem> {
+    pub(crate) fn read_line(&mut self, line: &str) -> Option<WorkflowCommandLineProblem> {
         let command = command_line(line);
         if let Some(token) = &self.resume_token {
             let resumes_with = |name: &str| equals_ordinal_ignore_case(name, token);

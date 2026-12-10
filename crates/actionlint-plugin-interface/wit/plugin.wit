@@ -38,6 +38,7 @@ interface types {
     enum github-run-effect {
         run-fails-at-load-or-startup,
         step-or-job-fails-when-reached,
+        run-succeeds-while-the-step-or-job-does-nothing,
         no-effect-on-the-run,
     }
 

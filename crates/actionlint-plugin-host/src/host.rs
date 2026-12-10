@@ -420,6 +420,9 @@ fn effect_on_github_run_of(effect: Option<types::GithubRunEffect>) -> GithubRunE
         Some(types::GithubRunEffect::StepOrJobFailsWhenReached) => {
             GithubRunEffect::StepOrJobFailsWhenReached
         }
+        Some(types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing) => {
+            GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing
+        }
         Some(types::GithubRunEffect::NoEffectOnTheRun) | None => GithubRunEffect::NoEffectOnTheRun,
     }
 }
@@ -800,6 +803,11 @@ mod tests {
                             types::GithubRunEffect::StepOrJobFailsWhenReached,
                         ),
                         code_with_effect(
+                            "ignored",
+                            types::Severity::Warning,
+                            types::GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
+                        ),
+                        code_with_effect(
                             "lint",
                             types::Severity::Error,
                             types::GithubRunEffect::NoEffectOnTheRun,
@@ -820,6 +828,7 @@ mod tests {
             expected: [
                 GithubRunEffect::RunFailsAtLoadOrStartup,
                 GithubRunEffect::StepOrJobFailsWhenReached,
+                GithubRunEffect::RunSucceedsWhileTheStepOrJobDoesNothing,
                 GithubRunEffect::NoEffectOnTheRun,
             ]
         );

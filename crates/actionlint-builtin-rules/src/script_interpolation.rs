@@ -42,13 +42,11 @@ pub const SCALAR_OUTSIDE_DATA_ARGUMENT: RuleCode = RuleCode::new(
 enum Insertion {
     UnknownLanguage,
     ShellWord,
-    ShellDataArgument,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum ValueProof {
     Unsafe,
-    ArgumentOnly,
     LiteralWord,
 }
 
@@ -56,16 +54,9 @@ impl ValueProof {
     fn of_text(text: &str) -> Self {
         if is_safe_script_word(text) {
             Self::LiteralWord
-        } else if is_safe_argument_literal(text) {
-            Self::ArgumentOnly
         } else {
             Self::Unsafe
         }
-    }
-
-    fn holds(self, insertion: Insertion) -> bool {
-        self == Self::LiteralWord
-            || insertion == Insertion::ShellDataArgument && self == Self::ArgumentOnly
     }
 }
 
@@ -75,17 +66,6 @@ enum Verdict {
     MayChangeSyntax,
     ScalarOutsideDataArgument,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ShellPosition {
-    data_argument: bool,
-    whole_literal_argument: bool,
-}
-
-const UNPROVED_POSITION: ShellPosition = ShellPosition {
-    data_argument: false,
-    whole_literal_argument: false,
-};
 
 const SHELL_KEYWORDS: [&str; 17] = [
     "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in",
@@ -102,17 +82,6 @@ const ALWAYS_SAFE_REFERENCES: [&str; 9] = [
     "runner.arch",
     "runner.environment",
     "job.status",
-];
-
-const ARGUMENT_SAFE_REFERENCES: [&str; 8] = [
-    "github.repository_owner",
-    "github.sha",
-    "github.run_id",
-    "github.run_number",
-    "github.run_attempt",
-    "github.repository_id",
-    "github.repository_owner_id",
-    "github.actor_id",
 ];
 
 impl Rule for ScriptInterpolation {
@@ -146,16 +115,10 @@ impl Rule for ScriptInterpolation {
             return;
         }
         let environment = StepEnvironment::of(subject, context.inherited());
-        let (insertion, whole_literal_argument) = match shell_position(subject, context) {
-            None => (Insertion::UnknownLanguage, false),
-            Some(ShellPosition {
-                data_argument: true,
-                whole_literal_argument,
-            }) => (Insertion::ShellDataArgument, whole_literal_argument),
-            Some(ShellPosition {
-                data_argument: false,
-                whole_literal_argument,
-            }) => (Insertion::ShellWord, whole_literal_argument),
+        let insertion = if reads_shell_script_file(subject, context) {
+            Insertion::ShellWord
+        } else {
+            Insertion::UnknownLanguage
         };
         let judge = Judge {
             analysis,
@@ -163,12 +126,6 @@ impl Rule for ScriptInterpolation {
             environment: &environment,
             matrix: matrix_proofs(subject),
         };
-        let closed_argument_list = whole_literal_argument
-            && !judge.is_scalar_interpolation(expression)
-            && judge.is_closed_argument_list(subject, expression);
-        if closed_argument_list {
-            return;
-        }
         let span = source_span(subject.expression, expression.span);
         match judge.verdict(expression, &analysis.value_type) {
             Verdict::Safe => {}
@@ -184,7 +141,7 @@ impl Rule for ScriptInterpolation {
                 &SCALAR_OUTSIDE_DATA_ARGUMENT,
                 span,
                 DiagnosticWording::stating(
-                    "the runner pastes this number, boolean or null into the script text outside a data argument of echo or printf, where it can form a command word or a redirection",
+                    "the runner pastes this number, boolean or null into the script text, where it can form a command word or a redirection",
                 )
                 .with_help("pass it through an environment variable and read the variable as data"),
             ),
@@ -207,78 +164,23 @@ fn invalidates_expression(analysis: &ExpressionAnalysis) -> bool {
     })
 }
 
-#[cfg(feature = "shellcheck")]
-fn shell_position(
+fn reads_shell_script_file(
     subject: &ExpressionOccurrence<'_>,
     context: &RuleContext<'_, ExpressionSubject>,
-) -> Option<ShellPosition> {
-    use actionlint_expression_syntax::scan_template_expressions;
-    use actionlint_script_analysis::prove_shell_arguments;
-    use actionlint_source_text::ByteOffset;
-
+) -> bool {
     let ExpressionSettings::InsideStep(settings) = context.inherited() else {
-        return None;
+        return false;
     };
     let ExpressionOwner::Step(site) = subject.owner else {
-        return None;
-    };
-    let StepExecution::RunScript(run) = &site.step.execution else {
-        return None;
-    };
-    let dialect = match crate::script_shell::shell_invocation_of(settings) {
-        ScriptShell::ReadsRunBlockAsScriptFile { dialect, .. } => dialect,
-        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => return None,
-    };
-    let Some(script) = &run.script_text else {
-        return Some(UNPROVED_POSITION);
-    };
-    let template_start = scan_template_expressions(&script.text)
-        .terminated_expressions
-        .into_iter()
-        .map(|location| location.delimited_span.start())
-        .find(|start| {
-            script.source_map.source_offset_of(*start)
-                == Some(subject.expression.delimited_span.start())
-        })
-        .map(ByteOffset::to_usize);
-    let Some(template_start) = template_start else {
-        return Some(UNPROVED_POSITION);
-    };
-    let proofs = prove_shell_arguments(&script.text, dialect);
-    Some(ShellPosition {
-        data_argument: proofs.is_data_argument_of_printing_command(template_start),
-        whole_literal_argument: proofs.is_whole_literal_argument_of_static_command(template_start),
-    })
-}
-
-#[cfg(not(feature = "shellcheck"))]
-fn shell_position(
-    subject: &ExpressionOccurrence<'_>,
-    context: &RuleContext<'_, ExpressionSubject>,
-) -> Option<ShellPosition> {
-    let ExpressionSettings::InsideStep(settings) = context.inherited() else {
-        return None;
-    };
-    let ExpressionOwner::Step(site) = subject.owner else {
-        return None;
+        return false;
     };
     let StepExecution::RunScript(_) = &site.step.execution else {
-        return None;
+        return false;
     };
     match crate::script_shell::shell_invocation_of(settings) {
-        ScriptShell::ReadsRunBlockAsScriptFile { .. } => Some(UNPROVED_POSITION),
-        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => None,
+        ScriptShell::ReadsRunBlockAsScriptFile { .. } => true,
+        ScriptShell::StopsBeforeTheScript | ScriptShell::Unchecked(_) => false,
     }
-}
-
-#[cfg(feature = "shellcheck")]
-fn constant_text_alternatives(subject: &ExpressionOccurrence<'_>) -> Option<Vec<String>> {
-    actionlint_script_analysis::template_string_alternatives(&subject.expression.text)
-}
-
-#[cfg(not(feature = "shellcheck"))]
-fn constant_text_alternatives(_subject: &ExpressionOccurrence<'_>) -> Option<Vec<String>> {
-    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,12 +294,12 @@ fn matrix_proofs(subject: &ExpressionOccurrence<'_>) -> MatrixProofs {
                 *counts.entry(path).or_default() += 1;
             }
         }
-        for (path, mut proof) in paths {
+        for (path, proof) in paths {
             let in_every_value = counts.get(&path) == Some(&values.len());
-            if !in_every_value || key.presence == MatrixKeyPresence::MayBeMissing {
-                proof = proof.min(ValueProof::ArgumentOnly);
-            }
-            if proof != ValueProof::Unsafe {
+            if in_every_value
+                && key.presence == MatrixKeyPresence::InEveryCombination
+                && proof == ValueProof::LiteralWord
+            {
                 result.insert(path, proof);
             }
         }
@@ -476,11 +378,10 @@ fn value_paths(
             proofs.insert(path.to_owned(), ValueProof::of_text(text));
         }
         KnownValue::Scalar => {
-            proofs.insert(path.to_owned(), ValueProof::ArgumentOnly);
+            proofs.insert(path.to_owned(), ValueProof::Unsafe);
         }
         KnownValue::Object(members) => {
             proofs.insert(path.to_owned(), ValueProof::Unsafe);
-            let mut every_member = ValueProof::LiteralWord;
             let mut names: Vec<String> = Vec::new();
             for (name, member_value) in members {
                 let lowercase = name.to_ascii_lowercase();
@@ -490,32 +391,18 @@ fn value_paths(
                 names.push(lowercase.clone());
                 let mut member = BTreeMap::new();
                 value_paths("", member_value, &mut member)?;
-                every_member =
-                    every_member.min(member.get("").copied().unwrap_or(ValueProof::Unsafe));
                 if is_script_path_name(name) {
                     for (suffix, proof) in member {
                         proofs.insert(format!("{path}.{lowercase}{suffix}"), proof);
                     }
                 }
             }
-            proofs.insert(
-                format!("{path}[*]"),
-                every_member.min(ValueProof::ArgumentOnly),
-            );
         }
         KnownValue::Array(items) => {
             proofs.insert(path.to_owned(), ValueProof::Unsafe);
-            let mut every_item = ValueProof::LiteralWord;
             for (index, item) in items.iter().enumerate() {
-                let child = format!("{path}[{index}]");
-                value_paths(&child, item, proofs)?;
-                every_item =
-                    every_item.min(proofs.get(&child).copied().unwrap_or(ValueProof::Unsafe));
+                value_paths(&format!("{path}[{index}]"), item, proofs)?;
             }
-            proofs.insert(
-                format!("{path}[*]"),
-                every_item.min(ValueProof::ArgumentOnly),
-            );
         }
     }
     Some(())
@@ -735,10 +622,6 @@ struct Judge<'judge> {
 }
 
 impl Judge<'_> {
-    fn data_argument(&self) -> bool {
-        self.insertion == Insertion::ShellDataArgument
-    }
-
     fn type_of(&self, expression: &Expression) -> Option<&ValueType> {
         self.analysis.type_of_subexpression(expression)
     }
@@ -759,35 +642,15 @@ impl Judge<'_> {
         )
     }
 
-    fn is_closed_argument_list(
-        &self,
-        subject: &ExpressionOccurrence<'_>,
-        expression: &Expression,
-    ) -> bool {
-        let alternatives = match environment_variable_name(expression) {
-            Some(name) => self
-                .environment
-                .literal_value(name)
-                .map(|text| vec![text.to_owned()]),
-            None => constant_text_alternatives(subject),
-        };
-        alternatives.is_some_and(|alternatives| {
-            !alternatives.is_empty() && alternatives.iter().all(|text| is_safe_argument_list(text))
-        })
-    }
-
     fn verdict(&self, expression: &Expression, value_type: &ValueType) -> Verdict {
-        let unsafe_scalar = if self.data_argument() {
-            Verdict::Safe
-        } else {
-            Verdict::ScalarOutsideDataArgument
-        };
         if *value_type == ValueType::String && self.is_scalar_interpolation(expression) {
-            return unsafe_scalar;
+            return Verdict::ScalarOutsideDataArgument;
         }
         match value_type {
             ValueType::Object(_) | ValueType::Array(_) => return Verdict::Safe,
-            ValueType::Boolean | ValueType::Number | ValueType::Null => return unsafe_scalar,
+            ValueType::Boolean | ValueType::Number | ValueType::Null => {
+                return Verdict::ScalarOutsideDataArgument;
+            }
             ValueType::Any | ValueType::String => {}
         }
         if self.insertion == Insertion::UnknownLanguage {
@@ -802,7 +665,7 @@ impl Judge<'_> {
 
     fn is_safe_reference(&self, expression: &Expression) -> bool {
         if self.is_scalar_interpolation(expression) {
-            return self.data_argument();
+            return false;
         }
         if self.is_known_status_selector(expression) {
             return true;
@@ -813,7 +676,7 @@ impl Judge<'_> {
         environment_variable_name(expression).is_some_and(|name| {
             self.environment
                 .literal_value(name)
-                .is_some_and(|text| ValueProof::of_text(text).holds(self.insertion))
+                .is_some_and(|text| ValueProof::of_text(text) == ValueProof::LiteralWord)
         })
     }
 
@@ -830,31 +693,9 @@ impl Judge<'_> {
         let Some(proofs) = &self.matrix else {
             return false;
         };
-        if let Some(proof) = matrix_reference_path(expression).and_then(|path| proofs.get(&path)) {
-            return proof.holds(self.insertion);
-        }
-        if !self.data_argument() {
-            return false;
-        }
-        let base = match &ungrouped(expression).kind {
-            ExpressionKind::IndexAccess { operand, .. } => matrix_reference_path(operand),
-            ExpressionKind::PropertyDereference { receiver, .. } => matrix_reference_path(receiver),
-            ExpressionKind::NullLiteral
-            | ExpressionKind::BooleanLiteral(_)
-            | ExpressionKind::IntegerLiteral(_)
-            | ExpressionKind::FloatLiteral(_)
-            | ExpressionKind::StringLiteral(_)
-            | ExpressionKind::ContextAccess(_)
-            | ExpressionKind::ObjectFilter { .. }
-            | ExpressionKind::FunctionCall { .. }
-            | ExpressionKind::LogicalNot { .. }
-            | ExpressionKind::Comparison { .. }
-            | ExpressionKind::LogicalChain { .. }
-            | ExpressionKind::Grouping { .. }
-            | ExpressionKind::MissingAfterSyntaxError => None,
-        };
-        base.and_then(|base| proofs.get(&format!("{base}[*]")))
-            .is_some_and(|proof| proof.holds(Insertion::ShellDataArgument))
+        matrix_reference_path(expression)
+            .and_then(|path| proofs.get(&path))
+            .is_some_and(|proof| *proof == ValueProof::LiteralWord)
     }
 
     /// This follows `safeScriptExpression`.
@@ -863,16 +704,14 @@ impl Judge<'_> {
     ///
     /// [safe-script-expression]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/rules/correctness/script-interpolation.go#L148
     fn is_safe(&self, operand: Operand<'_>) -> bool {
-        let data_argument = self.data_argument();
         if let Some(value) = operand.constant() {
             return match value {
-                LooseJsonValue::Null | LooseJsonValue::Boolean(_) | LooseJsonValue::Number(_) => {
-                    data_argument
-                }
-                LooseJsonValue::String(text) => {
-                    data_argument && is_safe_argument_literal(&text) || is_safe_script_word(&text)
-                }
-                LooseJsonValue::Array(_) | LooseJsonValue::Object(_) => false,
+                LooseJsonValue::String(text) => is_safe_script_word(&text),
+                LooseJsonValue::Null
+                | LooseJsonValue::Boolean(_)
+                | LooseJsonValue::Number(_)
+                | LooseJsonValue::Array(_)
+                | LooseJsonValue::Object(_) => false,
             };
         }
         if let Some((operator, left, right)) = operand.split() {
@@ -884,18 +723,16 @@ impl Judge<'_> {
         if self.is_safe_reference(expression) || self.is_safe_status_reference(expression) {
             return true;
         }
-        if let Some(path) = reference_path(expression) {
-            if ALWAYS_SAFE_REFERENCES.contains(&path.as_str()) {
-                return true;
-            }
-            if ARGUMENT_SAFE_REFERENCES.contains(&path.as_str()) {
-                return data_argument;
-            }
+        if reference_path(expression)
+            .is_some_and(|path| ALWAYS_SAFE_REFERENCES.contains(&path.as_str()))
+        {
+            return true;
         }
         match &expression.kind {
-            ExpressionKind::Comparison { .. } | ExpressionKind::LogicalNot { .. } => data_argument,
             ExpressionKind::FunctionCall { .. } => self.is_safe_call(expression),
-            ExpressionKind::NullLiteral
+            ExpressionKind::Comparison { .. }
+            | ExpressionKind::LogicalNot { .. }
+            | ExpressionKind::NullLiteral
             | ExpressionKind::BooleanLiteral(_)
             | ExpressionKind::IntegerLiteral(_)
             | ExpressionKind::FloatLiteral(_)
@@ -934,19 +771,7 @@ impl Judge<'_> {
         let Some((name, arguments)) = function_name(expression) else {
             return false;
         };
-        let data_argument = self.data_argument();
         match name.as_str() {
-            "contains" | "startswith" | "endswith" | "hashfiles" | "success" | "failure"
-            | "cancelled" | "always" => data_argument,
-            "tojson" => match arguments {
-                [argument] => {
-                    matches!(
-                        ungrouped(argument).kind,
-                        ExpressionKind::Comparison { .. } | ExpressionKind::LogicalNot { .. }
-                    ) && data_argument
-                }
-                _ => false,
-            },
             "case" if arguments.len() >= 3 && arguments.len() % 2 == 1 => {
                 let Some((fallback, pairs)) = arguments.split_last() else {
                     return false;
@@ -985,9 +810,6 @@ impl Judge<'_> {
     }
 
     fn is_safe_when_falsy(&self, operand: Operand<'_>) -> bool {
-        if self.data_argument() {
-            return true;
-        }
         if let Some(value) = operand.constant() {
             return is_truthy(&value) || self.is_safe(operand);
         }
@@ -1037,26 +859,12 @@ impl Judge<'_> {
             "needs" => property == "result",
             _ => false,
         };
-        status_property
-            && (self.data_argument() || static_selector && self.is_safe_reference(receiver))
+        status_property && static_selector && self.is_safe_reference(receiver)
     }
 }
 
 fn is_literal_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || "_./:-".contains(character)
-}
-
-fn is_argument_character(character: char) -> bool {
-    is_literal_character(character) || "=+,@%^~*?[]".contains(character)
-}
-
-fn is_safe_argument_literal(text: &str) -> bool {
-    text.chars().all(is_argument_character)
-}
-
-fn is_safe_argument_list(text: &str) -> bool {
-    text.chars()
-        .all(|character| character == ' ' || character == '\t' || is_argument_character(character))
 }
 
 fn is_safe_script_word(text: &str) -> bool {
@@ -1070,7 +878,6 @@ fn is_safe_script_word(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use indoc::indoc;
 
     #[test]
     fn literal_words_exclude_keywords_io_numbers_and_shell_syntax() {
@@ -1090,45 +897,6 @@ mod tests {
             "", "0", "123", "a b", "$x", "a;b", "*.txt", "a,b", "@args", "%NAME%", "a!b",
         ]) {
             assert!(!is_safe_script_word(word), "{word}");
-        }
-    }
-
-    #[test]
-    fn argument_literals_and_lists_accept_globs_and_reject_syntax() {
-        for text in ["", "a=b", "*.go", "~/cache", "--exclude=.[^/]*"] {
-            assert!(is_safe_argument_literal(text), "{text}");
-        }
-        assert!(!is_safe_argument_literal("a b"));
-        for text in [
-            "",
-            "--allow-no-files --diff ",
-            "--excludes .github",
-            "--flag\tvalue",
-            "if fi 2",
-            "x=y",
-        ] {
-            assert!(is_safe_argument_list(text), "{text}");
-        }
-        for text in [
-            "a; id",
-            "$(id)",
-            "`id`",
-            indoc! {r#"
-                x
-                y"#},
-            "x\ry",
-            "x\u{a0}y",
-            "x|y",
-            "x>y",
-            "x<y",
-            "x#y",
-            "x'y",
-            "x\"y",
-            "x\\y",
-            "x!y",
-            "{a,b}",
-        ] {
-            assert!(!is_safe_argument_list(text), "{text:?}");
         }
     }
 

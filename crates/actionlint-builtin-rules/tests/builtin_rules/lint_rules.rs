@@ -339,8 +339,6 @@ fn the_default_enablement_follows_the_go_defaults() {
         "unpinned-reference",
         "job-timeout",
         "step-name-truncated-in-job-log",
-        "workflow-command-syntax",
-        "errexit-status",
     ] {
         similar_asserts::assert_eq!(actual: state(rule), expected: RuleState::Disabled, "{rule}");
     }

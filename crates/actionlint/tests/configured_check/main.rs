@@ -716,7 +716,7 @@ fn invalid_repository_settings_are_configuration_errors() {
                   build:
                     runs-on: gpu-1
                     steps:
-                      - run: echo
+                      - run: ./build.sh
             "#},
         )
         .with_file(
@@ -766,12 +766,12 @@ fn invalid_repository_settings_are_configuration_errors() {
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
-            vec!["invalid-output-file"],
+            vec!["executable-bit"],
             Some((
-                "cannot check the run scripts without a shell on runners of unknown platform",
+                "cannot check the script \"./build.sh\", on a runner of unknown platform",
                 "repo/.github/workflows/ci.yml"
             )),
-            vec![("- ", "run: echo")]
+            vec![("- run: ", "./build.sh")]
         )],
     );
 }
