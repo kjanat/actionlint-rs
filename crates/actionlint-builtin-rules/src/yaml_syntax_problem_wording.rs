@@ -178,7 +178,7 @@ fn yaml_syntax_problem_statement(kind: &YamlSyntaxProblemKind) -> (&'static Rule
         ),
         YamlSyntaxProblemKind::ContentAfterDocumentRoot => (
             &codes::CONTENT_AFTER_DOCUMENT_ROOT,
-            "document has content after its root node".to_owned(),
+            "the runner rejects content after the root node of an action manifest and fails the step that uses the action".to_owned(),
         ),
         YamlSyntaxProblemKind::UndefinedAlias { name } => (
             &codes::UNDEFINED_ALIAS,
@@ -240,11 +240,11 @@ fn yaml_syntax_problem_statement(kind: &YamlSyntaxProblemKind) -> (&'static Rule
         ),
         YamlSyntaxProblemKind::NonSpecificTag => (
             &codes::NON_SPECIFIC_TAG,
-            "the runner rejects the non-specific tag U+0021 without a suffix".to_owned(),
+            "the runner rejects the non-specific tag U+0021 without a suffix and fails the step that uses the action".to_owned(),
         ),
         YamlSyntaxProblemKind::ColonInsideFlowPlainScalar => (
             &codes::COLON_INSIDE_FLOW_PLAIN_SCALAR,
-            "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it".to_owned(),
+            "the runner rejects U+003A without a space after it in a flow plain scalar and fails the step using the action".to_owned(),
         ),
         YamlSyntaxProblemKind::UnsupportedAnchorNameCharacter { character } => (
             &codes::UNSUPPORTED_ANCHOR_NAME_CHARACTER,
@@ -263,7 +263,7 @@ fn yaml_syntax_problem_statement(kind: &YamlSyntaxProblemKind) -> (&'static Rule
         ),
         YamlSyntaxProblemKind::MissingDocumentStartMarker => (
             &codes::MISSING_DOCUMENT_START_MARKER,
-            "GitHub rejects a document after the first one without a document start marker"
+            "the runner rejects a later document without a start marker and fails the step that uses the action"
                 .to_owned(),
         ),
         YamlSyntaxProblemKind::CommentWithoutPrecedingWhitespace => (

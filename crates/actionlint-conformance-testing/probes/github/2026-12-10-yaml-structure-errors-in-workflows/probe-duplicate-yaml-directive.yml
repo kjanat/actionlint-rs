@@ -1,0 +1,13 @@
+%YAML 1.1
+%YAML 1.1
+---
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo probe

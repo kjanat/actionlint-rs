@@ -20,8 +20,7 @@ pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode::new(
     "invalid-cron-expression",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
     "schedule-more-frequent-than-five-minutes",
@@ -35,8 +34,7 @@ pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new(
     "unknown-time-zone",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 

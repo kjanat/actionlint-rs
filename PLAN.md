@@ -221,10 +221,10 @@ origin.
 A diagnostic in a remote document lists the calls in project files that reach
 the document as reported-through locations. A diagnostic of an invocation lists
 the calls of that invocation only. The policy blocks the check on a remote
-diagnostic whose code a probe on GitHub showed to fail the run, when a
-call chain establishes the failure. A load or startup failure of a remote
-workflow blocks through every call. Any other measured failure blocks through a
-chain whose calls all run, with no constant false condition, runtime condition
+diagnostic whose code fails the run, when a call chain establishes the
+failure. A load or startup failure of a remote workflow blocks through every
+call. Any other failure blocks through a chain whose calls all run, with no
+constant false condition, runtime condition
 or `continue-on-error` on the way. A directive on a `uses:` line suppresses the
 remote diagnostic for that call. The policy reports every other remote
 diagnostic without blocking. A remote document that fails to parse makes the
@@ -267,11 +267,8 @@ impl<'p, S: Subject> RuleContext<'p, S> {
 - `RuleMetadata` lists the rule id and its codes. Each `RuleCode` carries its
   default severity and its `GithubRunEffect`: the run fails at load or startup,
   the step or job fails when reached, the run succeeds while the step or job
-  does
-  nothing, or the run is unaffected. `.measured_on_github()` marks a code whose
-  effect a probe on GitHub showed. A plugin code without an effect is
-  unaffected,
-  and a plugin code is never marked as measured.
+  does nothing, or the run is unaffected. A plugin code without an effect is
+  unaffected.
 - A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
   prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of
   the family is the prefix, then capital letters, then digits, such as

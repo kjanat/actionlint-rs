@@ -178,7 +178,7 @@ fn every_wording_case() -> Vec<WordingCase> {
         WordingCase::new(
             YamlSyntaxProblemKind::ContentAfterDocumentRoot,
             "content-after-document-root",
-            "document has content after its root node",
+            "the runner rejects content after the root node of an action manifest and fails the step that uses the action",
             Severity::Error,
         ),
         WordingCase::new(
@@ -285,13 +285,13 @@ fn every_wording_case() -> Vec<WordingCase> {
         WordingCase::new(
             YamlSyntaxProblemKind::NonSpecificTag,
             "non-specific-tag",
-            "the runner rejects the non-specific tag U+0021 without a suffix",
+            "the runner rejects the non-specific tag U+0021 without a suffix and fails the step that uses the action",
             Severity::Error,
         ),
         WordingCase::new(
             YamlSyntaxProblemKind::ColonInsideFlowPlainScalar,
             "colon-inside-flow-plain-scalar",
-            "the runner rejects U+003A inside a plain scalar in a flow collection unless a space follows it",
+            "the runner rejects U+003A without a space after it in a flow plain scalar and fails the step using the action",
             Severity::Error,
         ),
         WordingCase::new(
@@ -316,7 +316,7 @@ fn every_wording_case() -> Vec<WordingCase> {
         WordingCase::new(
             YamlSyntaxProblemKind::MissingDocumentStartMarker,
             "missing-document-start-marker",
-            "GitHub rejects a document after the first one without a document start marker",
+            "the runner rejects a later document without a start marker and fails the step that uses the action",
             Severity::Error,
         ),
         WordingCase::new(

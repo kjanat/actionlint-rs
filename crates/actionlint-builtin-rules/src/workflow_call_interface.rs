@@ -15,8 +15,7 @@ pub const DEFAULT_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
     "default-does-not-match-input-type",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const DEFAULT_OF_REQUIRED_INPUT: RuleCode = RuleCode::new(
     "default-of-required-input",

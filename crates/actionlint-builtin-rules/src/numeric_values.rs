@@ -34,8 +34,7 @@ pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::new(
     "max-parallel-out-of-range",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new(
     "trailing-zero-float",

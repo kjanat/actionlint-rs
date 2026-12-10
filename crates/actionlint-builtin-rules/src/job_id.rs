@@ -14,15 +14,13 @@ pub const INVALID_JOB_ID: RuleCode = RuleCode::new(
     "invalid-job-id",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 pub const RESERVED_JOB_ID_PREFIX: RuleCode = RuleCode::new(
     "reserved-job-id-prefix",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for JobId {
     type Subject = Job;

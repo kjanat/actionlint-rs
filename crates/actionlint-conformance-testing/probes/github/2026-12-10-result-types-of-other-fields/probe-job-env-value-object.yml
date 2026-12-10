@@ -1,0 +1,12 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    env:
+      PROBE: ${{ fromJSON('{"a":1}') }}
+    steps:
+      - run: echo probe
