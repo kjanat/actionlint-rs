@@ -523,8 +523,6 @@ Each step ends when its exit condition holds in CI.
 
 ## Unresolved questions
 
-- fujo 0.3.0: with a default command, `--help` lists no subcommands.
-  It has no flag groups and no `--help=TOPIC`.
 - `rshellcheck-core` is GPL-3.0-or-later and this workspace is MIT.
   The `actionlint` binary links it through the cargo feature `shellcheck`, on by
   default and off in `pkg/`.
