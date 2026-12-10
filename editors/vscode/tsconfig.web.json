@@ -1,0 +1,15 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"module": "preserve",
+		"moduleResolution": "bundler",
+		"lib": ["ES2024", "WebWorker"],
+		"types": []
+	},
+	"include": [
+		"src/web",
+		"src/shared",
+		"test/integration/web-extension-host-suite.ts",
+		"test/integration/actionlint-diagnostics.ts"
+	]
+}
