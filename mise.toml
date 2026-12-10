@@ -38,7 +38,7 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 }
 "upstream/actions-runner"           = {
   url    = "https://github.com/actions/runner.git",
-  ref    = "34c96b712197f3952e87e3c45135824c8d3b96ab",
+  ref    = "4f3a1023d8715cf4e18d94a16429ba99901182ac",
   filter = "blob:none"
 }
 "upstream/schemastore"              = {
