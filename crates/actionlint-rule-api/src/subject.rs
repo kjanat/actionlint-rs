@@ -56,6 +56,22 @@ impl<'project, S: Subject + ?Sized> Occurrence<'project, S> {
             ..self
         }
     }
+
+    pub fn view(&self) -> &S::View<'project> {
+        &self.view
+    }
+
+    pub fn scope(&self) -> &Scope<'project> {
+        &self.scope
+    }
+
+    pub fn inherited(&self) -> &S::Inherited<'project> {
+        &self.inherited
+    }
+
+    pub fn called_through(&self) -> &[UsesLocation] {
+        &self.called_through
+    }
 }
 
 pub trait CalleeAvailability {

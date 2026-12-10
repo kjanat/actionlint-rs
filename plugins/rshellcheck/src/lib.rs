@@ -1,0 +1,307 @@
+mod options;
+mod run_script_check;
+mod shellcheck_diagnosis;
+mod startup_line;
+mod template_variants;
+
+use actionlint_plugin_sdk::types::{GithubRunEffect, RunScript};
+use actionlint_plugin_sdk::{
+    CheckInput, Plugin, PluginRules, Reporter, Rule, RuleCodeFamily, RuleMetadata,
+};
+
+use crate::options::parse_options;
+use crate::run_script_check::check_run_script;
+
+const PLUGIN_NAME: &str = "rshellcheck";
+
+const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily {
+    prefix: "SC",
+    effect_on_github_run: Some(GithubRunEffect::NoEffectOnTheRun),
+};
+
+struct ShellCheckRunScripts;
+
+impl Rule for ShellCheckRunScripts {
+    type Subject = actionlint_plugin_sdk::RunScript;
+
+    const METADATA: RuleMetadata = RuleMetadata::new(
+        PLUGIN_NAME,
+        "Check bash and sh run scripts with ShellCheck",
+        &[],
+    )
+    .with_code_families(&[&SHELLCHECK_CODES]);
+
+    fn check(
+        &self,
+        script: &RunScript,
+        input: &CheckInput<'_>,
+        report: &mut Reporter,
+    ) -> Result<(), String> {
+        let options = parse_options(input.options)?;
+        check_run_script(script, &options, report);
+        Ok(())
+    }
+}
+
+struct RshellcheckPlugin;
+
+impl Plugin for RshellcheckPlugin {
+    const NAME: &'static str = PLUGIN_NAME;
+
+    fn rules() -> PluginRules {
+        PluginRules::new().with_rule(ShellCheckRunScripts)
+    }
+}
+
+actionlint_plugin_sdk::export_plugin!(RshellcheckPlugin);
+
+#[cfg(test)]
+mod tests {
+    use actionlint_plugin_sdk::check_plugin_rule;
+    use actionlint_plugin_sdk::types::{
+        CheckResult, Document, DocumentKind, EffectiveShell, EnvironmentNames, Occurrence, Report,
+        RunnerPlatform, Severity, ShFamilyShell, ShellCommand, ShellDialect, ShellOption,
+        ShellOptionGroup, ShellOrigin, ShellScriptInput, SkippedAnalysis, SourceSegment,
+        SourceSegmentKind, Span, TextRange, UndeterminedShell, UndeterminedShellArguments,
+    };
+
+    use super::*;
+
+    const STEP: Span = Span { start: 0, end: 30 };
+
+    fn bash(input: ShellScriptInput) -> EffectiveShell {
+        EffectiveShell::Command(ShellCommand {
+            command_line: "bash".to_owned(),
+            origin: ShellOrigin::RunnerDefault,
+            interpreter: "bash".to_owned(),
+            sh_family: Some(ShFamilyShell {
+                dialect: ShellDialect::Bash,
+                input,
+            }),
+        })
+    }
+
+    fn script(text: &str, shell: EffectiveShell, platform: RunnerPlatform) -> RunScript {
+        let length = u32::try_from(text.len()).unwrap();
+        RunScript {
+            step: STEP,
+            span: Span {
+                start: 10,
+                end: 10 + length,
+            },
+            text: text.to_owned(),
+            segments: vec![SourceSegment {
+                text: TextRange {
+                    start: 0,
+                    end: length,
+                },
+                document: Span {
+                    start: 10,
+                    end: 10 + length,
+                },
+                kind: SourceSegmentKind::Copied,
+            }],
+            templates: Vec::new(),
+            shell,
+            platform,
+            environment: EnvironmentNames {
+                names: vec!["foo".to_owned()],
+                complete: true,
+            },
+        }
+    }
+
+    fn check(options: &str, script: RunScript) -> CheckResult {
+        check_plugin_rule::<RshellcheckPlugin>(
+            PLUGIN_NAME,
+            &CheckInput {
+                document: &Document {
+                    path: ".github/workflows/ci.yml".to_owned(),
+                    kind: DocumentKind::Workflow,
+                    text: String::new(),
+                },
+                options,
+            },
+            &[Occurrence::RunScript(script)],
+        )
+    }
+
+    fn codes(result: &CheckResult) -> Vec<&str> {
+        result
+            .reports
+            .iter()
+            .map(|report| report.code.as_str())
+            .collect()
+    }
+
+    fn script_file() -> ShellScriptInput {
+        ShellScriptInput::ScriptFile(Vec::new())
+    }
+
+    #[test]
+    fn a_finding_reports_its_shellcheck_code_and_severity_at_the_document_span() {
+        similar_asserts::assert_eq!(
+            actual: check(
+                "{}",
+                script("echo $1", bash(script_file()), RunnerPlatform::LinuxOrMacos)
+            ),
+            expected: CheckResult {
+                reports: vec![Report {
+                    code: "SC2086".to_owned(),
+                    severity: Some(Severity::Information),
+                    origin: Span { start: 15, end: 17 },
+                    reported_through: Vec::new(),
+                    message: "Double quote to prevent globbing and word splitting".to_owned(),
+                    help: None,
+                    fixes: Vec::new(),
+                }],
+                skipped: Vec::new(),
+                failure: None,
+            }
+        );
+    }
+
+    #[test]
+    fn the_environment_names_are_exported_on_linux_and_macos_only() {
+        let assignment = |platform| check("{}", script("foo=1", bash(script_file()), platform));
+        similar_asserts::assert_eq!(
+            actual: [
+                codes(&assignment(RunnerPlatform::LinuxOrMacos)),
+                codes(&assignment(RunnerPlatform::Windows)),
+                codes(&assignment(RunnerPlatform::Undetermined)),
+            ],
+            expected: [vec![], vec!["SC2034"], vec!["SC2034"]]
+        );
+    }
+
+    #[test]
+    fn the_startup_options_of_the_shell_reach_shellcheck() {
+        let errexit = ShellScriptInput::ScriptFile(vec![ShellOption {
+            group: ShellOptionGroup::Set,
+            name: "errexit".to_owned(),
+            enabled: true,
+        }]);
+        let change_directory = |input| {
+            check(
+                "{}",
+                script("cd build", bash(input), RunnerPlatform::LinuxOrMacos),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                codes(&change_directory(script_file())),
+                codes(&change_directory(errexit))
+            ],
+            expected: [vec!["SC2164"], vec![]]
+        );
+    }
+
+    #[test]
+    fn a_script_that_rshellcheck_cannot_check_is_skipped_with_the_reason() {
+        let command = |command_line: &str, sh_family| {
+            EffectiveShell::Command(ShellCommand {
+                command_line: command_line.to_owned(),
+                origin: ShellOrigin::Step,
+                interpreter: command_line
+                    .split(' ')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+                sh_family,
+            })
+        };
+        let sh_family = |input| {
+            Some(ShFamilyShell {
+                dialect: ShellDialect::Bash,
+                input,
+            })
+        };
+        let shells = [
+            command("pwsh", None),
+            command("bash -c {0}", sh_family(ShellScriptInput::OtherInput)),
+            command(
+                "bash ${{ inputs.flags }} {0}",
+                sh_family(ShellScriptInput::UndeterminedArguments(
+                    UndeterminedShellArguments::Expression,
+                )),
+            ),
+            command(
+                "bash -o 'x' {0}",
+                sh_family(ShellScriptInput::UndeterminedArguments(
+                    UndeterminedShellArguments::SingleQuoteOutsideUnixArgumentRules,
+                )),
+            ),
+            command(
+                "bash --rcfile x {0}",
+                sh_family(ShellScriptInput::UndeterminedArguments(
+                    UndeterminedShellArguments::OptionOutsideTheInterpreterTable,
+                )),
+            ),
+            command("bash -q {0}", sh_family(ShellScriptInput::InvalidArguments)),
+            EffectiveShell::Undetermined(UndeterminedShell::WrittenAsExpression),
+            EffectiveShell::Undetermined(UndeterminedShell::RunnerDefaultOnWindows),
+            EffectiveShell::Undetermined(UndeterminedShell::RunnerDefaultOnUndeterminedPlatform),
+            EffectiveShell::Undetermined(UndeterminedShell::RunDefaultsWrittenAsExpression),
+            EffectiveShell::Undetermined(UndeterminedShell::JobContainerUndetermined),
+            EffectiveShell::Undetermined(UndeterminedShell::CompositeStepWithoutShell),
+        ];
+        let skipped: Vec<(Vec<SkippedAnalysis>, Vec<Report>)> = shells
+            .into_iter()
+            .map(|shell| {
+                let result = check("{}", script("echo $1", shell, RunnerPlatform::LinuxOrMacos));
+                (result.skipped, result.reports)
+            })
+            .collect();
+        let skip = |explanation: &str| {
+            (
+                vec![SkippedAnalysis {
+                    span: STEP,
+                    explanation: explanation.to_owned(),
+                }],
+                Vec::new(),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: skipped,
+            expected: [
+                skip(r#"cannot check the run scripts under shell "pwsh", a shell other than bash and sh"#),
+                skip(r#"cannot check the run scripts under shell "bash -c {0}", where the shell reads no script file from {0}"#),
+                skip(r#"cannot check the run scripts under shell "bash ${{ inputs.flags }} {0}", whose arguments hold an expression"#),
+                skip(r#"cannot check the run scripts under shell "bash -o 'x' {0}" outside Linux and macOS runners, where the program decides the meaning of single quotes"#),
+                skip(r#"cannot check the run scripts under shell "bash --rcfile x {0}", whose options lie outside the known options of that shell"#),
+                (Vec::new(), Vec::new()),
+                skip("cannot check the run scripts whose shell holds an expression"),
+                skip("cannot check the run scripts without a shell on Windows runners, which run them in PowerShell"),
+                skip("cannot check the run scripts without a shell on runners of unknown platform"),
+                skip("cannot check the run scripts under run defaults written as an expression"),
+                skip("cannot check the run scripts without a shell in a job whose container image is an expression or missing"),
+                (Vec::new(), Vec::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_options_exclude_codes_and_raise_the_minimum_severity_and_an_unknown_key_fails() {
+        let unquoted = |options| {
+            check(
+                options,
+                script("echo $1", bash(script_file()), RunnerPlatform::LinuxOrMacos),
+            )
+        };
+        similar_asserts::assert_eq!(
+            actual: [
+                codes(&unquoted(r#"{"exclude": ["SC2086"]}"#)),
+                codes(&unquoted(r#"{"severity": "warning"}"#)),
+                codes(&unquoted(r#"{"severity": "info"}"#)),
+            ],
+            expected: [vec![], vec![], vec!["SC2086"]]
+        );
+        similar_asserts::assert_eq!(
+            actual: unquoted(r#"{"shell": "bash"}"#).failure,
+            expected: Some(
+                r#"rshellcheck has no option "shell". Its options are "exclude" and "severity""#
+                    .to_owned()
+            )
+        );
+    }
+}

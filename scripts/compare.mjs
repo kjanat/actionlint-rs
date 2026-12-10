@@ -11,7 +11,7 @@ const slash = (path) => path.split(sep).join('/');
 export const CORPUS_DIRECTORY = 'internal/development/tests/integration/workflow/testdata';
 export const FIXTURE_FILE_ARGUMENT_PREFIX = 'fixture:';
 export const PROJECT_WORKFLOW_DIRECTORY = '/.github/workflows/';
-export const RUST_CONFIGURATION = 'lint:\n  rules:\n    disable: [shellcheck]\n';
+export const RUST_CONFIGURATION = '{}\n';
 export const GO_ASSESSMENT_DATE = '2026-12-08';
 
 export function runProcess(command, args, options = {}) {
@@ -471,7 +471,7 @@ export function main(argv = process.argv.slice(2)) {
 			'Go reads each input from standard input under its logical name. actionlint check reads the same text from a file of that name in the same working directory.',
 			'File, line, column and kind are compared as multisets. The kind is the Go rule name and the Rust rule id. Messages are not compared: this implementation writes its own.',
 			'Exit statuses are not compared: actionlint check exits 0 when it reports only warnings.',
-			'The reference runs with --no-tools, and the shellcheck rule is disabled in actionlint check through its --config file.',
+			'The reference runs with --no-tools, and actionlint check loads no plugin, so neither runs ShellCheck.',
 			`Both run offline with an empty cache, so remote actions and reusable workflows stay unresolved. The reference assesses lifecycle and runner support as of ${GO_ASSESSMENT_DATE}.`,
 			'One custom-runner configuration probe passes the same Go configuration to both, and actionlint check reads it with its legacy keys.',
 			'Corpus inputs are isolated files: project discovery, local actions and reusable workflows of the Go project fixtures are not reproduced.',

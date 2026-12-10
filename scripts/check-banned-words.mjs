@@ -24,6 +24,16 @@ export const linesThatKeepAnExternalName = [
 		reason: 'the MIT license is a legal text and stays word for word',
 	},
 	{
+		path: 'plugins/rshellcheck/LICENSE',
+		line: `    it) with ${wordForWhatIsDeclaredOrPromised}ual assumptions of liability to the recipient, for`,
+		reason: 'the GPL is a legal text and stays word for word',
+	},
+	{
+		path: 'plugins/rshellcheck/LICENSE',
+		line: `    any liability that these ${wordForWhatIsDeclaredOrPromised}ual assumptions directly impose on`,
+		reason: 'the GPL is a legal text and stays word for word',
+	},
+	{
 		path: 'crates/actionlint-expression-syntax/src/parser_tests.rs',
 		line:
 			`const GO_DEPTH_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/schema_${wordForWhatIsDeclaredOrPromised}_audit_test.go";`,

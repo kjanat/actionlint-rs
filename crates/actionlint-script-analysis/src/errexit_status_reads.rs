@@ -5,10 +5,10 @@ use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{InnerToken, Token};
 use rshellcheck_core::interface::PositionMap;
 
-use crate::script_diagnostics::ShellDialect;
+use crate::shell_dialect::ShellDialect;
 use crate::shell_startup::{ShellOptionGroup, ShellOptionState, ShellStartup};
 use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck::byte_offset_of;
+use crate::shellcheck_positions::byte_offset_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatusReadsAfterErrexitCommands {

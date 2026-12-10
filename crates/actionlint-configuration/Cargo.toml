@@ -19,6 +19,7 @@ actionlint-source-text        = { workspace = true }
 actionlint-suppression-policy = { workspace = true }
 actionlint-yaml-syntax        = { workspace = true }
 jsonc-parser                  = { workspace = true }
+serde_json                    = { workspace = true }
 toml_edit                     = { workspace = true }
 
 [dev-dependencies]

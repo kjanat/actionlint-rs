@@ -13,6 +13,10 @@ use actionlint_analysis_engine::{AnalysisReport, analyze_until_cancelled};
 
 use crate::configured_check::{ConfigurationLoadError, project_inputs_in_located_roots};
 use actionlint_builtin_rules::{builtin_rule_enablement, builtin_rule_set};
+#[cfg(all(test, not(target_arch = "wasm32")))]
+use actionlint_configuration::NO_PLUGIN_OPTIONS;
+#[cfg(not(target_arch = "wasm32"))]
+use actionlint_diagnostic::IncompleteRuleAnalysis;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,6 +48,21 @@ use actionlint_rule_api::{InvalidRuleDeclaration, RuleDeclaration, RuleSet};
 use actionlint_suppression_policy::{
     RemoteFindingVisibility, SuppressionPolicy, UnusedConfiguredIgnoreReporting, apply_policy,
 };
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfiguredPlugin {
+    pub reference: PluginReference,
+    pub options: String,
+}
+
+impl ConfiguredPlugin {
+    pub fn component(path: PathBuf, options: String) -> Self {
+        Self {
+            reference: PluginReference::LocalComponentFile { path },
+            options,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedProject {
@@ -312,7 +331,7 @@ fn run_check_plugins(
     let plugin_run = run_plugins(host, &plugins.loaded, project);
     analysis.diagnostics.extend(plugin_run.diagnostics);
     sort_diagnostics(&mut analysis.diagnostics);
-    analysis.completeness = plugin_run
+    let completeness = plugin_run
         .failures
         .iter()
         .map(|failure| Completeness::incomplete(failure.to_string()))
@@ -320,6 +339,18 @@ fn run_check_plugins(
             std::mem::take(&mut analysis.completeness),
             Completeness::combined_with,
         );
+    analysis.completeness =
+        plugin_run
+            .skipped_notes
+            .into_iter()
+            .fold(completeness, |completeness, note| {
+                completeness
+                    .with_incomplete_rule_analysis(IncompleteRuleAnalysis {
+                        rule: note.rule.clone(),
+                        location_lacking_facts: note.location,
+                    })
+                    .with_skipped_rule_note(note)
+            });
     plugin_run.failures
 }
 
@@ -358,31 +389,48 @@ impl CheckPlugins {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_plugins(
-    references: &[PluginReference],
+    configured: &[ConfiguredPlugin],
     runtime: &PluginRuntime,
 ) -> Result<CheckPlugins, CheckError> {
-    if references.is_empty() {
+    if configured.is_empty() {
         return Ok(CheckPlugins::none());
     }
     let host = runtime.host()?;
-    let mut loaded: Vec<LoadedPlugin> = Vec::with_capacity(references.len());
-    for reference in references {
-        let resolved = resolve_plugin(reference).map_err(CheckError::PluginResolution)?;
+    let builtin_rules = builtin_rule_set()
+        .map_err(CheckError::InvalidBuiltinRules)?
+        .declarations();
+    let mut loaded: Vec<LoadedPlugin> = Vec::with_capacity(configured.len());
+    for plugin in configured {
+        let resolved = resolve_plugin(&plugin.reference).map_err(CheckError::PluginResolution)?;
         let display_name = resolved.reference.to_string();
-        let plugin = host
+        let loaded_plugin = host
             .load(PluginComponent {
                 display_name: &display_name,
                 bytes: &resolved.component_bytes,
             })
-            .map_err(CheckError::PluginLoad)?;
-        if loaded.iter().any(|earlier| earlier.name() == plugin.name()) {
+            .map_err(CheckError::PluginLoad)?
+            .with_options(plugin.options.clone());
+        if loaded
+            .iter()
+            .any(|earlier| earlier.name() == loaded_plugin.name())
+        {
             return Err(CheckError::PluginLoad(
                 PluginLoadError::DuplicatePluginName {
-                    plugin: plugin.name().clone(),
+                    plugin: loaded_plugin.name().clone(),
                 },
             ));
         }
-        loaded.push(plugin);
+        if let Some(rule) = loaded_plugin.rules().iter().find(|rule| {
+            builtin_rules
+                .iter()
+                .any(|builtin| builtin.id() == rule.declaration.id())
+        }) {
+            return Err(CheckError::PluginLoad(PluginLoadError::BuiltinRuleId {
+                plugin: loaded_plugin.name().clone(),
+                rule: rule.declaration.id().clone(),
+            }));
+        }
+        loaded.push(loaded_plugin);
     }
     Ok(CheckPlugins {
         host: Some(host),
@@ -627,9 +675,10 @@ mod tests {
         similar_asserts::assert_eq!(actual: plugins.names(), expected: Vec::<String>::new());
         assert!(runtime.shared.host.get().is_none());
         similar_asserts::assert_eq!(actual: runtime.compilation_count(), expected: 0);
-        let missing = PluginReference::LocalComponentFile {
-            path: PathBuf::from("missing-plugin.wasm"),
-        };
+        let missing = ConfiguredPlugin::component(
+            PathBuf::from("missing-plugin.wasm"),
+            NO_PLUGIN_OPTIONS.to_owned(),
+        );
         assert!(matches!(
             load_plugins(&[missing], &runtime),
             Err(CheckError::PluginResolution(_))

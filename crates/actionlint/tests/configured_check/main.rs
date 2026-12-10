@@ -15,7 +15,7 @@ use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
     CheckError, CheckedProject, CommandLineSettings, CompiledComponentStorage, ConfigurationChoice,
-    ConfigurationLoadError, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
+    ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
     SettingOrigin, SettingValue, builtin_rule_enablement, builtin_rule_set,
@@ -426,7 +426,10 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             .iter()
             .map(|plugin| plugin.value.clone())
             .collect::<Vec<_>>(),
-        expected: [PathBuf::from("repo/plugins/example.wasm")]
+        expected: [ConfiguredPlugin::component(
+            PathBuf::from("repo/plugins/example.wasm"),
+            "{}".to_owned()
+        )]
     );
     similar_asserts::assert_eq!(
         actual: from_file.remote_findings.value,
@@ -484,8 +487,17 @@ fn flags_override_the_configuration_file_and_the_file_overrides_the_defaults() {
             ))
             .collect::<Vec<_>>(),
         expected: [
-            (PathBuf::from("repo/plugins/example.wasm"), false),
-            (PathBuf::from("flag.wasm"), true)
+            (
+                ConfiguredPlugin::component(
+                    PathBuf::from("repo/plugins/example.wasm"),
+                    "{}".to_owned()
+                ),
+                false
+            ),
+            (
+                ConfiguredPlugin::component(PathBuf::from("flag.wasm"), "{}".to_owned()),
+                true
+            )
         ]
     );
     let defaults = effective_settings(
@@ -753,7 +765,7 @@ fn invalid_repository_settings_are_configuration_errors() {
     similar_asserts::assert_eq!(
         actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
         expected: [(
-            vec!["invalid-output-file", "shellcheck"],
+            vec!["invalid-output-file"],
             Some((
                 "cannot check the run scripts without a shell on runners of unknown platform",
                 "repo/.github/workflows/ci.yml"
@@ -1069,7 +1081,7 @@ fn step_name_required_plugin_component() -> PathBuf {
         .join("../wasm32-wasip2/release/actionlint_example_step_name_required_plugin.wasm");
     assert!(
         path.is_file(),
-        "{}: `mise run plugins:examples` builds the example plugin components",
+        "{}: `mise run plugins` builds the plugin components",
         path.display()
     );
     path
@@ -1240,7 +1252,6 @@ fn invalid_job_timeout_bounds_are_configuration_errors() {
                 r#"
                     lint:
                       rules:
-                        disable: [shellcheck]
                         conventions:
                           job-timeout:
                             level: on
@@ -1336,11 +1347,7 @@ fn the_suspicious_expression_rules_of_the_go_fixtures_report_only_when_their_con
             expected: [finding(CI, rule, code, Severity::Warning)],
             "{rule}"
         );
-        let without_the_rule = indoc! {r#"
-            lint:
-              rules:
-                disable: [shellcheck]
-        "#};
+        let without_the_rule = "lint: {}\n";
         similar_asserts::assert_eq!(actual: of_rule(without_the_rule), expected: [], "{rule}");
     }
 }

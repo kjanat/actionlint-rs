@@ -1,6 +1,5 @@
 lint:
   rules:
-    disable: [shellcheck]
     conventions:
       forbidden-suppression:
         level: on

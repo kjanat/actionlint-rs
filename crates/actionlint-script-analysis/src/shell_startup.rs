@@ -20,7 +20,6 @@ pub struct ShellOptionSetting {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ShellStartup {
     settings: Vec<ShellOptionSetting>,
-    exported_variable_names: Vec<String>,
 }
 
 const DISABLED_AT_BASH_START: &[&str] = &[
@@ -104,37 +103,7 @@ impl ShellStartup {
             })
             .map(|(_, setting)| *setting)
             .collect();
-        Self {
-            settings: initial,
-            exported_variable_names: Vec::new(),
-        }
-    }
-
-    /// The exported names follow `EnvironmentStartup` in the Go implementation.
-    ///
-    /// - [`environment.go`, line 12][environment-startup]
-    ///
-    /// [environment-startup]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/externallinters/preparation/shell/environment.go#L12
-    pub fn exporting<Name: AsRef<str>>(
-        mut self,
-        variable_names: impl IntoIterator<Item = Name>,
-    ) -> Self {
-        for name in variable_names {
-            let name = name.as_ref();
-            if is_shell_variable_name(name)
-                && !self
-                    .exported_variable_names
-                    .iter()
-                    .any(|exported| exported == name)
-            {
-                self.exported_variable_names.push(name.to_owned());
-            }
-        }
-        self
-    }
-
-    pub fn exported_variable_names(&self) -> &[String] {
-        &self.exported_variable_names
+        Self { settings: initial }
     }
 
     pub fn settings(&self) -> &[ShellOptionSetting] {
@@ -191,9 +160,6 @@ impl ShellStartup {
                 }
             }
         }
-        if !self.exported_variable_names.is_empty() {
-            commands.push(format!("export {}", self.exported_variable_names.join(" ")));
-        }
         if commands.is_empty() {
             None
         } else {
@@ -213,16 +179,10 @@ pub fn is_shell_variable_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use indoc::indoc;
 
     #[test]
-    fn exported_names_follow_the_options_on_one_line() {
-        let startup = ShellStartup::default().exporting(["lowercase", "UPPERCASE", "miXedCase"]);
-        similar_asserts::assert_eq!(
-            actual: startup.command_line().as_deref(),
-            expected: Some("export lowercase UPPERCASE miXedCase")
-        );
-        let with_options = ShellStartup::from_invocation_settings(&[
+    fn set_options_render_on_one_line() {
+        let startup = ShellStartup::from_invocation_settings(&[
             ShellOptionSetting {
                 group: ShellOptionGroup::Set,
                 name: "errexit",
@@ -233,41 +193,34 @@ mod tests {
                 name: "pipefail",
                 state: ShellOptionState::Enabled,
             },
-        ])
-        .exporting(["DECLARED"]);
-        similar_asserts::assert_eq!(
-            actual: with_options.command_line().as_deref(),
-            expected: Some("set -e -o pipefail; export DECLARED")
-        );
-    }
-
-    #[test]
-    fn names_that_are_not_shell_variable_names_or_repeat_are_not_exported() {
-        let startup = ShellStartup::default().exporting([
-            "ok",
-            "bad; command",
-            indoc! {r#"
-                bad
-                command"#},
-            "1bad",
-            "bad=value",
-            "",
-            "ok",
-            "_under_score9",
-            "ünicode",
         ]);
-        similar_asserts::assert_eq!(actual: startup.exported_variable_names(), expected: ["ok", "_under_score9"]);
-        similar_asserts::assert_eq!(actual: startup.settings(), expected: []);
+        similar_asserts::assert_eq!(
+            actual: startup.command_line().as_deref(),
+            expected: Some("set -e -o pipefail")
+        );
     }
 
     #[test]
     fn an_empty_startup_has_no_command_line() {
         similar_asserts::assert_eq!(actual: ShellStartup::default().command_line(), expected: None);
+    }
+
+    #[test]
+    fn shell_variable_names_start_with_a_letter_or_underscore_and_hold_word_characters() {
+        let names: Vec<(&str, bool)> = ["ok", "_under_score9", "1bad", "bad=value", "", "ünicode"]
+            .into_iter()
+            .map(|name| (name, is_shell_variable_name(name)))
+            .collect();
         similar_asserts::assert_eq!(
-            actual: ShellStartup::default()
-                .exporting(Vec::<String>::new())
-                .command_line(),
-            expected: None
+            actual: names,
+            expected: [
+                ("ok", true),
+                ("_under_score9", true),
+                ("1bad", false),
+                ("bad=value", false),
+                ("", false),
+                ("ünicode", false),
+            ]
         );
     }
 }

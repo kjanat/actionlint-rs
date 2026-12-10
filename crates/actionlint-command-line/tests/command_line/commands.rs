@@ -15,9 +15,9 @@ use actionlint_language_server::{builtin_rule_listings, render_rules_listing, ru
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, STEP_NAME_REQUIRED_PLUGIN, ScratchTree, actionlint_in,
-    example_plugin_component, finding, findings_of_json_report, json_check_report_of,
-    offline_json_check_report, parsed_json, run_in, text,
+    Finding, JsonCheckReport, STEP_NAME_REQUIRED_PLUGIN, ScratchTree, actionlint_in, finding,
+    findings_of_json_report, json_check_report_of, offline_json_check_report, parsed_json,
+    plugin_component, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -739,8 +739,8 @@ fn config_show_names_the_level_of_one_code_and_its_origin() {
     tree.write(
         ".github/actionlint.toml",
         indoc! {r#"
-            [lint.rules.external]
-            "shellcheck/SC2086" = "error"
+            [lint.rules.correctness]
+            "job-id/invalid-job-id" = "error"
         "#},
     );
     let (_, settings) = shown_settings(&run_in(
@@ -750,12 +750,12 @@ fn config_show_names_the_level_of_one_code_and_its_origin() {
     similar_asserts::assert_eq!(
         actual: shown(
             &settings,
-            &["lint.rules.shellcheck", "lint.rules.shellcheck/SC2086"]
+            &["lint.rules.job-id", "lint.rules.job-id/invalid-job-id"]
         ),
         expected: vec![
-            setting("lint.rules.shellcheck", "on", "default"),
+            setting("lint.rules.job-id", "on", "default"),
             setting(
-                "lint.rules.shellcheck/SC2086",
+                "lint.rules.job-id/invalid-job-id",
                 "error",
                 ".github/actionlint.toml"
             ),
@@ -1030,7 +1030,7 @@ const MISSING_STEP_NAME: &str = "example:step-name-required/missing-step-name";
 fn repository_with_the_example_plugin_file(name: &str) -> ScratchTree {
     let tree = ScratchTree::git_repository_in_target_directory(name);
     fs::copy(
-        example_plugin_component(STEP_NAME_REQUIRED_PLUGIN),
+        plugin_component(STEP_NAME_REQUIRED_PLUGIN),
         tree.path("example.wasm"),
     )
     .unwrap();
