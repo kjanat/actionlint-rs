@@ -4,10 +4,12 @@ import {
 	activatedExtension,
 	assertSame,
 	CODES_OF_THE_DEFECTIVE_WORKFLOW,
+	codesOfTheJavaScriptAction,
 	codesShownForTheDefectiveWorkflow,
 	DEFECTIVE_WORKFLOW_PATH,
 	eventually,
 	type ExtensionInterface,
+	restartAfterFilesExcludeHidesTheActions,
 	workspaceFile,
 } from './actionlint-diagnostics.ts';
 import { BINARY_THAT_FAILS_TO_SERVE_VARIABLE, BINARY_UNDER_TEST_VARIABLE } from './binary-under-test.ts';
@@ -83,6 +85,17 @@ export async function run(): Promise<void> {
 	);
 	assertSame(
 		'the codes the WebAssembly server in a worker thread shows',
+		await codesShownForTheDefectiveWorkflow(),
+		CODES_OF_THE_DEFECTIVE_WORKFLOW,
+	);
+	assertSame(
+		'the codes of a JavaScript action whose main file the feeder sent',
+		await codesOfTheJavaScriptAction(),
+		[],
+	);
+	await restartAfterFilesExcludeHidesTheActions();
+	assertSame(
+		'the codes of a workflow that calls a local action in a folder files.exclude hides',
 		await codesShownForTheDefectiveWorkflow(),
 		CODES_OF_THE_DEFECTIVE_WORKFLOW,
 	);

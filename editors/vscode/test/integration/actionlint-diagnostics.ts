@@ -8,6 +8,7 @@ const MILLISECONDS_BETWEEN_LOOKS = 250;
 const MILLISECONDS_BEFORE_GIVING_UP = 60_000;
 
 export const DEFECTIVE_WORKFLOW_PATH = '.github/workflows/defective.yml';
+const JAVASCRIPT_ACTION_MANIFEST_PATH = '.github/actions/hello/action.yml';
 
 export const CODES_OF_THE_DEFECTIVE_WORKFLOW = [
 	'input-not-declared-by-action',
@@ -86,4 +87,21 @@ export async function codesShownForTheDefectiveWorkflow(): Promise<string[]> {
 		() => actionlintCodesOf(workflow),
 		codes => JSON.stringify(codes) === JSON.stringify(CODES_OF_THE_DEFECTIVE_WORKFLOW),
 	);
+}
+
+export async function codesOfTheJavaScriptAction(): Promise<string[]> {
+	const manifest = workspaceFile(JAVASCRIPT_ACTION_MANIFEST_PATH);
+	return eventually(
+		`the actionlint codes of ${JAVASCRIPT_ACTION_MANIFEST_PATH}`,
+		() => actionlintCodesOf(manifest),
+		codes => codes.length === 0,
+	);
+}
+
+export async function restartAfterFilesExcludeHidesTheActions(): Promise<void> {
+	await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+	await vscode.workspace
+		.getConfiguration('files')
+		.update('exclude', { '**/.github/actions': true }, vscode.ConfigurationTarget.Global);
+	await vscode.commands.executeCommand('actionlint.restartServer');
 }
