@@ -46,7 +46,7 @@ pub enum FixtureLimit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ComparisonContract {
+pub enum ComparisonCriterion {
     Acceptance,
     ProblemsWhoseSourceTextContains { words: Vec<String> },
     RejectionByFixtureLimit { limit: FixtureLimit },
@@ -59,5 +59,5 @@ pub struct ReferenceCase {
     pub input: String,
     pub input_kind: InputKind,
     pub reference_expectation: ReferenceExpectation,
-    pub contract: ComparisonContract,
+    pub criterion: ComparisonCriterion,
 }

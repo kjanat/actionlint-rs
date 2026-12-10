@@ -1,6 +1,6 @@
 use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
-use actionlint_project_model::{Action, ActionContract, ActionDeclaration, Project};
+use actionlint_project_model::{Action, ActionDeclaration, ActionInterface, Project};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
     RunEffectEvidence, UsesStep, UsesStepView,
@@ -111,8 +111,8 @@ fn kind_of_action(project: &Project, action: &Action) -> ActionKind {
     match &action.declaration {
         ActionDeclaration::DockerfileWithoutManifest { .. }
         | ActionDeclaration::ContainerImageInUses { .. } => ActionKind::Container,
-        ActionDeclaration::ManifestFile { .. } => match project.action_contract(action) {
-            ActionContract::Declared { manifest } => {
+        ActionDeclaration::ManifestFile { .. } => match project.action_interface(action) {
+            ActionInterface::Declared { manifest } => {
                 match manifest.runs.as_ref().map(|runs| &runs.execution) {
                     Some(ActionExecution::Container(_)) => ActionKind::Container,
                     Some(
@@ -124,7 +124,7 @@ fn kind_of_action(project: &Project, action: &Action) -> ActionKind {
                     | None => ActionKind::OtherOrUndetermined,
                 }
             }
-            ActionContract::Undeclared | ActionContract::ManifestUnavailable => {
+            ActionInterface::Undeclared | ActionInterface::ManifestUnavailable => {
                 ActionKind::OtherOrUndetermined
             }
         },

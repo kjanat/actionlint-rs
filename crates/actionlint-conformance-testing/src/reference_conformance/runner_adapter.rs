@@ -4,7 +4,7 @@ use std::path::Path;
 use super::adapter_errors::{AdapterError, FixtureStructureProblem};
 use super::fixture_files::read_fixture_text;
 use super::reference_cases::{
-    CaseIdentifier, ComparisonContract, InputKind, ReferenceCase, ReferenceExpectation,
+    CaseIdentifier, ComparisonCriterion, InputKind, ReferenceCase, ReferenceExpectation,
 };
 
 const MANIFEST_MANAGER_TESTS: &str = "src/Test/L0/Worker/ActionManifestManagerL0.cs";
@@ -20,7 +20,7 @@ pub(crate) fn runner_cases(checkout: &Path) -> Result<Vec<ReferenceCase>, Adapte
             input: read_fixture_text(&checkout.join(&fixture))?,
             input_kind: InputKind::ActionManifest,
             reference_expectation,
-            contract: ComparisonContract::Acceptance,
+            criterion: ComparisonCriterion::Acceptance,
         });
     }
     Ok(cases)

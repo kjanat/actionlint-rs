@@ -4,7 +4,7 @@ use actionlint_expression_semantics::{
 };
 use actionlint_expression_syntax::Expression;
 use actionlint_project_model::{
-    ActionContract, Project, ProjectDocument, UsesResolution, UsesSiteId,
+    ActionInterface, Project, ProjectDocument, UsesResolution, UsesSiteId,
 };
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
@@ -605,7 +605,7 @@ fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step)
     let Some(action) = project.action(action) else {
         return string_map_type();
     };
-    let ActionContract::Declared { manifest } = project.action_contract(action) else {
+    let ActionInterface::Declared { manifest } = project.action_interface(action) else {
         return string_map_type();
     };
     let declared = manifest
