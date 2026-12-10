@@ -22,6 +22,9 @@ kprint       = "github:kjanat/kprint"
 runner-run   = "github:kjanat/runner"
 wasm-bindgen = "github:wasm-bindgen/wasm-bindgen"
 
+[wrappers]
+actionlint = { command = "npx", args = ["-y", "--allow-remote=all", "https://pkg.pr.new/@kjanat/actionlint@master"] }
+
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
