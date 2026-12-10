@@ -94,19 +94,41 @@ test('problems are listed by file, then position, with their statement and help 
 	]);
 });
 
-test('the summary counts problems and words completeness and lookups', () => {
-	const problems = problemsOf(diagnosticsByUri, pathOfUri);
-	assert.deepEqual(summaryOf(problems, [], 0), {
-		errors: 1,
-		warnings: 1,
-		information: 1,
-		completeness: 'analysis complete',
-		lookups: '',
+const problemOfSeverity = severity => ({ severity });
+
+test('the summary counts errors and warnings always and information only when there is some', () => {
+	assert.deepStrictEqual(summaryOf([], [], 0).problems, {
+		counts: [{ severity: 'error', count: 0 }, { severity: 'warning', count: 0 }],
+		label: '0 errors, 0 warnings',
 	});
-	assert.equal(summaryOf([], [{}], 1).completeness, 'analysis incomplete: 1 note');
-	assert.equal(summaryOf([], [{}, {}], 1).completeness, 'analysis incomplete: 2 notes');
-	assert.equal(summaryOf(problems, [], 1).lookups, 'retrieving 1 remote answer');
-	assert.equal(summaryOf(problems, [], 3).lookups, 'retrieving 3 remote answers');
+	const problems = ['error', 'warning', 'warning', 'information', 'information', 'error', 'error']
+		.map(problemOfSeverity);
+	assert.deepStrictEqual(summaryOf(problems, [], 0).problems, {
+		counts: [
+			{ severity: 'error', count: 3 },
+			{ severity: 'warning', count: 2 },
+			{ severity: 'information', count: 2 },
+		],
+		label: '3 errors, 2 warnings, 2 information',
+	});
+	assert.deepStrictEqual(
+		summaryOf(['error', 'warning', 'information'].map(problemOfSeverity), [], 0).problems.label,
+		'1 error, 1 warning, 1 information',
+	);
+});
+
+test('the summary names the notes only when there are some', () => {
+	assert.deepStrictEqual(
+		[[], [{}], [{}, {}]].map(notes => summaryOf([], notes, 0).notes),
+		[null, '1 note', '2 notes'],
+	);
+});
+
+test('the summary names the remote lookups only while some run', () => {
+	assert.deepStrictEqual(
+		[0, 1, 3].map(retrieving => summaryOf([], [], retrieving).lookups),
+		[null, 'Fetching actions…', 'Fetching actions…'],
+	);
 });
 
 test('notes read as text', () => {
