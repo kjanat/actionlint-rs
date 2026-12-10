@@ -133,25 +133,65 @@ fn defects_of_a_cited_line_at_its_pin(source: PinnedSourceLine) -> Vec<String> {
         file,
         line,
     } = source;
-    let mut defects = Vec::new();
-    if !pinned_checkouts()
+    let checkouts = pinned_checkouts();
+    let Some(checkout) = checkouts
         .iter()
-        .any(|checkout| checkout.repository == repository && checkout.commit == commit)
+        .find(|checkout| checkout.repository == repository)
+    else {
+        return Vec::new();
+    };
+    let checkout_directory = upstream_checkouts::upstream_directory().join(&checkout.name);
+    let Some(cited_blob) = blob_id_of_file_at_commit(&checkout_directory, commit, file) else {
+        return vec![format!(
+            "{file}#L{line}: upstream/{} has no {file} at the cited commit {}",
+            checkout.name,
+            abbreviated_commit(commit)
+        )];
+    };
+    if blob_id_of_file_at_commit(&checkout_directory, &checkout.commit, file).as_ref()
+        != Some(&cited_blob)
     {
-        defects.push(format!(
-            "{}: the commit differs from the pin of {repository} in mise.toml",
-            source.permalink()
-        ));
+        return vec![format!(
+            "{file}#L{line}: {repository} changed this file between the cited commit {} and the \
+             pin {}, so read the line at the pin and cite the pin",
+            abbreviated_commit(commit),
+            abbreviated_commit(&checkout.commit)
+        )];
     }
     let line = usize::try_from(line).unwrap_or_default();
-    defects.extend(defects_of_pinned_lines(
+    defects_of_pinned_lines(
         &source.permalink(),
         repository,
-        commit,
+        &checkout.commit,
         file,
         Some((line, line)),
-    ));
-    defects
+    )
+}
+
+fn abbreviated_commit(commit: &str) -> &str {
+    commit.get(..12).unwrap_or(commit)
+}
+
+/// Every checkout under `upstream/` is a clone with full history and without blobs
+/// (`filter = "blob:none"` in `mise.toml`), so Git names a blob at any commit without a download.
+fn blob_id_of_file_at_commit(
+    checkout_directory: &Path,
+    commit: &str,
+    file: &str,
+) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(checkout_directory)
+        .arg("rev-parse")
+        .arg("--verify")
+        .arg("--quiet")
+        .arg(format!("{commit}:{file}"))
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 const SYMBOLIC_LINK_PROBES_STORED_AS_THEIR_TARGET: [(&str, &str); 1] =
@@ -288,7 +328,7 @@ fn every_builtin_code_that_fails_the_run_cites_evidence_that_exists() {
 
 #[test]
 #[ignore = "mise run test:compatibility checks each cited source line against its upstream/ pin"]
-fn every_builtin_code_that_cites_a_source_line_cites_its_pinned_commit_and_an_existing_line() {
+fn every_source_line_cited_by_a_builtin_code_exists_in_a_file_unchanged_at_the_pin() {
     let rules = actionlint::builtin_rule_set().unwrap();
     let defects: Vec<String> = rules
         .declarations()

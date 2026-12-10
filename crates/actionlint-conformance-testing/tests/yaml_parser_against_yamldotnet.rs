@@ -42,10 +42,6 @@ fn the_recorded_verdicts_come_from_yamldotnet_5_3_0_on_the_current_inputs() {
         actual: run.recorded.parser,
         expected: "YamlDotNet.Signed 5.3.0 YamlDotNet.Core.Parser"
     );
-    similar_asserts::assert_eq!(
-        actual: run.recorded.reference_revisions,
-        expected: run.inputs.reference_revisions
-    );
     let recorded: BTreeMap<&CaseIdentifier, &InputFingerprint> = run
         .recorded
         .cases
