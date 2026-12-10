@@ -10,10 +10,14 @@ const lockfileNames = new Set(['Cargo.lock', 'mise.lock', 'pnpm-lock.yaml', 'pac
 const wordForWhatIsDeclaredOrPromised = ['con', 'tract'].join('');
 const wordForWhatSupportsAClaim = ['evi', 'dence'].join('');
 const capitalizedWordForWhatSupportsAClaim = ['Evi', 'dence'].join('');
+const wordForThingsKnownToBeTrue = ['fa', 'cts'].join('');
+const wordForWhatSomethingMeans = ['seman', 'tic'].join('');
 
 export const bannedWords = [
 	{ word: wordForWhatIsDeclaredOrPromised, reason: 'say what is declared or promised, in plain words' },
 	{ word: wordForWhatSupportsAClaim, reason: 'say what it is: a source link, a measurement, a reason' },
+	{ word: wordForThingsKnownToBeTrue, reason: 'name what it holds: a call graph, a shell, a list of writes' },
+	{ word: wordForWhatSomethingMeans, reason: 'name what it holds: types, contexts, a constant value' },
 ];
 
 export const linesThatKeepAnExternalName = [
@@ -48,6 +52,89 @@ export const linesThatKeepAnExternalName = [
 		path: 'crates/actionlint-conformance-testing/src/go_diagnostic_inventory/go_source_diagnostics.rs',
 		line: `        "string(problem.${capitalizedWordForWhatSupportsAClaim}.Kind)",`,
 		reason: 'the expression is Go source text of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/src/go_diagnostic_inventory/go_source_diagnostics.rs',
+		line: `    ("internal/checking/expressions/${wordForWhatSomethingMeans}s.go", "err.Code"),`,
+		reason: 'the path names a source file of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/src/go_diagnostic_inventory/go_source_diagnostics.rs',
+		line: `        "internal/checking/rules/correctness/actioncheck/expression-${wordForWhatSomethingMeans}s.go",`,
+		reason: 'the path names a source file of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-builtin-rules/src/script_interpolation.rs',
+		line: `/// - [\`${wordForWhatSomethingMeans}s.go\`, line 212][can-check-interpolation]`,
+		reason: 'the link text names a source file of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-builtin-rules/src/script_interpolation.rs',
+		line:
+			`/// [can-check-interpolation]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/expressions/${wordForWhatSomethingMeans}s.go#L212`,
+		reason: 'the permalink names a file of the Go implementation at a pinned commit',
+	},
+	{
+		path: 'crates/actionlint-builtin-rules/tests/builtin_rules/repository_configuration_inputs.rs',
+		line: `/// - [\`repository_${wordForThingsKnownToBeTrue}_test.go\`, line 139][go-test]`,
+		reason: 'the link text names a test file of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-builtin-rules/tests/builtin_rules/repository_configuration_inputs.rs',
+		line:
+			`/// [go-test]: https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/checking/repository_${wordForThingsKnownToBeTrue}_test.go#L139`,
+		reason: 'the permalink names a file of the Go implementation at a pinned commit',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line:
+			`\t\t\t"note": "In an action manifest through expression-${wordForWhatSomethingMeans}s.go:48 and :65; wrapper check.go:330."`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line: `\t\t\t"source": "internal/checking/expressions/${wordForWhatSomethingMeans}s.go",`,
+		reason: 'the path names a source file of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line:
+			`\t\t\t"note": "In an action manifest through expression-${wordForWhatSomethingMeans}s.go:71 and :83; wrapper check.go:330."`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line:
+			`\t\t\t"note": "In an action manifest through expression-${wordForWhatSomethingMeans}s.go:69 and :83; composite step wrapper check.go:330."`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line: `\t\t\t"note": "Go emits it at Info level (checking/expressions/${wordForWhatSomethingMeans}s.go:210)."`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line:
+			`\t\t\t"note": "one untrusted path; script-interpolation stays silent in Go because script-injection already reported (${wordForWhatSomethingMeans}s.go:212)"`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/go_diagnostic_inventory.json',
+		line:
+			`\t\t\t"note": "In an action manifest through expression-${wordForWhatSomethingMeans}s.go:47 and :63; wrapper check.go:330."`,
+		reason: 'the note cites a source file of the Go implementation by name',
+	},
+	{
+		path: 'crates/actionlint-yaml-syntax/tests/yaml_syntax/specification_examples.rs',
+		line: `             The ${wordForWhatSomethingMeans}s of the tag`,
+		reason: 'the example text of the YAML specification stays word for word',
+	},
+	{
+		path: 'crates/actionlint-yaml-syntax/tests/yaml_syntax/specification_examples.rs',
+		line:
+			`            r"=VAL <!something> |The ${wordForWhatSomethingMeans}s of the tag\\nabove may be different for\\ndifferent documents.",`,
+		reason: 'the example text of the YAML specification stays word for word',
 	},
 ];
 

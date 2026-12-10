@@ -63,7 +63,7 @@ pub struct RuleContext<'project, S: Subject> {
     callee: S::Callee<'project>,
     callee_read: Cell<bool>,
     called_through: Vec<UsesLocation>,
-    caller_dependent_fact_read: Cell<bool>,
+    caller_dependent_value_read: Cell<bool>,
 }
 
 impl<'project, S: Subject> RuleContext<'project, S> {
@@ -79,7 +79,7 @@ impl<'project, S: Subject> RuleContext<'project, S> {
             callee: occurrence.callee,
             callee_read: Cell::new(false),
             called_through: occurrence.called_through,
-            caller_dependent_fact_read: Cell::new(false),
+            caller_dependent_value_read: Cell::new(false),
         };
         (occurrence.view, context)
     }
@@ -93,12 +93,12 @@ impl<'project, S: Subject> RuleContext<'project, S> {
     }
 
     pub fn inherited(&self) -> &EffectiveSettings<'project, S> {
-        self.caller_dependent_fact_read.set(true);
+        self.caller_dependent_value_read.set(true);
         &self.inherited
     }
 
     pub fn preceding(&self) -> Preceding<'project, S> {
-        self.caller_dependent_fact_read.set(true);
+        self.caller_dependent_value_read.set(true);
         self.preceding
     }
 
@@ -107,8 +107,8 @@ impl<'project, S: Subject> RuleContext<'project, S> {
         self.callee
     }
 
-    pub(crate) fn calls_behind_facts_that_were_read(&self) -> &[UsesLocation] {
-        if self.caller_dependent_fact_read.get() {
+    pub(crate) fn calls_behind_caller_dependent_values_that_were_read(&self) -> &[UsesLocation] {
+        if self.caller_dependent_value_read.get() {
             &self.called_through
         } else {
             &[]

@@ -2,8 +2,7 @@ use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
 };
-use actionlint_semantic_facts::{JobGraphEntry, job_graph_of};
-use actionlint_workflow_model::Workflow;
+use actionlint_workflow_model::{JobGraphEntry, Workflow, job_graph_of};
 
 pub struct WorkflowEntryJob;
 

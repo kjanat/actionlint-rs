@@ -645,8 +645,8 @@ fn named_files_are_checked_with_the_configuration_of_the_current_directory_even_
 }
 
 #[test]
-fn the_configuration_file_gives_the_builtin_rules_the_repository_facts_and_the_job_timeout_limits()
-{
+fn the_configuration_file_gives_the_builtin_rules_the_repository_settings_and_the_job_timeout_limits()
+ {
     let file_system = InMemoryFileSystem::new()
         .with_file("repo/.git/HEAD", "")
         .with_file(

@@ -8,7 +8,7 @@ use actionlint_rule_api::{
     DocumentFile, Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
     RuleSet,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 use indoc::indoc;
 
 const NEVER_REPORTED: RuleCode = RuleCode::new(
@@ -52,7 +52,8 @@ impl Rule for ChecksEachDocument {
 }
 
 #[test]
-fn an_expression_rule_lacks_facts_at_each_expression_that_reads_outputs_of_an_unavailable_action() {
+fn an_expression_rule_leaves_unchecked_each_expression_that_reads_outputs_of_an_unavailable_action()
+{
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
@@ -96,7 +97,7 @@ fn an_expression_rule_lacks_facts_at_each_expression_that_reads_outputs_of_an_un
         .with_rule(ChecksEachDocument)
         .unwrap();
     let report = analyze(&project, &rules);
-    let rules_lacking_facts: Vec<(&str, &str)> = report
+    let unchecked_rules_and_locations: Vec<(&str, &str)> = report
         .completeness
         .incomplete_rule_analyses()
         .iter()
@@ -104,15 +105,15 @@ fn an_expression_rule_lacks_facts_at_each_expression_that_reads_outputs_of_an_un
             (
                 analysis.rule.as_str(),
                 project
-                    .source(analysis.location_lacking_facts.source)
+                    .source(analysis.unchecked_location.source)
                     .unwrap()
-                    .slice(analysis.location_lacking_facts.span)
+                    .slice(analysis.unchecked_location.span)
                     .unwrap(),
             )
         })
         .collect();
     similar_asserts::assert_eq!(
-        actual: rules_lacking_facts,
+        actual: unchecked_rules_and_locations,
         expected: [(
             "checks-each-expression",
             "${{ steps.checkout.outputs.missing }}"

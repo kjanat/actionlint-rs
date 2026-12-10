@@ -1,20 +1,21 @@
 use actionlint_expression_syntax::scan_template_expressions;
-use actionlint_project_model::{DocumentId, DocumentKind, Project, ProjectDocument, UsesLocation};
-use actionlint_rule_api::{RunScript, ScopeOwner, StepSettings, Subject};
+use actionlint_project_model::{
+    DocumentId, DocumentKind, EffectiveShell, Project, ProjectDocument, SettingOrigin,
+    UndeterminedShell, UsesLocation,
+};
+use actionlint_rule_api::{
+    CallGraphAndTypedExpressions, RunScript, ScopeOwner, StepSettings, Subject,
+};
 use actionlint_script_analysis::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellOptionGroup,
     ShellOptionState, UndeterminedShellArguments, UnsupportedShellInvocation,
     analyze_shell_invocation, sh_family_dialect, shell_interpreter_name,
     template_string_alternatives,
 };
-use actionlint_semantic_facts::{
-    EffectiveShell, InheritedEnvironment, RunnerPlatform, SemanticFacts, SettingOrigin,
-    UndeterminedShell,
-};
 use actionlint_source_text::{SourceText, Span};
 use actionlint_workflow_model::{
-    AliasUseSite, Job, JobKind, Spanned, Step, StepExecution, StepSequenceOwner, Templated,
-    TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap,
+    AliasUseSite, InheritedEnvironment, Job, JobKind, RunnerPlatform, Spanned, Step, StepExecution,
+    StepSequenceOwner, Templated, TemplatedMappingEntry, TextSourceOrigin, TextWithSourceMap,
 };
 
 use crate::bindings::actionlint::plugin::types::{self, Document, Occurrence, SubjectKind};
@@ -35,7 +36,7 @@ pub(crate) struct SubjectOccurrences<'project> {
 
 impl<'project> SubjectOccurrences<'project> {
     pub fn collect(project: &'project Project) -> Self {
-        let facts = SemanticFacts::new(project);
+        let graph_and_expressions = CallGraphAndTypedExpressions::new(project);
         let document_files = project
             .documents()
             .iter()
@@ -63,7 +64,8 @@ impl<'project> SubjectOccurrences<'project> {
                     })
             })
             .collect();
-        let steps = facts
+        let steps = graph_and_expressions
+            .call_graph()
             .step_sites()
             .into_iter()
             .map(|site| SubjectOccurrence {
@@ -77,7 +79,7 @@ impl<'project> SubjectOccurrences<'project> {
                 called_through: Vec::new(),
             })
             .collect();
-        let run_scripts = RunScript::occurrences(&facts)
+        let run_scripts = RunScript::occurrences(&graph_and_expressions)
             .iter()
             .map(|occurrence| {
                 let view = occurrence.view();

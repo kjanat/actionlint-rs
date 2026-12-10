@@ -2,7 +2,7 @@ use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     GithubRunEffect, JobNeeds, JobNeedsView, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::UnsatisfiedNeedReason;
+use actionlint_workflow_model::UnsatisfiedNeedReason;
 
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 

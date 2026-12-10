@@ -80,7 +80,7 @@ fn the_checked_in_event_payload_table_matches_the_upstream_payload_catalogue() {
     similar_asserts::assert_eq!(
         actual: generate_event_payload_table(&catalogue).unwrap(),
         expected: recorded,
-        "run `mise run record:event-payloads` and commit crates/actionlint-semantic-facts/src/event_payload_table.rs"
+        "run `mise run record:event-payloads` and commit crates/actionlint-typed-project-expressions/src/event_payload_table.rs"
     );
 }
 

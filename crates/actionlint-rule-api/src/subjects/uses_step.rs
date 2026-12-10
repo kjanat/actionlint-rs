@@ -1,9 +1,9 @@
 use actionlint_project_model::Action;
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{
     Step, StepExecution, StepInputs, Templated, UsesActionStep, UsesSpecification,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Resolution;
 use crate::subject::{Occurrence, Subject};
 use crate::subjects::call_sites::action_callee;
@@ -28,17 +28,20 @@ impl Subject for UsesStep {
     const NAME: &'static str = "UsesStep";
     const OCCURS_IN: &'static str = "each uses: step of a job and of a composite action";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for site in facts.step_sites() {
+        for site in call_graph.step_sites() {
             let StepExecution::UsesAction(uses_step) = &site.step.execution else {
                 continue;
             };
             let Some(uses) = uses_step.uses.as_ref() else {
                 continue;
             };
-            let callee = action_callee(facts.project(), site.document, uses);
-            for invocation in step_invocations(facts, &site) {
+            let callee = action_callee(call_graph.project(), site.document, uses);
+            for invocation in step_invocations(call_graph, &site) {
                 occurrences.push(
                     Occurrence::new(
                         UsesStepView {

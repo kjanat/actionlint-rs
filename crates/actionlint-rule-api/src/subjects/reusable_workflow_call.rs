@@ -1,12 +1,12 @@
 use actionlint_project_model::{
-    Project, ProjectDocument, UnavailableReference, UsesLocation, UsesResolution,
-};
-use actionlint_semantic_facts::{
-    ExpressionInputValue, PermissionGrant, SemanticFacts, WorkflowCallSite, WorkflowCallTrigger,
+    PermissionGrant, Project, ProjectCallGraph, ProjectDocument, UnavailableReference,
+    UsesLocation, UsesResolution, WorkflowCallSite, WorkflowCallTrigger,
     workflow_call_configuration,
 };
+use actionlint_typed_project_expressions::ExpressionInputValue;
 use actionlint_workflow_model::{Job, JobKind, ReusableWorkflowCallJob, UsesSpecification};
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::{Scope, ScopeOwner};
 use crate::subject::{CalleeAvailability, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::cache_modes::{WorkflowCallGrants, job_cache_mode};
@@ -58,16 +58,21 @@ impl Subject for ReusableWorkflowCall {
     const NAME: &'static str = "ReusableWorkflowCall";
     const OCCURS_IN: &'static str = "each job that calls a reusable workflow with uses:";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for call in facts.workflow_call_sites() {
+        for call in call_graph.workflow_call_sites() {
             let JobKind::ReusableWorkflowCall(job_call) = &call.job.kind else {
                 continue;
             };
-            let callee = workflow_callee(facts, &call);
-            let expression_input_values = facts.expression_input_values_of_call(job_call);
+            let callee = workflow_callee(call_graph, &call);
+            let expression_input_values = graph_and_expressions
+                .expressions()
+                .expression_input_values_of_call(job_call);
             let deepest_call_chain_to_calling_workflow =
-                facts.deepest_call_chain_to_workflow(call.document.id());
+                call_graph.deepest_call_chain_to_workflow(call.document.id());
             let declared = call
                 .job
                 .permissions
@@ -75,13 +80,13 @@ impl Subject for ReusableWorkflowCall {
                 .or(call.workflow.permissions.as_ref());
             let grants = match declared {
                 Some(permissions) => vec![(PermissionGrant::Declared(permissions), Vec::new())],
-                None => facts
+                None => call_graph
                     .workflow_invocations(call.document)
                     .into_iter()
                     .map(|invocation| (invocation.granted.permissions, invocation.called_through))
                     .collect(),
             };
-            let cache_mode = job_cache_mode(facts, call.document, call.workflow, call.job);
+            let cache_mode = job_cache_mode(call_graph, call.document, call.workflow, call.job);
             for (grant, called_through) in grants {
                 occurrences.push(
                     Occurrence::new(
@@ -117,10 +122,10 @@ impl Subject for ReusableWorkflowCall {
 }
 
 fn workflow_callee<'project>(
-    facts: &SemanticFacts<'project>,
+    call_graph: &ProjectCallGraph<'project>,
     call: &WorkflowCallSite<'project>,
 ) -> ReusableWorkflowCallee<'project> {
-    let project: &'project Project = facts.project();
+    let project: &'project Project = call_graph.project();
     let site = call.site_id();
     match project.uses_resolution(site) {
         Some(UsesResolution::ReusableWorkflow(callee)) => {
@@ -134,7 +139,7 @@ fn workflow_callee<'project>(
                 Some(trigger) => ReusableWorkflowCallee::Callable {
                     document,
                     trigger,
-                    calls_back_into_caller: facts
+                    calls_back_into_caller: call_graph
                         .workflow_call_returns_to_caller(call.document.id(), callee),
                 },
                 None => ReusableWorkflowCallee::LacksWorkflowCallTrigger { document },

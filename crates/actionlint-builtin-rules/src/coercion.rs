@@ -1,15 +1,15 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{
-    BuiltinFunction, ConstantValue, ExpressionAnalysis, ValueType, evaluate_constant,
-};
 use actionlint_expression_syntax::{
     ComparisonOperator, Expression as ExpressionTree, ExpressionKind, LogicalOperator,
+};
+use actionlint_expression_types::{
+    BuiltinFunction, ConstantValue, ExpressionAnalysis, ValueType, evaluate_constant,
 };
 use actionlint_github_runner_compatibility::{LooseJsonValue, is_truthy};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 
 use crate::expression_rule_support::{source_span, subexpressions};
 use crate::suspicious_expression_support::{

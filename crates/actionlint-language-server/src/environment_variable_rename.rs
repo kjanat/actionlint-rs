@@ -6,22 +6,23 @@ use actionlint::builtin_rules::{
     posix_shell_invocation,
 };
 use actionlint::diagnostic::DiagnosticWording;
-use actionlint::project_model::{Project, ProjectBuilder, ProjectDocument};
+use actionlint::project_model::{
+    Project, ProjectBuilder, ProjectDocument, StepSite, UndeterminedShell,
+};
+use actionlint::rule_api::CallGraphAndTypedExpressions;
 use actionlint::source_text::{ByteOffset, SourceText, Span};
-use actionlint_expression_semantics::{ContextName, ExpressionSite};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_expression_types::{ContextName, ExpressionSite};
 use actionlint_project_discovery::classify_named_file;
 use actionlint_script_analysis::{
     ShellReadByComputedName, UndeterminedShellArguments, UnplacedShellUse,
     UnsupportedShellInvocation, is_shell_variable_name, shell_variable_uses,
 };
-use actionlint_semantic_facts::{
-    ExpressionOccurrence, ExpressionOwner, RunnerPlatform, SemanticFacts, StepSite,
-    UndeterminedShell, runner_knowledge_of_job,
-};
+use actionlint_typed_project_expressions::{ExpressionOccurrence, ExpressionOwner};
 use actionlint_workflow_model::{
-    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, Step,
-    StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry, Workflow,
+    AliasUseSite, Container, EnvironmentVariables, Job, JobKind, RunScriptStep, RunnerPlatform,
+    Step, StepExecution, StepRunningJob, StepSequenceOwner, Templated, TemplatedMappingEntry,
+    Workflow, runner_knowledge_of_job,
 };
 
 use indoc::formatdoc;
@@ -328,11 +329,11 @@ pub fn environment_variable_rename(
     let Some(project) = project_of(path, text) else {
         return Ok(None);
     };
-    let facts = SemanticFacts::new(&project);
+    let graph_and_expressions = CallGraphAndTypedExpressions::new(&project);
     let Some(index) = project
         .documents()
         .first()
-        .and_then(|document| EnvironmentIndex::of(document, &facts))
+        .and_then(|document| EnvironmentIndex::of(document, &graph_and_expressions))
     else {
         return Ok(None);
     };
@@ -526,7 +527,10 @@ fn name_span_in_source(source: &SourceText, span: Span, name: &str) -> Option<Sp
 }
 
 impl<'project> EnvironmentIndex<'project> {
-    fn of(document: &'project ProjectDocument, facts: &SemanticFacts<'project>) -> Option<Self> {
+    fn of(
+        document: &'project ProjectDocument,
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Option<Self> {
         let workflow = document.workflow();
         let alias_uses = match (workflow, document.action_manifest()) {
             (Some(workflow), _) => workflow.alias_uses.as_slice(),
@@ -544,7 +548,8 @@ impl<'project> EnvironmentIndex<'project> {
         if let Some(workflow) = workflow {
             index.add_workflow_blocks(workflow);
         }
-        let sites: Vec<StepSite<'project>> = facts
+        let sites: Vec<StepSite<'project>> = graph_and_expressions
+            .call_graph()
             .step_sites()
             .into_iter()
             .filter(|site| site.document.id() == document.id())
@@ -553,9 +558,9 @@ impl<'project> EnvironmentIndex<'project> {
             index
                 .blocks
                 .extend(block(BlockScope::Step, step_environment(site.step)));
-            index.add_step(site, facts);
+            index.add_step(site);
         }
-        for occurrence in facts.expression_occurrences() {
+        for occurrence in graph_and_expressions.expressions().expression_occurrences() {
             if occurrence.document.id() == document.id() {
                 index.add_expression(occurrence);
             }
@@ -596,9 +601,9 @@ impl<'project> EnvironmentIndex<'project> {
         }
     }
 
-    fn add_step(&mut self, site: &StepSite<'project>, facts: &SemanticFacts<'project>) {
+    fn add_step(&mut self, site: &StepSite<'project>) {
         match &site.step.execution {
-            StepExecution::RunScript(run) => self.add_run_script(site, run, facts),
+            StepExecution::RunScript(run) => self.add_run_script(site, run),
             StepExecution::Ambiguous(_) | StepExecution::Undetermined => {
                 self.obstacles.push(ScopedObstacle {
                     chain: shell_chain(site),
@@ -613,12 +618,7 @@ impl<'project> EnvironmentIndex<'project> {
         }
     }
 
-    fn add_run_script(
-        &mut self,
-        site: &StepSite<'project>,
-        run: &'project RunScriptStep,
-        facts: &SemanticFacts<'project>,
-    ) {
+    fn add_run_script(&mut self, site: &StepSite<'project>, run: &'project RunScriptStep) {
         let chain = shell_chain(site);
         let (Some(script_value), Some(script)) = (&run.script, &run.script_text) else {
             return;
@@ -632,7 +632,7 @@ impl<'project> EnvironmentIndex<'project> {
             });
             return;
         }
-        let shell = facts.effective_shell(site);
+        let shell = site.effective_shell();
         let platform = match site.owner {
             StepSequenceOwner::Job { job, .. } => runner_knowledge_of_job(job).platform,
             StepSequenceOwner::CompositeAction { .. } => RunnerPlatform::Undetermined,
@@ -1401,10 +1401,15 @@ mod tests {
     ) -> RenameRefusal {
         let path = PathBuf::from("/repository/.github/workflows/ci.yml");
         let project = project_of(&path, WORKFLOW).unwrap();
-        let facts = SemanticFacts::new(&project);
+        let graph_and_expressions = CallGraphAndTypedExpressions::new(&project);
         let document = project.documents().first().unwrap();
-        let mut index = EnvironmentIndex::of(document, &facts).unwrap();
-        let site = facts.step_sites().into_iter().next().unwrap();
+        let mut index = EnvironmentIndex::of(document, &graph_and_expressions).unwrap();
+        let site = graph_and_expressions
+            .call_graph()
+            .step_sites()
+            .into_iter()
+            .next()
+            .unwrap();
         let script_span = site.step.span;
         add(&mut index, shell_chain(&site), script_span);
         let cursor = ByteOffset::from_usize(WORKFLOW.find("HEAD_REF").unwrap()).unwrap();

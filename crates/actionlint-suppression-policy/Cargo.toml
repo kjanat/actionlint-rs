@@ -12,7 +12,7 @@ layer = 2
 
 [dependencies]
 actionlint-diagnostic                  = { workspace = true }
-actionlint-expression-semantics        = { workspace = true }
+actionlint-expression-types            = { workspace = true }
 actionlint-github-runner-compatibility = { workspace = true }
 actionlint-glob-matching               = { workspace = true }
 actionlint-project-model               = { workspace = true }

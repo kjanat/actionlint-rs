@@ -1,5 +1,5 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{
+use actionlint_expression_types::{
     BuiltinFunction, ConstantValue, ExpressionProblemKind, ExpressionSite, ParameterType,
     ValueType, evaluate_constant,
 };
@@ -7,7 +7,9 @@ use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition};
+use actionlint_typed_project_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, FilledValueDefinition,
+};
 
 use crate::context_availability::site_description;
 use crate::expression_rule_support::{analyzed_problems, source_span};

@@ -2852,7 +2852,7 @@
 					"rationale": "Go reports untrusted values that only select an array element or object property inside a larger expression. The runner pastes the result of the whole expression into the script, so only the selected value reaches the script text, and both implementations report that one.",
 					"sources": [
 						"upstream/actionlint/internal/development/tests/integration/workflow/testdata/err/nested_untrusted_input.out:1",
-						"crates/actionlint-semantic-facts/src/taint.rs"
+						"crates/actionlint-expression-types/src/taint.rs"
 					]
 				}
 			],

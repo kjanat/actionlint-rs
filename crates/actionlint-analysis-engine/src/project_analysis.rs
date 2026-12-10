@@ -3,13 +3,16 @@ use actionlint_diagnostic::{
     Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, SkippedRuleNote,
 };
 use actionlint_project_model::{
-    ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
+    ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectCallGraph, ProjectDocument,
     ReferenceUnavailability, UnavailableReference, UsesResolution, UsesSiteId,
 };
 use actionlint_rule_api::{
-    Condition, Expression, RuleDefect, RuleSet, SkippedRuleAnalysis, Subject,
+    CallGraphAndTypedExpressions, Condition, Expression, RuleDefect, RuleSet, SkippedRuleAnalysis,
+    Subject,
 };
-use actionlint_semantic_facts::{SemanticFacts, unavailable_references_behind_output_reads};
+use actionlint_typed_project_expressions::{
+    TypedProjectExpressions, unavailable_references_behind_output_reads,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -56,15 +59,21 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     cancellation: &C,
 ) -> Result<AnalysisReport, C::Cancelled> {
     cancellation.stop_when_requested()?;
-    let facts = SemanticFacts::new(project);
+    let graph_and_expressions = CallGraphAndTypedExpressions::new(project);
     cancellation.stop_when_requested()?;
-    let run = rules.run_until_cancelled(&facts, cancellation)?;
+    let run = rules.run_until_cancelled(&graph_and_expressions, cancellation)?;
     let mut incomplete_rule_analyses = run.incomplete_rule_analyses;
-    incomplete_rule_analyses.extend(expression_rules_reading_unavailable_outputs(&facts, rules));
+    incomplete_rule_analyses.extend(expression_rules_reading_unavailable_outputs(
+        graph_and_expressions.expressions(),
+        project,
+        rules,
+    ));
     let mut diagnostics: Vec<Diagnostic> = run
         .diagnostics
         .into_iter()
-        .map(|diagnostic| with_calls_into_dependency(&facts, diagnostic))
+        .map(|diagnostic| {
+            with_calls_into_dependency(graph_and_expressions.call_graph(), diagnostic)
+        })
         .collect();
     sort_diagnostics(&mut diagnostics);
     let unavailability_notes = project
@@ -112,7 +121,8 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
 }
 
 fn expression_rules_reading_unavailable_outputs(
-    facts: &SemanticFacts<'_>,
+    expressions: &TypedProjectExpressions<'_>,
+    project: &Project,
     rules: &RuleSet,
 ) -> Vec<IncompleteRuleAnalysis> {
     let expression_rules: Vec<RuleId> = rules
@@ -122,17 +132,17 @@ fn expression_rules_reading_unavailable_outputs(
         .map(|declaration| declaration.id().clone())
         .collect();
     let mut analyses = Vec::new();
-    for occurrence in facts.expression_occurrences() {
-        if unavailable_references_behind_output_reads(facts.project(), occurrence).is_empty() {
+    for occurrence in expressions.expression_occurrences() {
+        if unavailable_references_behind_output_reads(project, occurrence).is_empty() {
             continue;
         }
-        let location_lacking_facts = Location {
+        let unchecked_location = Location {
             source: occurrence.document.source().id(),
             span: occurrence.expression.delimited_span,
         };
         analyses.extend(expression_rules.iter().map(|rule| IncompleteRuleAnalysis {
             rule: rule.clone(),
-            location_lacking_facts,
+            unchecked_location,
         }));
     }
     analyses
@@ -149,8 +159,11 @@ pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     });
 }
 
-fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic) -> Diagnostic {
-    let project = facts.project();
+fn with_calls_into_dependency(
+    call_graph: &ProjectCallGraph<'_>,
+    diagnostic: Diagnostic,
+) -> Diagnostic {
+    let project = call_graph.project();
     let Some(dependency) = project
         .documents()
         .iter()
@@ -170,7 +183,7 @@ fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic)
     if reported_through_an_invocation_from_the_project {
         return diagnostic;
     }
-    let calls: Vec<Location> = facts
+    let calls: Vec<Location> = call_graph
         .calls_from_project_files_reaching(dependency.id())
         .into_iter()
         .map(|call| Location {

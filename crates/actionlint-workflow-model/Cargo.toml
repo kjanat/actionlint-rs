@@ -2,7 +2,7 @@
 name        = "actionlint-workflow-model"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Typed model of workflows, actions, jobs and steps"
+description = "Typed model of workflows, actions, jobs and steps, with the job graph, matrix keys, runners and constant conditions"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }
@@ -11,12 +11,17 @@ publish     = { workspace = true }
 layer = 1
 
 [dependencies]
-actionlint-expression-syntax = { workspace = true }
-actionlint-glob-matching     = { workspace = true }
-actionlint-source-text       = { workspace = true }
+actionlint-expression-syntax           = { workspace = true }
+actionlint-github-runner-compatibility = { workspace = true }
+actionlint-glob-matching               = { workspace = true }
+actionlint-source-text                 = { workspace = true }
 
 [dev-dependencies]
-similar-asserts.workspace = true
+actionlint-template-tree     = { workspace = true }
+actionlint-workflow-lowering = { workspace = true }
+actionlint-yaml-syntax       = { workspace = true }
+indoc                        = { workspace = true }
+similar-asserts.workspace    = true
 
 [lints]
 workspace = true

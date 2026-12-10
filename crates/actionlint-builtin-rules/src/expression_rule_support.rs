@@ -1,7 +1,7 @@
-use actionlint_expression_semantics::{ContextName, ExpressionProblem};
 use actionlint_expression_syntax::{Expression, ExpressionKind, LogicalOperator};
-use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence};
+use actionlint_expression_types::{ContextName, ExpressionProblem};
 use actionlint_source_text::Span;
+use actionlint_typed_project_expressions::{ExpressionMeaning, ExpressionOccurrence};
 use actionlint_workflow_model::EmbeddedExpression;
 
 pub(crate) fn source_span(expression: &EmbeddedExpression, span_in_expression: Span) -> Span {

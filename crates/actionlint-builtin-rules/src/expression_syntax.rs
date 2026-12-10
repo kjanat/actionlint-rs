@@ -6,7 +6,7 @@ use actionlint_expression_syntax::{
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 use actionlint_workflow_model::{InterpolatedSegment, InterpolatedText};
 
 use crate::expression_rule_support::{character_name, source_span};

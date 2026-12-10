@@ -1,0 +1,24 @@
+[package]
+name        = "actionlint-typed-project-expressions"
+version     = { workspace = true }
+edition     = { workspace = true }
+description = "Every expression of a project, typed with the contexts and event payloads available where it stands"
+repository  = { workspace = true }
+license     = { workspace = true }
+publish     = { workspace = true }
+
+[package.metadata.actionlint]
+layer = 2
+
+[dependencies]
+actionlint-expression-syntax = { workspace = true }
+actionlint-expression-types  = { workspace = true }
+actionlint-project-model     = { workspace = true }
+actionlint-workflow-model    = { workspace = true }
+
+[dev-dependencies]
+indoc                     = { workspace = true }
+similar-asserts.workspace = true
+
+[lints]
+workspace = true

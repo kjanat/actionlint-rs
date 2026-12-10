@@ -4,7 +4,7 @@ use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
     RuleMetadata,
 };
-use actionlint_semantic_facts::ExpressionOccurrence;
+use actionlint_typed_project_expressions::ExpressionOccurrence;
 
 use crate::expression_rule_support::{
     evaluated_subexpressions, source_span, verbatim_expression_text,
