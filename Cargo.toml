@@ -46,7 +46,7 @@ actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax
 actions-rs                             = "0.1.2"
 dirs                                   = "7.0.0"
 fujo                                   = {
-  version          = "0.3.0",
+  version          = "0.4.1",
   default-features = false,
 }
 indoc                                  = "2.0.8"
