@@ -68,6 +68,7 @@ pub enum HoverTargetContent {
 pub struct DescribedLocation {
     pub location: Location,
     pub content: HoverTargetContent,
+    pub content_reads: Vec<Location>,
 }
 
 fn text_under(source: &SourceText, span: Span) -> Option<String> {
@@ -354,6 +355,10 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                             callee_title: callee.title.clone(),
                             input: input.clone(),
                         },
+                        content_reads: vec![Location {
+                            source,
+                            span: site.specification.text.span,
+                        }],
                     });
                 }
             }
@@ -363,6 +368,7 @@ pub fn described_uses_locations(project: &Project) -> Vec<DescribedLocation> {
                     span: site.specification.text.span,
                 },
                 content,
+                content_reads: Vec::new(),
             });
         }
     }

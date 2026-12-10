@@ -171,6 +171,18 @@ fn a_uses_hover_follows_a_line_inserted_above_and_is_withheld_after_an_edit_of_t
 }
 
 #[test]
+fn an_edit_of_the_uses_reference_withholds_the_with_key_hover_until_the_recheck() {
+    let mut editor = editor_with_the_analysed_setup_action();
+    let renamed =
+        WORKFLOW_CALLING_THE_SETUP_ACTION.replace("$/actions/setup", "$/actions/other-setup");
+    editor.replace_text(WORKFLOW, 2, &renamed);
+    similar_asserts::assert_eq!(
+        actual: editor.hover(WORKFLOW, position_of(&renamed, "version")),
+        expected: Value::Null
+    );
+}
+
+#[test]
 fn an_edit_of_the_called_action_withholds_the_uses_hover_until_the_recheck() {
     let mut editor = editor_with_the_analysed_setup_action();
     editor.replace_text(SETUP_ACTION, 2, &format!("# edited\n{SETUP_ACTION_TEXT}"));

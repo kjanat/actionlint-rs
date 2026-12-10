@@ -84,10 +84,17 @@ pub struct PublishedHoverTarget {
     pub path: PathBuf,
     pub range: Range,
     pub origin_text: String,
+    pub content_reads: Vec<TextUnderRange>,
     pub syntax_context: FindingSyntaxContext,
     pub depends_on: BTreeSet<PathBuf>,
     pub content: HoverTargetContent,
     pub validity: PublishedValidity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextUnderRange {
+    pub range: Range,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -429,6 +436,19 @@ pub fn published_analysis(
             let Ok(placed) = place(&checked.project, described.location, uri_of) else {
                 continue;
             };
+            let Ok(content_reads) = described
+                .content_reads
+                .iter()
+                .map(|location| {
+                    place(&checked.project, *location, uri_of).map(|read| TextUnderRange {
+                        range: read.range,
+                        text: read.text,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+            else {
+                continue;
+            };
             hover_targets.push(PublishedHoverTarget {
                 depends_on: files_a_location_depends_on(
                     &checked.project,
@@ -440,6 +460,7 @@ pub fn published_analysis(
                 path: placed.path,
                 range: placed.range,
                 origin_text: placed.text,
+                content_reads,
                 content: described.content,
                 validity: PublishedValidity::MatchesTheCurrentText,
             });

@@ -176,9 +176,25 @@ impl PublishedAnalysis {
                         .syntax_context
                         .holds_in(latest.as_ref(), location.span)
                 });
-            match location {
-                Some(location) => target.range = location.range,
-                None => target.validity = PublishedValidity::WithheldUntilTheRecheck,
+            let content_reads: Option<Vec<Range>> = target
+                .content_reads
+                .iter()
+                .map(|read| {
+                    history
+                        .location_in_latest_text(read.range, &read.text)
+                        .map(|location| location.range)
+                })
+                .collect();
+            match (location, content_reads) {
+                (Some(location), Some(content_reads)) => {
+                    target.range = location.range;
+                    for (read, range) in target.content_reads.iter_mut().zip(content_reads) {
+                        read.range = range;
+                    }
+                }
+                (None, _) | (_, None) => {
+                    target.validity = PublishedValidity::WithheldUntilTheRecheck;
+                }
             }
         }
     }
