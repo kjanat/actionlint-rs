@@ -87,7 +87,7 @@ that commit. Retrieve each one, pass the answers as `retrievedRemoteData`, and
 lint again until the list is empty. `examples/playground-remote-retrieval.mjs`
 does this with `fetch`.
 
-`incompleteness` names what the result leaves out: Git file modes, plugins and
+`incompleteness` names what the result leaves out: plugins and
 remote data the caller has yet to retrieve. `pkg/` includes TypeScript
 definitions. `mise run wasm` rebuilds `pkg/`.
 

@@ -136,8 +136,7 @@ also applies the machine setup of the global mise configuration.
 | `mise run record:event-payloads` | Rebuilds the `github.event` payload table from the Go checkout's payload catalogue.     |
 | `mise run record:loose-mappings` | Rebuilds the table of mappings without properties from the workflow and action schemas. |
 
-Run `mise run wasm` after a change that reaches `actionlint-webassembly-bindings`,
-and commit `pkg/`.
+`pkg/` is build output and stays out of Git. `mise run wasm` and `mise run test:js` build it.
 
 A crate declares each workspace crate it uses in its own `Cargo.toml`.
 Add a dependency only on a crate in the same layer or a lower one.
