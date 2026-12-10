@@ -68,6 +68,7 @@ mod runner_label_patterns;
 mod script_injection;
 mod script_interpolation;
 mod script_shell;
+mod script_value_outcomes;
 mod shell_name;
 mod snapshot_version_pattern;
 mod source_text_edits;
@@ -87,6 +88,7 @@ mod unknown_input;
 mod unpinned_reference;
 mod unreadable_local_file;
 mod unsound_ternary;
+mod untrusted_action_input;
 mod uses_reference;
 mod vendor_lock_in;
 mod workflow_call;
@@ -295,6 +297,9 @@ pub use crate::unreadable_local_file::{
     LOCAL_ACTION_UNREADABLE, LOCAL_WORKFLOW_UNREADABLE, UnreadableLocalFile,
 };
 pub use crate::unsound_ternary::{FALSY_MIDDLE_OPERAND, UnsoundTernary};
+pub use crate::untrusted_action_input::{
+    UNTRUSTED_VALUE_PASTED_INTO_ACTION_SCRIPT, UntrustedActionInput,
+};
 pub use crate::uses_reference::{
     UNRESOLVABLE_REPOSITORY_REFERENCE, UNRESOLVABLE_REUSABLE_WORKFLOW_REFERENCE, UsesReferenceCheck,
 };
@@ -352,6 +357,7 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(CronSchedule)?
         .with_rule(ShellName)?
         .with_rule(UnknownInput)?
+        .with_rule(UntrustedActionInput)?
         .with_rule(RequiredInput)?
         .with_rule(WorkflowCall)?
         .with_rule(ExecutableBit)?

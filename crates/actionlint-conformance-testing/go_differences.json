@@ -6698,25 +6698,6 @@
 						}
 					]
 				},
-				"internal/development/tests/integration/workflow/testdata/err/evaluated_template.yaml": {
-					"only_rust": [
-						{
-							"line": 15,
-							"column": 39,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 15,
-							"column": 51,
-							"rule": "script-interpolation"
-						},
-						{
-							"line": 24,
-							"column": 23,
-							"rule": "script-interpolation"
-						}
-					]
-				},
 				"internal/development/tests/integration/workflow/testdata/err/expr_in_default_input.yaml": {
 					"only_rust": [
 						{
@@ -7057,6 +7038,28 @@
 						{
 							"line": 12,
 							"column": 53,
+							"rule": "script-interpolation"
+						}
+					]
+				}
+			}
+		},
+		{
+			"findings": [
+				{
+					"category": "intended-difference",
+					"rationale": "An expression whose every outcome is a literal written in the file is the text of the author, and this implementation reports no script-interpolation on it. Go reports script-interpolation on format() with literal arguments.",
+					"sources": [
+						"crates/actionlint-builtin-rules/src/script_value_outcomes.rs"
+					]
+				}
+			],
+			"differences": {
+				"internal/development/tests/integration/workflow/testdata/examples/builtin_func_special_checks.yaml": {
+					"only_go": [
+						{
+							"line": 9,
+							"column": 24,
 							"rule": "script-interpolation"
 						}
 					]
