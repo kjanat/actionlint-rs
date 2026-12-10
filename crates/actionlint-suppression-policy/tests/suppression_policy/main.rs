@@ -272,6 +272,32 @@ fn directives_suppress_in_an_action_manifest() {
 }
 
 #[test]
+fn findings_inside_text_that_yaml_misreads_after_a_closing_quote_are_dropped() {
+    let project = manifest_project(indoc! {r#"
+            name: n
+            description: d
+            inputs:
+              autofix:
+                description: a
+            runs:
+              using: composite
+              steps:
+                - run: '"${DIR}/fmt" --diff ${{ case(inputs.autofix == 'true', ' --excludes .github', '') }}'
+                  shell: bash
+        "#});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    let findings: Vec<(String, String, String)> = outcome
+        .diagnostics
+        .iter()
+        .map(|diagnostic| finding(&project, diagnostic))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: findings,
+        expected: [triple("syntax-check", "quote-closes-scalar-inside-its-text", "'")]
+    );
+}
+
+#[test]
 fn unused_directives_are_reported_in_a_manifest() {
     let project = manifest_project(indoc! {r#"
             name: n # ignore[action-branding]

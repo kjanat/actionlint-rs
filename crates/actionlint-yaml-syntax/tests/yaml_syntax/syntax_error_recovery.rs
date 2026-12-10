@@ -800,3 +800,71 @@ fn an_empty_key_the_author_wrote_is_marked_as_written_in_the_source() {
         )
     );
 }
+
+fn problems_with_misread_text(input: &str) -> Vec<(String, String, Option<String>)> {
+    let (source, _, problems) = parse(input);
+    problems
+        .iter()
+        .map(|problem| {
+            (
+                codes(std::slice::from_ref(problem)).concat(),
+                slice(&source, problem.span).to_owned(),
+                problem
+                    .misread_text()
+                    .map(|misread| slice(&source, misread).to_owned()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_quote_inside_the_text_of_a_quoted_scalar_closes_it_and_takes_the_problems_of_the_rest_of_its_line()
+ {
+    let misread = |cause: &str, text: &str| {
+        vec![(
+            "quote-closes-scalar-inside-its-text".to_owned(),
+            cause.to_owned(),
+            Some(text.to_owned()),
+        )]
+    };
+    let cases = [
+        (
+            indoc! {r#"
+                run: 'echo ${{ a == 'b' }}'
+                other: x
+            "#},
+            misread("'", "'echo ${{ a == 'b' }}'"),
+        ),
+        (
+            indoc! {r#"
+                run: "say "hi" now"
+                other: x
+            "#},
+            misread("\"", r#""say "hi" now""#),
+        ),
+    ];
+    for (input, expected) in cases {
+        similar_asserts::assert_eq!(
+            actual: problems_with_misread_text(input),
+            expected: expected,
+            "{input:?}"
+        );
+    }
+}
+
+#[test]
+fn a_closing_quote_before_a_separator_an_indicator_or_a_comment_ends_the_scalar_where_yaml_reads_it()
+ {
+    let inputs = [
+        "'a': b\n",
+        "x: ['a', 'b']\n",
+        "x: {'a': 'b'}\n",
+        "x: 'a' # note\n",
+        "x: 'a'\n",
+    ];
+    let inputs_with_problems: Vec<&str> = inputs
+        .into_iter()
+        .filter(|input| !problems_with_misread_text(input).is_empty())
+        .collect();
+    similar_asserts::assert_eq!(actual: inputs_with_problems, expected: Vec::<&str>::new());
+}
