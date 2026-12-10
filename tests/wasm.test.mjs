@@ -518,23 +518,22 @@ jobs:
 	assert.deepStrictEqual([refused.id, refused.error.code, typeof refused.error.message], [5, -32803, 'string']);
 });
 
-test('a script under a shell the script rules skip is a rule-skipped note with its rules', () => {
+test('a script on a runner of unknown platform is a rule-skipped note with its rules', () => {
 	const workflow = {
 		path: WORKFLOW_PATH,
 		text: `on: push
 permissions: {}
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: \${{ vars.RUNNER }}
     timeout-minutes: 5
     steps:
-      - run: Write-Output "$env:GITHUB_SHA"
-        shell: pwsh
+      - run: ./build.sh
 `,
 	};
 	const result = lintFiles([workflow]);
 	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
-		['rule-skipped', ['invalid-output-file']],
+		['rule-skipped', ['executable-bit']],
 	]);
 	const session = initializedSession();
 	opened(session, workflow.path, workflow.text);

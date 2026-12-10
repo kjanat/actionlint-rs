@@ -1,8 +1,10 @@
-use actionlint_script_analysis::{
-    LiteralStandardOutput, ShellDialect, StandardOutputRest, WorkflowCommandLineProblem,
-    WorkflowCommandReader, literal_standard_output,
-};
+use actionlint_plugin_sdk::types::ShellDialect;
 use serde_json::Value;
+
+use crate::literal_script_output::{
+    LiteralStandardOutput, StandardOutputRest, literal_standard_output,
+};
+use crate::workflow_commands::{WorkflowCommandLineProblem, WorkflowCommandReader};
 
 /// The runner's `ActionCommand.TryParseV2` read each line of this capture, and the capture
 /// records whether it parsed a command.

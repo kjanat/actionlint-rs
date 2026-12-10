@@ -4,25 +4,26 @@ use actionlint_expression_syntax::scan_template_expressions;
 use rshellcheck_core::ast::{Dashed, InnerToken, Quoted, Token};
 use rshellcheck_core::interface::PositionMap;
 
+use actionlint_plugin_sdk::types::ShellDialect;
+
 use crate::runner_file_writes::RunnerFile;
-use crate::shell_dialect::ShellDialect;
-use crate::shell_variable_uses::{ShellParseFailure, parsed_shell_script, shell_of};
-use crate::shellcheck_positions::byte_offset_of;
+use crate::shell_script_parsing::{ShellScriptFailsToParse, parsed_shell_script, shell_of};
+use crate::shellcheck_diagnosis::byte_offset_of;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StandardOutputLine {
+pub(crate) struct StandardOutputLine {
     pub text: String,
     pub byte_range: Range<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StandardOutputRest {
+pub(crate) enum StandardOutputRest {
     Nothing,
     OutputOutsideTheLiteralForms,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LiteralStandardOutput {
+pub(crate) enum LiteralStandardOutput {
     HoldsATemplate,
     Lines {
         lines: Vec<StandardOutputLine>,
@@ -68,10 +69,10 @@ struct Evaluator<'text> {
     positions: &'text PositionMap,
 }
 
-pub fn literal_standard_output(
+pub(crate) fn literal_standard_output(
     text: &str,
     dialect: ShellDialect,
-) -> Result<LiteralStandardOutput, ShellParseFailure> {
+) -> Result<LiteralStandardOutput, ShellScriptFailsToParse> {
     let (statements, end) = match literal_statements(text, dialect)? {
         LiteralStatements::HoldsATemplate => return Ok(LiteralStandardOutput::HoldsATemplate),
         LiteralStatements::Evaluated { statements, end } => (statements, end),
@@ -141,7 +142,7 @@ fn standard_output_lines(
 pub(crate) fn literal_statements(
     text: &str,
     dialect: ShellDialect,
-) -> Result<LiteralStatements, ShellParseFailure> {
+) -> Result<LiteralStatements, ShellScriptFailsToParse> {
     if !scan_template_expressions(text)
         .terminated_expressions
         .is_empty()
@@ -700,10 +701,8 @@ mod tests {
             expected: LiteralStandardOutput::HoldsATemplate
         );
         similar_asserts::assert_eq!(
-            actual: literal_standard_output("echo \"a\n", ShellDialect::Sh)
-                .err()
-                .map(|failure| failure.code),
-            expected: Some(1073)
+            actual: literal_standard_output("echo \"a\n", ShellDialect::Sh),
+            expected: Err(ShellScriptFailsToParse)
         );
     }
 

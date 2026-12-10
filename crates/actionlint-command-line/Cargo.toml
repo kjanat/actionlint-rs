@@ -16,7 +16,7 @@ name = "actionlint"
 path = "src/main.rs"
 
 [dependencies]
-actionlint                   = { workspace = true, features = ["shellcheck"] }
+actionlint                   = { workspace = true }
 actionlint-language-server   = { workspace = true }
 actionlint-project-discovery = { workspace = true }
 fujo                         = { workspace = true }

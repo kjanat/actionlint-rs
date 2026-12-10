@@ -1,19 +1,16 @@
-use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::builtin_rule_set;
-use actionlint_diagnostic::IncompletenessNote;
 use indoc::indoc;
 
-use crate::common::{
-    OwnedFindingTextsAndSkippedRuleNotes, ProjectFixture, findings, owned_texts,
-    skipped_rule_note_parts, skipped_rule_notes_naming_rule, texts, workflow_findings,
+use crate::{
+    OwnedFindingTexts, ProjectFixture, explanations_and_rules_of_skipped_notes, note, owned_texts,
+    rule_findings, rule_workflow_findings, skipped_notes_naming_rule, texts,
 };
 
-const RULE: &str = "workflow-command-syntax";
+const RULE: &str = "rshellcheck:workflow-command-syntax";
 
 const HELP: &str = "write ::name::message or ::name key=value::message, and wrap an intended example in ::stop-commands::";
 
 fn reported(workflow: &str) -> Vec<(String, String, String, Option<String>)> {
-    workflow_findings(workflow, RULE)
+    rule_workflow_findings(RULE, workflow)
         .into_iter()
         .map(|finding| (finding.code, finding.text, finding.message, finding.help))
         .collect()
@@ -53,7 +50,8 @@ fn a_command_without_its_closing_separator_is_reported_from_the_go_fixture() {
 
 #[test]
 fn only_printed_lines_before_unknown_output_are_read() {
-    let findings = workflow_findings(
+    let findings = rule_workflow_findings(
+        RULE,
         indoc! {r#"
             on: push
             jobs:
@@ -78,7 +76,6 @@ fn only_printed_lines_before_unknown_output_are_read() {
                   - run: echo '::notise::${{ inputs.text }}'
                   - run: echo "::notise::$TEXT"
         "#},
-        RULE,
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
@@ -112,22 +109,22 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
               test:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: Write-Output "::notise::text"
-                    shell: pwsh
+                  - run: echo "::notise::text"
+                    shell: sh -o pipefail {0}
                   - run: echo "unterminated
         "#},
     );
     similar_asserts::assert_eq!(
-        actual: skipped_rule_notes_naming_rule(&fixture.build(), RULE),
+        actual: skipped_notes_naming_rule(&fixture.build(), RULE),
         expected: vec![
-            skipped_rule_note_parts(
-                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
+            note(
+                "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",
                 "workflow.yml",
                 &[indoc! {r#"
-                    run: Write-Output "::notise::text"
-                            shell: pwsh"#}],
+                    run: echo "::notise::text"
+                            shell: sh -o pipefail {0}"#}],
             ),
-            skipped_rule_note_parts(
+            note(
                 "cannot check a run script that fails to parse",
                 "workflow.yml",
                 &["run: echo \"unterminated"],
@@ -137,7 +134,7 @@ fn scripts_the_rule_cannot_read_are_noted_as_skipped() {
 }
 
 #[test]
-fn one_note_for_a_skipped_script_lists_every_script_rule_that_skips_it() {
+fn one_note_for_a_skipped_script_lists_every_rule_of_the_plugin_that_skips_it() {
     let mut fixture = ProjectFixture::new();
     fixture.workflow(
         "workflow.yml",
@@ -147,61 +144,48 @@ fn one_note_for_a_skipped_script_lists_every_script_rule_that_skips_it() {
               test:
                 runs-on: ubuntu-latest
                 steps:
-                  - run: Write-Output "::notise::text"
-                    shell: pwsh
+                  - run: echo "::notise::text"
+                    shell: bash -c {0}
                   - run: echo "unterminated
         "#},
     );
-    let project = fixture.build();
-    let report = analyze(&project, &builtin_rule_set().unwrap());
-    let rules_of_each_note: Vec<(&str, Vec<&str>)> = report
-        .completeness
-        .notes()
-        .into_iter()
-        .filter_map(|note| match note {
-            IncompletenessNote::RulesSkipped { rules, reason, .. }
-                if rules.iter().any(|rule| rule.as_str() == RULE) =>
-            {
-                Some((
-                    reason.explanation,
-                    rules.iter().map(|rule| rule.as_str()).collect(),
-                ))
-            }
-            IncompletenessNote::Reason { .. } | IncompletenessNote::RulesSkipped { .. } => None,
-        })
-        .collect();
+    let rules =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
     similar_asserts::assert_eq!(
-        actual: (report.rule_defects, rules_of_each_note),
-        expected: (
-            Vec::new(),
-            vec![
-                (
-                    "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
-                    vec![
-                        "errexit-status",
-                        "invalid-output-file",
-                        "workflow-command-syntax",
-                    ],
-                ),
-                (
-                    "cannot check a run script that fails to parse",
-                    vec!["errexit-status", "invalid-output-file", "workflow-command-syntax"],
-                ),
-            ],
-        ),
+        actual: explanations_and_rules_of_skipped_notes(&fixture.build()),
+        expected: vec![
+            (
+                "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}"
+                    .to_owned(),
+                rules(&[
+                    "rshellcheck",
+                    "rshellcheck:errexit-status",
+                    "rshellcheck:invalid-output-file",
+                    "rshellcheck:workflow-command-syntax",
+                ]),
+            ),
+            (
+                "cannot check a run script that fails to parse".to_owned(),
+                rules(&[
+                    "rshellcheck:errexit-status",
+                    "rshellcheck:invalid-output-file",
+                    "rshellcheck:workflow-command-syntax",
+                ]),
+            ),
+        ]
     );
 }
 
 #[test]
-fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_decides_the_check()
-{
+fn scripts_under_powershell_from_defaults_or_the_runner_stay_unread_and_a_composite_bash_step_is_read()
+ {
     let workflow_case = |workflow: &str| {
         let mut fixture = ProjectFixture::new();
         fixture.workflow("workflow.yml", workflow);
         let project = fixture.build();
         (
-            owned_texts(&findings(&project, RULE)),
-            skipped_rule_notes_naming_rule(&project, RULE),
+            owned_texts(&rule_findings(RULE, &project)),
+            skipped_notes_naming_rule(&project, RULE),
         )
     };
     let composite_case = {
@@ -220,11 +204,11 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         );
         let project = fixture.build();
         (
-            owned_texts(&findings(&project, RULE)),
-            skipped_rule_notes_naming_rule(&project, RULE),
+            owned_texts(&rule_findings(RULE, &project)),
+            skipped_notes_naming_rule(&project, RULE),
         )
     };
-    let actual: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
+    let actual: Vec<(&str, (OwnedFindingTexts, Vec<crate::SkippedNote>))> = vec![
         (
             "job defaults shell pwsh",
             workflow_case(indoc! {r#"
@@ -266,27 +250,10 @@ fn the_shell_from_job_defaults_workflow_defaults_the_runner_or_a_composite_step_
         ),
         ("composite step shell bash", composite_case),
     ];
-    let pwsh_note = || {
-        vec![skipped_rule_note_parts(
-            "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
-            "workflow.yml",
-            &["run: echo \"::notise::x\""],
-        )]
-    };
-    let expected: Vec<(&str, OwnedFindingTextsAndSkippedRuleNotes)> = vec![
-        ("job defaults shell pwsh", (Vec::new(), pwsh_note())),
-        ("workflow defaults shell pwsh", (Vec::new(), pwsh_note())),
-        (
-            "windows runner default",
-            (
-                Vec::new(),
-                vec![skipped_rule_note_parts(
-                    "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell",
-                    "workflow.yml",
-                    &["run: echo \"::notise::x\""],
-                )],
-            ),
-        ),
+    let expected: Vec<(&str, (OwnedFindingTexts, Vec<crate::SkippedNote>))> = vec![
+        ("job defaults shell pwsh", (Vec::new(), Vec::new())),
+        ("workflow defaults shell pwsh", (Vec::new(), Vec::new())),
+        ("windows runner default", (Vec::new(), Vec::new())),
         (
             "composite step shell bash",
             (
