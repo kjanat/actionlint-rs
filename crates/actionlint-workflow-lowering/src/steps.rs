@@ -309,17 +309,7 @@ impl Lowerer {
                 }),
                 background: background(self),
             }),
-            // GitHub loaded an expression in `wait` and in `cancel`.
-            //
-            // - an expression in `wait`: the workflow ran
-            //   ([probe file][wait-with-expression], [run][wait-with-expression-run])
-            // - an expression in `cancel`: the workflow ran
-            //   ([probe file][expression-in-cancel], [run][expression-in-cancel-run])
-            //
-            // [wait-with-expression]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-wait-with-expression.yml
-            // [wait-with-expression-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074542905
-            // [expression-in-cancel]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-expression-in-cancel.yml
-            // [expression-in-cancel-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080443480
+            // GitHub loads and runs a workflow with an expression in `wait` or in `cancel`.
             StepKindKey::Wait => {
                 StepExecutionCandidate::WaitForBackgroundSteps(WaitForBackgroundSteps {
                     step_ids: fields.value("wait").and_then(|value| {

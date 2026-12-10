@@ -1,7 +1,6 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind};
 
@@ -10,13 +9,9 @@ pub struct EmptyJob;
 pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new(
     "job-without-steps",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::JOB_WITH_EMPTY_STEPS_PROBE,
-            github_probe_runs::JOB_WITHOUT_STEPS_KEY_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 impl Rule for EmptyJob {
     type Subject = Job;

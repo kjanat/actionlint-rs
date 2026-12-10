@@ -1,11 +1,10 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_glob_matching::FilterPatternProblemKind;
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{Job as JobDeclaration, JobKind, Snapshot};
 
-use crate::github_probe_runs;
 use crate::glob::filter_problem_description;
 
 pub struct SnapshotVersionPattern;
@@ -13,10 +12,9 @@ pub struct SnapshotVersionPattern;
 pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode = RuleCode::new(
     "invalid-snapshot-version-pattern",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::SNAPSHOT_VERSION_WITH_UNCLOSED_CHARACTER_CLASS_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 impl Rule for SnapshotVersionPattern {
     type Subject = Job;

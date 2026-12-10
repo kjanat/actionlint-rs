@@ -8,9 +8,12 @@ const directoriesThatHoldNoTextOfOurs = ['upstream/'];
 const lockfileNames = new Set(['Cargo.lock', 'mise.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']);
 
 const wordForWhatIsDeclaredOrPromised = ['con', 'tract'].join('');
+const wordForWhatSupportsAClaim = ['evi', 'dence'].join('');
+const capitalizedWordForWhatSupportsAClaim = ['Evi', 'dence'].join('');
 
 export const bannedWords = [
 	{ word: wordForWhatIsDeclaredOrPromised, reason: 'say what is declared or promised, in plain words' },
+	{ word: wordForWhatSupportsAClaim, reason: 'say what it is: a source link, a measurement, a reason' },
 ];
 
 export const linesThatKeepAnExternalName = [
@@ -25,6 +28,16 @@ export const linesThatKeepAnExternalName = [
 		line:
 			`const GO_DEPTH_TESTS: &str = "https://github.com/kjanat/actionlint/blob/603c16478d8ab8e98119a4743af5b6a55dbcae88/internal/languages/expressions/typecheck/schema_${wordForWhatIsDeclaredOrPromised}_audit_test.go";`,
 		reason: 'the permalink names a file of the Go implementation at a pinned commit',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/src/go_diagnostic_inventory/go_source_diagnostics.rs',
+		line: `        "string(${wordForWhatSupportsAClaim}.Kind)",`,
+		reason: 'the expression is Go source text of the Go implementation',
+	},
+	{
+		path: 'crates/actionlint-conformance-testing/src/go_diagnostic_inventory/go_source_diagnostics.rs',
+		line: `        "string(problem.${capitalizedWordForWhatSupportsAClaim}.Kind)",`,
+		reason: 'the expression is Go source text of the Go implementation',
 	},
 ];
 

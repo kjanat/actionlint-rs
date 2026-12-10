@@ -3,8 +3,7 @@ use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_project_model::{ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_rule_api::{
-    DocumentFile, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    DocumentFile, GithubRunEffect, ProposedFix, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_workflow_model::{
@@ -13,7 +12,6 @@ use actionlint_workflow_model::{
     Templated, TemplatedMappingEntry, TriggerConfiguration, WorkflowCallInputType,
 };
 
-use crate::github_probe_runs;
 use crate::source_text_edits::{report_with_fix_when_available, verbatim_scalar_replacement};
 
 pub struct NumericValues;
@@ -30,48 +28,14 @@ pub const MAX_PARALLEL_NOT_POSITIVE: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-/// GitHub loads `max-parallel` up to 2147483647 and rejects a larger value, an infinity and NaN.
-///
-/// - `2147483647`: the workflow ran ([probe file][largest-loaded], [run][largest-loaded-run])
-/// - `2147483648`: GitHub rejected the workflow file at load
-///   ([probe file][above-31-bits], [run][above-31-bits-run])
-/// - `4294967295`: GitHub rejected the workflow file at load
-///   ([probe file][largest-32-bit-value], [run][largest-32-bit-value-run])
-/// - `-4294967296`: GitHub rejected the workflow file at load
-///   ([probe file][negative-above-32-bits], [run][negative-above-32-bits-run])
-/// - `-.inf`: GitHub rejected the workflow file at load
-///   ([probe file][negative-infinity], [run][negative-infinity-run])
-/// - `.nan`: GitHub rejected the workflow file at load
-///   ([probe file][not-a-number], [run][not-a-number-run])
-///
-/// [largest-loaded]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-control.yml
-/// [largest-loaded-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326249637
-/// [above-31-bits]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-above-31-bits.yml
-/// [above-31-bits-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326243455
-/// [largest-32-bit-value]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-largest-32-bit-value.yml
-/// [largest-32-bit-value-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326246574
-/// [negative-above-32-bits]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-negative-above-32-bits.yml
-/// [negative-above-32-bits-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326234283
-/// [negative-infinity]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-negative-infinity.yml
-/// [negative-infinity-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326237300
-/// [not-a-number]: https://github.com/kjanat/action-ref-lab/blob/c207cf12b52fe24ff96a4f51d2c0ba5fe3ff7201/.github/workflows/probe-max-parallel-not-a-number.yml
-/// [not-a-number-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326240551
+/// GitHub loads `max-parallel: 2147483647` and rejects `2147483648`, `4294967295`,
+/// `-4294967296`, `-.inf` and `.nan` at load.
 pub const MAX_PARALLEL_OUT_OF_RANGE: RuleCode = RuleCode::new(
     "max-parallel-out-of-range",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::MAX_PARALLEL_ABOVE_32_BITS_PROBE,
-            github_probe_runs::MAX_PARALLEL_HEXADECIMAL_ABOVE_32_BITS_PROBE,
-            github_probe_runs::MAX_PARALLEL_INFINITY_PROBE,
-            github_probe_runs::MAX_PARALLEL_ABOVE_31_BITS_PROBE,
-            github_probe_runs::MAX_PARALLEL_LARGEST_32_BIT_VALUE_PROBE,
-            github_probe_runs::MAX_PARALLEL_NEGATIVE_ABOVE_32_BITS_PROBE,
-            github_probe_runs::MAX_PARALLEL_NEGATIVE_INFINITY_PROBE,
-            github_probe_runs::MAX_PARALLEL_NOT_A_NUMBER_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const TRAILING_ZERO_FLOAT: RuleCode = RuleCode::new(
     "trailing-zero-float",

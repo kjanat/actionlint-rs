@@ -52,7 +52,7 @@ pub struct AssessmentFinding {
     pub category: AssessmentCategory,
     pub rationale: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub evidence: Vec<String>,
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -94,11 +94,11 @@ pub enum RecordedDifferencesError {
     BlankRationale {
         group_index: usize,
     },
-    AssessmentWithoutEvidence {
+    AssessmentWithoutSources {
         group_index: usize,
         category: AssessmentCategory,
     },
-    BlankEvidence {
+    BlankSource {
         group_index: usize,
     },
     CaseInMoreThanOneGroup {
@@ -145,18 +145,18 @@ pub fn validate_recorded_differences(
             if finding.rationale.trim().is_empty() {
                 return Err(RecordedDifferencesError::BlankRationale { group_index });
             }
-            if finding.category != AssessmentCategory::Unassessed && finding.evidence.is_empty() {
-                return Err(RecordedDifferencesError::AssessmentWithoutEvidence {
+            if finding.category != AssessmentCategory::Unassessed && finding.sources.is_empty() {
+                return Err(RecordedDifferencesError::AssessmentWithoutSources {
                     group_index,
                     category: finding.category,
                 });
             }
             if finding
-                .evidence
+                .sources
                 .iter()
-                .any(|evidence| evidence.trim().is_empty())
+                .any(|source| source.trim().is_empty())
             {
-                return Err(RecordedDifferencesError::BlankEvidence { group_index });
+                return Err(RecordedDifferencesError::BlankSource { group_index });
             }
         }
         for case in group.cases.keys() {

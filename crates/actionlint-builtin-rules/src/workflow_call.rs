@@ -6,7 +6,7 @@ use actionlint_github_runner_compatibility::{
 use actionlint_project_model::UsesLocation;
 use actionlint_rule_api::{
     GithubRunEffect, JobCacheMode, Reporter, ReusableWorkflowCall, ReusableWorkflowCallView,
-    ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    ReusableWorkflowCallee, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_semantic_facts::{
     CacheModeGrant, CallableInterface, ExpressionInputValue, PermissionGrant,
@@ -18,7 +18,6 @@ use actionlint_workflow_model::{
 };
 
 use crate::cache_operation::{cache_access, cache_mode_spelling};
-use crate::github_probe_runs;
 use crate::permission_levels::{access_of, all_permission_scopes};
 use crate::source_text_edits::{
     close_spelling_rename_of_unknown_key, expression_wrapped_in_function_fix,
@@ -43,140 +42,85 @@ pub struct WorkflowCall;
 pub const REQUIRED_WORKFLOW_INPUT_NOT_SUPPLIED: RuleCode = RuleCode::new(
     "required-input-not-supplied",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::REQUIRED_INPUT_NOT_SUPPLIED_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const INPUT_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
     "input-not-declared-by-workflow",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::INPUT_NOT_DECLARED_BY_WORKFLOW_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const INPUT_VALUE_DOES_NOT_MATCH_INPUT_TYPE: RuleCode = RuleCode::new(
     "input-value-does-not-match-input-type",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::NUMBER_INPUT_GIVEN_A_WORD_PROBE,
-            github_probe_runs::NULL_VALUE_FOR_NUMBER_INPUT_PROBE,
-            github_probe_runs::BOOLEAN_INPUT_GIVEN_YES_PROBE,
-            github_probe_runs::BOOLEAN_INPUT_GIVEN_A_QUOTED_WORD_PROBE,
-            github_probe_runs::NULL_VALUE_FOR_BOOLEAN_INPUT_PROBE,
-            github_probe_runs::NUMBER_INPUT_GIVEN_A_FORMATTED_WORD_PROBE,
-            github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_TRUE_PROBE,
-            github_probe_runs::NUMBER_INPUT_GIVEN_EXPRESSION_STRING_FIVE_PROBE,
-            github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_ONE_PROBE,
-            github_probe_runs::BOOLEAN_INPUT_GIVEN_EXPRESSION_STRING_TRUE_PROBE,
-            github_probe_runs::NUMBER_INPUT_GIVEN_QUOTED_FIVE_PROBE,
-            github_probe_runs::BOOLEAN_INPUT_GIVEN_QUOTED_TRUE_PROBE,
-            github_probe_runs::NUMBER_INPUT_GIVEN_GITHUB_RUN_NUMBER_PROBE,
-            github_probe_runs::WRONG_INPUT_TYPE_CALL_PROBE,
-            github_probe_runs::WRONG_INPUT_TYPE_CALL_IN_SKIPPED_JOB_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REQUIRED_SECRET_NOT_SUPPLIED: RuleCode = RuleCode::new(
     "required-secret-not-supplied",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::REQUIRED_SECRET_NOT_SUPPLIED_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const SECRET_NOT_DECLARED_BY_WORKFLOW: RuleCode = RuleCode::new(
     "secret-not-declared-by-workflow",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::SECRET_NOT_DECLARED_BY_WORKFLOW_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const CALLED_WORKFLOW_REQUESTS_MORE_PERMISSIONS: RuleCode = RuleCode::new(
     "called-workflow-requests-more-permissions",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::PERMISSIONS_THROUGH_INTERMEDIATE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 /// GitHub fails the run at startup when a called job asks for more cache access than the caller
-/// grants, also through a nested call.
-///
-/// - a `cache-mode: read` caller calls a job with `cache-mode: write`: the run failed at startup
-///   ([probe file][direct], [run][direct-run])
-/// - a `cache-mode: read` caller calls a job that calls a `cache-mode: write` job: the run failed
-///   at startup ([probe file][nested], [run][nested-run])
-///
-/// [direct]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-write-cache-mode-job.yml
-/// [direct-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279366
-/// [nested]: https://github.com/kjanat/action-ref-lab/blob/36ad02dd929489005fc13dfdb5ce5a5c30a423be/.github/workflows/probe-caller-read-cache-mode-calls-a-job-calling-a-write-cache-mode-job.yml
-/// [nested-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48326279348
+/// grants, also through a nested call, such as a `cache-mode: read` caller that calls a job with
+/// `cache-mode: write`.
 pub const CALLED_WORKFLOW_REQUESTS_MORE_CACHE_ACCESS: RuleCode = RuleCode::new(
-"called-workflow-requests-more-cache-access",
-Severity::Error,
-GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_WRITE_CACHE_MODE_JOB_PROBE,
-                github_probe_runs::CALLER_READ_CACHE_MODE_CALLS_A_JOB_CALLING_A_WRITE_CACHE_MODE_JOB_PROBE,
-            ],
-        },
-    ),
-);
+    "called-workflow-requests-more-cache-access",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REUSABLE_WORKFLOW_FILE_NOT_FOUND: RuleCode = RuleCode::new(
     "reusable-workflow-file-not-found",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::CALL_OF_A_MISSING_WORKFLOW_FILE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER: RuleCode = RuleCode::new(
     "called-workflow-lacks-workflow-call-trigger",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::CALL_OF_A_PUSH_ONLY_WORKFLOW_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REUSABLE_WORKFLOW_CALL_CYCLE: RuleCode = RuleCode::new(
     "reusable-workflow-call-cycle",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::CALL_CYCLE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
-/// A top-level workflow can nest ten calls, and GitHub rejects the eleventh.
-///
-/// - ten nested calls: the workflow ran ([probe file][chain-of-eleven-workflows],
-///   [run][chain-of-eleven-workflows-run])
-/// - eleven nested calls: GitHub rejected the workflow file at load
-///   ([probe file][chain-of-twelve-workflows], [run][chain-of-twelve-workflows-run])
-///
-/// [chain-of-eleven-workflows]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-chain-of-eleven-workflows.yml
-/// [chain-of-eleven-workflows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514975
-/// [chain-of-twelve-workflows]: https://github.com/kjanat/action-ref-lab/blob/a9bd6a0df1f467b141110aa8d1d9a2968ce88e19/.github/workflows/probe-chain-of-twelve-workflows.yml
-/// [chain-of-twelve-workflows-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144891352
+/// A top-level workflow can nest ten calls, and GitHub rejects the eleventh at load.
 pub const MAXIMUM_NESTED_REUSABLE_WORKFLOW_CALLS: usize = 10;
 
 pub const REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY: RuleCode = RuleCode::new(
     "reusable-workflow-nested-too-deeply",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::CHAIN_OF_TWELVE_WORKFLOWS_PROBE,
-            github_probe_runs::CHAIN_OF_TWENTY_WORKFLOWS_PROBE,
-            github_probe_runs::CHAIN_OF_FIFTY_WORKFLOWS_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParameterKind {
@@ -277,14 +221,7 @@ impl Rule for WorkflowCall {
                 None => return,
             },
             ReusableWorkflowCallee::LocalWorkflowFileMissing => {
-                // GitHub rejects a workflow that calls a missing workflow file.
-                //
-                // - missing callee: GitHub rejected the workflow file at load
-                //   ([probe file][call-of-a-missing-workflow-file],
-                //   [run][call-of-a-missing-workflow-file-run])
-                //
-                // [call-of-a-missing-workflow-file]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-call-of-a-missing-workflow-file.yml
-                // [call-of-a-missing-workflow-file-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144513722
+                // GitHub rejects a workflow that calls a missing workflow file at load.
                 report.report(
                     &REUSABLE_WORKFLOW_FILE_NOT_FOUND,
                     uses.span,
@@ -297,15 +234,8 @@ impl Rule for WorkflowCall {
                 return;
             }
             ReusableWorkflowCallee::LacksWorkflowCallTrigger { .. } => {
-                // GitHub rejects a workflow that calls a workflow without the workflow_call
-                // trigger.
-                //
-                // - callee triggered by push only: GitHub rejected the workflow file at load
-                //   ([probe file][call-of-a-push-only-workflow],
-                //   [run][call-of-a-push-only-workflow-run])
-                //
-                // [call-of-a-push-only-workflow]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-call-of-a-push-only-workflow.yml
-                // [call-of-a-push-only-workflow-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144513713
+                // GitHub rejects a workflow at load when it calls a workflow without the
+                // workflow_call trigger, such as one triggered by push only.
                 report.report(
                     &CALLED_WORKFLOW_LACKS_WORKFLOW_CALL_TRIGGER,
                     uses.span,
@@ -320,13 +250,7 @@ impl Rule for WorkflowCall {
             ReusableWorkflowCallee::Unavailable(_) | ReusableWorkflowCallee::Unresolved => return,
         };
         if calls_back_into_caller {
-            // GitHub rejects a push-triggered workflow in a loop of workflow calls.
-            //
-            // - call cycle: GitHub rejected the workflow file at load ([probe file][call-cycle],
-            //   [run][call-cycle-run])
-            //
-            // [call-cycle]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-call-cycle.yml
-            // [call-cycle-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126720990
+            // GitHub rejects a push-triggered workflow in a loop of workflow calls at load.
             report.report(
                 &REUSABLE_WORKFLOW_CALL_CYCLE,
                 uses.span,
@@ -414,39 +338,14 @@ impl Rule for WorkflowCall {
 /// GitHub fails a call that passes a word or an empty value to a number or boolean input.
 /// It passes null, ~ or an empty value to a string input as an empty string.
 ///
-/// - `timeout: bananas`: the run failed at startup ([probe file][number-input-given-a-word],
-///   [run][number-input-given-a-word-run])
-/// - `timeout:` with an empty value: the run failed at startup
-///   ([probe file][null-value-for-number-input], [run][null-value-for-number-input-run])
-/// - `verbose: yes`: the run failed at startup ([probe file][boolean-input-given-yes],
-///   [run][boolean-input-given-yes-run])
-/// - `verbose: 'foo!'`: the run failed at startup ([probe file][boolean-input-given-a-quoted-word],
-///   [run][boolean-input-given-a-quoted-word-run])
-/// - `verbose:` with an empty value: the run failed at startup
-///   ([probe file][null-value-for-boolean-input], [run][null-value-for-boolean-input-run])
-/// - `label: null`: the workflow ran ([probe file][null-literal-for-string-input],
-///   [run][null-literal-for-string-input-run])
-/// - `label: ~`: the workflow ran ([probe file][tilde-for-string-input],
-///   [run][tilde-for-string-input-run])
-/// - `label:` with an empty value: the workflow ran ([probe file][null-value-for-string-input],
-///   [run][null-value-for-string-input-run])
+/// ```yaml
+/// with:
+///   timeout: bananas
+///   verbose: yes
+/// ```
 ///
-/// [number-input-given-a-word]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-number-input-given-a-word.yml
-/// [number-input-given-a-word-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721576
-/// [null-value-for-number-input]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-null-value-for-number-input.yml
-/// [null-value-for-number-input-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721104
-/// [boolean-input-given-yes]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-boolean-input-given-yes.yml
-/// [boolean-input-given-yes-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721185
-/// [boolean-input-given-a-quoted-word]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-boolean-input-given-a-quoted-word.yml
-/// [boolean-input-given-a-quoted-word-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721506
-/// [null-value-for-boolean-input]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-null-value-for-boolean-input.yml
-/// [null-value-for-boolean-input-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721605
-/// [null-literal-for-string-input]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-null-literal-for-string-input.yml
-/// [null-literal-for-string-input-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721239
-/// [tilde-for-string-input]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-tilde-for-string-input.yml
-/// [tilde-for-string-input-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721445
-/// [null-value-for-string-input]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-null-value-for-string-input.yml
-/// [null-value-for-string-input-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721106
+/// Each of these values failed the run at startup, and so did `verbose: 'foo!'` and an empty
+/// `timeout:` or `verbose:`. `label: null`, `label: ~` and an empty `label:` ran.
 fn check_input_types(
     report: &mut Reporter,
     uses: &Spanned<String>,
@@ -490,50 +389,10 @@ fn check_input_types(
 /// It passes a number or a boolean to a string input as text, and `fromJSON` turns a context string
 /// into a number.
 ///
-/// - `qty: ${{ format('qty-{0}', github.run_id) }}`: the run failed before any job ran
-///   ([probe file][number-input-given-a-formatted-word],
-///   [run][number-input-given-a-formatted-word-run])
-/// - `qty: ${{ true }}`: the run failed before any job ran
-///   ([probe file][number-input-given-expression-true],
-///   [run][number-input-given-expression-true-run])
-/// - `qty: ${{ '5' }}`: the run failed at startup
-///   ([probe file][number-input-given-expression-string-five],
-///   [run][number-input-given-expression-string-five-run])
-/// - `flag: ${{ 1 }}`: the run failed before any job ran
-///   ([probe file][boolean-input-given-expression-one],
-///   [run][boolean-input-given-expression-one-run])
-/// - `flag: ${{ 'true' }}`: the run failed at startup
-///   ([probe file][boolean-input-given-expression-string-true],
-///   [run][boolean-input-given-expression-string-true-run])
-/// - `qty: ${{ github.run_number }}`: the run failed before any job ran
-///   ([probe file][number-input-given-github-run-number],
-///   [run][number-input-given-github-run-number-run])
-/// - `label: ${{ 5 }}`: the workflow ran ([probe file][string-input-given-expression-five],
-///   [run][string-input-given-expression-five-run])
-/// - `label: ${{ true }}`: the workflow ran ([probe file][string-input-given-expression-true],
-///   [run][string-input-given-expression-true-run])
-/// - `qty: ${{ fromJSON(github.run_number) }}`: the workflow ran
-///   ([probe file][number-input-given-from-json-of-github-run-number],
-///   [run][number-input-given-from-json-of-github-run-number-run])
-///
-/// [number-input-given-a-formatted-word]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-number-input-given-a-formatted-word.yml
-/// [number-input-given-a-formatted-word-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514285
-/// [number-input-given-expression-true]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-number-input-given-expression-true.yml
-/// [number-input-given-expression-true-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514122
-/// [number-input-given-expression-string-five]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-number-input-given-expression-string-five.yml
-/// [number-input-given-expression-string-five-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514152
-/// [boolean-input-given-expression-one]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-boolean-input-given-expression-one.yml
-/// [boolean-input-given-expression-one-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514272
-/// [boolean-input-given-expression-string-true]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-boolean-input-given-expression-string-true.yml
-/// [boolean-input-given-expression-string-true-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514215
-/// [number-input-given-github-run-number]: https://github.com/kjanat/action-ref-lab/blob/3ae08ade2d1417f35e3a02b9b28a6f1c61ba1d1a/.github/workflows/probe-number-input-given-github-run-number.yml
-/// [number-input-given-github-run-number-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48147929962
-/// [string-input-given-expression-five]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-string-input-given-expression-five.yml
-/// [string-input-given-expression-five-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514188
-/// [string-input-given-expression-true]: https://github.com/kjanat/action-ref-lab/blob/5fbd7fb3b1e3acf7bc89a049d78fb9f403de99b5/.github/workflows/probe-string-input-given-expression-true.yml
-/// [string-input-given-expression-true-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48144514176
-/// [number-input-given-from-json-of-github-run-number]: https://github.com/kjanat/action-ref-lab/blob/3ae08ade2d1417f35e3a02b9b28a6f1c61ba1d1a/.github/workflows/probe-number-input-given-from-json-of-github-run-number.yml
-/// [number-input-given-from-json-of-github-run-number-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48147929923
+/// - `qty: ${{ true }}`, `qty: ${{ github.run_number }}` and `flag: ${{ 1 }}`: the run failed
+///   before any job ran
+/// - `qty: ${{ '5' }}` and `flag: ${{ 'true' }}`: the run failed at startup
+/// - `label: ${{ 5 }}` and `qty: ${{ fromJSON(github.run_number) }}`: the workflow ran
 fn expression_type_converts_to_input_type(
     value_type: &ValueType,
     input_type: WorkflowCallInputType,
@@ -746,14 +605,8 @@ fn check_cache_mode_ceiling(
     }
 }
 
-/// GitHub fails a call whose callee job asks for more permissions than an intermediate workflow
-/// grants.
-///
-/// - permissions through an intermediate workflow: the run failed at startup
-///   ([probe file][permissions-through-intermediate], [run][permissions-through-intermediate-run])
-///
-/// [permissions-through-intermediate]: https://github.com/kjanat/action-ref-lab/blob/b8b4ea1051569d9e5c3905215f5d4342c7aaa678/.github/workflows/probe-permissions-through-intermediate.yml
-/// [permissions-through-intermediate-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48126721520
+/// GitHub fails the run at startup when a callee job asks for more permissions than an
+/// intermediate workflow grants.
 fn check_permissions(
     report: &mut Reporter,
     uses: &Spanned<String>,

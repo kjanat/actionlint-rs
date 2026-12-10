@@ -712,13 +712,7 @@ fn initial_workspace_of_job(workflow: &Workflow, job: &Job) -> WorkspaceCheckout
     }
 }
 
-/// GitHub ran a job with `container: ''` on the runner.
-///
-/// - `container: ''` on a job: the workflow ran
-///   ([probe file][job-container-empty-string], [run][job-container-empty-string-run])
-///
-/// [job-container-empty-string]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-job-container-empty-string.yml
-/// [job-container-empty-string-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080443371
+/// GitHub runs a job with `container: ''` on the runner.
 fn job_container_use(job: &Job) -> JobContainerUse {
     let JobKind::StepRunning(step_running) = &job.kind else {
         return JobContainerUse::Undetermined;

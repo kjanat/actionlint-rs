@@ -3,14 +3,11 @@ use std::collections::BTreeMap;
 use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, ReportedText};
 use actionlint::{SUPPRESSION_POLICY_RULE_CODES, builtin_rule_set};
 
-use crate::rule_explanation::{
-    RuleCodeEvidence, RuleListingError, effect_on_github_run_name, run_effect_evidence_description,
-};
+use crate::rule_explanation::{RuleListingError, effect_on_github_run_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CataloguedRuleCode {
     pub effect_on_github_run: &'static str,
-    pub evidence: Vec<RuleCodeEvidence>,
     pub reported_text: Option<ReportedText>,
 }
 
@@ -18,10 +15,6 @@ impl CataloguedRuleCode {
     fn of(effect: GithubRunEffect, reported_text: Option<ReportedText>) -> Self {
         Self {
             effect_on_github_run: effect_on_github_run_name(effect),
-            evidence: effect
-                .evidence()
-                .map(run_effect_evidence_description)
-                .unwrap_or_default(),
             reported_text,
         }
     }
