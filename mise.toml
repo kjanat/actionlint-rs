@@ -88,7 +88,8 @@ depends = ["plugins:examples"]
 run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
 
 [tasks."test:compatibility"]
-run = [
+depends = ["record:go-findings"]
+run     = [
   "cargo test -p actionlint-conformance-testing --test comparison_against_go_findings --test reference_conformance --test yaml_parser_against_yamldotnet --test event_payload_table --test go_diagnostic_inventory --test loose_mapping_definitions --test expression_site_availability --test language_services_expression_cases --test run_effect_evidence -- --ignored",
   "cargo test -p actionlint-workflow-lowering --test workflow_lowering -- --ignored",
 ]
