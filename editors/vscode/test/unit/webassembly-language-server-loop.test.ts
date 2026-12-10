@@ -112,6 +112,43 @@ test('a trapped server is replaced by one that receives the initialize request a
 	});
 });
 
+test('the replacement of a server that trapped in an analysis runs the analysis of the replayed documents', () => {
+	const { loop, posted, servers, timers } = loopWithFakes();
+	loop.receive(initialize);
+	loop.receive(opened);
+	const [trapped] = servers;
+	if (trapped === undefined) throw new Error('the loop created no server');
+	trapped.trapOnNextAnalysis = true;
+	const timersBeforeTheTrap = timers.length;
+	timers.at(-1)?.callback();
+	const queued = timers.slice(timersBeforeTheTrap);
+	assert.deepStrictEqual(
+		[queued.map(({ milliseconds, cancelled }) => [milliseconds, cancelled]), servers.length],
+		[[[MILLISECONDS_OF_QUIET_BEFORE_AN_ANALYSIS, false]], 2],
+	);
+	posted.length = 0;
+	queued[0]?.callback();
+	assert.deepStrictEqual(posted, [{ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: {} }]);
+});
+
+test('a replacement that traps again on the same documents waits for the next message before it analyzes', () => {
+	const { loop, servers, timers } = loopWithFakes();
+	loop.receive(initialize);
+	loop.receive(opened);
+	const [first] = servers;
+	if (first === undefined) throw new Error('the loop created no server');
+	first.trapOnNextAnalysis = true;
+	timers.at(-1)?.callback();
+	const second = servers[1];
+	if (second === undefined) throw new Error('the loop replaced no server');
+	second.trapOnNextAnalysis = true;
+	const timersBeforeTheSecondTrap = timers.length;
+	timers.at(-1)?.callback();
+	assert.deepStrictEqual([servers.length, timers.length], [3, timersBeforeTheSecondTrap]);
+	loop.receive(replacedText);
+	assert.deepStrictEqual(timers.length, timersBeforeTheSecondTrap + 1);
+});
+
 test('a request that traps the server is answered with an internal error', () => {
 	const { loop, posted, servers } = loopWithFakes();
 	loop.receive(initialize);

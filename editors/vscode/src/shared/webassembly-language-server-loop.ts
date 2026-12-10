@@ -59,6 +59,7 @@ export function createLanguageServerLoop(host: LanguageServerLoopHost): Language
 	let server = host.createServer();
 	let cancelQueuedAnalysis: (() => void) | undefined;
 	let initializeRequest: JsonObject | undefined;
+	let trappedSinceTheLastClientMessage = false;
 	const messagesThatRebuildEachOpenDocument = new Map<string, JsonObject[]>();
 
 	function post(texts: readonly string[]): void {
@@ -92,6 +93,8 @@ export function createLanguageServerLoop(host: LanguageServerLoopHost): Language
 	function replaceTheTrappedServer(error: unknown, unanswered: JsonObject | undefined): void {
 		cancelQueuedAnalysis?.();
 		cancelQueuedAnalysis = undefined;
+		const trappedAgainOnTheSameInput = trappedSinceTheLastClientMessage;
+		trappedSinceTheLastClientMessage = true;
 		const crashed = `the analysis crashed: ${errorMessageOf(error)}`;
 		host.post({ jsonrpc: '2.0', method: 'window/showMessage', params: { type: ERROR_MESSAGE_TYPE, message: crashed } });
 		const id = unanswered?.['id'];
@@ -105,6 +108,7 @@ export function createLanguageServerLoop(host: LanguageServerLoopHost): Language
 		for (const rebuilding of messagesThatRebuildEachOpenDocument.values()) {
 			for (const message of rebuilding) post(server.handleMessage(JSON.stringify(message)));
 		}
+		if (!trappedAgainOnTheSameInput) queueTheScheduledAnalysis();
 	}
 
 	function queueTheScheduledAnalysis(): void {
@@ -126,6 +130,7 @@ export function createLanguageServerLoop(host: LanguageServerLoopHost): Language
 
 	return {
 		receive(message) {
+			trappedSinceTheLastClientMessage = false;
 			const object = isJsonObject(message) ? message : undefined;
 			if (object !== undefined) remember(object);
 			try {
