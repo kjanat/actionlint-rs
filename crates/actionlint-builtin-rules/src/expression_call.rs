@@ -5,14 +5,12 @@ use actionlint_expression_semantics::{
 use actionlint_github_runner_compatibility::LooseJsonSyntaxErrorReason;
 use actionlint_rule_api::{
     Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    RuleMetadata,
 };
 use actionlint_semantic_facts::ExpressionOccurrence;
 use actionlint_source_text::Span;
 
 use crate::expression_rule_support::{analyzed_problems, character_name, source_span};
-use crate::github_probe_runs;
-use crate::pinned_sources;
 use crate::source_text_edits::{editable_source_text, report_with_fix_when_available};
 
 pub struct ExpressionCall;
@@ -20,28 +18,21 @@ pub struct ExpressionCall;
 pub const FUNCTION_NAME_WITHOUT_CALL: RuleCode = RuleCode::new(
     "missing-call",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/Expressions/ExpressionParser.cs",
-        146,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const WRONG_ARGUMENT_COUNT: RuleCode = RuleCode::new(
     "argument-count",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/Expressions/ExpressionParser.cs",
-        346,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const FORMAT_STRING_DEFECT: RuleCode = RuleCode::new(
     "format-placeholder",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::FORMAT_PLACEHOLDER_WITHOUT_CLOSING_BRACE_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode::new(
     "unused-format-argument",
@@ -53,10 +44,9 @@ pub const UNREFERENCED_FORMAT_ARGUMENT: RuleCode = RuleCode::new(
 pub const INVALID_JSON_ARGUMENT: RuleCode = RuleCode::new(
     "invalid-json",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::INVALID_JSON_ARGUMENT_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const JSON_MEMBER_COLLISION: RuleCode = RuleCode::new(
     "json-member-collision",

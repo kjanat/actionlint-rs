@@ -1,12 +1,11 @@
-use crate::github_probe_runs;
 use crate::script_shell::{ScriptShell, UncheckedScriptShell, shell_invocation_of};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_project_model::{
     RepositoryFileMode, RepositoryFileModes, UnavailableRepositoryFileModes,
 };
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    RunStep, RunStepView, StepSettings,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
+    StepSettings,
 };
 use actionlint_script_analysis::{ShellOptionGroup, ShellOptionState, UnsupportedShellInvocation};
 use actionlint_semantic_facts::{
@@ -20,10 +19,9 @@ pub struct ExecutableBit;
 pub const SCRIPT_WITHOUT_EXECUTABLE_BIT: RuleCode = RuleCode::new(
     "script-without-executable-bit",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::SCRIPT_WITHOUT_EXECUTABLE_BIT_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 impl Rule for ExecutableBit {
     type Subject = RunStep;
@@ -155,11 +153,8 @@ enum Skip {
 /// whatever options the shell itself started with, and the runner's own shell line carries options
 /// of this kind.
 ///
-/// - `shell: bash -euo pipefail {0}`: the workflow ran, and its log shows the shell line
-///   `shell: /usr/bin/bash -euo pipefail {0}` ([probe file][control], [run][control-run])
-///
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/34d38d1d9b15e311ff64f16efe66ae1a2c1cc945/.github/workflows/probe-bash-valid-options.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48307322250
+/// A step with `shell: bash -euo pipefail {0}` ran, and its log shows the shell line
+/// `shell: /usr/bin/bash -euo pipefail {0}`.
 fn preconditions_hold(
     settings: &StepSettings<'_>,
     context: &RuleContext<'_, RunStep>,

@@ -1,8 +1,7 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
     ContainerOrService, ContainerOrServiceView, ContainerRole, GithubRunEffect, Reporter, Rule,
-    RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_semantic_facts::RunnerOperatingSystem;
 
@@ -11,26 +10,16 @@ pub struct ContainerRunner;
 pub const CONTAINER_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
     "container-on-runner-without-linux",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::JOB_CONTAINER_ON_WINDOWS_PROBE,
-            github_probe_runs::SERVICE_CONTAINER_ON_WINDOWS_PROBE,
-            github_probe_runs::JOB_CONTAINER_ON_MACOS_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
     "container-on-runner-without-docker-daemon",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::INSERT_EXPRESSION_IN_JOB_CONTAINER_ENV_PROBE,
-            github_probe_runs::JOB_CONTAINER_ON_UBUNTU_SLIM_PROBE,
-            github_probe_runs::SERVICE_CONTAINER_ON_UBUNTU_SLIM_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 impl Rule for ContainerRunner {
     type Subject = ContainerOrService;

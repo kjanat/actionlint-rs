@@ -145,7 +145,7 @@ fixtures in `tests/fixtures` and on every workflow under
 Both sides run offline, with ShellCheck and other external tools off.
 `go_differences.json` assigns every difference between that record and
 `actionlint check` to an assessment group with a category, a rationale and its
-evidence.
+sources.
 `mise run test:compatibility` fails on a difference without an assessment and on
 an assessment whose
 difference is gone, and prints the counts per category.

@@ -592,7 +592,7 @@ fn group(category: AssessmentCategory, cases: &[(&str, RecordedObservation)]) ->
         findings: vec![AssessmentFinding {
             category,
             rationale: "reason".to_owned(),
-            evidence: vec!["fixture:x".to_owned()],
+            sources: vec!["fixture:x".to_owned()],
         }],
         cases: cases
             .iter()
@@ -697,7 +697,7 @@ fn recorded_differences_parse_from_json() {
                 findings: vec![AssessmentFinding {
                     category: AssessmentCategory::Unassessed,
                     rationale: "Open question: which?".to_owned(),
-                    evidence: Vec::new(),
+                    sources: Vec::new(),
                 }],
                 cases: BTreeMap::from([(
                     CaseIdentifier::new("a/b"),
@@ -743,12 +743,12 @@ fn invalid_assessments_are_rejected() {
     without_findings.assessment_groups[0].findings.clear();
     let mut blank_rationale = valid();
     blank_rationale.assessment_groups[0].findings[0].rationale = " ".to_owned();
-    let mut without_evidence = valid();
-    without_evidence.assessment_groups[0].findings[0]
-        .evidence
+    let mut without_sources = valid();
+    without_sources.assessment_groups[0].findings[0]
+        .sources
         .clear();
-    let mut blank_evidence = valid();
-    blank_evidence.assessment_groups[0].findings[0].evidence = vec![" ".to_owned()];
+    let mut blank_source = valid();
+    blank_source.assessment_groups[0].findings[0].sources = vec![" ".to_owned()];
     let mut duplicate_case = valid();
     duplicate_case
         .assessment_groups
@@ -767,15 +767,15 @@ fn invalid_assessments_are_rejected() {
             RecordedDifferencesError::BlankRationale { group_index: 0 },
         ),
         (
-            without_evidence,
-            RecordedDifferencesError::AssessmentWithoutEvidence {
+            without_sources,
+            RecordedDifferencesError::AssessmentWithoutSources {
                 group_index: 0,
                 category: AssessmentCategory::ExtraLint,
             },
         ),
         (
-            blank_evidence,
-            RecordedDifferencesError::BlankEvidence { group_index: 0 },
+            blank_source,
+            RecordedDifferencesError::BlankSource { group_index: 0 },
         ),
         (
             duplicate_case,
@@ -787,14 +787,14 @@ fn invalid_assessments_are_rejected() {
     for (recorded, expected) in expected_errors {
         similar_asserts::assert_eq!(actual: validate_recorded_differences(&recorded), expected: Err(expected));
     }
-    let mut unassessed_without_evidence = valid();
-    unassessed_without_evidence.assessment_groups[0].findings[0].category =
+    let mut unassessed_without_sources = valid();
+    unassessed_without_sources.assessment_groups[0].findings[0].category =
         AssessmentCategory::Unassessed;
-    unassessed_without_evidence.assessment_groups[0].findings[0]
-        .evidence
+    unassessed_without_sources.assessment_groups[0].findings[0]
+        .sources
         .clear();
     similar_asserts::assert_eq!(
-        actual: validate_recorded_differences(&unassessed_without_evidence),
+        actual: validate_recorded_differences(&unassessed_without_sources),
         expected: Ok(())
     );
 }

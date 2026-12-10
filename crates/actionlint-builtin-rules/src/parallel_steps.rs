@@ -1,8 +1,7 @@
-use crate::github_probe_runs;
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
+    GithubRunEffect, Job, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
 use actionlint_workflow_model::{
     Job as JobDeclaration, JobKind, ParallelSteps as ParallelGroup, Spanned, Step, StepExecution,
@@ -13,11 +12,12 @@ pub struct ParallelSteps;
 
 /// GitHub runs a parallel group with a `background` step, and both steps succeed.
 ///
-/// - `background: true` in a parallel group: the workflow ran
-///   ([probe file][background-inside-parallel-group], [run][background-inside-parallel-group-run])
-///
-/// [background-inside-parallel-group]: https://github.com/kjanat/action-ref-lab/blob/37da505e99ff57f612573a2c68340f8b2b46a661/.github/workflows/probe-background-inside-parallel-group.yml
-/// [background-inside-parallel-group-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48170481975
+/// ```yaml
+/// - parallel:
+///     - run: echo first
+///       background: true
+///     - run: echo second
+/// ```
 pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
     "background-inside-parallel-group",
     Severity::Information,
@@ -28,53 +28,44 @@ pub const BACKGROUND_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
 pub const WAIT_OR_CANCEL_INSIDE_PARALLEL_GROUP: RuleCode = RuleCode::new(
     "wait-or-cancel-inside-parallel-group",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::CANCEL_INSIDE_PARALLEL_GROUP_PROBE,
-            github_probe_runs::WAIT_INSIDE_PARALLEL_GROUP_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const NESTED_PARALLEL_GROUP: RuleCode = RuleCode::new(
     "nested-parallel-group",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::NESTED_PARALLEL_GROUP_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const WAIT_ALL_SET_TO_FALSE: RuleCode = RuleCode::new(
     "wait-all-set-to-false",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::WAIT_ALL_FALSE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REFERENCE_TO_RESERVED_STEP_ID: RuleCode = RuleCode::new(
     "reference-to-reserved-step-id",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::WAIT_ON_RESERVED_STEP_ID_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const STEP_REFERENCES_ITSELF: RuleCode = RuleCode::new(
     "step-references-itself",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::WAIT_ON_ITSELF_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REFERENCE_TO_UNKNOWN_STEP: RuleCode = RuleCode::new(
     "reference-to-unknown-step",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::WAIT_ON_UNKNOWN_STEP_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const REFERENCE_TO_STEP_NOT_IN_BACKGROUND: RuleCode = RuleCode::new(
     "reference-to-step-not-in-background",

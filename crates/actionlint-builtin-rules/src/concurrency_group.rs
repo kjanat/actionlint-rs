@@ -1,11 +1,9 @@
-use crate::github_probe_runs;
-use crate::pinned_sources;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     BlockView, ConcurrencyBlock, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext,
-    RuleMetadata, RunEffectEvidence,
+    RuleMetadata,
 };
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
@@ -17,65 +15,41 @@ pub struct ConcurrencyGroup;
 pub const MISSING_CONCURRENCY_GROUP: RuleCode = RuleCode::new(
     "missing-concurrency-group",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-        681,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 pub const CONCURRENCY_GROUP_TOO_LONG: RuleCode = RuleCode::new(
     "concurrency-group-too-long",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-        686,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
-/// GitHub rejects `queue: max` together with `cancel-in-progress: true`.
-///
-/// - `queue: max` with `cancel-in-progress: true`: GitHub rejected the workflow file at load
-///   ([probe file][concurrency-queue-max-with-cancel-in-progress],
-///   [run][concurrency-queue-max-with-cancel-in-progress-run])
-///
-/// [concurrency-queue-max-with-cancel-in-progress]: https://github.com/kjanat/actionlint-rs/blob/d5f3e0df18c13c7219f7bcbe649f7ab223dd0c2e/.github/workflows/probe-concurrency-queue-max-with-cancel-in-progress.yml
-/// [concurrency-queue-max-with-cancel-in-progress-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48078557610
+/// GitHub rejects `queue: max` together with `cancel-in-progress: true` at load.
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS: RuleCode = RuleCode::new(
     "queue-maximum-with-cancel-in-progress",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::CONCURRENCY_QUEUE_MAX_WITH_CANCEL_IN_PROGRESS_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 /// GitHub loads a workflow whose expression gives `queue: max` together with
 /// `cancel-in-progress: true`, and fails the run at startup before any job.
 ///
-/// - `cancel-in-progress: ${{ true }}` next to `queue: max`: the run failed at startup
-///   ([probe file][cancel-from-an-expression], [run][cancel-from-an-expression-run])
-/// - the whole `concurrency` value as one expression: the run failed at startup
-///   ([probe file][whole-expression], [run][whole-expression-run])
-/// - `cancel-in-progress: ${{ false }}` next to `queue: max`: the workflow ran
-///   ([probe file][control], [run][control-run])
+/// ```yaml
+/// concurrency:
+///   group: probe-cancel-in-progress-from-an-expression
+///   queue: max
+///   cancel-in-progress: ${{ true }}
+/// ```
 ///
-/// [cancel-from-an-expression]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml
-/// [cancel-from-an-expression-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965210
-/// [whole-expression]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-whole-concurrency-expression-with-queue-max-and-cancel-in-progress-true.yml
-/// [whole-expression-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965175
-/// [control]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-control-cancel-in-progress-false-from-an-expression-with-queue-max.yml
-/// [control-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965177
+/// The run failed at startup, and so did a run whose whole `concurrency` value was one expression.
+/// With `cancel-in-progress: ${{ false }}` the workflow ran.
 pub const QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION: RuleCode = RuleCode::new(
-"queue-maximum-with-cancel-in-progress-in-expression",
-Severity::Error,
-GithubRunEffect::RunFailsAtLoadOrStartup(
-        RunEffectEvidence::MeasuredOnGithub {
-            measurements: &[
-                github_probe_runs::CANCEL_IN_PROGRESS_TRUE_FROM_AN_EXPRESSION_WITH_QUEUE_MAX_PROBE,
-                github_probe_runs::WHOLE_CONCURRENCY_EXPRESSION_WITH_QUEUE_MAX_AND_CANCEL_IN_PROGRESS_TRUE_PROBE,
-            ],
-        },
-    ),
-);
+    "queue-maximum-with-cancel-in-progress-in-expression",
+    Severity::Error,
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 const MAXIMUM_GROUP_LENGTH: usize = 400;
 

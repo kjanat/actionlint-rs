@@ -1,7 +1,6 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    Trigger,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, Trigger,
 };
 use actionlint_workflow_lowering::{activity_types_of, configuration_keys_of};
 use actionlint_workflow_model::{
@@ -10,7 +9,6 @@ use actionlint_workflow_model::{
     WorkflowDispatchInputs,
 };
 
-use crate::github_probe_runs;
 use crate::glob::filter_name;
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
@@ -42,37 +40,27 @@ pub const WORKFLOW_RUN_WITHOUT_WORKFLOWS: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-/// GitHub rejects `workflow_run` with `workflows: []`.
+/// GitHub rejects `workflow_run` with `workflows: []` at load.
 ///
-/// - `workflows: []`: GitHub rejected the workflow file at load
-///   ([probe file][empty-workflows-filter],
-///   [run][empty-workflows-filter-run])
-///
-/// [empty-workflows-filter]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-workflows-filter.yml
-/// [empty-workflows-filter-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080440478
+/// ```yaml
+/// on:
+///   workflow_run:
+///     workflows: []
+/// ```
 pub const EMPTY_WORKFLOWS_FILTER: RuleCode = RuleCode::new(
     "empty-workflows-filter",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::EMPTY_WORKFLOWS_FILTER_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
-/// GitHub rejects `schedule: []`.
-///
-/// - `schedule: []`: GitHub rejected the workflow file at load
-///   ([probe file][empty-schedule-sequence],
-///   [run][empty-schedule-sequence-run])
-///
-/// [empty-schedule-sequence]: https://github.com/kjanat/actionlint-rs/blob/84cdb1bc0eac4c2c31a6bd154bfd6fda2cc127fd/.github/workflows/probe-empty-schedule-sequence.yml
-/// [empty-schedule-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48080438051
+/// GitHub rejects `schedule: []` at load.
 pub const SCHEDULE_WITHOUT_ENTRIES: RuleCode = RuleCode::new(
     "schedule-without-entries",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::EMPTY_SCHEDULE_SEQUENCE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const TOO_MANY_WORKFLOW_DISPATCH_INPUTS: RuleCode = RuleCode::new(
     "too-many-workflow-dispatch-inputs",

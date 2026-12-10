@@ -1,9 +1,8 @@
-use crate::github_probe_runs;
 use actionlint_diagnostic::Severity;
 use actionlint_project_model::{Action, ActionDeclaration, ActionInterface, Project};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence, UsesStep, UsesStepView,
+    GithubRunEffect, Reporter, Resolution, Rule, RuleCode, RuleContext, RuleMetadata, UsesStep,
+    UsesStepView,
 };
 use actionlint_semantic_facts::{RunnerOperatingSystem, StaticCondition, static_condition};
 use actionlint_workflow_model::{ActionExecution, UsesReference};
@@ -13,22 +12,16 @@ pub struct ContainerActionRunner;
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX: RuleCode = RuleCode::new(
     "container-action-on-runner-without-linux",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::DOCKER_STEP_ON_WINDOWS_PROBE,
-            github_probe_runs::DOCKER_STEP_ON_MACOS_PROBE,
-            github_probe_runs::DOCKER_ACTION_CALL_ON_WINDOWS_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 pub const CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON: RuleCode = RuleCode::new(
     "container-action-on-runner-without-docker-daemon",
     Severity::Error,
-    GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::DOCKER_ACTION_CALL_ON_UBUNTU_SLIM_PROBE],
-    }),
-);
+    GithubRunEffect::StepOrJobFailsWhenReached,
+)
+.measured_on_github();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActionKind {

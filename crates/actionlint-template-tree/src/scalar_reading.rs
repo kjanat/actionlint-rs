@@ -65,13 +65,7 @@ fn scalar_typing(scalar: &ScalarNode, tag: Option<&Tag>, node_span: Span) -> Sca
             | ScalarStyle::Folded(_) => CoreSchemaScalarKind::String,
         });
     };
-    // GitHub ran a workflow with `run: ! echo ran`.
-    //
-    // - `run: ! echo ran`: the workflow ran
-    //   ([probe file][bare-exclamation-tag], [run][bare-exclamation-tag-run])
-    //
-    // [bare-exclamation-tag]: https://github.com/kjanat/actionlint-rs/blob/2c1224374f02a962afccc78042d8d9202dcb4f56/.github/workflows/probe-bare-exclamation-tag.yml
-    // [bare-exclamation-tag-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48019676893
+    // GitHub runs a workflow with `run: ! echo ran`.
     if tag.resolved.as_deref() == Some(STRING_TAG) || tag.notation == TagNotation::NonSpecific {
         return ScalarTyping::Typed(CoreSchemaScalarKind::String);
     }

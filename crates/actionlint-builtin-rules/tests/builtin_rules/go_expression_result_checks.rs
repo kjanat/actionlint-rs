@@ -475,12 +475,6 @@ fn a_string_literal_expression_reads_as_the_text_it_holds() {
 
 /// GitHub loads `cancel-in-progress: ${{ true }}` next to `queue: max` and fails the run at
 /// startup.
-///
-/// - `cancel-in-progress: ${{ true }}` next to `queue: max`: the run failed at startup
-///   ([probe file][probe], [run][run])
-///
-/// [probe]: https://github.com/kjanat/action-ref-lab/blob/2eeb8588d813b2be2c6f5f9739b17518d2415844/.github/workflows/probe-cancel-in-progress-true-from-an-expression-with-queue-max.yml
-/// [run]: https://github.com/kjanat/action-ref-lab/actions/runs/48323965210
 #[test]
 fn a_boolean_literal_expression_stays_an_expression() {
     similar_asserts::assert_eq!(

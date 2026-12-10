@@ -70,14 +70,7 @@ pub(crate) fn filter_pattern_with_source_spans(
     })
 }
 
-/// GitHub loaded `on: [push, PULL_REQUEST]` as `pull_request`.
-///
-/// - `on: [push, PULL_REQUEST]`: the workflow ran
-///   ([probe file][event-name-in-upper-case-in-sequence],
-///   [run][event-name-in-upper-case-in-sequence-run])
-///
-/// [event-name-in-upper-case-in-sequence]: https://github.com/kjanat/actionlint-rs/blob/371c69529c46a127e998f5f6ba67954cfaaf99d8/.github/workflows/probe-event-name-in-upper-case-in-sequence.yml
-/// [event-name-in-upper-case-in-sequence-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48079100282
+/// GitHub loads `on: [push, PULL_REQUEST]` as `pull_request` and runs the workflow.
 fn trigger_event_named(name: String) -> TriggerEventName {
     TRIGGER_EVENT_NAMES
         .iter()
@@ -96,13 +89,7 @@ fn is_null(node: &TemplateNode<'_>) -> bool {
 }
 
 impl Lowerer {
-    /// GitHub rejected a workflow with the unknown event `pullreq` next to `push`.
-    ///
-    /// - the event key `pullreq` under `on`: GitHub rejected the workflow file at load
-    ///   ([probe file][unknown-event-name], [run][unknown-event-name-run])
-    ///
-    /// [unknown-event-name]: https://github.com/kjanat/actionlint-rs/blob/89893ca3b7ac44c77e6cedc3d1f95b98b90e6c7a/.github/workflows/probe-unknown-event-name.yml
-    /// [unknown-event-name-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48073732124
+    /// GitHub rejects a workflow file with the unknown event `pullreq` next to `push` at load.
     fn trigger_event(&mut self, name: String, span: Span) -> TriggerEventName {
         let event = trigger_event_named(name);
         if let TriggerEventName::Unrecognized(name) = &event {

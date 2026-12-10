@@ -1,4 +1,3 @@
-use crate::pinned_sources;
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, WorkflowFile,
@@ -11,10 +10,7 @@ pub struct WorkflowEntryJob;
 pub const NO_JOB_WITHOUT_NEEDS: RuleCode = RuleCode::new(
     "no-job-without-needs",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(pinned_sources::actions_runner_line(
-        "src/Sdk/WorkflowParser/Conversion/WorkflowTemplateConverter.cs",
-        1285,
-    )),
+    GithubRunEffect::RunFailsAtLoadOrStartup,
 );
 
 impl Rule for WorkflowEntryJob {

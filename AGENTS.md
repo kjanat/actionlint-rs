@@ -17,9 +17,9 @@ creates from `[bootstrap.repos]` in `mise.toml`: `actionlint` (the Go implementa
 Renovate bumps their commits. Use them as sources of GitHub behaviour, and read
 upstream files from there.
 
-- Port a behaviour when it has evidence: a conformance test under `internal/development/tests/conformance`,
-  a cited `actions/runner` source line, a hosted probe, or an issue with
-  measured output. Port the evidence with it as test data.
+- Port a behaviour when a source shows it: a conformance test under `internal/development/tests/conformance`,
+  an `actions/runner` source line, a hosted probe, or an issue with
+  measured output. Port that source with it as test data.
 - Design structure from PLAN.md: document kinds, parsing flow, model shapes,
   rule declaration, registration, applicability, suppression and the plugin protocol.
 - For a behaviour question, find what GitHub does. Read `upstream/` for the answer
@@ -49,7 +49,7 @@ A probe is one workflow file that varies one thing. It lives under `crates/actio
 - Push the files as `.github/workflows/` of a commit on a `probe/<topic>` branch.
   Build that commit with `git read-tree`, `git update-index --cacheinfo`, `git write-tree`
   and `git commit-tree` on a temporary index, and leave the working tree alone.
-- Add the file, GitHub's verdict and the run id to `tests/pipeline_against_github_probes.rs`.
+- Add the file and GitHub's verdict to `tests/pipeline_against_github_probes.rs`.
 - Keep the probe directories. A test includes each file.
 
 ## Model invariants
@@ -211,26 +211,10 @@ A person reads this code and these tests. Write for that reader.
 - A comment line ends at column 100. A sentence that is longer continues on the
   next line. A link definition line may be longer.
   `mise run lint` fails on a wider comment line.
-- A comment that cites a source line, a run or a probe stays when the code around
-  it changes. Correct it when the fact changes.
 - A documentation comment is Markdown. An editor and rustdoc render it.
   Write a sentence, a blank line, then a list, with reference-style links and
   their definitions at the end of the comment.
-- A citation is a link a person can open. A measurement links the probe file at
-  its commit and the run, and says what GitHub answered.
-  A source line links the file at the pinned commit with its line.
-  A bare run id or a bare path says nothing.
-
-  ```rust
-  /// The runner skips the operands after a deciding operand.
-  ///
-  /// - `&&`: [`And.cs`, line 41][and]
-  /// - `||`: [`Or.cs`, line 41][or]
-  ///
-  /// [and]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/And.cs#L41
-  /// [or]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/Expressions/Sdk/Operators/Or.cs#L41
-  ```
-
+- A comment that states a GitHub behaviour may show the YAML in a code block.
 - A test checks behaviour of the product. A test of test helpers has no place here.
 - `cargo fmt` and `mise run format` run on a clean tree only.
 

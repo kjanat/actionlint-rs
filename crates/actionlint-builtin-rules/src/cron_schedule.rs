@@ -1,14 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunEffectEvidence,
-    ScheduleTrigger,
+    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, ScheduleTrigger,
 };
 use actionlint_workflow_model::ScheduleEntry;
 
 use crate::cron_expression::{
     CronExpressionProblem, CronField, CronFieldProblem, parse_cron_expression,
 };
-use crate::github_probe_runs;
 use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
 
 pub struct CronSchedule;
@@ -21,17 +19,9 @@ pub struct CronSchedule;
 pub const INVALID_CRON_EXPRESSION: RuleCode = RuleCode::new(
     "invalid-cron-expression",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[
-            github_probe_runs::CRON_WITH_FOUR_FIELDS_PROBE,
-            github_probe_runs::CRON_WITH_SIX_FIELDS_PROBE,
-            github_probe_runs::CRON_MINUTE_OUT_OF_RANGE_PROBE,
-            github_probe_runs::CRON_STEP_SIZE_ZERO_PROBE,
-            github_probe_runs::CRON_RANGE_STARTS_AFTER_END_PROBE,
-            github_probe_runs::CRON_UNKNOWN_MONTH_NAME_PROBE,
-        ],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
     "schedule-more-frequent-than-five-minutes",
@@ -39,20 +29,14 @@ pub const SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES: RuleCode = RuleCode::new(
     GithubRunEffect::NoEffectOnTheRun,
 );
 
-/// GitHub rejects an unknown schedule time zone.
-///
-/// - `timezone: Not/A/Timezone`: GitHub rejected the workflow file at load
-///   ([probe file][schedule-with-unknown-timezone], [run][schedule-with-unknown-timezone-run])
-///
-/// [schedule-with-unknown-timezone]: https://github.com/kjanat/actionlint-rs/blob/2a070a00d9f72aa65865364c451cd61f2761bbf2/.github/workflows/probe-schedule-with-unknown-timezone.yml
-/// [schedule-with-unknown-timezone-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48074538802
+/// GitHub rejects a workflow file with an unknown schedule time zone, such as
+/// `timezone: Not/A/Timezone`, at load.
 pub const UNKNOWN_TIME_ZONE: RuleCode = RuleCode::new(
     "unknown-time-zone",
     Severity::Error,
-    GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::MeasuredOnGithub {
-        measurements: &[github_probe_runs::SCHEDULE_WITH_UNKNOWN_TIMEZONE_PROBE],
-    }),
-);
+    GithubRunEffect::RunFailsAtLoadOrStartup,
+)
+.measured_on_github();
 
 const SHORTEST_SCHEDULE_INTERVAL_IN_MINUTES: u32 = 5;
 

@@ -30,8 +30,8 @@ pub enum AdditionalYamlDocuments {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Evidence {
-    GithubRun { run_id: u64 },
+pub enum ObservationSource {
+    MeasuredOnGithub,
     RunnerOutput,
     RunnerSource { file: &'static str, line: u32 },
     GoImplementation { file: &'static str, line: u32 },
@@ -41,7 +41,7 @@ pub enum Evidence {
 pub struct Observed<T> {
     pub value: T,
     pub runner_version: &'static str,
-    pub evidence: Evidence,
+    pub source: ObservationSource,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,17 +82,17 @@ const KEY_CASE_RULE: KeyCaseRule = KeyCaseRule {
 /// [property-lookup]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs#L72
 /// [duplicate-detection]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs#L182
 /// [input-metadata]: https://github.com/actions/runner/blob/34c96b712197f3952e87e3c45135824c8d3b96ab/src/Runner.Worker/ActionManifestManager.cs#L535
-const KEY_CASE_EVIDENCE: Evidence = Evidence::RunnerSource {
+const KEY_CASE_SOURCE: ObservationSource = ObservationSource::RunnerSource {
     file: "src/Sdk/WorkflowParser/ObjectTemplating/Schema/MappingDefinition.cs",
     line: 72,
 };
 
-const EXPRESSION_KEY_EVIDENCE: Evidence = Evidence::RunnerSource {
+const EXPRESSION_KEY_SOURCE: ObservationSource = ObservationSource::RunnerSource {
     file: "src/Sdk/WorkflowParser/ObjectTemplating/TemplateReader.cs",
     line: 189,
 };
 
-const MERGE_KEY_EVIDENCE: Evidence = Evidence::GoImplementation {
+const MERGE_KEY_SOURCE: ObservationSource = ObservationSource::GoImplementation {
     file: "internal/model/workflows/parser/parse.go",
     line: 448,
 };
@@ -105,7 +105,7 @@ const MERGE_KEY_EVIDENCE: Evidence = Evidence::GoImplementation {
 const WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
     value: 50,
     runner_version: RUNNER_SOURCE_VERSION,
-    evidence: Evidence::RunnerSource {
+    source: ObservationSource::RunnerSource {
         file: "src/Sdk/WorkflowParser/ParseOptions.cs",
         line: 29,
     },
@@ -119,7 +119,7 @@ const WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
 const ACTION_MANIFEST_TEMPLATE_NESTING_DEPTH_LIMIT: Observed<usize> = Observed {
     value: 100,
     runner_version: RUNNER_SOURCE_VERSION,
-    evidence: Evidence::RunnerSource {
+    source: ObservationSource::RunnerSource {
         file: "src/Runner.Worker/ActionManifestManager.cs",
         line: 313,
     },
@@ -130,7 +130,7 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     anchors_and_aliases: Observed {
         value: Support::Supported,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: Evidence::RunnerSource {
+        source: ObservationSource::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlTemplateLoader.cs",
             line: 94,
         },
@@ -138,24 +138,22 @@ pub const WORKFLOW_DIALECT: FileDialect = FileDialect {
     merge_keys: Observed {
         value: Support::Unsupported,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: MERGE_KEY_EVIDENCE,
+        source: MERGE_KEY_SOURCE,
     },
     key_case: Observed {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: KEY_CASE_EVIDENCE,
+        source: KEY_CASE_SOURCE,
     },
     expression_in_keys: Observed {
         value: Support::WhereExpressionsAreAllowed,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: EXPRESSION_KEY_EVIDENCE,
+        source: EXPRESSION_KEY_SOURCE,
     },
     additional_yaml_documents: Observed {
         value: AdditionalYamlDocuments::IgnoredAfterTheFirst,
         runner_version: GITHUB_PROBE_DATE,
-        evidence: Evidence::GithubRun {
-            run_id: 48116403953,
-        },
+        source: ObservationSource::MeasuredOnGithub,
     },
     template_nesting_depth_limit: WORKFLOW_TEMPLATE_NESTING_DEPTH_LIMIT,
 };
@@ -165,27 +163,27 @@ pub const ACTION_MANIFEST_DIALECT: FileDialect = FileDialect {
     anchors_and_aliases: Observed {
         value: Support::Unsupported,
         runner_version: "2.338.0",
-        evidence: Evidence::RunnerOutput,
+        source: ObservationSource::RunnerOutput,
     },
     merge_keys: Observed {
         value: Support::Unsupported,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: MERGE_KEY_EVIDENCE,
+        source: MERGE_KEY_SOURCE,
     },
     key_case: Observed {
         value: KEY_CASE_RULE,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: KEY_CASE_EVIDENCE,
+        source: KEY_CASE_SOURCE,
     },
     expression_in_keys: Observed {
         value: Support::WhereExpressionsAreAllowed,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: EXPRESSION_KEY_EVIDENCE,
+        source: EXPRESSION_KEY_SOURCE,
     },
     additional_yaml_documents: Observed {
         value: AdditionalYamlDocuments::RejectTheFile,
         runner_version: RUNNER_SOURCE_VERSION,
-        evidence: Evidence::RunnerSource {
+        source: ObservationSource::RunnerSource {
             file: "src/Sdk/WorkflowParser/Conversion/YamlObjectReader.cs",
             line: 176,
         },

@@ -15,7 +15,7 @@ use yaml_rust2::parser::{Event, EventReceiver, Parser};
 const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 
 /// Probe files on which GitHub and yaml-rust2 disagree. The parser follows GitHub, and the
-/// pipeline probe tests hold the run of each file.
+/// pipeline probe tests hold GitHub's verdict on each file.
 ///
 /// A byte order mark at the start of a stream is not content, and yaml-rust2 reads it into the
 /// first key. YAML allows `+` in an anchor or alias name, and yaml-rust2 accepts it. YamlDotNet
@@ -23,17 +23,11 @@ const MAXIMUM_DISPLAYED_CHARACTERS: usize = 120;
 ///
 /// - YAML: [YAML 1.2.2, section 5.2][byte-order-mark]
 /// - YamlDotNet: [`Scanner.cs`, lines 1158 to 1173][anchor-name]
-/// - `&shared.env`: GitHub rejected the workflow file at load
-///   ([probe file][anchor-name-with-dot], [run][anchor-name-with-dot-run])
-/// - `&shared+env`: GitHub rejected the workflow file at load
-///   ([probe file][anchor-name-with-plus], [run][anchor-name-with-plus-run])
+///
+/// GitHub rejects a workflow file with the anchor `&shared.env` or `&shared+env` at load.
 ///
 /// [byte-order-mark]: https://yaml.org/spec/1.2.2/#52-character-encodings
 /// [anchor-name]: https://github.com/aaubry/YamlDotNet/blob/2c6d52253cdd8d67256bbac6b26322ffcdeb49f0/YamlDotNet/Core/Scanner.cs#L1158-L1173
-/// [anchor-name-with-dot]: https://github.com/kjanat/actionlint-rs/blob/2c1224374f02a962afccc78042d8d9202dcb4f56/.github/workflows/probe-anchor-name-with-dot.yml
-/// [anchor-name-with-dot-run]: https://github.com/kjanat/actionlint-rs/actions/runs/48019660485
-/// [anchor-name-with-plus]: https://github.com/kjanat/action-ref-lab/blob/8a55014481d9d558cb2a8e447f85598b7ec291eb/.github/workflows/probe-anchor-name-with-plus.yml
-/// [anchor-name-with-plus-run]: https://github.com/kjanat/action-ref-lab/actions/runs/48310606447
 const DELIBERATE_DIFFERENCES_FROM_YAML_RUST2: [(&str, Category); 17] = [
     (
         "2026-12-08-yaml-service-parser/probe-anchor-name-with-dot.yml",
