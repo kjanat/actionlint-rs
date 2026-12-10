@@ -1,0 +1,10 @@
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: ${{ github.sha }}
+    steps:
+      - run: echo probe

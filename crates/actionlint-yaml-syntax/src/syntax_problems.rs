@@ -65,7 +65,10 @@ impl YamlSyntaxProblemKind {
             Self::DuplicateAnchor { .. } | Self::UnusedAnchor { .. } => {
                 GithubYamlVerdict::AcceptsLikeTheYamlSpecification
             }
-            Self::ColonInsideFlowPlainScalar | Self::NonSpecificTag => {
+            Self::ColonInsideFlowPlainScalar
+            | Self::NonSpecificTag
+            | Self::ContentAfterDocumentRoot
+            | Self::MissingDocumentStartMarker => {
                 GithubYamlVerdict::RunnerRejectsAndWorkflowServiceAccepts
             }
             Self::CommentWithoutPrecedingWhitespace
@@ -97,7 +100,6 @@ impl YamlSyntaxProblemKind {
             | Self::MissingSequenceEntryIndicator
             | Self::MissingFlowEntrySeparator
             | Self::UnexpectedToken { .. }
-            | Self::ContentAfterDocumentRoot
             | Self::UndefinedAlias { .. }
             | Self::AliasWithProperties
             | Self::DuplicateNodeProperty { .. }
@@ -111,8 +113,7 @@ impl YamlSyntaxProblemKind {
             | Self::UnknownDirective { .. }
             | Self::UnsupportedAnchorNameCharacter { .. }
             | Self::ValueIndicatorWithoutKey
-            | Self::DocumentEndMarkerBeforeAnyDocument
-            | Self::MissingDocumentStartMarker => GithubYamlVerdict::RejectsTheFile,
+            | Self::DocumentEndMarkerBeforeAnyDocument => GithubYamlVerdict::RejectsTheFile,
         }
     }
 }

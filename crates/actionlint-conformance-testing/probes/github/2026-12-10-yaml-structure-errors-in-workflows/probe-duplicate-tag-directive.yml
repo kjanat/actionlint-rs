@@ -1,0 +1,13 @@
+%TAG !e! tag:e.com,2000:
+%TAG !e! tag:f.com,2000:
+---
+on:
+  push:
+    branches: ['probe/**']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo probe

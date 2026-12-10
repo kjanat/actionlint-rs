@@ -7,7 +7,7 @@ use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentKind, Project, UsesCaller, UsesResolution, UsesSite,
     step_sequences_of, steps_in_sequence,
 };
-use actionlint_rule_api::{GithubRunEffect, RunEffectMeasurement};
+use actionlint_rule_api::GithubRunEffect;
 use actionlint_workflow_model::{
     Condition, EmbeddedExpression, Job, JobKind, StepExecution, StepSequenceOwner, Templated,
 };
@@ -45,11 +45,10 @@ impl CallChainOutcome {
 
 pub fn caller_establishes_the_failure(
     effect: GithubRunEffect,
-    measurement: RunEffectMeasurement,
     origin: DocumentKind,
     outcome: CallChainOutcome,
 ) -> bool {
-    if !effect.fails_the_run() || measurement == RunEffectMeasurement::NotMeasured {
+    if !effect.fails_the_run() {
         return false;
     }
     match (effect, origin, outcome) {

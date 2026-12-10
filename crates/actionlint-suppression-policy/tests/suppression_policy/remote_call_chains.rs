@@ -5,7 +5,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, UsesResolution,
 };
-use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration, RunEffectMeasurement};
+use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, Span};
 use actionlint_suppression_policy::{
     CallChainOutcome, RemoteFindingVisibility, SuppressionPolicy, apply_policy, call_chain_outcome,
@@ -320,18 +320,16 @@ fn calling_project() -> CallingProject {
     }
 }
 
-fn declaration(effect: GithubRunEffect, measurement: RunEffectMeasurement) -> RuleDeclaration {
-    let mut code = DeclaredCode::new(
-        DiagnosticCode::new("remote-failure").unwrap(),
-        Severity::Error,
-        effect,
-    );
-    code.effect_measurement = measurement;
+fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
     RuleDeclaration::new(
         RuleId::new("remote-check").unwrap(),
         "test rule",
         "DocumentFile",
-        vec![code],
+        vec![DeclaredCode::new(
+            DiagnosticCode::new("remote-failure").unwrap(),
+            Severity::Error,
+            effect,
+        )],
         Vec::new(),
     )
     .unwrap()
@@ -361,10 +359,9 @@ fn remote_finding(origin: DocumentId, calls: &[Location]) -> Diagnostic {
 fn blocking_per_call<'job>(
     calling: &CallingProject,
     effect: GithubRunEffect,
-    measurement: RunEffectMeasurement,
     jobs: &[&'job str],
 ) -> Vec<(&'job str, Vec<Blocking>)> {
-    let rules = [declaration(effect, measurement)];
+    let rules = [declaration(effect)];
     jobs.iter()
         .map(|job| {
             let outcome = apply_policy(
@@ -434,7 +431,6 @@ fn a_remote_failure_reached_by_a_step_blocks_only_through_a_call_that_always_run
         actual: blocking_per_call(
             &calling,
             GithubRunEffect::StepOrJobFailsWhenReached,
-            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -477,7 +473,6 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
         actual: blocking_per_call(
             &calling,
             GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
             &jobs
         ),
         expected: [
@@ -493,46 +488,32 @@ fn a_remote_workflow_load_failure_blocks_through_every_call_and_an_action_one_th
 }
 
 #[test]
-fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
+fn a_remote_finding_without_run_effect_or_without_a_call_never_blocks() {
     let calling = calling_project();
     let jobs: Vec<&str> = EXPECTED_OUTCOMES.iter().map(|(job, _)| *job).collect();
-    for (effect, measurement) in [
-        (
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::NotMeasured,
-        ),
-        (
-            GithubRunEffect::NoEffectOnTheRun,
-            RunEffectMeasurement::MeasuredOnGithub,
-        ),
-    ] {
-        let reported_without_blocking: Vec<_> = jobs
-            .iter()
-            .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
-            .collect();
-        similar_asserts::assert_eq!(
-            actual: blocking_per_call(&calling, effect, measurement, &jobs),
-            expected: reported_without_blocking
-        );
-        let mut established = Vec::new();
-        for outcome in EXPECTED_OUTCOMES
-            .into_iter()
-            .filter_map(|(_, outcome)| outcome)
-        {
-            for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
-                if caller_establishes_the_failure(effect, measurement, origin, outcome) {
-                    established.push((origin, outcome));
-                }
+    let reported_without_blocking: Vec<_> = jobs
+        .iter()
+        .map(|job| (*job, vec![Blocking::ReportedWithoutBlocking]))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: blocking_per_call(&calling, GithubRunEffect::NoEffectOnTheRun, &jobs),
+        expected: reported_without_blocking
+    );
+    let mut established = Vec::new();
+    for outcome in EXPECTED_OUTCOMES
+        .into_iter()
+        .filter_map(|(_, outcome)| outcome)
+    {
+        for origin in [DocumentKind::Workflow, DocumentKind::ActionManifest] {
+            if caller_establishes_the_failure(GithubRunEffect::NoEffectOnTheRun, origin, outcome) {
+                established.push((origin, outcome));
             }
         }
-        similar_asserts::assert_eq!(actual: established, expected: []);
     }
+    similar_asserts::assert_eq!(actual: established, expected: []);
     let outcome = apply_policy(
         &calling.project,
-        &[declaration(
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
-        )],
+        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup)],
         vec![remote_finding(calling.inner, &[])],
         &Completeness::complete(),
         &SuppressionPolicy::default(),
@@ -552,10 +533,7 @@ fn a_remote_failure_without_a_measurement_or_a_call_never_blocks() {
 #[test]
 fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_finding_is_shown() {
     let calling = calling_project();
-    let rules = [declaration(
-        GithubRunEffect::NoEffectOnTheRun,
-        RunEffectMeasurement::NotMeasured,
-    )];
+    let rules = [declaration(GithubRunEffect::NoEffectOnTheRun)];
     let finding = || {
         vec![remote_finding(
             calling.inner,
@@ -590,10 +568,7 @@ fn a_remote_finding_without_run_effect_is_hidden_and_counted_unless_every_findin
     );
     let failing = apply_policy(
         &calling.project,
-        &[declaration(
-            GithubRunEffect::RunFailsAtLoadOrStartup,
-            RunEffectMeasurement::MeasuredOnGithub,
-        )],
+        &[declaration(GithubRunEffect::RunFailsAtLoadOrStartup)],
         finding(),
         &Completeness::complete(),
         &SuppressionPolicy::default(),

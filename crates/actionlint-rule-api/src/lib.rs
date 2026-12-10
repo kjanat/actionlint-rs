@@ -12,7 +12,6 @@ pub use crate::reporter::{
 };
 pub use crate::rule::{
     GithubRunEffect, ReportedText, Rule, RuleCode, RuleCodeFamily, RuleMetadata,
-    RunEffectMeasurement,
 };
 pub use crate::rule_set::{
     CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,

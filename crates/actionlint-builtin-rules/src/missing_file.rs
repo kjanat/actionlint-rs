@@ -14,8 +14,7 @@ pub const EXECUTION_FILE_MISSING: RuleCode = RuleCode::new(
     "execution-file-missing",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 pub const EXECUTION_FILE_IS_UNBUILT_OUTPUT: RuleCode = RuleCode::new(
     "execution-file-is-unbuilt-output",

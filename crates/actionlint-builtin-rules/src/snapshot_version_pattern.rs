@@ -13,8 +13,7 @@ pub const INVALID_SNAPSHOT_VERSION_PATTERN: RuleCode = RuleCode::new(
     "invalid-snapshot-version-pattern",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for SnapshotVersionPattern {
     type Subject = Job;

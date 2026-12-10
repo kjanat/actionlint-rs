@@ -38,17 +38,14 @@ pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS: RuleCode = RuleCode::new(
     "local-action-directory-case-differs",
     Severity::Error,
     GithubRunEffect::StepOrJobFailsWhenReached,
-)
-.measured_on_github();
+);
 
 /// The macOS runner is unmeasured, so a macOS job and a job of unknown platform get this code.
-pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode =
-    RuleCode::new(
-        "local-action-directory-case-differs-on-an-undetermined-platform",
-        Severity::Warning,
-        GithubRunEffect::StepOrJobFailsWhenReached,
-    )
-    .measured_on_github();
+pub const LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM: RuleCode = RuleCode::new(
+    "local-action-directory-case-differs-on-an-undetermined-platform",
+    Severity::Warning,
+    GithubRunEffect::StepOrJobFailsWhenReached,
+);
 
 impl Rule for MissingLocalAction {
     type Subject = UsesStep;

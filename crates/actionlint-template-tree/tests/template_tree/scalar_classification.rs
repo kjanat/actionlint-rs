@@ -110,6 +110,17 @@ fn a_whole_value_string_literal_expression_reads_as_its_string() {
 }
 
 #[test]
+fn a_string_literal_expression_longer_than_the_runner_limit_stays_an_expression() {
+    let at_limit = format!("${{{{ '{}' }}}}", "x".repeat(20998));
+    similar_asserts::assert_eq!(
+        actual: shape_of(&at_limit),
+        expected: Shape::ExpressionStringLiteral("x".repeat(20998))
+    );
+    let over_limit = format!("${{{{ '{}' }}}}", "x".repeat(20999));
+    similar_asserts::assert_eq!(actual: shape_of(&over_limit), expected: Shape::SingleExpression);
+}
+
+#[test]
 fn several_expressions_and_text_keep_their_order() {
     similar_asserts::assert_eq!(
         actual: shape_of("a ${{ x }}${{ y }} b"),

@@ -10,8 +10,7 @@ pub const JOB_WITHOUT_STEPS: RuleCode = RuleCode::new(
     "job-without-steps",
     Severity::Error,
     GithubRunEffect::RunFailsAtLoadOrStartup,
-)
-.measured_on_github();
+);
 
 impl Rule for EmptyJob {
     type Subject = Job;

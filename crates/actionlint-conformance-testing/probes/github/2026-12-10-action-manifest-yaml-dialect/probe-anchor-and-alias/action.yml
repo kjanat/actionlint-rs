@@ -1,0 +1,12 @@
+name: probe
+description: probe
+runs:
+  using: composite
+  steps:
+    - run: echo probe
+      shell: bash
+      env: &shared
+        PROBE: one
+    - run: echo probe
+      shell: bash
+      env: *shared
