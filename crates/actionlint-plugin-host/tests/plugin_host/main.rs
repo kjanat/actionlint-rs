@@ -5,9 +5,8 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{FixApplicability, Severity};
 use actionlint_plugin_host::{
-    CompiledComponentStorage, LoadedPlugin, PluginCallFailure, PluginComponent,
-    PluginContractViolation, PluginFailureCause, PluginHost, PluginLimits, PluginLoadError,
-    PluginRun, run_plugins,
+    CompiledComponentStorage, LoadedPlugin, PluginCallFailure, PluginComponent, PluginFailureCause,
+    PluginHost, PluginLimits, PluginLoadError, PluginProtocolViolation, PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
 
@@ -436,7 +435,7 @@ fn an_error_returned_by_the_plugin_is_a_plugin_failure() {
 }
 
 #[test]
-fn reports_that_break_the_contract_are_plugin_failures() {
+fn reports_that_break_the_plugin_protocol_are_plugin_failures() {
     let run = run_misbehaving(
         PluginLimits::default(),
         indoc! {r#"
@@ -446,7 +445,7 @@ fn reports_that_break_the_contract_are_plugin_failures() {
     );
     similar_asserts::assert_eq!(
         actual: only_failure_cause(&run),
-        expected: &PluginFailureCause::ContractViolation(PluginContractViolation::UndeclaredCode {
+        expected: &PluginFailureCause::ProtocolViolation(PluginProtocolViolation::UndeclaredCode {
             code: "undeclared-code".to_owned()
         })
     );
@@ -458,7 +457,7 @@ fn reports_that_break_the_contract_are_plugin_failures() {
     let run = run_misbehaving(PluginLimits::default(), text);
     similar_asserts::assert_eq!(
         actual: only_failure_cause(&run),
-        expected: &PluginFailureCause::ContractViolation(PluginContractViolation::SpanOutsideDocument {
+        expected: &PluginFailureCause::ProtocolViolation(PluginProtocolViolation::SpanOutsideDocument {
             start: 0,
             end: length + 1,
             document_length: length,

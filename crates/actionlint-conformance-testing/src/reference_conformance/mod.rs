@@ -30,7 +30,7 @@ pub use recorded_differences::{
     read_recorded_differences, validate_recorded_differences,
 };
 pub use reference_cases::{
-    CaseIdentifier, ComparisonContract, FixtureLimit, InputKind, ReferenceCase,
+    CaseIdentifier, ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase,
     ReferenceExpectation,
 };
 pub use reference_projects::ReferenceProject;

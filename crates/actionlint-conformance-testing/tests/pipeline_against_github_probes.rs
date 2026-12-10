@@ -845,8 +845,8 @@ const LOAD_TIME_VALUES: ProbeDirectory = ProbeDirectory::new(
     ],
 );
 
-const REUSABLE_WORKFLOW_CALL_CONTRACTS: ProbeDirectory = ProbeDirectory::new(
-    "2026-12-08-reusable-workflow-call-contracts",
+const REUSABLE_WORKFLOW_CALL_REQUIREMENTS: ProbeDirectory = ProbeDirectory::new(
+    "2026-12-08-reusable-workflow-call-requirements",
     "kjanat/action-ref-lab",
     &[
         GithubProbeRun::new(
@@ -3018,7 +3018,7 @@ const PROBE_DIRECTORIES: [&ProbeDirectory; 59] = [
     &INPUT_DEFAULT_ORDER,
     &LOAD_TIME_RULES,
     &LOAD_TIME_VALUES,
-    &REUSABLE_WORKFLOW_CALL_CONTRACTS,
+    &REUSABLE_WORKFLOW_CALL_REQUIREMENTS,
     &REUSABLE_WORKFLOW_CALLS,
     &REUSABLE_WORKFLOW_CHAIN_DEPTH,
     &REUSABLE_WORKFLOW_CONTEXT_STRING_FOR_NUMBER_INPUT,
@@ -3214,8 +3214,8 @@ fn the_pipeline_loads_and_rejects_the_values_github_did() {
 }
 
 #[test]
-fn the_pipeline_fails_the_call_contracts_github_did() {
-    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALL_CONTRACTS);
+fn the_pipeline_fails_the_input_types_callees_and_call_depths_github_failed() {
+    assert_the_pipeline_agrees_with_github(&REUSABLE_WORKFLOW_CALL_REQUIREMENTS);
 }
 
 #[test]

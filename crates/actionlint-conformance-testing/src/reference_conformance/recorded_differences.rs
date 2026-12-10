@@ -15,7 +15,7 @@ pub enum AssessmentCategory {
     ExtraLint,
     AdapterLimit,
     DependencyGap,
-    ContractDifference,
+    IntendedDifference,
     SameFindingDifferentRuleOrPosition,
     Unassessed,
 }
@@ -27,7 +27,7 @@ impl AssessmentCategory {
         Self::ExtraLint,
         Self::AdapterLimit,
         Self::DependencyGap,
-        Self::ContractDifference,
+        Self::IntendedDifference,
         Self::SameFindingDifferentRuleOrPosition,
         Self::Unassessed,
     ];
@@ -39,7 +39,7 @@ impl AssessmentCategory {
             Self::ExtraLint => "extra-lint",
             Self::AdapterLimit => "adapter-limit",
             Self::DependencyGap => "dependency-gap",
-            Self::ContractDifference => "contract-difference",
+            Self::IntendedDifference => "intended-difference",
             Self::SameFindingDifferentRuleOrPosition => "same-finding-different-rule-or-position",
             Self::Unassessed => "unassessed",
         }

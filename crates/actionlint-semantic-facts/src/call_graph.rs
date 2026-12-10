@@ -71,7 +71,7 @@ pub struct CallableSecret<'project> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct CallableContract<'project> {
+pub struct CallableInterface<'project> {
     pub inputs: Vec<CallableInput<'project>>,
     pub secrets: Vec<CallableSecret<'project>>,
     pub outputs: Vec<&'project Spanned<String>>,
@@ -235,15 +235,15 @@ pub struct WorkflowCallTrigger<'project> {
 }
 
 impl<'project> WorkflowCallTrigger<'project> {
-    pub fn contract(&self) -> CallableContract<'project> {
+    pub fn interface(&self) -> CallableInterface<'project> {
         let Some(configuration) = self.configuration else {
-            return CallableContract {
+            return CallableInterface {
                 inputs: Vec::new(),
                 secrets: Vec::new(),
                 outputs: Vec::new(),
             };
         };
-        CallableContract {
+        CallableInterface {
             inputs: configuration
                 .inputs
                 .iter()

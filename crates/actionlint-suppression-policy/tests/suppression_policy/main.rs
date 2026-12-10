@@ -1498,7 +1498,7 @@ fn the_go_rule_id_event_payload_selects_undocumented_event_properties() {
 }
 
 #[test]
-fn a_suppression_stays_unreported_where_its_rule_lacked_the_contract_of_the_callee() {
+fn a_suppression_stays_unreported_where_its_rule_lacked_the_declared_inputs_of_the_callee() {
     let mut builder = ProjectBuilder::new();
     builder
         .add_document(
