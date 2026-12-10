@@ -75,8 +75,8 @@ run = [
   "cargo clippy -p actionlint -p actionlint-host-interfaces -p actionlint-project-discovery -p actionlint-reference-resolution -p actionlint-configuration -p actionlint-plugin-registry -p actionlint-language-server --lib --target wasm32-unknown-unknown -- -D warnings",
 ]
 
-[tasks."plugins:examples"]
-run = "cargo build --release --target wasm32-wasip2 -p actionlint-example-step-name-required-plugin -p actionlint-example-misbehaving-plugin"
+[tasks.plugins]
+run = "cargo build --release --target wasm32-wasip2 -p actionlint-plugin-rshellcheck -p actionlint-example-step-name-required-plugin -p actionlint-example-misbehaving-plugin"
 
 [tasks."record:event-payloads"]
 run = "cargo run -p actionlint-conformance-testing --example record_event_payload_table"
@@ -88,7 +88,7 @@ run = "node scripts/record-go-findings.mjs"
 run = "cargo run -p actionlint-conformance-testing --example record_loose_mapping_definitions"
 
 [tasks.test]
-depends = ["plugins:examples"]
+depends = ["plugins"]
 run     = "cargo test --workspace --features actionlint-webassembly-bindings/shellcheck"
 
 [tasks."test:compatibility"]

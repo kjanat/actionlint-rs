@@ -134,18 +134,14 @@ test('the summary names the remote lookups only while some run', () => {
 test('notes read as text', () => {
 	assert.equal(noteText({ kind: 'analysis-incomplete', reason: 'r' }), 'r');
 	const skipped = rules => ({ kind: 'rule-skipped', rules, reason: 'skips the run scripts under shell "fish"' });
-	assert.equal(noteText(skipped(['shellcheck'])), 'rule shellcheck skips the run scripts under shell "fish"');
+	assert.equal(noteText(skipped(['errexit-status'])), 'rule errexit-status skips the run scripts under shell "fish"');
 	assert.equal(
-		noteText(skipped(['invalid-output-file', 'shellcheck'])),
-		'rules invalid-output-file and shellcheck skips the run scripts under shell "fish"',
+		noteText(skipped(['errexit-status', 'invalid-output-file'])),
+		'rules errexit-status and invalid-output-file skips the run scripts under shell "fish"',
 	);
 	assert.equal(
-		noteText(skipped(['errexit-status', 'invalid-output-file', 'shellcheck'])),
-		'rules errexit-status, invalid-output-file and shellcheck skips the run scripts under shell "fish"',
-	);
-	assert.equal(
-		noteText({ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' }),
-		'rule shellcheck does not run in the browser (links-gpl-licensed-shell-check)',
+		noteText(skipped(['errexit-status', 'invalid-output-file', 'workflow-command-syntax'])),
+		'rules errexit-status, invalid-output-file and workflow-command-syntax skips the run scripts under shell "fish"',
 	);
 	assert.equal(
 		noteText({ kind: 'plugin-not-available-here', plugin: 'example' }),
@@ -159,12 +155,12 @@ test('the places of a note become information markers of their files', () => {
 	const notes = [
 		{
 			kind: 'rule-skipped',
-			rules: ['shellcheck'],
+			rules: ['invalid-output-file'],
 			reason: 'cannot check the run scripts under shell "pwsh"',
 			locations: [place(workflowUri, 7), place(workflowUri, 9)],
 		},
 		{ kind: 'analysis-incomplete', reason: 'no place', locations: [] },
-		{ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' },
+		{ kind: 'plugin-not-available-here', plugin: 'example' },
 	];
 	const marker = line => ({
 		startLineNumber: line + 1,
@@ -172,7 +168,7 @@ test('the places of a note become information markers of their files', () => {
 		endLineNumber: line + 1,
 		endColumn: 14,
 		severity: 2,
-		message: 'rule shellcheck cannot check the run scripts under shell "pwsh"',
+		message: 'rule invalid-output-file cannot check the run scripts under shell "pwsh"',
 		code: 'analysis-incomplete',
 		source: 'actionlint',
 	});

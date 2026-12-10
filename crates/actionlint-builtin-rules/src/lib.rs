@@ -73,8 +73,6 @@ mod script_interpolation;
 mod script_shell;
 mod shell_name;
 #[cfg(feature = "shellcheck")]
-mod shellcheck_scripts;
-#[cfg(feature = "shellcheck")]
 mod skipped_script_explanation;
 mod snapshot_version_pattern;
 mod source_text_edits;
@@ -275,8 +273,6 @@ pub use crate::script_shell::{ScriptShell, UncheckedScriptShell, posix_shell_inv
 pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
-#[cfg(feature = "shellcheck")]
-pub use crate::shellcheck_scripts::{RunScriptDiagnostics, SHELLCHECK_CODES, ShellCheckScripts};
 pub use crate::snapshot_version_pattern::{
     INVALID_SNAPSHOT_VERSION_PATTERN, SnapshotVersionPattern,
 };
@@ -445,15 +441,12 @@ pub fn builtin_rule_set_with_inputs(
         .with_rule(MixedTypeMatrixFilters)
 }
 
-pub const SHELLCHECK_RULE_ID: &str = "shellcheck";
-
 pub const WORKFLOW_COMMAND_SYNTAX_RULE_ID: &str = "workflow-command-syntax";
 
 pub const ERREXIT_STATUS_RULE_ID: &str = "errexit-status";
 #[cfg(feature = "shellcheck")]
 fn with_shellcheck(rules: RuleSet) -> Result<RuleSet, InvalidRuleDeclaration> {
     rules
-        .with_rule(ShellCheckScripts::new())?
         .with_rule(InvalidOutputFile)?
         .with_rule(WorkflowCommandSyntax)?
         .with_rule(ErrexitStatus)

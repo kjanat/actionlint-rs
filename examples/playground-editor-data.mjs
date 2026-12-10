@@ -79,8 +79,6 @@ export function noteText(note) {
 			return note.reason;
 		case 'rule-skipped':
 			return `${ruleNamesInASentence(note.rules)} ${note.reason}`;
-		case 'rule-not-available-here':
-			return `rule ${note.rule} does not run in the browser (${note.reason})`;
 		case 'plugin-not-available-here':
 			return `plugin ${note.plugin} does not run in the browser`;
 	}

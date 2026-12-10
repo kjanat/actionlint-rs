@@ -16,8 +16,7 @@ test('each kind of analysis note the server sends is read with its fields', () =
 	const params = {
 		notes: [
 			{ kind: 'analysis-incomplete', reason: 'actions/checkout@v4 was not retrieved', locations: [LOCATION] },
-			{ kind: 'rule-skipped', rules: ['shellcheck'], reason: 'needs ShellCheck', locations: [] },
-			{ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' },
+			{ kind: 'rule-skipped', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
 			{ kind: 'plugin-not-available-here', plugin: 'step-name-required' },
 		],
 	};
@@ -45,18 +44,16 @@ test('a notes payload of an unknown shape is unreadable as a whole', () => {
 test('a note is worded like the server words it', () => {
 	const notes: AnalysisNote[] = [
 		{ kind: 'analysis-incomplete', reason: 'actions/checkout@v4 was not retrieved', locations: [] },
-		{ kind: 'rule-skipped', rules: ['shellcheck'], reason: 'needs ShellCheck', locations: [] },
+		{ kind: 'rule-skipped', rules: ['invalid-output-file'], reason: 'cannot check the script', locations: [] },
 		{ kind: 'rule-skipped', rules: ['a', 'b', 'c'], reason: 'need a plugin', locations: [] },
 		{ kind: 'rule-skipped', rules: [], reason: 'nothing ran', locations: [] },
-		{ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' },
 		{ kind: 'plugin-not-available-here', plugin: 'step-name-required' },
 	];
 	assert.deepStrictEqual(notes.map(wordedNote), [
 		'actions/checkout@v4 was not retrieved',
-		'rule shellcheck needs ShellCheck',
+		'rule invalid-output-file cannot check the script',
 		'rules a, b and c need a plugin',
 		'nothing ran',
-		'rule shellcheck does not run here (links-gpl-licensed-shell-check)',
 		'plugin step-name-required does not run here',
 	]);
 });

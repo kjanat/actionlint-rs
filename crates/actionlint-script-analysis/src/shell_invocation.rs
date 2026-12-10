@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use actionlint_diagnostic::{CloseSpelling, single_close_spelling};
 
-use crate::script_diagnostics::ShellDialect;
+use crate::shell_dialect::ShellDialect;
 use crate::shell_startup::{ShellOptionGroup, ShellOptionSetting, ShellOptionState, ShellStartup};
 
 const SCRIPT_PATH_PLACEHOLDER: &str = "{0}";
@@ -344,6 +344,27 @@ const DEFINITIONS: [InterpreterDefinition; 2] = [
     },
 ];
 
+pub fn shell_interpreter_name(command: &str) -> &str {
+    executable_name(
+        command
+            .split_once(' ')
+            .map_or(command, |(program, _)| program),
+    )
+}
+
+fn interpreter_definition(interpreter: &str) -> Option<&'static InterpreterDefinition> {
+    DEFINITIONS.iter().find(|definition| {
+        definition
+            .executables
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(interpreter))
+    })
+}
+
+pub fn sh_family_dialect(interpreter: &str) -> Option<ShellDialect> {
+    interpreter_definition(interpreter).map(|definition| definition.dialect)
+}
+
 pub fn analyze_shell_invocation(
     command: &str,
     origin: ShellCommandOrigin,
@@ -353,13 +374,7 @@ pub fn analyze_shell_invocation(
         Some((program, arguments)) => (program, arguments, true),
         None => (command, "", false),
     };
-    let executable = executable_name(program);
-    let Some(definition) = DEFINITIONS.iter().find(|definition| {
-        definition
-            .executables
-            .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(executable))
-    }) else {
+    let Some(definition) = interpreter_definition(shell_interpreter_name(command)) else {
         return ShellInvocation::Unsupported(UnsupportedShellInvocation::UnrecognizedInterpreter);
     };
     if platform != ShellArgumentPlatform::Unix && arguments.contains('\'') {
@@ -881,6 +896,33 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: unsupported("python {0}", ShellArgumentPlatform::Unix),
             expected: UnsupportedShellInvocation::UnrecognizedInterpreter
+        );
+    }
+
+    #[test]
+    fn the_interpreter_name_is_the_first_word_without_its_directories_and_names_the_dialect() {
+        let names: Vec<(&str, &str, Option<ShellDialect>)> = [
+            "python {0}",
+            "pwsh",
+            "/usr/bin/bash -e {0}",
+            "C:\\Git\\bin\\BASH.EXE {0}",
+            "/bin/sh/",
+        ]
+        .into_iter()
+        .map(|command| {
+            let name = shell_interpreter_name(command);
+            (command, name, sh_family_dialect(name))
+        })
+        .collect();
+        similar_asserts::assert_eq!(
+            actual: names,
+            expected: [
+                ("python {0}", "python", None),
+                ("pwsh", "pwsh", None),
+                ("/usr/bin/bash -e {0}", "bash", Some(ShellDialect::Bash)),
+                ("C:\\Git\\bin\\BASH.EXE {0}", "BASH.EXE", Some(ShellDialect::Bash)),
+                ("/bin/sh/", "sh", Some(ShellDialect::Sh)),
+            ]
         );
     }
 

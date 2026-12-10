@@ -23,10 +23,10 @@ pub use wit_bindgen;
 pub use crate::bindings::actionlint::plugin::types;
 pub use crate::reporter::Reporter;
 pub use crate::rule::{
-    Plugin, PluginRules, Rule, RuleCode, RuleCodeFamily, RuleMetadata, check_plugin_rule,
-    describe_plugin,
+    CheckInput, Plugin, PluginRules, Rule, RuleCode, RuleCodeFamily, RuleMetadata,
+    check_plugin_rule, describe_plugin,
 };
-pub use crate::subjects::{DocumentFile, Job, Step, Subject};
+pub use crate::subjects::{DocumentFile, Job, RunScript, Step, Subject};
 
 #[macro_export]
 macro_rules! export_plugin {
@@ -40,13 +40,18 @@ macro_rules! export_plugin {
 
             fn check(
                 rule: ::std::string::String,
+                options: ::std::string::String,
                 document: $crate::types::Document,
                 occurrences: ::std::vec::Vec<$crate::types::Occurrence>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<$crate::types::Report>,
-                ::std::string::String,
-            > {
-                $crate::check_plugin_rule::<$plugin>(&rule, &document, &occurrences)
+            ) -> $crate::types::CheckResult {
+                $crate::check_plugin_rule::<$plugin>(
+                    &rule,
+                    &$crate::CheckInput {
+                        document: &document,
+                        options: &options,
+                    },
+                    &occurrences,
+                )
             }
         }
 

@@ -1,3 +1,8 @@
+use actionlint::builtin_rule_enablement;
+use actionlint::diagnostic::RuleId;
+use actionlint::rule_api::{DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+
+use crate::rule_explanation::listing;
 use crate::{
     RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
     render_rules_listing, rule_explanation,
@@ -135,11 +140,21 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_its_code() {
 }
 
 #[test]
-fn the_listing_of_shellcheck_states_its_code_family_and_no_fixed_code() {
-    let listing = builtin_rule_listings().unwrap();
-    let shellcheck = builtin_rule(&listing, "shellcheck");
+fn the_listing_of_a_rule_with_a_code_family_states_the_family_and_no_fixed_code() {
+    let declaration = RuleDeclaration::new(
+        RuleId::new("rshellcheck").unwrap(),
+        "Check bash and sh run scripts with ShellCheck",
+        "RunScript",
+        Vec::new(),
+        vec![DeclaredCodeFamily {
+            prefix: "SC".to_owned(),
+            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+        }],
+    )
+    .unwrap();
+    let listed = listing(&declaration, &builtin_rule_enablement().unwrap());
     similar_asserts::assert_eq!(
-        actual: (shellcheck.codes, shellcheck.code_families),
+        actual: (listed.codes, listed.code_families),
         expected: (
             Vec::new(),
             vec![RuleCodeFamilyListing {

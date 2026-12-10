@@ -98,13 +98,13 @@ async function untilTheProblemsTabReads(page, expected) {
 	await page.waitForFunction(text => document.getElementById('problems-tab').textContent === text, expected);
 }
 
-test('the playground checks the sample with ShellCheck and a remote action manifest', async () => {
+test('the playground checks the sample with a remote action manifest', async () => {
 	await withPlayground(async ({ page, requestsToGitHub }) => {
 		const shownCodes = await problemCodes(page);
 		assert.strictEqual(await problemsTabText(page), `Problems (${shownCodes.length})`);
 		assert.deepStrictEqual(
-			['shellcheck', 'unknown-input'].filter(rule => shownCodes.some(code => code.startsWith(`${rule}/`))),
-			['shellcheck', 'unknown-input'],
+			['job-needs', 'unknown-input'].filter(rule => shownCodes.some(code => code.startsWith(`${rule}/`))),
+			['job-needs', 'unknown-input'],
 		);
 		assert.deepStrictEqual(requestsToGitHub, [
 			'https://api.github.com/repos/actions/setup-node/commits/v4',
@@ -129,7 +129,7 @@ test('the playground checks the sample with ShellCheck and a remote action manif
 			].join('\n\n')],
 		);
 		const problemWithoutHelp = page.locator('#problems .problem-row').filter({
-			hasText: 'shellcheck/SC2045',
+			hasText: 'job-needs/needs-unknown-job',
 		});
 		assert.deepStrictEqual(
 			[await problemWithoutHelp.count(), await problemWithoutHelp.locator('.help').count()],

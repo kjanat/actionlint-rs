@@ -62,6 +62,29 @@ Two extensions of the protocol reach only a client that asks for them:
 - `data: { "rule", "statement", "help" }` on each diagnostic, for a client that
   declares `textDocument.publishDiagnostics.dataSupport`.
 
+## ShellCheck
+
+ShellCheck runs as the plugin `plugins/rshellcheck`, a WebAssembly component
+that
+links `rshellcheck-core`. `mise run plugins` builds it to
+`target/wasm32-wasip2/release/actionlint_plugin_rshellcheck.wasm`, and
+`actionlint plugin install <component>` declares it in the configuration file.
+Its findings read `rshellcheck/SC2086`. Its options sit under the `options` key
+of its `plugins` entry:
+
+```yaml
+plugins:
+  - name: rshellcheck
+    component: plugins/rshellcheck.wasm
+    options:
+      exclude: [SC2034]
+      severity: warning
+```
+
+`exclude` adds ShellCheck codes to the codes the plugin never reports, and
+`severity` sets the lowest severity it reports: `error`, `warning`, `info` or
+`style`.
+
 ## Browser
 
 ```js
@@ -112,11 +135,13 @@ server sends the request `actionlint/retrieveRemoteData` with
 client answers `{ "retrieved": [...] }` in the form of `retrievedRemoteData`,
 and the server checks again. The notes name plugins as unavailable.
 
-`pkg/` links `rshellcheck-core` for the `shellcheck` rule and for the rename of
-environment variables in scripts, so the built package is distributed under
-GPL-3.0-or-later. A build of `actionlint-webassembly-bindings` without the
-`shellcheck` feature leaves the rule and `LanguageServer` out and stays under
-the MIT license.
+`pkg/` links `rshellcheck-core` for the rules `invalid-output-file`,
+`workflow-command-syntax` and `errexit-status`, for the shell positions that
+`script-interpolation` reads, and for the rename of environment variables in
+scripts, so the built package is distributed under GPL-3.0-or-later. A build of
+`actionlint-webassembly-bindings` without the `shellcheck` feature leaves those
+rules and `LanguageServer` out and stays under the MIT license. The package runs
+no plugin, so it reports no ShellCheck finding.
 
 `pnpm run playground` starts the Vite development server for the playground at
 <http://localhost:5173/playground.html>. Run `pnpm run build:wasm` before it to
@@ -142,7 +167,8 @@ on pushes to `master`.
 implementation at the commit pinned for `upstream/actionlint` reports on the
 fixtures in `tests/fixtures` and on every workflow under
 `internal/development/tests/integration/workflow/testdata` of that checkout.
-Both sides run offline, with ShellCheck and other external tools off.
+Both sides run offline. The Go implementation runs with its external tools off,
+and `actionlint check` loads no plugin, so neither side runs ShellCheck.
 `go_differences.json` assigns every difference between that record and
 `actionlint check` to an assessment group with a category, a rationale and its
 sources.
@@ -157,7 +183,7 @@ report it. A gap of this implementation is a difference in the
 `actionlint-gap` category. `mise run test:compatibility` fails when the pinned
 Go source holds a rule or code the list lacks, when the list holds one the
 source lacks, and when a fixture makes Go report anything other than its row.
-A fixture configuration disables ShellCheck itself. A fixture under
+A fixture under
 `.github/workflows` of a directory brings that directory to both runs as a
 project, so a call can resolve its callee.
 
@@ -173,4 +199,5 @@ Go checkout.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). `plugins/rshellcheck` is
+[GPL-3.0-or-later](plugins/rshellcheck/LICENSE).

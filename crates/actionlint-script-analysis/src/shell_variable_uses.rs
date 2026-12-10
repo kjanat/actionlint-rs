@@ -8,8 +8,8 @@ use rshellcheck_core::interface::PositionMap;
 use rshellcheck_core::parser::parse_script_with;
 use rshellcheck_core::{Severity, Shell};
 
-use crate::script_diagnostics::ShellDialect;
-use crate::shellcheck::byte_offset_of;
+use crate::shell_dialect::ShellDialect;
+use crate::shellcheck_positions::byte_offset_of;
 
 const COMMAND_PREFIXES: [&str; 2] = ["builtin", "command"];
 const COMMANDS_READING_VARIABLES_BY_NAME: [&str; 4] = ["eval", "printenv", "env", "envsubst"];

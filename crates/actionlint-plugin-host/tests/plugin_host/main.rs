@@ -19,7 +19,7 @@ fn component_bytes(file_name: &str) -> Vec<u8> {
         .join(file_name);
     fs::read(&path).unwrap_or_else(|error| {
         panic!(
-            "{}: {error}. `mise run plugins:examples` builds the example plugin components",
+            "{}: {error}. `mise run plugins` builds the plugin components",
             path.display()
         )
     })
@@ -373,6 +373,105 @@ fn a_trap_is_a_plugin_failure() {
     let PluginFailureCause::Call(PluginCallFailure::Trapped { .. }) = cause else {
         panic!("{cause:?}");
     };
+}
+
+#[test]
+fn a_panic_is_a_trap_that_carries_what_the_plugin_wrote_to_standard_error() {
+    let run = run_misbehaving(
+        PluginLimits::default(),
+        indoc! {r#"
+        # plugin-panic
+        on: push
+    "#},
+    );
+    let PluginFailureCause::Call(PluginCallFailure::Trapped { standard_error, .. }) =
+        only_failure_cause(&run)
+    else {
+        panic!("{:?}", run.failures);
+    };
+    similar_asserts::assert_eq!(
+        actual: standard_error
+            .lines()
+            .find(|line| *line == "the plugin panics on this document"),
+        expected: Some("the plugin panics on this document")
+    );
+}
+
+#[test]
+fn a_plugin_that_fails_after_a_report_keeps_the_report_and_is_a_plugin_failure() {
+    let run = run_misbehaving(
+        PluginLimits::default(),
+        indoc! {r#"
+        # plugin-report-then-fail
+        on: push
+    "#},
+    );
+    similar_asserts::assert_eq!(actual: rule_ids(&run), expected: ["misbehaving:misbehave"]);
+    let failures: Vec<&PluginFailureCause> =
+        run.failures.iter().map(|failure| &failure.cause).collect();
+    similar_asserts::assert_eq!(
+        actual: failures,
+        expected: [&PluginFailureCause::Call(PluginCallFailure::ReturnedError {
+            message: "the plugin stops after one report".to_owned()
+        })]
+    );
+}
+
+#[test]
+fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
+    let project = workflow_project(indoc! {r#"
+        # plugin-skip
+        on: push
+    "#});
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    let run = run_plugins(&host, &[plugin], &project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
+    let source = project.documents()[0].source();
+    let notes: Vec<(&str, &str, &str, Option<&str>)> = run
+        .skipped_notes
+        .iter()
+        .map(|note| {
+            (
+                note.rule.as_str(),
+                note.explanation.as_str(),
+                note.document.as_str(),
+                source.slice(note.location.span),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: notes,
+        expected: [(
+            "misbehaving:misbehave",
+            "cannot check a document that asks to be skipped",
+            ".github/workflows/ci.yml",
+            Some("plugin-skip")
+        )]
+    );
+}
+
+#[test]
+fn a_plugin_receives_its_options_as_json_text() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT)
+        .unwrap()
+        .with_options(r#"{"level":2}"#.to_owned());
+    let run = run_plugins(
+        &host,
+        &[plugin],
+        &workflow_project("on: push # plugin-options\n"),
+    );
+    let received: Vec<&str> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "misbehaving:report-options")
+        .map(|diagnostic| diagnostic.message())
+        .collect();
+    similar_asserts::assert_eq!(actual: received, expected: [r#"{"level":2}"#]);
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    similar_asserts::assert_eq!(actual: plugin.options(), expected: "{}");
 }
 
 #[test]

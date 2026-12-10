@@ -346,7 +346,7 @@ fn finding_codes(text: &str) -> Vec<String> {
 #[test]
 fn the_renamed_workflow_has_the_findings_of_the_original() {
     let text = formatdoc! {r#"
-        {OWNER_EXAMPLE}      - run: echo ${{HEAD_REF}}
+        {OWNER_EXAMPLE}      - run: echo "${{{{ github.head_ref }}}}" ${{HEAD_REF}}
     "#};
     let RenameAnswer::Renamed(renamed_text) = renamed(&text, "      HEAD_", "SOURCE_BRANCH") else {
         panic!("the rename is accepted");
@@ -354,8 +354,8 @@ fn the_renamed_workflow_has_the_findings_of_the_original() {
     similar_asserts::assert_eq!(
         actual: (finding_codes(&text), finding_codes(&renamed_text)),
         expected: (
-            vec!["SC2086".to_owned()],
-            vec!["SC2086".to_owned()]
+            vec!["untrusted-interpolation".to_owned()],
+            vec!["untrusted-interpolation".to_owned()]
         )
     );
 }

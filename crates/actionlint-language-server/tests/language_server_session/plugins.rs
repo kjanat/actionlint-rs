@@ -25,7 +25,7 @@ fn example_plugin_component(file_name: &str) -> PathBuf {
         .join(file_name);
     assert!(
         path.is_file(),
-        "{}: `mise run plugins:examples` builds the example plugin components",
+        "{}: `mise run plugins` builds the plugin components",
         path.display()
     );
     path
