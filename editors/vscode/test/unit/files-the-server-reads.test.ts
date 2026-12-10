@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decisionForWorkspaceFile } from '../../src/shared/files-the-server-reads.ts';
+import { decisionForWorkspaceFile, executionFilesOfActionManifest } from '../../src/shared/files-the-server-reads.ts';
 
 test('the feeder sends the workflows, action manifests, Dockerfiles and configuration files the server reads', () => {
 	const paths = [
@@ -46,4 +46,36 @@ test('the feeder skips files the server never reads and everything under node_mo
 		['node_modules/some-action/action.yml', { kind: 'skip', reason: 'inside-installed-packages' }],
 		['packages/app/node_modules/.github/workflows/ci.yml', { kind: 'skip', reason: 'inside-installed-packages' }],
 	]);
+});
+
+test('the feeder sends the JavaScript files and the Dockerfile an action manifest names', () => {
+	const manifests = {
+		javascript: ['runs:', '  using: node24', '  pre: setup.js', '  main: dist/index.js', "  post: 'cleanup.js'", '']
+			.join('\n'),
+		dockerfile: ['runs:', '  using: docker', '  image: build/Containerfile', ''].join('\n'),
+	};
+	assert.deepStrictEqual(
+		Object.entries(manifests).map(([name, text]) => [name, executionFilesOfActionManifest(text)]),
+		[
+			['javascript', [
+				{ pathInsideTheActionDirectory: 'setup.js', file: 'javascript-file' },
+				{ pathInsideTheActionDirectory: 'dist/index.js', file: 'javascript-file' },
+				{ pathInsideTheActionDirectory: 'cleanup.js', file: 'javascript-file' },
+			]],
+			['dockerfile', [{ pathInsideTheActionDirectory: 'build/Containerfile', file: 'dockerfile' }]],
+		],
+	);
+});
+
+test('the feeder sends no file for a registry image, an expression or a manifest it cannot read', () => {
+	const manifests = {
+		'registry image': ['runs:', '  using: docker', '  image: docker://alpine:3', ''].join('\n'),
+		'expression': ['runs:', '  using: node24', '  main: ${{ inputs.entry }}', ''].join('\n'),
+		'composite': ['runs:', '  using: composite', '  steps: []', ''].join('\n'),
+		'unreadable YAML': ['runs: [', ''].join('\n'),
+	};
+	assert.deepStrictEqual(
+		Object.entries(manifests).map(([name, text]) => [name, executionFilesOfActionManifest(text)]),
+		[['registry image', []], ['expression', []], ['composite', []], ['unreadable YAML', []]],
+	);
 });

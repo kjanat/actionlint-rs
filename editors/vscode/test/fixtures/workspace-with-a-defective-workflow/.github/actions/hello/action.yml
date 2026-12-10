@@ -1,0 +1,5 @@
+name: Hello
+description: Print hello from JavaScript
+runs:
+  using: node24
+  main: index.js
