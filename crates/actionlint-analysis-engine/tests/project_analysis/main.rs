@@ -217,38 +217,167 @@ fn each_unavailable_reference_leaves_a_note_with_its_reason_at_its_uses() {
         actual: note_parts(&project, &report.completeness.notes()),
         expected: [
             reason_at(
-                "\"octo/offline@v1\" is not in the cache and the check runs offline, so its contract is unknown",
+                "\"octo/offline@v1\": not checked (offline, not cached)",
                 "caller.yml: octo/offline@v1",
             ),
             reason_at(
-                "\"octo/broken@v1\" could not be retrieved, so its contract is unknown: the server answered with status 503",
+                "\"octo/broken@v1\": not checked (retrieval failed: the server answered with status 503)",
                 "caller.yml: octo/broken@v1",
             ),
             reason_at(
-                "\"example.com/octo/act@v1\" names a host other than github.com, so its contract is unknown",
+                "\"example.com/octo/act@v1\": not checked (not on github.com)",
                 "caller.yml: example.com/octo/act@v1",
             ),
             reason_at(
-                "\"./../outside\" names a path outside the repository checkout, so its contract is unknown",
+                "\"./../outside\": not checked (path leaves the repository)",
                 "caller.yml: ./../outside",
             ),
             reason_at(
-                "\"./Setup\" names a directory that this repository spells \"setup\", so its contract is unknown",
+                "\"./Setup\": not checked (the repository spells it \"setup\")",
                 "caller.yml: ./Setup",
             ),
             reason_at(
-                "\"./not-supplied\" names a file outside the supplied files, and its contract is unknown",
+                "\"./not-supplied\": not checked (outside the supplied files)",
                 "caller.yml: ./not-supplied",
             ),
             reason_at(
-                "\"./unreadable\" could not be read, so its contract is unknown: permission denied",
+                "\"./unreadable\": not checked (unreadable: permission denied)",
                 "caller.yml: ./unreadable",
             ),
             reason_at(
-                "\"octo/missing/.github/workflows/w.yml@v1\" names no action or workflow file at its ref, so its contract is unknown",
+                "\"octo/missing/.github/workflows/w.yml@v1\": not checked (no action or workflow at its ref)",
                 "caller.yml: octo/missing/.github/workflows/w.yml@v1",
             ),
         ]
+    );
+}
+
+const ERROR_CODE: RuleCode = RuleCode {
+    name: "error",
+    default_severity: Severity::Error,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+const WARNING_CODE: RuleCode = RuleCode {
+    name: "warning",
+    default_severity: Severity::Warning,
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+struct ReportsAtTheFirstOccurrenceOfText {
+    code: &'static RuleCode,
+    text: &'static str,
+}
+
+impl Rule for ReportsAtTheFirstOccurrenceOfText {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reports-at-text",
+        description: "test rule",
+        codes: &[&ERROR_CODE, &WARNING_CODE],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let start = u32::try_from(subject.source().text().find(self.text).unwrap()).unwrap();
+        let length = u32::try_from(self.text.len()).unwrap();
+        let span = Span::new(ByteOffset::new(start), ByteOffset::new(start + length)).unwrap();
+        report.report(self.code, span, "reported");
+    }
+}
+
+const UNAVAILABLE_REFERENCE: &str = "octo/offline@v1";
+
+const NOTE_OF_THE_UNAVAILABLE_REFERENCE: &str =
+    "\"octo/offline@v1\": not checked (offline, not cached)";
+
+fn notes_and_messages_after_reporting_at(
+    code: &'static RuleCode,
+    text: &'static str,
+) -> (Vec<NoteParts>, Vec<String>) {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "caller.yml",
+            indoc! {r#"
+                on: push
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: octo/offline@v1
+            "#},
+            DocumentKind::Workflow,
+            DocumentRole::WorkflowInWorkflowsDirectory,
+        )
+        .unwrap();
+    let sites: Vec<UsesSiteId> = builder
+        .uses_sites()
+        .into_iter()
+        .map(|site| site.id)
+        .collect();
+    for site in sites {
+        builder
+            .record_unavailable_reference(UnavailableReference {
+                site,
+                reference: UNAVAILABLE_REFERENCE.to_owned(),
+                reason: ReferenceUnavailability::NotCachedWhileOffline,
+            })
+            .unwrap();
+    }
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReportsAtTheFirstOccurrenceOfText { code, text })
+        .unwrap();
+    let report = analyze(&project, &rules);
+    (
+        note_parts(&project, &report.completeness.notes()),
+        report
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message().to_owned())
+            .collect(),
+    )
+}
+
+#[test]
+fn an_error_at_an_unavailable_reference_leaves_no_unknown_contract_note_for_it() {
+    similar_asserts::assert_eq!(
+        actual: notes_and_messages_after_reporting_at(&ERROR_CODE, UNAVAILABLE_REFERENCE),
+        expected: (Vec::<NoteParts>::new(), vec!["reported".to_owned()])
+    );
+}
+
+#[test]
+fn a_warning_at_an_unavailable_reference_keeps_its_unknown_contract_note() {
+    similar_asserts::assert_eq!(
+        actual: notes_and_messages_after_reporting_at(&WARNING_CODE, UNAVAILABLE_REFERENCE),
+        expected: (
+            vec![reason_at(
+                NOTE_OF_THE_UNAVAILABLE_REFERENCE,
+                "caller.yml: octo/offline@v1",
+            )],
+            vec!["reported".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn an_error_at_another_span_keeps_the_unknown_contract_note_of_an_unavailable_reference() {
+    similar_asserts::assert_eq!(
+        actual: notes_and_messages_after_reporting_at(&ERROR_CODE, "ubuntu-latest"),
+        expected: (
+            vec![reason_at(
+                NOTE_OF_THE_UNAVAILABLE_REFERENCE,
+                "caller.yml: octo/offline@v1",
+            )],
+            vec!["reported".to_owned()]
+        )
     );
 }
 

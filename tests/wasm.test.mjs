@@ -22,10 +22,6 @@ function projectFiles(directory = project, prefix = '') {
 	});
 }
 
-const browserNotes = [
-	{ kind: 'rule-limited-here', rule: 'executable-bit', reason: 'needs-git-file-modes' },
-];
-
 const WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 const textUnderTheByteSpan = (text, place) =>
@@ -192,8 +188,7 @@ plugins:
 		findingsWithTheirTexts(configured, { '.github/actionlint.yaml': configuration }),
 		[['.github/actionlint.yaml', 'configuration', 'unknown-configuration-key', 'mystery']],
 	);
-	assert.deepStrictEqual(configured.incompleteness.slice(-2), [
-		...browserNotes,
+	assert.deepStrictEqual(configured.incompleteness.slice(-1), [
 		{ kind: 'plugin-not-available-here', plugin: './plugins/example.wasm' },
 	]);
 });
@@ -218,7 +213,7 @@ jobs:
 `,
 	}]);
 	assert.deepStrictEqual(after.diagnostics, []);
-	assert.deepStrictEqual(after.incompleteness, browserNotes);
+	assert.deepStrictEqual(after.incompleteness, []);
 	assert.deepStrictEqual(lintFiles([]).diagnostics, []);
 });
 
@@ -295,7 +290,6 @@ runs:
 	assert.deepStrictEqual(withoutAnswers.unansweredRemoteRequests, [commitOfSetupNode]);
 	assert.deepStrictEqual(noteKindsWithTheirTexts(withoutAnswers, workflow), [
 		['analysis-incomplete', 'actions/setup-node@v4'],
-		['rule-limited-here'],
 	]);
 
 	const commit = { ...commitOfSetupNode, retrieved: { kind: 'commit', commit: SETUP_NODE_COMMIT } };
@@ -304,7 +298,7 @@ runs:
 	const manifest = { ...manifestOfSetupNode, retrieved: { kind: 'text', text: manifestOfSetupNodeText } };
 	const complete = lintFiles(files, null, [commit, manifest]);
 	assert.deepStrictEqual(complete.unansweredRemoteRequests, []);
-	assert.deepStrictEqual(complete.incompleteness, browserNotes);
+	assert.deepStrictEqual(complete.incompleteness, []);
 	assert.deepStrictEqual(findingsWithTheirTexts(complete, { [WORKFLOW_PATH]: workflow }), [
 		[WORKFLOW_PATH, 'unknown-input', 'input-not-declared-by-action', 'node_version'],
 	]);
@@ -317,7 +311,6 @@ runs:
 	assert.deepStrictEqual(afterAFailure.unansweredRemoteRequests, []);
 	assert.deepStrictEqual(noteKindsWithTheirTexts(afterAFailure, workflow), [
 		['analysis-incomplete', 'actions/setup-node@v4'],
-		['rule-limited-here'],
 	]);
 	assert.throws(() => lintFiles(files, null, [{ kind: 'surprise' }]), { name: 'Error' });
 });
@@ -350,7 +343,7 @@ test('the TypeScript declaration types lintFiles and its result', () => {
 			"export type ColumnUnitName = 'utf-16-code-units';",
 			'export interface LintDiagnostic {\n\trule: string;\n\tcode: string;\n\tseverity: DiagnosticSeverity;\n\tmessage: string;\n\thelp: string | null;\n\tlocation: SourceLocation;\n\treportedThrough: SourceLocation[];\n\tfixes: LintFix[];\n}',
 			'export interface SourceLocation {\n\tfile: string | null;\n\tbyteSpan: ByteSpan;\n\tstart: SourcePosition | null;\n\tend: SourcePosition | null;\n}',
-			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-skipped'; rules: string[]; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'rule-limited-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
+			"export type IncompletenessNote =\n\t| { kind: 'analysis-incomplete'; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-skipped'; rules: string[]; reason: string; locations: SourceLocation[] }\n\t| { kind: 'rule-not-available-here'; rule: string; reason: RuleUnavailabilityReason }\n\t| { kind: 'plugin-not-available-here'; plugin: string };",
 		]
 	) {
 		assert.ok(declaration.includes(expected), expected);
@@ -546,7 +539,6 @@ jobs:
 	const result = lintFiles([workflow]);
 	assert.deepStrictEqual(result.incompleteness.map(note => [note.kind, note.rules ?? [note.rule]]), [
 		['rule-skipped', ['invalid-output-file', 'shellcheck']],
-		['rule-limited-here', ['executable-bit']],
 	]);
 	const session = initializedSession();
 	opened(session, workflow.path, workflow.text);
@@ -584,14 +576,8 @@ jobs:
 	assert.deepStrictEqual(
 		messages
 			.filter(message => message.method === 'actionlint/analysisNotes')
-			.flatMap(message => message.params.notes.map(note => [note.kind, note.rule ?? note.reason])),
-		[
-			[
-				'analysis-incomplete',
-				'"./actions/absent" names no action or workflow file at its ref, so its contract is unknown',
-			],
-			['rule-limited-here', 'executable-bit'],
-		],
+			.map(message => message.params.notes),
+		[[]],
 	);
 });
 

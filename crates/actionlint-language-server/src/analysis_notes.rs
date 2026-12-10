@@ -12,7 +12,6 @@ use crate::position_conversion::lsp_range;
 #[serde(rename_all = "kebab-case")]
 pub enum RuleUnavailabilityReason {
     LinksGplLicensedShellCheck,
-    NeedsGitFileModes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -28,10 +27,6 @@ pub enum AnalysisNote {
         locations: Vec<lsp_types::Location>,
     },
     RuleNotAvailableHere {
-        rule: String,
-        reason: RuleUnavailabilityReason,
-    },
-    RuleLimitedHere {
         rule: String,
         reason: RuleUnavailabilityReason,
     },
@@ -51,7 +46,6 @@ fn rule_names_in_a_sentence(rules: &[String]) -> String {
 fn reason_name(reason: RuleUnavailabilityReason) -> &'static str {
     match reason {
         RuleUnavailabilityReason::LinksGplLicensedShellCheck => "links-gpl-licensed-shell-check",
-        RuleUnavailabilityReason::NeedsGitFileModes => "needs-git-file-modes",
     }
 }
 
@@ -65,9 +59,6 @@ impl AnalysisNote {
             Self::RuleNotAvailableHere { rule, reason } => {
                 format!("rule {rule} does not run here ({})", reason_name(*reason))
             }
-            Self::RuleLimitedHere { rule, reason } => {
-                format!("rule {rule} reports less here ({})", reason_name(*reason))
-            }
             Self::PluginNotAvailableHere { plugin } => {
                 format!("plugin {plugin} does not run here")
             }
@@ -79,9 +70,7 @@ impl AnalysisNote {
             Self::AnalysisIncomplete { locations, .. } | Self::RuleSkipped { locations, .. } => {
                 locations
             }
-            Self::RuleNotAvailableHere { .. }
-            | Self::RuleLimitedHere { .. }
-            | Self::PluginNotAvailableHere { .. } => &[],
+            Self::RuleNotAvailableHere { .. } | Self::PluginNotAvailableHere { .. } => &[],
         }
     }
 }
@@ -195,10 +184,6 @@ mod tests {
                 rule: "shellcheck".to_owned(),
                 reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
             },
-            AnalysisNote::RuleLimitedHere {
-                rule: "executable-bit".to_owned(),
-                reason: RuleUnavailabilityReason::NeedsGitFileModes,
-            },
             AnalysisNote::PluginNotAvailableHere {
                 plugin: "./example.wasm".to_owned(),
             },
@@ -221,7 +206,6 @@ mod tests {
                     "rule": "shellcheck",
                     "reason": "links-gpl-licensed-shell-check"
                 },
-                { "kind": "rule-limited-here", "rule": "executable-bit", "reason": "needs-git-file-modes" },
                 { "kind": "plugin-not-available-here", "plugin": "./example.wasm" }
             ])
         );
@@ -231,7 +215,6 @@ mod tests {
                 "a reason",
                 "rules invalid-output-file and shellcheck skips the script",
                 "rule shellcheck does not run here (links-gpl-licensed-shell-check)",
-                "rule executable-bit reports less here (needs-git-file-modes)",
                 "plugin ./example.wasm does not run here",
             ]
         );

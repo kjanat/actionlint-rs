@@ -97,7 +97,6 @@ pub struct LintDiagnostic {
 #[tsify(missing_as_null)]
 pub enum RuleUnavailabilityReason {
     LinksGplLicensedShellCheck,
-    NeedsGitFileModes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Tsify)]
@@ -114,10 +113,6 @@ pub enum IncompletenessNote {
         locations: Vec<SourceLocation>,
     },
     RuleNotAvailableHere {
-        rule: String,
-        reason: RuleUnavailabilityReason,
-    },
-    RuleLimitedHere {
         rule: String,
         reason: RuleUnavailabilityReason,
     },

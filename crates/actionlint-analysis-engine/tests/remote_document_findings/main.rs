@@ -192,7 +192,7 @@ fn a_remote_action_that_fails_to_parse_leaves_a_note_at_the_call_and_its_finding
         actual: notes,
         expected: [(
             format!(
-                "\"{broken}\" names a file that fails to parse, and its contract is unknown"
+                "\"{broken}\": not checked (fails to parse)"
             ),
             vec![broken.clone()]
         )]

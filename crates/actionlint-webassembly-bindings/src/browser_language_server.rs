@@ -6,8 +6,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use actionlint::builtin_rules::ExecutableBit;
-use actionlint::rule_api::Rule;
 use actionlint::{
     CheckEnvironment, CommandLineSettings, PluginSupport, RemoteFileCachePolicy,
     RemoteRepositoryFiles, RepositoryFileScope,
@@ -17,9 +15,9 @@ use actionlint_host_interfaces::{
     GitError, GitIgnoreFileMatches, GitRepository, GitWorkingTreeListing,
 };
 use actionlint_language_server::{
-    self as language_server, AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage,
-    JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, LanguageServerSession,
-    LanguageServerSessionError, RequestId, ResponseOutcome, analyze_snapshot,
+    AnalysisNote, AnalysisSnapshot, ClientMessageOutcome, JsonRpcMessage, JsonRpcNotification,
+    JsonRpcRequest, JsonRpcResponse, LanguageServerSession, LanguageServerSessionError, RequestId,
+    ResponseOutcome, analyze_snapshot,
 };
 use serde::{Deserialize, Serialize};
 
@@ -91,13 +89,6 @@ impl GitRepository for NoGitRepository {
     ) -> Result<GitIgnoreFileMatches, GitError> {
         Ok(GitIgnoreFileMatches::NotInsideWorkingTree)
     }
-}
-
-fn notes_of_the_browser() -> Vec<AnalysisNote> {
-    vec![AnalysisNote::RuleLimitedHere {
-        rule: ExecutableBit::METADATA.id.to_owned(),
-        reason: language_server::RuleUnavailabilityReason::NeedsGitFileModes,
-    }]
 }
 
 struct EmptyWorkspaceFolders<'roots> {
@@ -191,7 +182,7 @@ impl BrowserLanguageServer {
     pub fn new() -> Result<Self, BrowserLanguageServerError> {
         Ok(Self {
             session: LanguageServerSession::new(None)?,
-            notes_of_the_host: notes_of_the_browser(),
+            notes_of_the_host: Vec::new(),
             scheduled_analysis: None,
             retrieved: Rc::default(),
             asked: BTreeSet::new(),
@@ -341,6 +332,7 @@ impl BrowserLanguageServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use actionlint_language_server as language_server;
     use indoc::indoc;
     use serde_json::{Value, json};
 
@@ -576,11 +568,7 @@ mod tests {
         );
         similar_asserts::assert_eq!(
             actual: &complete[1]["params"]["notes"],
-            expected: &json!([{
-                "kind": "rule-limited-here",
-                "rule": ExecutableBit::METADATA.id,
-                "reason": "needs-git-file-modes"
-            }])
+            expected: &json!([])
         );
     }
 

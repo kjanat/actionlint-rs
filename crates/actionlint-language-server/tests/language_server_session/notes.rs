@@ -18,9 +18,9 @@ const WORKFLOW_WITH_A_PWSH_STEP: &str = indoc! {r#"
 "#};
 
 fn note_of_the_host() -> AnalysisNote {
-    AnalysisNote::RuleLimitedHere {
-        rule: "executable-bit".to_owned(),
-        reason: RuleUnavailabilityReason::NeedsGitFileModes,
+    AnalysisNote::RuleNotAvailableHere {
+        rule: "shellcheck".to_owned(),
+        reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
     }
 }
 
@@ -51,7 +51,7 @@ fn a_client_with_the_notes_capability_receives_the_notes_and_no_note_diagnostic(
         ]),
         expected: json!([
             { "kind": "rule-skipped", "rules": ["invalid-output-file", "shellcheck"], "uri": uri_of(WORKFLOW) },
-            { "kind": "rule-limited-here", "rule": "executable-bit", "reason": "needs-git-file-modes" }
+            { "kind": "rule-not-available-here", "rule": "shellcheck", "reason": "links-gpl-licensed-shell-check" }
         ])
     );
     similar_asserts::assert_eq!(

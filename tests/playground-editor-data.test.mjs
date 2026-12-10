@@ -126,10 +126,6 @@ test('notes read as text', () => {
 		'rule shellcheck does not run in the browser (links-gpl-licensed-shell-check)',
 	);
 	assert.equal(
-		noteText({ kind: 'rule-limited-here', rule: 'executable-bit', reason: 'needs-git-file-modes' }),
-		'rule executable-bit reports less in the browser (needs-git-file-modes)',
-	);
-	assert.equal(
 		noteText({ kind: 'plugin-not-available-here', plugin: 'example' }),
 		'plugin example does not run in the browser',
 	);
@@ -146,7 +142,7 @@ test('the places of a note become information markers of their files', () => {
 			locations: [place(workflowUri, 7), place(workflowUri, 9)],
 		},
 		{ kind: 'analysis-incomplete', reason: 'no place', locations: [] },
-		{ kind: 'rule-limited-here', rule: 'executable-bit', reason: 'needs-git-file-modes' },
+		{ kind: 'rule-not-available-here', rule: 'shellcheck', reason: 'links-gpl-licensed-shell-check' },
 	];
 	const marker = line => ({
 		startLineNumber: line + 1,

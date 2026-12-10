@@ -80,8 +80,6 @@ export function noteText(note) {
 			return `${ruleNamesInASentence(note.rules)} ${note.reason}`;
 		case 'rule-not-available-here':
 			return `rule ${note.rule} does not run in the browser (${note.reason})`;
-		case 'rule-limited-here':
-			return `rule ${note.rule} reports less in the browser (${note.reason})`;
 		case 'plugin-not-available-here':
 			return `plugin ${note.plugin} does not run in the browser`;
 	}

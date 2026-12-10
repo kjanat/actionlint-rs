@@ -1,6 +1,6 @@
 use actionlint_analysis_cancellation::{CancellationCheckpoint, UncancellableAnalysis};
 use actionlint_diagnostic::{
-    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, SkippedRuleNote,
+    Completeness, Diagnostic, IncompleteRuleAnalysis, Location, RuleId, Severity, SkippedRuleNote,
 };
 use actionlint_project_model::{
     ActionDeclaration, DocumentId, DocumentOrigin, Project, ProjectDocument,
@@ -45,6 +45,7 @@ pub fn analyze_until_cancelled<C: CancellationCheckpoint>(
     let unavailability_notes = project
         .unavailable_references()
         .iter()
+        .filter(|unavailable| !an_error_is_reported_at(project, &diagnostics, unavailable.site))
         .map(|unavailable| {
             located_reason(
                 project,
@@ -160,6 +161,24 @@ fn with_calls_into_dependency(facts: &SemanticFacts<'_>, diagnostic: Diagnostic)
         .fold(diagnostic, Diagnostic::with_reported_through)
 }
 
+/// An error at a `uses` reference says that GitHub fails there, so the note that the contract
+/// of the reference is unknown tells the reader nothing more.
+fn an_error_is_reported_at(
+    project: &Project,
+    diagnostics: &[Diagnostic],
+    site: UsesSiteId,
+) -> bool {
+    project.uses_site(site).is_some_and(|site| {
+        let reference = Location {
+            source: site.location.document.source(),
+            span: site.location.span,
+        };
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.severity() == Severity::Error && diagnostic.origin() == reference
+        })
+    })
+}
+
 fn located_reason(project: &Project, reason: String, site: UsesSiteId) -> Completeness {
     match project.uses_site(site) {
         Some(site) => Completeness::incomplete_at(
@@ -210,7 +229,7 @@ fn unparsed_dependency_reasons(project: &Project) -> Vec<Completeness> {
         .map(|site| {
             Completeness::incomplete_at(
                 format!(
-                    "\"{}\" names a file that fails to parse, and its contract is unknown",
+                    "\"{}\": not checked (fails to parse)",
                     site.specification.text.value
                 ),
                 Location {
@@ -249,31 +268,31 @@ fn skipped_analysis_reasons(
 fn unavailability_reason(unavailable: &UnavailableReference) -> String {
     let reference = &unavailable.reference;
     match &unavailable.reason {
-        ReferenceUnavailability::NothingFoundAtReference => format!(
-            "\"{reference}\" names no action or workflow file at its ref, so its contract is unknown"
-        ),
-        ReferenceUnavailability::OutsideSuppliedFiles => format!(
-            "\"{reference}\" names a file outside the supplied files, and its contract is unknown"
-        ),
-        ReferenceUnavailability::NotCachedWhileOffline => format!(
-            "\"{reference}\" is not in the cache and the check runs offline, so its contract is unknown"
-        ),
+        ReferenceUnavailability::NothingFoundAtReference => {
+            format!("\"{reference}\": not checked (no action or workflow at its ref)")
+        }
+        ReferenceUnavailability::OutsideSuppliedFiles => {
+            format!("\"{reference}\": not checked (outside the supplied files)")
+        }
+        ReferenceUnavailability::NotCachedWhileOffline => {
+            format!("\"{reference}\": not checked (offline, not cached)")
+        }
         ReferenceUnavailability::RetrievalFailed { detail } => {
-            format!("\"{reference}\" could not be retrieved, so its contract is unknown: {detail}")
+            format!("\"{reference}\": not checked (retrieval failed: {detail})")
         }
         ReferenceUnavailability::LocalFileUnreadable { detail } => {
-            format!("\"{reference}\" could not be read, so its contract is unknown: {detail}")
+            format!("\"{reference}\": not checked (unreadable: {detail})")
         }
         ReferenceUnavailability::LocalDirectoryMatchesOnlyWithoutCase {
             directory_in_repository,
         } => format!(
-            "\"{reference}\" names a directory that this repository spells \"{directory_in_repository}\", so its contract is unknown"
+            "\"{reference}\": not checked (the repository spells it \"{directory_in_repository}\")"
         ),
-        ReferenceUnavailability::HostNotSupported => format!(
-            "\"{reference}\" names a host other than github.com, so its contract is unknown"
-        ),
-        ReferenceUnavailability::PathLeavesTheRepository => format!(
-            "\"{reference}\" names a path outside the repository checkout, so its contract is unknown"
-        ),
+        ReferenceUnavailability::HostNotSupported => {
+            format!("\"{reference}\": not checked (not on github.com)")
+        }
+        ReferenceUnavailability::PathLeavesTheRepository => {
+            format!("\"{reference}\": not checked (path leaves the repository)")
+        }
     }
 }

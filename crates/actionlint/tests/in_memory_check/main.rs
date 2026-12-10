@@ -453,6 +453,35 @@ fn a_supplied_yaml_file_that_is_neither_workflow_nor_manifest_is_noted() {
 }
 
 #[test]
+fn a_repository_url_in_uses_is_reported_and_leaves_no_note_for_its_reference() {
+    let files = [file(
+        ".github/workflows/ci.yml",
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: https://github.com/actions/checkout@v4
+        "#},
+    )];
+    similar_asserts::assert_eq!(
+        actual: findings(&files, None),
+        expected: [finding(
+            ".github/workflows/ci.yml",
+            "vendor-lock-in",
+            "repository-url-in-uses"
+        )],
+    );
+    let checked = check_in_memory_files(&files, None, &remote_with_checkout).unwrap();
+    similar_asserts::assert_eq!(
+        actual: rules_and_located_texts_of_each_incompleteness_note(&checked[0]),
+        expected: [],
+    );
+}
+
+#[test]
 fn a_configuration_without_files_is_still_validated() {
     let configuration = file(
         "config/actionlint.yaml",

@@ -5,9 +5,9 @@ use std::fmt;
 use std::path::Path;
 use std::rc::Rc;
 
-use actionlint::builtin_rules::{ExecutableBit, SHELLCHECK_RULE_ID};
+use actionlint::builtin_rules::SHELLCHECK_RULE_ID;
 use actionlint::diagnostic::IncompletenessNote as CompletenessNote;
-use actionlint::rule_api::{InvalidRuleDeclaration, Rule};
+use actionlint::rule_api::InvalidRuleDeclaration;
 use actionlint::{
     CheckedProject, CommitId, CommittedFileLocation, InMemoryCheckError, InMemoryFile,
     RemoteFileCachePolicy, RemoteFileContent, RemoteRepositoryFiles, RemoteRetrievalFailure,
@@ -164,10 +164,6 @@ fn rule_notes() -> Result<Vec<IncompletenessNote>, ProjectFileLintError> {
             reason: RuleUnavailabilityReason::LinksGplLicensedShellCheck,
         });
     }
-    notes.push(IncompletenessNote::RuleLimitedHere {
-        rule: ExecutableBit::METADATA.id.to_owned(),
-        reason: RuleUnavailabilityReason::NeedsGitFileModes,
-    });
     Ok(notes)
 }
 
@@ -324,7 +320,6 @@ mod tests {
                 IncompletenessNote::AnalysisIncomplete { locations, .. } => Some(locations),
                 IncompletenessNote::RuleSkipped { .. }
                 | IncompletenessNote::RuleNotAvailableHere { .. }
-                | IncompletenessNote::RuleLimitedHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .flatten()
@@ -339,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workflow_resolves_its_local_action_and_names_what_the_browser_leaves_out() {
+    fn a_workflow_resolves_its_local_action_and_names_its_unresolved_remote_action() {
         let result = lint_project_files(
             &[
                 file(".github/workflows/ci.yml", WORKFLOW),
@@ -355,11 +350,13 @@ mod tests {
             expected: [(Some(".github/workflows/ci.yml"), "actions/checkout@v4")]
         );
         similar_asserts::assert_eq!(
-            actual: result.incompleteness.last(),
-            expected: Some(&IncompletenessNote::RuleLimitedHere {
-                rule: "executable-bit".to_owned(),
-                reason: RuleUnavailabilityReason::NeedsGitFileModes
-            })
+            actual: result
+                .incompleteness
+                .iter()
+                .filter(|note| !matches!(note, IncompletenessNote::AnalysisIncomplete { .. }))
+                .cloned()
+                .collect::<Vec<_>>(),
+            expected: rule_notes().unwrap()
         );
         similar_asserts::assert_eq!(actual: result.complete, expected: false);
         similar_asserts::assert_eq!(
@@ -367,6 +364,101 @@ mod tests {
             expected: ColumnUnitName::Utf16CodeUnits
         );
         similar_asserts::assert_eq!(actual: result.rule_defects, expected: []);
+    }
+
+    const WORKFLOW_THAT_RUNS_A_REPOSITORY_SCRIPT: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+              - run: ./scripts/build.sh
+    "#};
+
+    const WORKFLOW_WITHOUT_A_REPOSITORY_SCRIPT: &str = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+              - run: echo build
+    "#};
+
+    fn skipped_rules_with_the_text_under_their_locations<'result>(
+        result: &'result LintResult,
+        text_of_the_file: &'result str,
+    ) -> Vec<(Vec<&'result str>, Vec<&'result str>)> {
+        result
+            .incompleteness
+            .iter()
+            .filter_map(|note| match note {
+                IncompletenessNote::RuleSkipped {
+                    rules, locations, ..
+                } => Some((
+                    rules.iter().map(String::as_str).collect(),
+                    locations
+                        .iter()
+                        .map(|location| {
+                            &text_of_the_file
+                                [location.byte_span.start as usize..location.byte_span.end as usize]
+                        })
+                        .collect(),
+                )),
+                IncompletenessNote::AnalysisIncomplete { .. }
+                | IncompletenessNote::RuleNotAvailableHere { .. }
+                | IncompletenessNote::PluginNotAvailableHere { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_repository_script_run_by_a_step_gives_an_executable_bit_note_at_the_script() {
+        let result = lint_project_files(
+            &[
+                file(
+                    ".github/workflows/ci.yml",
+                    WORKFLOW_THAT_RUNS_A_REPOSITORY_SCRIPT,
+                ),
+                file("scripts/build.sh", "echo build\n"),
+            ],
+            None,
+            &[],
+        )
+        .unwrap();
+        similar_asserts::assert_eq!(
+            actual: skipped_rules_with_the_text_under_their_locations(
+                &result,
+                WORKFLOW_THAT_RUNS_A_REPOSITORY_SCRIPT
+            ),
+            expected: [(vec!["executable-bit"], vec!["./scripts/build.sh"])]
+        );
+    }
+
+    #[test]
+    fn a_workflow_without_a_repository_script_gives_no_executable_bit_note() {
+        let result = lint_project_files(
+            &[file(
+                ".github/workflows/ci.yml",
+                WORKFLOW_WITHOUT_A_REPOSITORY_SCRIPT,
+            )],
+            None,
+            &[],
+        )
+        .unwrap();
+        similar_asserts::assert_eq!(
+            actual: skipped_rules_with_the_text_under_their_locations(
+                &result,
+                WORKFLOW_WITHOUT_A_REPOSITORY_SCRIPT
+            )
+            .into_iter()
+            .filter(|(rules, _)| rules.contains(&"executable-bit"))
+            .collect::<Vec<_>>(),
+            expected: []
+        );
     }
 
     #[test]
@@ -515,7 +607,6 @@ mod remote_data_retrieved_by_the_caller {
                 IncompletenessNote::AnalysisIncomplete { reason, .. } => Some(reason.as_str()),
                 IncompletenessNote::RuleSkipped { .. }
                 | IncompletenessNote::RuleNotAvailableHere { .. }
-                | IncompletenessNote::RuleLimitedHere { .. }
                 | IncompletenessNote::PluginNotAvailableHere { .. } => None,
             })
             .collect()
@@ -581,7 +672,7 @@ mod remote_data_retrieved_by_the_caller {
         similar_asserts::assert_eq!(
             actual: reasons_for_incompleteness(&revision_not_found),
             expected: [
-                "\"actions/checkout@v4\" names no action or workflow file at its ref, so its contract is unknown"
+                "\"actions/checkout@v4\": not checked (no action or workflow at its ref)"
             ]
         );
 
@@ -594,7 +685,7 @@ mod remote_data_retrieved_by_the_caller {
         similar_asserts::assert_eq!(
             actual: reasons_for_incompleteness(&retrieval_failed),
             expected: [
-                "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 403"
+                "\"actions/checkout@v4\": not checked (retrieval failed: the request failed: GitHub answered with status 403)"
             ]
         );
 
@@ -606,7 +697,7 @@ mod remote_data_retrieved_by_the_caller {
         similar_asserts::assert_eq!(
             actual: reasons_for_incompleteness(&commit_is_no_commit_id),
             expected: [
-                "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the server answered with an invalid commit id"
+                "\"actions/checkout@v4\": not checked (retrieval failed: the server answered with an invalid commit id)"
             ]
         );
     }
@@ -641,7 +732,7 @@ mod remote_data_retrieved_by_the_caller {
         similar_asserts::assert_eq!(
             actual: reasons_for_incompleteness(&retrieval_failed),
             expected: [
-                "\"actions/checkout@v4\" could not be retrieved, so its contract is unknown: the request failed: GitHub answered with status 500"
+                "\"actions/checkout@v4\": not checked (retrieval failed: the request failed: GitHub answered with status 500)"
             ]
         );
     }

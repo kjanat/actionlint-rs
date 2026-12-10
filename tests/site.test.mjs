@@ -18,7 +18,7 @@ test('Pages artifact contains linked rustdoc and a runnable WASM package', async
 			'on: push\npermissions: {}\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ missing.value }}\n',
 	}]);
 	assert.deepEqual(result.diagnostics.map(diagnostic => diagnostic.rule), ['expression-reference']);
-	assert.equal(result.complete, false);
+	assert.equal(result.complete, true);
 });
 
 async function importedPaths(modulePath) {
