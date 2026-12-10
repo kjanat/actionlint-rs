@@ -1369,6 +1369,36 @@ fn a_script_that_fails_to_parse_gets_no_skipped_note_of_rshellcheck_beside_its_s
 }
 
 #[test]
+fn an_ignore_of_an_rshellcheck_rule_on_a_script_that_fails_to_parse_is_no_unused_suppression() {
+    let workflow = indoc! {r#"
+        on: push
+        permissions: {}
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: | # ignore[rshellcheck:invalid-output-file]
+                  echo "unterminated
+    "#};
+    let checked = checked_with_rshellcheck(workflow, "lint: {}\n");
+    let shows_a_parse_error_of_rshellcheck =
+        checked.analysis.diagnostics.iter().any(|diagnostic| {
+            diagnostic.rule().as_str() == "rshellcheck" && diagnostic.severity() == Severity::Error
+        });
+    let unused_suppressions: Vec<String> = checked
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule().as_str() == "unused-suppression")
+        .map(|diagnostic| diagnostic.code().to_string())
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (shows_a_parse_error_of_rshellcheck, unused_suppressions),
+        expected: (true, Vec::<String>::new()),
+    );
+}
+
+#[test]
 fn errexit_status_and_workflow_command_syntax_of_rshellcheck_stay_silent_until_the_configuration_enables_them()
  {
     let workflow = indoc! {r#"

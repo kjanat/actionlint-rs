@@ -17,7 +17,7 @@ use actionlint_builtin_rules::builtin_rule_set;
 use actionlint_configuration::NO_PLUGIN_OPTIONS;
 use actionlint_diagnostic::{Completeness, Diagnostic, InvalidIdentifier};
 #[cfg(not(target_arch = "wasm32"))]
-use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity};
+use actionlint_diagnostic::{IncompleteRuleAnalysis, Location, RuleId, Severity, SkippedRuleNote};
 use actionlint_host_interfaces::{FileSystem, GitRepository, RemoteRepositoryFiles};
 #[cfg(not(target_arch = "wasm32"))]
 use actionlint_host_interfaces::{
@@ -375,14 +375,13 @@ fn run_check_plugins(
             })
         })
         .map(|script| Completeness::incomplete_at(script.reason.to_string(), script.location));
-    let skipped_notes_without_an_error_of_their_plugin_there =
-        plugin_run.skipped_notes.into_iter().filter(|note| {
-            !errors_of_plugin_rules.iter().any(|(plugin, error)| {
-                plugin == plugin_name_of_rule(&note.rule)
-                    && error.source == note.location.source
-                    && note.location.span.contains_span(error.span)
-            })
-        });
+    let shows_an_error_of_its_plugin_there = |note: &SkippedRuleNote| {
+        errors_of_plugin_rules.iter().any(|(plugin, error)| {
+            plugin == plugin_name_of_rule(&note.rule)
+                && error.source == note.location.source
+                && note.location.span.contains_span(error.span)
+        })
+    };
     let completeness = plugin_run
         .failures
         .iter()
@@ -392,17 +391,22 @@ fn run_check_plugins(
             std::mem::take(&mut analysis.completeness),
             Completeness::combined_with,
         );
-    analysis.completeness = skipped_notes_without_an_error_of_their_plugin_there.fold(
-        completeness,
-        |completeness, note| {
-            completeness
-                .with_incomplete_rule_analysis(IncompleteRuleAnalysis {
-                    rule: note.rule.clone(),
-                    unchecked_location: note.location,
-                })
-                .with_skipped_rule_note(note)
-        },
-    );
+    analysis.completeness =
+        plugin_run
+            .skipped_notes
+            .into_iter()
+            .fold(completeness, |completeness, note| {
+                let completeness =
+                    completeness.with_incomplete_rule_analysis(IncompleteRuleAnalysis {
+                        rule: note.rule.clone(),
+                        unchecked_location: note.location,
+                    });
+                if shows_an_error_of_its_plugin_there(&note) {
+                    completeness
+                } else {
+                    completeness.with_skipped_rule_note(note)
+                }
+            });
     plugin_run.failures
 }
 
