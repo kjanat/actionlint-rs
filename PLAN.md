@@ -352,6 +352,13 @@ crates. It lists the places where the script reads or sets a variable and the
 uses of names the script computes. The language server converts those lists to
 rename edits and refusals.
 
+It reads a script as text in each language with a reader: the environment
+variables it reads and sets, the literal text it prints, the literal text it
+writes to the files of the runner, and the reads of names it cannot list.
+`invalid-output-file`, `workflow-command-syntax` and the rename in the language
+server use that reading. A language without a reader gets no finding and no
+note.
+
 A rule that parses a script, such as ShellCheck, Ruff or Shuck, is a plugin on
 the `run-script` subject. The host owns the rule, the diagnostic and the
 suppression.

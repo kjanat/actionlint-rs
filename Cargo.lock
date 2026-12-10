@@ -414,6 +414,10 @@ name = "actionlint-shell-command-analysis"
 version = "0.0.0"
 dependencies = [
  "actionlint-diagnostic",
+ "actionlint-expression-syntax",
+ "actionlint-github-runner-compatibility",
+ "indoc",
+ "serde_json",
  "similar-asserts",
 ]
 
