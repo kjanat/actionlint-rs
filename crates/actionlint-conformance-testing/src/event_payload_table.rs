@@ -19,7 +19,7 @@ pub fn payload_catalogue_path() -> PathBuf {
 
 pub fn generated_event_payload_table_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../actionlint-semantic-facts/src")
+        .join("../actionlint-typed-project-expressions/src")
         .join(GENERATED_EVENT_PAYLOAD_TABLE)
 }
 

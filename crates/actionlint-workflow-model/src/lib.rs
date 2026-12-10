@@ -1,9 +1,14 @@
 mod action_manifest;
 mod document;
 mod execution_settings;
+mod inherited_environment;
+mod job_graph;
 mod jobs;
+mod matrix_domains;
 mod positions;
+mod runner_knowledge;
 mod source_values;
+mod static_conditions;
 mod steps;
 mod text_source_map;
 mod triggers;
@@ -22,18 +27,30 @@ pub use crate::execution_settings::{
     PermissionLevel, PermissionScope, Permissions, RunDefaults, RunsOn, ScopePermission, Services,
     Snapshot, SnapshotVersion, Strategy,
 };
+pub use crate::inherited_environment::InheritedEnvironment;
+pub use crate::job_graph::{
+    JobGraph, JobGraphEntry, UnsatisfiedNeed, UnsatisfiedNeedReason, job_graph_of,
+};
 pub use crate::jobs::{
     CalledWorkflowSecrets, Job, JobKind, JobNeeds, JobOutputs, Jobs, ReusableWorkflowCallJob,
     StepList, StepRunningJob,
 };
+pub use crate::matrix_domains::{
+    MatrixDomains, MatrixKeyDomain, MatrixKeyPresence, MatrixKeyValues, matrix_domains_of,
+};
 pub use crate::positions::{
     AliasUseSite, ComputedKeyEntry, MappingPosition, UnknownKey, UnrecognizedContent,
+};
+pub use crate::runner_knowledge::{
+    RunnerHosting, RunnerKnowledge, RunnerOperatingSystem, RunnerPlatform, runner_knowledge_of_job,
+    runner_operating_system_of_job,
 };
 pub use crate::source_values::{
     ComputedKey, Condition, DeclarationSection, EmbeddedExpression, ExpressionDelimiters,
     InterpolatedSegment, InterpolatedText, MappingKey, RawMappingEntry, RawValue, RawValueKind,
     ScalarValue, Spanned, Templated, TemplatedMapping, TemplatedMappingEntry,
 };
+pub use crate::static_conditions::{StaticCondition, static_condition};
 pub use crate::steps::{
     CancelBackgroundStep, ParallelSteps, RunScriptStep, Step, StepExecution,
     StepExecutionCandidate, StepInputs, StepSequenceItem, UsesActionStep, WaitAllValue,

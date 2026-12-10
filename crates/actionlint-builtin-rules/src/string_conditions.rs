@@ -1,10 +1,12 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{ExpressionAnalysis, ValueType};
 use actionlint_expression_syntax::Expression as ExpressionTree;
+use actionlint_expression_types::{ExpressionAnalysis, ValueType};
 use actionlint_rule_api::{
     Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
 };
-use actionlint_semantic_facts::{ExpressionMeaning, ExpressionOccurrence, ExpressionPlacement};
+use actionlint_typed_project_expressions::{
+    ExpressionMeaning, ExpressionOccurrence, ExpressionPlacement,
+};
 
 use crate::expression_rule_support::source_span;
 use crate::suspicious_expression_support::{

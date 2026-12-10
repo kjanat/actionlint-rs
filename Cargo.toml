@@ -19,8 +19,8 @@ actionlint-builtin-rules               = { path = "crates/actionlint-builtin-rul
 actionlint-configuration               = { path = "crates/actionlint-configuration" }
 actionlint-configuration-editing       = { path = "crates/actionlint-configuration-editing" }
 actionlint-diagnostic                  = { path = "crates/actionlint-diagnostic" }
-actionlint-expression-semantics        = { path = "crates/actionlint-expression-semantics" }
 actionlint-expression-syntax           = { path = "crates/actionlint-expression-syntax" }
+actionlint-expression-types            = { path = "crates/actionlint-expression-types" }
 actionlint-fix-application             = { path = "crates/actionlint-fix-application" }
 actionlint-github-runner-compatibility = { path = "crates/actionlint-github-runner-compatibility" }
 actionlint-glob-matching               = { path = "crates/actionlint-glob-matching" }
@@ -36,10 +36,10 @@ actionlint-reference-resolution        = { path = "crates/actionlint-reference-r
 actionlint-report-rendering            = { path = "crates/actionlint-report-rendering" }
 actionlint-rule-api                    = { path = "crates/actionlint-rule-api" }
 actionlint-script-analysis             = { path = "crates/actionlint-script-analysis", default-features = false }
-actionlint-semantic-facts              = { path = "crates/actionlint-semantic-facts" }
 actionlint-source-text                 = { path = "crates/actionlint-source-text" }
 actionlint-suppression-policy          = { path = "crates/actionlint-suppression-policy" }
 actionlint-template-tree               = { path = "crates/actionlint-template-tree" }
+actionlint-typed-project-expressions   = { path = "crates/actionlint-typed-project-expressions" }
 actionlint-workflow-lowering           = { path = "crates/actionlint-workflow-lowering" }
 actionlint-workflow-model              = { path = "crates/actionlint-workflow-model" }
 actionlint-yaml-syntax                 = { path = "crates/actionlint-yaml-syntax" }

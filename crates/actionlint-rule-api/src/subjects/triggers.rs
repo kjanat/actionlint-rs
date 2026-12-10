@@ -1,10 +1,10 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::{
     Spanned, Trigger as TriggerDeclaration, TriggerConfiguration, TriggerEventName,
     TriggerFilter as TriggerFilterDeclaration, WorkflowCallConfiguration,
     WorkflowDispatchInput as WorkflowDispatchInputDeclaration, WorkflowDispatchInputs,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{workflow_scope, workflows_of};
 use crate::subjects::workflow_file::occurrence_without_context;
@@ -32,9 +32,12 @@ impl Subject for Trigger {
     const NAME: &'static str = "Trigger";
     const OCCURS_IN: &'static str = "each event under on: of a workflow";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             for trigger in workflow
                 .triggers
                 .iter()
@@ -59,9 +62,12 @@ impl Subject for TriggerFilter {
     const NAME: &'static str = "TriggerFilter";
     const OCCURS_IN: &'static str = "each branch, tag and path filter of a webhook event under on:";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             for trigger in workflow
                 .triggers
                 .iter()
@@ -94,9 +100,12 @@ impl Subject for WorkflowCallInterface {
     const NAME: &'static str = "WorkflowCallInterface";
     const OCCURS_IN: &'static str = "on.workflow_call of a workflow";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             for trigger in workflow
                 .triggers
                 .iter()
@@ -123,9 +132,12 @@ impl Subject for WorkflowDispatchInput {
     const NAME: &'static str = "WorkflowDispatchInput";
     const OCCURS_IN: &'static str = "each input under on.workflow_dispatch.inputs";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             for trigger in workflow
                 .triggers
                 .iter()

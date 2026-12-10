@@ -11,12 +11,12 @@ publish     = { workspace = true }
 layer = 2
 
 [dependencies]
-actionlint-analysis-cancellation = { workspace = true }
-actionlint-diagnostic            = { workspace = true }
-actionlint-project-model         = { workspace = true }
-actionlint-semantic-facts        = { workspace = true }
-actionlint-source-text           = { workspace = true }
-actionlint-workflow-model        = { workspace = true }
+actionlint-analysis-cancellation     = { workspace = true }
+actionlint-diagnostic                = { workspace = true }
+actionlint-project-model             = { workspace = true }
+actionlint-source-text               = { workspace = true }
+actionlint-typed-project-expressions = { workspace = true }
+actionlint-workflow-model            = { workspace = true }
 
 [dev-dependencies]
 indoc                     = { workspace = true }

@@ -1,17 +1,14 @@
 use actionlint_diagnostic::{DiagnosticWording, Severity};
-use actionlint_expression_semantics::{ConstantValue, evaluate_constant};
 use actionlint_expression_syntax::{Expression, ExpressionKind};
+use actionlint_expression_types::{ConstantValue, evaluate_constant};
 use actionlint_github_runner_compatibility::LooseJsonValue;
 use actionlint_rule_api::{
     GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunsOn, RunsOnView,
 };
-use actionlint_semantic_facts::{
-    MatrixDomains, MatrixKeyDomain, MatrixKeyValues, matrix_domains_of,
-};
 use actionlint_source_text::Span;
 use actionlint_workflow_model::{
-    EmbeddedExpression, Job, RawValueKind, RunsOn as RunsOnDeclaration, ScalarValue, Spanned,
-    Templated,
+    EmbeddedExpression, Job, MatrixDomains, MatrixKeyDomain, MatrixKeyValues, RawValueKind,
+    RunsOn as RunsOnDeclaration, ScalarValue, Spanned, Templated, matrix_domains_of,
 };
 
 use crate::runner_label_patterns::RunnerLabelPattern;

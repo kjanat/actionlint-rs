@@ -1,6 +1,6 @@
-use actionlint_semantic_facts::SemanticFacts;
 use actionlint_workflow_model::Workflow;
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::context::Scope;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{workflow_scope, workflows_of};
@@ -30,8 +30,11 @@ impl Subject for WorkflowFile {
     const NAME: &'static str = "WorkflowFile";
     const OCCURS_IN: &'static str = "every workflow file";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        workflows_of(facts.project())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        workflows_of(call_graph.project())
             .map(|(document, workflow)| {
                 occurrence_without_context(workflow, workflow_scope(document, workflow))
             })

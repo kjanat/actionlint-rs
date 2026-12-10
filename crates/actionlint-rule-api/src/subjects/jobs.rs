@@ -1,12 +1,10 @@
-use actionlint_semantic_facts::{
-    RunnerOperatingSystem, SemanticFacts, UnsatisfiedNeed, job_graph_of,
-    runner_operating_system_of_job,
-};
 use actionlint_workflow_model::{
     Container, Job as JobDeclaration, JobKind, JobNeeds as JobNeedsDeclaration,
-    RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated, TemplatedMappingEntry,
+    RunnerOperatingSystem, RunsOn as RunsOnDeclaration, Spanned, Strategy, Templated,
+    TemplatedMappingEntry, UnsatisfiedNeed, job_graph_of, runner_operating_system_of_job,
 };
 
+use crate::call_graph_and_typed_expressions::CallGraphAndTypedExpressions;
 use crate::subject::{NotACallSite, NothingInherited, NothingPrecedes, Occurrence, Subject};
 use crate::subjects::document_iteration::{job_scope, jobs_of, workflows_of};
 use crate::subjects::workflow_file::occurrence_without_context;
@@ -62,8 +60,11 @@ impl Subject for Job {
     const NAME: &'static str = "Job";
     const OCCURS_IN: &'static str = "each job of a workflow";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        jobs_of(facts.project())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        jobs_of(call_graph.project())
             .map(|(document, workflow, job)| {
                 occurrence_without_context(job, job_scope(document, workflow, job))
             })
@@ -80,9 +81,12 @@ impl Subject for JobNeeds {
     const NAME: &'static str = "JobNeeds";
     const OCCURS_IN: &'static str = "needs: of each job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow) in workflows_of(facts.project()) {
+        for (document, workflow) in workflows_of(call_graph.project()) {
             let graph = job_graph_of(workflow);
             for job in workflow.jobs.iter().flat_map(|jobs| &jobs.jobs) {
                 let Some(needs) = &job.needs else {
@@ -111,8 +115,11 @@ impl Subject for RunsOn {
     const NAME: &'static str = "RunsOn";
     const OCCURS_IN: &'static str = "runs-on: of each job that runs steps";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        jobs_of(facts.project())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        jobs_of(call_graph.project())
             .filter_map(|(document, workflow, job)| {
                 let JobKind::StepRunning(step_running) = &job.kind else {
                     return None;
@@ -136,8 +143,11 @@ impl Subject for MatrixStrategy {
     const NAME: &'static str = "MatrixStrategy";
     const OCCURS_IN: &'static str = "strategy: of each job";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
-        jobs_of(facts.project())
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
+        jobs_of(call_graph.project())
             .filter_map(|(document, workflow, job)| {
                 let strategy = job.strategy.as_ref()?;
                 Some(occurrence_without_context(
@@ -159,9 +169,12 @@ impl Subject for ContainerOrService {
     const OCCURS_IN: &'static str =
         "container: and each entry under services: of a job that runs steps";
 
-    fn occurrences<'project>(facts: &SemanticFacts<'project>) -> Vec<Occurrence<'project, Self>> {
+    fn occurrences<'project>(
+        graph_and_expressions: &CallGraphAndTypedExpressions<'project>,
+    ) -> Vec<Occurrence<'project, Self>> {
+        let call_graph = graph_and_expressions.call_graph();
         let mut occurrences = Vec::new();
-        for (document, workflow, job) in jobs_of(facts.project()) {
+        for (document, workflow, job) in jobs_of(call_graph.project()) {
             let JobKind::StepRunning(step_running) = &job.kind else {
                 continue;
             };

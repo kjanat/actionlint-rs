@@ -1,10 +1,10 @@
+use actionlint_project_model::{EffectiveShell, UndeterminedShell};
 use actionlint_rule_api::StepSettings;
 use actionlint_script_analysis::{
     ShellArgumentPlatform, ShellCommandOrigin, ShellDialect, ShellInvocation, ShellStartup,
     UnsupportedShellInvocation, analyze_shell_invocation,
 };
-use actionlint_semantic_facts::{EffectiveShell, RunnerPlatform, UndeterminedShell};
-use actionlint_workflow_model::Templated;
+use actionlint_workflow_model::{RunnerPlatform, Templated};
 
 const BASH_COMMAND: &str = "bash";
 const CONTAINER_DEFAULT_COMMAND: &str = "sh";
