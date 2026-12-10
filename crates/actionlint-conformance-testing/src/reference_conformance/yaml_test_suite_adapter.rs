@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::adapter_errors::AdapterError;
 use super::fixture_files::{read_fixture_text, relative_slash_path};
 use super::reference_cases::{
-    CaseIdentifier, ComparisonContract, InputKind, ReferenceCase, ReferenceExpectation,
+    CaseIdentifier, ComparisonCriterion, InputKind, ReferenceCase, ReferenceExpectation,
 };
 
 const STREAM_FILE_NAME: &str = "in.yaml";
@@ -55,7 +55,7 @@ pub(crate) fn yaml_test_suite_cases(checkout: &Path) -> Result<Vec<ReferenceCase
             } else {
                 ReferenceExpectation::Accepted
             },
-            contract: ComparisonContract::Acceptance,
+            criterion: ComparisonCriterion::Acceptance,
         });
     }
     Ok(cases)

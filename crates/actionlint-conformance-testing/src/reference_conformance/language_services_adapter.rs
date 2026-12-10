@@ -6,7 +6,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::adapter_errors::{AdapterError, FixtureStructureProblem};
 use super::fixture_files::{read_fixture_text, relative_slash_path, sorted_files_in_directory};
 use super::reference_cases::{
-    CaseIdentifier, ComparisonContract, FixtureLimit, InputKind, ReferenceCase,
+    CaseIdentifier, ComparisonCriterion, FixtureLimit, InputKind, ReferenceCase,
     ReferenceExpectation,
 };
 
@@ -162,15 +162,15 @@ pub fn reader_fixture_case(fixture: &str, text: &str) -> Result<ReferenceCase, A
     };
     let limits = declared_limits(fixture, metadata)?;
     let error_count = expected_error_count(fixture, expectation)?;
-    let contract = match (error_count, limits.as_slice()) {
-        (1, [limit]) => ComparisonContract::RejectionByFixtureLimit { limit: *limit },
+    let criterion = match (error_count, limits.as_slice()) {
+        (1, [limit]) => ComparisonCriterion::RejectionByFixtureLimit { limit: *limit },
         (1, [_, _, ..]) => {
             return Err(structure_changed(
                 fixture,
                 FixtureStructureProblem::MoreThanOneLimitInMetadata,
             ));
         }
-        _ => ComparisonContract::Acceptance,
+        _ => ComparisonCriterion::Acceptance,
     };
     let reference_expectation = if error_count > 0 {
         ReferenceExpectation::Rejected
@@ -182,7 +182,7 @@ pub fn reader_fixture_case(fixture: &str, text: &str) -> Result<ReferenceCase, A
         input: (*workflow).to_owned(),
         input_kind: InputKind::Workflow,
         reference_expectation,
-        contract,
+        criterion,
     })
 }
 
@@ -301,18 +301,18 @@ pub fn language_service_test_cases(
         let expects_no_problems = block.body.contains(".toEqual([])");
         let expects_completion = block.body.contains("expect(result).toBeDefined()");
         let filters = message_filters(block.body);
-        let contract = if !expects_problems && !expects_no_problems {
+        let criterion = if !expects_problems && !expects_no_problems {
             if !expects_completion {
                 return Err(structure_changed(
                     &identifier,
                     FixtureStructureProblem::UnrecognizedAssertion,
                 ));
             }
-            ComparisonContract::CompletionWithoutPanic
+            ComparisonCriterion::CompletionWithoutPanic
         } else if filters.is_empty() {
-            ComparisonContract::Acceptance
+            ComparisonCriterion::Acceptance
         } else {
-            ComparisonContract::ProblemsWhoseSourceTextContains { words: filters }
+            ComparisonCriterion::ProblemsWhoseSourceTextContains { words: filters }
         };
         let reference_expectation = if expects_problems {
             ReferenceExpectation::Rejected
@@ -324,7 +324,7 @@ pub fn language_service_test_cases(
             input: (*workflow).to_owned(),
             input_kind: InputKind::Workflow,
             reference_expectation,
-            contract,
+            criterion,
         });
     }
     Ok(cases)

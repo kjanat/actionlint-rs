@@ -15,7 +15,7 @@ mod running;
 
 pub use crate::bindings::actionlint::plugin::types as plugin_types;
 pub use crate::failures::{
-    PluginCallFailure, PluginContractViolation, PluginFailure, PluginFailureCause, PluginLoadError,
+    PluginCallFailure, PluginFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
 };
 pub use crate::host::{
     CompiledComponentStorage, LoadedPlugin, LoadedPluginRule, PluginComponent, PluginHost,

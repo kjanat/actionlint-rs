@@ -37,7 +37,7 @@ pub enum ActionDeclaration {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ActionContract<'project> {
+pub enum ActionInterface<'project> {
     Declared { manifest: &'project ActionManifest },
     Undeclared,
     ManifestUnavailable,

@@ -2,7 +2,7 @@
 name        = "actionlint-example-misbehaving-plugin"
 version     = { workspace = true }
 edition     = { workspace = true }
-description = "Example plugin that traps, loops, exhausts memory or breaks the contract on request"
+description = "Example plugin that traps, loops, exhausts memory or breaks the plugin protocol on request"
 repository  = { workspace = true }
 license     = { workspace = true }
 publish     = { workspace = true }

@@ -1,5 +1,5 @@
 use actionlint_project_model::{
-    Action, ActionContract, ActionDeclaration, ActionExecutionFileKey, ActionIdentity,
+    Action, ActionDeclaration, ActionExecutionFileKey, ActionIdentity, ActionInterface,
     DocumentKind, DocumentOrigin, DocumentRole, InvocationKind, JobReference, Project,
     ProjectBuilder, ProjectBuilderError, ReferenceUnavailability, RepositoryFileMode,
     RepositoryFileScope, RepositoryPathPresence, StepReference, UnavailableReference,
@@ -244,7 +244,7 @@ fn uses_site_named(builder: &ProjectBuilder, specification: &str) -> UsesSiteId 
 }
 
 #[test]
-fn actions_resolutions_and_contracts() {
+fn actions_resolutions_and_interfaces() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(
@@ -384,25 +384,25 @@ fn actions_resolutions_and_contracts() {
             .map(|found| found.id),
         expected: None
     );
-    let contract = |action| project.action_contract(project.action(action).unwrap());
+    let interface = |action| project.action_interface(project.action(action).unwrap());
     let declared_manifest = project
         .document(manifest)
         .and_then(|document| document.action_manifest())
         .unwrap();
     similar_asserts::assert_eq!(
         actual: [
-            contract(declared),
-            contract(unavailable),
-            contract(from_dockerfile),
-            contract(from_registry),
+            interface(declared),
+            interface(unavailable),
+            interface(from_dockerfile),
+            interface(from_registry),
         ],
         expected: [
-            ActionContract::Declared {
+            ActionInterface::Declared {
                 manifest: declared_manifest
             },
-            ActionContract::ManifestUnavailable,
-            ActionContract::Undeclared,
-            ActionContract::Undeclared,
+            ActionInterface::ManifestUnavailable,
+            ActionInterface::Undeclared,
+            ActionInterface::Undeclared,
         ]
     );
 }

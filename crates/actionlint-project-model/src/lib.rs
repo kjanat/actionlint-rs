@@ -7,7 +7,7 @@ mod unavailable_references;
 mod uses_sites;
 mod workflow_names;
 
-pub use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId, ActionIdentity};
+pub use crate::actions::{Action, ActionDeclaration, ActionId, ActionIdentity, ActionInterface};
 pub use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, JobReference,
     ProjectDocument, StepReference,

@@ -11,7 +11,7 @@ use actionlint_workflow_lowering::{
 use actionlint_workflow_model::Document;
 use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
 
-use crate::actions::{Action, ActionContract, ActionDeclaration, ActionId};
+use crate::actions::{Action, ActionDeclaration, ActionId, ActionInterface};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
@@ -131,16 +131,16 @@ impl Project {
         &self.workflow_name_inventory
     }
 
-    pub fn action_contract(&self, action: &Action) -> ActionContract<'_> {
+    pub fn action_interface(&self, action: &Action) -> ActionInterface<'_> {
         match &action.declaration {
             ActionDeclaration::ManifestFile { manifest } => self
                 .document(*manifest)
                 .and_then(ProjectDocument::action_manifest)
-                .map_or(ActionContract::ManifestUnavailable, |manifest| {
-                    ActionContract::Declared { manifest }
+                .map_or(ActionInterface::ManifestUnavailable, |manifest| {
+                    ActionInterface::Declared { manifest }
                 }),
             ActionDeclaration::DockerfileWithoutManifest { .. }
-            | ActionDeclaration::ContainerImageInUses { .. } => ActionContract::Undeclared,
+            | ActionDeclaration::ContainerImageInUses { .. } => ActionInterface::Undeclared,
         }
     }
 }
