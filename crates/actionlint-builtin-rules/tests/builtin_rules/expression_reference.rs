@@ -48,3 +48,51 @@ fn a_context_equally_close_to_two_contexts_gets_no_rename() {
     );
     similar_asserts::assert_eq!(actual: applied_workflow_fixes(&text, RULE), expected: []);
 }
+
+fn workflow_with_matrix_axis_echoing(run: &str) -> String {
+    formatdoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            strategy:
+              matrix:
+                1a: [x]
+            steps:
+              - run: {run}
+    "#}
+}
+
+#[test]
+fn a_property_close_to_a_name_that_starts_with_a_digit_is_renamed_to_bracket_access() {
+    for (run, fixed) in [
+        ("echo ${{ matrix.a1a }}", "echo ${{ matrix['1a'] }}"),
+        (
+            r#""echo ${{ matrix.a1a }}""#,
+            r#""echo ${{ matrix['1a'] }}""#,
+        ),
+    ] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow_with_matrix_axis_echoing(run), RULE),
+            expected: [applied_fix(
+                r#"Rename "a1a" to "['1a']""#,
+                FixApplicability::NeedsReview,
+                &workflow_with_matrix_axis_echoing(fixed),
+                &[]
+            )],
+            "{run}"
+        );
+    }
+}
+
+#[test]
+fn a_property_close_to_a_name_that_starts_with_a_digit_gets_no_rename_where_yaml_reads_brackets_or_quotes()
+ {
+    for run in ["'echo ${{ matrix.a1a }}'", "[echo ${{ matrix.a1a }}]"] {
+        similar_asserts::assert_eq!(
+            actual: applied_workflow_fixes(&workflow_with_matrix_axis_echoing(run), RULE),
+            expected: [],
+            "{run}"
+        );
+    }
+}

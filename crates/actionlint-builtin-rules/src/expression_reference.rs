@@ -1,18 +1,20 @@
-use actionlint_diagnostic::{DiagnosticWording, Severity};
+use actionlint_diagnostic::{DiagnosticWording, Severity, single_close_spelling};
 use actionlint_expression_semantics::{
     ConfigurationVariableNameDefect, ContextName, ExpressionProblemKind, ObjectType, ValueType,
 };
 use actionlint_expression_syntax::{Expression as SyntaxExpression, ExpressionKind};
 use actionlint_rule_api::{
-    Expression, GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata,
-    RunEffectEvidence,
+    Expression, GithubRunEffect, ProposedEdit, ProposedFix, Reporter, Rule, RuleCode, RuleContext,
+    RuleMetadata, RunEffectEvidence,
 };
 use actionlint_semantic_facts::{
     EventPayloadCoverage, ExpressionMeaning, ExpressionOccurrence, ExpressionOwner, StepSite,
     UntypedEventPayload, declared_event_names, event_payload_coverage,
 };
+use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_lowering::activity_types_of;
 use actionlint_workflow_model::{StepSequenceOwner, TriggerEvent, Workflow};
+use actionlint_yaml_syntax::{CollectionStyle, Node, NodeKind, ScalarStyle, parse_yaml};
 
 use crate::expression_rule_support::{analyzed_problems, character_name, quoted_list, source_span};
 use crate::github_probe_runs;
@@ -21,7 +23,9 @@ use crate::repository_name_references::{
     RepositoryNameCheck, RepositoryNameKind, RepositoryNames, UnlistedRepositoryName,
     unlisted_repository_names,
 };
-use crate::source_text_edits::{close_spelling_rename, report_with_fix_when_available};
+use crate::source_text_edits::{
+    close_spelling_rename, editable_source_text, report_with_fix_when_available,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExpressionReference {
@@ -133,7 +137,12 @@ impl Rule for ExpressionReference {
                     &UNKNOWN_PROPERTY,
                     unknown_property_message(property, receiver),
                     match receiver {
-                        ValueType::Object(object) => rename(property, known_property_names(object)),
+                        ValueType::Object(object) => property_rename(
+                            context,
+                            span,
+                            property,
+                            &known_property_names(object),
+                        ),
                         ValueType::Any
                         | ValueType::Null
                         | ValueType::Boolean
@@ -369,7 +378,94 @@ fn unknown_property_message(property: &str, receiver: &ValueType) -> DiagnosticW
 
 fn is_expression_identifier(name: &str) -> bool {
     name.chars()
-        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(is_expression_identifier_character)
+}
+
+fn is_expression_identifier_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
+}
+
+fn property_rename(
+    context: &RuleContext<'_, Expression>,
+    span: Span,
+    written: &str,
+    known_properties: &[String],
+) -> Option<ProposedFix> {
+    let candidates = known_properties
+        .iter()
+        .map(String::as_str)
+        .filter(|candidate| {
+            !candidate.is_empty() && candidate.chars().all(is_expression_identifier_character)
+        });
+    let close = single_close_spelling(written, candidates.clone())?;
+    if is_expression_identifier(close.candidate) {
+        return close_spelling_rename(context, span, written, candidates);
+    }
+    let dot_and_property = Span::new(
+        ByteOffset::new(span.start().to_u32().checked_sub(1)?),
+        span.end(),
+    )?;
+    let source = context.scope().document.source();
+    if editable_source_text(context, dot_and_property)? != format!(".{written}")
+        || !bracket_access_fits_the_scalar_around(source, span)
+    {
+        return None;
+    }
+    let replacement = format!("['{}']", close.candidate);
+    Some(ProposedFix {
+        title: format!("Rename \"{written}\" to \"{replacement}\""),
+        applicability: close.difference.rename_applicability(),
+        edits: vec![ProposedEdit {
+            span: dot_and_property,
+            replacement,
+        }],
+    })
+}
+
+/// YAML reads `[`, `]` and `'` as written in a plain scalar outside a flow collection, in a
+/// double-quoted scalar and in a block scalar.
+fn bracket_access_fits_the_scalar_around(source: &SourceText, span: Span) -> bool {
+    parse_yaml(source)
+        .documents
+        .iter()
+        .any(|document| bracket_access_fits_in(&document.root, span, CollectionStyle::Block))
+}
+
+fn bracket_access_fits_in(node: &Node, span: Span, enclosing: CollectionStyle) -> bool {
+    if !node.span.contains_span(span) {
+        return false;
+    }
+    match &node.kind {
+        NodeKind::Scalar(scalar) => match scalar.style {
+            ScalarStyle::Plain => enclosing == CollectionStyle::Block,
+            ScalarStyle::DoubleQuoted | ScalarStyle::Literal(_) | ScalarStyle::Folded(_) => true,
+            ScalarStyle::SingleQuoted => false,
+        },
+        NodeKind::Sequence(sequence) => {
+            let style = collection_style_within(enclosing, sequence.style);
+            sequence
+                .items
+                .iter()
+                .any(|item| bracket_access_fits_in(item, span, style))
+        }
+        NodeKind::Mapping(mapping) => {
+            let style = collection_style_within(enclosing, mapping.style);
+            mapping.entries.iter().any(|entry| {
+                bracket_access_fits_in(&entry.key, span, style)
+                    || bracket_access_fits_in(&entry.value, span, style)
+            })
+        }
+        NodeKind::Alias(_) | NodeKind::Omitted(_) => false,
+    }
+}
+
+fn collection_style_within(enclosing: CollectionStyle, own: CollectionStyle) -> CollectionStyle {
+    match (enclosing, own) {
+        (CollectionStyle::Block, CollectionStyle::Block) => CollectionStyle::Block,
+        (CollectionStyle::Flow, _) | (_, CollectionStyle::Flow) => CollectionStyle::Flow,
+    }
 }
 
 fn known_property_names(object: &ObjectType) -> Vec<String> {
