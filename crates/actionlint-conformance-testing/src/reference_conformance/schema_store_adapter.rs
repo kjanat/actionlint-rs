@@ -3,7 +3,7 @@ use std::path::Path;
 use super::adapter_errors::AdapterError;
 use super::fixture_files::{read_fixture_text, relative_slash_path, sorted_files_in_directory};
 use super::reference_cases::{
-    CaseIdentifier, ComparisonContract, InputKind, ReferenceCase, ReferenceExpectation,
+    CaseIdentifier, ComparisonCriterion, InputKind, ReferenceCase, ReferenceExpectation,
 };
 
 const FIXTURE_DIRECTORIES: [(&str, InputKind, ReferenceExpectation); 4] = [
@@ -38,7 +38,7 @@ pub(crate) fn schema_store_cases(checkout: &Path) -> Result<Vec<ReferenceCase>, 
                 input: read_fixture_text(&path)?,
                 input_kind,
                 reference_expectation,
-                contract: ComparisonContract::Acceptance,
+                criterion: ComparisonCriterion::Acceptance,
             });
         }
     }

@@ -1002,7 +1002,7 @@ fn workflow_run_ordered_filters_test_go_selection() {
 }
 
 #[test]
-fn workflow_run_glob_contract_test_go_requires_positive_pattern() {
+fn workflow_run_glob_requires_positive_pattern() {
     for (patterns, has_positive) in [
         (vec!["!Build"], false),
         (vec!["!Build", "!Test*"], false),

@@ -302,7 +302,7 @@ fn container_actions_accept_entrypoint_and_args_as_the_runner_capture_shows() {
 }
 
 #[test]
-fn undeclared_contracts_unresolved_calls_and_expression_inputs_are_skipped() {
+fn undeclared_action_interfaces_unresolved_calls_and_expression_inputs_are_skipped() {
     let mut builder = ProjectBuilder::new();
     let workflow = builder
         .add_document(

@@ -6,17 +6,17 @@ use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::{self, Report};
-use crate::failures::PluginContractViolation;
+use crate::failures::PluginProtocolViolation;
 use crate::host::severity_of;
 
 fn document_length(source: &SourceText) -> u32 {
     source.full_span().end().to_u32()
 }
 
-fn span_in(source: &SourceText, span: types::Span) -> Result<Span, PluginContractViolation> {
+fn span_in(source: &SourceText, span: types::Span) -> Result<Span, PluginProtocolViolation> {
     Span::new(ByteOffset::new(span.start), ByteOffset::new(span.end))
         .filter(|candidate| source.slice(*candidate).is_some())
-        .ok_or(PluginContractViolation::SpanOutsideDocument {
+        .ok_or(PluginProtocolViolation::SpanOutsideDocument {
             start: span.start,
             end: span.end,
             document_length: document_length(source),
@@ -30,7 +30,7 @@ fn fix_applicability(applicability: types::FixApplicability) -> FixApplicability
     }
 }
 
-fn fix_in(source: &SourceText, fix: types::Fix) -> Result<Fix, PluginContractViolation> {
+fn fix_in(source: &SourceText, fix: types::Fix) -> Result<Fix, PluginProtocolViolation> {
     let edits = fix
         .edits
         .into_iter()
@@ -45,7 +45,7 @@ fn fix_in(source: &SourceText, fix: types::Fix) -> Result<Fix, PluginContractVio
         })
         .collect::<Result<Vec<_>, _>>()?;
     Fix::new(fix.title, fix_applicability(fix.applicability), edits)
-        .map_err(PluginContractViolation::InvalidFix)
+        .map_err(PluginProtocolViolation::InvalidFix)
 }
 
 pub fn diagnostics_from_reports(
@@ -53,7 +53,7 @@ pub fn diagnostics_from_reports(
     source: &SourceText,
     alias_uses: &[AliasUseSite],
     reports: Vec<Report>,
-) -> Result<Vec<Diagnostic>, PluginContractViolation> {
+) -> Result<Vec<Diagnostic>, PluginProtocolViolation> {
     let location = |span| Location {
         source: source.id(),
         span,
@@ -62,7 +62,7 @@ pub fn diagnostics_from_reports(
         .into_iter()
         .map(|report| {
             let declared = rule.code_declaration(&report.code).ok_or_else(|| {
-                PluginContractViolation::UndeclaredCode {
+                PluginProtocolViolation::UndeclaredCode {
                     code: report.code.clone(),
                 }
             })?;
@@ -70,12 +70,12 @@ pub fn diagnostics_from_reports(
                 (CodeDeclaration::Fixed(fixed), None) => fixed.default_severity,
                 (CodeDeclaration::InFamily { .. }, Some(severity)) => severity_of(severity),
                 (CodeDeclaration::Fixed(_), Some(_)) => {
-                    return Err(PluginContractViolation::SeverityForFixedCode {
+                    return Err(PluginProtocolViolation::SeverityForFixedCode {
                         code: report.code.clone(),
                     });
                 }
                 (CodeDeclaration::InFamily { .. }, None) => {
-                    return Err(PluginContractViolation::FamilyCodeWithoutSeverity {
+                    return Err(PluginProtocolViolation::FamilyCodeWithoutSeverity {
                         code: report.code.clone(),
                     });
                 }
@@ -257,18 +257,18 @@ mod tests {
     }
 
     #[test]
-    fn a_report_that_breaks_the_contract_is_a_typed_violation() {
+    fn a_report_that_breaks_the_plugin_protocol_is_a_typed_violation() {
         let source = source();
         let convert = |report| diagnostics_from_reports(&declaration(), &source, &[], vec![report]);
         similar_asserts::assert_eq!(
             actual: convert(report("other", plugin_span(0, 1))),
-            expected: Err(PluginContractViolation::UndeclaredCode {
+            expected: Err(PluginProtocolViolation::UndeclaredCode {
                 code: "other".to_owned()
             })
         );
         similar_asserts::assert_eq!(
             actual: convert(report("PYI", plugin_span(0, 1))),
-            expected: Err(PluginContractViolation::UndeclaredCode {
+            expected: Err(PluginProtocolViolation::UndeclaredCode {
                 code: "PYI".to_owned()
             })
         );
@@ -276,17 +276,17 @@ mod tests {
         fixed_code_with_severity.severity = Some(types::Severity::Error);
         similar_asserts::assert_eq!(
             actual: convert(fixed_code_with_severity),
-            expected: Err(PluginContractViolation::SeverityForFixedCode {
+            expected: Err(PluginProtocolViolation::SeverityForFixedCode {
                 code: "declared".to_owned()
             })
         );
         similar_asserts::assert_eq!(
             actual: convert(report("PYI044", plugin_span(0, 1))),
-            expected: Err(PluginContractViolation::FamilyCodeWithoutSeverity {
+            expected: Err(PluginProtocolViolation::FamilyCodeWithoutSeverity {
                 code: "PYI044".to_owned()
             })
         );
-        let outside = PluginContractViolation::SpanOutsideDocument {
+        let outside = PluginProtocolViolation::SpanOutsideDocument {
             start: 0,
             end: 99,
             document_length: 14,
@@ -297,7 +297,7 @@ mod tests {
         );
         similar_asserts::assert_eq!(
             actual: convert(report("declared", plugin_span(5, 1))),
-            expected: Err(PluginContractViolation::SpanOutsideDocument {
+            expected: Err(PluginProtocolViolation::SpanOutsideDocument {
                 start: 5,
                 end: 1,
                 document_length: 14,
@@ -305,7 +305,7 @@ mod tests {
         );
         similar_asserts::assert_eq!(
             actual: convert(report("declared", plugin_span(0, 12))),
-            expected: Err(PluginContractViolation::SpanOutsideDocument {
+            expected: Err(PluginProtocolViolation::SpanOutsideDocument {
                 start: 0,
                 end: 12,
                 document_length: 14,
@@ -332,7 +332,7 @@ mod tests {
         }];
         similar_asserts::assert_eq!(
             actual: convert(no_edits),
-            expected: Err(PluginContractViolation::InvalidFix(InvalidFix::NoEdits))
+            expected: Err(PluginProtocolViolation::InvalidFix(InvalidFix::NoEdits))
         );
     }
 }

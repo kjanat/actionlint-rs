@@ -339,7 +339,7 @@ fn notes_and_messages_after_reporting_at(
 }
 
 #[test]
-fn an_error_at_an_unavailable_reference_leaves_no_unknown_contract_note_for_it() {
+fn an_error_at_an_unavailable_reference_leaves_no_not_checked_note_for_it() {
     similar_asserts::assert_eq!(
         actual: notes_and_messages_after_reporting_at(&ERROR_CODE, UNAVAILABLE_REFERENCE),
         expected: (Vec::<NoteParts>::new(), vec!["reported".to_owned()])
@@ -347,7 +347,7 @@ fn an_error_at_an_unavailable_reference_leaves_no_unknown_contract_note_for_it()
 }
 
 #[test]
-fn a_warning_at_an_unavailable_reference_keeps_its_unknown_contract_note() {
+fn a_warning_at_an_unavailable_reference_keeps_its_not_checked_note() {
     similar_asserts::assert_eq!(
         actual: notes_and_messages_after_reporting_at(&WARNING_CODE, UNAVAILABLE_REFERENCE),
         expected: (
@@ -361,7 +361,7 @@ fn a_warning_at_an_unavailable_reference_keeps_its_unknown_contract_note() {
 }
 
 #[test]
-fn an_error_at_another_span_keeps_the_unknown_contract_note_of_an_unavailable_reference() {
+fn an_error_at_another_span_keeps_the_not_checked_note_of_an_unavailable_reference() {
     similar_asserts::assert_eq!(
         actual: notes_and_messages_after_reporting_at(&ERROR_CODE, "ubuntu-latest"),
         expected: (

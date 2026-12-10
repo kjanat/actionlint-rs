@@ -51,7 +51,7 @@ pub use actionlint_host_interfaces::{
 pub use actionlint_host_interfaces::{GitCommandLine, NativeFileSystem};
 #[cfg(not(target_arch = "wasm32"))]
 pub use actionlint_plugin_host::{
-    PluginCallFailure, PluginContractViolation, PluginFailureCause, PluginLoadError,
+    PluginCallFailure, PluginFailureCause, PluginLoadError, PluginProtocolViolation,
 };
 pub use actionlint_plugin_registry::{PluginReference, PluginResolutionError};
 pub use actionlint_project_model::RepositoryFileScope;

@@ -155,6 +155,8 @@ the freshness of the YamlDotNet verdicts and the case counts of the reference su
 
 Name crates, types and functions in full words that say what they hold or do:
 `actionlint-github-runner-compatibility`, `StepSequenceOwner`, `lower_action_manifest`.
+`mise run lint` fails on a banned word in any text file of the repository. The words and the
+reason for each are listed in `scripts/check-banned-words.mjs`.
 
 ## Tests
 
