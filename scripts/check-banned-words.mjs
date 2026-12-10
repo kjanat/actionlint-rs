@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,13 +28,31 @@ export const linesThatKeepAnExternalName = [
 	},
 ];
 
+const lowerCaseLetter = /\p{Ll}/u;
+const letter = /\p{L}/u;
+
+/**
+ * A word counts where it starts a word of the text: after a character that is no letter, or as
+ * a capitalized part of a name such as `ActionKind`. The same letters inside a longer word pass.
+ */
+function holdsWord(text, word) {
+	const lowered = text.toLowerCase();
+	for (let at = lowered.indexOf(word); at !== -1; at = lowered.indexOf(word, at + 1)) {
+		const before = at === 0 ? '' : text[at - 1];
+		if (!letter.test(before)) return true;
+		if (lowerCaseLetter.test(before) && !lowerCaseLetter.test(text[at])) return true;
+		if (!lowerCaseLetter.test(before) && !lowerCaseLetter.test(text[at])) return true;
+	}
+	return false;
+}
+
 export function bannedWordFindings(files, allowedLines = linesThatKeepAnExternalName) {
 	const findings = [];
 	for (const { path, text } of files) {
 		for (const { word, reason } of bannedWords) {
-			if (path.toLowerCase().includes(word)) findings.push({ place: 'path', path, word, reason });
+			if (holdsWord(path, word)) findings.push({ place: 'path', path, word, reason });
 			text.split('\n').forEach((line, index) => {
-				if (!line.toLowerCase().includes(word)) return;
+				if (!holdsWord(line, word)) return;
 				if (allowedLines.some((allowed) => allowed.path === path && allowed.line === line)) return;
 				findings.push({ place: 'line', path, line: index + 1, word, reason });
 			});
@@ -52,6 +70,22 @@ function isBinary(bytes) {
 	return bytes.subarray(0, 8000).includes(0);
 }
 
+/**
+ * `git ls-files --others` lists a directory with its own `.git` as one path, and `--cached`
+ * lists a file that the working tree lacks.
+ */
+export function textFilesAmong(paths, directory) {
+	const files = [];
+	for (const path of [...new Set(paths)].sort()) {
+		const file = join(directory, path);
+		if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+		const bytes = readFileSync(file);
+		if (isBinary(bytes)) continue;
+		files.push({ path, text: bytes.toString('utf8') });
+	}
+	return files;
+}
+
 function trackedTextFiles() {
 	const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
 		cwd: root,
@@ -59,15 +93,7 @@ function trackedTextFiles() {
 	})
 		.split('\0')
 		.filter((path) => path !== '' && isTextOfOurs(path));
-	const files = [];
-	for (const path of [...new Set(paths)].sort()) {
-		const file = join(root, path);
-		if (!existsSync(file)) continue;
-		const bytes = readFileSync(file);
-		if (isBinary(bytes)) continue;
-		files.push({ path, text: bytes.toString('utf8') });
-	}
-	return files;
+	return textFilesAmong(paths, root);
 }
 
 function main() {
