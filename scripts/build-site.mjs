@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,13 +35,26 @@ if (dirname(output) !== resolve(root)) throw new Error('Site output must be insi
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp(docs, resolve(output, 'api'), { recursive: true, dereference: true });
-await mkdir(resolve(output, 'pkg'));
+// GitHub Pages serves every file with `Cache-Control: max-age=600`, so a browser can hold an old
+// module next to a new page. A directory named after the content gives each build its own addresses.
+const sources = [
+	...PLAYGROUND_MODULES.map(name => resolve(root, 'examples', name)),
+	...BROWSER_PACKAGE_FILES.map(name => resolve(root, 'pkg', name)),
+];
+const contentHash = createHash('sha256');
+for (const source of sources) contentHash.update(await readFile(source));
+const modulesAddress = `./modules/${contentHash.digest('hex').slice(0, 16)}`;
+const entryAddress = './playground-workbench.mjs';
+if (!html.includes(`src="${entryAddress}"`)) throw new Error('Playground entry module is missing');
+html = html.replace(`src="${entryAddress}"`, `src="${modulesAddress}/playground-workbench.mjs"`);
+const modules = resolve(output, modulesAddress);
+await mkdir(resolve(modules, 'pkg'), { recursive: true });
 for (const name of BROWSER_PACKAGE_FILES) {
-	await cp(resolve(root, 'pkg', name), resolve(output, 'pkg', name));
+	await cp(resolve(root, 'pkg', name), resolve(modules, 'pkg', name));
 }
 await writeFile(resolve(output, 'index.html'), html);
 for (const name of PLAYGROUND_MODULES) {
-	await cp(resolve(root, 'examples', name), resolve(output, name));
+	await cp(resolve(root, 'examples', name), resolve(modules, name));
 }
 await writeFile(resolve(output, '.nojekyll'), '');
 console.log(`Pages artifact ready: ${output}`);

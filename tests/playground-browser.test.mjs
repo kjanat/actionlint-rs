@@ -35,7 +35,7 @@ async function openPlayground(browser, { missingPaths = [], screen = WIDE_SCREEN
 	page.on('console', message => consoleMessages.push([message.type(), message.text()]));
 	await context.route(`${PLAYGROUND_ORIGIN}/**`, async route => {
 		const path = new URL(route.request().url()).pathname.slice(1) || 'index.html';
-		if (missingPaths.includes(path)) return route.fulfill({ status: 404 });
+		if (missingPaths.some(missing => path.endsWith(missing))) return route.fulfill({ status: 404 });
 		const body = await readFile(new URL(path, site));
 		await route.fulfill({ body, contentType: MEDIA_TYPES.get(path.slice(path.lastIndexOf('.') + 1)) });
 	});
