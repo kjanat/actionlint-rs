@@ -16,6 +16,7 @@ use actionlint_configuration::{
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
 use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
+use actionlint_script_analysis::{InvalidScriptLanguage, ShellOptionGroup};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
@@ -552,7 +553,11 @@ fn unknown_keys_warn_at_the_top_level_and_fail_below_it() {
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
-            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
+            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
+            | ConfigurationProblemKind::InvalidScriptLanguage { .. }
+            | ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. }
+            | ConfigurationProblemKind::UnknownShellOption { .. }
+            | ConfigurationProblemKind::DuplicateShellCommand { .. }) => {
                 panic!("unexpected {other:?}")
             }
         })
@@ -665,7 +670,15 @@ fn settings_of_the_go_format_without_an_implementation_are_unsupported() {
             | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
             | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
             | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
-            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. } => None,
+            | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
+
+            | ConfigurationProblemKind::InvalidScriptLanguage { .. }
+
+            | ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. }
+
+            | ConfigurationProblemKind::UnknownShellOption { .. }
+
+            | ConfigurationProblemKind::DuplicateShellCommand { .. } => None,
         })
         .collect();
     let not_implemented = UnsupportedSettingReason::NotImplemented;
@@ -787,7 +800,15 @@ fn invalid_values_name_the_setting_and_the_expected_value() {
                 | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
                 | ConfigurationProblemKind::DuplicateLocalActionDirectory { .. }
                 | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
-                | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }) => {
+                | ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. }
+
+                | ConfigurationProblemKind::InvalidScriptLanguage { .. }
+
+                | ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. }
+
+                | ConfigurationProblemKind::UnknownShellOption { .. }
+
+                | ConfigurationProblemKind::DuplicateShellCommand { .. }) => {
                     panic!("unexpected {other:?}")
                 }
             }
@@ -1676,6 +1697,199 @@ fn a_yaml_tree_past_the_nesting_limit_is_a_truncated_tree_problem() {
                 YamlSyntaxProblemKind::NestingDepthLimitExceeded { limit: 256 }
             ),
             ConfigurationProblemKind::TruncatedYamlTree,
+        ]
+    );
+}
+
+type ShellTableRow = (String, String, Vec<(ShellOptionGroup, &'static str)>);
+
+fn shell_table(parsed: &ParsedConfigurationFile) -> Vec<ShellTableRow> {
+    parsed
+        .configuration
+        .shells
+        .iter()
+        .map(|shell| {
+            (
+                shell.command.value.clone(),
+                shell.language.value.as_str().to_owned(),
+                shell
+                    .startup_options
+                    .iter()
+                    .map(|option| (option.group, option.name))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn shells_name_the_language_and_startup_options_of_a_custom_shell_command() {
+    let parsed = parse(
+        indoc! {r#"
+            shells:
+              - command: nix develop -c bash {0}
+                language: bash
+                options: [errexit, pipefail, extglob]
+              - command: actions-shell rust-script {0}
+                language: rust
+        "#},
+        ConfigurationFormat::Yaml,
+    );
+    similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: []);
+    similar_asserts::assert_eq!(
+        actual: shell_table(&parsed),
+        expected: [
+            (
+                "nix develop -c bash {0}".to_owned(),
+                "bash".to_owned(),
+                vec![
+                    (ShellOptionGroup::Set, "errexit"),
+                    (ShellOptionGroup::Set, "pipefail"),
+                    (ShellOptionGroup::Shopt, "extglob"),
+                ],
+            ),
+            (
+                "actions-shell rust-script {0}".to_owned(),
+                "rust".to_owned(),
+                Vec::new(),
+            ),
+        ]
+    );
+    let custom_shells = parsed.configuration.custom_shells();
+    similar_asserts::assert_eq!(
+        actual: custom_shells
+            .shell_for("nix  develop -c bash {0}")
+            .map(|shell| shell.language().as_str()),
+        expected: Some("bash")
+    );
+    let toml = parse(
+        indoc! {r#"
+            [[shells]]
+            command = "sh -l {0}"
+            language = "sh"
+            options = ["nounset"]
+        "#},
+        ConfigurationFormat::Toml,
+    );
+    similar_asserts::assert_eq!(
+        actual: shell_table(&toml),
+        expected: [(
+            "sh -l {0}".to_owned(),
+            "sh".to_owned(),
+            vec![(ShellOptionGroup::Set, "nounset")],
+        )]
+    );
+}
+
+#[test]
+fn a_shell_entry_with_a_defect_is_a_problem_at_its_span_and_leaves_the_table() {
+    let text = indoc! {r#"
+        shells:
+          - command: python3 {0}
+          - language: python
+          - command: deno run {0}
+            language: TypeScript
+          - command: actions-shell rust-script {0}
+            language: rust
+            options: [errexit]
+          - command: bash -l {0}
+            language: bash
+            options: [errexti, xtrace]
+          - command: bash  -l {0}
+            language: sh
+          - command: '  '
+            language: sh
+          - command: nix-shell {0}
+            language: bash
+            colour: blue
+          - plain text
+        "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
+    let item = |index: usize| SettingPath::root().key("shells").index(index);
+    similar_asserts::assert_eq!(
+        actual: problems_under_their_text(&parsed, text),
+        expected: [
+            (
+                "command: python3 {0}",
+                ConfigurationProblemKind::MissingRequiredKey {
+                    path: item(0),
+                    key: "language",
+                }
+            ),
+            (
+                "language: python",
+                ConfigurationProblemKind::MissingRequiredKey {
+                    path: item(1),
+                    key: "command",
+                }
+            ),
+            (
+                "TypeScript",
+                ConfigurationProblemKind::InvalidScriptLanguage {
+                    path: item(2).key("language"),
+                    language: "TypeScript".to_owned(),
+                    problem: InvalidScriptLanguage::UnexpectedCharacter('T'),
+                }
+            ),
+            (
+                "options",
+                ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions {
+                    path: item(3).key("options"),
+                    language: "rust".to_owned(),
+                }
+            ),
+            (
+                "errexti",
+                ConfigurationProblemKind::UnknownShellOption {
+                    path: item(4).key("options").index(0),
+                    language: "bash".to_owned(),
+                    option: "errexti".to_owned(),
+                    closest: Some("errexit".to_owned()),
+                }
+            ),
+            (
+                "bash  -l {0}",
+                ConfigurationProblemKind::DuplicateShellCommand {
+                    path: item(5).key("command"),
+                    command: "bash -l {0}".to_owned(),
+                }
+            ),
+            (
+                "'  '",
+                ConfigurationProblemKind::EmptyText {
+                    path: item(6).key("command"),
+                }
+            ),
+            (
+                "colour",
+                ConfigurationProblemKind::UnknownKey {
+                    path: item(7).key("colour"),
+                }
+            ),
+            (
+                "plain text",
+                ConfigurationProblemKind::UnexpectedValueType {
+                    path: item(8),
+                    expected: ExpectedValue::Mapping,
+                    found: "a string",
+                }
+            ),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: shell_table(&parsed),
+        expected: [
+            (
+                "actions-shell rust-script {0}".to_owned(),
+                "rust".to_owned(),
+                Vec::new(),
+            ),
+            (
+                "bash -l {0}".to_owned(),
+                "bash".to_owned(),
+                vec![(ShellOptionGroup::Set, "xtrace")],
+            ),
+            ("nix-shell {0}".to_owned(), "bash".to_owned(), Vec::new()),
         ]
     );
 }

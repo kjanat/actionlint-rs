@@ -1,17 +1,43 @@
+use std::path::Path;
+
+use actionlint::{
+    CommandLineSettings, ConfiguredPlugin, NativeFileSystem, PluginLimits, PluginRuntime,
+    effective_settings, load_plugins,
+};
 use actionlint_language_server::{
-    RulesListing, builtin_rule_listings, render_rules_listing, rule_explanation,
+    RulesListing, render_rules_listing, rule_explanation, rule_listings_with_plugin_rules,
 };
 use fujo::{CliError, Command, arg, group};
 
 use crate::operational_failure::operational_failure;
 
+const PROJECT_ROOT: &str = ".";
+
 fn listings() -> Result<RulesListing, CliError> {
-    builtin_rule_listings().map_err(|error| operational_failure("INVALID_RULES", error))
+    let settings = effective_settings(
+        &NativeFileSystem,
+        Path::new(PROJECT_ROOT),
+        &CommandLineSettings::default(),
+        None,
+    )
+    .map_err(|error| operational_failure("CONFIGURATION_FAILED", error))?;
+    let configured: Vec<ConfiguredPlugin> = settings
+        .plugin_components
+        .into_iter()
+        .map(|plugin| plugin.value)
+        .collect();
+    let plugins = load_plugins(
+        &configured,
+        &PluginRuntime::in_user_cache_directory(PluginLimits::default()),
+    )
+    .map_err(|error| operational_failure("PLUGIN_FAILED", error))?;
+    rule_listings_with_plugin_rules(&plugins.declarations())
+        .map_err(|error| operational_failure("INVALID_RULES", error))
 }
 
 fn list_command() -> Command {
     Command::new("list")
-        .describe("List every rule with its subject, where the subject occurs, its codes, their default severities and whether it is enabled by default")
+        .describe("List every built-in rule and every rule of the configured plugins with its subject, where the subject occurs, the script languages it reads, its codes, their default severities and whether it is enabled by default")
         .inputs(())
         .action(|context, (), ()| {
             let listing = listings()?;

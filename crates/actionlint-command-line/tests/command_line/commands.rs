@@ -15,9 +15,9 @@ use actionlint_language_server::{builtin_rule_listings, render_rules_listing, ru
 use serde_json::{Value, json};
 
 use crate::command_line_test_support::{
-    Finding, JsonCheckReport, STEP_NAME_REQUIRED_PLUGIN, ScratchTree, actionlint_in, finding,
-    findings_of_json_report, json_check_report_of, offline_json_check_report, parsed_json,
-    plugin_component, run_in, text,
+    Finding, JsonCheckReport, MISBEHAVING_PLUGIN, STEP_NAME_REQUIRED_PLUGIN, ScratchTree,
+    actionlint_in, finding, findings_of_json_report, json_check_report_of,
+    offline_json_check_report, parsed_json, plugin_component, run_in, text,
 };
 
 const WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -1007,6 +1007,112 @@ fn rules_list_prints_the_listing_of_the_builtin_rules() {
         .collect();
     builtin.sort();
     similar_asserts::assert_eq!(actual: listed, expected: builtin);
+}
+
+#[test]
+fn rules_list_adds_the_rules_of_the_configured_plugins_with_their_script_languages() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-rules-list-plugin-rules");
+    fs::copy(
+        plugin_component(MISBEHAVING_PLUGIN),
+        tree.path("misbehaving.wasm"),
+    )
+    .unwrap();
+    tree.write(
+        ".github/actionlint.yaml",
+        indoc! {r#"
+            plugins:
+              - name: misbehaving
+                component: misbehaving.wasm
+        "#},
+    );
+    let as_json = parsed_json(&run_in(tree.root(), &["rules", "list", "--json"]));
+    let script_rules: Vec<(&str, Vec<&str>)> = as_json["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|rule| !rule["script_languages"].as_array().unwrap().is_empty())
+        .map(|rule| {
+            (
+                rule["rule"].as_str().unwrap(),
+                rule["script_languages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|language| language.as_str().unwrap())
+                    .collect(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: script_rules,
+        expected: [
+            ("misbehaving:report-python-scripts", vec!["python"]),
+            ("misbehaving:report-shell-scripts", vec!["bash", "sh"]),
+        ],
+    );
+    tree.write(
+        ".github/actionlint.yaml",
+        indoc! {r#"
+            plugins:
+              - name: missing
+                component: missing.wasm
+        "#},
+    );
+    similar_asserts::assert_eq!(
+        actual: empty_standard_output_some_standard_error_and_exit_code(&run_in(
+            tree.root(),
+            &["rules", "list"],
+        )),
+        expected: OPERATIONAL_FAILURE,
+    );
+}
+
+#[test]
+fn plugin_inspect_lists_the_rules_of_a_component_with_their_script_languages() {
+    let component = plugin_component(MISBEHAVING_PLUGIN);
+    let component = component.to_str().unwrap();
+    let inspected = parsed_json(&run_in(
+        manifest_directory(),
+        &["plugin", "inspect", "--json", component],
+    ));
+    let rules: Vec<(&str, &str, usize)> = inspected["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rule| {
+            (
+                rule["rule"].as_str().unwrap(),
+                rule["subject"].as_str().unwrap(),
+                rule["script_languages"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: (inspected["plugin"].as_str(), rules),
+        expected: (
+            Some("misbehaving"),
+            vec![
+                ("misbehaving:misbehave", "DocumentFile", 0),
+                ("misbehaving:report-marked-job", "Job", 0),
+                ("misbehaving:report-options", "DocumentFile", 0),
+                ("misbehaving:report-python-scripts", "RunScript", 1),
+                ("misbehaving:report-shell-scripts", "RunScript", 2),
+                ("misbehaving:report-wrapped-tool-findings", "DocumentFile", 0),
+            ],
+        ),
+    );
+    let as_text = run_in(manifest_directory(), &["plugin", "inspect", component]);
+    similar_asserts::assert_eq!(
+        actual: (text(&as_text.stdout).lines().next(), as_text.status.code()),
+        expected: (Some("plugin misbehaving"), Some(0)),
+    );
+    similar_asserts::assert_eq!(
+        actual: empty_standard_output_some_standard_error_and_exit_code(&run_in(
+            manifest_directory(),
+            &["plugin", "inspect", "missing.wasm"],
+        )),
+        expected: OPERATIONAL_FAILURE,
+    );
 }
 
 const CONFIGURATION_WITH_COMMENTS: &str = indoc! {r#"

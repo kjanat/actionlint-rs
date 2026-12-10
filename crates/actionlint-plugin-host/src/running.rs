@@ -1,19 +1,22 @@
 use actionlint_diagnostic::{Diagnostic, Location, SkippedRuleNote};
 use actionlint_project_model::{DocumentOrigin, Project, UsesLocation};
 use actionlint_rule_api::merged_by_origin;
+use actionlint_script_analysis::CustomShells;
 use actionlint_workflow_model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::Occurrence;
 use crate::failures::{PluginCallFailure, PluginFailure, PluginFailureCause};
-use crate::host::{LoadedPlugin, PluginHost};
-use crate::occurrences::{SubjectOccurrences, plugin_document};
+use crate::host::{LoadedPlugin, PluginHost, PluginRuleSubject};
+use crate::occurrences::{ScriptShellOutcome, SubjectOccurrences, plugin_document};
 use crate::report_conversion::{diagnostics_from_reports, skipped_notes_from};
+use crate::unchecked_scripts::{UncheckedScript, UncheckedScriptReason};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PluginRun {
     pub diagnostics: Vec<Diagnostic>,
     pub failures: Vec<PluginFailure>,
     pub skipped_notes: Vec<SkippedRuleNote>,
+    pub unchecked_scripts: Vec<UncheckedScript>,
 }
 
 struct InvocationGroup<'found> {
@@ -22,30 +25,68 @@ struct InvocationGroup<'found> {
     alias_uses: Vec<AliasUseSite>,
 }
 
-pub fn run_plugins(host: &PluginHost, plugins: &[LoadedPlugin], project: &Project) -> PluginRun {
+pub fn run_plugins(
+    host: &PluginHost,
+    plugins: &[LoadedPlugin],
+    project: &Project,
+    shells: &CustomShells,
+) -> PluginRun {
     let mut run = PluginRun::default();
     if plugins.is_empty() {
         return run;
     }
-    let collected = SubjectOccurrences::collect(project);
+    let collected = SubjectOccurrences::collect(project, shells);
+    let script_rule_subjects: Vec<&PluginRuleSubject> = plugins
+        .iter()
+        .flat_map(LoadedPlugin::rules)
+        .map(|rule| &rule.subject)
+        .filter(|subject| matches!(subject, PluginRuleSubject::RunScript { .. }))
+        .collect();
     for document in project
         .documents()
         .iter()
         .filter(|document| document.origin() == DocumentOrigin::ProjectFile)
     {
         let input = plugin_document(document);
+        if !script_rule_subjects.is_empty() {
+            for found in collected.run_scripts_in(document.id()) {
+                for outcome in &found.outcomes {
+                    let reason = match outcome {
+                        ScriptShellOutcome::Language { language, .. } => {
+                            if script_rule_subjects
+                                .iter()
+                                .any(|subject| subject.reads_script_language(language))
+                            {
+                                continue;
+                            }
+                            UncheckedScriptReason::NoPluginReadsLanguage {
+                                language: language.clone(),
+                            }
+                        }
+                        ScriptShellOutcome::Unchecked(reason) => reason.clone(),
+                    };
+                    let unchecked = UncheckedScript {
+                        reason,
+                        location: found.shell_location,
+                    };
+                    if !run.unchecked_scripts.contains(&unchecked) {
+                        run.unchecked_scripts.push(unchecked);
+                    }
+                }
+            }
+        }
         for plugin in plugins {
             for rule in plugin.rules() {
                 let mut groups: Vec<InvocationGroup<'_>> = Vec::new();
-                for found in collected.in_document(rule.subject, document.id()) {
+                for found in collected.in_document(&rule.subject, document.id()) {
                     let index = match groups
                         .iter()
-                        .position(|group| group.called_through == found.called_through.as_slice())
+                        .position(|group| group.called_through == found.called_through)
                     {
                         Some(index) => index,
                         None => {
                             groups.push(InvocationGroup {
-                                called_through: &found.called_through,
+                                called_through: found.called_through,
                                 occurrences: Vec::new(),
                                 alias_uses: Vec::new(),
                             });

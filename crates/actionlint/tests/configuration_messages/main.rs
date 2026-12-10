@@ -3,6 +3,7 @@ use actionlint::configuration::{
     SettingPath, UnsupportedSettingReason, parse_configuration_file,
 };
 use actionlint::configuration_problem_wording;
+use actionlint::script_analysis::InvalidScriptLanguage;
 use actionlint::source_text::{SourceId, SourceText};
 use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use indoc::indoc;
@@ -393,6 +394,61 @@ fn every_configuration_problem_has_a_message() {
             },
             "setting \"lint.rules.conventions.job-timeout.options.minutes\" is not a configuration setting",
             None,
+        ),
+        (
+            ConfigurationProblemKind::InvalidScriptLanguage {
+                path: SettingPath::root().key("shells").index(0).key("language"),
+                language: "TypeScript".to_owned(),
+                problem: InvalidScriptLanguage::UnexpectedCharacter('T'),
+            },
+            "setting \"shells[0].language\" names the invalid script language \"TypeScript\"",
+            Some(
+                "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit",
+            ),
+        ),
+        (
+            ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions {
+                path: SettingPath::root().key("shells").index(0).key("options"),
+                language: "rust".to_owned(),
+            },
+            "setting \"shells[0].options\" lists startup options for language \"rust\", and only bash and sh have them",
+            Some("remove the options"),
+        ),
+        (
+            ConfigurationProblemKind::UnknownShellOption {
+                path: SettingPath::root()
+                    .key("shells")
+                    .index(0)
+                    .key("options")
+                    .index(1),
+                language: "bash".to_owned(),
+                option: "errexti".to_owned(),
+                closest: Some("errexit".to_owned()),
+            },
+            "setting \"shells[0].options[1]\" names \"errexti\", which is no bash option",
+            Some("write \"errexit\" instead"),
+        ),
+        (
+            ConfigurationProblemKind::UnknownShellOption {
+                path: SettingPath::root()
+                    .key("shells")
+                    .index(0)
+                    .key("options")
+                    .index(0),
+                language: "sh".to_owned(),
+                option: "pipefail".to_owned(),
+                closest: None,
+            },
+            "setting \"shells[0].options[0]\" names \"pipefail\", which is no sh option",
+            None,
+        ),
+        (
+            ConfigurationProblemKind::DuplicateShellCommand {
+                path: SettingPath::root().key("shells").index(2).key("command"),
+                command: "nix develop -c bash {0}".to_owned(),
+            },
+            "setting \"shells[2].command\" declares the shell command \"nix develop -c bash {0}\" a second time",
+            Some("keep one entry"),
         ),
     ];
     for (kind, statement, help) in cases {

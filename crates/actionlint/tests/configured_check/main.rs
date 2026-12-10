@@ -10,7 +10,8 @@ use actionlint::builtin_rules::{
     parse_runner_label_pattern,
 };
 use actionlint::configuration::ResolvedLintSettings;
-use actionlint::diagnostic::{RuleId, Severity};
+use actionlint::diagnostic::{IncompletenessNote, RuleId, Severity};
+use actionlint::script_analysis::ScriptLanguage;
 use actionlint::source_text::{ByteOffset, SourceId, Span};
 use actionlint::{
     AnalysisCancellationRequester, AnalysisCancelled, CONFIGURATION_VARIABLE, CheckEnvironment,
@@ -18,7 +19,7 @@ use actionlint::{
     ConfigurationLoadError, ConfiguredPlugin, InMemoryFileSystem, InMemoryRemoteRepositoryFiles,
     NamedReferenceFreshness, NetworkAccess, PluginLimits, PluginRuntime, PluginSupport,
     RemoteFileCachePolicy, RemoteFindingVisibility, RemoteRepositoryFiles, RuleState,
-    SettingOrigin, SettingValue, builtin_rule_enablement, builtin_rule_set,
+    SettingOrigin, SettingValue, UncheckedScriptReason, builtin_rule_enablement, builtin_rule_set,
     check_configuration_file, check_paths_with_configuration,
     check_paths_with_configuration_until_cancelled, configuration_choice_with_variable,
     effective_settings, load_configuration, resolved_lint_settings,
@@ -1120,6 +1121,117 @@ fn every_remote_finding_with_plugins_notes_once_that_plugin_rules_skip_remote_do
         ]
     );
     similar_asserts::assert_eq!(actual: reasons(None), expected: Vec::<String>::new());
+}
+
+fn misbehaving_plugin_component() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("../wasm32-wasip2/release/actionlint_example_misbehaving_plugin.wasm");
+    assert!(
+        path.is_file(),
+        "{}: `mise run plugins` builds the plugin components",
+        path.display()
+    );
+    path
+}
+
+#[test]
+fn the_shells_table_routes_a_custom_shell_to_a_plugin_and_other_scripts_are_noted_unless_an_error_stands_there()
+ {
+    let file_system = InMemoryFileSystem::new()
+        .with_file("repo/.git/HEAD", "")
+        .with_file(
+            "repo/.github/workflows/ci.yml",
+            indoc! {r#"
+                on: push
+                permissions: {}
+                jobs:
+                  build:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - name: Nix
+                        run: echo plugin-script
+                        shell: nix develop -c bash {0}
+                      - name: PowerShell
+                        run: Write-Output 1
+                        shell: pwsh
+                      - name: Perl
+                        run: print 1
+                        shell: perl {0}
+                      - name: Misspelled
+                        run: echo 1
+                        shell: bsh
+            "#},
+        )
+        .with_file(
+            "repo/.github/actionlint.yaml",
+            indoc! {r#"
+                shells:
+                  - command: nix develop -c bash {0}
+                    language: bash
+            "#},
+        );
+    let checked = check(
+        &file_system,
+        &CommandLineSettings {
+            plugin_components: vec![misbehaving_plugin_component()],
+            ..CommandLineSettings::default()
+        },
+    )
+    .unwrap();
+    let scripts_and_shell_errors: Vec<(String, String)> = checked[0]
+        .analysis
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| ["script", "unknown-shell-name"].contains(&diagnostic.code().as_str()))
+        .map(|diagnostic| (diagnostic.rule().to_string(), diagnostic.code().to_string()))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: scripts_and_shell_errors,
+        expected: [
+            ("misbehaving:report-shell-scripts".to_owned(), "script".to_owned()),
+            ("shell-name".to_owned(), "unknown-shell-name".to_owned()),
+        ]
+    );
+    let reasons_and_located_texts: Vec<(String, Vec<(&str, &str)>)> = checked[0]
+        .analysis
+        .completeness
+        .notes()
+        .into_iter()
+        .filter_map(|note| match note {
+            IncompletenessNote::Reason { reason, locations } => Some((
+                reason.to_owned(),
+                locations
+                    .iter()
+                    .map(|location| {
+                        text_before_on_the_line_and_text_under_the_span(
+                            &checked[0].project,
+                            *location,
+                        )
+                    })
+                    .collect(),
+            )),
+            IncompletenessNote::RulesSkipped { .. } => None,
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reasons_and_located_texts,
+        expected: [
+            (
+                UncheckedScriptReason::NoPluginReadsLanguage {
+                    language: ScriptLanguage::new("pwsh").unwrap(),
+                }
+                .to_string(),
+                vec![("shell: ", "pwsh")],
+            ),
+            (
+                UncheckedScriptReason::UnknownShell {
+                    command: "perl {0}".to_owned(),
+                }
+                .to_string(),
+                vec![("shell: ", "perl {0}")],
+            ),
+        ]
+    );
 }
 
 fn fixture_findings(workflow: &str, configuration: &str) -> Vec<Finding> {

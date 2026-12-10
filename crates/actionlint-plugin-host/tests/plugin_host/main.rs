@@ -9,6 +9,7 @@ use actionlint_plugin_host::{
     PluginHost, PluginLimits, PluginLoadError, PluginProtocolViolation, PluginRun, run_plugins,
 };
 use actionlint_project_model::{DocumentKind, DocumentRole, Project, ProjectBuilder};
+use actionlint_script_analysis::{CustomShell, CustomShells, ScriptLanguage};
 
 const STEP_NAME_REQUIRED_COMPONENT: &str = "actionlint_example_step_name_required_plugin.wasm";
 const MISBEHAVING_COMPONENT: &str = "actionlint_example_misbehaving_plugin.wasm";
@@ -71,7 +72,12 @@ fn workflow_project(text: &str) -> Project {
 fn run_misbehaving(limits: PluginLimits, text: &str) -> PluginRun {
     let host = host_with(limits);
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
-    run_plugins(&host, &[plugin], &workflow_project(text))
+    run_plugins(
+        &host,
+        &[plugin],
+        &workflow_project(text),
+        &CustomShells::default(),
+    )
 }
 
 fn only_failure_cause(run: &PluginRun) -> &PluginFailureCause {
@@ -114,7 +120,7 @@ fn the_example_plugin_reports_an_unnamed_step_with_a_namespaced_rule_id() {
     similar_asserts::assert_eq!(actual: declarations[0].subject(), expected: "Step");
     similar_asserts::assert_eq!(actual: plugin.rules()[0].local_id, expected: "step-name-required");
     let project = workflow_project(UNNAMED_STEP_WORKFLOW);
-    let run = run_plugins(&host, &[plugin], &project);
+    let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let [diagnostic] = run.diagnostics.as_slice() else {
         panic!("{:?}", run.diagnostics);
@@ -153,7 +159,12 @@ fn a_host_compiles_each_distinct_component_once() {
     };
     similar_asserts::assert_eq!(actual: component, expected: "not-a-component.wasm");
     similar_asserts::assert_eq!(actual: host.compilation_count(), expected: 3);
-    let run = run_plugins(&host, &[second], &workflow_project(UNNAMED_STEP_WORKFLOW));
+    let run = run_plugins(
+        &host,
+        &[second],
+        &workflow_project(UNNAMED_STEP_WORKFLOW),
+        &CustomShells::default(),
+    );
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     similar_asserts::assert_eq!(
         actual: rule_ids(&run),
@@ -187,6 +198,7 @@ fn a_later_host_over_the_same_cache_directory_loads_the_component_without_compil
         &second_host,
         &[plugin],
         &workflow_project(UNNAMED_STEP_WORKFLOW),
+        &CustomShells::default(),
     );
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     similar_asserts::assert_eq!(
@@ -215,7 +227,7 @@ fn an_unusable_cache_directory_leaves_compilation_working() {
 fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
     let host = host_with(PluginLimits::default());
     similar_asserts::assert_eq!(
-        actual: run_plugins(&host, &[], &workflow_project("on: push\n")),
+        actual: run_plugins(&host, &[], &workflow_project("on: push\n"), &CustomShells::default()),
         expected: PluginRun::default()
     );
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
@@ -232,7 +244,7 @@ fn no_plugins_and_documents_from_other_repositories_cost_no_plugin_call() {
         )
         .unwrap();
     similar_asserts::assert_eq!(
-        actual: run_plugins(&host, &[plugin], &builder.build()),
+        actual: run_plugins(&host, &[plugin], &builder.build(), &CustomShells::default()),
         expected: PluginRun::default()
     );
 }
@@ -254,7 +266,7 @@ fn a_plugin_reports_a_code_of_its_declared_code_family_with_the_severity_of_the_
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
     let project = workflow_project("on: push # plugin-wrapped-tool-finding\n");
-    let run = run_plugins(&host, &[plugin], &project);
+    let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let source = project.documents()[0].source();
     let wrapped_tool_findings: Vec<(&str, Severity, Option<&str>)> = run
@@ -299,7 +311,7 @@ fn a_job_rule_of_a_plugin_receives_each_job() {
           plugin-marked-deploy:
             uses: ./.github/workflows/deploy.yml
     "#});
-    let run = run_plugins(&host, &[plugin], &project);
+    let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let source = project.documents()[0].source();
     let reported_jobs: Vec<(&str, Severity, Option<&str>)> = run
@@ -331,7 +343,7 @@ fn a_fix_reported_by_a_plugin_arrives_as_a_fix_on_the_diagnostic() {
         # plugin-fix
         on: push
     "#});
-    let run = run_plugins(&host, &[plugin], &project);
+    let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     let source = project.documents()[0].source();
     let edits_of_fixes: Vec<(&str, FixApplicability, Option<&str>, &str)> = run
@@ -425,7 +437,7 @@ fn a_skipped_analysis_of_a_plugin_becomes_a_skipped_rule_note() {
     "#});
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
-    let run = run_plugins(&host, &[plugin], &project);
+    let run = run_plugins(&host, &[plugin], &project, &CustomShells::default());
     similar_asserts::assert_eq!(actual: run.failures, expected: []);
     similar_asserts::assert_eq!(actual: run.diagnostics, expected: []);
     let source = project.documents()[0].source();
@@ -462,6 +474,7 @@ fn a_plugin_receives_its_options_as_json_text() {
         &host,
         &[plugin],
         &workflow_project("on: push # plugin-options\n"),
+        &CustomShells::default(),
     );
     let received: Vec<&str> = run
         .diagnostics
@@ -642,4 +655,117 @@ fn a_plugin_built_for_an_interface_version_this_host_lacks_fails_to_load_with_th
             built_for_versions: vec!["0.9.0".to_owned()],
         }
     );
+}
+
+#[test]
+fn a_script_reaches_every_rule_that_reads_its_language_and_other_scripts_are_noted() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    let script_rules: Vec<(&str, &[String])> = plugin
+        .rules()
+        .iter()
+        .filter(|rule| !rule.declaration.script_languages().is_empty())
+        .map(|rule| {
+            (
+                rule.declaration.id().as_str(),
+                rule.declaration.script_languages(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: script_rules,
+        expected: [
+            (
+                "misbehaving:report-shell-scripts",
+                &["bash".to_owned(), "sh".to_owned()][..]
+            ),
+            ("misbehaving:report-python-scripts", &["python".to_owned()][..]),
+        ]
+    );
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo plugin-script
+              - run: echo plugin-script
+                shell: sh
+              - run: print('plugin-script')
+                shell: python
+              - run: Write-Output plugin-script
+                shell: pwsh
+              - run: echo plugin-script
+                shell: nix develop -c bash {0}
+              - run: echo plugin-script
+                shell: perl {0}
+              - run: echo unmarked
+    "#});
+    let shells = CustomShells::new(vec![CustomShell::new(
+        "nix develop -c bash {0}",
+        ScriptLanguage::new("bash").unwrap(),
+    )]);
+    let run = run_plugins(&host, &[plugin], &project, &shells);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let source = project.documents()[0].source();
+    let reported_scripts: Vec<(&str, &str)> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code().as_str() == "script")
+        .map(|diagnostic| (diagnostic.rule().as_str(), diagnostic.message()))
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reported_scripts,
+        expected: [
+            ("misbehaving:report-shell-scripts", "bash script under bash"),
+            ("misbehaving:report-shell-scripts", "sh script under sh"),
+            (
+                "misbehaving:report-shell-scripts",
+                "bash script under nix develop -c bash {0}"
+            ),
+            ("misbehaving:report-python-scripts", "python script under python"),
+        ]
+    );
+    let unchecked: Vec<(String, Option<&str>)> = run
+        .unchecked_scripts
+        .iter()
+        .map(|script| {
+            (
+                script.reason.to_string(),
+                source.slice(script.location.span),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: unchecked,
+        expected: [
+            (r#""pwsh": not checked (no plugin)"#.to_owned(), Some("pwsh")),
+            (
+                r#""perl {0}": not checked (unknown shell)"#.to_owned(),
+                Some("perl {0}")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn without_a_script_rule_no_script_is_noted() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, STEP_NAME_REQUIRED_COMPONENT).unwrap();
+    let run = run_plugins(
+        &host,
+        &[plugin],
+        &workflow_project(indoc! {r#"
+            on: push
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - name: PowerShell
+                    run: Write-Output 1
+                    shell: pwsh
+        "#}),
+        &CustomShells::default(),
+    );
+    similar_asserts::assert_eq!(actual: run, expected: PluginRun::default());
 }

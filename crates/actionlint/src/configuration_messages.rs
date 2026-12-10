@@ -90,6 +90,20 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         ConfigurationProblemKind::TimeoutMinimumAboveMaximum { .. } => {
             Some("lower min-minutes or raise max-minutes".to_owned())
         }
+        ConfigurationProblemKind::InvalidScriptLanguage { .. } => Some(
+            "write lower-case letters, digits, \"+\", \"#\", \".\", \"_\" or \"-\", starting with a letter or a digit"
+                .to_owned(),
+        ),
+        ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { .. } => {
+            Some("remove the options".to_owned())
+        }
+        ConfigurationProblemKind::UnknownShellOption {
+            closest: Some(closest),
+            ..
+        } => Some(format!("write \"{closest}\" instead")),
+        ConfigurationProblemKind::DuplicateShellCommand { .. } => {
+            Some("keep one entry".to_owned())
+        }
         ConfigurationProblemKind::InvalidJsonSyntax { .. }
         | ConfigurationProblemKind::InvalidTomlSyntax { .. }
         | ConfigurationProblemKind::UnresolvableYamlAlias { .. }
@@ -107,7 +121,8 @@ fn configuration_problem_help(kind: &ConfigurationProblemKind) -> Option<String>
         | ConfigurationProblemKind::UnknownRuleCode { .. }
         | ConfigurationProblemKind::InvalidRunnerLabelPattern { .. }
         | ConfigurationProblemKind::InvalidLocalActionDirectory { .. }
-        | ConfigurationProblemKind::InvalidTimeoutMinutes { .. } => None,
+        | ConfigurationProblemKind::InvalidTimeoutMinutes { .. }
+        | ConfigurationProblemKind::UnknownShellOption { .. } => None,
     }
 }
 
@@ -230,6 +245,23 @@ fn configuration_problem_statement(kind: &ConfigurationProblemKind) -> String {
             format!(
                 "setting \"{path}\" names code \"{code}\", which rule \"{rule}\" does not declare"
             )
+        }
+        ConfigurationProblemKind::InvalidScriptLanguage { path, language, .. } => {
+            format!("setting \"{path}\" names the invalid script language \"{language}\"")
+        }
+        ConfigurationProblemKind::ShellOptionsOfLanguageWithoutOptions { path, language } => {
+            format!(
+                "setting \"{path}\" lists startup options for language \"{language}\", and only bash and sh have them"
+            )
+        }
+        ConfigurationProblemKind::UnknownShellOption {
+            path,
+            language,
+            option,
+            ..
+        } => format!("setting \"{path}\" names \"{option}\", which is no {language} option"),
+        ConfigurationProblemKind::DuplicateShellCommand { path, command } => {
+            format!("setting \"{path}\" declares the shell command \"{command}\" a second time")
         }
     }
 }

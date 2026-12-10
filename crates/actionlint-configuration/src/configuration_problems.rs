@@ -2,6 +2,7 @@ use std::fmt;
 
 use actionlint_builtin_rules::{RunnerLabelPatternProblem, TimeoutMinutes};
 use actionlint_glob_matching::FilterPatternProblems;
+use actionlint_script_analysis::InvalidScriptLanguage;
 use actionlint_source_text::Span;
 use actionlint_yaml_syntax::YamlSyntaxProblemKind;
 
@@ -187,6 +188,25 @@ pub enum ConfigurationProblemKind {
         minimum: TimeoutMinutes,
         maximum: TimeoutMinutes,
     },
+    InvalidScriptLanguage {
+        path: SettingPath,
+        language: String,
+        problem: InvalidScriptLanguage,
+    },
+    ShellOptionsOfLanguageWithoutOptions {
+        path: SettingPath,
+        language: String,
+    },
+    UnknownShellOption {
+        path: SettingPath,
+        language: String,
+        option: String,
+        closest: Option<String>,
+    },
+    DuplicateShellCommand {
+        path: SettingPath,
+        command: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,7 +257,11 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
-            | Self::TimeoutMinimumAboveMaximum { .. } => ConfigurationProblemSeverity::Error,
+            | Self::TimeoutMinimumAboveMaximum { .. }
+            | Self::InvalidScriptLanguage { .. }
+            | Self::ShellOptionsOfLanguageWithoutOptions { .. }
+            | Self::UnknownShellOption { .. }
+            | Self::DuplicateShellCommand { .. } => ConfigurationProblemSeverity::Error,
         }
     }
 
@@ -264,7 +288,11 @@ impl ConfigurationProblemKind {
             | Self::InvalidLocalActionDirectory { .. }
             | Self::DuplicateLocalActionDirectory { .. }
             | Self::InvalidTimeoutMinutes { .. }
-            | Self::TimeoutMinimumAboveMaximum { .. } => "invalid-configuration-value",
+            | Self::TimeoutMinimumAboveMaximum { .. }
+            | Self::InvalidScriptLanguage { .. }
+            | Self::ShellOptionsOfLanguageWithoutOptions { .. }
+            | Self::UnknownShellOption { .. }
+            | Self::DuplicateShellCommand { .. } => "invalid-configuration-value",
             Self::UnknownRule { .. } | Self::UnknownRuleCode { .. } => "unknown-configured-rule",
         }
     }

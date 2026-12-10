@@ -11,6 +11,7 @@ use actionlint_project_model::{
     Action, ActionDeclaration, ActionIdentity, DocumentId, DocumentKind, DocumentRole, Project,
     ProjectBuilder, StepReference, UsesCaller, UsesResolution,
 };
+use actionlint_script_analysis::CustomShells;
 use indoc::{formatdoc, indoc};
 
 const COMPONENT: &str = "actionlint_plugin_rshellcheck.wasm";
@@ -53,7 +54,7 @@ fn run_with_options(options: &str, project: &Project) -> PluginRun {
         })
         .unwrap()
         .with_options(options.to_owned());
-    run_plugins(host, &[plugin], project)
+    run_plugins(host, &[plugin], project, &CustomShells::default())
 }
 
 struct ProjectFixture {
@@ -674,38 +675,11 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
         actual: skipped_notes(&fixture.build()),
         expected: vec![
             note(
-                "cannot check the run scripts under shell \"pwsh\", a shell other than bash and sh",
-                "workflow.yml",
-                &[indoc! {r#"
-                    run: echo $1
-                            shell: pwsh"#},
-                    indoc! {r#"
-                    run: echo $2
-                            shell: pwsh"#}],
-            ),
-            note(
-                "cannot check the run scripts under shell \"perl {0}\", a shell other than bash and sh",
-                "workflow.yml",
-                &[indoc! {r#"
-                    run: echo $1
-                            shell: perl {0}"#}],
-            ),
-            note(
                 "cannot check the run scripts under shell \"bash -c {0}\", where the shell reads no script file from {0}",
                 "workflow.yml",
                 &[indoc! {r#"
                     run: echo $1
                             shell: bash -c {0}"#}],
-            ),
-            note(
-                "cannot check the run scripts whose shell holds an expression",
-                "workflow.yml",
-                &[indoc! {r#"
-                    run: echo $1
-                            shell: bash ${{ inputs.flags }} {0}"#},
-                    indoc! {r#"
-                    run: echo $1
-                            shell: ${{ inputs.shell }}"#}],
             ),
             note(
                 "cannot check the run scripts under shell \"sh -o pipefail {0}\", whose options lie outside the known options of that shell",
@@ -715,38 +689,11 @@ fn skipped_scripts_are_noted_once_per_file_and_shell() {
                             shell: sh -o pipefail {0}"#}],
             ),
             note(
-                "cannot check the run scripts without a shell on Windows runners, which run them in PowerShell",
-                "workflow.yml",
-                &["run: echo $1"],
-            ),
-            note(
                 "cannot check the run scripts under shell \"bash -o 'pipefail' {0}\" outside Linux and macOS runners, where the program decides the meaning of single quotes",
                 "workflow.yml",
                 &[indoc! {r#"
                     run: echo $1
                             shell: bash -o 'pipefail' {0}"#}],
-            ),
-            note(
-                "cannot check the run scripts without a shell on runners of unknown platform",
-                "workflow.yml",
-                &["run: echo $1"],
-            ),
-            note(
-                "cannot check the run scripts under run defaults written as an expression",
-                "workflow.yml",
-                &["run: echo $1"],
-            ),
-            note(
-                "cannot check the run scripts without a shell in a job whose container image is an expression or missing",
-                "workflow.yml",
-                &["run: echo $1"],
-            ),
-            note(
-                "cannot check the run scripts under shell \"python\", a shell other than bash and sh",
-                "action.yml",
-                &[indoc! {r#"
-                    run: echo $1
-                          shell: python"#}],
             ),
         ]
     );
