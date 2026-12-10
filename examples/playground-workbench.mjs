@@ -81,6 +81,11 @@ const notesTab = element('notes-tab');
 const statusCounts = element('status-counts');
 const statusCompleteness = element('status-completeness');
 const statusLookups = element('status-lookups');
+const explorerToggle = element('explorer-toggle');
+
+explorerToggle.addEventListener('click', () => {
+	explorerToggle.ariaExpanded = String(explorerToggle.ariaExpanded !== 'true');
+});
 
 function loadMonacoEditor() {
 	return new Promise((resolve, reject) => {
@@ -335,7 +340,7 @@ async function start() {
 
 	function problemItem(problem) {
 		const row = created('button', { type: 'button', className: 'problem-row' }, [
-			created('span', { className: `severity-${problem.severity}`, textContent: problem.severity }),
+			created('span', { className: `severity severity-${problem.severity}`, textContent: problem.severity }),
 			created('span', { className: 'finding-text' }, [
 				created('span', { className: 'message', textContent: problem.message }),
 				...(problem.help === null

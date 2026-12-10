@@ -22,8 +22,11 @@ const MEDIA_TYPES = new Map([
 	['wasm', 'application/wasm'],
 ]);
 
-async function openPlayground(browser, { missingPaths = [] } = {}) {
-	const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+const WIDE_SCREEN = { viewport: { width: 1400, height: 900 } };
+const PHONE_SCREEN = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+
+async function openPlayground(browser, { missingPaths = [], screen = WIDE_SCREEN } = {}) {
+	const context = await browser.newContext(screen);
 	const page = await context.newPage();
 	const requestsToGitHub = [];
 	const pageErrors = [];
@@ -64,10 +67,10 @@ async function afterTheCheck(page) {
 	);
 }
 
-async function withPlayground(run) {
+async function withPlayground(run, screen = WIDE_SCREEN) {
 	const browser = await chromium.launch({ channel: 'chrome' });
 	try {
-		const opened = await openPlayground(browser);
+		const opened = await openPlayground(browser, { screen });
 		await afterTheCheck(opened.page);
 		await run(opened);
 		assert.deepStrictEqual(opened.pageErrors, []);
@@ -122,7 +125,7 @@ test('the playground checks the sample with ShellCheck and a remote action manif
 		);
 
 		await page.locator('#notes-tab').click();
-		const noteCount = await page.locator('#notes li').count();
+		const noteCount = await page.locator('#notes li:not(.empty-view)').count();
 		assert.strictEqual(await page.locator('#notes-tab').textContent(), `Notes (${noteCount})`);
 		assert.strictEqual(await page.locator('#problems').isHidden(), true);
 	});
@@ -341,4 +344,140 @@ test('a language server that cannot start is named in the status bar', async () 
 	} finally {
 		await browser.close();
 	}
+});
+
+test('on a phone the page is as wide as the screen', async () => {
+	await withPlayground(async ({ page }) => {
+		const widths = await page.evaluate(() => ({
+			scrollWidth: document.documentElement.scrollWidth,
+			clientWidth: document.documentElement.clientWidth,
+		}));
+		assert.deepStrictEqual(widths, { scrollWidth: 360, clientWidth: 360 });
+	}, PHONE_SCREEN);
+});
+
+test('on a phone the status bar holds its texts at the bottom of the screen and leaves the panel uncovered', async () => {
+	await withPlayground(async ({ page }) => {
+		const statusBarPlace = await page.evaluate(() => {
+			const statusBar = document.getElementById('status-bar');
+			const status = statusBar.getBoundingClientRect();
+			const panel = document.getElementById('panel').getBoundingClientRect();
+			const sharedWidth = Math.max(0, Math.min(status.right, panel.right) - Math.max(status.left, panel.left));
+			const sharedHeight = Math.max(0, Math.min(status.bottom, panel.bottom) - Math.max(status.top, panel.top));
+			return {
+				statusBarBottom: status.bottom,
+				statusBarContentBeyondItsBox: statusBar.scrollHeight - statusBar.clientHeight,
+				areaSharedWithThePanel: sharedWidth * sharedHeight,
+			};
+		});
+		assert.deepStrictEqual(statusBarPlace, {
+			statusBarBottom: 740,
+			statusBarContentBeyondItsBox: 0,
+			areaSharedWithThePanel: 0,
+		});
+	}, PHONE_SCREEN);
+});
+
+const explorerState = async page => ({
+	toggleVisible: await page.locator('#explorer-toggle').isVisible(),
+	expanded: await page.locator('#explorer-toggle').getAttribute('aria-expanded'),
+	fileTreeVisible: await page.locator('#file-tree').isVisible(),
+});
+
+test('on a phone the explorer starts collapsed and its button opens and closes it', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await explorerState(page), {
+			toggleVisible: true,
+			expanded: 'false',
+			fileTreeVisible: false,
+		});
+		await page.locator('#explorer-toggle').click();
+		assert.deepStrictEqual(await explorerState(page), {
+			toggleVisible: true,
+			expanded: 'true',
+			fileTreeVisible: true,
+		});
+		await page.locator('#explorer-toggle').click();
+		assert.deepStrictEqual(await explorerState(page), {
+			toggleVisible: true,
+			expanded: 'false',
+			fileTreeVisible: false,
+		});
+	}, PHONE_SCREEN);
+});
+
+test('on a wide screen the explorer shows its files without a toggle', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await explorerState(page), {
+			toggleVisible: false,
+			expanded: 'false',
+			fileTreeVisible: true,
+		});
+	});
+});
+
+const shellScriptLicense = async page => ({
+	notice: await page.locator('#shell-script-license').innerText(),
+	linkText: await page.locator('#shell-script-license a').innerText(),
+	linkTarget: await page.locator('#shell-script-license a').getAttribute('href'),
+	linkVisible: await page.locator('#shell-script-license a').isVisible(),
+});
+
+test('on a phone the status bar names rshellcheck-core and its licence with a link', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await shellScriptLicense(page), {
+			notice: 'rshellcheck-core, licensed GPL-3.0-or-later',
+			linkText: 'rshellcheck-core',
+			linkTarget: 'https://github.com/kjanat/shellcheck-rs',
+			linkVisible: true,
+		});
+	}, PHONE_SCREEN);
+});
+
+test('on a wide screen the status bar says that rshellcheck-core checks shell scripts', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.deepStrictEqual(await shellScriptLicense(page), {
+			notice: 'Shell scripts are checked by rshellcheck-core, licensed GPL-3.0-or-later',
+			linkText: 'rshellcheck-core',
+			linkTarget: 'https://github.com/kjanat/shellcheck-rs',
+			linkVisible: true,
+		});
+	});
+});
+
+test('on a phone a problem row shows its severity and rule id on one line above its statement', async () => {
+	await withPlayground(async ({ page }) => {
+		assert.notStrictEqual(await problemRowCount(page), 0);
+		const misplacedParts = await page.evaluate(() =>
+			[...document.querySelectorAll('#problems .problem-row')].flatMap(row => {
+				const box = selector => row.querySelector(selector).getBoundingClientRect();
+				const severity = box('.severity');
+				const code = box('.code');
+				const message = box('.message');
+				const misplaced = [
+					code.top === severity.top ? null : 'the rule id stands beside the severity',
+					message.top >= Math.max(severity.bottom, code.bottom) ? null : 'the statement stands below them',
+					code.right <= document.documentElement.clientWidth ? null : 'the rule id ends on the screen',
+				].filter(expectation => expectation !== null);
+				return misplaced.length === 0 ? [] : [[row.querySelector('.code').textContent, misplaced]];
+			})
+		);
+		assert.deepStrictEqual(misplacedParts, []);
+	}, PHONE_SCREEN);
+});
+
+test('on a phone every touch target is at least 40 pixels high', async () => {
+	await withPlayground(async ({ page }) => {
+		await page.locator('#explorer-toggle').click();
+		const lowTouchTargets = await page.evaluate(() =>
+			[
+				...document.querySelectorAll(
+					'#explorer-toggle, #new-file, #restore-sample, #file-tree button, #tabs button, #panel-tabs button, #problems .problem-row',
+				),
+			]
+				.map(target => [target.ariaLabel ?? target.textContent, target.getBoundingClientRect().height])
+				.filter(([, height]) => height < 40)
+		);
+		assert.deepStrictEqual(lowTouchTargets, []);
+	}, PHONE_SCREEN);
 });
