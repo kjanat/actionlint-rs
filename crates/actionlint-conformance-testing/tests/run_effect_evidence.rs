@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use actionlint::builtin_rules::GITHUB_PROBE_MEASUREMENTS;
 use actionlint_conformance_testing::upstream_checkouts;
 use actionlint_rule_api::{
-    GithubProbeOutcome, GithubRunEffect, PinnedSourceLine, RunEffectEvidence,
+    GithubProbeOutcome, GithubRunEffect, PinnedSourceLine, RuleDeclaration, RunEffectEvidence,
 };
 
 const REPOSITORY_INSTRUCTIONS: &str = include_str!("../../../AGENTS.md");
@@ -309,6 +309,20 @@ fn defects_of_builtin_effect(effect: GithubRunEffect) -> Vec<String> {
     defects
 }
 
+fn declared_effects(
+    declaration: &RuleDeclaration,
+) -> impl Iterator<Item = (String, GithubRunEffect)> + '_ {
+    let codes = declaration
+        .codes()
+        .iter()
+        .map(|declared| (declared.code.to_string(), declared.effect_on_github_run));
+    let code_families = declaration
+        .code_families()
+        .iter()
+        .map(|family| (family.pattern(), family.effect_on_github_run));
+    codes.chain(code_families)
+}
+
 #[test]
 fn every_builtin_code_that_fails_the_run_cites_evidence_that_exists() {
     let rules = actionlint::builtin_rule_set().unwrap();
@@ -316,10 +330,10 @@ fn every_builtin_code_that_fails_the_run_cites_evidence_that_exists() {
         .declarations()
         .iter()
         .flat_map(|declaration| {
-            declaration.codes().iter().flat_map(move |declared| {
-                defects_of_builtin_effect(declared.effect_on_github_run)
+            declared_effects(declaration).flat_map(move |(code, effect)| {
+                defects_of_builtin_effect(effect)
                     .into_iter()
-                    .map(move |defect| format!("{}/{}: {defect}", declaration.id(), declared.code))
+                    .map(move |defect| format!("{}/{code}: {defect}", declaration.id()))
             })
         })
         .collect();
@@ -334,15 +348,14 @@ fn every_source_line_cited_by_a_builtin_code_exists_in_a_file_unchanged_at_the_p
         .declarations()
         .iter()
         .flat_map(|declaration| {
-            declaration.codes().iter().flat_map(move |declared| {
-                declared
-                    .effect_on_github_run
+            declared_effects(declaration).flat_map(move |(code, effect)| {
+                effect
                     .evidence()
                     .and_then(cited_source_line)
                     .map(defects_of_a_cited_line_at_its_pin)
                     .unwrap_or_default()
                     .into_iter()
-                    .map(move |defect| format!("{}/{}: {defect}", declaration.id(), declared.code))
+                    .map(move |defect| format!("{}/{code}: {defect}", declaration.id()))
             })
         })
         .collect();

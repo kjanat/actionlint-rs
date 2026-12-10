@@ -419,7 +419,7 @@ mod tests {
             .filter(|note| note["kind"] == "analysis-incomplete")
             .filter_map(|note| note["reason"].as_str())
             .filter_map(|reason| reason.rsplit_once(": "))
-            .map(|(_, detail)| detail.to_owned())
+            .map(|(_, detail)| detail.trim_end_matches(')').to_owned())
             .collect()
     }
 

@@ -109,6 +109,7 @@ impl Rule for Events {
             &EMPTY_WORKFLOWS_FILTER,
             &SCHEDULE_WITHOUT_ENTRIES,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

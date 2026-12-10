@@ -26,6 +26,7 @@ impl Rule for ReportsEachDocumentWithoutReadingItsCallers {
         id: "reports-each-document",
         description: "test rule",
         codes: &[&DOCUMENT_SEEN],
+        code_families: &[],
     };
 
     fn check<'project>(

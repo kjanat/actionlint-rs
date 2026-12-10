@@ -124,6 +124,7 @@ impl Rule for ScriptInterpolation {
             &VALUE_MAY_CHANGE_SCRIPT_SYNTAX,
             &SCALAR_OUTSIDE_DATA_ARGUMENT,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

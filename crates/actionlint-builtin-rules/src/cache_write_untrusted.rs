@@ -22,6 +22,7 @@ impl Rule for CacheWriteUntrusted {
         id: "cache-write-untrusted",
         description: "Report a cache-mode that grants cache writes in a workflow that low-trust events start",
         codes: &[&CACHE_WRITES_ON_LOW_TRUST_TRIGGER],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -35,6 +35,7 @@ impl Rule for MissingFile {
         id: "missing-file",
         description: "Report files that runs.main, runs.pre, runs.post or a local runs.image names and the repository lacks",
         codes: &[&EXECUTION_FILE_MISSING, &EXECUTION_FILE_IS_UNBUILT_OUTPUT],
+        code_families: &[],
     };
 
     fn check<'project>(

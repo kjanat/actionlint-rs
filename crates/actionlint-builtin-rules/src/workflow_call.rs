@@ -259,6 +259,7 @@ impl Rule for WorkflowCall {
             &REUSABLE_WORKFLOW_CALL_CYCLE,
             &REUSABLE_WORKFLOW_NESTED_TOO_DEEPLY,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

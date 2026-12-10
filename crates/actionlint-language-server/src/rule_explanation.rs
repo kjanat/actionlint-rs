@@ -37,6 +37,14 @@ pub enum RuleCodeEvidence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleCodeFamilyListing {
+    pub prefix: String,
+    pub pattern: String,
+    pub effect_on_github_run: &'static str,
+    pub evidence: Vec<RuleCodeEvidence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleListing {
     pub rule: String,
     pub description: String,
@@ -44,6 +52,7 @@ pub struct RuleListing {
     pub subject_occurs_in: &'static str,
     pub enabled_by_default: bool,
     pub codes: Vec<RuleCodeListing>,
+    pub code_families: Vec<RuleCodeFamilyListing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -139,6 +148,20 @@ fn listing(declaration: &RuleDeclaration, enablement: &RuleEnablement) -> RuleLi
                     .unwrap_or_default(),
             })
             .collect(),
+        code_families: declaration
+            .code_families()
+            .iter()
+            .map(|family| RuleCodeFamilyListing {
+                prefix: family.prefix.clone(),
+                pattern: family.pattern(),
+                effect_on_github_run: effect_on_github_run_name(family.effect_on_github_run),
+                evidence: family
+                    .effect_on_github_run
+                    .evidence()
+                    .map(run_effect_evidence_description)
+                    .unwrap_or_default(),
+            })
+            .collect(),
     }
 }
 
@@ -186,6 +209,22 @@ pub fn render_rule_listing(rule: &RuleListing, detail: RuleCodeDetail, text: &mu
                 code.effect_on_github_run
             );
             render_evidence(&code.evidence, text);
+        }
+        text.push('\n');
+    }
+    for family in &rule.code_families {
+        let _ = write!(
+            text,
+            "  codes: {} (the severity of each finding)",
+            family.pattern
+        );
+        if detail == RuleCodeDetail::SeverityEffectAndEvidence {
+            let _ = write!(
+                text,
+                "\n    effect on the run: {}",
+                family.effect_on_github_run
+            );
+            render_evidence(&family.evidence, text);
         }
         text.push('\n');
     }

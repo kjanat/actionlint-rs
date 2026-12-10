@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actionlint_diagnostic::{Location, RuleId, Severity};
+use actionlint_diagnostic::{DiagnosticCode, Location, RuleId, Severity};
 use actionlint_rule_api::RuleDeclaration;
 use actionlint_source_text::{SourceId, Span};
 use actionlint_suppression_policy::{
@@ -26,6 +26,7 @@ pub struct ResolvedLintSettings {
     pub permission: SuppressionPermission,
     pub configured_ignores: Vec<ConfiguredIgnore>,
     pub rule_state_origins: BTreeMap<RuleId, Span>,
+    pub code_state_origins: BTreeMap<(RuleId, DiagnosticCode), Span>,
     pub problems: Vec<ConfigurationProblem>,
 }
 
@@ -74,19 +75,14 @@ impl KnownRules<'_> {
         found
     }
 
-    fn selector(
+    fn resolve_code(
         &self,
         text: &Spanned<String>,
+        rule_name: &str,
+        code_name: &str,
         path: &SettingPath,
         problems: &mut Vec<ConfigurationProblem>,
-    ) -> Option<SuppressionSelector> {
-        let Some((rule_name, code_name)) = text.value.split_once('/') else {
-            if let Some(selector) = go_rule_selector(&text.value, self.declarations) {
-                return Some(selector);
-            }
-            let rule = self.resolve(text, path, problems)?;
-            return Some(SuppressionSelector::WholeRule { rule });
-        };
+    ) -> Option<(RuleId, DiagnosticCode)> {
         let rule_part = Spanned {
             value: rule_name.to_owned(),
             span: text.span,
@@ -96,12 +92,9 @@ impl KnownRules<'_> {
             .declarations
             .iter()
             .find(|declaration| declaration.id() == &rule)
-            .and_then(|declaration| declaration.declared_code(code_name));
+            .and_then(|declaration| declaration.code_declaration(code_name));
         match declared {
-            Some(declared) => Some(SuppressionSelector::OneCode {
-                rule,
-                code: declared.code.clone(),
-            }),
+            Some(declared) => Some((rule, declared.code().clone())),
             None => {
                 problems.push(ConfigurationProblem {
                     span: text.span,
@@ -115,11 +108,28 @@ impl KnownRules<'_> {
             }
         }
     }
+
+    fn selector(
+        &self,
+        text: &Spanned<String>,
+        path: &SettingPath,
+        problems: &mut Vec<ConfigurationProblem>,
+    ) -> Option<SuppressionSelector> {
+        let Some((rule_name, code_name)) = text.value.split_once('/') else {
+            if let Some(selector) = go_rule_selector(&text.value, self.declarations) {
+                return Some(selector);
+            }
+            let rule = self.resolve(text, path, problems)?;
+            return Some(SuppressionSelector::WholeRule { rule });
+        };
+        let (rule, code) = self.resolve_code(text, rule_name, code_name, path, problems)?;
+        Some(SuppressionSelector::OneCode { rule, code })
+    }
 }
 
-fn state_of_level(level: RuleLevel, rule: &RuleId, baseline: &RuleEnablement) -> RuleState {
+fn state_of_level(level: RuleLevel, default: RuleState) -> RuleState {
     match level {
-        RuleLevel::Default => baseline.state_of(rule),
+        RuleLevel::Default => default,
         RuleLevel::Off => RuleState::Disabled,
         RuleLevel::On => RuleState::Enabled,
         RuleLevel::Information => RuleState::EnabledWithSeverity(Severity::Information),
@@ -166,6 +176,7 @@ pub fn resolve_lint_settings(
     let mut problems = Vec::new();
     let mut enablement = defaults.clone();
     let mut origins = BTreeMap::new();
+    let mut code_origins = BTreeMap::new();
     if let Some(preset) = &configuration.rule_preset {
         let state = match preset.value {
             RulePreset::Recommended => None,
@@ -182,6 +193,21 @@ pub fn resolve_lint_settings(
     let baseline = enablement.clone();
     let mut permission = SuppressionPermission::Allowed;
     for setting in &configuration.rule_settings {
+        if let Some((rule_name, code_name)) = setting.rule.value.split_once('/') {
+            let Some((rule, code)) = known.resolve_code(
+                &setting.rule,
+                rule_name,
+                code_name,
+                &setting.path,
+                &mut problems,
+            ) else {
+                continue;
+            };
+            let state = state_of_level(setting.level.value, RuleState::Enabled);
+            code_origins.insert((rule.clone(), code.clone()), setting.level.span);
+            enablement = enablement.with_code_state(rule, code, state);
+            continue;
+        }
         let Some(rule) = known.resolve(&setting.rule, &setting.path, &mut problems) else {
             continue;
         };
@@ -218,13 +244,23 @@ pub fn resolve_lint_settings(
                 }
             };
         }
-        let state = state_of_level(setting.level.value, &rule, &baseline);
+        let state = state_of_level(setting.level.value, baseline.state_of(&rule));
         origins.insert(rule.clone(), setting.level.span);
         enablement = enablement.with_state(rule, state);
     }
     let disable_path = SettingPath::root().key("lint").key("rules").key("disable");
     for (index, name) in configuration.disabled_rules.iter().enumerate() {
-        if let Some(rule) = known.resolve(name, &disable_path.index(index), &mut problems) {
+        let path = disable_path.index(index);
+        if let Some((rule_name, code_name)) = name.value.split_once('/') {
+            if let Some((rule, code)) =
+                known.resolve_code(name, rule_name, code_name, &path, &mut problems)
+            {
+                code_origins.insert((rule.clone(), code.clone()), name.span);
+                enablement = enablement.with_code_state(rule, code, RuleState::Disabled);
+            }
+            continue;
+        }
+        if let Some(rule) = known.resolve(name, &path, &mut problems) {
             origins.insert(rule.clone(), name.span);
             enablement = enablement.with_state(rule, RuleState::Disabled);
         }
@@ -257,6 +293,7 @@ pub fn resolve_lint_settings(
         permission,
         configured_ignores,
         rule_state_origins: origins,
+        code_state_origins: code_origins,
         problems,
     }
 }

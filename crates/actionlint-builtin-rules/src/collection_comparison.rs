@@ -31,6 +31,7 @@ impl Rule for CollectionComparison {
         id: "collection-comparison",
         description: "Report == and != between two objects or two arrays",
         codes: &[&COLLECTION_IDENTITY_COMPARISON],
+        code_families: &[],
     };
 
     /// The runner compares objects and arrays by reference.

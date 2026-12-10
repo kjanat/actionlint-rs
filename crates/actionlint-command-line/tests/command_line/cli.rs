@@ -82,6 +82,43 @@ fn a_check_with_an_error_finding_exits_with_status_one() {
 }
 
 #[test]
+fn a_shellcheck_finding_has_its_shellcheck_code_and_the_configuration_file_disables_that_code() {
+    let tree = ScratchTree::git_repository_in_target_directory("cli-shellcheck-code");
+    tree.write(
+        WORKFLOW,
+        indoc! {r#"
+            on: push
+            permissions: {}
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo $1 $(date)
+        "#},
+    );
+    let without_configuration = check(&tree, &[]).findings;
+    tree.write(
+        ".github/actionlint.yaml",
+        indoc! {r#"
+            lint:
+              rules:
+                disable: [shellcheck/SC2086]
+        "#},
+    );
+    let with_sc2086_disabled = check(&tree, &[]).findings;
+    similar_asserts::assert_eq!(
+        actual: (without_configuration, with_sc2086_disabled),
+        expected: (
+            vec![
+                finding(WORKFLOW, "shellcheck/SC2086", "information"),
+                finding(WORKFLOW, "shellcheck/SC2046", "warning"),
+            ],
+            vec![finding(WORKFLOW, "shellcheck/SC2046", "warning")],
+        ),
+    );
+}
+
+#[test]
 fn a_clean_check_prints_no_report_on_standard_output_and_its_summary_on_standard_error() {
     let tree = ScratchTree::git_repository_in_target_directory("cli-clean-check");
     tree.write(WORKFLOW, CLEAN_WORKFLOW);

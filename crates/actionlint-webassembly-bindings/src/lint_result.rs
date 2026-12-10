@@ -321,7 +321,7 @@ pub fn rule_defect_report(defect: &RuleDefect) -> RuleDefectReport {
     match defect {
         RuleDefect::UndeclaredCode { rule, code } => RuleDefectReport::UndeclaredCode {
             rule: rule.to_string(),
-            code: (*code).to_owned(),
+            code: code.clone(),
         },
         RuleDefect::InvalidFix { rule, defect } => RuleDefectReport::InvalidFix {
             rule: rule.to_string(),
@@ -557,7 +557,7 @@ mod tests {
         similar_asserts::assert_eq!(
             actual: rule_defect_report(&RuleDefect::UndeclaredCode {
                 rule: rule.clone(),
-                code: "mystery-code",
+                code: "mystery-code".to_owned(),
             }),
             expected: RuleDefectReport::UndeclaredCode {
                 rule: "sample-rule".to_owned(),

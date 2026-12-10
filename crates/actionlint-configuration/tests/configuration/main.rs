@@ -15,7 +15,7 @@ use actionlint_configuration::{
     resolve_lint_settings,
 };
 use actionlint_diagnostic::{DiagnosticCode, RuleId, Severity};
-use actionlint_rule_api::{DeclaredCode, GithubRunEffect, RuleDeclaration};
+use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect, RuleDeclaration};
 use actionlint_source_text::{SourceId, SourceText};
 use actionlint_suppression_policy::{
     ForbiddenRules, ForbiddenSuppressionReporting, RuleCheck, RuleEnablement, RuleState,
@@ -885,6 +885,7 @@ fn declared_rule(name: &str, codes: &[&str]) -> RuleDeclaration {
                 effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
             })
             .collect(),
+        Vec::new(),
     )
     .unwrap()
 }
@@ -1048,6 +1049,121 @@ fn lint_settings_resolve_presets_levels_disables_ignores_and_permission() {
     similar_asserts::assert_eq!(
         actual: rule_states(&resolved.enablement, &["forbidden-suppression"]),
         expected: [("forbidden-suppression", RuleState::Disabled)]
+    );
+}
+
+fn declared_rule_with_code_family(name: &str, prefix: &str) -> RuleDeclaration {
+    RuleDeclaration::new(
+        rule(name),
+        "a rule of this test that wraps a tool",
+        "RunStep",
+        Vec::new(),
+        vec![DeclaredCodeFamily {
+            prefix: prefix.to_owned(),
+            effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+        }],
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_code_of_a_code_family_takes_a_level_a_disable_and_an_ignore_and_a_non_member_is_unknown() {
+    let declarations = [declared_rule_with_code_family("shellcheck", "SC")];
+    let text = indoc! {r#"
+        lint:
+          rules:
+            external:
+              shellcheck/SC2086: warn
+              shellcheck/SC2016: default
+              shellcheck/SC20x5: error
+            disable: [shellcheck/SC2034, shellcheck/shellcheck-error]
+        ignores:
+          - { rule: shellcheck/SC2164, job: a }
+    "#};
+    let parsed = parse(text, ConfigurationFormat::Yaml);
+    similar_asserts::assert_eq!(actual: problem_kinds(&parsed), expected: []);
+    let resolved = resolve_lint_settings(
+        &parsed.configuration,
+        SourceId::new(1),
+        &declarations,
+        &RuleEnablement::every_rule_enabled(),
+    );
+    let code = |name: &str| DiagnosticCode::new(name).unwrap();
+    let code_states: Vec<(&str, RuleState)> = ["SC2086", "SC2016", "SC2034", "SC2046"]
+        .into_iter()
+        .map(|name| {
+            (
+                name,
+                resolved
+                    .enablement
+                    .state_of_code(&rule("shellcheck"), &code(name)),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: code_states,
+        expected: [
+            ("SC2086", RuleState::EnabledWithSeverity(Severity::Warning)),
+            ("SC2016", RuleState::Enabled),
+            ("SC2034", RuleState::Disabled),
+            ("SC2046", RuleState::Enabled),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: rule_states(&resolved.enablement, &["shellcheck"]),
+        expected: [("shellcheck", RuleState::Enabled)]
+    );
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .code_state_origins
+            .iter()
+            .map(|((rule, code), span)| (rule.as_str(), code.as_str(), slice(text, *span)))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("shellcheck", "SC2016", "default"),
+            ("shellcheck", "SC2034", "shellcheck/SC2034"),
+            ("shellcheck", "SC2086", "warn"),
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .configured_ignores
+            .iter()
+            .map(|ignore| ignore.selector.clone())
+            .collect::<Vec<_>>(),
+        expected: [SuppressionSelector::OneCode {
+            rule: rule("shellcheck"),
+            code: code("SC2164"),
+        }]
+    );
+    let unknown_code = |text: &str, path: SettingPath, code: &str| {
+        (
+            text.to_owned(),
+            ConfigurationProblemKind::UnknownRuleCode {
+                path,
+                rule: "shellcheck".to_owned(),
+                code: code.to_owned(),
+            },
+        )
+    };
+    similar_asserts::assert_eq!(
+        actual: resolved
+            .problems
+            .iter()
+            .map(|problem| (slice(text, problem.span).to_owned(), problem.kind.clone()))
+            .collect::<Vec<_>>(),
+        expected: [
+            unknown_code(
+                "shellcheck/SC20x5",
+                path(&["lint", "rules", "external", "shellcheck/SC20x5"]),
+                "SC20x5"
+            ),
+            unknown_code(
+                "shellcheck/shellcheck-error",
+                path(&["lint", "rules", "disable"]).index(1),
+                "shellcheck-error"
+            ),
+        ]
     );
 }
 

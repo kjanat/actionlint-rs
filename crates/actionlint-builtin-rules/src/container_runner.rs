@@ -46,6 +46,7 @@ impl Rule for ContainerRunner {
             &CONTAINER_ON_RUNNER_WITHOUT_LINUX,
             &CONTAINER_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

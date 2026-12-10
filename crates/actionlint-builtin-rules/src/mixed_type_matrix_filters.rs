@@ -25,6 +25,7 @@ impl Rule for MixedTypeMatrixFilters {
         description: "Report a matrix include or exclude value whose scalar type differs from the \
                       vector values it is compared with",
         codes: &[&MATRIX_FILTER_COMPARES_DIFFERENT_TYPES],
+        code_families: &[],
     };
 
     /// The runner matches an include or exclude value with the loose equality of expressions.

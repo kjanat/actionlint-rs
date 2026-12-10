@@ -97,6 +97,7 @@ impl Rule for ConcurrencyGroup {
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS,
             &QUEUE_MAXIMUM_WITH_CANCEL_IN_PROGRESS_IN_EXPRESSION,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

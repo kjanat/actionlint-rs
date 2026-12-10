@@ -343,7 +343,7 @@ fn rule_defects_and_notes_of_every_project_follow_the_findings_of_all_projects()
         completeness: Completeness::incomplete("the plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     let second_analysis = AnalysisReport {
@@ -494,7 +494,7 @@ fn colors_mark_the_place_the_severity_the_rule_the_gutter_and_the_carets() {
         completeness: Completeness::incomplete("the plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     similar_asserts::assert_eq!(

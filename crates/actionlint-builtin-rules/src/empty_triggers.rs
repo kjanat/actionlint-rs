@@ -19,6 +19,7 @@ impl Rule for EmptyTriggers {
         id: "empty-triggers",
         description: "Report workflows whose on section names no event",
         codes: &[&WORKFLOW_WITHOUT_TRIGGERS],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -60,6 +60,7 @@ impl Rule for InvalidOutputFile {
             &DELIMITED_RECORD_WITHOUT_NAME_OR_DELIMITER,
             &DELIMITED_RECORD_WITHOUT_CLOSING_DELIMITER,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

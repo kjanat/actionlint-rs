@@ -13,10 +13,17 @@ pub struct RuleCode {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct RuleCodeFamily {
+    pub prefix: &'static str,
+    pub effect_on_github_run: Option<GithubRunEffect>,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
+    pub code_families: &'static [&'static RuleCodeFamily],
 }
 
 pub trait Rule {
@@ -122,6 +129,14 @@ pub fn describe_plugin<P: Plugin>() -> PluginDescription {
                             name: code.name.to_owned(),
                             default_severity: code.default_severity,
                             effect_on_github_run: code.effect_on_github_run,
+                        })
+                        .collect(),
+                    code_families: metadata
+                        .code_families
+                        .iter()
+                        .map(|family| types::RuleCodeFamily {
+                            prefix: family.prefix.to_owned(),
+                            effect_on_github_run: family.effect_on_github_run,
                         })
                         .collect(),
                 }

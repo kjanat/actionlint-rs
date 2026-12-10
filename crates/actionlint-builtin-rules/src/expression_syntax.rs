@@ -46,6 +46,7 @@ impl Rule for ExpressionSyntax {
             &INVALID_EXPRESSION_SYNTAX,
             &EXPRESSION_EXCEEDS_MAXIMUM_LENGTH,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

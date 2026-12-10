@@ -177,6 +177,7 @@ impl Rule for CacheOperation {
         id: "cache-operation",
         description: "Report a cache action whose restore or save the cache-mode of its job blocks",
         codes: &[&CACHE_OPERATION_BLOCKED_BY_CACHE_MODE],
+        code_families: &[],
     };
 
     fn check<'project>(

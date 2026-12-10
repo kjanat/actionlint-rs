@@ -1,5 +1,6 @@
 use actionlint_analysis_engine::analyze;
-use actionlint_builtin_rules::{RunScriptDiagnostics, ShellCheckScripts};
+use actionlint_builtin_rules::{RunScriptDiagnostics, ShellCheckScripts, builtin_rule_set};
+use actionlint_diagnostic::Severity;
 use actionlint_rule_api::RuleSet;
 use actionlint_script_analysis::{
     ReportedWhen, ScriptDiagnosisCompleteness, ScriptFinding, ScriptFindingCode,
@@ -47,11 +48,11 @@ fn one_rule_reports_job_steps_and_composite_action_steps() {
     similar_asserts::assert_eq!(
         actual: texts(&findings),
         expected: [
-            ("workflow.yml", "shellcheck-information", "$1"),
-            ("action.yml", "shellcheck-information", "$1"),
+            ("workflow.yml", "SC2086", "$1"),
+            ("action.yml", "SC2086", "$1"),
         ]
     );
-    let expected = "SC2086: Double quote to prevent globbing and word splitting";
+    let expected = "Double quote to prevent globbing and word splitting";
     similar_asserts::assert_eq!(actual: findings[0].message, expected: expected);
     similar_asserts::assert_eq!(actual: findings[1].message, expected: expected);
 }
@@ -68,7 +69,7 @@ fn findings_in_a_literal_block_map_to_their_source_line() {
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("workflow.yml", "shellcheck-information", "$1")]
+        expected: [("workflow.yml", "SC2086", "$1")]
     );
 }
 
@@ -84,7 +85,7 @@ fn findings_in_a_folded_block_map_across_folded_line_breaks() {
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("workflow.yml", "shellcheck-information", "$1")]
+        expected: [("workflow.yml", "SC2086", "$1")]
     );
 }
 
@@ -96,7 +97,7 @@ fn findings_in_a_double_quoted_scalar_map_across_escape_sequences() {
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("workflow.yml", "shellcheck-information", "$1")]
+        expected: [("workflow.yml", "SC2086", "$1")]
     );
 }
 
@@ -112,7 +113,7 @@ fn an_aliased_script_is_checked_where_its_anchor_holds_the_text() {
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("workflow.yml", "shellcheck-information", "$1")]
+        expected: [("workflow.yml", "SC2086", "$1")]
     );
 }
 
@@ -177,9 +178,9 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
             (*case, codes_and_texts)
         })
         .collect();
-    let quote = || "SC2086: Double quote to prevent globbing and word splitting".to_owned();
+    let quote = || "Double quote to prevent globbing and word splitting".to_owned();
     let quote_when_push = || {
-        "SC2086: Double quote to prevent globbing and word splitting \
+        "Double quote to prevent globbing and word splitting \
          (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")"
             .to_owned()
     };
@@ -193,7 +194,7 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
                 "double-quoted scalar",
                 vec![
                     (
-                        "SC2291: Quote repeated spaces to avoid them collapsing into one".to_owned(),
+                        "Quote repeated spaces to avoid them collapsing into one".to_owned(),
                         r#"echo \"${{ github.ref }}\"\t$1"#.to_owned(),
                     ),
                     (quote(), "$1".to_owned()),
@@ -213,8 +214,10 @@ fn findings_in_scripts_holding_templates_map_to_the_source_in_every_scalar_style
 }
 
 #[test]
-fn severities_choose_the_rule_code() {
-    let findings = workflow_findings(
+fn each_finding_has_the_shellcheck_code_and_the_severity_that_shellcheck_gives_it() {
+    let mut fixture = ProjectFixture::new();
+    fixture.workflow(
+        "workflow.yml",
         &job_with_steps(concat!(
             "      - run: '[ -z \"$x\"]'\n",
             "      - run: cd dir\n",
@@ -222,34 +225,43 @@ fn severities_choose_the_rule_code() {
             "      - run: echo $1\n",
             "      - run: x=`date`\n",
         )),
-        RULE,
     );
-    let codes: Vec<(&str, &str, &str)> = findings
+    let project = fixture.build();
+    let report = analyze(&project, &builtin_rule_set().unwrap());
+    let codes_texts_and_severities: Vec<(&str, &str, Severity)> = report
+        .diagnostics
         .iter()
-        .map(|finding| {
+        .filter(|diagnostic| diagnostic.rule().as_str() == RULE)
+        .map(|diagnostic| {
+            let source = project.source(diagnostic.origin().source).unwrap();
             (
-                finding.code.as_str(),
-                finding.text.as_str(),
-                finding.message.get(..6).unwrap_or_default(),
+                diagnostic.code().as_str(),
+                source.slice(diagnostic.origin().span).unwrap(),
+                diagnostic.severity(),
             )
         })
         .collect();
     similar_asserts::assert_eq!(
-        actual: codes,
+        actual: codes_texts_and_severities,
         expected: [
-            ("shellcheck-error", "", "SC1073"),
-            ("shellcheck-error", "", "SC1019"),
-            ("shellcheck-error", "", "SC1020"),
-            ("shellcheck-error", "", "SC1072"),
-            ("shellcheck-warning", "cd dir", "SC2164"),
-            ("shellcheck-information", "$1", "SC2086"),
-            ("shellcheck-warning", "x", "SC2034"),
-            ("shellcheck-style", "`date`", "SC2006"),
+            ("SC1073", "", Severity::Error),
+            ("SC1019", "", Severity::Error),
+            ("SC1020", "", Severity::Error),
+            ("SC1072", "", Severity::Error),
+            ("SC2164", "cd dir", Severity::Warning),
+            ("SC2086", "$1", Severity::Information),
+            ("SC2034", "x", Severity::Warning),
+            ("SC2006", "`date`", Severity::Information),
         ]
     );
+    let cd_message = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code().as_str() == "SC2164")
+        .map(|diagnostic| diagnostic.message());
     similar_asserts::assert_eq!(
-        actual: findings[4].message,
-        expected: "SC2164: Use 'cd ... || exit' or 'cd ... || return' in case cd fails"
+        actual: cd_message,
+        expected: Some("Use 'cd ... || exit' or 'cd ... || return' in case cd fails")
     );
 }
 
@@ -271,22 +283,11 @@ fn the_effective_shell_chooses_the_dialect_or_skips_the_script() {
     ]
     .concat();
     let findings = workflow_findings(&job_with_steps(&steps), RULE);
-    let codes: Vec<(&str, &str)> = findings
+    let codes: Vec<&str> = findings
         .iter()
-        .map(|finding| {
-            (
-                finding.code.as_str(),
-                finding.message.get(..6).unwrap_or_default(),
-            )
-        })
+        .map(|finding| finding.code.as_str())
         .collect();
-    similar_asserts::assert_eq!(
-        actual: codes,
-        expected: [
-            ("shellcheck-warning", "SC3010"),
-            ("shellcheck-information", "SC2086"),
-        ]
-    );
+    similar_asserts::assert_eq!(actual: codes, expected: ["SC3010", "SC2086"]);
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn runner_defaults_check_linux_and_macos_and_skip_windows_and_unknown_runners() 
     let positional_parameter = || {
         vec![(
             "workflow.yml".to_owned(),
-            "shellcheck-information".to_owned(),
+            "SC2086".to_owned(),
             "$1".to_owned(),
         )]
     };
@@ -371,9 +372,9 @@ fn a_job_default_shell_chooses_the_dialect_of_its_scripts() {
             .map(|finding| (finding.code.as_str(), finding.text.as_str(), finding.message.as_str()))
             .collect::<Vec<_>>(),
         expected: vec![(
-            "shellcheck-warning",
+            "SC3010",
             "[[ -n x ]]",
-            "SC3010: In POSIX sh, [[ ]] is undefined",
+            "In POSIX sh, [[ ]] is undefined",
         )]
     );
 }
@@ -560,7 +561,7 @@ fn a_failing_cd_ends_the_script_under_the_runner_default_arguments() {
     );
     let reported: Vec<&str> = findings
         .iter()
-        .filter(|finding| finding.message.starts_with("SC2164"))
+        .filter(|finding| finding.code == "SC2164")
         .map(|finding| finding.text.as_str())
         .collect();
     similar_asserts::assert_eq!(
@@ -593,7 +594,7 @@ fn a_failing_cd_in_a_composite_action_ends_the_script_under_the_selected_shell()
     );
     similar_asserts::assert_eq!(
         actual: texts(&findings),
-        expected: [("action.yml", "shellcheck-warning", "cd bare_step")]
+        expected: [("action.yml", "SC2164", "cd bare_step")]
     );
 }
 
@@ -627,7 +628,7 @@ fn shell_arguments_the_runner_cannot_pass_a_script_to_are_skipped() {
                 "bash -u {0}",
                 vec![(
                     "workflow.yml".to_owned(),
-                    "shellcheck-information".to_owned(),
+                    "SC2086".to_owned(),
                     "$1".to_owned(),
                 )],
             ),
@@ -666,7 +667,7 @@ fn single_quotes_after_the_script_path_are_trusted_only_on_unix_runners() {
     let positional_parameter = || {
         vec![(
             "workflow.yml".to_owned(),
-            "shellcheck-information".to_owned(),
+            "SC2086".to_owned(),
             "$1".to_owned(),
         )]
     };
@@ -710,7 +711,7 @@ fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() 
     let unused = |text: &str| -> Vec<String> {
         workflow_findings(text, RULE)
             .into_iter()
-            .filter(|finding| finding.message.starts_with("SC2034"))
+            .filter(|finding| finding.code == "SC2034")
             .map(|finding| finding.text)
             .collect()
     };
@@ -737,7 +738,7 @@ fn environment_names_are_exported_so_that_an_assignment_to_them_is_not_unused() 
 fn unused_assignments(findings: &[Finding]) -> Vec<&str> {
     findings
         .iter()
-        .filter(|finding| finding.message.starts_with("SC2034"))
+        .filter(|finding| finding.code == "SC2034")
         .map(|finding| finding.text.as_str())
         .collect()
 }
@@ -875,7 +876,7 @@ fn computed_and_inserted_environment_names_export_nothing_extra() {
     );
     let unused: Vec<&str> = findings
         .iter()
-        .filter(|finding| finding.message.starts_with("SC2034"))
+        .filter(|finding| finding.code == "SC2034")
         .map(|finding| finding.text.as_str())
         .collect();
     similar_asserts::assert_eq!(actual: unused, expected: ["known"]);
@@ -904,14 +905,14 @@ fn known_template_values_are_checked_and_the_findings_name_the_value() {
         actual: codes_texts_and_messages(&findings),
         expected: vec![
             (
-                "shellcheck-information",
+                "SC2086",
                 "${{ github.event_name == 'push' && '$HOME' || 'x' }}",
-                "SC2086: Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
+                "Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
             ),
             (
-                "shellcheck-warning",
+                "SC1010",
                 "",
-                "SC1010: Use semicolon or linefeed before 'done' (or quote to make it literal)",
+                "Use semicolon or linefeed before 'done' (or quote to make it literal)",
             ),
         ]
     );
@@ -927,16 +928,22 @@ fn findings_in_several_templates_name_only_the_templates_on_their_rows() {
         )),
         RULE,
     );
-    let messages: Vec<&str> = findings
+    let codes_and_messages: Vec<(&str, &str)> = findings
         .iter()
-        .map(|finding| finding.message.as_str())
+        .map(|finding| (finding.code.as_str(), finding.message.as_str()))
         .collect();
     similar_asserts::assert_eq!(
-        actual: messages,
+        actual: codes_and_messages,
         expected: [
-            "SC2035: Use ./*glob* or -- *glob* so names with dashes won't become options (when ${{ inputs.glob && '*.txt' || '' }} is \"*.txt\")",
-            "SC2086: Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
-            "SC2086: Double quote to prevent globbing and word splitting",
+            (
+                "SC2035",
+                "Use ./*glob* or -- *glob* so names with dashes won't become options (when ${{ inputs.glob && '*.txt' || '' }} is \"*.txt\")",
+            ),
+            (
+                "SC2086",
+                "Double quote to prevent globbing and word splitting (when ${{ github.event_name == 'push' && '$HOME' || 'x' }} is \"$HOME\")",
+            ),
+            ("SC2086", "Double quote to prevent globbing and word splitting"),
         ]
     );
 }
@@ -952,13 +959,13 @@ fn alternatives_with_unusual_characters_are_quoted_by_code_point() {
     );
     let messages: Vec<&str> = findings
         .iter()
+        .filter(|finding| finding.code == "SC1073")
         .map(|finding| finding.message.as_str())
-        .filter(|message| message.starts_with("SC1073"))
         .collect();
     similar_asserts::assert_eq!(
         actual: messages,
         expected: vec![
-            "SC1073: Couldn't parse this double quoted string. Fix to allow more checks \
+            "Couldn't parse this double quoted string. Fix to allow more checks \
              (when ${{ inputs.a && '$AU+200B\"x\\y' || 'y' }} is \"$AU+200B\\\"x\\\\y\")",
         ]
     );
@@ -1001,12 +1008,12 @@ fn default_shell_detection_matches_the_go_fixture() {
         vec![
             (
                 "workflow.yml".to_owned(),
-                "shellcheck-information".to_owned(),
+                "SC2086".to_owned(),
                 "$Env".to_owned(),
             ),
             (
                 "workflow.yml".to_owned(),
-                "shellcheck-error".to_owned(),
+                "SC2283".to_owned(),
                 "=".to_owned(),
             ),
         ]
@@ -1060,21 +1067,21 @@ fn positions_match_the_go_integration_fixture() {
         include_str!("testdata/shellcheck/shellcheck_integration.yaml"),
         RULE,
     );
-    let quote = "SC2086: Double quote to prevent globbing and word splitting";
+    let quote = "Double quote to prevent globbing and word splitting";
     similar_asserts::assert_eq!(
         actual: codes_texts_and_messages(&findings),
         expected: vec![
-            ("shellcheck-information", "$FOO", quote),
-            ("shellcheck-information", "$FOO", quote),
-            ("shellcheck-information", "$FOO", quote),
-            ("shellcheck-information", "$FOO", quote),
-            ("shellcheck-information", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
             (
-                "shellcheck-information",
+                "SC2291",
                 "echo \"x\"\t$FOO",
-                "SC2291: Quote repeated spaces to avoid them collapsing into one",
+                "Quote repeated spaces to avoid them collapsing into one",
             ),
-            ("shellcheck-information", "$FOO", quote),
+            ("SC2086", "$FOO", quote),
         ]
     );
 }
@@ -1107,8 +1114,8 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
                 RULE,
             )
             .into_iter()
+            .filter(|finding| finding.code == "SC3010")
             .map(|finding| finding.message)
-            .filter(|message| message.starts_with("SC3010"))
             .collect();
             (*case, messages)
         })
@@ -1118,7 +1125,7 @@ fn a_job_container_runs_a_script_without_a_shell_through_sh() {
         expected: vec![
             (
                 "container: node:22",
-                vec!["SC3010: In POSIX sh, [[ ]] is undefined".to_owned()],
+                vec!["In POSIX sh, [[ ]] is undefined".to_owned()],
             ),
             ("no container", Vec::new()),
             ("container: ''", Vec::new()),
@@ -1174,7 +1181,7 @@ fn a_stopped_dataflow_analysis_is_noted_and_an_unplaced_finding_lands_on_the_scr
         .collect();
     similar_asserts::assert_eq!(
         actual: placed,
-        expected: vec![("echo $1", "SC2154: Placed outside the script")]
+        expected: vec![("echo $1", "Placed outside the script")]
     );
     similar_asserts::assert_eq!(
         actual: skipped_rule_notes_of_completeness_naming_rule(&project, &report.completeness, RULE),

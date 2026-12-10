@@ -22,6 +22,7 @@ impl Rule for DeprecatedInput {
         id: "deprecated-input",
         description: "Report step inputs that the called action marks as deprecated",
         codes: &[&DEPRECATED_INPUT_SUPPLIED],
+        code_families: &[],
     };
 
     /// The runner warns about each supplied input that has a `deprecationMessage`.

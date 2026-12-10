@@ -14,6 +14,7 @@ impl Rule for ReportsEveryJobAtItsId {
         id: "reports-every-job",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -35,6 +36,7 @@ impl Rule for ReportsEveryStep {
         id: "reports-every-step",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -30,6 +30,7 @@ impl Rule for ContainerCredentials {
             &HARDCODED_CONTAINER_PASSWORD,
             &INCOMPLETE_REGISTRY_CREDENTIALS,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

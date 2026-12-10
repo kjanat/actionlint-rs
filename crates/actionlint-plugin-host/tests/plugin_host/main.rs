@@ -251,6 +251,38 @@ fn a_plugin_report_on_a_document_becomes_a_diagnostic_with_its_declared_severity
 }
 
 #[test]
+fn a_plugin_reports_a_code_of_its_declared_code_family_with_the_severity_of_the_finding() {
+    let host = host_with(PluginLimits::default());
+    let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();
+    let project = workflow_project("on: push # plugin-wrapped-tool-finding\n");
+    let run = run_plugins(&host, &[plugin], &project);
+    similar_asserts::assert_eq!(actual: run.failures, expected: []);
+    let source = project.documents()[0].source();
+    let wrapped_tool_findings: Vec<(&str, Severity, Option<&str>)> = run
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.rule().as_str() == "misbehaving:report-wrapped-tool-findings"
+        })
+        .map(|diagnostic| {
+            (
+                diagnostic.code().as_str(),
+                diagnostic.severity(),
+                source.slice(diagnostic.origin().span),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: wrapped_tool_findings,
+        expected: [(
+            "PYI044",
+            Severity::Information,
+            Some("plugin-wrapped-tool-finding")
+        )]
+    );
+}
+
+#[test]
 fn a_job_rule_of_a_plugin_receives_each_job() {
     let host = host_with(PluginLimits::default());
     let plugin = load(&host, MISBEHAVING_COMPONENT).unwrap();

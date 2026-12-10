@@ -68,6 +68,7 @@ impl Rule for ExpressionType {
             &RESULT_TYPE_MISMATCH,
             &INPUT_DEFAULT_RESULT_TYPE_MISMATCH,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

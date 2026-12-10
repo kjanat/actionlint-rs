@@ -467,6 +467,7 @@ pub fn resolved_lint_settings(
             permission: actionlint_suppression_policy::SuppressionPermission::Allowed,
             configured_ignores: Vec::new(),
             rule_state_origins: std::collections::BTreeMap::new(),
+            code_state_origins: std::collections::BTreeMap::new(),
             problems: Vec::new(),
         },
     })

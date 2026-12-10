@@ -26,6 +26,7 @@ impl Rule for ChecksEachExpression {
         id: "checks-each-expression",
         description: "test rule",
         codes: &[&NEVER_REPORTED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -46,6 +47,7 @@ impl Rule for ChecksEachDocument {
         id: "checks-each-document",
         description: "test rule",
         codes: &[&NEVER_REPORTED],
+        code_families: &[],
     };
 
     fn check<'project>(

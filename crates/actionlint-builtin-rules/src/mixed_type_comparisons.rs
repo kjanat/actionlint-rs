@@ -26,6 +26,7 @@ impl Rule for MixedTypeComparisons {
         description: "Report a workflow if condition that compares a string reference with a \
                       number or boolean literal",
         codes: &[&STRING_COMPARED_WITH_NUMBER_OR_BOOLEAN],
+        code_families: &[],
     };
 
     /// The runner converts a string to a number when the other operand is a number or a boolean.

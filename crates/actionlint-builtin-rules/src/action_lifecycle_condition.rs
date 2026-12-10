@@ -28,6 +28,7 @@ impl Rule for ActionLifecycleCondition {
         id: "action-lifecycle-condition",
         description: "Report pre-if and post-if in an action without the script they guard",
         codes: &[&PRE_IF_WITHOUT_PRE, &POST_IF_WITHOUT_POST],
+        code_families: &[],
     };
 
     /// The runner reads pre-if and post-if of every action, and evaluates them only for an

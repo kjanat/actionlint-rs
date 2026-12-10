@@ -84,6 +84,7 @@ impl Rule for ExpressionCall {
             &JSON_MEMBER_COLLISION,
             &PERMISSIVE_JSON_ARGUMENT,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

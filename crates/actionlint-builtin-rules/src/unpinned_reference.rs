@@ -42,6 +42,7 @@ impl Rule for UnpinnedReference {
             &REUSABLE_WORKFLOW_NOT_PINNED_TO_COMMIT,
             &CONTAINER_IMAGE_NOT_PINNED_TO_DIGEST,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -46,11 +46,17 @@ interface types {
         effect-on-github-run: option<github-run-effect>,
     }
 
+    record rule-code-family {
+        prefix: string,
+        effect-on-github-run: option<github-run-effect>,
+    }
+
     record rule-declaration {
         id: string,
         description: string,
         subject: subject-kind,
         codes: list<rule-code>,
+        code-families: list<rule-code-family>,
     }
 
     record plugin-description {
@@ -122,6 +128,7 @@ interface types {
 
     record report {
         code: string,
+        severity: option<severity>,
         origin: span,
         reported-through: list<span>,
         message: string,

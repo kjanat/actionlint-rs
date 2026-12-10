@@ -52,6 +52,7 @@ impl Rule for StepId {
             &RESERVED_STEP_ID_PREFIX,
             &DUPLICATE_STEP_ID,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

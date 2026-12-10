@@ -28,6 +28,7 @@ impl Rule for StepNameTruncatedInJobLog {
         id: "step-name-truncated-in-job-log",
         description: "Report step names wider than the job log page shows on one line",
         codes: &[&STEP_NAME_WIDER_THAN_JOB_LOG_LINE],
+        code_families: &[],
     };
 
     fn check<'project>(

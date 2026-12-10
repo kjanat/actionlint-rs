@@ -62,6 +62,7 @@ impl Rule for UncancellableCondition {
         id: "uncancellable-condition",
         description: "Report job conditions that call always() and can be true after the workflow is cancelled",
         codes: &[&JOB_RUNS_AFTER_CANCELLATION],
+        code_families: &[],
     };
 
     /// The status semantics follow `conditionContextTruth` in the Go implementation.

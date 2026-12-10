@@ -50,6 +50,7 @@ impl Rule for WorkflowCommandSyntax {
             &UNKNOWN_WORKFLOW_COMMAND,
             &WORKFLOW_COMMAND_WITHOUT_CLOSING_SEPARATOR,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

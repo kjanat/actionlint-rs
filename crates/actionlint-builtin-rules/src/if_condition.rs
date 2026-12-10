@@ -51,6 +51,7 @@ impl Rule for IfCondition {
             &CONSTANT_TRUE_CONDITION,
             &CONSTANT_FALSE_CONDITION,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

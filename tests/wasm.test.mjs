@@ -327,10 +327,14 @@ jobs:
 `;
 	const result = lintFiles([{ path: WORKFLOW_PATH, text: workflow }]);
 	assert.deepStrictEqual(
-		result.diagnostics.map(diagnostic => [diagnostic.rule, textUnderTheByteSpan(workflow, diagnostic.location)]),
-		[['shellcheck', '$HOME']],
+		result.diagnostics.map(diagnostic => [
+			diagnostic.rule,
+			diagnostic.code,
+			diagnostic.severity,
+			textUnderTheByteSpan(workflow, diagnostic.location),
+		]),
+		[['shellcheck', 'SC2086', 'information', '$HOME']],
 	);
-	assert.match(result.diagnostics[0].message, /^SC2086/);
 });
 
 test('the TypeScript declaration types lintFiles and its result', () => {

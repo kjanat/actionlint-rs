@@ -12,7 +12,7 @@ use actionlint_host_interfaces::{
     GitError, GitFileMode, GitIgnoreFileMatches, GitListedFile, GitRecordedMode, GitRepository,
     GitWorkingTreeListing,
 };
-use actionlint_rule_api::{GithubProbeOutcome, GithubRunEffect};
+use actionlint_rule_api::{GithubProbeOutcome, GithubRunEffect, RuleDeclaration};
 
 struct GithubProbeRun {
     workflow_file: &'static str,
@@ -253,29 +253,23 @@ fn findings_by_probe_file(
     findings
 }
 
-fn declared_effects() -> BTreeMap<String, GithubRunEffect> {
-    builtin_rule_set()
-        .unwrap()
-        .declarations()
+fn declared_effect(declarations: &[RuleDeclaration], rule_and_code: &str) -> GithubRunEffect {
+    let (rule, code) = rule_and_code.split_once('/').unwrap();
+    declarations
         .iter()
-        .flat_map(|declaration| {
-            declaration.codes().iter().map(move |declared| {
-                (
-                    format!("{}/{}", declaration.id(), declared.code),
-                    declared.effect_on_github_run,
-                )
-            })
-        })
-        .collect()
+        .find(|declaration| declaration.id().as_str() == rule)
+        .and_then(|declaration| declaration.code_declaration(code))
+        .map(|declared| declared.effect_on_github_run())
+        .unwrap_or_else(|| panic!("{rule_and_code} is not declared"))
 }
 
 fn run_verdict_of_the_pipeline(
     reported: &BTreeSet<(Severity, String)>,
-    effects: &BTreeMap<String, GithubRunEffect>,
+    declarations: &[RuleDeclaration],
 ) -> RunVerdict {
     let effects: Vec<GithubRunEffect> = reported
         .iter()
-        .map(|(_, code)| effects[code.as_str()])
+        .map(|(_, code)| declared_effect(declarations, code))
         .collect();
     if effects
         .iter()
@@ -320,7 +314,7 @@ fn github_run_link(directory: &ProbeDirectory, run_id: u64) -> String {
 
 fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
     let findings = findings_by_probe_file(directory);
-    let effects = declared_effects();
+    let declarations = builtin_rule_set().unwrap().declarations();
     let nothing_reported = BTreeSet::new();
     let (actual, expected): (Vec<ProbeVerdict>, Vec<ProbeVerdict>) = directory
         .runs
@@ -337,7 +331,7 @@ fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
                 ProbeVerdict {
                     workflow_file: run.workflow_file,
                     github_run: github_run_link(directory, run.github_run_id),
-                    run_verdict: run_verdict_of_the_pipeline(reported, &effects),
+                    run_verdict: run_verdict_of_the_pipeline(reported, &declarations),
                     missing_evidence,
                 },
                 ProbeVerdict {
@@ -357,7 +351,7 @@ fn assert_the_pipeline_agrees_with_github(directory: &ProbeDirectory) {
                 ProbeVerdict {
                     workflow_file: loaded.workflow_file,
                     github_run: control_run.clone(),
-                    run_verdict: run_verdict_of_the_pipeline(reported, &effects),
+                    run_verdict: run_verdict_of_the_pipeline(reported, &declarations),
                     missing_evidence: Vec::new(),
                 },
                 ProbeVerdict {

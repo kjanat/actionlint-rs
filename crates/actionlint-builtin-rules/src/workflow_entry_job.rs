@@ -26,6 +26,7 @@ impl Rule for WorkflowEntryJob {
         id: "workflow-entry-job",
         description: "Require a job without needs, the job a workflow run starts with",
         codes: &[&NO_JOB_WITHOUT_NEEDS],
+        code_families: &[],
     };
 
     fn check<'project>(

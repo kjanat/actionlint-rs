@@ -1,18 +1,18 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticCode, DiagnosticWording, Fix, FixApplicability, InvalidFix, Location,
-    RuleId, TextEdit,
+    RuleId, Severity, TextEdit,
 };
 use actionlint_project_model::UsesLocation;
 use actionlint_source_text::{SourceId, Span};
 use actionlint_workflow_model::AliasUseSite;
 
-use crate::rule::RuleCode;
+use crate::rule::{RuleCode, RuleCodeFamily};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleDefect {
     UndeclaredCode {
         rule: RuleId,
-        code: &'static str,
+        code: String,
     },
     InvalidFix {
         rule: RuleId,
@@ -53,6 +53,7 @@ pub(crate) struct ReporterOutput {
 pub struct Reporter {
     rule: RuleId,
     declared_codes: &'static [&'static RuleCode],
+    declared_code_families: &'static [&'static RuleCodeFamily],
     source: SourceId,
     alias_uses: Vec<AliasUseSite>,
     diagnostics: Vec<Diagnostic>,
@@ -64,12 +65,14 @@ impl Reporter {
     pub(crate) fn new(
         rule: RuleId,
         declared_codes: &'static [&'static RuleCode],
+        declared_code_families: &'static [&'static RuleCodeFamily],
         source: SourceId,
         alias_uses: Vec<AliasUseSite>,
     ) -> Self {
         Self {
             rule,
             declared_codes,
+            declared_code_families,
             source,
             alias_uses,
             diagnostics: Vec::new(),
@@ -108,6 +111,64 @@ impl Reporter {
         wording: impl Into<DiagnosticWording>,
         fix: ProposedFix,
     ) {
+        let Some(fix) = self.fix_in_source(fix) else {
+            return;
+        };
+        let reported_before = self.diagnostics.len();
+        self.report_through(code, span, Vec::new(), wording);
+        self.add_fix_to_new_diagnostic(reported_before, fix);
+    }
+
+    pub fn report_family_code(
+        &mut self,
+        family: &'static RuleCodeFamily,
+        code: &str,
+        severity: Severity,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        self.report_family_code_through(family, code, severity, span, Vec::new(), wording);
+    }
+
+    pub fn report_family_code_with_fix(
+        &mut self,
+        family: &'static RuleCodeFamily,
+        code: &str,
+        severity: Severity,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+        fix: ProposedFix,
+    ) {
+        let Some(fix) = self.fix_in_source(fix) else {
+            return;
+        };
+        let reported_before = self.diagnostics.len();
+        self.report_family_code_through(family, code, severity, span, Vec::new(), wording);
+        self.add_fix_to_new_diagnostic(reported_before, fix);
+    }
+
+    pub fn report_family_code_through(
+        &mut self,
+        family: &'static RuleCodeFamily,
+        code: &str,
+        severity: Severity,
+        origin: Span,
+        use_sites: Vec<Span>,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        let declared = self.declared_code_families.contains(&family) && family.contains(code);
+        let diagnostic_code = DiagnosticCode::new(code).ok().filter(|_| declared);
+        let Some(diagnostic_code) = diagnostic_code else {
+            self.defects.push(RuleDefect::UndeclaredCode {
+                rule: self.rule.clone(),
+                code: code.to_owned(),
+            });
+            return;
+        };
+        self.push_diagnostic(diagnostic_code, severity, origin, use_sites, wording);
+    }
+
+    fn fix_in_source(&mut self, fix: ProposedFix) -> Option<Fix> {
         let edits = fix
             .edits
             .into_iter()
@@ -119,18 +180,19 @@ impl Reporter {
                 replacement: edit.replacement,
             })
             .collect();
-        let fix = match Fix::new(fix.title, fix.applicability, edits) {
-            Ok(fix) => fix,
+        match Fix::new(fix.title, fix.applicability, edits) {
+            Ok(fix) => Some(fix),
             Err(defect) => {
                 self.defects.push(RuleDefect::InvalidFix {
                     rule: self.rule.clone(),
                     defect,
                 });
-                return;
+                None
             }
-        };
-        let reported_before = self.diagnostics.len();
-        self.report_through(code, span, Vec::new(), wording);
+        }
+    }
+
+    fn add_fix_to_new_diagnostic(&mut self, reported_before: usize, fix: Fix) {
         if self.diagnostics.len() > reported_before
             && let Some(diagnostic) = self.diagnostics.pop()
         {
@@ -193,10 +255,27 @@ impl Reporter {
         let Some(diagnostic_code) = diagnostic_code else {
             self.defects.push(RuleDefect::UndeclaredCode {
                 rule: self.rule.clone(),
-                code: code.name,
+                code: code.name.to_owned(),
             });
             return;
         };
+        self.push_diagnostic(
+            diagnostic_code,
+            code.default_severity,
+            origin,
+            use_sites,
+            wording,
+        );
+    }
+
+    fn push_diagnostic(
+        &mut self,
+        code: DiagnosticCode,
+        severity: Severity,
+        origin: Span,
+        use_sites: Vec<Span>,
+        wording: impl Into<DiagnosticWording>,
+    ) {
         let alias_sites = self
             .alias_uses
             .iter()
@@ -207,8 +286,8 @@ impl Reporter {
         through.dedup();
         let diagnostic = Diagnostic::new(
             self.rule.clone(),
-            diagnostic_code,
-            code.default_severity,
+            code,
+            severity,
             Location {
                 source: self.source,
                 span: origin,

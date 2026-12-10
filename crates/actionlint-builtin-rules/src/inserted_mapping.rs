@@ -50,6 +50,7 @@ impl Rule for InsertedMapping {
         id: "inserted-mapping",
         description: "Report the value of a ${{ insert }} key that GitHub cannot insert",
         codes: &[&EMPTY_KEY_IN_INSERTED_MAPPING],
+        code_families: &[],
     };
 
     fn check<'project>(

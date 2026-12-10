@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use actionlint_diagnostic::{DiagnosticCode, RuleId, RuleNamespace, Severity};
 use actionlint_rule_api::{
-    DeclaredCode, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration, RunEffectEvidence,
-    Subject,
+    DeclaredCode, DeclaredCodeFamily, GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration,
+    RunEffectEvidence, Subject,
 };
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, Linker};
@@ -342,7 +342,7 @@ fn with_deadline<T>(engine: &Engine, deadline: Duration, call: impl FnOnce() -> 
     result
 }
 
-fn severity_of(severity: types::Severity) -> Severity {
+pub(crate) fn severity_of(severity: types::Severity) -> Severity {
     match severity {
         types::Severity::Information => Severity::Information,
         types::Severity::Warning => Severity::Warning,
@@ -408,11 +408,20 @@ pub(crate) fn validated_description(
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(invalid)?;
+        let code_families = declared
+            .code_families
+            .iter()
+            .map(|family| DeclaredCodeFamily {
+                prefix: family.prefix.clone(),
+                effect_on_github_run: effect_on_github_run_of(family.effect_on_github_run),
+            })
+            .collect();
         let declaration = RuleDeclaration::new(
             id,
             declared.description,
             subject_name(declared.subject),
             codes,
+            code_families,
         )
         .map_err(invalid)?;
         rules.push(LoadedPluginRule {
@@ -453,6 +462,7 @@ mod tests {
             description: format!("{id} description"),
             subject,
             codes,
+            code_families: Vec::new(),
         }
     }
 
@@ -577,6 +587,38 @@ mod tests {
                 GithubRunEffect::RunFailsAtLoadOrStartup(RunEffectEvidence::DeclaredByPlugin),
                 GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin),
                 GithubRunEffect::NoEffectOnTheRun,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_declared_code_family_keeps_its_prefix_and_maps_its_effect_on_the_github_run() {
+        let mut declared = rule("wrapped-tool", SubjectKind::Step, Vec::new());
+        declared.code_families = vec![
+            types::RuleCodeFamily {
+                prefix: "PYI".to_owned(),
+                effect_on_github_run: None,
+            },
+            types::RuleCodeFamily {
+                prefix: "E".to_owned(),
+                effect_on_github_run: Some(types::GithubRunEffect::StepOrJobFailsWhenReached),
+            },
+        ];
+        let (_, rules) =
+            validated_description("plugin.wasm", description("example", vec![declared])).unwrap();
+        similar_asserts::assert_eq!(
+            actual: rules[0].declaration.code_families(),
+            expected: [
+                DeclaredCodeFamily {
+                    prefix: "PYI".to_owned(),
+                    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+                },
+                DeclaredCodeFamily {
+                    prefix: "E".to_owned(),
+                    effect_on_github_run: GithubRunEffect::StepOrJobFailsWhenReached(
+                        RunEffectEvidence::DeclaredByPlugin
+                    ),
+                },
             ]
         );
     }

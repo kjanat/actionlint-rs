@@ -34,6 +34,7 @@ impl Rule for ExecutableBit {
         id: "executable-bit",
         description: "Report repository scripts that a run step executes directly while Git records them without the executable bit",
         codes: &[&SCRIPT_WITHOUT_EXECUTABLE_BIT],
+        code_families: &[],
     };
 
     fn check<'project>(

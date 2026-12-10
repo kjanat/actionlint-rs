@@ -48,6 +48,7 @@ impl Rule for StepLocalEnvReference {
         id: "step-local-env-reference",
         description: "Report env references to a variable that only the env of an earlier step declares",
         codes: &[&ENV_DECLARED_ONLY_BY_AN_EARLIER_STEP],
+        code_families: &[],
     };
 
     /// The runner gives each step its own env on top of the job env, and names compare without

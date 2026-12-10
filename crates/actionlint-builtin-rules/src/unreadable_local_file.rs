@@ -26,6 +26,7 @@ impl Rule for UnreadableLocalFile {
         id: "unreadable-local-file",
         description: "Report local actions and reusable workflows whose files the check cannot read",
         codes: &[&LOCAL_ACTION_UNREADABLE, &LOCAL_WORKFLOW_UNREADABLE],
+        code_families: &[],
     };
 
     fn check<'project>(

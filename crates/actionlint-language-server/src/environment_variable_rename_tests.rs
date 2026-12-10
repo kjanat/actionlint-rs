@@ -354,8 +354,8 @@ fn the_renamed_workflow_has_the_findings_of_the_original() {
     similar_asserts::assert_eq!(
         actual: (finding_codes(&text), finding_codes(&renamed_text)),
         expected: (
-            vec!["shellcheck-information".to_owned()],
-            vec!["shellcheck-information".to_owned()]
+            vec!["SC2086".to_owned()],
+            vec!["SC2086".to_owned()]
         )
     );
 }

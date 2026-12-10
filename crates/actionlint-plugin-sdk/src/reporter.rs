@@ -1,6 +1,6 @@
 use actionlint_diagnostic::DiagnosticWording;
 
-use crate::bindings::actionlint::plugin::types::{Fix, Report, Span};
+use crate::bindings::actionlint::plugin::types::{Fix, Report, Severity, Span};
 use crate::rule::RuleCode;
 
 #[derive(Debug, Default)]
@@ -25,9 +25,41 @@ impl Reporter {
         wording: impl Into<DiagnosticWording>,
         fixes: Vec<Fix>,
     ) {
-        let wording = wording.into();
+        self.push_report(code.name, None, span, wording.into(), fixes);
+    }
+
+    pub fn report_family_code(
+        &mut self,
+        code: &str,
+        severity: Severity,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+    ) {
+        self.report_family_code_with_fixes(code, severity, span, wording, Vec::new());
+    }
+
+    pub fn report_family_code_with_fixes(
+        &mut self,
+        code: &str,
+        severity: Severity,
+        span: Span,
+        wording: impl Into<DiagnosticWording>,
+        fixes: Vec<Fix>,
+    ) {
+        self.push_report(code, Some(severity), span, wording.into(), fixes);
+    }
+
+    fn push_report(
+        &mut self,
+        code: &str,
+        severity: Option<Severity>,
+        span: Span,
+        wording: DiagnosticWording,
+        fixes: Vec<Fix>,
+    ) {
         self.reports.push(Report {
-            code: code.name.to_owned(),
+            code: code.to_owned(),
+            severity,
             origin: span,
             reported_through: Vec::new(),
             message: wording.statement().to_owned(),

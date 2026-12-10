@@ -101,6 +101,7 @@ impl Rule for Matrix {
             &DUPLICATE_MATRIX_VALUE,
             &EXCLUDE_MATCHES_NO_COMBINATION,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

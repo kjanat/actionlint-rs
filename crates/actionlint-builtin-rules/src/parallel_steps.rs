@@ -134,6 +134,7 @@ impl Rule for ParallelSteps {
             &REFERENCE_TO_UNKNOWN_STEP,
             &REFERENCE_TO_STEP_NOT_IN_BACKGROUND,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

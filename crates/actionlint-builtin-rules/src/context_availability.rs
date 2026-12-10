@@ -38,6 +38,7 @@ impl Rule for ContextAvailability {
         id: "context-availability",
         description: "Report contexts and functions that GitHub does not provide where the expression occurs",
         codes: &[&CONTEXT_NOT_AVAILABLE, &FUNCTION_NOT_AVAILABLE],
+        code_families: &[],
     };
 
     fn check<'project>(

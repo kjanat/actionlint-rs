@@ -48,6 +48,7 @@ impl Rule for RecordsTheFactsOfEveryExpression {
         id: "records-expression-facts",
         description: "test rule",
         codes: &[],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -99,6 +100,7 @@ impl Rule for RecordsTheMatrixKeysOfEveryJob {
         id: "records-matrix-keys",
         description: "test rule",
         codes: &[],
+        code_families: &[],
     };
 
     fn check<'project>(

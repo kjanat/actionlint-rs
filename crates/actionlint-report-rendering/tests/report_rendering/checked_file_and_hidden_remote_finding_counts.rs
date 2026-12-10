@@ -94,7 +94,7 @@ fn rule_defect_lines_and_incompleteness_note_lines_render_apart_from_the_pretty_
         completeness: Completeness::incomplete("the cache holds no answer"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing",
+            code: "missing".to_owned(),
         }],
     };
     let with_a_note = AnalysisReport {

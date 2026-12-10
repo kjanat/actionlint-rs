@@ -42,6 +42,7 @@ impl Rule for ScriptInjection {
         id: "script-injection",
         description: "Report untrusted input and secrets that the runner pastes into script text",
         codes: &[&UNTRUSTED_INTERPOLATION, &SECRET_INTERPOLATION],
+        code_families: &[],
     };
 
     fn check<'project>(

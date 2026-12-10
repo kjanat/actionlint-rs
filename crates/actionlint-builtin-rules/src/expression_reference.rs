@@ -91,6 +91,7 @@ impl Rule for ExpressionReference {
             &UNKNOWN_CONFIGURATION_VARIABLE,
             &UNKNOWN_SECRET,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

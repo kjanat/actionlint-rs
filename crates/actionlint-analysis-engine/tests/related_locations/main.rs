@@ -34,6 +34,7 @@ impl Rule for ReportsOneFindingWithTwoRelatedLocations {
         id: "reports-related-locations",
         description: "test rule",
         codes: &[&SHARED_CODE],
+        code_families: &[],
     };
 
     fn check<'project>(

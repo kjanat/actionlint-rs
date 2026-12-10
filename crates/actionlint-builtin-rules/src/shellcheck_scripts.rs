@@ -1,7 +1,7 @@
 use actionlint_diagnostic::Severity;
 use actionlint_rule_api::{
-    GithubRunEffect, Reporter, Rule, RuleCode, RuleContext, RuleMetadata, RunStep, RunStepView,
-    ScopeOwner, StepSettings,
+    GithubRunEffect, Reporter, Rule, RuleCodeFamily, RuleContext, RuleMetadata, RunStep,
+    RunStepView, ScopeOwner, StepSettings,
 };
 use actionlint_script_analysis::{
     ReportedWhen, ScriptDiagnosisCompleteness, ScriptFindingCode, ScriptFindingSeverity,
@@ -46,27 +46,8 @@ impl<Backend: RunScriptDiagnostics> ShellCheckScripts<Backend> {
     }
 }
 
-pub const SHELLCHECK_ERROR: RuleCode = RuleCode {
-    name: "shellcheck-error",
-    default_severity: Severity::Error,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-
-pub const SHELLCHECK_WARNING: RuleCode = RuleCode {
-    name: "shellcheck-warning",
-    default_severity: Severity::Warning,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-
-pub const SHELLCHECK_INFORMATION: RuleCode = RuleCode {
-    name: "shellcheck-information",
-    default_severity: Severity::Information,
-    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
-};
-
-pub const SHELLCHECK_STYLE: RuleCode = RuleCode {
-    name: "shellcheck-style",
-    default_severity: Severity::Information,
+pub const SHELLCHECK_CODES: RuleCodeFamily = RuleCodeFamily {
+    prefix: "SC",
     effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
 };
 
@@ -136,12 +117,8 @@ impl<Backend: RunScriptDiagnostics + 'static> Rule for ShellCheckScripts<Backend
     const METADATA: RuleMetadata = RuleMetadata {
         id: crate::SHELLCHECK_RULE_ID,
         description: "Check bash and sh run scripts with ShellCheck",
-        codes: &[
-            &SHELLCHECK_ERROR,
-            &SHELLCHECK_WARNING,
-            &SHELLCHECK_INFORMATION,
-            &SHELLCHECK_STYLE,
-        ],
+        codes: &[],
+        code_families: &[&SHELLCHECK_CODES],
     };
 
     fn check<'project>(
@@ -205,13 +182,12 @@ impl<Backend: RunScriptDiagnostics + 'static> Rule for ShellCheckScripts<Backend
                 .description
                 .strip_suffix('.')
                 .unwrap_or(&finding.description);
-            report.report(
-                code_for(finding.severity),
+            report.report_family_code(
+                &SHELLCHECK_CODES,
+                &format!("SC{number}"),
+                severity_of(finding.severity),
                 span,
-                format!(
-                    "SC{number}: {description}{}",
-                    condition_suffix(&reported_when)
-                ),
+                format!("{description}{}", condition_suffix(&reported_when)),
             );
         }
     }
@@ -223,12 +199,11 @@ fn dataflow_stop_explanation(internal_error: &str) -> String {
     )
 }
 
-fn code_for(severity: ScriptFindingSeverity) -> &'static RuleCode {
+fn severity_of(severity: ScriptFindingSeverity) -> Severity {
     match severity {
-        ScriptFindingSeverity::Error => &SHELLCHECK_ERROR,
-        ScriptFindingSeverity::Warning => &SHELLCHECK_WARNING,
-        ScriptFindingSeverity::Information => &SHELLCHECK_INFORMATION,
-        ScriptFindingSeverity::Style => &SHELLCHECK_STYLE,
+        ScriptFindingSeverity::Error => Severity::Error,
+        ScriptFindingSeverity::Warning => Severity::Warning,
+        ScriptFindingSeverity::Information | ScriptFindingSeverity::Style => Severity::Information,
     }
 }
 

@@ -19,6 +19,7 @@ impl Rule for ActionInputDeprecation {
         id: "action-input-deprecation",
         description: "Require a deprecated action input to say what replaces it",
         codes: &[&EMPTY_DEPRECATION_MESSAGE],
+        code_families: &[],
     };
 
     fn check<'project>(

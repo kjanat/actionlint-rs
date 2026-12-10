@@ -147,6 +147,18 @@ fn effective_listing(
             ),
         );
     }
+    for (rule, code, state) in lint.enablement.configured_code_states() {
+        push(
+            &format!("lint.rules.{rule}/{code}"),
+            rule_state_text(state),
+            lint.code_state_origins
+                .get(&(rule.clone(), code.clone()))
+                .map_or_else(
+                    || "default".to_owned(),
+                    |span| origin_of_span(loaded, *span),
+                ),
+        );
+    }
     if let Some(loaded) = loaded {
         for ignore in &loaded.parsed.configuration.ignores {
             push(

@@ -70,6 +70,7 @@ impl Rule for CronSchedule {
             &SCHEDULE_MORE_FREQUENT_THAN_FIVE_MINUTES,
             &UNKNOWN_TIME_ZONE,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

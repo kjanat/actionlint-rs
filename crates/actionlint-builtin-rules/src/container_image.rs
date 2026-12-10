@@ -60,6 +60,7 @@ impl Rule for ContainerImage {
             &JOB_CONTAINER_MAPPING_WITHOUT_IMAGE_KEY,
             &EMPTY_IMAGE_AFTER_DOCKER_PREFIX,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

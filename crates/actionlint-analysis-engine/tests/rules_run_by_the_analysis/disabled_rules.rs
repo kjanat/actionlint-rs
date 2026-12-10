@@ -16,6 +16,7 @@ impl Rule for ReportsAndSkipsEveryStep {
         id: "reports-and-skips",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(

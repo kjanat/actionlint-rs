@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use actionlint::rule_api::{GithubRunEffect, InvalidRuleDeclaration};
+use actionlint::diagnostic::Diagnostic;
+use actionlint::rule_api::{GithubRunEffect, InvalidRuleDeclaration, RuleDeclaration};
 use actionlint::source_text::{SourceId, SourceText, SourceTextTooLarge};
 use actionlint::{
     InMemoryCheckError, InMemoryFile, InMemoryRemoteRepositoryFiles, RemoteFileCachePolicy,
@@ -43,19 +43,15 @@ pub enum RustVerdictError {
     UndeclaredCode(String),
 }
 
-fn declared_effects() -> Result<BTreeMap<String, GithubRunEffect>, InvalidRuleDeclaration> {
-    Ok(builtin_rule_set()?
-        .declarations()
+fn declared_effect(
+    declarations: &[RuleDeclaration],
+    diagnostic: &Diagnostic,
+) -> Option<GithubRunEffect> {
+    declarations
         .iter()
-        .flat_map(|declaration| {
-            declaration.codes().iter().map(move |declared| {
-                (
-                    format!("{}/{}", declaration.id(), declared.code),
-                    declared.effect_on_github_run,
-                )
-            })
-        })
-        .collect())
+        .find(|declaration| declaration.id() == diagnostic.rule())?
+        .code_declaration(diagnostic.code().as_str())
+        .map(|declared| declared.effect_on_github_run())
 }
 
 fn reference_rejection_effect(input_kind: InputKind, effect: GithubRunEffect) -> bool {
@@ -90,7 +86,7 @@ fn no_remote_files(
 
 fn product_problems(
     case: &ReferenceCase,
-    effects: &BTreeMap<String, GithubRunEffect>,
+    declarations: &[RuleDeclaration],
 ) -> Result<Vec<RejectingProblem>, RustVerdictError> {
     let input_kind = case.input_kind;
     let path = match input_kind {
@@ -108,10 +104,10 @@ fn product_problems(
     for project in &checked {
         for diagnostic in &project.analysis.diagnostics {
             let code = format!("{}/{}", diagnostic.rule(), diagnostic.code());
-            let Some(effect) = effects.get(&code) else {
+            let Some(effect) = declared_effect(declarations, diagnostic) else {
                 return Err(RustVerdictError::UndeclaredCode(code));
             };
-            if !reference_rejection_effect(input_kind, *effect) {
+            if !reference_rejection_effect(input_kind, effect) {
                 continue;
             }
             let origin = diagnostic.origin();
@@ -347,10 +343,12 @@ pub fn observe_rust_verdict(case: &ReferenceCase) -> Result<RustVerdict, RustVer
         case.input.as_str(),
     )
     .map_err(RustVerdictError::SourceTextTooLarge)?;
-    let effects = declared_effects().map_err(RustVerdictError::InvalidRuleDeclaration)?;
+    let declarations = builtin_rule_set()
+        .map_err(RustVerdictError::InvalidRuleDeclaration)?
+        .declarations();
     let outcome = catch_unwind(AssertUnwindSafe(|| match case.input_kind {
         InputKind::YamlStream => Ok(yaml_stream_problems(&source)),
-        InputKind::Workflow | InputKind::ActionManifest => product_problems(case, &effects),
+        InputKind::Workflow | InputKind::ActionManifest => product_problems(case, &declarations),
     }));
     let problems = match outcome {
         Ok(problems) => problems?,

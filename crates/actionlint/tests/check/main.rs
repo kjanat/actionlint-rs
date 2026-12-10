@@ -441,7 +441,7 @@ fn the_verdict_ranks_rule_defects_over_plugin_failures_over_error_diagnostics() 
     defective[0].analysis = AnalysisReport {
         rule_defects: vec![actionlint_rule_api::RuleDefect::UndeclaredCode {
             rule: RuleId::new("shell-name").unwrap(),
-            code: "missing",
+            code: "missing".to_owned(),
         }],
         ..defective[0].analysis.clone()
     };

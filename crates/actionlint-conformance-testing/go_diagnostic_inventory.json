@@ -4044,10 +4044,7 @@
 			"source": "internal/model/bundledproviders/shellcheck/manifest.json",
 			"classification": "covered-without-fixture",
 			"rust": [
-				"shellcheck/shellcheck-error",
-				"shellcheck/shellcheck-warning",
-				"shellcheck/shellcheck-information",
-				"shellcheck/shellcheck-style"
+				"shellcheck/SC<letters><digits>"
 			],
 			"note": "External tool: codes and messages come from ShellCheck output; the comparison runs Go with --no-tools. Rust runs ShellCheck in shellcheck_scripts.rs."
 		},

@@ -19,6 +19,7 @@ impl Rule for EmptyRun {
         id: "empty-run",
         description: "Report run steps whose script is empty",
         codes: &[&EMPTY_RUN_SCRIPT],
+        code_families: &[],
     };
 
     fn check<'project>(

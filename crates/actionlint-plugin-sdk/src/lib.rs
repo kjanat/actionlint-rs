@@ -23,7 +23,8 @@ pub use wit_bindgen;
 pub use crate::bindings::actionlint::plugin::types;
 pub use crate::reporter::Reporter;
 pub use crate::rule::{
-    Plugin, PluginRules, Rule, RuleCode, RuleMetadata, check_plugin_rule, describe_plugin,
+    Plugin, PluginRules, Rule, RuleCode, RuleCodeFamily, RuleMetadata, check_plugin_rule,
+    describe_plugin,
 };
 pub use crate::subjects::{DocumentFile, Job, Step, Subject};
 

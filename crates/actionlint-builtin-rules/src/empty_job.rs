@@ -27,6 +27,7 @@ impl Rule for EmptyJob {
         id: "empty-job",
         description: "Report jobs that neither run steps nor call a reusable workflow",
         codes: &[&JOB_WITHOUT_STEPS],
+        code_families: &[],
     };
 
     fn check<'project>(

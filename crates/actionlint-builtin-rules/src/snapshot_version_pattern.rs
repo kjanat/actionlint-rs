@@ -29,6 +29,7 @@ impl Rule for SnapshotVersionPattern {
         id: "snapshot-version-pattern",
         description: "Validate the filter pattern syntax of snapshot.version",
         codes: &[&INVALID_SNAPSHOT_VERSION_PATTERN],
+        code_families: &[],
     };
 
     fn check<'project>(

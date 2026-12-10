@@ -242,7 +242,7 @@ pub(crate) fn json_rule_defect(defect: &RuleDefect) -> JsonRuleDefect {
     match defect {
         RuleDefect::UndeclaredCode { rule, code } => JsonRuleDefect::UndeclaredCode {
             rule: rule.to_string(),
-            code: (*code).to_owned(),
+            code: code.clone(),
         },
         RuleDefect::InvalidFix { rule, defect } => JsonRuleDefect::InvalidFix {
             rule: rule.to_string(),

@@ -99,6 +99,7 @@ impl Rule for UsesReferenceCheck {
             &CHARACTER_NOT_ALLOWED_IN_DOCKER_IMAGE,
             &STEP_USES_NAMES_A_WORKFLOW_FILE,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

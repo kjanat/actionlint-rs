@@ -883,6 +883,161 @@ fn severity_overrides_apply_to_rule_and_policy_diagnostics() {
     );
 }
 
+fn shellcheck_codes_and_severities(outcome: &PolicyOutcome) -> Vec<(&str, Severity)> {
+    of_rules(&outcome.diagnostics, &["shellcheck"])
+        .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
+        .collect()
+}
+
+fn with_shellcheck_code_state(code: &str, state: RuleState) -> SuppressionPolicy {
+    SuppressionPolicy {
+        enablement: RuleEnablement::every_rule_enabled().with_code_state(
+            RuleId::new("shellcheck").unwrap(),
+            DiagnosticCode::new(code).unwrap(),
+            state,
+        ),
+        ..SuppressionPolicy::default()
+    }
+}
+
+#[test]
+fn a_severity_a_disable_and_a_directive_for_one_shellcheck_code_leave_the_other_codes_alone() {
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo $1 $(date)
+    "#});
+    let default_outcome = outcome(&project, &SuppressionPolicy::default());
+    similar_asserts::assert_eq!(
+        actual: shellcheck_codes_and_severities(&default_outcome),
+        expected: [("SC2086", Severity::Information), ("SC2046", Severity::Warning)]
+    );
+    let raised = outcome(
+        &project,
+        &with_shellcheck_code_state("SC2086", RuleState::EnabledWithSeverity(Severity::Error)),
+    );
+    similar_asserts::assert_eq!(
+        actual: shellcheck_codes_and_severities(&raised),
+        expected: [("SC2086", Severity::Error), ("SC2046", Severity::Warning)]
+    );
+    let disabled = outcome(
+        &project,
+        &with_shellcheck_code_state("SC2086", RuleState::Disabled),
+    );
+    similar_asserts::assert_eq!(
+        actual: shellcheck_codes_and_severities(&disabled),
+        expected: [("SC2046", Severity::Warning)]
+    );
+    let with_directive = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo $1 $(date) # ignore[shellcheck/SC2086]
+    "#});
+    let directive_outcome = outcome(&with_directive, &SuppressionPolicy::default());
+    let rules = ["shellcheck", "unused-suppression"];
+    similar_asserts::assert_eq!(
+        actual: (
+            reported(&with_directive, &directive_outcome, &rules),
+            suppressed(&with_directive, &directive_outcome, &rules),
+        ),
+        expected: (
+            vec![triple("shellcheck", "SC2046", "$(date)")],
+            vec![by_directive("shellcheck", "SC2086", "$1")],
+        )
+    );
+    let directive_of_a_disabled_code = outcome(
+        &with_directive,
+        &with_shellcheck_code_state("SC2086", RuleState::Disabled),
+    );
+    similar_asserts::assert_eq!(
+        actual: reported(&with_directive, &directive_of_a_disabled_code, &rules),
+        expected: [triple("shellcheck", "SC2046", "$(date)")]
+    );
+}
+
+#[test]
+fn a_directive_naming_a_code_outside_the_shellcheck_family_is_an_unknown_code() {
+    let project = workflow_project(indoc! {r#"
+        on: push
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo $1 # ignore[shellcheck/SC20x5]
+              - run: echo $2 # ignore[shellcheck/shellcheck-error]
+    "#});
+    let outcome = outcome(&project, &SuppressionPolicy::default());
+    similar_asserts::assert_eq!(
+        actual: messages(&outcome, &["inline-suppression"]),
+        expected: [
+            (
+                "inline-suppression",
+                "rule \"shellcheck\" has no diagnostic code \"SC20x5\"",
+                None,
+            ),
+            (
+                "inline-suppression",
+                "rule \"shellcheck\" has no diagnostic code \"shellcheck-error\"",
+                None,
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_code_state_applies_inside_an_enabled_rule_and_a_disabled_rule_disables_every_code() {
+    let rule = RuleId::new("shellcheck").unwrap();
+    let code = |name: &str| DiagnosticCode::new(name).unwrap();
+    let rule_at_warning_with_codes = RuleEnablement::every_rule_enabled()
+        .with_state(
+            rule.clone(),
+            RuleState::EnabledWithSeverity(Severity::Warning),
+        )
+        .with_code_state(rule.clone(), code("SC2086"), RuleState::Enabled)
+        .with_code_state(
+            rule.clone(),
+            code("SC2046"),
+            RuleState::EnabledWithSeverity(Severity::Error),
+        );
+    let disabled_rule_with_a_code = RuleEnablement::every_rule_enabled()
+        .with_state(rule.clone(), RuleState::Disabled)
+        .with_code_state(
+            rule.clone(),
+            code("SC2086"),
+            RuleState::EnabledWithSeverity(Severity::Error),
+        );
+    similar_asserts::assert_eq!(
+        actual: [
+            rule_at_warning_with_codes.state_of_code(&rule, &code("SC2086")),
+            rule_at_warning_with_codes.state_of_code(&rule, &code("SC2046")),
+            rule_at_warning_with_codes.state_of_code(&rule, &code("SC2034")),
+            disabled_rule_with_a_code.state_of_code(&rule, &code("SC2086")),
+        ],
+        expected: [
+            RuleState::EnabledWithSeverity(Severity::Warning),
+            RuleState::EnabledWithSeverity(Severity::Error),
+            RuleState::EnabledWithSeverity(Severity::Warning),
+            RuleState::Disabled,
+        ]
+    );
+    similar_asserts::assert_eq!(
+        actual: rule_at_warning_with_codes
+            .configured_code_states()
+            .map(|(rule, code, state)| (rule.as_str(), code.as_str(), state))
+            .collect::<Vec<_>>(),
+        expected: [
+            ("shellcheck", "SC2046", RuleState::EnabledWithSeverity(Severity::Error)),
+            ("shellcheck", "SC2086", RuleState::Enabled),
+        ]
+    );
+}
+
 #[test]
 fn unused_configured_ignores_are_reported_unless_the_policy_withholds_them() {
     let project = workflow_project(&formatdoc!(

@@ -1552,6 +1552,7 @@ fn the_lint_settings_of_the_configuration_file_resolve_against_the_declared_rule
             permission: SuppressionPermission::Allowed,
             configured_ignores: Vec::new(),
             rule_state_origins: BTreeMap::new(),
+            code_state_origins: BTreeMap::new(),
             problems: Vec::new(),
         }),
     );

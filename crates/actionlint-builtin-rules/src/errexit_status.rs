@@ -31,6 +31,7 @@ impl Rule for ErrexitStatus {
         id: crate::ERREXIT_STATUS_RULE_ID,
         description: "Report a read of $? right after a command in a bash or sh run script under errexit, where the shell has already exited on a failure",
         codes: &[&STATUS_READ_AFTER_ERREXIT_COMMAND],
+        code_families: &[],
     };
 
     fn check<'project>(

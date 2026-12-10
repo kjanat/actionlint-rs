@@ -10,10 +10,11 @@ pub use crate::context::{Resolution, RuleContext, Scope, ScopeOwner};
 pub use crate::reporter::{ProposedEdit, ProposedFix, Reporter, RuleDefect, SkippedRuleAnalysis};
 pub use crate::rule::{
     GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush, GithubRunEffect, PinnedSourceLine,
-    Rule, RuleCode, RuleMetadata, RunEffectEvidence,
+    Rule, RuleCode, RuleCodeFamily, RuleMetadata, RunEffectEvidence,
 };
 pub use crate::rule_set::{
-    DeclaredCode, InvalidRuleDeclaration, RuleDeclaration, RuleRun, RuleSet,
+    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, InvalidRuleDeclaration, RuleDeclaration,
+    RuleRun, RuleSet,
 };
 pub use crate::subject::{
     Callee, CalleeAvailability, EffectiveSettings, NotACallSite, NothingInherited, NothingPrecedes,

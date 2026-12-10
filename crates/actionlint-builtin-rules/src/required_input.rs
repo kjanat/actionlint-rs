@@ -22,6 +22,7 @@ impl Rule for RequiredInput {
         id: "required-input",
         description: "Report required action inputs without a default that a step does not supply",
         codes: &[&REQUIRED_INPUT_NOT_SUPPLIED],
+        code_families: &[],
     };
 
     fn check<'project>(

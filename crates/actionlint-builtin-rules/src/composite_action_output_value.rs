@@ -20,6 +20,7 @@ impl Rule for CompositeActionOutputValue {
         id: "composite-action-output-value",
         description: "Report composite action outputs that lack a \"value\" key",
         codes: &[&COMPOSITE_OUTPUT_WITHOUT_VALUE],
+        code_families: &[],
     };
 
     /// The runner sets a composite output only from its `value` entry.

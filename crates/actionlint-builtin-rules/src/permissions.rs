@@ -55,6 +55,7 @@ impl Rule for Permissions {
         id: "permissions",
         description: "Validate GITHUB_TOKEN permission scopes and the access level each scope accepts",
         codes: &[&UNKNOWN_PERMISSION_SCOPE, &INVALID_PERMISSION_LEVEL],
+        code_families: &[],
     };
 
     fn check<'project>(

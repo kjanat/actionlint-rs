@@ -4,7 +4,7 @@ use actionlint_plugin_sdk::types::{
 };
 use actionlint_plugin_sdk::{
     DiagnosticWording, DocumentFile, Job, Plugin, PluginRules, Reporter, Rule, RuleCode,
-    RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
+    RuleCodeFamily, RuleMetadata, Step, Subject, check_plugin_rule, describe_plugin,
 };
 
 const UNNAMED: RuleCode = RuleCode {
@@ -34,6 +34,7 @@ impl Rule for StepNameRequired {
         id: "step-name-required",
         description: "steps have names",
         codes: &[&UNNAMED],
+        code_families: &[],
     };
 
     fn check(&self, step: &types::Step, _document: &Document, report: &mut Reporter) {
@@ -52,6 +53,7 @@ impl Rule for DocumentNotEmpty {
         id: "document-not-empty",
         description: "documents have content",
         codes: &[&EMPTY],
+        code_families: &[],
     };
 
     fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
@@ -84,11 +86,41 @@ impl Rule for ShortJobIds {
         id: "short-job-ids",
         description: "job ids are short",
         codes: &[&LONG_ID],
+        code_families: &[],
     };
 
     fn check(&self, job: &types::Job, _document: &Document, report: &mut Reporter) {
         if job.id.text.len() > 8 {
             report.report(&LONG_ID, job.id.span, "job id is long");
+        }
+    }
+}
+
+const TYPE_STUB_CODES: RuleCodeFamily = RuleCodeFamily {
+    prefix: "PYI",
+    effect_on_github_run: None,
+};
+
+struct WrappedTypeStubChecker;
+
+impl Rule for WrappedTypeStubChecker {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "wrapped-type-stub-checker",
+        description: "a wrapped tool checks type stubs",
+        codes: &[],
+        code_families: &[&TYPE_STUB_CODES],
+    };
+
+    fn check(&self, document: &Document, _whole: &Document, report: &mut Reporter) {
+        if document.text.contains("from __future__") {
+            report.report_family_code(
+                "PYI044",
+                Severity::Error,
+                span(0, 4),
+                "future import has no effect in a stub file",
+            );
         }
     }
 }
@@ -103,6 +135,7 @@ impl Plugin for TestPlugin {
             .with_rule(StepNameRequired)
             .with_rule(DocumentNotEmpty)
             .with_rule(ShortJobIds)
+            .with_rule(WrappedTypeStubChecker)
     }
 }
 
@@ -153,6 +186,7 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                     default_severity: severity,
                     effect_on_github_run,
                 }],
+                code_families: Vec::new(),
             }
         };
     similar_asserts::assert_eq!(
@@ -184,6 +218,16 @@ fn the_description_lists_every_rule_with_its_subject_and_codes() {
                     Severity::Information,
                     None
                 ),
+                types::RuleDeclaration {
+                    id: "wrapped-type-stub-checker".to_owned(),
+                    description: "a wrapped tool checks type stubs".to_owned(),
+                    subject: SubjectKind::DocumentFile,
+                    codes: Vec::new(),
+                    code_families: vec![types::RuleCodeFamily {
+                        prefix: "PYI".to_owned(),
+                        effect_on_github_run: None,
+                    }],
+                },
             ],
         }
     );
@@ -205,6 +249,7 @@ fn a_rule_reports_on_each_occurrence_of_its_subject() {
         actual: reports,
         expected: [Report {
             code: "unnamed".to_owned(),
+            severity: None,
             origin: span(10, 20),
             reported_through: Vec::new(),
             message: "step has no name".to_owned(),
@@ -246,6 +291,28 @@ fn a_document_rule_receives_the_document_and_can_attach_fixes() {
     )
     .unwrap();
     similar_asserts::assert_eq!(actual: reports, expected: []);
+}
+
+#[test]
+fn a_report_of_a_family_code_carries_the_code_and_the_severity_of_the_finding() {
+    let reports = check_plugin_rule::<TestPlugin>(
+        "wrapped-type-stub-checker",
+        &document("from __future__ import annotations\n"),
+        &[Occurrence::DocumentFile],
+    )
+    .unwrap();
+    similar_asserts::assert_eq!(
+        actual: reports,
+        expected: [Report {
+            code: "PYI044".to_owned(),
+            severity: Some(Severity::Error),
+            origin: span(0, 4),
+            reported_through: Vec::new(),
+            message: "future import has no effect in a stub file".to_owned(),
+            help: None,
+            fixes: Vec::new(),
+        }]
+    );
 }
 
 #[test]

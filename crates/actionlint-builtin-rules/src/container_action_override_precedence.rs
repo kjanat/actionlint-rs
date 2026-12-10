@@ -21,6 +21,7 @@ impl Rule for ContainerActionOverridePrecedence {
         id: "container-action-override-precedence",
         description: "Report entrypoint and args inputs that the container action manifest overrides",
         codes: &[&MANIFEST_COMMAND_OVERRIDES_INPUT],
+        code_families: &[],
     };
 
     /// The runner prefers a nonempty `runs.entrypoint` and any `runs.args`.

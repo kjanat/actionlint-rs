@@ -53,6 +53,7 @@ impl Rule for DeprecatedCommands {
         id: "deprecated-commands",
         description: "Report the disabled set-output, save-state, set-env and add-path workflow commands in run scripts",
         codes: &[&DEPRECATED_WORKFLOW_COMMAND],
+        code_families: &[],
     };
 
     fn check<'project>(

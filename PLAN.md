@@ -282,8 +282,15 @@ impl<'p, S: Subject> RuleContext<'p, S> {
   plugin code without
   an effect is unaffected, and a failing plugin code has the evidence
   `DeclaredByPlugin`.
-- `Reporter` takes a declared `RuleCode`. A report with an undeclared code
-  becomes a `RuleDefect` in the analysis report.
+- A rule that wraps a tool declares a `RuleCodeFamily` next to its codes: a
+  prefix of capital letters, possibly empty, and a `GithubRunEffect`. A code of
+  the family is the prefix, then capital letters, then digits, such as
+  `shellcheck/SC2086`. Each finding of a family code carries the tool's
+  severity. Configuration, suppression and `rules list` accept and show family
+  codes like declared codes.
+- `Reporter` takes a declared `RuleCode`, or a declared `RuleCodeFamily` with
+  the code text and the severity. A report with an undeclared code becomes a
+  `RuleDefect` in the analysis report.
 - A rule that cannot analyse part of its subject reports a skipped analysis: a
   span and the rule's explanation. The check prints each explanation once per
   project file as an incompleteness note, and the suppression policy treats a
@@ -352,6 +359,10 @@ Three kinds of provider sit behind the same traits:
    component from its WebAssembly bytes and sets a memory limit and a deadline
    per call.
 3. An external command that prints SARIF.
+
+A plugin rule declares `code-families` next to its `codes`. A `report` of a
+family code carries the `severity` of the finding, and a `report` of a declared
+code carries none. The host fails the plugin call on a report that breaks this.
 
 The WIT package is `actionlint:plugin@0.0.0` until the first release, and it
 changes in place. A release copies the text to

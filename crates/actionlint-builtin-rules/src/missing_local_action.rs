@@ -81,6 +81,7 @@ impl Rule for MissingLocalAction {
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS,
             &LOCAL_ACTION_DIRECTORY_CASE_DIFFERS_ON_AN_UNDETERMINED_PLATFORM,
         ],
+        code_families: &[],
     };
 
     /// The runner fails with "Can't find 'action.yml', 'action.yaml' or 'Dockerfile'".

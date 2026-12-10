@@ -143,10 +143,39 @@ pub struct RuleCode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RuleCodeFamily {
+    pub prefix: &'static str,
+    pub effect_on_github_run: GithubRunEffect,
+}
+
+impl RuleCodeFamily {
+    pub fn contains(&self, code: &str) -> bool {
+        code_belongs_to_family(self.prefix, code)
+    }
+}
+
+pub(crate) fn code_belongs_to_family(prefix: &str, code: &str) -> bool {
+    let Some(rest) = code.strip_prefix(prefix) else {
+        return false;
+    };
+    let digits = rest.trim_start_matches(|character: char| character.is_ascii_uppercase());
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub(crate) fn code_family_prefix_is_valid(prefix: &str) -> bool {
+    prefix.bytes().all(|byte| byte.is_ascii_uppercase())
+}
+
+pub(crate) fn code_family_pattern(prefix: &str) -> String {
+    format!("{prefix}<letters><digits>")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RuleMetadata {
     pub id: &'static str,
     pub description: &'static str,
     pub codes: &'static [&'static RuleCode],
+    pub code_families: &'static [&'static RuleCodeFamily],
 }
 
 pub trait Rule {

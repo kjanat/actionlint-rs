@@ -316,10 +316,10 @@ fn parse_selector(
         && let Some(declaration) = declared(rule_name)
     {
         let rule = declaration.id().clone();
-        return match declaration.declared_code(code_name) {
+        return match declaration.code_declaration(code_name) {
             Some(declared) => Ok(SuppressionSelector::OneCode {
                 rule,
-                code: declared.code.clone(),
+                code: declared.code().clone(),
             }),
             None => Err(DirectiveDefect::UnknownCode {
                 rule,

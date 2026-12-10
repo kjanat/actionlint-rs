@@ -19,6 +19,7 @@ impl Rule for EmptyDefaults {
         id: "empty-defaults",
         description: "Report defaults blocks that set neither a shell nor a working directory",
         codes: &[&DEFAULTS_WITHOUT_SETTING],
+        code_families: &[],
     };
 
     fn check<'project>(

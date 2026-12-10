@@ -28,6 +28,7 @@ impl Rule for CountsCheckedDocuments {
         id: "counts-checked-documents",
         description: "test rule",
         codes: &[&CHECKED_CODE],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -437,7 +437,7 @@ mod tests {
             completeness: Completeness::incomplete("the cache holds no answer"),
             rule_defects: vec![RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing",
+                code: "missing".to_owned(),
             }],
         }
     }

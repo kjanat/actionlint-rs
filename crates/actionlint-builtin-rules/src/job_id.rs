@@ -38,6 +38,7 @@ impl Rule for JobId {
         id: "job-id",
         description: "Validate job ids against the characters, length and prefix GitHub Actions accepts",
         codes: &[&INVALID_JOB_ID, &RESERVED_JOB_ID_PREFIX],
+        code_families: &[],
     };
 
     fn check<'project>(

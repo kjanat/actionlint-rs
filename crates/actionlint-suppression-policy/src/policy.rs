@@ -49,6 +49,7 @@ impl RuleState {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuleEnablement {
     states: BTreeMap<RuleId, RuleState>,
+    code_states: BTreeMap<(RuleId, DiagnosticCode), RuleState>,
 }
 
 impl RuleEnablement {
@@ -67,6 +68,29 @@ impl RuleEnablement {
 
     pub fn configured_states(&self) -> impl Iterator<Item = (&RuleId, RuleState)> {
         self.states.iter().map(|(rule, state)| (rule, *state))
+    }
+
+    pub fn with_code_state(mut self, rule: RuleId, code: DiagnosticCode, state: RuleState) -> Self {
+        self.code_states.insert((rule, code), state);
+        self
+    }
+
+    pub fn state_of_code(&self, rule: &RuleId, code: &DiagnosticCode) -> RuleState {
+        let rule_state = self.state_of(rule);
+        let code_state = self.code_states.get(&(rule.clone(), code.clone())).copied();
+        match code_state {
+            _ if rule_state == RuleState::Disabled => RuleState::Disabled,
+            Some(state @ (RuleState::Disabled | RuleState::EnabledWithSeverity(_))) => state,
+            Some(RuleState::Enabled) | None => rule_state,
+        }
+    }
+
+    pub fn configured_code_states(
+        &self,
+    ) -> impl Iterator<Item = (&RuleId, &DiagnosticCode, RuleState)> {
+        self.code_states
+            .iter()
+            .map(|((rule, code), state)| (rule, code, *state))
     }
 
     pub fn completeness_of_enabled_rules(&self, completeness: Completeness) -> Completeness {
@@ -312,7 +336,11 @@ pub fn apply_policy(
     }
     let mut configured_matches = vec![0_usize; policy.configured_ignores.len()];
     for diagnostic in diagnostics {
-        if !policy.enablement.state_of(diagnostic.rule()).is_enabled() {
+        if !policy
+            .enablement
+            .state_of_code(diagnostic.rule(), diagnostic.code())
+            .is_enabled()
+        {
             continue;
         }
         match decide(
@@ -364,15 +392,18 @@ pub fn apply_policy(
     outcome.diagnostics = outcome
         .diagnostics
         .into_iter()
-        .filter_map(
-            |diagnostic| match policy.enablement.state_of(diagnostic.rule()) {
+        .filter_map(|diagnostic| {
+            match policy
+                .enablement
+                .state_of_code(diagnostic.rule(), diagnostic.code())
+            {
                 RuleState::Enabled => Some(diagnostic),
                 RuleState::EnabledWithSeverity(severity) => {
                     Some(diagnostic.with_severity(severity))
                 }
                 RuleState::Disabled => None,
-            },
-        )
+            }
+        })
         .collect();
     outcome.diagnostics.sort_by(|left, right| {
         (left.origin(), left.rule(), left.code(), left.wording()).cmp(&(
@@ -790,10 +821,15 @@ fn report_configured_ignore(
 }
 
 fn selects_an_enabled_rule(policy: &SuppressionPolicy, selector: &SuppressionSelector) -> bool {
-    selector
-        .rules()
-        .into_iter()
-        .any(|rule| policy.enablement.state_of(rule).is_enabled())
+    match selector {
+        SuppressionSelector::OneCode { rule, code } => {
+            policy.enablement.state_of_code(rule, code).is_enabled()
+        }
+        SuppressionSelector::WholeRule { .. } | SuppressionSelector::GoRule { .. } => selector
+            .rules()
+            .into_iter()
+            .any(|rule| policy.enablement.state_of(rule).is_enabled()),
+    }
 }
 
 fn forbidden_reporting(
@@ -856,9 +892,9 @@ fn effect_of(rules: &[RuleDeclaration], diagnostic: &Diagnostic) -> GithubRunEff
     rules
         .iter()
         .find(|declaration| declaration.id() == diagnostic.rule())
-        .and_then(|declaration| declaration.declared_code(diagnostic.code().as_str()))
+        .and_then(|declaration| declaration.code_declaration(diagnostic.code().as_str()))
         .map_or(GithubRunEffect::NoEffectOnTheRun, |declared| {
-            declared.effect_on_github_run
+            declared.effect_on_github_run()
         })
 }
 

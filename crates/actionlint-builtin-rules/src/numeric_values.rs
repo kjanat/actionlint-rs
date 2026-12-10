@@ -119,6 +119,7 @@ impl Rule for NumericValues {
             &MAX_PARALLEL_OUT_OF_RANGE,
             &TRAILING_ZERO_FLOAT,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

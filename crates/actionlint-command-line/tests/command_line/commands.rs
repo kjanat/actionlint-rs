@@ -734,6 +734,36 @@ fn config_show_names_the_origin_of_each_value() {
 }
 
 #[test]
+fn config_show_names_the_level_of_one_code_and_its_origin() {
+    let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-code");
+    tree.write(
+        ".github/actionlint.toml",
+        indoc! {r#"
+            [lint.rules.external]
+            "shellcheck/SC2086" = "error"
+        "#},
+    );
+    let (_, settings) = shown_settings(&run_in(
+        tree.root(),
+        &["config", "show", "--json", "--offline"],
+    ));
+    similar_asserts::assert_eq!(
+        actual: shown(
+            &settings,
+            &["lint.rules.shellcheck", "lint.rules.shellcheck/SC2086"]
+        ),
+        expected: vec![
+            setting("lint.rules.shellcheck", "on", "default"),
+            setting(
+                "lint.rules.shellcheck/SC2086",
+                "error",
+                ".github/actionlint.toml"
+            ),
+        ],
+    );
+}
+
+#[test]
 fn config_show_with_the_config_flag_shows_the_named_file() {
     let tree = ScratchTree::git_repository_in_target_directory("commands-config-show-file");
     tree.write("settings/lenient.toml", DEPRECATED_COMMANDS_AS_WARNING);

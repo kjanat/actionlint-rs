@@ -26,6 +26,7 @@ impl Rule for VendorLockIn {
         id: "vendor-lock-in",
         description: "Report uses references that name a repository by URL",
         codes: &[&REPOSITORY_URL_IN_USES],
+        code_families: &[],
     };
 
     /// The runner reads `{owner}/{repo}[/path]@ref` without a host, so a URL names a repository

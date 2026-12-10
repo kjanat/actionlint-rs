@@ -23,6 +23,7 @@ impl Rule for ReportsEveryDocument {
         id: "reports-every-document",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -44,6 +45,7 @@ impl Rule for ReportsAnUndeclaredCodeAndAnInvalidFix {
         id: "defective-reports",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -76,6 +78,7 @@ impl Rule for PanicsOnTheSecondWorkflow {
         id: "panics-on-the-second-workflow",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -101,6 +104,7 @@ impl Rule for PanicsWithANumber {
         id: "panics-with-a-number",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -136,7 +140,7 @@ fn a_rule_after_a_rule_with_defects_still_reports() {
     let report = analyze(&project, &rules);
     let undeclared = RuleDefect::UndeclaredCode {
         rule: rule_id("defective-reports"),
-        code: "undeclared",
+        code: "undeclared".to_owned(),
     };
     let invalid_fix = RuleDefect::InvalidFix {
         rule: rule_id("defective-reports"),

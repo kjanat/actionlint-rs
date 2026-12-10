@@ -51,6 +51,7 @@ impl Rule for JobNeedsCheck {
             &NEEDS_DEPENDENCY_CYCLE,
             &NEEDS_JOB_THAT_NEVER_STARTS,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

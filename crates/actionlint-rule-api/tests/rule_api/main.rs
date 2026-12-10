@@ -12,11 +12,12 @@ use actionlint_project_model::{
     UsesSiteId,
 };
 use actionlint_rule_api::{
-    DeclaredCode, DocumentFile, GithubProbeMeasurement, GithubProbeOutcome, GithubProbePush,
-    GithubRunEffect, InvalidRuleDeclaration, NotACallSite, NothingInherited, NothingPrecedes,
-    PinnedSourceLine, ProposedEdit, ProposedFix, Reporter, Resolution, Rule, RuleCode, RuleContext,
-    RuleDeclaration, RuleDefect, RuleMetadata, RuleSet, RunEffectEvidence, SUBJECTS, ScopeOwner,
-    Step, UsesStep, UsesStepView, subject_description,
+    CodeDeclaration, DeclaredCode, DeclaredCodeFamily, DocumentFile, GithubProbeMeasurement,
+    GithubProbeOutcome, GithubProbePush, GithubRunEffect, InvalidRuleDeclaration, NotACallSite,
+    NothingInherited, NothingPrecedes, PinnedSourceLine, ProposedEdit, ProposedFix, Reporter,
+    Resolution, Rule, RuleCode, RuleCodeFamily, RuleContext, RuleDeclaration, RuleDefect,
+    RuleMetadata, RuleSet, RunEffectEvidence, SUBJECTS, ScopeOwner, Step, UsesStep, UsesStepView,
+    subject_description,
 };
 use actionlint_semantic_facts::SemanticFacts;
 use indoc::indoc;
@@ -49,6 +50,7 @@ impl Rule for ReportsEveryFile {
         id: "reports-every-file",
         description: "test rule",
         codes: &[&FIRST],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -83,6 +85,7 @@ macro_rules! declared_rule {
                 id: $id,
                 description: "test rule",
                 codes: $codes,
+                code_families: &[],
             };
 
             fn check<'project>(
@@ -142,10 +145,10 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
         }]
     );
     similar_asserts::assert_eq!(
-        actual: declaration.declared_code("first-code"),
-        expected: declaration.codes().first()
+        actual: declaration.code_declaration("first-code"),
+        expected: declaration.codes().first().map(CodeDeclaration::Fixed)
     );
-    similar_asserts::assert_eq!(actual: declaration.declared_code("undeclared-code"), expected: None);
+    similar_asserts::assert_eq!(actual: declaration.code_declaration("undeclared-code"), expected: None);
     let run = rules.run(&SemanticFacts::new(&project));
     let messages: Vec<&str> = run
         .diagnostics
@@ -177,7 +180,7 @@ fn a_rule_runs_on_every_occurrence_of_its_subject() {
     );
     let undeclared = RuleDefect::UndeclaredCode {
         rule: RuleId::new("reports-every-file").unwrap(),
-        code: "undeclared-code",
+        code: "undeclared-code".to_owned(),
     };
     similar_asserts::assert_eq!(actual: run.defects, expected: [undeclared.clone(), undeclared]);
 }
@@ -245,17 +248,320 @@ fn a_rule_declaration_built_at_run_time_rejects_a_code_declared_twice() {
             },
         ),
     };
-    let declaration =
-        RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone()]).unwrap();
+    let declaration = RuleDeclaration::new(
+        id.clone(),
+        "described",
+        "Step",
+        vec![code.clone()],
+        Vec::new(),
+    )
+    .unwrap();
     similar_asserts::assert_eq!(actual: declaration.subject(), expected: "Step");
-    let error = RuleDeclaration::new(id.clone(), "described", "Step", vec![code.clone(), code])
-        .unwrap_err();
+    let error = RuleDeclaration::new(
+        id.clone(),
+        "described",
+        "Step",
+        vec![code.clone(), code],
+        Vec::new(),
+    )
+    .unwrap_err();
     similar_asserts::assert_eq!(
         actual: error,
         expected: InvalidRuleDeclaration::DuplicateCode {
             rule: id,
             code: DiagnosticCode::new("only-code").unwrap(),
         }
+    );
+}
+
+const SHELLCHECK_LIKE_CODES: RuleCodeFamily = RuleCodeFamily {
+    prefix: "SC",
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+const UNPREFIXED_CODES: RuleCodeFamily = RuleCodeFamily {
+    prefix: "",
+    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+};
+
+#[test]
+fn a_code_belongs_to_a_family_when_it_is_the_prefix_then_capital_letters_then_digits() {
+    let cases = [
+        (SHELLCHECK_LIKE_CODES, "SC2045", true),
+        (SHELLCHECK_LIKE_CODES, "SC1", true),
+        (SHELLCHECK_LIKE_CODES, "SCX2045", true),
+        (SHELLCHECK_LIKE_CODES, "SC", false),
+        (SHELLCHECK_LIKE_CODES, "SC20x5", false),
+        (SHELLCHECK_LIKE_CODES, "sc2045", false),
+        (SHELLCHECK_LIKE_CODES, "SC2045A", false),
+        (SHELLCHECK_LIKE_CODES, "SC-2045", false),
+        (SHELLCHECK_LIKE_CODES, "E501", false),
+        (SHELLCHECK_LIKE_CODES, "shellcheck-error", false),
+        (UNPREFIXED_CODES, "PYI044", true),
+        (UNPREFIXED_CODES, "E501", true),
+        (UNPREFIXED_CODES, "2045", true),
+        (UNPREFIXED_CODES, "PYI", false),
+        (UNPREFIXED_CODES, "", false),
+        (UNPREFIXED_CODES, "first-code", false),
+    ];
+    let wrong: Vec<(&str, &str, bool)> = cases
+        .iter()
+        .filter(|(family, code, belongs)| family.contains(code) != *belongs)
+        .map(|(family, code, belongs)| (family.prefix, *code, *belongs))
+        .collect();
+    similar_asserts::assert_eq!(actual: wrong, expected: []);
+}
+
+fn declared_family(prefix: &str) -> DeclaredCodeFamily {
+    DeclaredCodeFamily {
+        prefix: prefix.to_owned(),
+        effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+    }
+}
+
+#[test]
+fn a_rule_declaration_finds_a_code_of_its_family_with_the_effect_of_the_family() {
+    let effect = GithubRunEffect::StepOrJobFailsWhenReached(RunEffectEvidence::DeclaredByPlugin);
+    let family = DeclaredCodeFamily {
+        prefix: "SC".to_owned(),
+        effect_on_github_run: effect,
+    };
+    let declaration = RuleDeclaration::new(
+        RuleId::new("wraps-a-tool").unwrap(),
+        "described",
+        "RunStep",
+        Vec::new(),
+        vec![family.clone()],
+    )
+    .unwrap();
+    let found = declaration.code_declaration("SC2086");
+    similar_asserts::assert_eq!(
+        actual: found.clone(),
+        expected: Some(CodeDeclaration::InFamily {
+            family: &family,
+            code: DiagnosticCode::new("SC2086").unwrap(),
+        })
+    );
+    similar_asserts::assert_eq!(
+        actual: found.map(|declared| declared.effect_on_github_run()),
+        expected: Some(effect)
+    );
+    similar_asserts::assert_eq!(actual: declaration.code_declaration("SC20x5"), expected: None);
+    similar_asserts::assert_eq!(actual: declaration.code_families(), expected: [family]);
+    similar_asserts::assert_eq!(actual: family_pattern(&declaration), expected: ["SC<letters><digits>"]);
+}
+
+fn family_pattern(declaration: &RuleDeclaration) -> Vec<String> {
+    declaration
+        .code_families()
+        .iter()
+        .map(DeclaredCodeFamily::pattern)
+        .collect()
+}
+
+#[test]
+fn a_rule_declaration_rejects_an_invalid_prefix_overlapping_families_and_a_fixed_code_in_a_family()
+{
+    let id = RuleId::new("wraps-a-tool").unwrap();
+    let declare = |codes: &[&str], prefixes: &[&str]| {
+        RuleDeclaration::new(
+            id.clone(),
+            "described",
+            "RunStep",
+            codes
+                .iter()
+                .map(|code| DeclaredCode {
+                    code: DiagnosticCode::new(code).unwrap(),
+                    default_severity: Severity::Error,
+                    effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+                })
+                .collect(),
+            prefixes
+                .iter()
+                .map(|prefix| declared_family(prefix))
+                .collect(),
+        )
+        .map(|_| ())
+        .map_err(|error| (error.clone(), error.to_string()))
+    };
+    similar_asserts::assert_eq!(
+        actual: declare(&[], &["Sc"]),
+        expected: Err((
+            InvalidRuleDeclaration::InvalidCodeFamilyPrefix {
+                rule: id.clone(),
+                prefix: "Sc".to_owned(),
+            },
+            "rule wraps-a-tool declares the code family prefix \"Sc\", which holds a character other than A to Z"
+                .to_owned(),
+        ))
+    );
+    similar_asserts::assert_eq!(
+        actual: declare(&[], &["SC", ""]),
+        expected: Err((
+            InvalidRuleDeclaration::OverlappingCodeFamilies {
+                rule: id.clone(),
+                shorter_prefix: String::new(),
+                longer_prefix: "SC".to_owned(),
+            },
+            "rule wraps-a-tool declares the code families <letters><digits> and SC<letters><digits>, and a code can belong to both"
+                .to_owned(),
+        ))
+    );
+    similar_asserts::assert_eq!(
+        actual: declare(&[], &["SC", "SC"]).map_err(|(error, _)| error),
+        expected: Err(InvalidRuleDeclaration::OverlappingCodeFamilies {
+            rule: id.clone(),
+            shorter_prefix: "SC".to_owned(),
+            longer_prefix: "SC".to_owned(),
+        })
+    );
+    similar_asserts::assert_eq!(
+        actual: declare(&["SC1"], &["SC"]),
+        expected: Err((
+            InvalidRuleDeclaration::FixedCodeInCodeFamily {
+                rule: id.clone(),
+                code: DiagnosticCode::new("SC1").unwrap(),
+                prefix: "SC".to_owned(),
+            },
+            "rule wraps-a-tool declares code SC1, which also belongs to its code family SC<letters><digits>"
+                .to_owned(),
+        ))
+    );
+    similar_asserts::assert_eq!(actual: declare(&["sc-style"], &["SC", "PYI", "E"]), expected: Ok(()));
+}
+
+struct ReportsWrappedToolFindings;
+
+impl Rule for ReportsWrappedToolFindings {
+    type Subject = DocumentFile;
+
+    const METADATA: RuleMetadata = RuleMetadata {
+        id: "reports-wrapped-tool-findings",
+        description: "test rule",
+        codes: &[],
+        code_families: &[&SHELLCHECK_LIKE_CODES],
+    };
+
+    fn check<'project>(
+        &self,
+        subject: &&'project ProjectDocument,
+        _context: &RuleContext<'project, DocumentFile>,
+        report: &mut Reporter,
+    ) {
+        let span = subject.source().full_span();
+        report.report_family_code(
+            &SHELLCHECK_LIKE_CODES,
+            "SC2086",
+            Severity::Warning,
+            span,
+            "plain",
+        );
+        report.report_family_code_with_fix(
+            &SHELLCHECK_LIKE_CODES,
+            "SC2046",
+            Severity::Error,
+            span,
+            "with a fix",
+            ProposedFix {
+                title: "Quote".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: vec![ProposedEdit {
+                    span,
+                    replacement: "[]\n".to_owned(),
+                }],
+            },
+        );
+        report.report_family_code_with_fix(
+            &SHELLCHECK_LIKE_CODES,
+            "SC2046",
+            Severity::Error,
+            span,
+            "with an invalid fix",
+            ProposedFix {
+                title: "Nothing".to_owned(),
+                applicability: FixApplicability::Safe,
+                edits: Vec::new(),
+            },
+        );
+        report.report_family_code_through(
+            &SHELLCHECK_LIKE_CODES,
+            "SC1073",
+            Severity::Information,
+            span,
+            vec![span],
+            "through a use site",
+        );
+        report.report_family_code(
+            &SHELLCHECK_LIKE_CODES,
+            "SC20x5",
+            Severity::Warning,
+            span,
+            "not a member",
+        );
+        report.report_family_code(
+            &UNPREFIXED_CODES,
+            "E501",
+            Severity::Warning,
+            span,
+            "undeclared",
+        );
+    }
+}
+
+#[test]
+fn a_rule_reports_a_code_of_its_family_with_the_given_severity_and_a_non_member_is_a_defect() {
+    let mut builder = ProjectBuilder::new();
+    builder
+        .add_document(
+            "workflow.yml",
+            "{}\n",
+            DocumentKind::Workflow,
+            DocumentRole::DeclaredByCaller(DocumentKind::Workflow),
+        )
+        .unwrap();
+    let project = builder.build();
+    let rules = RuleSet::new()
+        .with_rule(ReportsWrappedToolFindings)
+        .unwrap();
+    let run = rules.run(&SemanticFacts::new(&project));
+    let reported: Vec<(&str, Severity, &str, Vec<&str>, usize)> = run
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.code().as_str(),
+                diagnostic.severity(),
+                diagnostic.message(),
+                diagnostic.fixes().iter().map(|fix| fix.title()).collect(),
+                diagnostic.reported_through().len(),
+            )
+        })
+        .collect();
+    similar_asserts::assert_eq!(
+        actual: reported,
+        expected: [
+            ("SC2086", Severity::Warning, "plain", Vec::new(), 0),
+            ("SC2046", Severity::Error, "with a fix", vec!["Quote"], 0),
+            ("SC1073", Severity::Information, "through a use site", Vec::new(), 1),
+        ]
+    );
+    let rule = || RuleId::new("reports-wrapped-tool-findings").unwrap();
+    similar_asserts::assert_eq!(
+        actual: run.defects,
+        expected: [
+            RuleDefect::InvalidFix {
+                rule: rule(),
+                defect: InvalidFix::NoEdits,
+            },
+            RuleDefect::UndeclaredCode {
+                rule: rule(),
+                code: "SC20x5".to_owned(),
+            },
+            RuleDefect::UndeclaredCode {
+                rule: rule(),
+                code: "E501".to_owned(),
+            },
+        ]
     );
 }
 
@@ -317,6 +623,7 @@ impl Rule for ReportsWithFixes {
         id: "reports-with-fixes",
         description: "test rule",
         codes: &[&FIRST],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -393,7 +700,7 @@ fn reported_fixes_attach_to_their_diagnostic_and_invalid_fixes_are_rule_defects(
             },
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("reports-with-fixes").unwrap(),
-                code: "undeclared-code",
+                code: "undeclared-code".to_owned(),
             },
         ]
     );
@@ -429,6 +736,7 @@ impl Rule for ReadsTheCallee {
         id: "reads-the-callee",
         description: "test rule",
         codes: &[],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -456,6 +764,7 @@ impl Rule for IgnoresTheCallee {
         id: "ignores-the-callee",
         description: "test rule",
         codes: &[],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -530,6 +839,7 @@ impl Rule for ReportsEveryStepAfterReadingItsRunner {
         id: "reads-the-runner",
         description: "test rule",
         codes: &[&AT_EVERY_STEP],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -552,6 +862,7 @@ impl Rule for ReportsEveryStepWithoutReadingInheritedFacts {
         id: "reads-nothing-inherited",
         description: "test rule",
         codes: &[&AT_EVERY_STEP],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -682,6 +993,7 @@ impl Rule for CountsCheckedDocuments {
         id: "counts-checked-documents",
         description: "test rule",
         codes: &[&CHECKED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -711,6 +1023,7 @@ impl Rule for CountsCheckedDocumentsAfterTheFirstRule {
         id: "counts-after-the-first-rule",
         description: "test rule",
         codes: &[&CHECKED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -823,6 +1136,7 @@ macro_rules! rule_that_reports_marked_texts_from_every_occurrence_of {
                 id: $id,
                 description: "test rule",
                 codes: &[&MARKED_TEXT],
+                code_families: &[],
             };
 
             fn check<'project>(

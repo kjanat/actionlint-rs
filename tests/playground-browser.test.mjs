@@ -117,7 +117,7 @@ test('the playground checks the sample with ShellCheck and a remote action manif
 			].join('\n\n')],
 		);
 		const problemWithoutHelp = page.locator('#problems .problem-row').filter({
-			hasText: 'shellcheck/shellcheck-error',
+			hasText: 'shellcheck/SC2045',
 		});
 		assert.deepStrictEqual(
 			[await problemWithoutHelp.count(), await problemWithoutHelp.locator('.help').count()],

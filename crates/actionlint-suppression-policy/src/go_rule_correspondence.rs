@@ -366,10 +366,10 @@ pub fn go_rule_selector(go_rule: &str, rules: &[RuleDeclaration]) -> Option<Supp
                         rule: declaration.id().clone(),
                     }),
                     CorrespondingCheck::OneCode { code, .. } => declaration
-                        .declared_code(code)
+                        .code_declaration(code)
                         .map(|declared| RuleCheck::OneCode {
                             rule: declaration.id().clone(),
-                            code: declared.code.clone(),
+                            code: declared.code().clone(),
                         }),
                 }
             })

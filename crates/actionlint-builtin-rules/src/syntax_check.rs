@@ -387,6 +387,7 @@ impl Rule for SyntaxCheck {
             &yaml_syntax_codes::TAG_SUFFIX_CHARACTER_OUTSIDE_THE_YAML_SPECIFICATION,
             &yaml_syntax_codes::TAG_HANDLE_DECLARED_IN_AN_EARLIER_DOCUMENT,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

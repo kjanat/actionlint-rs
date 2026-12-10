@@ -22,6 +22,7 @@ impl Rule for ReportsTheOwnerOfEveryStep {
         id: "reports-the-step-owner",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -110,6 +111,7 @@ impl Rule for ReportsTheInheritedEnvironmentNames {
         id: "reports-inherited-environment",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -193,6 +195,7 @@ impl Rule for ReportsThePrecedingStepIds {
         id: "reports-preceding-steps",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -286,6 +289,7 @@ impl Rule for ReportsTheCalleeDocument {
         id: "reports-the-callee",
         description: "test rule",
         codes: &[&OBSERVED],
+        code_families: &[],
     };
 
     fn check<'project>(

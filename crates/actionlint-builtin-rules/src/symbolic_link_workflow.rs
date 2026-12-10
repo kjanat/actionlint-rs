@@ -26,6 +26,7 @@ impl Rule for SymbolicLinkWorkflow {
         id: "symbolic-link-workflow",
         description: "Report workflow files in .github/workflows that are symbolic links, which GitHub rejects at load",
         codes: &[&WORKFLOW_FILE_IS_SYMBOLIC_LINK],
+        code_families: &[],
     };
 
     fn check<'project>(

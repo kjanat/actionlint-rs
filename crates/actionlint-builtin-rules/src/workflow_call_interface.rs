@@ -51,6 +51,7 @@ impl Rule for WorkflowCallInterfaceCheck {
             &DEFAULT_OF_REQUIRED_INPUT,
             &DEFAULT_READS_UNSET_INPUT,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

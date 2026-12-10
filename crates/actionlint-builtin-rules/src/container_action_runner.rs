@@ -50,6 +50,7 @@ impl Rule for ContainerActionRunner {
             &CONTAINER_ACTION_ON_RUNNER_WITHOUT_LINUX,
             &CONTAINER_ACTION_ON_RUNNER_WITHOUT_DOCKER_DAEMON,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

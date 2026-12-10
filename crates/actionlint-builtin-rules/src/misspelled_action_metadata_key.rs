@@ -20,6 +20,7 @@ impl Rule for MisspelledActionMetadataKey {
         id: "misspelled-action-metadata-key",
         description: "Report an extra action manifest or input key one edit away from a documented key it lacks",
         codes: &[&KEY_ONE_EDIT_FROM_DOCUMENTED_KEY],
+        code_families: &[],
     };
 
     fn check<'project>(

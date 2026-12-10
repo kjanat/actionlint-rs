@@ -345,7 +345,7 @@ fn a_line_report_prints_no_note_about_incompleteness_and_no_rule_defect() {
         rule_defects: vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code",
+                code: "missing-code".to_owned(),
             },
             RuleDefect::InvalidFix {
                 rule: RuleId::new("sample-rule").unwrap(),

@@ -25,6 +25,7 @@ impl Rule for SwappedStartsWithEndsWithArguments {
         id: "swapped-startswith-endswith-arguments",
         description: "Report startsWith() and endsWith() calls that search a string literal for a computed value",
         codes: &[&LITERAL_SEARCHED_FOR_COMPUTED_AFFIX],
+        code_families: &[],
     };
 
     /// Both functions search their first argument in the runner.

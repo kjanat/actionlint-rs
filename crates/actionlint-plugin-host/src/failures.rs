@@ -39,6 +39,12 @@ pub enum PluginContractViolation {
     UndeclaredCode {
         code: String,
     },
+    SeverityForFixedCode {
+        code: String,
+    },
+    FamilyCodeWithoutSeverity {
+        code: String,
+    },
     SpanOutsideDocument {
         start: u32,
         end: u32,
@@ -56,6 +62,14 @@ impl fmt::Display for PluginContractViolation {
                     "it reported code {code:?}, which it does not declare"
                 )
             }
+            Self::SeverityForFixedCode { code } => write!(
+                formatter,
+                "it reported a severity for code {code:?}, which has the default severity it declares"
+            ),
+            Self::FamilyCodeWithoutSeverity { code } => write!(
+                formatter,
+                "it reported code {code:?} of a code family without a severity"
+            ),
             Self::SpanOutsideDocument {
                 start,
                 end,
@@ -245,6 +259,22 @@ mod tests {
                     code: "other".to_owned(),
                 }),
                 "it reported code \"other\", which it does not declare",
+            ),
+            (
+                PluginFailureCause::ContractViolation(
+                    PluginContractViolation::SeverityForFixedCode {
+                        code: "declared".to_owned(),
+                    },
+                ),
+                "it reported a severity for code \"declared\", which has the default severity it declares",
+            ),
+            (
+                PluginFailureCause::ContractViolation(
+                    PluginContractViolation::FamilyCodeWithoutSeverity {
+                        code: "PYI044".to_owned(),
+                    },
+                ),
+                "it reported code \"PYI044\" of a code family without a severity",
             ),
             (
                 PluginFailureCause::ContractViolation(

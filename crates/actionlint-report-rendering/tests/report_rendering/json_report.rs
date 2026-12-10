@@ -65,7 +65,7 @@ fn the_json_report_is_one_line_with_the_fields_of_each_record_in_a_fixed_order()
         completeness: Completeness::incomplete("the plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     similar_asserts::assert_eq!(
@@ -391,7 +391,7 @@ fn the_json_report_names_each_rule_defect_by_kind() {
         rule_defects: vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code",
+                code: "missing-code".to_owned(),
             },
             RuleDefect::InvalidFix {
                 rule: RuleId::new("other-rule").unwrap(),
@@ -509,7 +509,7 @@ fn the_json_report_joins_the_findings_notes_and_rule_defects_of_all_projects() {
         completeness: Completeness::incomplete("the first plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("first-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     let second_analysis = AnalysisReport {
@@ -520,7 +520,7 @@ fn the_json_report_joins_the_findings_notes_and_rule_defects_of_all_projects() {
         completeness: Completeness::incomplete("the second plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("second-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     let json = json_of_projects(&[

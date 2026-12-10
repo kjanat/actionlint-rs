@@ -43,6 +43,7 @@ impl Rule for CaseInsensitiveConditions {
         description: "Report a workflow if condition that compares a ref, an identity, a label or \
                       an environment with a string literal",
         codes: &[&CASE_INSENSITIVE_IDENTITY_COMPARISON],
+        code_families: &[],
     };
 
     /// The runner compares strings without case.

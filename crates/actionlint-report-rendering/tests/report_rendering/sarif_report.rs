@@ -560,7 +560,7 @@ fn each_rule_defect_is_a_sarif_notification_at_level_error_before_the_notes_of_i
         rule_defects: vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code",
+                code: "missing-code".to_owned(),
             },
             RuleDefect::InvalidFix {
                 rule: RuleId::new("fixing-rule").unwrap(),

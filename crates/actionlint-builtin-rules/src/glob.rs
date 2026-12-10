@@ -57,6 +57,7 @@ impl Rule for Glob {
             &FILTER_PATTERN_THAT_MATCHES_NOTHING,
             &NO_INCLUDING_FILTER_PATTERN,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

@@ -23,6 +23,7 @@ impl Rule for DuplicateWorkflowName {
         id: "duplicate-workflow-name",
         description: "Report workflows in the workflows directory that share a name, ignoring case",
         codes: &[&WORKFLOW_NAME_USED_TWICE],
+        code_families: &[],
     };
 
     /// A workflow_run filter names workflows by name:

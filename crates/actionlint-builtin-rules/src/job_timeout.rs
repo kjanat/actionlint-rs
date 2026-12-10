@@ -80,6 +80,7 @@ impl Rule for JobTimeout {
             &TIMEOUT_BELOW_CONFIGURED_MINIMUM,
             &TIMEOUT_ABOVE_CONFIGURED_MAXIMUM,
         ],
+        code_families: &[],
     };
 
     /// A job without timeout-minutes runs for up to 360 minutes:

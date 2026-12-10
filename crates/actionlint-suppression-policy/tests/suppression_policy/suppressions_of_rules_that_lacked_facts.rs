@@ -78,6 +78,7 @@ impl Rule for FirstRuleThatSkipsPowerShellScripts {
         id: "first-script-check",
         description: "test rule",
         codes: &[&NEVER_REPORTED],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -99,6 +100,7 @@ impl Rule for SecondRuleThatSkipsPowerShellScripts {
         id: "second-script-check",
         description: "test rule",
         codes: &[&NEVER_REPORTED],
+        code_families: &[],
     };
 
     fn check<'project>(

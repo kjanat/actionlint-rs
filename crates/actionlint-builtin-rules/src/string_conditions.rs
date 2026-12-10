@@ -41,6 +41,7 @@ impl Rule for StringConditions {
         id: "string-conditions",
         description: "Report an if condition that is a bare string reference",
         codes: &[&BARE_STRING_CONDITION],
+        code_families: &[],
     };
 
     fn check<'project>(

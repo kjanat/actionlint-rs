@@ -1,6 +1,6 @@
 use crate::{
-    RuleCodeEvidence, RuleCodeListing, RuleListing, RulesListing, builtin_rule_listings,
-    render_rules_listing, rule_explanation,
+    RuleCodeEvidence, RuleCodeFamilyListing, RuleCodeListing, RuleListing, RulesListing,
+    builtin_rule_listings, render_rules_listing, rule_explanation,
 };
 use indoc::indoc;
 
@@ -59,6 +59,7 @@ fn rule_listed_by_hand(
         subject_occurs_in: "each job",
         enabled_by_default,
         codes,
+        code_families: Vec::new(),
     }
 }
 
@@ -138,6 +139,64 @@ fn the_listing_of_a_rule_disabled_by_default_states_its_subject_and_a_code_witho
                 effect_on_github_run: THE_RUN_IS_UNAFFECTED,
                 evidence: Vec::new(),
             }],
+        )
+    );
+}
+
+#[test]
+fn the_listing_of_shellcheck_states_its_code_family_and_no_fixed_code() {
+    let listing = builtin_rule_listings().unwrap();
+    let shellcheck = builtin_rule(&listing, "shellcheck");
+    similar_asserts::assert_eq!(
+        actual: (shellcheck.codes, shellcheck.code_families),
+        expected: (
+            Vec::new(),
+            vec![RuleCodeFamilyListing {
+                prefix: "SC".to_owned(),
+                pattern: "SC<letters><digits>".to_owned(),
+                effect_on_github_run: THE_RUN_IS_UNAFFECTED,
+                evidence: Vec::new(),
+            }],
+        )
+    );
+}
+
+#[test]
+fn the_explanation_states_a_code_family_by_its_pattern_with_the_severity_of_each_finding() {
+    let mut wrapped_tool = rule_listed_by_hand("wrapped-tool", true, Vec::new());
+    wrapped_tool.code_families = vec![RuleCodeFamilyListing {
+        prefix: "PYI".to_owned(),
+        pattern: "PYI<letters><digits>".to_owned(),
+        effect_on_github_run: THE_RUN_IS_UNAFFECTED,
+        evidence: vec![RuleCodeEvidence::DeclaredByPlugin],
+    }];
+    let listing = RulesListing {
+        rules: vec![wrapped_tool],
+    };
+    similar_asserts::assert_eq!(
+        actual: (
+            render_rules_listing(&listing),
+            rule_explanation(&listing, "wrapped-tool"),
+        ),
+        expected: (
+            indoc! {r#"
+                wrapped-tool (enabled by default)
+                  Describe wrapped-tool
+                  subject: Job, which occurs in each job
+                  codes: PYI<letters><digits> (the severity of each finding)
+            "#}
+            .to_owned(),
+            Some(
+                indoc! {r#"
+                    wrapped-tool (enabled by default)
+                      Describe wrapped-tool
+                      subject: Job, which occurs in each job
+                      codes: PYI<letters><digits> (the severity of each finding)
+                        effect on the run: the run is unaffected
+                        evidence: declared by its plugin
+                "#}
+                .to_owned()
+            ),
         )
     );
 }

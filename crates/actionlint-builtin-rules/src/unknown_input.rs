@@ -33,6 +33,7 @@ impl Rule for UnknownInput {
         id: "unknown-input",
         description: "Report step inputs that the called action does not declare",
         codes: &[&INPUT_NOT_DECLARED_BY_ACTION],
+        code_families: &[],
     };
 
     fn check<'project>(

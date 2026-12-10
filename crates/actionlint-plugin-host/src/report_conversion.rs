@@ -1,12 +1,13 @@
 use actionlint_diagnostic::{
     Diagnostic, DiagnosticWording, Fix, FixApplicability, Location, TextEdit,
 };
-use actionlint_rule_api::RuleDeclaration;
+use actionlint_rule_api::{CodeDeclaration, RuleDeclaration};
 use actionlint_source_text::{ByteOffset, SourceText, Span};
 use actionlint_workflow_model::AliasUseSite;
 
 use crate::bindings::actionlint::plugin::types::{self, Report};
 use crate::failures::PluginContractViolation;
+use crate::host::severity_of;
 
 fn document_length(source: &SourceText) -> u32 {
     source.full_span().end().to_u32()
@@ -60,11 +61,25 @@ pub fn diagnostics_from_reports(
     reports
         .into_iter()
         .map(|report| {
-            let declared = rule.declared_code(&report.code).ok_or_else(|| {
+            let declared = rule.code_declaration(&report.code).ok_or_else(|| {
                 PluginContractViolation::UndeclaredCode {
                     code: report.code.clone(),
                 }
             })?;
+            let severity = match (&declared, report.severity) {
+                (CodeDeclaration::Fixed(fixed), None) => fixed.default_severity,
+                (CodeDeclaration::InFamily { .. }, Some(severity)) => severity_of(severity),
+                (CodeDeclaration::Fixed(_), Some(_)) => {
+                    return Err(PluginContractViolation::SeverityForFixedCode {
+                        code: report.code.clone(),
+                    });
+                }
+                (CodeDeclaration::InFamily { .. }, None) => {
+                    return Err(PluginContractViolation::FamilyCodeWithoutSeverity {
+                        code: report.code.clone(),
+                    });
+                }
+            };
             let origin = span_in(source, report.origin)?;
             let mut through = report
                 .reported_through
@@ -87,8 +102,8 @@ pub fn diagnostics_from_reports(
             let wording = DiagnosticWording::stating(report.message);
             let diagnostic = Diagnostic::new(
                 rule.id().clone(),
-                declared.code.clone(),
-                declared.default_severity,
+                declared.code().clone(),
+                severity,
                 location(origin),
                 match report.help {
                     Some(help) => wording.with_help(help),
@@ -106,7 +121,7 @@ pub fn diagnostics_from_reports(
 #[cfg(test)]
 mod tests {
     use actionlint_diagnostic::{DiagnosticCode, InvalidFix, RuleId, RuleNamespace, Severity};
-    use actionlint_rule_api::{DeclaredCode, GithubRunEffect};
+    use actionlint_rule_api::{DeclaredCode, DeclaredCodeFamily, GithubRunEffect};
     use actionlint_source_text::SourceId;
 
     use super::*;
@@ -128,6 +143,10 @@ mod tests {
                 default_severity: Severity::Warning,
                 effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
             }],
+            vec![DeclaredCodeFamily {
+                prefix: "PYI".to_owned(),
+                effect_on_github_run: GithubRunEffect::NoEffectOnTheRun,
+            }],
         )
         .unwrap()
     }
@@ -143,6 +162,7 @@ mod tests {
     fn report(code: &str, origin: types::Span) -> Report {
         Report {
             code: code.to_owned(),
+            severity: None,
             origin,
             reported_through: Vec::new(),
             message: "message".to_owned(),
@@ -220,6 +240,23 @@ mod tests {
     }
 
     #[test]
+    fn a_report_of_a_family_code_becomes_a_diagnostic_with_the_severity_of_the_report() {
+        let source = source();
+        let mut family_code = report("PYI044", plugin_span(0, 2));
+        family_code.severity = Some(types::Severity::Error);
+        let diagnostics =
+            diagnostics_from_reports(&declaration(), &source, &[], vec![family_code]).unwrap();
+        let codes_and_severities: Vec<(&str, Severity)> = diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.code().as_str(), diagnostic.severity()))
+            .collect();
+        similar_asserts::assert_eq!(
+            actual: codes_and_severities,
+            expected: [("PYI044", Severity::Error)]
+        );
+    }
+
+    #[test]
     fn a_report_that_breaks_the_contract_is_a_typed_violation() {
         let source = source();
         let convert = |report| diagnostics_from_reports(&declaration(), &source, &[], vec![report]);
@@ -227,6 +264,26 @@ mod tests {
             actual: convert(report("other", plugin_span(0, 1))),
             expected: Err(PluginContractViolation::UndeclaredCode {
                 code: "other".to_owned()
+            })
+        );
+        similar_asserts::assert_eq!(
+            actual: convert(report("PYI", plugin_span(0, 1))),
+            expected: Err(PluginContractViolation::UndeclaredCode {
+                code: "PYI".to_owned()
+            })
+        );
+        let mut fixed_code_with_severity = report("declared", plugin_span(0, 1));
+        fixed_code_with_severity.severity = Some(types::Severity::Error);
+        similar_asserts::assert_eq!(
+            actual: convert(fixed_code_with_severity),
+            expected: Err(PluginContractViolation::SeverityForFixedCode {
+                code: "declared".to_owned()
+            })
+        );
+        similar_asserts::assert_eq!(
+            actual: convert(report("PYI044", plugin_span(0, 1))),
+            expected: Err(PluginContractViolation::FamilyCodeWithoutSeverity {
+                code: "PYI044".to_owned()
             })
         );
         let outside = PluginContractViolation::SpanOutsideDocument {

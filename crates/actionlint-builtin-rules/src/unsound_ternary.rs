@@ -35,6 +35,7 @@ impl Rule for UnsoundTernary {
         id: "unsound-ternary",
         description: "Report a && b || c expressions whose b is always falsy",
         codes: &[&FALSY_MIDDLE_OPERAND],
+        code_families: &[],
     };
 
     /// `&&` returns its first falsy operand and `||` its first truthy one in the runner.

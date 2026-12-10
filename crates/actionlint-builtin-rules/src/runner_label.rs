@@ -171,6 +171,7 @@ impl Rule for RunnerLabel {
             &INVALID_RUNNER_GROUP_NAME,
             &EMPTY_RUNNER_LABEL_LIST,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

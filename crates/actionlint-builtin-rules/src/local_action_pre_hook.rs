@@ -32,6 +32,7 @@ impl Rule for LocalActionPreHook {
         id: "local-action-pre-hook",
         description: "Report pre hooks that the runner skips for actions called with ./",
         codes: &[&PRE_HOOK_OF_LOCAL_ACTION_SKIPPED],
+        code_families: &[],
     };
 
     /// The runner prepares pre steps only for actions outside the self repository, and `./` maps

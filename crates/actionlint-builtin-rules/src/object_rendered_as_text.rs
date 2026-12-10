@@ -28,6 +28,7 @@ impl Rule for ObjectRenderedAsText {
         id: "object-rendered-as-text",
         description: "Report an object or an array that a ${{ }} inside text renders as the word Object or Array",
         codes: &[&OBJECT_OR_ARRAY_IN_TEXT],
+        code_families: &[],
     };
 
     /// The runner converts an object or an array to the name of its kind.

@@ -62,6 +62,7 @@ impl Rule for ActionInputId {
         id: "action-input-id",
         description: "Report action input ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
         codes: &[&INVALID_ACTION_INPUT_ID],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -81,6 +82,7 @@ impl Rule for ActionOutputId {
         id: "action-output-id",
         description: "Report action output ids with characters other than ASCII letters, digits, \"_\" and \"-\"",
         codes: &[&INVALID_ACTION_OUTPUT_ID],
+        code_families: &[],
     };
 
     fn check<'project>(

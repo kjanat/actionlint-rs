@@ -48,6 +48,7 @@ impl Rule for Coercion {
             &COMPARISON_RELIES_ON_COERCION,
             &ARGUMENT_CONVERTED_TO_STRING,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

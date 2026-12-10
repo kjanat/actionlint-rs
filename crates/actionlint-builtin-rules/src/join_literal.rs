@@ -29,6 +29,7 @@ impl Rule for JoinLiteral {
         id: "join-literal",
         description: "Report join() calls whose first argument is a string literal",
         codes: &[&JOIN_OF_STRING_LITERAL],
+        code_families: &[],
     };
 
     /// In the runner, `join()` returns a string argument unchanged.

@@ -29,6 +29,7 @@ impl Rule for EnvironmentVariableNames {
         id: "env-var",
         description: "Report environment variable names that contain \"&\", \"=\" or whitespace",
         codes: &[&INVALID_ENVIRONMENT_VARIABLE_NAME],
+        code_families: &[],
     };
 
     fn check<'project>(

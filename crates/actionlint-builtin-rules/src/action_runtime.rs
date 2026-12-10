@@ -19,6 +19,7 @@ impl Rule for ActionRuntime {
         id: "action-runtime",
         description: "Report JavaScript action runtimes that the runner no longer runs",
         codes: &[&RUNTIME_REPLACED_BY_NODE24],
+        code_families: &[],
     };
 
     fn check<'project>(

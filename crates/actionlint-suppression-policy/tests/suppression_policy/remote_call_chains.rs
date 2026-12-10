@@ -333,6 +333,7 @@ fn declaration(effect: GithubRunEffect) -> RuleDeclaration {
             default_severity: Severity::Error,
             effect_on_github_run: effect,
         }],
+        Vec::new(),
     )
     .unwrap()
 }

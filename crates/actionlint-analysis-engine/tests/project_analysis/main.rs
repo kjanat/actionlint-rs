@@ -25,6 +25,7 @@ impl Rule for ReportsFilesBackwards {
         id: "reports-files",
         description: "test rule",
         codes: &[&FILE_CODE],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -276,6 +277,7 @@ impl Rule for ReportsAtTheFirstOccurrenceOfText {
         id: "reports-at-text",
         description: "test rule",
         codes: &[&ERROR_CODE, &WARNING_CODE],
+        code_families: &[],
     };
 
     fn check<'project>(
@@ -390,6 +392,7 @@ impl Rule for SkipsEveryDocument {
         id: "skips-every-document",
         description: "test rule",
         codes: &[],
+        code_families: &[],
     };
 
     fn check<'project>(

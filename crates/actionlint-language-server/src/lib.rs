@@ -39,8 +39,8 @@ pub use crate::published_diagnostics::{
     DIAGNOSTIC_SOURCE, NEEDS_REVIEW_FIX_KIND, REPORTED_THROUGH_MESSAGE,
 };
 pub use crate::rule_explanation::{
-    RuleCodeDetail, RuleCodeEvidence, RuleCodeListing, RuleListing, RuleListingError, RulesListing,
-    builtin_rule_listings, render_rule_listing, render_rules_listing, rule_explanation,
-    severity_name,
+    RuleCodeDetail, RuleCodeEvidence, RuleCodeFamilyListing, RuleCodeListing, RuleListing,
+    RuleListingError, RulesListing, builtin_rule_listings, render_rule_listing,
+    render_rules_listing, rule_explanation, severity_name,
 };
 pub use crate::snapshot_analysis::{AnalysisSnapshot, CompletedAnalysis, analyze_snapshot};

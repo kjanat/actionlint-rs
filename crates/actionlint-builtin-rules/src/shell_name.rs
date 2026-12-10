@@ -118,6 +118,7 @@ impl Rule for ShellName {
             &SHELL_OPTION_WITHOUT_ITS_FILE_NAME,
             &LONG_SHELL_OPTION_AFTER_SHORT_OPTION,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

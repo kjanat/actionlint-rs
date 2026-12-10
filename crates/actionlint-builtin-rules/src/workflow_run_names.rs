@@ -36,6 +36,7 @@ impl Rule for WorkflowRunNames {
             &WORKFLOW_PATTERN_MATCHES_NO_WORKFLOW,
             &WORKFLOW_PATTERNS_EXCLUDE_EVERY_WORKFLOW,
         ],
+        code_families: &[],
     };
 
     /// The Go implementation reports both cases against the names of the repository workflows.

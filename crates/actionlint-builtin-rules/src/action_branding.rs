@@ -286,6 +286,7 @@ impl Rule for ActionBrandingCheck {
         id: "action-branding",
         description: "Validate the branding icon of an action manifest against the icons GitHub Marketplace shows",
         codes: &[&UNKNOWN_BRANDING_ICON],
+        code_families: &[],
     };
 
     fn check<'project>(

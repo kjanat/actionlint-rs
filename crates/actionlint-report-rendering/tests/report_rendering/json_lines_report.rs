@@ -52,7 +52,7 @@ fn json_lines_print_one_line_per_finding_and_a_summary_with_the_fields_in_a_fixe
         completeness: Completeness::incomplete("the plugin timed out"),
         rule_defects: vec![RuleDefect::UndeclaredCode {
             rule: RuleId::new("sample-rule").unwrap(),
-            code: "missing-code",
+            code: "missing-code".to_owned(),
         }],
     };
     similar_asserts::assert_eq!(
@@ -131,7 +131,7 @@ fn the_json_lines_summary_names_each_rule_defect_and_each_note_about_incompleten
         rule_defects: vec![
             RuleDefect::UndeclaredCode {
                 rule: RuleId::new("sample-rule").unwrap(),
-                code: "missing-code",
+                code: "missing-code".to_owned(),
             },
             RuleDefect::InvalidFix {
                 rule: RuleId::new("other-rule").unwrap(),

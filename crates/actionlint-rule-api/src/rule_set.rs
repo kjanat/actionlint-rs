@@ -13,7 +13,10 @@ use actionlint_semantic_facts::SemanticFacts;
 
 use crate::context::RuleContext;
 use crate::reporter::{Reporter, RuleDefect, SkippedRuleAnalysis};
-use crate::rule::{GithubRunEffect, Rule, RuleMetadata};
+use crate::rule::{
+    GithubRunEffect, Rule, RuleMetadata, code_belongs_to_family, code_family_pattern,
+    code_family_prefix_is_valid,
+};
 use crate::subject::Subject;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +24,24 @@ pub enum InvalidRuleDeclaration {
     InvalidRuleId(InvalidIdentifier),
     InvalidCode(InvalidIdentifier),
     DuplicateRuleId(RuleId),
-    DuplicateCode { rule: RuleId, code: DiagnosticCode },
+    DuplicateCode {
+        rule: RuleId,
+        code: DiagnosticCode,
+    },
+    InvalidCodeFamilyPrefix {
+        rule: RuleId,
+        prefix: String,
+    },
+    OverlappingCodeFamilies {
+        rule: RuleId,
+        shorter_prefix: String,
+        longer_prefix: String,
+    },
+    FixedCodeInCodeFamily {
+        rule: RuleId,
+        code: DiagnosticCode,
+        prefix: String,
+    },
 }
 
 impl fmt::Display for InvalidRuleDeclaration {
@@ -32,6 +52,25 @@ impl fmt::Display for InvalidRuleDeclaration {
             Self::DuplicateCode { rule, code } => {
                 write!(formatter, "rule {rule} declares code {code} twice")
             }
+            Self::InvalidCodeFamilyPrefix { rule, prefix } => write!(
+                formatter,
+                "rule {rule} declares the code family prefix \"{prefix}\", which holds a character other than A to Z"
+            ),
+            Self::OverlappingCodeFamilies {
+                rule,
+                shorter_prefix,
+                longer_prefix,
+            } => write!(
+                formatter,
+                "rule {rule} declares the code families {} and {}, and a code can belong to both",
+                code_family_pattern(shorter_prefix),
+                code_family_pattern(longer_prefix)
+            ),
+            Self::FixedCodeInCodeFamily { rule, code, prefix } => write!(
+                formatter,
+                "rule {rule} declares code {code}, which also belongs to its code family {}",
+                code_family_pattern(prefix)
+            ),
         }
     }
 }
@@ -46,11 +85,53 @@ pub struct DeclaredCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredCodeFamily {
+    pub prefix: String,
+    pub effect_on_github_run: GithubRunEffect,
+}
+
+impl DeclaredCodeFamily {
+    pub fn contains(&self, code: &str) -> bool {
+        code_belongs_to_family(&self.prefix, code)
+    }
+
+    pub fn pattern(&self) -> String {
+        code_family_pattern(&self.prefix)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeDeclaration<'declaration> {
+    Fixed(&'declaration DeclaredCode),
+    InFamily {
+        family: &'declaration DeclaredCodeFamily,
+        code: DiagnosticCode,
+    },
+}
+
+impl CodeDeclaration<'_> {
+    pub fn code(&self) -> &DiagnosticCode {
+        match self {
+            Self::Fixed(declared) => &declared.code,
+            Self::InFamily { code, .. } => code,
+        }
+    }
+
+    pub fn effect_on_github_run(&self) -> GithubRunEffect {
+        match self {
+            Self::Fixed(declared) => declared.effect_on_github_run,
+            Self::InFamily { family, .. } => family.effect_on_github_run,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleDeclaration {
     id: RuleId,
     description: String,
     subject: &'static str,
     codes: Vec<DeclaredCode>,
+    code_families: Vec<DeclaredCodeFamily>,
 }
 
 impl RuleDeclaration {
@@ -59,6 +140,7 @@ impl RuleDeclaration {
         description: impl Into<String>,
         subject: &'static str,
         codes: Vec<DeclaredCode>,
+        code_families: Vec<DeclaredCodeFamily>,
     ) -> Result<Self, InvalidRuleDeclaration> {
         let mut seen_codes = BTreeSet::new();
         for declared in &codes {
@@ -69,11 +151,44 @@ impl RuleDeclaration {
                 });
             }
         }
+        for (index, family) in code_families.iter().enumerate() {
+            if !code_family_prefix_is_valid(&family.prefix) {
+                return Err(InvalidRuleDeclaration::InvalidCodeFamilyPrefix {
+                    rule: id,
+                    prefix: family.prefix.clone(),
+                });
+            }
+            for earlier in code_families.iter().take(index) {
+                let (shorter, longer) = if earlier.prefix.len() <= family.prefix.len() {
+                    (earlier, family)
+                } else {
+                    (family, earlier)
+                };
+                if longer.prefix.starts_with(&shorter.prefix) {
+                    return Err(InvalidRuleDeclaration::OverlappingCodeFamilies {
+                        rule: id,
+                        shorter_prefix: shorter.prefix.clone(),
+                        longer_prefix: longer.prefix.clone(),
+                    });
+                }
+            }
+            if let Some(declared) = codes
+                .iter()
+                .find(|declared| family.contains(declared.code.as_str()))
+            {
+                return Err(InvalidRuleDeclaration::FixedCodeInCodeFamily {
+                    rule: id,
+                    code: declared.code.clone(),
+                    prefix: family.prefix.clone(),
+                });
+            }
+        }
         Ok(Self {
             id,
             description: description.into(),
             subject,
             codes,
+            code_families,
         })
     }
 
@@ -95,7 +210,15 @@ impl RuleDeclaration {
                     .map_err(InvalidRuleDeclaration::InvalidCode)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Self::new(id, metadata.description, subject, codes)
+        let code_families = metadata
+            .code_families
+            .iter()
+            .map(|family| DeclaredCodeFamily {
+                prefix: family.prefix.to_owned(),
+                effect_on_github_run: family.effect_on_github_run,
+            })
+            .collect();
+        Self::new(id, metadata.description, subject, codes, code_families)
     }
 
     pub fn id(&self) -> &RuleId {
@@ -114,10 +237,24 @@ impl RuleDeclaration {
         &self.codes
     }
 
-    pub fn declared_code(&self, name: &str) -> Option<&DeclaredCode> {
-        self.codes
+    pub fn code_families(&self) -> &[DeclaredCodeFamily] {
+        &self.code_families
+    }
+
+    pub fn code_declaration(&self, name: &str) -> Option<CodeDeclaration<'_>> {
+        if let Some(declared) = self
+            .codes
             .iter()
             .find(|declared| declared.code.as_str() == name)
+        {
+            return Some(CodeDeclaration::Fixed(declared));
+        }
+        let family = self
+            .code_families
+            .iter()
+            .find(|family| family.contains(name))?;
+        let code = DiagnosticCode::new(name).ok()?;
+        Some(CodeDeclaration::InFamily { family, code })
     }
 }
 
@@ -154,7 +291,13 @@ impl<R: Rule> RegisteredRule for R {
             let source = occurrence.scope.document.id().source();
             let alias_uses = occurrence.scope.alias_uses.to_vec();
             let (view, context) = RuleContext::new(facts.project(), occurrence);
-            let mut reporter = Reporter::new(rule.clone(), R::METADATA.codes, source, alias_uses);
+            let mut reporter = Reporter::new(
+                rule.clone(),
+                R::METADATA.codes,
+                R::METADATA.code_families,
+                source,
+                alias_uses,
+            );
             self.check(&view, &context, &mut reporter);
             if let Some(site) = context
                 .unavailable_callee_that_was_read()

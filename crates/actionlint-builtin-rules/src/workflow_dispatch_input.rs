@@ -59,6 +59,7 @@ impl Rule for WorkflowDispatchInputCheck {
             &OPTIONS_WITHOUT_CHOICE_TYPE,
             &DISPATCH_DEFAULT_DOES_NOT_MATCH_INPUT_TYPE,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

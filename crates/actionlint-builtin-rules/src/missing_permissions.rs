@@ -19,6 +19,7 @@ impl Rule for MissingPermissions {
         id: "missing-permissions",
         description: "Report jobs whose token permissions neither the job nor the workflow declares",
         codes: &[&JOB_WITHOUT_PERMISSIONS],
+        code_families: &[],
     };
 
     /// Without a declaration the token gets the repository's default permissions:

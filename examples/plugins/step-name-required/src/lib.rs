@@ -18,6 +18,7 @@ impl Rule for StepNameRequired {
         id: "step-name-required",
         description: "Every step has a name",
         codes: &[&MISSING_STEP_NAME],
+        code_families: &[],
     };
 
     fn check(&self, step: &Step, _document: &Document, report: &mut Reporter) {

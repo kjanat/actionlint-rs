@@ -278,10 +278,7 @@ pub use crate::shell_name::{
     SHELL_ARGUMENTS_WITHOUT_SCRIPT_PLACEHOLDER, ShellName, UNKNOWN_SHELL_NAME,
 };
 #[cfg(feature = "shellcheck")]
-pub use crate::shellcheck_scripts::{
-    RunScriptDiagnostics, SHELLCHECK_ERROR, SHELLCHECK_INFORMATION, SHELLCHECK_STYLE,
-    SHELLCHECK_WARNING, ShellCheckScripts,
-};
+pub use crate::shellcheck_scripts::{RunScriptDiagnostics, SHELLCHECK_CODES, ShellCheckScripts};
 pub use crate::snapshot_version_pattern::{
     INVALID_SNAPSHOT_VERSION_PATTERN, SnapshotVersionPattern,
 };

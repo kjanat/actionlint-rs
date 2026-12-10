@@ -71,6 +71,7 @@ impl Rule for ReusableWorkflowPath {
             &REUSABLE_WORKFLOW_OUTSIDE_WORKFLOWS_DIRECTORY,
             &JOB_USES_NAMES_NO_WORKFLOW,
         ],
+        code_families: &[],
     };
 
     fn check<'project>(

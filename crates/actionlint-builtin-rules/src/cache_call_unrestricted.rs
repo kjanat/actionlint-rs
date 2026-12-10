@@ -23,6 +23,7 @@ impl Rule for CacheCallUnrestricted {
         id: "cache-call-unrestricted",
         description: "Report reusable workflow calls without a cache-mode in workflows that low-trust events start",
         codes: &[&REUSABLE_WORKFLOW_CALL_WITHOUT_CACHE_MODE],
+        code_families: &[],
     };
 
     /// A called workflow can request cache writes unless the caller limits them:
