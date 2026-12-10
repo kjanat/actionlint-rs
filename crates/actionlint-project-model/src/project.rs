@@ -8,10 +8,10 @@ use actionlint_template_tree::read_template_tree;
 use actionlint_workflow_lowering::{
     DocumentKind, LoweringProblem, file_dialect, lower_action_manifest, lower_workflow,
 };
-use actionlint_workflow_model::Document;
+use actionlint_workflow_model::{ActionManifest, Document};
 use actionlint_yaml_syntax::{Node, NodeKind, OmissionReason, parse_yaml};
 
-use crate::actions::{Action, ActionDeclaration, ActionId, ActionInterface};
+use crate::actions::{Action, ActionDeclaration, ActionId};
 use crate::documents::{
     DocumentId, DocumentLayout, DocumentOrigin, DocumentProblems, DocumentRole, ProjectDocument,
 };
@@ -131,16 +131,17 @@ impl Project {
         &self.workflow_name_inventory
     }
 
-    pub fn action_interface(&self, action: &Action) -> ActionInterface<'_> {
+    /// The parsed `action.yml` of an action.
+    ///
+    /// `None` for an action without `action.yml` (a bare `Dockerfile` or a `docker://` image)
+    /// and for an `action.yml` that failed to parse.
+    pub fn manifest_of_action(&self, action: &Action) -> Option<&ActionManifest> {
         match &action.declaration {
             ActionDeclaration::ManifestFile { manifest } => self
                 .document(*manifest)
-                .and_then(ProjectDocument::action_manifest)
-                .map_or(ActionInterface::ManifestUnavailable, |manifest| {
-                    ActionInterface::Declared { manifest }
-                }),
+                .and_then(ProjectDocument::action_manifest),
             ActionDeclaration::DockerfileWithoutManifest { .. }
-            | ActionDeclaration::ContainerImageInUses { .. } => ActionInterface::Undeclared,
+            | ActionDeclaration::ContainerImageInUses { .. } => None,
         }
     }
 }

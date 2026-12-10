@@ -77,7 +77,6 @@ pub enum DocumentRole {
 pub struct Action {
     pub identity: ActionIdentity,
     pub declaration: ActionDeclaration,
-    pub interface: ActionInterface,
     pub execution: ActionExecution,
 }
 
@@ -107,14 +106,6 @@ pub enum ActionExecution {
 pub enum ContainerImageSource {
     DockerfileInActionDirectory { path: PathInsideAction },
     RegistryImage(ContainerImageReference),
-}
-
-pub enum ActionInterface {
-    Declared {
-        inputs: IndexMap<InputId, ActionInput>,
-        outputs: IndexMap<OutputId, ActionOutput>,
-    },
-    Undeclared,
 }
 
 pub enum UsesReference {

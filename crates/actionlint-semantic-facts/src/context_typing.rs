@@ -3,9 +3,7 @@ use actionlint_expression_semantics::{
     ValueType, analyze_expression, evaluate_constant,
 };
 use actionlint_expression_syntax::Expression;
-use actionlint_project_model::{
-    ActionInterface, Project, ProjectDocument, UsesResolution, UsesSiteId,
-};
+use actionlint_project_model::{Project, ProjectDocument, UsesResolution, UsesSiteId};
 use actionlint_workflow_model::{
     ActionExecution, ActionManifest, Job, JobKind, Matrix, MatrixCombination, RawValue,
     RawValueKind, ScalarValue, Step, StepExecution, StepSequenceItem, StepSequenceItems,
@@ -605,7 +603,7 @@ fn step_outputs_type(project: &Project, document: &ProjectDocument, step: &Step)
     let Some(action) = project.action(action) else {
         return string_map_type();
     };
-    let ActionInterface::Declared { manifest } = project.action_interface(action) else {
+    let Some(manifest) = project.manifest_of_action(action) else {
         return string_map_type();
     };
     let declared = manifest
